@@ -74,9 +74,13 @@ def format_output_token_limit_notice(status: Mapping[str, Any]) -> str:
     total_bytes = _number(status.get("output_total_utf8_bytes"))
     return "\n".join(
         (
-            f'Output omitted: {total_lines:,} lines, {total_characters:,} characters, {_format_binary_size(total_bytes)}; exceeds the 5,000-token limit. Read all of it with read_output(line_range=":"), or search_output() to locate text.',
+            f'Output omitted: {total_lines:,} lines, {total_characters:,} characters, {_format_binary_size(total_bytes)}; exceeds the 5,000-token limit.',
             "如果对于这些信息你已经明确知道需要完整阅读，那么请在 cell 第一行写上 ``%%loommux --full-output``",
             "如果你不知道是否需要完整阅读，你可以利用``Search text``更精细地了解所需信息的更精确的位置，再完整获取与阅读。",
+          """
+如果你本次忘记了标注``%%loommux --full-output``，又明确知道是需要一次性完整阅读的信息，那么你可以使用 read_output(line_range=":") 获取全文。
+如果你想搜索本次执行的部分信息，那么你可以使用 search_output() 在本次的执行结果中搜索。
+          """
         )
     )
 
