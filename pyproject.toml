@@ -56,6 +56,11 @@ dev = [
     # but what this repository's own code imports, it declares.
     "anyio>=4.15.1",
     "basedpyright>=1.39.10",
+    # tests/mcp/test_control.py drives the console through starlette.testclient.
+    # Starlette 1.10 runs it on httpx2 and only falls back to httpx with a
+    # deprecation warning; inside the workbench httpx2 arrives through other
+    # members, a standalone checkout has only what this group declares.
+    "httpx2>=2.12.0",
     "pillow>=12.3.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
