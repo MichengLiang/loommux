@@ -30,6 +30,7 @@ Run the complete local gate:
 ```bash
 uv run pytest
 uv run ruff check src tests examples scripts
+uv run ruff format --check src tests examples scripts
 uv run basedpyright src
 uv build
 uv run twine check dist/*
