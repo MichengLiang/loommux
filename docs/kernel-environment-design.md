@@ -36,7 +36,7 @@ loommux --server              # in the workbench, or any directory below it
   number. A file that fails becomes a notice.
 - Code in a kernel speaks to the agent with `loommux.notify(text)`. A notice is
   not output: it never enters the output streams, it is never cut by the
-  5,000-token limit on output, and every tool result ends with the notices not
+  8,192-token limit on output, and every tool result ends with the notices not
   delivered yet, each delivered once.
 - A loommux execution number is IPython's own: restart clears the records and
   the next cell is `In [1]`, exactly as IPython counts it.
@@ -221,7 +221,7 @@ runs in, not IPython's per-user state.
 
 Output is what a cell produced. A notice is the environment telling the agent
 something about this moment: memory is low, a reply arrived, a child kernel
-has idled for an hour. The 5,000-token limit protects the agent's context from
+has idled for an hour. The 8,192-token limit protects the agent's context from
 output that floods it; it should not also swallow the alarm that happened to
 fire in that cell. The vitals alarm and the buddy chime grew the same
 workaround independently: print one last line with a fixed prefix, and tell
@@ -353,7 +353,7 @@ and `status` had to warn that the kernel's own count must never be used.
 
 What the kept records offered is kept elsewhere already: Claude Code stores
 every tool call and every result in its transcript, which the transcripts SDK
-reads back. The one exception is an output body omitted by the 5,000-token
+reads back. The one exception is an output body omitted by the 8,192-token
 limit, which only loommux holds, and restart loses it with the rest.
 Restarting is starting again, as it is in a notebook. The process replacement
 that stands for an interrupt on Windows is a new process too, and starts again
@@ -382,7 +382,7 @@ retention decide a kernel's life.
 | Look only in the launch directory, not its ancestors | a Claude Code that starts loommux in a project below the workbench would miss the workbench's environment; `.git`, `pyproject.toml` and `CLAUDE.md` are all found upward |
 | Keep the environment variables as an override layer over the file | one value with two entrances; a test that needs other values writes its own directory |
 | Let IPython run the startup files through `exec_files` | their failures would have no owner and reach nobody (section 5.2) |
-| Keep notices as the last printed line | the 5,000-token limit omits them with the output they end |
+| Keep notices as the last printed line | the 8,192-token limit omits them with the output they end |
 | Hold a running cell's notices until it ends | a result returned early by `--wait` or `--silence` is when an alarm is most needed, and a spoken notice is already whole; only the count of notices not kept waits for the end (section 6.3) |
 | Give each kind of environment line its own text block | the client joins blocks end to end, so nothing separates them from output that does not end with a newline (section 6.4) |
 | Fence the environment's lines in a Markdown code block | a fence marks quoted material, and output may hold fences (section 6.4) |

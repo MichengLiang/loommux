@@ -304,7 +304,7 @@ running a cell refuses `run_cell()` with `DaemonError` whose `status` is
 
 `loommux.notify(text)` is how code in a kernel, an alarm in a `post_run_cell`
 hook for instance, tells the agent something about this moment. A notice is
-not output: no output stream holds it and the 5,000-token limit never omits it.
+not output: no output stream holds it and the 8,192-token limit never omits it.
 The next tool result ends with every notice no result has delivered, each
 once, labeled `In [N] · ` when another cell spoke it and `Startup · ` when a
 startup file did. They come in one envelope that starts a line, with the
@@ -591,12 +591,12 @@ Each execution retains five append-only text projections:
 | `result` | `text/plain` from IPython execute-result and display-data events. |
 | `traceback` | Traceback text from Python error events. |
 
-Completed combined output of at most 5,000 `o200k_base` tokens is returned by
+Completed combined output of at most 8,192 `o200k_base` tokens is returned by
 `run_cell` and `wait` beneath an `In [execution]:` header. A display result then
 keeps its IPython-style `Out[execution]:` line; a silent cell returns only the
 input header, and stdout or traceback remains in its original combined order.
 For an execution that is still running, or for an unmarked terminal execution
-whose combined output exceeds 5,000 tokens, the response retains the record but
+whose combined output exceeds 8,192 tokens, the response retains the record but
 omits the full body. Its omission notice reports the combined output's total
 lines, Unicode code point characters, and UTF-8 size using one binary unit (`B`,
 `KiB`, `MiB`, and so on). The structured `run_cell`, `wait`, and
@@ -644,7 +644,7 @@ build_report()
 ```
 
 The option applies only to that execution. Once the execution is terminal, it
-bypasses the normal 5,000-token delivery threshold and makes `run_cell` or a
+bypasses the normal 8,192-token delivery threshold and makes `run_cell` or a
 later `wait` return the complete collected `combined` output. It does not cause
 partial running output to be returned and does not alter the input or behavior
 of `read_output` and `search_output`.

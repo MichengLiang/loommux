@@ -17,7 +17,7 @@ from loommux.notice import NOTICES_PER_EXECUTION, bounded, more_notices
 
 ExecutionStatus = Literal["running", "completed", "error", "interrupted", "killed"]
 OUTPUT_TOKEN_ENCODING = "o200k_base"
-OUTPUT_TOKEN_LIMIT = 5_000
+OUTPUT_TOKEN_LIMIT = 8_192
 
 
 @cache

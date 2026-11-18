@@ -1,6 +1,6 @@
 """The notice channel: how code in a kernel speaks to the agent apart from a cell's output.
 
-Output is what a cell produced, and the 5,000-token limit may omit it. A notice
+Output is what a cell produced, and the 8,192-token limit may omit it. A notice
 is the environment telling the agent something about this moment, so it never
 enters an output stream and is never cut with one. Because it passes that guard,
 its bound is part of its shape. The rules and their reasons are in

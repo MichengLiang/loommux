@@ -6,6 +6,8 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+from loommux.execution.record import OUTPUT_TOKEN_LIMIT
+
 
 def format_tool_result_text(tool_name: str, status: Mapping[str, Any]) -> str:
     """Render one session status into the text surface intended for MCP."""
@@ -74,7 +76,7 @@ def format_output_token_limit_notice(status: Mapping[str, Any]) -> str:
     total_bytes = _number(status.get("output_total_utf8_bytes"))
     return "\n".join(
         (
-            f'Output omitted: {total_lines:,} lines, {total_characters:,} characters, {_format_binary_size(total_bytes)}; exceeds the 5,000-token limit.',
+            f"Output omitted: {total_lines:,} lines, {total_characters:,} characters, {_format_binary_size(total_bytes)}; exceeds the {OUTPUT_TOKEN_LIMIT:,}-token limit.",
             "如果对于这些信息你已经明确知道需要完整阅读，那么请在 cell 第一行写上 ``%%loommux --full-output``",
             "如果你不知道是否需要完整阅读，你可以利用``Search text``更精细地了解所需信息的更精确的位置，再完整获取与阅读。",
           """

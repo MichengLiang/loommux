@@ -25,7 +25,7 @@ data does not include it.
 
 ## Delivery Behavior
 
-Without `--full-output`, terminal combined output exceeding 5,000
+Without `--full-output`, terminal combined output exceeding 8,192
 `o200k_base` tokens remains stored but is omitted from `run_cell` and `wait`.
 With the option, a terminal response returns the entire combined stream
 regardless of its token count. A running execution still returns the normal

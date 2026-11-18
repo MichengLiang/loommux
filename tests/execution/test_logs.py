@@ -169,7 +169,7 @@ def test_execution_tracks_error_interrupt_and_complete_snapshots() -> None:
     assert status_snapshot["output_total_utf8_bytes"] == snapshot["output_total_utf8_bytes"]
 
 
-@pytest.mark.parametrize(("token_count", "omitted"), [(5_000, False), (5_001, True)])
+@pytest.mark.parametrize(("token_count", "omitted"), [(execution_module.OUTPUT_TOKEN_LIMIT, False), (execution_module.OUTPUT_TOKEN_LIMIT + 1, True)])
 def test_execution_applies_the_token_limit(
     monkeypatch: pytest.MonkeyPatch,
     token_count: int,
@@ -201,7 +201,7 @@ def test_token_heavy_single_line_output_is_omitted(monkeypatch: pytest.MonkeyPat
     record = Execution(execution=3, kernel_pid=12)
     record.append_stdout("one token-heavy line")
     record.finish()
-    monkeypatch.setattr(execution_module, "_count_output_tokens", lambda _text: 5_001)
+    monkeypatch.setattr(execution_module, "_count_output_tokens", lambda _text: execution_module.OUTPUT_TOKEN_LIMIT + 1)
 
     snapshot = record.snapshot()
 

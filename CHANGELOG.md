@@ -33,6 +33,14 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   transport turns a JSON null into text — and states both accepted forms
   instead of the untrue "must use start:stop".
 
+### Changed
+
+- Automatic terminal output delivery raises its one hard limit to 8,192
+  `o200k_base` tokens, from 5,000. The omission notice takes the number from
+  `OUTPUT_TOKEN_LIMIT` instead of spelling it out, so the notice follows the
+  constant; the two tool descriptions, the README and the design documents
+  still state it in words and were updated by hand.
+
 ## [0.4.0] - 2026-10-26
 
 ### Added
@@ -77,7 +85,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   `Startup · NAME failed: …` notice and the next file still runs.
 - `loommux.notify(text)` speaks to the agent apart from a cell's output, from
   the cell or its `pre_run_cell` / `post_run_cell` hooks. A notice never
-  enters an output stream and is never omitted by the 5,000-token limit:
+  enters an output stream and is never omitted by the 8,192-token limit:
   every tool result ends with the notices no result has delivered, each once,
   labeled `In [N] · ` when it belongs to another cell and `Startup · ` when a
   startup file spoke it, before `Kernel:` and `Lease alert`; structured

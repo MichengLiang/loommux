@@ -93,7 +93,7 @@ the file runs:
 
 A notice says what nothing else says. How long a cell ran, for one, is already
 on the first line of every result, so an environment that repeated it would
-only spend the one place that the 5,000-token limit never cuts.
+only spend the one place that the 8,192-token limit never cuts.
 
 ## 3. Asking the daemon: child kernels nobody uses
 
@@ -158,7 +158,7 @@ build has run nothing since 2026-10-23T20:30:03.526315+00:00; loommux.recycle('b
 The notices come after the cell's output in one `<loommux-notice>` envelope,
 which starts a line whatever the output ended with. They are not part of any
 output stream, so `read_output` never shows them, and a cell whose output
-passes the 5,000-token limit still ends with them, after the omission message.
+passes the 8,192-token limit still ends with them, after the omission message.
 Each is delivered once.
 
 ## 5. When a startup file breaks

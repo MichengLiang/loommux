@@ -251,7 +251,7 @@ def create_mcp(result_mode: ResultMode, *, control_url: str | None = None, confi
         每个结果第一行写着这次执行跑了多久，如 ``In [7] · 54.3 s:``，还在跑时是从提交到现在；
         下一次估计照着它修正。
 
-        ``--full-output``:让本次 execution 在终态时返回完整 combined 正文，突破默认 5,000-token 阈值限制；
+        ``--full-output``:让本次 execution 在终态时返回完整 combined 正文，突破默认 8,192-token 阈值限制；
         在明确需要完整阅读某些文件、资料时使用，避免反复阅读的开销。
 
         ``--kernel NAME`` 写另一个 kernel 的名字，把这个 cell 交给它::
@@ -451,7 +451,7 @@ def create_mcp(result_mode: ResultMode, *, control_url: str | None = None, confi
         ------------
 
         当所选 execution 的 cell 头含 ``--full-output`` 且已达到终态时，本工具
-        直接返回完整 combined 正文，可以突破 5,000-token 省略；仍在运行的
+        直接返回完整 combined 正文，可以突破 8,192-token 省略；仍在运行的
         execution 继续返回 running。
 
         Args:
