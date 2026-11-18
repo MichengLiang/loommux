@@ -52,8 +52,7 @@ async def churn() -> dict:
     async with anyio.create_task_group() as tg:
         for i in range(CHURN):
             tg.start_soon(bounded, i)
-    return {"kernels": CHURN, "seconds": round(time.perf_counter() - t, 1), "before": before,
-            "after": process_facts(), "children_left": children()}
+    return {"kernels": CHURN, "seconds": round(time.perf_counter() - t, 1), "before": before, "after": process_facts(), "children_left": children()}
 
 
 async def cancelled_start(delay: float, shielded_cleanup: bool) -> dict:
@@ -78,8 +77,7 @@ async def cancelled_start(delay: float, shielded_cleanup: bool) -> dict:
     if not shielded_cleanup and manager.has_kernel:
         await manager.shutdown_kernel(now=True)  # release its sockets so the next case starts clean
     remove_root(root)
-    return {"delay": delay, "shielded_cleanup": shielded_cleanup, "cancelled": scope.cancelled_caught,
-            "orphans": len(orphans), "leaked_fds": leaked_fds}
+    return {"delay": delay, "shielded_cleanup": shielded_cleanup, "cancelled": scope.cancelled_caught, "orphans": len(orphans), "leaked_fds": leaked_fds}
 
 
 async def cancelled_receive() -> dict:
@@ -107,17 +105,18 @@ async def cancelled_receive() -> dict:
     client.stop_channels()
     await manager.shutdown_kernel(now=True)
     remove_root(root)
-    return {"cancels": cancels, "lines_received": len(lines), "lines_expected": 2000,
-            "in_order": lines == [str(i) for i in range(2000)], "channel_after": after["stream"].strip()}
+    return {
+        "cancels": cancels,
+        "lines_received": len(lines),
+        "lines_expected": 2000,
+        "in_order": lines == [str(i) for i in range(2000)],
+        "channel_after": after["stream"].strip(),
+    }
 
 
 async def main() -> None:
     report = {"churn": await churn()}
-    report["cancelled_start"] = [
-        await cancelled_start(delay, shielded)
-        for shielded in (False, True)
-        for delay in (0.0, 0.02, 0.1, 0.3)
-    ]
+    report["cancelled_start"] = [await cancelled_start(delay, shielded) for shielded in (False, True) for delay in (0.0, 0.02, 0.1, 0.3)]
     report["cancelled_receive"] = await cancelled_receive()
     report["final"] = process_facts()
     report["sync_bridge_calls"] = dict(SYNC_BRIDGE)

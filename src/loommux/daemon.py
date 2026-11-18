@@ -203,7 +203,15 @@ class Daemon:
         here = "" if self.identity is None else f" · this kernel {self.identity.name}"
         return f"loommux daemon {where}{here}"
 
-    def _request(self, method: str, path: str, *, json: Any = None, params: dict[str, str] | None = None, timeout: float = _CONTROL_TIMEOUT_SECONDS) -> dict[str, Any]:  # noqa: ANN401
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json: Any = None,  # noqa: ANN401
+        params: dict[str, str] | None = None,
+        timeout: float = _CONTROL_TIMEOUT_SECONDS,
+    ) -> dict[str, Any]:  # noqa: ANN401
         import httpx
 
         if self.url is None:
@@ -267,7 +275,9 @@ class Kernel:
         """As the ``execution_status`` tool, for this kernel."""
         return self._session("GET", f"/executions/{_selected(execution)}")
 
-    def read_output(self, execution: int | None = None, stream: str = "combined", line_range: str | None = None, max_chars: int | None = None) -> dict[str, Any]:
+    def read_output(
+        self, execution: int | None = None, stream: str = "combined", line_range: str | None = None, max_chars: int | None = None
+    ) -> dict[str, Any]:
         """As the ``read_output`` tool, for this kernel; the lines are ``["text"]``."""
         params = {"stream": stream} | _present(line_range=line_range, max_chars=max_chars)
         return self._session("GET", f"/executions/{_selected(execution)}/output", params=params)
@@ -288,7 +298,9 @@ class Kernel:
         params |= {"ignore_case": "true"} if ignore_case else {}
         return self._session("GET", f"/executions/{_selected(execution)}/search", params=params | _present(max_chars=max_chars))
 
-    def wait(self, execution: int | None = None, timeout_seconds: float = DEFAULT_WAIT_SECONDS, silence_seconds: float = DEFAULT_SILENCE_SECONDS) -> dict[str, Any]:
+    def wait(
+        self, execution: int | None = None, timeout_seconds: float = DEFAULT_WAIT_SECONDS, silence_seconds: float = DEFAULT_SILENCE_SECONDS
+    ) -> dict[str, Any]:
         """As the ``wait`` tool, for this kernel: running out of time or into silence ends this call, never the cell."""
         body = {"timeout_seconds": timeout_seconds, "silence_seconds": silence_seconds}
         return self._session("POST", f"/executions/{_selected(execution)}/wait", json=body, timeout=timeout_seconds + _CONTROL_TIMEOUT_SECONDS)

@@ -78,11 +78,7 @@ CONSOLE_STALL_SECONDS = 8
 # before NO_PROXY is consulted, so a developer's ALL_PROXY=socks5h://... makes
 # even a loopback client (FastMCP's transport included) require the optional
 # socksio package. The script only talks to the server it starts on loopback.
-PROXY_ENVIRONMENT = tuple(
-    variant
-    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
-    for variant in (name, name.lower())
-)
+PROXY_ENVIRONMENT = tuple(variant for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY") for variant in (name, name.lower()))
 # After recycling every resource the server is back at its startup count (8 at
 # start, 7 after a 60 s run of 380 sessions). Event loops left to the garbage
 # collector cost three descriptors per kernel start or shutdown, 863 after a

@@ -47,7 +47,7 @@ def test_the_header_the_wait_tool_and_a_kernels_methods_share_one_silence(tmp_pa
                 "build.wait(r['execution'], 10)\n"
                 # S8: without arguments the cell's own header decides the wait.
                 "started = time.monotonic()\n"
-                "h = build.run_cell(\"%%loommux --wait 1 --silence 5\\nimport time\\ntime.sleep(30)\")\n"
+                'h = build.run_cell("%%loommux --wait 1 --silence 5\\nimport time\\ntime.sleep(30)")\n'
                 "took = time.monotonic() - started\n"
                 "build.interrupt()\n"
                 "print(r['status'], r['silent_seconds'] >= 1, r['recent_lines'], w['status'], w['silent_seconds'] >= 1, h['status'], 0.9 < took < 4)",
@@ -64,9 +64,13 @@ def test_the_header_the_wait_tool_and_a_kernels_methods_share_one_silence(tmp_pa
 def test_a_result_returned_before_its_cell_ends_carries_what_it_said_so_far_from_a_child_too(tmp_path: Path) -> None:
     async def scenario(origin: str) -> None:
         async with LeaseAwareClient(f"{origin}/mcp", "agent") as agent:
-            own = await agent.call_tool("run_cell", {"freeform": "%%loommux --wait 1\nimport time\nloommux.notify('early')\ntime.sleep(3)\nloommux.notify('late')"})
+            own = await agent.call_tool(
+                "run_cell", {"freeform": "%%loommux --wait 1\nimport time\nloommux.notify('early')\ntime.sleep(3)\nloommux.notify('late')"}
+            )
             own_end = await agent.call_tool("wait", {"timeout_seconds": 10})
-            forwarded = await agent.call_tool("run_cell", {"freeform": "%%loommux --kernel build --wait 3\nimport time\nloommux.notify('midway')\ntime.sleep(5)"})
+            forwarded = await agent.call_tool(
+                "run_cell", {"freeform": "%%loommux --kernel build --wait 3\nimport time\nloommux.notify('midway')\ntime.sleep(5)"}
+            )
             forwarded_end = await agent.call_tool("wait", {"timeout_seconds": 15})
 
         assert running(own) and said(own) == ["early"]
@@ -138,7 +142,10 @@ def test_notices_reach_the_agent_from_its_kernel_and_through_a_forwarded_cell(tm
         assert [untimed(block.text) for block in own.content][0] == "In [1]:\nOut[1]: 'main'\n"
         assert own.content[1].text.startswith("\n<loommux-notice>\nfrom the main kernel\nKernel: private-")
         # The child's own Out label is its own count; the notice names the child.
-        assert [untimed(block.text) for block in forwarded.content] == ["In [2]:\nOut[1]: 'child'\n", "\n<loommux-notice>\nbuild · from the child\n</loommux-notice>"]
+        assert [untimed(block.text) for block in forwarded.content] == [
+            "In [2]:\nOut[1]: 'child'\n",
+            "\n<loommux-notice>\nbuild · from the child\n</loommux-notice>",
+        ]
         assert all("from the" not in block.text for block in later.content)
 
     workspace = tmp_path / "workspace"
@@ -151,10 +158,15 @@ def test_notices_reach_the_agent_from_its_kernel_and_through_a_forwarded_cell(tm
 def test_a_kernel_opens_runs_and_holds_kernels_that_leave_with_it(tmp_path: Path) -> None:
     async def scenario(origin: str) -> None:
         async with LeaseAwareClient(f"{origin}/mcp", "agent") as agent:
-            opened = await output(agent, "build = loommux.create('build')\nprint(build.name, build.snapshot['scope'], build.snapshot['home'] == loommux.self.name)")
+            opened = await output(
+                agent, "build = loommux.create('build')\nprint(build.name, build.snapshot['scope'], build.snapshot['home'] == loommux.self.name)"
+            )
             assert opened == "build child True\n"
 
-            started = await output(agent, "n = build.run_cell(\"import time\\nprint('a', flush=True)\\ntime.sleep(0.5)\\nprint('b')\\n6 * 7\", wait_seconds=0)['execution']\nprint(n, build.execution_status(n)['status'])")
+            started = await output(
+                agent,
+                "n = build.run_cell(\"import time\\nprint('a', flush=True)\\ntime.sleep(0.5)\\nprint('b')\\n6 * 7\", wait_seconds=0)['execution']\nprint(n, build.execution_status(n)['status'])",
+            )
             assert started == "1 running\n"
             finished = await output(
                 agent,
@@ -179,7 +191,9 @@ def test_a_kernel_opens_runs_and_holds_kernels_that_leave_with_it(tmp_path: Path
             # sibling's name resolves to the sibling: every kernel here leaves
             # with the agent's main kernel.
             await output(agent, "build.run_cell(\"loommux.create('cache')\")\nloommux['cache'].run_cell(\"loommux['build']\")")
-            home = await output(agent, "print(sorted((k.name, k.snapshot['scope'], k.snapshot['home']) for k in loommux.kernels() if k.name != loommux.self.name))")
+            home = await output(
+                agent, "print(sorted((k.name, k.snapshot['scope'], k.snapshot['home']) for k in loommux.kernels() if k.name != loommux.self.name))"
+            )
             agent_name = (await output(agent, "print(loommux.self.name)")).strip()
             assert home == f"[('build', 'child', '{agent_name}'), ('cache', 'child', '{agent_name}')]\n"
             build_id = (await output(agent, "print(build.id)")).strip()
@@ -260,7 +274,9 @@ def test_a_header_naming_another_kernel_forwards_the_cell_there(tmp_path: Path) 
         async with LeaseAwareClient(f"{origin}/mcp", "agent") as agent:
             me = (await output(agent, "print(loommux.self.name)")).strip()
 
-            relayed = await output(agent, "%%loommux --kernel build --wait 30\nimport time\nfor i in range(3):\n    print(i, flush=True)\n    time.sleep(0.2)\n6 * 7")
+            relayed = await output(
+                agent, "%%loommux --kernel build --wait 30\nimport time\nfor i in range(3):\n    print(i, flush=True)\n    time.sleep(0.2)\n6 * 7"
+            )
             assert relayed == "0\n1\n2\nOut[1]: 42\n"
             assert await output(agent, "%%loommux --kernel build --wait 30\n%%bash\necho from-bash") == "from-bash\n"
             assert await output(agent, "%%loommux --kernel build\nimport asyncio\nawait asyncio.sleep(0)\n'awaited'") == "Out[3]: 'awaited'\n"
@@ -277,7 +293,9 @@ def test_a_header_naming_another_kernel_forwards_the_cell_there(tmp_path: Path) 
             assert "never" not in cycle
             assert cycle.rstrip().endswith(f"ForwardedCellError: build: ForwardedCellError: {me}: busy: kernel is already executing code")
 
-            running = await agent.call_tool("run_cell", {"freeform": "%%loommux --kernel build --wait 0.5\nimport time\nprint('started', flush=True)\ntime.sleep(30)"})
+            running = await agent.call_tool(
+                "run_cell", {"freeform": "%%loommux --kernel build --wait 0.5\nimport time\nprint('started', flush=True)\ntime.sleep(30)"}
+            )
             assert "started" in running.content[0].text or "Running" in running.content[0].text
             for _ in range(50):
                 seen = await agent.call_tool("read_output", {})

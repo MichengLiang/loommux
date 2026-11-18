@@ -142,10 +142,7 @@ def test_protocol_renewal_keeps_the_lease_of_a_resource_whose_kernel_exited(
         await asyncio.sleep(0.01)
 
         assert await manager.renew_client_lease(client.client_id)
-        assert (
-            resource.client_leases[client.client_id].renewed_at
-            > previous_renewal
-        )
+        assert resource.client_leases[client.client_id].renewed_at > previous_renewal
         await manager.stop()
 
     asyncio.run(scenario())

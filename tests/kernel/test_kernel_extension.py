@@ -161,7 +161,9 @@ class _Execution:
 
 
 class _Daemon:
-    def __init__(self, job: _Execution | None = None, refusal: DaemonError | None = None, identity: KernelIdentity | None = None, target_id: str = "target-id") -> None:
+    def __init__(
+        self, job: _Execution | None = None, refusal: DaemonError | None = None, identity: KernelIdentity | None = None, target_id: str = "target-id"
+    ) -> None:
         self.job, self.refusal, self.bodies = job, refusal, []
         self.identity, self.target_id = identity, target_id
         self.spoken: list[str] = []
@@ -214,11 +216,13 @@ def test_forward_relays_output_until_the_target_completes() -> None:
 
 
 def test_forward_speaks_each_notice_as_it_arrives_between_the_output() -> None:
-    job = _Execution([
-        state("running", "a\n", 2, notices=("memory is low",)),
-        state("running", "", 2, notices=("still low",)),
-        state("completed", "b\n", 4, notices=("and 1 more notice that was not kept",)),
-    ])
+    job = _Execution(
+        [
+            state("running", "a\n", 2, notices=("memory is low",)),
+            state("running", "", 2, notices=("still low",)),
+            state("completed", "b\n", 4, notices=("and 1 more notice that was not kept",)),
+        ]
+    )
     heard: list[str] = []
 
     class Listening(_Daemon):

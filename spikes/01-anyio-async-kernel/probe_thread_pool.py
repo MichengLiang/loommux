@@ -76,8 +76,7 @@ async def side_b(waiters: int = 1000) -> dict:
         for _ in range(waiters):
             tg.start_soon(wait_like_a_tool)
         tg.start_soon(bystander)
-    return {"waiters": waiters, "threads": threading.active_count(),
-            "bystander_max_lateness_ms": round(max(lateness) * 1000, 2)}
+    return {"waiters": waiters, "threads": threading.active_count(), "bystander_max_lateness_ms": round(max(lateness) * 1000, 2)}
 
 
 if __name__ == "__main__":

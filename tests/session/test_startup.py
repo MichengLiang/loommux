@@ -89,7 +89,9 @@ def test_a_startup_file_that_does_not_finish_is_interrupted_and_the_next_still_r
         session.close()
 
 
-async def test_the_configured_startup_directory_reaches_every_kernel_and_its_failures_reach_the_agent(tmp_path: Path, startup: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_configured_startup_directory_reaches_every_kernel_and_its_failures_reach_the_agent(
+    tmp_path: Path, startup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     monkeypatch.chdir(workspace)
@@ -100,6 +102,8 @@ async def test_the_configured_startup_directory_reaches_every_kernel_and_its_fai
 
     assert untimed(first.content[0].text) == "In [1]:\nOut[1]: 1\n"
     # The first call also names the session's main kernel, in the same envelope.
-    assert first.content[1].text.startswith("\n<loommux-notice>\nStartup · hello from startup\nStartup · 20-broken.py failed: NameError: name 'nope' is not defined\nKernel: private-")
+    assert first.content[1].text.startswith(
+        "\n<loommux-notice>\nStartup · hello from startup\nStartup · 20-broken.py failed: NameError: name 'nope' is not defined\nKernel: private-"
+    )
     assert first.content[1].text.endswith(" (opened)\n</loommux-notice>")
     assert [untimed(block.text) for block in second.content] == ["In [2]:\nOut[2]: 1\n"]

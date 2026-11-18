@@ -52,7 +52,10 @@ async def tour(origin: str, project: Path) -> None:
 
         step("1. The first cell names the main kernel; the startup files ran before it and took no number")
         # The idle-children threshold is thirty minutes; a tour cannot wait that long.
-        seen = await call("run_cell", freeform="%%loommux --attach 巡览 --create\n_IDLE = timedelta(seconds=2)\nprint('hooks from startup/:', _moved.__name__, _idle_children.__name__)")
+        seen = await call(
+            "run_cell",
+            freeform="%%loommux --attach 巡览 --create\n_IDLE = timedelta(seconds=2)\nprint('hooks from startup/:', _moved.__name__, _idle_children.__name__)",
+        )
         expect(seen, "In [1] ·", "hooks from startup/: _moved _idle_children", "Kernel: 巡览 (opened)")
 
         step("2. --kernel build runs one cell in a child kernel, opened on first use")
@@ -62,7 +65,13 @@ async def tour(origin: str, project: Path) -> None:
         step("3. A loud cell that moves the directory: the output is omitted, the two notices are not; they come in the envelope")
         # The sleep lets build sit idle past the lowered threshold.
         seen = await call("run_cell", freeform="import os, time\ntime.sleep(2.5)\nos.chdir('..')\nprint('word ' * 30000)")
-        expect(seen, "Output omitted", f"\n<loommux-notice>\n📁 working directory is now {project}, was {project / 'src'}", "build has run nothing since", "\n</loommux-notice>")
+        expect(
+            seen,
+            "Output omitted",
+            f"\n<loommux-notice>\n📁 working directory is now {project}, was {project / 'src'}",
+            "build has run nothing since",
+            "\n</loommux-notice>",
+        )
 
         step("4. The daemon's buttons and a kernel's, from Python inside the main kernel")
         seen = await call(
@@ -93,7 +102,9 @@ def serving(launch: Path) -> Iterator[tuple[str, Path]]:
         port = probe.getsockname()[1]
     log = launch.parent / "loommux.log"
     with log.open("w") as sink:
-        process = subprocess.Popen([sys.executable, "-m", "loommux.mcp.server", "--server", "--port", str(port)], cwd=launch, stdout=sink, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(
+            [sys.executable, "-m", "loommux.mcp.server", "--server", "--port", str(port)], cwd=launch, stdout=sink, stderr=subprocess.STDOUT
+        )
     try:
         origin = f"http://127.0.0.1:{port}"
         deadline = time.monotonic() + 30

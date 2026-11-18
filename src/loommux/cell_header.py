@@ -119,7 +119,14 @@ def parse_header_arguments(arguments: str) -> CellHeader:
     options = _PARSER.parse_args(tokens)
     if options.create and options.attach is None:
         raise CellHeaderError("--create applies only to --attach NAME")
-    return CellHeader(wait_seconds=options.wait, full_output=options.full_output, kernel=options.kernel, attach=options.attach, create=options.create, silence_seconds=options.silence)
+    return CellHeader(
+        wait_seconds=options.wait,
+        full_output=options.full_output,
+        kernel=options.kernel,
+        attach=options.attach,
+        create=options.create,
+        silence_seconds=options.silence,
+    )
 
 
 def first_cell_line(lines: Sequence[str]) -> str | None:

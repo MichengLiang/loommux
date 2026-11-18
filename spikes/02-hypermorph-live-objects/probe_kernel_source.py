@@ -144,7 +144,15 @@ async def measured(mode: str, shape: str, total_mb: int) -> dict:
                 "poke_wait_max_ms": worst_ms(waits),
             }
         seconds = time.perf_counter() - started
-        return {"mode": mode, "shape": shape, "total_mb": total_mb, "seconds": round(seconds, 3), "mb_per_s": round(total_mb / seconds, 1), **summary(sizes), **extra}
+        return {
+            "mode": mode,
+            "shape": shape,
+            "total_mb": total_mb,
+            "seconds": round(seconds, 3),
+            "mb_per_s": round(total_mb / seconds, 1),
+            **summary(sizes),
+            **extra,
+        }
 
     return await with_kernel(body)
 
@@ -167,7 +175,14 @@ async def interrupt() -> dict:
                 await task.wait()
             ended = time.perf_counter() - started
             final = await runtime.snapshot("e")
-        return {"mode": "interrupt", "status": final.state["status"], "flood_mib": round(final.state["chars"] / 2**20, 1), "command_ms": round(command * 1000, 2), "to_terminal_ms": round(ended * 1000, 1), **summary(sizes)}
+        return {
+            "mode": "interrupt",
+            "status": final.state["status"],
+            "flood_mib": round(final.state["chars"] / 2**20, 1),
+            "command_ms": round(command * 1000, 2),
+            "to_terminal_ms": round(ended * 1000, 1),
+            **summary(sizes),
+        }
 
     return await with_kernel(body)
 

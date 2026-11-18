@@ -187,25 +187,16 @@ class Execution:
         for mime_type in IMAGE_MIME_PREFERENCE:
             if mime_type in data:
                 detail = metadata.get("detail") if isinstance(metadata, dict) else None
-                self.presentation.append(
-                    PresentationImage(data[mime_type], mime_type, detail, ordinal)
-                )
+                self.presentation.append(PresentationImage(data[mime_type], mime_type, detail, ordinal))
                 return
 
         unsupported = next(
-            (
-                mime_type
-                for mime_type in data
-                if isinstance(mime_type, str) and mime_type.startswith("image/")
-            ),
+            (mime_type for mime_type in data if isinstance(mime_type, str) and mime_type.startswith("image/")),
             None,
         )
         if unsupported is not None:
             self.presentation.append(
-                PresentationFailure(
-                    f"Image delivery failed for execution {self.execution} display "
-                    f"{ordinal}: unsupported MIME type {unsupported}."
-                )
+                PresentationFailure(f"Image delivery failed for execution {self.execution} display {ordinal}: unsupported MIME type {unsupported}.")
             )
 
     @property
@@ -234,11 +225,7 @@ class Execution:
         self.done.set()
 
     def record_kernel_exit(self, returncode: int | None) -> None:
-        detail = (
-            "kernel process exited"
-            if returncode is None
-            else f"kernel process exited with status {returncode}"
-        )
+        detail = "kernel process exited" if returncode is None else f"kernel process exited with status {returncode}"
         self.error = {
             "ename": "KernelProcessExited",
             "evalue": detail,

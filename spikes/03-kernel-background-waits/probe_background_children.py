@@ -22,8 +22,12 @@ def facts() -> None:
     send_signal = inspect.getsource(LocalProvisioner.send_signal)
     print("LocalProvisioner.send_signal calls os.killpg on the kernel's group:", "os.killpg(self.pgid, signum)" in send_signal)
     connect = inspect.getsource(subprocess_cli)
-    print("Agent SDK starts claude with anyio.open_process:", "anyio.open_process(" in connect,
-          "· with a session or group of its own:", any(word in connect for word in ("start_new_session", "process_group", "setsid")))
+    print(
+        "Agent SDK starts claude with anyio.open_process:",
+        "anyio.open_process(" in connect,
+        "· with a session or group of its own:",
+        any(word in connect for word in ("start_new_session", "process_group", "setsid")),
+    )
 
 
 async def main() -> None:

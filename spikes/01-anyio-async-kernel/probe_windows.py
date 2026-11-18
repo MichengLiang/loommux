@@ -48,15 +48,18 @@ class SpikeKernelManager(AsyncKernelManager):
 def new_manager() -> tuple[SpikeKernelManager, Path]:
     root = Path(tempfile.mkdtemp(prefix="spike-kernel-"))
     cf = root / "kernel.json"
-    spec = KernelSpec(argv=[sys.executable, "-m", "ipykernel_launcher", "-f", str(cf),
-                            "--HistoryManager.enabled=False"],
-                      display_name="spike", language="python", interrupt_mode="signal", resource_dir=str(root))
+    spec = KernelSpec(
+        argv=[sys.executable, "-m", "ipykernel_launcher", "-f", str(cf), "--HistoryManager.enabled=False"],
+        display_name="spike",
+        language="python",
+        interrupt_mode="signal",
+        resource_dir=str(root),
+    )
     return SpikeKernelManager(spec, connection_file=str(cf), kernel_name=""), root
 
 
 def facts() -> dict:
-    return {"handles": ME.num_handles(), "threads": sorted(t.name for t in threading.enumerate()),
-            "children": len(ME.children(recursive=True))}
+    return {"handles": ME.num_handles(), "threads": sorted(t.name for t in threading.enumerate()), "children": len(ME.children(recursive=True))}
 
 
 async def collect(client, msg_id: str, limit: float = 60) -> dict:
@@ -91,8 +94,7 @@ async def stop(manager, client, root) -> None:
 
 
 async def main() -> dict:
-    report = {"platform": platform.platform(), "python": sys.version.split()[0],
-              "loop": type(asyncio.get_running_loop()).__name__, "before": facts()}
+    report = {"platform": platform.platform(), "python": sys.version.split()[0], "loop": type(asyncio.get_running_loop()).__name__, "before": facts()}
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         manager, client, root = await started()

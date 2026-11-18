@@ -93,9 +93,7 @@ def install_control_routes(
 
     @mcp.custom_route("/api/lease-policy", methods=["GET"])
     async def get_policy(_: Request) -> Response:
-        return JSONResponse(
-            {"policy": (await manager().policy_manager.current()).as_dict()}
-        )
+        return JSONResponse({"policy": (await manager().policy_manager.current()).as_dict()})
 
     @mcp.custom_route("/api/lease-policy", methods=["PUT"])
     async def update_policy(request: Request) -> Response:
@@ -106,9 +104,7 @@ def install_control_routes(
             selected = manager()
             previous = await selected.policy_manager.current()
             policy = await selected.policy_manager.update(
-                mode=LeaseMode(
-                    str(body.get("mode", previous.mode.value)).strip().lower()
-                ),
+                mode=LeaseMode(str(body.get("mode", previous.mode.value)).strip().lower()),
                 private_activity_timeout_seconds=_number(
                     body,
                     "private_activity_timeout_seconds",
@@ -172,7 +168,9 @@ def install_control_routes(
             return JSONResponse({"ok": False, "message": "source must be a string, and wait_seconds and silence_seconds numbers"}, status_code=400)
         return await _session_call(
             request,
-            lambda session: session.run_cell(source, wait_seconds=None if wait_seconds is None else float(wait_seconds), silence_seconds=None if silence is None else float(silence)),
+            lambda session: session.run_cell(
+                source, wait_seconds=None if wait_seconds is None else float(wait_seconds), silence_seconds=None if silence is None else float(silence)
+            ),
         )
 
     @mcp.custom_route("/api/resources/{resource_id}/rename", methods=["POST"])
@@ -272,21 +270,15 @@ def install_control_routes(
 
     @mcp.custom_route("/api/resources/{resource_id}/interrupt", methods=["POST"])
     async def interrupt_resource(request: Request) -> Response:
-        return await _resource_action(
-            lambda: manager().interrupt(request.path_params["resource_id"])
-        )
+        return await _resource_action(lambda: manager().interrupt(request.path_params["resource_id"]))
 
     @mcp.custom_route("/api/resources/{resource_id}/restart", methods=["POST"])
     async def restart_resource(request: Request) -> Response:
-        return await _resource_action(
-            lambda: manager().restart(request.path_params["resource_id"])
-        )
+        return await _resource_action(lambda: manager().restart(request.path_params["resource_id"]))
 
     @mcp.custom_route("/api/resources/{resource_id}/health", methods=["POST"])
     async def health_resource(request: Request) -> Response:
-        return await _resource_action(
-            lambda: manager().health(request.path_params["resource_id"])
-        )
+        return await _resource_action(lambda: manager().health(request.path_params["resource_id"]))
 
     @mcp.custom_route("/api/resources/{resource_id}/recycle", methods=["POST"])
     async def recycle_resource(request: Request) -> Response:

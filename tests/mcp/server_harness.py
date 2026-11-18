@@ -110,9 +110,7 @@ async def wait_for_resource_count(
     deadline = time.monotonic() + timeout
     async with httpx.AsyncClient(timeout=1) as http:
         while time.monotonic() < deadline:
-            resources = (await http.get(f"{origin}/api/resources")).json()[
-                "resources"
-            ]
+            resources = (await http.get(f"{origin}/api/resources")).json()["resources"]
             if len(resources) == expected:
                 return resources
             await asyncio.sleep(0.03)

@@ -8,11 +8,7 @@ from loommux.identity import IDENTITY_ENVIRONMENT
 # before NO_PROXY is consulted, so a developer's ALL_PROXY=socks5h://... makes
 # even a loopback client require the optional socksio package. Every server a
 # test talks to is one it started on loopback, so no proxy ever applies.
-PROXY_ENVIRONMENT = tuple(
-    variant
-    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
-    for variant in (name, name.lower())
-)
+PROXY_ENVIRONMENT = tuple(variant for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY") for variant in (name, name.lower()))
 
 
 @pytest.fixture(autouse=True)

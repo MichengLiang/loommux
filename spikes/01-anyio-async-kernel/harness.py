@@ -57,12 +57,13 @@ def new_manager() -> tuple[SpikeKernelManager, Path]:
     root = Path(tempfile.mkdtemp(prefix="spike-kernel-"))
     connection_file = root / "kernel.json"
     spec = KernelSpec(
-        argv=[sys.executable, "-m", "ipykernel_launcher", "-f", str(connection_file),
-              "--HistoryManager.enabled=False", "--InteractiveShell.colors=nocolor"],
-        display_name="spike", language="python", interrupt_mode="signal", resource_dir=str(root),
+        argv=[sys.executable, "-m", "ipykernel_launcher", "-f", str(connection_file), "--HistoryManager.enabled=False", "--InteractiveShell.colors=nocolor"],
+        display_name="spike",
+        language="python",
+        interrupt_mode="signal",
+        resource_dir=str(root),
     )
-    manager = SpikeKernelManager(spec, connection_file=str(connection_file), kernel_name="",
-                                 transport="ipc", ip=str(root / "ipc"))
+    manager = SpikeKernelManager(spec, connection_file=str(connection_file), kernel_name="", transport="ipc", ip=str(root / "ipc"))
     return manager, root
 
 

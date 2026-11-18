@@ -72,7 +72,4 @@ def _client_address(scope: Scope) -> Address | None:
 def _opens_event_stream(message: Message) -> bool:
     if message["type"] != "http.response.start" or message["status"] != 200:
         return False
-    return any(
-        name == b"content-type" and value.split(b";")[0].strip() == b"text/event-stream"
-        for name, value in message.get("headers", [])
-    )
+    return any(name == b"content-type" and value.split(b";")[0].strip() == b"text/event-stream" for name, value in message.get("headers", []))

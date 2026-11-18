@@ -40,6 +40,4 @@ def install_lease_aware_ping_handler(
         await manager.renew_client_lease(client.client_id)
         return result
 
-    low_level_server.request_handlers[mcp_types.PingRequest] = (
-        lease_aware_ping_handler
-    )
+    low_level_server.request_handlers[mcp_types.PingRequest] = lease_aware_ping_handler

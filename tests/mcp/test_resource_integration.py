@@ -143,7 +143,9 @@ def test_a_session_without_a_standalone_stream_ends_its_results_with_an_alert(
 
     def scenario(origin: str) -> None:
         with httpx.Client(base_url=origin, timeout=5) as http:
-            initialized = rpc(http, None, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "streamless", "version": "0"}}, 1)
+            initialized = rpc(
+                http, None, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "streamless", "version": "0"}}, 1
+            )
             session = initialized.headers["mcp-session-id"]
             rpc(http, session, "notifications/initialized")
             awaiting = rpc(http, session, "tools/call", {"name": "status", "arguments": {}}, 2).text

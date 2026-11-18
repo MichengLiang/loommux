@@ -687,9 +687,7 @@ def test_restart_and_recycle_are_serialized_by_resource_lifecycle(
             BlockingRestartSession.restart_started.wait,
             1,
         )
-        recycle = asyncio.create_task(
-            manager.recycle(resource.resource_id, force=True)
-        )
+        recycle = asyncio.create_task(manager.recycle(resource.resource_id, force=True))
         await asyncio.sleep(0.03)
         assert not recycle.done()
 

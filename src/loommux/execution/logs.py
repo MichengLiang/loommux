@@ -112,7 +112,9 @@ class LineLog:
             "text": "\n".join(_clip_line(line, max_chars) for line in selected),
         }
 
-    def search(self, query: str, *, query_mode: str = "auto", context_before: int = 0, context_after: int = 0, ignore_case: bool = False, max_chars: int | None = None) -> dict[str, object]:
+    def search(
+        self, query: str, *, query_mode: str = "auto", context_before: int = 0, context_after: int = 0, ignore_case: bool = False, max_chars: int | None = None
+    ) -> dict[str, object]:
         max_chars_error = _validate_max_chars(max_chars)
         if max_chars_error is not None:
             return max_chars_error
@@ -126,7 +128,17 @@ class LineLog:
         matched = {number: count for number, line in enumerate(lines, start=1) if (count := matcher(line))}
         selected_numbers = {number for match in matched for number in range(max(1, match - context_before), min(len(lines), match + context_after) + 1)}
         rendered = [f"{'M' if number in matched else 'C'} {number} | {_clip_line(lines[number - 1], max_chars)}" for number in sorted(selected_numbers)]
-        return {"ok": True, "query": query, "query_interpretation": interpretation, "matched_lines": len(matched), "matches": sum(matched.values()), "context_before": context_before, "context_after": context_after, "total_lines": len(lines), "text": "\n".join(rendered)}
+        return {
+            "ok": True,
+            "query": query,
+            "query_interpretation": interpretation,
+            "matched_lines": len(matched),
+            "matches": sum(matched.values()),
+            "context_before": context_before,
+            "context_after": context_after,
+            "total_lines": len(lines),
+            "text": "\n".join(rendered),
+        }
 
     def _split_lines(self) -> list[str]:
         with self._lock:
@@ -234,7 +246,11 @@ def _compile_matcher(query: str, query_mode: str, ignore_case: bool) -> tuple[Ma
     try:
         pattern = re.compile(query, flags)
     except re.error:
-        return {"ok": False, "status": "invalid_query", "message": "query is not a valid regular expression"} if query_mode == "regex" else _compile_matcher(query, "literal", ignore_case)
+        return (
+            {"ok": False, "status": "invalid_query", "message": "query is not a valid regular expression"}
+            if query_mode == "regex"
+            else _compile_matcher(query, "literal", ignore_case)
+        )
     return lambda line: len(pattern.findall(line)), "regex"
 
 

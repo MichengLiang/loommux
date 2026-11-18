@@ -47,9 +47,7 @@ async def fetch_policy(server_url: str) -> Policy:
     policy = Policy(
         mode=str(payload["mode"]),
         generation=int(payload["generation"]),
-        heartbeat_interval_seconds=float(
-            payload["heartbeat_interval_seconds"]
-        ),
+        heartbeat_interval_seconds=float(payload["heartbeat_interval_seconds"]),
         heartbeat_timeout_seconds=float(payload["heartbeat_timeout_seconds"]),
     )
     # A connection lease is held by the standalone GET stream that the

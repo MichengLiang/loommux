@@ -131,9 +131,7 @@ def create_mcp(result_mode: ResultMode, *, control_url: str | None = None, confi
             else:
                 policy = await selected_manager.policy_manager.generation(generation)
             if policy is None:
-                raise ResourceRoutingError(
-                    f"server does not know lease policy generation {generation}"
-                )
+                raise ResourceRoutingError(f"server does not know lease policy generation {generation}")
             async with selected_manager.operation(
                 client,
                 policy,
@@ -353,7 +351,9 @@ def create_mcp(result_mode: ResultMode, *, control_url: str | None = None, confi
         return await call("execution_status", ctx, lambda session: session.execution_status(execution))
 
     @mcp.tool(output_schema=None)
-    async def read_output(ctx: Context, execution: int | None = None, stream: str = "combined", line_range: str | None = None, max_chars: int | None = None) -> ToolResult:
+    async def read_output(
+        ctx: Context, execution: int | None = None, stream: str = "combined", line_range: str | None = None, max_chars: int | None = None
+    ) -> ToolResult:
         """读取一个 execution 的指定输出流。
 
         选择与流
@@ -389,7 +389,17 @@ def create_mcp(result_mode: ResultMode, *, control_url: str | None = None, confi
         return await call("read_output", ctx, lambda session: session.read_output(execution, stream, line_range, max_chars))
 
     @mcp.tool(output_schema=None)
-    async def search_output(ctx: Context, query: str, execution: int | None = None, stream: str = "combined", query_mode: str = "auto", context_before: int = 0, context_after: int = 0, ignore_case: bool = False, max_chars: int | None = None) -> ToolResult:
+    async def search_output(
+        ctx: Context,
+        query: str,
+        execution: int | None = None,
+        stream: str = "combined",
+        query_mode: str = "auto",
+        context_before: int = 0,
+        context_after: int = 0,
+        ignore_case: bool = False,
+        max_chars: int | None = None,
+    ) -> ToolResult:
         """在一个 execution 的指定输出流中搜索文本或正则表达式。
 
         选择与匹配
@@ -424,10 +434,16 @@ def create_mcp(result_mode: ResultMode, *, control_url: str | None = None, confi
             带 ``M`` / ``C`` 行标记的命中与上下文、匹配统计和所选流行数；
             无命中时返回零匹配结果。
         """
-        return await call("search_output", ctx, lambda session: session.search_output(query, execution, stream, query_mode, context_before, context_after, ignore_case, max_chars))
+        return await call(
+            "search_output",
+            ctx,
+            lambda session: session.search_output(query, execution, stream, query_mode, context_before, context_after, ignore_case, max_chars),
+        )
 
     @mcp.tool(output_schema=None, meta=_FULL_BODY_TOOL_META)
-    async def wait(ctx: Context, execution: int | None = None, timeout_seconds: float = DEFAULT_WAIT_SECONDS, silence_seconds: float = DEFAULT_SILENCE_SECONDS) -> ToolResult:
+    async def wait(
+        ctx: Context, execution: int | None = None, timeout_seconds: float = DEFAULT_WAIT_SECONDS, silence_seconds: float = DEFAULT_SILENCE_SECONDS
+    ) -> ToolResult:
         """等待一个 execution 结束，或两个计时器之一到点。
 
         两个计时器

@@ -69,8 +69,13 @@ class SpikeKernelManager(KernelManager):
 def one(i: int) -> None:
     root = Path(tempfile.mkdtemp(prefix="spike-kernel-"))
     cf = root / "kernel.json"
-    spec = KernelSpec(argv=[sys.executable, "-m", "ipykernel_launcher", "-f", str(cf), "--HistoryManager.enabled=False"],
-                      display_name="spike", language="python", interrupt_mode="signal", resource_dir=str(root))
+    spec = KernelSpec(
+        argv=[sys.executable, "-m", "ipykernel_launcher", "-f", str(cf), "--HistoryManager.enabled=False"],
+        display_name="spike",
+        language="python",
+        interrupt_mode="signal",
+        resource_dir=str(root),
+    )
     manager = SpikeKernelManager(spec, connection_file=str(cf), kernel_name="")
     manager.start_kernel(cwd=str(root))
     client = manager.blocking_client()
@@ -83,8 +88,7 @@ def one(i: int) -> None:
                 msg = client.get_iopub_msg(timeout=30)
             except queue.Empty:
                 raise RuntimeError("no idle") from None
-            if msg["parent_header"].get("msg_id") == msg_id and msg["msg_type"] == "status" \
-                    and msg["content"]["execution_state"] == "idle":
+            if msg["parent_header"].get("msg_id") == msg_id and msg["msg_type"] == "status" and msg["content"]["execution_state"] == "idle":
                 break
     finally:
         client.stop_channels()

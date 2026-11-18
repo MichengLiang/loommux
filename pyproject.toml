@@ -140,8 +140,13 @@ executionEnvironments = [
 # Ruff - 目录级别代码规范
 # ========================================
 [tool.ruff]
-line-length = 320
+line-length = 160
 target-version = "py313"
+# Ruff 0.16 也格式化 Markdown 里的 Python 代码块。README 的示例是手工对齐的，
+# docs/raw/ 是按原样保存的原始资料，因此 Markdown 不进入 lint 与 format 的文件发现。
+# 用 extend-exclude 而不是 exclude：后者会替换 ruff 的默认排除，让 .venv 和
+# node_modules 重新进入扫描。
+extend-exclude = ["**/*.md"]
 
 [tool.ruff.lint]
 # 全局启用严格规则
@@ -178,6 +183,9 @@ ignore = [
 # have already defined get_ipython and loommux. They are also the tutorial's
 # code, read line by line, so hook signatures stay unannotated.
 "examples/**/.loommux/startup/*.py" = ["F821", "ANN"]
+# spikes/ 是随报告一起留下的实验探针：排版和其他文件一样，
+# 但它们是临时脚本，不要求类型注解。
+"spikes/**/*.py" = ["ANN"]
 
 [tool.ruff.format]
 quote-style = "double"

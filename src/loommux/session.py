@@ -189,7 +189,9 @@ class IPythonSession:
         record = self._select_execution(execution)
         return {"ok": False, "status": "execution_not_found", "message": "execution was not found"} if record is None else self._status_response(record)
 
-    def read_output(self, execution: int | None = None, stream: str = "combined", line_range: str | None = None, max_chars: int | None = None) -> dict[str, Any]:
+    def read_output(
+        self, execution: int | None = None, stream: str = "combined", line_range: str | None = None, max_chars: int | None = None
+    ) -> dict[str, Any]:
         record, error = self._select_stream(execution, stream)
         if error is not None:
             return error
@@ -201,19 +203,33 @@ class IPythonSession:
             result.update({"execution": record.execution, "stream": stream})
         return result
 
-    def search_output(self, query: str, execution: int | None = None, stream: str = "combined", query_mode: str = "auto", context_before: int = 0, context_after: int = 0, ignore_case: bool = False, max_chars: int | None = None) -> dict[str, Any]:
+    def search_output(
+        self,
+        query: str,
+        execution: int | None = None,
+        stream: str = "combined",
+        query_mode: str = "auto",
+        context_before: int = 0,
+        context_after: int = 0,
+        ignore_case: bool = False,
+        max_chars: int | None = None,
+    ) -> dict[str, Any]:
         record, error = self._select_stream(execution, stream)
         if error is not None:
             return error
         assert record is not None
         line_log = record.logs.get(stream)
         assert line_log is not None
-        result = line_log.search(query, query_mode=query_mode, context_before=context_before, context_after=context_after, ignore_case=ignore_case, max_chars=max_chars)
+        result = line_log.search(
+            query, query_mode=query_mode, context_before=context_before, context_after=context_after, ignore_case=ignore_case, max_chars=max_chars
+        )
         if result.get("ok") is not False:
             result.update({"execution": record.execution, "stream": stream})
         return result
 
-    def wait(self, execution: int | None = None, timeout_seconds: float = DEFAULT_WAIT_SECONDS, silence_seconds: float = DEFAULT_SILENCE_SECONDS) -> dict[str, Any]:
+    def wait(
+        self, execution: int | None = None, timeout_seconds: float = DEFAULT_WAIT_SECONDS, silence_seconds: float = DEFAULT_SILENCE_SECONDS
+    ) -> dict[str, Any]:
         if (error := self._validate_timeout(timeout_seconds) or self._validate_silence(silence_seconds)) is not None:
             return error
         called = time.monotonic()
@@ -304,7 +320,18 @@ class IPythonSession:
             kernel = self._replace_kernel(old_kernel, workspace, python_path)
         except Exception as exc:
             return self._workspace_error("kernel_start_failed", f"kernel failed to restart: {exc}", workspace, python_path)
-        return {"ok": True, "status": "restarted", "workspace": str(workspace), "workspace_resolution": self.workspace_resolution, "python": str(python_path), "kernel_started": True, "kernel_pid": kernel.pid, "busy": False, "current_execution": None, "recent_execution": self.recent_execution}
+        return {
+            "ok": True,
+            "status": "restarted",
+            "workspace": str(workspace),
+            "workspace_resolution": self.workspace_resolution,
+            "python": str(python_path),
+            "kernel_started": True,
+            "kernel_pid": kernel.pid,
+            "busy": False,
+            "current_execution": None,
+            "recent_execution": self.recent_execution,
+        }
 
     def take_notices(self) -> list[dict[str, Any]]:
         """The notices no result has delivered yet, each handed out exactly once.
@@ -511,7 +538,9 @@ class IPythonSession:
             silence = float(silence_seconds)
         except (TypeError, ValueError):
             silence = math.nan
-        return None if math.isfinite(silence) and silence > 0 else {"ok": False, "status": "invalid_silence", "message": "silence_seconds must be greater than 0"}
+        return (
+            None if math.isfinite(silence) and silence > 0 else {"ok": False, "status": "invalid_silence", "message": "silence_seconds must be greater than 0"}
+        )
 
     @staticmethod
     def _workspace_error(status: str, message: str, workspace: Path, python_path: Path) -> dict[str, Any]:

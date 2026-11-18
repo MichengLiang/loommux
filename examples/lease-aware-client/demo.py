@@ -63,12 +63,7 @@ async def main() -> None:
 
         first = await client.call_tool(
             "run_cell",
-            {
-                "freeform": (
-                    "heartbeat_demo_value = 41\n"
-                    "print('created:', heartbeat_demo_value)"
-                )
-            },
+            {"freeform": ("heartbeat_demo_value = 41\nprint('created:', heartbeat_demo_value)")},
         )
         print(first_text(first), end="")
 
@@ -77,12 +72,7 @@ async def main() -> None:
 
         second = await client.call_tool(
             "run_cell",
-            {
-                "freeform": (
-                    "heartbeat_demo_value += 1\n"
-                    "print('preserved:', heartbeat_demo_value)"
-                )
-            },
+            {"freeform": ("heartbeat_demo_value += 1\nprint('preserved:', heartbeat_demo_value)")},
         )
         print(first_text(second), end="")
         print(f"successful heartbeats: {client.heartbeat_count}")

@@ -79,10 +79,10 @@ def format_output_token_limit_notice(status: Mapping[str, Any]) -> str:
             f"Output omitted: {total_lines:,} lines, {total_characters:,} characters, {_format_binary_size(total_bytes)}; exceeds the {OUTPUT_TOKEN_LIMIT:,}-token limit.",
             "如果对于这些信息你已经明确知道需要完整阅读，那么请在 cell 第一行写上 ``%%loommux --full-output``",
             "如果你不知道是否需要完整阅读，你可以利用``Search text``更精细地了解所需信息的更精确的位置，再完整获取与阅读。",
-          """
+            """
 如果你本次忘记了标注``%%loommux --full-output``，又明确知道是需要一次性完整阅读的信息，那么你可以使用 read_output(line_range=":") 获取全文。
 如果你想搜索本次执行的部分信息，那么你可以使用 search_output() 在本次的执行结果中搜索。
-          """
+          """,
         )
     )
 
@@ -226,7 +226,11 @@ def _read_output_surface(status: Mapping[str, Any]) -> str:
 
 
 def _search_output_surface(status: Mapping[str, Any]) -> str:
-    return "No matching output lines were found." if _number(status.get("matched_lines")) == 0 else (_optional_string(status.get("text")) or "No matching output lines were found.")
+    return (
+        "No matching output lines were found."
+        if _number(status.get("matched_lines")) == 0
+        else (_optional_string(status.get("text")) or "No matching output lines were found.")
+    )
 
 
 def _python_status_surface(status: Mapping[str, Any]) -> str:
@@ -278,7 +282,9 @@ def _failure_surface(status: Mapping[str, Any]) -> str:
 
 
 def _generic_surface(status: Mapping[str, Any]) -> str:
-    return str(status["status"]) if status.get("status") is not None else "ok" if status.get("ok") is True else json.dumps(status, ensure_ascii=False, default=str)
+    return (
+        str(status["status"]) if status.get("status") is not None else "ok" if status.get("ok") is True else json.dumps(status, ensure_ascii=False, default=str)
+    )
 
 
 def _execution_number(status: Mapping[str, Any]) -> str:

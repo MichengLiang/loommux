@@ -152,8 +152,6 @@ def test_kernel_spec_uses_signal_interrupts(tmp_path: Path) -> None:
         shutil.rmtree(launch.runtime_root, ignore_errors=True)
 
 
-
-
 def test_kernel_launch_allows_the_platform_temp_directory_inside_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     workspace = tmp_path / "workspace"
     home = tmp_path / "home"
@@ -292,12 +290,7 @@ def test_kernel_exit_finishes_the_running_execution(tmp_path: Path) -> None:
     assert old_kernel is not None and old_kernel.launch is not None
     old_runtime_root = old_kernel.launch.runtime_root
     try:
-        running = session.run_cell(
-            "%%loommux --wait 0.1\n"
-            "import os\n"
-            "print('before-exit', flush=True)\n"
-            "os._exit(17)"
-        )
+        running = session.run_cell("%%loommux --wait 0.1\nimport os\nprint('before-exit', flush=True)\nos._exit(17)")
         deadline = time.monotonic() + 3
         status = session.execution_status(running["execution"])
         while status["status"] == "running" and time.monotonic() < deadline:
@@ -419,7 +412,9 @@ def _assert_kernel_policy(session: IPythonSession, launch: KernelLaunch) -> None
     assert lines[-1] == "False False"
 
 
-def _assert_hostile_user_state_is_untouched(profile_marker: Path, jupyter_marker: Path, python_startup_marker: Path, history_database: Path, original_mtime_ns: int) -> None:
+def _assert_hostile_user_state_is_untouched(
+    profile_marker: Path, jupyter_marker: Path, python_startup_marker: Path, history_database: Path, original_mtime_ns: int
+) -> None:
     assert not profile_marker.exists()
     assert not jupyter_marker.exists()
     assert not python_startup_marker.exists()
@@ -484,6 +479,8 @@ def _wait_for_posix_process_exit(pid: int) -> bool:
             return True
         time.sleep(0.05)
     return False
+
+
 def test_kernel_launch_replaces_an_inherited_identity_with_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -524,7 +521,12 @@ def test_a_reply_gives_the_page_payloads_of_this_execution_only(tmp_path: Path) 
     kernel.client = _ShellReplies(
         [
             _reply("someone-else", {"source": "page", "data": {"text/plain": "not mine"}}),
-            _reply("mine", {"source": "page", "data": {"text/plain": "Signature: f()"}}, {"source": "set_next_input", "text": "x"}, {"source": "page", "data": {"text/plain": "more\n"}}),
+            _reply(
+                "mine",
+                {"source": "page", "data": {"text/plain": "Signature: f()"}},
+                {"source": "set_next_input", "text": "x"},
+                {"source": "page", "data": {"text/plain": "more\n"}},
+            ),
         ]
     )
 
@@ -580,7 +582,11 @@ def test_an_interrupted_cell_that_gets_no_reply_was_interrupted_before_its_code_
 
     assert signals == ["SIGINT"]
     assert execution.status == "interrupted"
-    assert execution.error == {"ename": "KeyboardInterrupt", "evalue": "interrupted before its code ran", "traceback": ["KeyboardInterrupt: interrupted before its code ran"]}
+    assert execution.error == {
+        "ename": "KeyboardInterrupt",
+        "evalue": "interrupted before its code ran",
+        "traceback": ["KeyboardInterrupt: interrupted before its code ran"],
+    }
 
 
 def test_a_cell_without_a_reply_that_nobody_interrupted_still_completes(tmp_path: Path) -> None:
@@ -590,5 +596,3 @@ def test_a_cell_without_a_reply_that_nobody_interrupted_still_completes(tmp_path
     kernel._handle_message(_message("status", execution_state="idle"))
 
     assert execution.status == "completed" and execution.error is None
-
-

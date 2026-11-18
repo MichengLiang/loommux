@@ -27,10 +27,7 @@ SET_PARENT = {
     "shell": "get_ipython().set_parent(header)",
     # Each publisher's ContextVar holds the header itself, as its set_parent
     # stores extract_header(parent); the whole message there breaks publishing.
-    "context": (
-        "for publisher in (sys.stdout, sys.stderr, ip.display_pub, ip.displayhook, ip):\n"
-        "        publisher._parent_header.set(header['header'])"
-    ),
+    "context": ("for publisher in (sys.stdout, sys.stderr, ip.display_pub, ip.displayhook, ip):\n        publisher._parent_header.set(header['header'])"),
 }
 
 CELL_A = """

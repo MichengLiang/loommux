@@ -48,7 +48,9 @@ with kernel() as client:
 
     c, seen_c = run(client, CELL_C)
     known[c] = "cell C"
-    d, seen_d = run(client, "import time; print(f'cell D starts at {time.monotonic():.2f}'); time.sleep(1.5); print(f'cell D ends at {time.monotonic():.2f}')", settle=1.0)
+    d, seen_d = run(
+        client, "import time; print(f'cell D starts at {time.monotonic():.2f}'); time.sleep(1.5); print(f'cell D ends at {time.monotonic():.2f}')", settle=1.0
+    )
     known[d] = "cell D"
     show("cell C", c, seen_c, known)
     show("cell D (C's task is due 0.5 s into it)", d, seen_d, known)

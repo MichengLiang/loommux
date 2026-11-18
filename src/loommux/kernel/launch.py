@@ -23,12 +23,7 @@ _CONTROLLED_ENVIRONMENT = {
 }
 # ZMQInteractiveShell.init_environment enables child-process colours after
 # process launch, so enforce the server policy again after shell initialization.
-_IPYTHON_COLOR_CLEANUP = (
-    "import os; "
-    "os.environ.pop('CLICOLOR', None); "
-    "os.environ.pop('CLICOLOR_FORCE', None); "
-    "os.environ.pop('FORCE_COLOR', None)"
-)
+_IPYTHON_COLOR_CLEANUP = "import os; os.environ.pop('CLICOLOR', None); os.environ.pop('CLICOLOR_FORCE', None); os.environ.pop('FORCE_COLOR', None)"
 # Agents submit source, not pasted REPL transcripts. IPython's prompt strippers run
 # before cell-magic dispatch, so an indented ``>>>`` line anywhere in a cell would
 # rewrite every ``>>>`` and ``...`` prefix, including doctest text in magic bodies.

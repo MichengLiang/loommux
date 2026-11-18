@@ -50,11 +50,7 @@ def resolve_client(ctx: Context) -> LeaseClient:
     operator = decode_header(OPERATOR_HEADER)
     return LeaseClient(
         client_id=session_id,
-        display_name=(
-            _validate_display_label(operator, "operator")
-            if operator
-            else f"client-{session_id[:8]}"
-        ),
+        display_name=(_validate_display_label(operator, "operator") if operator else f"client-{session_id[:8]}"),
     )
 
 

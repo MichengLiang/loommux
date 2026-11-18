@@ -65,7 +65,13 @@ async def main() -> None:
         first_s = time.perf_counter() - t
         second = await wait(runtime, "a", 5)
         await task.wait()
-        report["A_timeout_then_complete"] = {"first": first[0], "first_lines": first[1]["lines"], "first_s": round(first_s, 3), "second": second[0], "second_lines": second[1]["lines"]}
+        report["A_timeout_then_complete"] = {
+            "first": first[0],
+            "first_lines": first[1]["lines"],
+            "first_s": round(first_s, 3),
+            "second": second[0],
+            "second_lines": second[1]["lines"],
+        }
 
         # B: already finished.
         t = time.perf_counter()
@@ -121,7 +127,11 @@ async def main() -> None:
             while len(woke) < 1000:
                 await anyio.sleep(0.001)
             stop.set()
-        report["E_1000_waiters"] = {"all_woken_after_ms": round((max(woke) - finished_at) * 1000, 1), "loop_lag_max_ms": round(max(lags) * 1000, 2), "watches_after": len(runtime._watches)}
+        report["E_1000_waiters"] = {
+            "all_woken_after_ms": round((max(woke) - finished_at) * 1000, 1),
+            "loop_lag_max_ms": round(max(lags) * 1000, 2),
+            "watches_after": len(runtime._watches),
+        }
 
         # F: early exits — async for + return, versus aclosing.
         _, task = started(runtime, "f", chunks=1, interval=0.01)

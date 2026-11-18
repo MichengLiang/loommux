@@ -166,11 +166,7 @@ class KernelResourceManager:
         one of its child kernels, would hide the other from every name lookup.
         """
         home_id = resource.home or resource.resource_id
-        return frozenset(
-            other.name
-            for other in self._resources_by_id.values()
-            if other is not resource and home_id in (other.resource_id, other.home)
-        )
+        return frozenset(other.name for other in self._resources_by_id.values() if other is not resource and home_id in (other.resource_id, other.home))
 
     def _bound_locked(self, client_id: str) -> KernelResource | None:
         # The lease is the binding. Child kernels hold no client leases, so at
@@ -499,11 +495,7 @@ class KernelResourceManager:
 
     async def recycle_idle(self) -> int:
         async with self._registry_lock:
-            resource_ids = [
-                resource.resource_id
-                for resource in self._resources_by_id.values()
-                if not resource.is_busy
-            ]
+            resource_ids = [resource.resource_id for resource in self._resources_by_id.values() if not resource.is_busy]
         results = await asyncio.gather(
             *(
                 self.recycle(
@@ -546,9 +538,7 @@ class KernelResourceManager:
             if not result.get("ok"):
                 # The session is left without a kernel; the next operation on
                 # this resource recovers it.
-                raise ResourceProvisionError(
-                    str(result.get("message", "kernel restart failed"))
-                )
+                raise ResourceProvisionError(str(result.get("message", "kernel restart failed")))
             return result
 
     async def health(self, resource_id: str) -> dict[str, Any]:
@@ -564,11 +554,7 @@ class KernelResourceManager:
                 "lifecycle": resource.lifecycle.value,
                 "kernel_pid": status.get("kernel_pid"),
                 "busy": resource.is_busy,
-                "message": (
-                    "kernel process is running"
-                    if healthy
-                    else "kernel process is not running"
-                ),
+                "message": ("kernel process is running" if healthy else "kernel process is not running"),
             }
 
     async def stop(self) -> None:
@@ -616,13 +602,7 @@ class KernelResourceManager:
                         # retention, and nobody returns to a generated name.
                         if verdict.standing is LeaseStanding.DISCONNECTED and resource.named:
                             self._retain_locked(resource, lease)
-            self.connections.prune(
-                keep={
-                    client_id
-                    for resource in self._resources_by_id.values()
-                    for client_id in resource.client_leases
-                }
-            )
+            self.connections.prune(keep={client_id for resource in self._resources_by_id.values() for client_id in resource.client_leases})
 
             anchored = self._anchored_locked(now)
             closing: list[KernelResource] = []
@@ -636,20 +616,13 @@ class KernelResourceManager:
                 if resource.orphaned_at is None:
                     resource.orphaned_at = now
                     resource.lifecycle = ResourceLifecycle.ORPHANED
-                idle = (
-                    resource.active_operations == 0
-                    and resource.current_execution is None
-                )
+                idle = resource.active_operations == 0 and resource.current_execution is None
                 grace_expired = now - resource.orphaned_at >= self._orphan_grace_seconds
                 if idle or grace_expired:
                     self._detach_locked(resource)
                     resource.lifecycle = ResourceLifecycle.CLOSING
                     resource.closing_reason = (
-                        "orphan grace expired"
-                        if not idle
-                        else "retention ended"
-                        if resource.retained_until is not None
-                        else "lease expired"
+                        "orphan grace expired" if not idle else "retention ended" if resource.retained_until is not None else "lease expired"
                     )
                     closing.append(resource)
 
@@ -678,9 +651,7 @@ class KernelResourceManager:
                     resource.closing_reason = "kernel recovery failed"
                 await asyncio.to_thread(resource.session.close)
                 resource.lifecycle = ResourceLifecycle.STOPPED
-                raise ResourceProvisionError(
-                    str(result.get("message", "kernel recovery failed"))
-                )
+                raise ResourceProvisionError(str(result.get("message", "kernel recovery failed")))
 
     async def _require_resource(self, resource_id: str) -> KernelResource:
         async with self._registry_lock:
@@ -721,9 +692,7 @@ class KernelResourceManager:
                 identity=KernelIdentity(resource_id, name, self._control_url),
             )
             if not startup.get("ok"):
-                raise ResourceProvisionError(
-                    str(startup.get("message", "IPython session failed to start"))
-                )
+                raise ResourceProvisionError(str(startup.get("message", "IPython session failed to start")))
             resource = KernelResource.create(name, session, home=home, named=named, resource_id=resource_id)
             async with self._registry_lock:
                 if self._stopping:
@@ -751,7 +720,11 @@ class KernelResourceManager:
         A child kernel of a retired main kernel keeps its home id, which no
         longer anchors anything, so it is released with its home.
         """
-        held = {resource.resource_id for resource in self._resources_by_id.values() if resource.client_leases or (resource.retained_until is not None and now < resource.retained_until)}
+        held = {
+            resource.resource_id
+            for resource in self._resources_by_id.values()
+            if resource.client_leases or (resource.retained_until is not None and now < resource.retained_until)
+        }
         return held | {resource.resource_id for resource in self._resources_by_id.values() if resource.home in held}
 
     @staticmethod
@@ -861,13 +834,7 @@ class KernelResourceManager:
             "active_operations": resource.active_operations,
             "busy": resource.is_busy,
             "kernel_pid": session_status.get("kernel_pid"),
-            "kernel_state": (
-                "running"
-                if session_status.get("kernel_started")
-                else "restarting"
-                if session_status.get("kernel_restarting")
-                else "stopped"
-            ),
+            "kernel_state": ("running" if session_status.get("kernel_started") else "restarting" if session_status.get("kernel_restarting") else "stopped"),
             "current_execution": session_status.get("current_execution"),
             "recent_execution": session_status.get("recent_execution"),
             "idle_since": session_status.get("idle_since"),
@@ -876,9 +843,7 @@ class KernelResourceManager:
             # Reported only while it is what keeps the kernel: a held kernel
             # waits for nobody.
             "retention_remaining_seconds": (
-                max(0, round(resource.retained_until - now, 1))
-                if resource.retained_until is not None and not resource.client_leases
-                else None
+                max(0, round(resource.retained_until - now, 1)) if resource.retained_until is not None and not resource.client_leases else None
             ),
             "leases": leases,
         }

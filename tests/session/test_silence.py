@@ -36,7 +36,9 @@ def stop(session: IPythonSession, execution: int) -> None:
 
 def test_a_cell_that_stops_printing_returns_after_the_silence_still_running_with_its_last_lines(session: IPythonSession) -> None:
     # S1
-    result, elapsed = timed(lambda: session.run_cell("import time\nprint('built')\nprint('waiting for port 5173')\ntime.sleep(30)", wait_seconds=20, silence_seconds=1))
+    result, elapsed = timed(
+        lambda: session.run_cell("import time\nprint('built')\nprint('waiting for port 5173')\ntime.sleep(30)", wait_seconds=20, silence_seconds=1)
+    )
     try:
         assert result["status"] == "running"
         assert 1 <= result["silent_seconds"] < 3 and elapsed < 5
@@ -96,7 +98,11 @@ def test_without_a_written_silence_both_waits_take_the_default(session: IPythonS
 
 def test_a_redrawn_line_resets_the_clock_and_a_notice_does_not(session: IPythonSession) -> None:
     # S4
-    redrawn = session.run_cell("import sys, time\nfor i in range(8):\n    sys.stdout.write(f'\\r{i * 10}%')\n    sys.stdout.flush()\n    time.sleep(0.3)", wait_seconds=20, silence_seconds=1)
+    redrawn = session.run_cell(
+        "import sys, time\nfor i in range(8):\n    sys.stdout.write(f'\\r{i * 10}%')\n    sys.stdout.flush()\n    time.sleep(0.3)",
+        wait_seconds=20,
+        silence_seconds=1,
+    )
     assert redrawn["status"] == "completed"
 
     noticed = session.run_cell(

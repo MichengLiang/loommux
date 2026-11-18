@@ -92,7 +92,4 @@ def test_non_http_scopes_pass_through_untouched() -> None:
 def test_the_http_application_observes_standalone_streams() -> None:
     app = create_mcp().http_app(path="/mcp")
 
-    assert any(
-        isinstance(entry, Middleware) and entry.cls is StandaloneStreamPresence
-        for entry in app.user_middleware
-    )
+    assert any(isinstance(entry, Middleware) and entry.cls is StandaloneStreamPresence for entry in app.user_middleware)

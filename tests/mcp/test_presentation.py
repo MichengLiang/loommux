@@ -30,7 +30,15 @@ def test_completed_result_projects_only_ipython_visible_output() -> None:
 )
 def test_the_first_line_shows_the_duration_in_milliseconds_below_a_second_and_seconds_above(elapsed: float, first_line: str) -> None:
     # S10, on both rendering paths: plain text and rich content.
-    status = {"ok": True, "execution": 9, "status": "completed", "result_text": "", "output_text": "done\n", "output_omitted": False, "elapsed_seconds": elapsed}
+    status = {
+        "ok": True,
+        "execution": 9,
+        "status": "completed",
+        "result_text": "",
+        "output_text": "done\n",
+        "output_omitted": False,
+        "elapsed_seconds": elapsed,
+    }
     assert format_tool_result_text("wait", status) == f"{first_line}\ndone\n"
     rich = make_tool_result("run_cell", {**status, "_presentation": (PresentationText("done\n"),)}, "content")
     assert isinstance(rich.content[0], TextContent) and rich.content[0].text == f"{first_line}\n"
@@ -55,7 +63,10 @@ def test_execution_states_name_the_integer_coordinate() -> None:
     error = {"ok": False, "execution": 5, "status": "error", "error": {"ename": "ZeroDivisionError", "evalue": "division by zero"}}
     killed = {"ok": False, "execution": 5, "status": "killed"}
 
-    assert format_tool_result_text("run_cell", running) == "In [5]:\nRunning: use wait() for completion, read_output() for collected output, or search_output() to locate text."
+    assert (
+        format_tool_result_text("run_cell", running)
+        == "In [5]:\nRunning: use wait() for completion, read_output() for collected output, or search_output() to locate text."
+    )
     assert format_tool_result_text("wait", large) == f"In [5]:\n{format_output_token_limit_notice(large)}"
     assert format_tool_result_text("run_cell", error) == "In [5]:\nError: ZeroDivisionError: division by zero"
     assert format_tool_result_text("wait", killed) == "In [5]:\nKilled: restart() stopped this execution."
@@ -117,9 +128,18 @@ def test_read_search_and_status_surfaces_are_output_oriented() -> None:
     assert format_tool_result_text("read_output", {"ok": True, "returned_lines": 1, "text": "1 | payload"}) == "1 | payload"
     assert format_tool_result_text("read_output", {"ok": True, "returned_lines": 0, "text": ""}) == "No output lines are available."
     assert format_tool_result_text("search_output", {"ok": True, "matched_lines": 0}) == "No matching output lines were found."
-    assert format_tool_result_text("status", {"ok": True, "kernel_started": True, "busy": False, "recent_execution": 5, "workspace": "/tmp/ws", "workspace_resolution": "launch_cwd"}) == "kernel: idle\nrecent_execution: 5\nworkspace: /tmp/ws\nworkspace_resolution: launch_cwd"
-    assert format_tool_result_text("status", {"ok": True, "kernel_started": False, "kernel_restarting": True, "busy": False, "recent_execution": 5}).startswith("kernel: restarting\n")
-    assert format_tool_result_text("status", {"ok": True, "kernel_name": "lab", "kernel_started": True, "busy": False, "recent_execution": 5}).startswith("name: lab\nkernel: idle\n")
+    assert (
+        format_tool_result_text(
+            "status", {"ok": True, "kernel_started": True, "busy": False, "recent_execution": 5, "workspace": "/tmp/ws", "workspace_resolution": "launch_cwd"}
+        )
+        == "kernel: idle\nrecent_execution: 5\nworkspace: /tmp/ws\nworkspace_resolution: launch_cwd"
+    )
+    assert format_tool_result_text("status", {"ok": True, "kernel_started": False, "kernel_restarting": True, "busy": False, "recent_execution": 5}).startswith(
+        "kernel: restarting\n"
+    )
+    assert format_tool_result_text("status", {"ok": True, "kernel_name": "lab", "kernel_started": True, "busy": False, "recent_execution": 5}).startswith(
+        "name: lab\nkernel: idle\n"
+    )
 
 
 @pytest.mark.parametrize(
@@ -127,7 +147,10 @@ def test_read_search_and_status_surfaces_are_output_oriented() -> None:
     [
         ({"name": "private-1a2b3c4d", "kind": "opened", "executions": 0}, "Kernel: private-1a2b3c4d (opened)"),
         ({"name": "task", "kind": "attached", "executions": 12}, "Kernel: task (attached; 12 earlier executions)"),
-        ({"name": "task", "kind": "attached", "executions": 1, "released": "private-1a2b3c4d"}, "Kernel: task (attached; 1 earlier execution; let go of private-1a2b3c4d)"),
+        (
+            {"name": "task", "kind": "attached", "executions": 1, "released": "private-1a2b3c4d"},
+            "Kernel: task (attached; 1 earlier execution; let go of private-1a2b3c4d)",
+        ),
     ],
 )
 def test_a_binding_change_names_the_kernel_and_how_it_was_chosen(binding: dict, text: str) -> None:
@@ -135,7 +158,13 @@ def test_a_binding_change_names_the_kernel_and_how_it_was_chosen(binding: dict, 
 
 
 def test_a_running_result_says_why_it_returned_and_where_the_output_stands() -> None:
-    status = {"ok": True, "execution": 7, "status": "running", "silent_seconds": 30.4, "recent_lines": ["✓ 41 passed (12.3s)", "waiting for http://localhost:5173 …"]}
+    status = {
+        "ok": True,
+        "execution": 7,
+        "status": "running",
+        "silent_seconds": 30.4,
+        "recent_lines": ["✓ 41 passed (12.3s)", "waiting for http://localhost:5173 …"],
+    }
 
     assert format_tool_result_text("run_cell", status) == (
         "In [7]:\nRunning, silent for 30 s: use wait() for completion, read_output() for collected output, or search_output() to locate text.\n"
@@ -151,7 +180,14 @@ def envelope(*lines: str) -> str:
 def test_the_binding_line_follows_the_output_and_precedes_a_lease_alert_in_one_envelope() -> None:
     result = make_tool_result(
         "run_cell",
-        {"ok": True, "status": "completed", "execution": 1, "output_text": "42\n", "binding": {"name": "lab", "kind": "opened", "executions": 0}, "lease_alert": {"standing": "unbound", "fallback_window_seconds": 30}},
+        {
+            "ok": True,
+            "status": "completed",
+            "execution": 1,
+            "output_text": "42\n",
+            "binding": {"name": "lab", "kind": "opened", "executions": 0},
+            "lease_alert": {"standing": "unbound", "fallback_window_seconds": 30},
+        },
         "content",
     )
 
@@ -160,7 +196,9 @@ def test_the_binding_line_follows_the_output_and_precedes_a_lease_alert_in_one_e
     assert texts[0] == "In [1]:\n42\n"
     assert texts[1].startswith("\n<loommux-notice>\nKernel: lab (opened)\nLease alert (unbound)")
     assert texts[1].endswith("\n</loommux-notice>")
-    assert format_tool_result_text("execution_status", {"ok": True, "execution": 5, "status": "completed", "output_total_lines": 2}).startswith("execution 5: completed")
+    assert format_tool_result_text("execution_status", {"ok": True, "execution": 5, "status": "completed", "output_total_lines": 2}).startswith(
+        "execution 5: completed"
+    )
 
 
 def test_notices_follow_even_an_omitted_output_and_precede_the_binding_and_alert_in_the_envelope() -> None:
@@ -205,7 +243,9 @@ def test_notices_follow_even_an_omitted_output_and_precede_the_binding_and_alert
 )
 def test_the_envelope_starts_a_line_after_output_that_does_not_end_one(status: dict) -> None:
     # A client joins a result's blocks end to end; this is what its reader sees.
-    result = make_tool_result("run_cell", {"ok": True, "status": "completed", "execution": 4, "notices": [{"execution": 4, "text": "⚠ memory"}], **status}, "content")
+    result = make_tool_result(
+        "run_cell", {"ok": True, "status": "completed", "execution": 4, "notices": [{"execution": 4, "text": "⚠ memory"}], **status}, "content"
+    )
 
     joined = "".join(block.text for block in result.content)
     assert joined.endswith(envelope("⚠ memory"))
@@ -232,7 +272,9 @@ def test_presentation_handles_remaining_lifecycle_and_status_cases() -> None:
     assert format_tool_result_text("interrupt", {"ok": True, "status": "interrupt_sent", "execution": 7}) == "Interrupt sent to Python execution 7."
     assert format_tool_result_text("interrupt", {"ok": True, "status": "idle"}) == "Python kernel is idle."
     assert format_tool_result_text("restart", {"ok": True, "status": "restarted"}).startswith("Python kernel restarted")
-    assert format_tool_result_text("execution_status", {"ok": False, "execution": 8, "status": "error", "error": {"ename": "NameError"}}).startswith("execution 8: error\nPython execution 8 failed with NameError")
+    assert format_tool_result_text("execution_status", {"ok": False, "execution": 8, "status": "error", "error": {"ename": "NameError"}}).startswith(
+        "execution 8: error\nPython execution 8 failed with NameError"
+    )
 
 
 def test_rich_execution_content_preserves_text_image_text_order_and_detail() -> None:

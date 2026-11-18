@@ -412,11 +412,7 @@ async def test_http_sessions_are_released_when_closed_and_reaped_when_idle(works
     monkeypatch.chdir(workspace)
     app = create_default_mcp().http_app()
     async with app.router.lifespan_context(app):
-        manager = next(
-            route.app.session_manager
-            for route in app.routes
-            if getattr(getattr(route, "app", None), "session_manager", None) is not None
-        )
+        manager = next(route.app.session_manager for route in app.routes if getattr(getattr(route, "app", None), "session_manager", None) is not None)
         transport = StreamableHttpTransport(
             "http://loommux.test/mcp",
             httpx_client_factory=lambda **options: httpx.AsyncClient(transport=httpx.ASGITransport(app=app), **options),

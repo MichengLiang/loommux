@@ -215,7 +215,9 @@ class KernelSession:
                 # ipykernel catches that KeyboardInterrupt itself and sends no
                 # execute_reply (ipykernel 7.3, kernelbase.py:481), so the cell
                 # would look completed although its code never ran.
-                finished.record_error({"ename": "KeyboardInterrupt", "evalue": INTERRUPTED_BEFORE_START, "traceback": [f"KeyboardInterrupt: {INTERRUPTED_BEFORE_START}"]})
+                finished.record_error(
+                    {"ename": "KeyboardInterrupt", "evalue": INTERRUPTED_BEFORE_START, "traceback": [f"KeyboardInterrupt: {INTERRUPTED_BEFORE_START}"]}
+                )
             finished.finish()
             self.current_execution = None
         self._on_idle(finished)
@@ -242,9 +244,7 @@ class KernelSession:
             if reply.get("parent_header", {}).get("msg_id") != execution.msg_id:
                 continue
             pages = [
-                str(payload.get("data", {}).get("text/plain", ""))
-                for payload in reply.get("content", {}).get("payload", [])
-                if payload.get("source") == "page"
+                str(payload.get("data", {}).get("text/plain", "")) for payload in reply.get("content", {}).get("payload", []) if payload.get("source") == "page"
             ]
             return "".join(page if page.endswith("\n") else f"{page}\n" for page in pages if page)
         return None

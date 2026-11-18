@@ -90,7 +90,10 @@ def test_a_main_kernel_whose_session_left_keeps_itself_until_a_new_host_attaches
 
         # A new host writes the same first cell and finds the kernel by name.
         async with LeaseAwareClient(f"{origin}/mcp", "second") as second:
-            assert await texts(second, "%%loommux --attach task --create\nprint(kept)") == ["In [2]:\nstill here\n", envelope("Kernel: task (attached; 1 earlier execution)")]
+            assert await texts(second, "%%loommux --attach task --create\nprint(kept)") == [
+                "In [2]:\nstill here\n",
+                envelope("Kernel: task (attached; 1 earlier execution)"),
+            ]
 
     workspace = tmp_path / "workspace"
     workspace.mkdir()

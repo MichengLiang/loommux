@@ -107,11 +107,7 @@ class ConnectionRegistry:
         is judged as never having opened a stream, which still raises the
         unbound alert if no stream follows; nothing needs a retention window.
         """
-        for session_id in [
-            session_id
-            for session_id, record in self._sessions.items()
-            if not record.connected and session_id not in keep
-        ]:
+        for session_id in [session_id for session_id, record in self._sessions.items() if not record.connected and session_id not in keep]:
             del self._sessions[session_id]
 
     def __contains__(self, session_id: object) -> bool:
