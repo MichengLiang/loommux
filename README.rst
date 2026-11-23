@@ -33,6 +33,9 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("test"), timeout=900, silence=120)
    woke.reason, woke.output
 
+   board = await bench.client.get("board")             # 看板：各 kernel 占多少资源，守护者每 2 秒问一遍
+   (await board.snapshot()).to_dict()
+
 另一个 Python 程序用 ``await Workbench.connect("http://127.0.0.1:8811")`` 连进来，取得同样的句柄。
 
 
@@ -59,9 +62,10 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
    src/kernel_wait/
        daemon.py              守护者：daemon 对象、托管它的应用、每个 kernel 的监督
        kernel.py              kernel 对象：此刻的状态、命令与守卫
+       board.py               看板：各 kernel 此刻占多少资源
        events.py              读者交给 kernel 对象的事件
        reader.py              读者：把 Jupyter 消息译成事件
-       process.py             一个 kernel 进程：启动、执行、中断、重启、停下、等它退出
+       process.py             一个 kernel 进程：启动、执行、中断、重启、停下、等它退出、问它占多少资源
        watches.py             kernel 里的监视登记处（IPython 扩展）
        sideband.py            旁路消息：kernel 对守护者说的控制话与 notify
        waiting.py             观察者的等：wait、cell 与唤醒条件

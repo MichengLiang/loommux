@@ -191,6 +191,38 @@ kernel 对象
 ``source`` 不能为空字符串。
 
 
+对象 ``board``
+==============
+
+看板：每个 kernel 此刻占多少资源，一行一个。身份固定为 ``board``\ ，没有命令。
+
+守护者每 2 秒在 control 通道上同时问一遍空闲或执行中的 kernel（ipykernel 的 ``usage_request``\ ），把回答提交进来。
+问不经过格子：不占格子槽位，不进历史，不改执行计数；主壳被同步阻塞时 kernel 照样回答，因为 control 通道由 kernel
+里单独的线程处理。
+
+.. list-table:: 状态
+   :header-rows: 1
+   :widths: 20 26 54
+
+   * - 字段
+     - 类型
+     - 含义
+   * - ``kernels``
+     - ``dict[str, Usage]``
+     - 按 kernel 名字，每个一行
+   * - ``machine``
+     - ``Machine | None``
+     - 这台机器：最近一个回答里的主机读数；还没有回答时为 None
+
+``Usage`` 的字段：\ ``pid``\ ；\ ``memory_mib``\ （kernel 进程连同全部子孙进程的内存合计，MiB；有 PSS 用 PSS，否则用
+RSS）；\ ``cpu_percent``\ （这些进程的 CPU 占用合计，多核时可以超过 100）；\ ``at``\ （这一行读到的时刻，ISO 8601）。
+``Machine`` 的字段：\ ``available_mib``\ 、\ ``total_mib``\ 、\ ``cpu_percent``\ 。
+
+* 只问空闲或执行中的 kernel；其余状态的 kernel 没有行。
+* 一个 kernel 这一轮没有在 1 秒内回答，它的行保留上一次的读数，\ ``at`` 说明有多旧。
+* kernel 对象结束时，它的行随之消失。
+
+
 kernel 里
 =========
 
@@ -216,7 +248,10 @@ kernel 里
    from kernel_wait import notify
    notify("⚠ 可用内存跌破 2G")
 
-这一句进入 kernel 对象的 ``notices``\ ，不混进格子的输出。
+这一句进入 kernel 对象的 ``notices``\ ，不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
+类型 ``application/vnd.workbench.notice``\ ，内容是这一行，同一个 bundle 附着 ``text/plain``\ 。环境的代码不必导入
+kernel-wait，照约定发这条消息就行（体征就是这样做的，loommux 也照同一条约定读）；附着的 ``text/plain`` 让不认得
+notice 的前端照样显示这一行。
 开机文件执行时说的话发生在守护者开始听这个 kernel 之前（就绪探测会读掉这段时间的消息），读不到；环境要说的话，
 从开机以后的格子开始说（例如挂在 IPython 的 ``post_run_cell`` 事件上）。
 
@@ -224,8 +259,8 @@ kernel 里
 旁路消息
 ========
 
-kernel 对守护者说的控制话，是 MIME 类型为 ``application/vnd.kernel-wait+json`` 的展示消息（\ ``display_data``\ ，
-``raw=True``\ ），内容是一个 JSON 对象：
+监视对守护者说的控制话，是 MIME 类型为 ``application/vnd.kernel-wait+json`` 的展示消息（\ ``display_data``\ ，
+``raw=True``\ ），内容是一个 JSON 对象。环境的话不在这里，它走 workbench 的 notice 约定（见"kernel 里"）。
 
 .. list-table::
    :header-rows: 1
@@ -240,9 +275,6 @@ kernel 对守护者说的控制话，是 MIME 类型为 ``application/vnd.kernel
    * - ``{"event": "done", "name": …, "status": …, "error": …}``
      - 监视自己
      - 监视结束；``status`` 为 ``ok``\ 、\ ``error`` 或 ``cancelled``
-   * - ``{"event": "notice", "text": …}``
-     - 任意
-     - 环境的一句话
 
 
 读者的翻译
@@ -269,10 +301,12 @@ kernel 对守护者说的控制话，是 MIME 类型为 ``application/vnd.kernel
      - 同上，内容是去掉 ANSI 转义的回溯；父消息是格子时记下 ``ename: evalue``
    * - shell ``execute_reply``\ 、iopub ``status: idle``\ ，父消息是格子
      - 两条都到时 ``CellFinished(ticket, status, error)``\ ；\ ``status`` 取自回执
-   * - 旁路 ``registered`` / ``done`` / ``notice``
-     - ``WatchStarted(name)`` / ``WatchFinished(name, status, error)`` / ``Notice(text)``
+   * - 旁路 ``registered`` / ``done``
+     - ``WatchStarted(name)`` / ``WatchFinished(name, status, error)``
+   * - 带 ``application/vnd.workbench.notice`` 的展示消息
+     - ``Notice(text)``\ ；同一个 bundle 里的 ``text/plain`` 不另成输出
 
-父消息号对不上任何地址的消息（例如就绪探测的 ``kernel_info``\ ）丢弃；旁路的 ``notice`` 不看父消息号。
+父消息号对不上任何地址的消息（例如就绪探测的 ``kernel_info``\ ）丢弃；notice 不看父消息号。
 
 
 kernel 进程
@@ -283,6 +317,7 @@ kernel 进程
 * 环境变量继承守护者，另加 ``PYTHONUNBUFFERED=1``\ ：输出按块缓冲时，静默闹钟会把正常打印的进程看成沉默。
 * 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除。
 * 进程退出用 pidfd 发现。监督主动重启或回收时先撤下这一监听，只有进程自己退出才使对象变成 ``dead``\ 。
+* control 通道只用来问看板的读数（\ ``usage_request``\ ）。中断是信号，停与重启是杀进程，都不经过它。
 
 
 观察者的等
@@ -334,12 +369,14 @@ kernel 进程
      - 守护者：\ ``daemon`` 对象、托管它的应用 ``daemon()`` 与每个 kernel 的监督
    * - ``src/kernel_wait/kernel.py``
      - kernel 对象：此刻的状态、命令与守卫
+   * - ``src/kernel_wait/board.py``
+     - 看板：各 kernel 此刻占多少资源
    * - ``src/kernel_wait/events.py``
      - 读者交给 kernel 对象的事件
    * - ``src/kernel_wait/reader.py``
      - 读者：把 Jupyter 消息译成事件
    * - ``src/kernel_wait/process.py``
-     - 一个 kernel 进程：启动、执行、中断、重启、停下、等它退出
+     - 一个 kernel 进程：启动、执行、中断、重启、停下、等它退出、问它占多少资源
    * - ``src/kernel_wait/watches.py``
      - kernel 里的监视登记处（IPython 扩展）
    * - ``src/kernel_wait/sideband.py``

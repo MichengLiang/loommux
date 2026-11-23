@@ -66,6 +66,10 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - 守护者的宿主必须跑 asyncio 事件循环：Workbench 的宿主线程本来就是；进程入口把 ``RuntimeServer`` 放到 asyncio 上跑（它的 ``run()`` 默认用 trio）
    * - IPython 支持开机执行文件（\ ``exec_files``\ ），重启后会再执行一遍；workbench 的体征（\ ``.aktant/vitals_ipython``\ ）就是这样成为每个 kernel 里的环境的
      - 环境由开机文件提供，守护者只负责把文件交给每个 kernel
+   * - 环境的话在 workbench 里有一条约定：一条 MIME 类型为 ``application/vnd.workbench.notice`` 的展示消息，内容是一行文字；loommux 与体征都照它说、照它读
+     - kernel-wait 照同一条约定读，体征不必知道自己托在谁那里
+   * - Jupyter 的 control 通道由 kernel 里单独的线程处理；ipykernel 在它上面回答 ``usage_request``\ ：kernel 进程连同全部子孙进程的 CPU 与内存（PSS）、主机的内存与 CPU。实测主壳被 ``time.sleep`` 堵住时 3.9 ms 回答，读数含格子起的子进程，执行计数与 ``In`` 不变
+     - 守护者不交格子就能知道每个 kernel 占多少资源，kernel 正忙时照样能问
 
 
 各归其位
@@ -92,6 +96,9 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    * - 等待、闹钟、什么算感兴趣
      - 观察者
      - 运行时一直自己跑；看不看、什么时候看、等多久，是看的人自己的事
+   * - 各 kernel 此刻占多少资源（一行一个）
+     - 守护者的看板
+     - control 通道一问就有；问的只有守护者一个，大家来看
    * - kernel 的此刻
      - 守护者
      - 只有守护者同时读着每个 kernel 的消息
@@ -111,7 +118,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    观察者（IPython 里的函数、HTTP 请求、浏览器）      waiting.py
        │  观察、按按钮；自己决定等多久
        ▼
-   守护者（一个 Python 对象；托在进程里就是守护进程）  daemon.py · kernel.py · reader.py · process.py
+   守护者（一个 Python 对象；托在进程里就是守护进程）  daemon.py · kernel.py · board.py · reader.py · process.py
        │  拉起、读消息、归成此刻
        ▼
    kernel（ipykernel 进程）                            watches.py · sideband.py
@@ -150,8 +157,26 @@ kernel 对象的状态是大家此刻要看的东西：进程的状态、最近�
 * 每个监视名字一个槽，同名的新监视覆盖旧的。
 * 环境（开机文件装进 kernel 的东西，例如体征）有话要说时，经旁路说，落进 ``notices``\ ，与这一格的输出分开：
   输出是格子的产物，环境的话是对使用者说的，两种信息各住一个坑。
+  "经旁路说"就是 workbench 那条约定：notice 展示消息。体征在 loommux 的 kernel 里与在这里发的是同一条消息。
 
 覆盖以后，旧格子的输入与结果仍在那个 kernel 的 ``In`` 与 ``Out`` 里。
+
+看板：守护者去问，大家来看
+--------------------------
+
+想知道每个 kernel 此刻占多少资源，最朴素的做法是往每个 kernel 交一格去查。这一格会占掉 kernel 唯一的格子槽位、
+覆盖使用者的最近一格；kernel 正忙时它会被守卫拒收，偏偏一格正在吃内存时最想知道；它还会进历史。
+
+Jupyter 的 control 通道给了另一条路：\ ``usage_request`` 由 kernel 里单独的线程回答，不经过格子。守护者用一个时钟，
+每两秒在 control 通道上同时问一遍空闲或执行中的 kernel，把回答提交进 ``board`` 对象，一个 kernel 一行。观察者
+不必去问任何 kernel，观察 ``board`` 就收到变化；浏览器打开检查器，就是一张随时刷新的表。
+
+``board`` 是一个单独的对象。读数若写进 kernel 对象，每两秒就有一个新版本，观察那个 kernel 的人的静默闹钟会被
+一次次重拨，"卡住了"再也报不出来。两秒是 ``top`` 的刷新量级，也照顾到读数的价钱：读一个进程的 PSS 约 1 ms，
+kernel 底下进程多（一串浏览器）时，一轮要几十毫秒。
+
+看板只回答"占多少"。体征怎样工作还怎样工作：越线的告警经 notice 送到 kernel 对象的 ``notices``\ ，细节在那个
+kernel 里的 ``vitals``\ 。
 
 命令只发意图，监督在命令之外干活
 --------------------------------
@@ -233,6 +258,9 @@ pidfd 当场让监督知道：kernel 对象变成 ``dead``\ ，正在跑的格�
    * - 环境自己说话
      - systemd ``sd_notify`` 的 ``STATUS=``
      - 被监督者在约定的通道上自己说话
+   * - 看板的读数
+     - ipykernel 的 ``usage_request``\ （jupyter-resource-usage 用它在 JupyterLab 的状态栏显示 kernel 的内存与 CPU）
+     - 不经过格子，在 control 通道上问 kernel 自己
    * - 只放此刻，不记过去
      - Linux 的 ``/proc`` 与 ``top``
      - 读的时候给出现在的样子
@@ -258,8 +286,9 @@ pidfd 当场让监督知道：kernel 对象变成 ``dead``\ ，正在跑的格�
 
 **让后来的格子排队。**\ 排队的格子没有地方显示，也无法单独中断或撤回。拒收并说出原因，比一个看不见的队列诚实。
 
-**在守护者里做资源看板。**\ 体征已经是每个 kernel 里的环境，想看全景就在那个 kernel 里看。守护者给的是环境说话的
-通道（\ ``notices``\ ），不再造第二个看的地方。
+**看板的读数用别的办法拿。**\ 往每个 kernel 交一格查体征：占槽位、忙时被拒、进历史。让体征定时推读数：要改体征的
+触发，每个 kernel 各算一份全机的天气，读数写进 kernel 对象还会重拨观察者的静默闹钟。control 通道上的
+``usage_request`` 三样都避开，kernel 里也不必注入任何东西。
 
 
 边界
