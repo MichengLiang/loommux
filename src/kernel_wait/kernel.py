@@ -1,0 +1,251 @@
+"""kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
+
+对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格、这一格的输出、各个监视、环境说的话；
+历史在 kernel 自己的 ``In`` 与 ``Out`` 里（``docs/design.rst`` 的"各归其位"）。命令都是短事务：改状态、把意图交给监督、
+立即返回；监督在命令之外拉起、执行、中断、重启与回收，再经私有入口把结果提交回来。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Annotated, Literal, TypedDict
+
+from annotated_types import MinLen
+from hypermorph import Description, LiveObject, Title, UpdateMode, ValueTitles, guard, modifies, state_field
+
+from kernel_wait.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
+
+type KernelStatus = Annotated[
+    Literal["starting", "idle", "busy", "restarting", "stopping", "dead", "failed"],
+    ValueTitles(
+        starting="启动中",
+        idle="空闲",
+        busy="执行中",
+        restarting="重启中",
+        stopping="回收中",
+        dead="进程已退出",
+        failed="没能启动",
+    ),
+]
+type CellStatus = Literal["queued", "running", "ok", "error", "aborted", "lost"]
+type WatchStatus = Literal["running", "ok", "error", "cancelled", "lost"]
+
+_UNFINISHED = ("queued", "running")
+
+
+class Cell(TypedDict):
+    ticket: str
+    source: str
+    status: CellStatus
+    error: str | None
+
+
+class Watch(TypedDict):
+    status: WatchStatus
+    output: str
+    error: str | None
+
+
+@dataclass(frozen=True)
+class Execute:
+    ticket: str
+    source: str
+
+
+@dataclass(frozen=True)
+class Interrupt:
+    pass
+
+
+@dataclass(frozen=True)
+class Restart:
+    pass
+
+
+@dataclass(frozen=True)
+class Recycle:
+    pass
+
+
+type Intent = Execute | Interrupt | Restart | Recycle
+
+
+class Kernel(LiveObject):
+    """一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。"""
+
+    status: Annotated[KernelStatus, Title("状态")] = "starting"
+    cwd: Annotated[str, Title("工作目录")] = ""
+    pid: Annotated[int | None, Title("进程号")] = None
+    cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
+    output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序"), UpdateMode("append")] = ""
+    watches: Annotated[
+        dict[str, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
+    ] = state_field(default_factory=dict)
+    notices: Annotated[
+        list[str], Title("环境的话"), Description("开机文件装进 kernel 的环境对使用者说的话"), UpdateMode("collection")
+    ] = state_field(default_factory=list)
+    error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
+
+    def __init__(self, *, cwd: str, ask: Callable[[Intent], None]) -> None:
+        """``ask`` 把意图交给监督，必须立即返回：它在命令的事务里调用。"""
+
+        self.cwd = cwd
+        self._ask = ask
+        # 这个对象发出过几格；票号按它编。事务回滚不退回它，最多跳过一个号。
+        self._cells = 0
+
+    @modifies("cell", "output", "notices", "status")
+    def submit(self, source: Annotated[str, MinLen(1)]) -> str:
+        """交一格。
+
+        这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。
+
+        :param source: 这一格的代码。
+        :returns: 这一格的票号，例如 ``cell-3``。
+        """
+
+        self._cells += 1
+        ticket = f"cell-{self._cells}"
+        self.cell = Cell(ticket=ticket, source=source, status="queued", error=None)
+        self.output = ""
+        self.notices = []
+        self.status = "busy"
+        self._ask(Execute(ticket, source))
+        return ticket
+
+    @modifies()
+    def interrupt(self) -> None:
+        """中断正在执行的格子。
+
+        对 kernel 的进程组发 SIGINT：结束的是前台格子，监视照常运行；格子启动的子进程也会收到它。
+        """
+
+        self._ask(Interrupt())
+
+    @modifies("status")
+    def restart(self) -> None:
+        """重启 kernel。
+
+        旧进程里的变量与监视随它消失，还没结束的格子与监视记为 lost；开机文件再执行一遍。
+        """
+
+        self.status = "restarting"
+        self._ask(Restart())
+
+    @modifies("status")
+    def recycle(self) -> None:
+        """回收 kernel：停下进程，这个对象随之结束。"""
+
+        self.status = "stopping"
+        self._ask(Recycle())
+
+    @guard(submit)
+    def _accepting(self) -> str | None:
+        match self.status:
+            case "idle":
+                return None
+            case "busy":
+                return f"正在执行 {self._ticket()}，等它结束再交"
+            case "starting":
+                return "kernel 还在启动"
+            case "restarting":
+                return "kernel 正在重启"
+            case "stopping":
+                return "kernel 正在回收"
+            case "dead":
+                return "kernel 的进程已经退出：restart 或 recycle"
+            case "failed":
+                return "kernel 没能启动：restart 或 recycle"
+
+    @guard(interrupt)
+    def _interruptible(self) -> str | None:
+        if self.status != "busy" or self.cell is None:
+            return "没有正在执行的格子"
+        if self.cell["status"] == "queued":
+            # kernel 只在处理消息期间装上中断处理，平时忽略 SIGINT（ipykernel 7.4）：这之前发出的中断会落空。
+            return f"{self.cell['ticket']} 还没开始执行：kernel 只在执行格子时接收中断"
+        return None
+
+    @guard(restart)
+    def _restartable(self) -> str | None:
+        match self.status:
+            case "starting":
+                return "kernel 还在启动"
+            case "restarting":
+                return "已经在重启"
+            case "stopping":
+                return "kernel 正在回收"
+            case _:
+                return None
+
+    @guard(recycle)
+    def _recyclable(self) -> str | None:
+        return "已经在回收" if self.status == "stopping" else None
+
+    def _accept(self, event: Event) -> None:
+        """读者的入口：把一个事件落到此刻的状态上。属于已被覆盖的格子的事件丢掉。"""
+
+        match event:
+            case CellRunning(ticket):
+                if (cell := self._current(ticket)) is not None and cell["status"] == "queued":
+                    cell["status"] = "running"
+            case CellOutput(ticket, text):
+                if self._current(ticket) is not None:
+                    self.output += text
+            case CellFinished(ticket, status, error):
+                if (cell := self._current(ticket)) is not None and cell["status"] in _UNFINISHED:
+                    cell["status"] = status
+                    cell["error"] = error
+                    if self.status == "busy":
+                        self.status = "idle"
+            case WatchStarted(name):
+                self.watches[name] = Watch(status="running", output="", error=None)
+            case WatchOutput(name, text):
+                if name in self.watches:
+                    self.state.append(("watches", name, "output"), text)
+            case WatchFinished(name, status, error):
+                if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
+                    watch["status"] = status
+                    watch["error"] = error
+            case Notice(text):
+                self.notices.append(text)
+
+    def _ready(self, pid: int) -> None:
+        """进程启动或重启完成。重启前还没结束的格子与监视随旧进程消失。"""
+
+        self._lose()
+        self.pid = pid
+        self.error = None
+        if self.status != "stopping":
+            self.status = "idle"
+
+    def _failed(self, reason: str) -> None:
+        """进程没能启动。"""
+
+        self._lose()
+        self.pid = None
+        self.error = reason
+        if self.status != "stopping":
+            self.status = "failed"
+
+    def _died(self, reason: str) -> None:
+        """进程自己退出了：崩溃、被杀、``os._exit``。"""
+
+        self._lose()
+        self.pid = None
+        self.error = reason
+        self.status = "dead"
+
+    def _lose(self) -> None:
+        if self.cell is not None and self.cell["status"] in _UNFINISHED:
+            self.cell["status"] = "lost"
+        for watch in self.watches.values():
+            if watch["status"] == "running":
+                watch["status"] = "lost"
+
+    def _current(self, ticket: str) -> Cell | None:
+        return self.cell if self.cell is not None and self.cell["ticket"] == ticket else None
+
+    def _ticket(self) -> str:
+        return "一格" if self.cell is None else self.cell["ticket"]

@@ -2,16 +2,25 @@
 default:
     @just --list
 
-# 走一遍八幕旅程：起真实的网关与内核，每一幕带断言
+# 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
 story:
     uv run python story/journey.py
 
-# 起网关供手动试用：http://127.0.0.1:8811/docs
-serve:
-    uv run kernel-wait
+# 守护进程：http://127.0.0.1:8811/ 是检查器
+serve *args:
+    uv run kernel-wait {{args}}
 
-# 静态检查
-check:
+# 门禁：格式、静态检查、类型、测试、reST 语法
+check: && docs
     uv run ruff format --check
     uv run ruff check
     uv run basedpyright
+    uv run pytest -q
+
+# reST 只校验语法，不构建
+docs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for file in README.rst docs/*.rst; do
+        uv run docutils --halt=warning --report=warning "$file" /dev/null
+    done

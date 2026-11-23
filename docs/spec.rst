@@ -36,9 +36,12 @@ kernel-wait 规格
 
    python -m kernel_wait --port 8811 --startup /path/to/00-env.ipy
 
-进程入口用 Hypermorph 的 ``RuntimeServer``\ ，同一个地址的 ``/`` 是检查器网页；Ctrl+C 或 SIGTERM 先收掉全部 kernel，
-再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``\ （跨格子）或 ``PythonClient.remote(地址)`` 连进来，
-句柄的用法与本地相同。
+进程入口用 Hypermorph 的 ``RuntimeServer``\ ，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），同一个地址的
+``/`` 是检查器网页；Ctrl+C 或 SIGTERM 先收掉全部 kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
+（跨格子）或 ``PythonClient.remote(地址)`` 连进来，句柄的用法与本地相同。
+
+守护者的宿主必须跑 asyncio 事件循环。Workbench 的宿主线程是 asyncio；自己写宿主时（例如测试里的 ``anyio.run``\ ），
+用 asyncio 后端。
 
 
 对象 ``daemon``
@@ -214,6 +217,8 @@ kernel 里
    notify("⚠ 可用内存跌破 2G")
 
 这一句进入 kernel 对象的 ``notices``\ ，不混进格子的输出。
+开机文件执行时说的话发生在守护者开始听这个 kernel 之前（就绪探测会读掉这段时间的消息），读不到；环境要说的话，
+从开机以后的格子开始说（例如挂在 IPython 的 ``post_run_cell`` 事件上）。
 
 
 旁路消息
@@ -344,6 +349,8 @@ kernel 进程
    * - ``src/kernel_wait/__main__.py``
      - 守护进程入口
    * - ``story/journey.py``
-     - 旅程：用 Workbench 把故事走一遍，每一幕带断言
+     - 旅程：用 Workbench 把故事走一遍，每一幕带断言；尾声把守护者托在进程里再走一小段
+   * - ``story/environment.ipy``
+     - 旅程用的环境：开机文件，格子跑久了就经旁路说一句
    * - ``tests/``
-     - 读者的翻译、等待的四种醒法
+     - 读者的翻译、kernel 对象的守卫与状态、等待的四种醒法

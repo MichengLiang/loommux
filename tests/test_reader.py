@@ -1,0 +1,97 @@
+"""读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（docs/spec.rst 的"读者的翻译"）。"""
+
+from typing import Any
+
+import pytest
+
+from kernel_wait import sideband
+from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
+from kernel_wait.reader import Translator
+
+
+def message(msg_type: str, parent: str | None, **content: Any) -> dict[str, Any]:
+    return {"header": {"msg_type": msg_type}, "parent_header": {} if parent is None else {"msg_id": parent}, "content": content}
+
+
+def idle(parent: str) -> dict[str, Any]:
+    return message("status", parent, execution_state="idle")
+
+
+def reply(parent: str, status: str) -> dict[str, Any]:
+    return message("execute_reply", parent, status=status)
+
+
+def side(parent: str | None, payload: dict[str, Any]) -> dict[str, Any]:
+    return message("display_data", parent, data={sideband.MIME: payload}, metadata={})
+
+
+@pytest.fixture
+def translator() -> Translator:
+    translator = Translator()
+    translator.expect("m1", "cell-1")
+    return translator
+
+
+def test_a_cell_starts_and_speaks(translator: Translator) -> None:
+    assert translator.iopub(message("status", "m1", execution_state="busy")) == []
+    assert translator.iopub(message("execute_input", "m1", code="print(1); 2", execution_count=1)) == [CellRunning("cell-1")]
+    assert translator.iopub(message("stream", "m1", name="stdout", text="1\n")) == [CellOutput("cell-1", "1\n")]
+    result = message("execute_result", "m1", data={"text/plain": "2"}, metadata={}, execution_count=1)
+    assert translator.iopub(result) == [CellOutput("cell-1", "2\n")]
+
+
+def test_a_cell_finishes_when_the_reply_and_then_idle_arrive(translator: Translator) -> None:
+    assert translator.shell(reply("m1", "ok")) == []
+    assert translator.iopub(idle("m1")) == [CellFinished("cell-1", "ok", None)]
+
+
+def test_a_cell_finishes_when_idle_and_then_the_reply_arrive(translator: Translator) -> None:
+    assert translator.iopub(idle("m1")) == []
+    assert translator.shell(reply("m1", "ok")) == [CellFinished("cell-1", "ok", None)]
+
+
+def test_a_cell_finishes_once(translator: Translator) -> None:
+    translator.shell(reply("m1", "ok"))
+    translator.iopub(idle("m1"))
+    assert translator.iopub(idle("m1")) == []
+    assert translator.shell(reply("m1", "ok")) == []
+
+
+def test_an_error_puts_its_traceback_in_the_output_and_its_name_in_the_finish(translator: Translator) -> None:
+    traceback = ["\x1b[31mTraceback (most recent call last)\x1b[0m", "ZeroDivisionError: division by zero"]
+    error = message("error", "m1", ename="ZeroDivisionError", evalue="division by zero", traceback=traceback)
+    assert translator.iopub(error) == [
+        CellOutput("cell-1", "Traceback (most recent call last)\nZeroDivisionError: division by zero\n")
+    ]
+    translator.iopub(idle("m1"))
+    assert translator.shell(reply("m1", "error")) == [CellFinished("cell-1", "error", "ZeroDivisionError: division by zero")]
+
+
+def test_output_printed_after_the_cell_finished_still_belongs_to_it(translator: Translator) -> None:
+    translator.shell(reply("m1", "ok"))
+    translator.iopub(idle("m1"))
+    assert translator.iopub(message("stream", "m1", name="stdout", text="late\n")) == [CellOutput("cell-1", "late\n")]
+
+
+def test_a_watch_registers_speaks_and_finishes(translator: Translator) -> None:
+    assert translator.iopub(side("m1", {"event": "registered", "name": "test", "msg_id": "w1"})) == [WatchStarted("test")]
+    assert translator.iopub(message("stream", "w1", name="stdout", text="3 passed\n")) == [WatchOutput("test", "3 passed\n")]
+    assert translator.iopub(message("display_data", "w1", data={"text/plain": "'done'"}, metadata={})) == [
+        WatchOutput("test", "'done'\n")
+    ]
+    done = side("w1", {"event": "done", "name": "test", "status": "error", "error": "RuntimeError: boom"})
+    assert translator.iopub(done) == [WatchFinished("test", "error", "RuntimeError: boom")]
+
+
+def test_a_notice_is_heard_whoever_sent_it(translator: Translator) -> None:
+    assert translator.iopub(side(None, {"event": "notice", "text": "可用内存 1.9G"})) == [Notice("可用内存 1.9G")]
+
+
+def test_messages_of_unknown_parents_are_dropped(translator: Translator) -> None:
+    assert translator.iopub(message("stream", "kernel-info", name="stdout", text="x")) == []
+    assert translator.iopub(message("status", "kernel-info", execution_state="idle")) == []
+    assert translator.shell(message("kernel_info_reply", "kernel-info", status="ok")) == []
+
+
+def test_a_display_without_text_says_nothing(translator: Translator) -> None:
+    assert translator.iopub(message("display_data", "m1", data={"image/png": "iVBOR"}, metadata={})) == []

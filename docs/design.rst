@@ -62,6 +62,8 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - 跨格子存活的资源要由一个宿主任务持有，格子只把工作递给它（Hypermorph 的 Workbench 在独立线程里做这件事）
    * - Linux 上可以用 pidfd 等一个进程退出
      - kernel 进程自己退出（崩溃、被内核杀掉、\ ``os._exit``\ ）能被当场发现，不必轮询
+   * - jupyter_client 的异步接口建在 asyncio 上（\ ``zmq.asyncio``\ 、\ ``asyncio.wait_for``\ ）
+     - 守护者的宿主必须跑 asyncio 事件循环：Workbench 的宿主线程本来就是；进程入口把 ``RuntimeServer`` 放到 asyncio 上跑（它的 ``run()`` 默认用 trio）
    * - IPython 支持开机执行文件（\ ``exec_files``\ ），重启后会再执行一遍；workbench 的体征（\ ``.aktant/vitals_ipython``\ ）就是这样成为每个 kernel 里的环境的
      - 环境由开机文件提供，守护者只负责把文件交给每个 kernel
 

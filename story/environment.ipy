@@ -1,0 +1,21 @@
+# 旅程用的环境：每个 kernel 开机与重启时执行（daemon 的 startup）。
+# 一格跑了一秒以上，就经旁路说一句：像体征那样，环境自己说话，进 kernel 对象的 notices，不混进格子的输出。
+import time as _time
+
+from kernel_wait import notify as _notify
+
+
+class _Stopwatch:
+    def before(self, info=None):
+        self.began = _time.perf_counter()
+
+    def after(self, result=None):
+        took = _time.perf_counter() - self.began
+        if took >= 1:
+            _notify(f"这一格跑了 {took:.1f} 秒")
+
+
+_stopwatch = _Stopwatch()
+get_ipython().events.register("pre_run_cell", _stopwatch.before)
+get_ipython().events.register("post_run_cell", _stopwatch.after)
+del _Stopwatch

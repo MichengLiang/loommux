@@ -1,26 +1,33 @@
-"""kernel-wait 的八幕旅程：对着真实的网关与内核把故事走一遍，每一幕带断言。
+"""kernel-wait 的旅程：用 Workbench 托管真实的守护者，把故事走一遍，每一幕带断言；尾声把同一个守护者托在进程里再走一小段。
 
-运行：``just story``。任何一条断言不成立，脚本以非零状态退出。
+运行：``just story``。这里的调用就是 IPython 里会敲的那一组（README 的"手感"），只是每一格换成了一个函数。
+任何一条断言不成立，脚本以非零状态退出。
 """
 
 from __future__ import annotations
 
+import os
+import signal
 import socket
+import subprocess
+import sys
+import tempfile
 import time
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import Mapping
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 import anyio
 import httpx
-import uvicorn
+from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Workbench
 
-from kernel_wait.app import app
-from kernel_wait.client import Client
+import kernel_wait
 
-# 故事里被等待的东西：一条分阶段的后台管线。它协作式地留下可以被等待的原语——
-# 保持置位的 Event（先发生、后来等也不会漏），以及"状态加谓词"的 Condition。
+ENVIRONMENT = Path(__file__).with_name("environment.ipy")
+
+# 故事里被等待的东西：一条分阶段的后台管线。它留下可以被等待的原语：保持置位的 Event（先发生、后来等也不会漏），
+# 以及"状态加谓词"的 Condition。
 PIPELINE = """
 import anyio
 
@@ -30,7 +37,6 @@ class Pipeline:
         self.processed = 0
         self.progress = anyio.Condition()
         self.ready, self.approval = anyio.Event(), anyio.Event()
-        self.shipped, self.broke = anyio.Event(), anyio.Event()
 
     async def run(self):
         print("warming up")
@@ -39,7 +45,6 @@ class Pipeline:
         for index in range(self.items):
             await anyio.sleep(0.25)
             if index == self.break_at:
-                self.broke.set()
                 raise RuntimeError(f"item {index} is malformed")
             async with self.progress:
                 self.processed += 1
@@ -49,13 +54,17 @@ class Pipeline:
             print("waiting for approval to publish")
             await self.approval.wait()
         print("published")
-        self.shipped.set()
         return {"processed": self.processed}
 
     async def reached(self, count):
         async with self.progress:
             await self.progress.wait_for(lambda: self.processed >= count)
         return f"{self.processed} items processed"
+
+pipeline = Pipeline(items=8)
+watches.start("pipeline", pipeline.run())
+watches.start("ready", pipeline.ready.wait())
+watches.start("halfway", pipeline.reached(4))
 """
 
 
@@ -67,235 +76,276 @@ def tell(line: str) -> None:
     print(f"   {line}")
 
 
-@asynccontextmanager
-async def gateway() -> AsyncIterator[str]:
-    # 套接字先开始监听，再交给 uvicorn：端口此刻已知，早到的连接在队列里等网关启动完，不必轮询它是否就绪。
-    listener = socket.create_server(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+async def snapshot(handle: ObjectHandle[Any]) -> dict[str, Any]:
+    return (await handle.snapshot()).to_dict()
+
+
+async def directory(client: PythonClient) -> list[str]:
+    async with client.directory() as listing:
+        return [str(item.object_id) for item in await anext(listing)]
+
+
+async def act_1_opening(bench: Workbench, door: str) -> ObjectHandle[Any]:
+    act("第一幕 开张：守护者托管在 Workbench 里，门开着")
+    daemon = await bench.client.get("daemon")
+    state = await snapshot(daemon)
+    assert await directory(bench.client) == ["daemon"], "开张时目录里只有守护者"
+    assert state["startup"] == [str(ENVIRONMENT.resolve())]
+    tell(
+        f"目录里只有 daemon；kernel 用 {Path(state['python']).name} 启动，开机文件 {Path(state['startup'][0]).name}；门在 {door}"
+    )
+    return daemon
+
+
+async def act_2_kernels(bench: Workbench, daemon: ObjectHandle[Any], work: str) -> tuple[ObjectHandle[Any], ObjectHandle[Any]]:
+    act("第二幕 领 kernel：名字就是身份")
+    await daemon.create("build", cwd=work)
+    await daemon.create("train", cwd=work)
+    build, train = await bench.client.get("build"), await bench.client.get("train")
     async with anyio.create_task_group() as tasks:
-        tasks.start_soon(partial(server.serve, sockets=[listener]))
+        for handle in (build, train):
+            tasks.start_soon(partial(kernel_wait.wait, handle, kernel_wait.is_idle, timeout=60, silence=60))
+    assert sorted(await directory(bench.client)) == ["build", "daemon", "train"]
+    pids = [(await snapshot(handle))["pid"] for handle in (build, train)]
+    tell(f"build 与 train 都空闲了，进程号 {pids}；目录里就是它们")
+    for name in ("build", "daemon"):
         try:
-            yield f"http://127.0.0.1:{listener.getsockname()[1]}"
-        finally:
-            server.should_exit = True
+            await daemon.create(name)
+        except kernel_wait.NameTakenError as refused:
+            tell(f"再要一个 {name}：{refused}")
+        else:
+            raise AssertionError(f"{name} 应当被拒绝")
+    await daemon.create("astray", cwd=str(Path(work) / "nowhere"))
+    astray = await bench.client.get("astray")
+    woke = await kernel_wait.wait(astray, lambda state: state["status"] == "failed", timeout=30, silence=30)
+    assert woke.reason == "reached" and "nowhere" in woke.state["error"], woke
+    tell(f"工作目录不存在的 kernel：{woke.state['status']}，{woke.state['error'][:60]}…")
+    await astray.recycle()
+    return build, train
 
 
-def finished(report: dict[str, Any], address: int | str, status: str) -> dict[str, Any]:
-    assert (report["reason"], report["address"], report["status"]) == ("finished", address, status), report
-    return report
-
-
-async def act_1_start(client: Client) -> None:
-    act("第一幕 启动：格子只负责启动和登记")
-    report = await client.cell(
-        PIPELINE
-        + """
-pipeline = Pipeline(items=8)
-watches.start("pipeline", pipeline.run())
-watches.start("ready", pipeline.ready.wait())
-watches.start("halfway", pipeline.reached(4))
-"""
+async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
+    act("第三幕 格子只启动：登记三个监视，格子随即结束")
+    woke = await kernel_wait.cell(build, PIPELINE)
+    assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok", woke
+    assert woke.state["status"] == "idle"
+    assert {name: watch["status"] for name, watch in woke.state["watches"].items()} == dict.fromkeys(
+        ("pipeline", "ready", "halfway"), "running"
     )
-    finished(report, report["cell"], "ok")
-    assert report["waited"] < 1, report
-    assert set(report["pending"]) == {"pipeline", "ready", "halfway"}, report
-    tell(f"格子 In[{report['cell']}] 在 {report['waited']:.2f} s 后返回，留下三个在运行的监视：{report['pending']}")
+    tell(f"{woke.state['cell']['ticket']} 已结束，kernel 空闲；三个监视在跑：{sorted(woke.state['watches'])}")
 
 
-async def act_2_wait_ready(client: Client) -> None:
-    act("第二幕 等就绪：一个被卡住的请求，等一个保持置位的事件")
-    report = finished(await client.wait("ready", wait=30, silence=10), "ready", "ok")
-    tell(f"POST /wait on=['ready'] 被卡住 {report['waited']:.2f} s 后醒来：监视 ready 结束（{report['status']}）")
+async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> None:
+    act("第四幕 各等各的：两个本地函数、一个隔着门的观察者，另一个 kernel 照常干活")
+    woken: dict[str, kernel_wait.Wakeup] = {}
+    began = time.perf_counter()
+    at: dict[str, float] = {}
 
-
-async def act_3_kernel_stays_free(client: Client) -> None:
-    act("第三幕 等待时内核是空的：一边等'值变了'，一边照常执行格子")
-    held: dict[str, Any] = {}
-    peek: dict[str, Any] = {}
-    peeked_at = 0.0
-
-    async def hold() -> None:
-        held.update(await client.wait("halfway", wait=30, silence=10))
-        held["at"] = time.perf_counter()
+    async def waiter(label: str, handle: ObjectHandle[Any], until: Any, **alarms: float) -> None:
+        woken[label] = await kernel_wait.wait(handle, until, **alarms)
+        at[label] = time.perf_counter() - began
 
     async with anyio.create_task_group() as tasks:
-        tasks.start_soon(hold)
-        await anyio.sleep(0.1)
-        peek = await client.cell("pipeline.processed")
-        peeked_at = time.perf_counter()
-    assert peek["status"] == "ok" and peeked_at < held["at"], (peek, held)
-    finished(held, "halfway", "ok")
-    assert "4 items processed" in held["output"], held
-    tell(f"等待 halfway 期间，格子 In[{peek['cell']}] 在 {peek['waited']:.2f} s 内读回 processed = {peek['output'].strip()}")
-    tell(f"{held['waited']:.2f} s 后谓词成立，监视说：{held['output'].strip()}")
-
-
-async def act_4_silence(client: Client) -> None:
-    act("第四幕 卡住了：静默时限比总时长先到")
-    report = await client.wait("pipeline", wait=30, silence=1.5)
-    assert report["reason"] == "silent", report
-    last_lines = report["running"][0]["last_lines"]
-    assert last_lines[-1] == "waiting for approval to publish", report
-    tell(f"等 pipeline：{report['waited']:.2f} s 后返回，原因 silent（已沉默 {report['silent_seconds']:.1f} s）")
-    tell(f"最后几行：{last_lines[-2:]}")
-    await client.cell("pipeline.approval.set()")
-    report = finished(await client.wait("pipeline", wait=30, silence=1.5), "pipeline", "ok")
-    assert "published" in report["output"] and "{'processed': 8}" in report["output"], report
-    tell(f"发一个格子批准以后再等：{report['waited']:.2f} s 后结束，返回值 {report['output'].splitlines()[-1]}")
-
-
-async def act_5_let_go(client: Client) -> None:
-    act("第五幕 放手：断开连接不留痕迹，回来再等也不会漏")
-    await client.cell('second = Pipeline(items=10, needs_approval=False)\nwatches.start("second", second.run())')
-    with anyio.move_on_after(0.5) as patience:
-        await client.wait("second", wait=60, silence=60)
-    assert patience.cancelled_caught
-    await anyio.sleep(0.2)
-    status = await client.status()
-    second = next(record for record in status["records"] if record["address"] == "second")
-    assert status["waiters"] == 0 and second["status"] == "running", status
-    tell(f"等了 0.5 s 就断开：网关里的等待者 {status['waiters']} 个，监视 second 仍是 {second['status']}")
-    await anyio.sleep(3.2)
-    began = time.perf_counter()
-    report = finished(await client.wait("second", wait=60, silence=60), "second", "ok")
-    assert time.perf_counter() - began < 0.3 and "processed 10/10" in report["output"], report
-    tell(f"它结束以后才回来等：{report['waited']:.3f} s 就拿到完整输出（{len(report['output'].splitlines())} 行）")
-
-
-async def act_6_whichever_first(client: Client) -> None:
-    act("第六幕 谁先到：同时等两个地址")
-    await client.cell(
-        "third = Pipeline(items=6, needs_approval=False, break_at=3)\n"
-        'watches.start("third", third.run())\n'
-        'watches.start("shipped", third.shipped.wait())\n'
-        'watches.start("broke", third.broke.wait())'
-    )
-    report = finished(await client.wait("shipped", "broke", wait=30, silence=10), "broke", "ok")
-    assert "shipped" in report["pending"], report
-    tell(f"on=['shipped', 'broke']：{report['waited']:.2f} s 后 {report['address']} 先结束；shipped 仍在等")
-
-
-async def act_7_spectator(client: Client) -> None:
-    act("第七幕 旁观：同一份流水，断线后凭游标续上")
-    seen: list[int] = []
-    async with client.stream() as events:
-        async for event in events:
-            seen.append(int(event.id))
-            if len(seen) == 5:
-                break
-    cursor = (await client.status())["cursor"]
-    async with client.stream(after=seen[-1]) as events:
-        reader = aiter(events)
-        while seen[-1] < cursor:
-            seen.append(int((await anext(reader)).id))
-        await client.cell('print("hello, spectator")')
-        live = await anext(reader)
-        while "hello, spectator" not in live.json()["text"]:
-            seen.append(int(live.id))
-            live = await anext(reader)
-        seen.append(int(live.id))
-    assert seen == list(range(1, len(seen) + 1)), seen
-    tell(f"第一条连接读了 5 条后断开；第二条带 Last-Event-ID: 5 续读到第 {cursor} 条，编号连续、没有重复")
-    tell(f"连接开着时内核打印的一行实时到达：#{live.id} {live.event} {live.json()}")
-
-
-async def act_8_surprises(client: Client) -> None:
-    act("第八幕 意外：监视出错、被取消，前台被中断、被占住，内核重启")
-
-    report = finished(await client.wait("third", wait=10, silence=10), "third", "error")
-    assert report["error"] == "RuntimeError: item 3 is malformed" and "Traceback" in report["output"], report
-    tell(f"监视自己抛异常：status={report['status']}，error={report['error']!r}，输出里带回溯")
-
-    await client.cell('watches["shipped"].cancel()')
-    report = finished(await client.wait("shipped", wait=10, silence=10), "shipped", "cancelled")
-    tell(f"在格子里取消监视：等它的人醒来，status={report['status']}")
-
-    await client.cell(
-        "async def survivor():\n    await anyio.sleep(1.5)\n    return 'still here after the interrupt'\n"
-        'watches.start("survivor", survivor())'
-    )
-    sleeper = await client.cell("await anyio.sleep(30)", wait=0.4, silence=10)
-    assert sleeper["reason"] == "timeout" and sleeper["busy"] == sleeper["cell"], sleeper
-    await client.interrupt()
-    report = finished(await client.wait(sleeper["cell"], wait=10, silence=10), sleeper["cell"], "error")
-    assert report["error"] is not None and "CancelledError" in report["error"], report
-    survivor = finished(await client.wait("survivor", wait=10, silence=10), "survivor", "ok")
-    assert "still here" in survivor["output"], survivor
-    tell(f"中断前台格子 In[{sleeper['cell']}]：它以 {report['error']!r} 结束；监视 survivor 不受影响，照常返回")
-
-    blocked = await client.cell("import time; time.sleep(30)", wait=0.4, silence=10)
-    await client.interrupt()
-    report = finished(await client.wait(blocked["cell"], wait=10, silence=10), blocked["cell"], "error")
-    assert report["error"] is not None and "KeyboardInterrupt" in report["error"], report
-    tell(f"中断一个同步阻塞的格子 In[{blocked['cell']}]：它以 {report['error']!r} 结束，用了 {report['elapsed']:.2f} s")
-
-    for label, source in (
-        ("time.sleep(2)", "import time; time.sleep(2)"),
-        ("%%bash sleep 2", "%%bash\nsleep 2"),
-        ("!sleep 2", "!sleep 2"),
-    ):
-        await client.cell('watches.start("due", anyio.sleep(0.5))')
-        blocker = await client.cell(source, wait=0.3, silence=10)
-        glance = await client.wait("due", wait=1.0, silence=10)
-        due = finished(await client.wait("due", wait=10, silence=10), "due", "ok")
-        await client.wait(blocker["cell"], wait=10, silence=10)
-        held = due["elapsed"] > 1.5
-        if label == "time.sleep(2)":
-            assert glance["reason"] == "timeout" and glance["busy"] == blocker["cell"] and held, (glance, due)
-        tell(
-            f"前台格子 {label!r} 期间，0.5 s 后到期的监视在 {due['elapsed']:.2f} s 结束"
-            f"（{'被占住' if held else '没有被占住'}；等到 1 s 时回执里 busy={glance['busy']}）"
+        tasks.start_soon(partial(waiter, "ready", build, kernel_wait.watch_finished("ready"), timeout=30, silence=30))
+        tasks.start_soon(partial(waiter, "halfway", build, kernel_wait.watch_finished("halfway"), timeout=30, silence=30))
+        tasks.start_soon(
+            partial(waiter, "远程 pipeline", remote_build, kernel_wait.watch_finished("pipeline"), timeout=30, silence=1.5)
         )
+        woken["train"] = await kernel_wait.cell(train, "sum(range(10**6))")
+        at["train"] = time.perf_counter() - began
 
-    await client.cell('watches.start("forever", anyio.sleep_forever())')
-    twice = await client.cell('watches.start("forever", anyio.sleep(1))')
-    assert twice["status"] == "error" and "还在运行" in (twice["error"] or ""), twice
-    tell(f"同名监视还在运行时再登记：格子报错 {twice['error']!r}")
-    await client.restart()
-    began = time.perf_counter()
-    report = finished(await client.wait("forever", wait=10, silence=10), "forever", "lost")
-    assert time.perf_counter() - began < 0.3, report
-    again = await client.cell('import anyio\nwatches.start("again", anyio.sleep(0.1))\nprint(type(watches).__name__, "is back")')
-    finished(again, again["cell"], "ok")
-    finished(await client.wait("again", wait=10, silence=10), "again", "ok")
-    tell(f"重启内核：监视 forever 记为 {report['status']}，等它的人立刻醒来；新内核里登记处已经回来，照常登记")
+    assert woken["train"].reason == "reached" and woken["train"].output == "499999500000\n", woken["train"]
+    assert woken["ready"].reason == "reached" and woken["halfway"].reason == "reached"
+    assert "4 items processed" in woken["halfway"].state["watches"]["halfway"]["output"]
+    remote = woken["远程 pipeline"]
+    assert remote.reason == "silent", remote
+    assert remote.state["watches"]["pipeline"]["output"].splitlines()[-1] == "waiting for approval to publish"
+    for label in ("train", "ready", "halfway", "远程 pipeline"):
+        tell(f"{label}：{at[label]:.2f} s 醒来，{woken[label].reason}")
+    tell("隔着门的观察者看到管线停在：waiting for approval to publish")
+
+    await kernel_wait.cell(build, "pipeline.approval.set()")
+    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("pipeline"), timeout=10)
+    assert woke.reason == "reached" and woke.state["watches"]["pipeline"]["status"] == "ok"
+    assert "{'processed': 8}" in woke.state["watches"]["pipeline"]["output"]
+    tell("批准以后 pipeline 结束，返回值 {'processed': 8}")
 
 
-async def epilogue(client: Client) -> None:
-    act("尾声 不指名地等，以及没有东西可等")
-    await client.cell('watches.start("quick", anyio.sleep(0.3))\nwatches.start("slow", anyio.sleep(30))')
-    report = finished(await client.wait(wait=10, silence=10), "quick", "ok")
-    tell(f"on=[]（此刻还没结束的任何一个）：{report['waited']:.2f} s 后 {report['address']} 先结束，还剩 {report['pending']}")
-    await client.cell('watches["slow"].cancel()')
-    await client.wait("slow", wait=10, silence=10)
-    report = await client.wait(wait=10, silence=10)
-    assert report["reason"] == "nothing_pending" and report["waited"] < 0.1, report
-    tell(f"全部结束以后再不指名地等：立即返回，原因 {report['reason']}")
+async def act_5_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
+    act("第五幕 忙时拒收，中断只结束前台格子")
+    ticket = str(await train.submit("import anyio\nawait anyio.sleep(30)"))
     try:
-        await client.wait("no-such-watch")
-    except httpx.HTTPStatusError as refused:
-        assert refused.response.status_code == 404, refused
-        tell(f"等一个不存在的地址：HTTP {refused.response.status_code}，{refused.response.json()['detail']}")
+        await train.submit("1 + 1")
+    except CommandUnavailableError as refused:
+        assert f"正在执行 {ticket}，等它结束再交" in str(refused), refused
+        tell(f"再交一格：{str(refused).split(': ', 1)[1]}")
     else:
-        raise AssertionError("不存在的地址应当被拒绝")
+        raise AssertionError("忙时应当拒收")
+    running = await kernel_wait.wait(train, lambda state: state["cell"]["status"] == "running", timeout=10)
+    assert running.reason == "reached", running
+    await train.interrupt()
+    woke = await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=10)
+    assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
+    assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
+    tell(f"{ticket} 开始执行以后中断：{woke.state['cell']['error']!r}，kernel 回到 {woke.state['status']}")
+
+
+async def act_6_slot_and_history(build: ObjectHandle[Any]) -> None:
+    act("第六幕 覆盖与历史：守护者只放此刻，历史在 kernel 里")
+    woke = await kernel_wait.cell(build, "print(In[1].lstrip().splitlines()[0])")
+    assert woke.output == "import anyio\n", woke
+    tell(f"最近一格是 {woke.state['cell']['ticket']}；第一格的源码不在守护者里，在 kernel 的 In[1]：{woke.output.strip()!r}")
+
+
+async def act_7_environment_speaks(build: ObjectHandle[Any]) -> None:
+    act("第七幕 环境的话：开机文件装进的环境经旁路说话，不混进输出")
+    woke = await kernel_wait.cell(build, "import time\ntime.sleep(1.2)\nprint('slept')")
+    assert woke.output == "slept\n", woke
+    assert len(woke.state["notices"]) == 1 and woke.state["notices"][0].startswith("这一格跑了 1."), woke.state["notices"]
+    tell(f"输出 {woke.output.strip()!r}；环境说：{woke.state['notices'][0]}")
+
+
+async def act_8_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -> None:
+    act("第八幕 意外：监视出错、被取消，进程自己退出，重启")
+    await kernel_wait.cell(
+        build, "broken = Pipeline(items=6, needs_approval=False, break_at=2)\nwatches.start('broken', broken.run())"
+    )
+    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("broken"), timeout=10)
+    broken = woke.state["watches"]["broken"]
+    assert (broken["status"], broken["error"]) == ("error", "RuntimeError: item 2 is malformed")
+    assert "Traceback" in broken["output"]
+    tell(f"监视自己抛异常：{broken['status']}，{broken['error']!r}，回溯在它的输出里")
+
+    await kernel_wait.cell(build, "watches.start('forever', anyio.sleep_forever())")
+    await kernel_wait.cell(build, "watches['forever'].cancel()")
+    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("forever"), timeout=10)
+    assert woke.state["watches"]["forever"]["status"] == "cancelled"
+    tell("在格子里取消监视：cancelled")
+
+    old_pid = (await snapshot(train))["pid"]
+    woke = await kernel_wait.cell(train, "import os\nos._exit(3)")
+    assert (woke.reason, woke.state["status"], woke.state["cell"]["status"]) == ("reached", "dead", "lost"), woke
+    assert woke.state["error"] == "进程自己退出了，退出码 3"
+    tell(f"进程自己退出：kernel {woke.state['status']}，这一格 {woke.state['cell']['status']}，{woke.state['error']}")
+    try:
+        await train.submit("1")
+    except CommandUnavailableError as refused:
+        tell(f"这时再交一格：{str(refused).split(': ', 1)[1]}")
+    else:
+        raise AssertionError("进程不在时应当拒收")
+    await train.restart()
+    woke = await kernel_wait.wait(train, kernel_wait.is_idle, timeout=30, silence=30)
+    assert woke.reason == "reached" and woke.state["pid"] not in (None, old_pid)
+    again = await kernel_wait.cell(train, "import time\ntime.sleep(1.1)")
+    assert again.state["notices"] and again.state["notices"][0].startswith("这一格跑了"), again.state
+    tell(f"重启以后空闲，新进程号 {woke.state['pid']}；开机文件又执行了一遍，环境照常说话")
+
+    await kernel_wait.cell(build, "watches.start('slow', anyio.sleep_forever())")
+    await build.restart()
+    woke = await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30, silence=30)
+    assert woke.state["watches"]["slow"]["status"] == "lost", woke.state["watches"]
+    again = await kernel_wait.cell(build, "print(type(watches).__name__)")
+    assert again.output == "Watches\n"
+    tell("重启丢掉正在跑的监视：slow 记为 lost；新进程里登记处已经回来")
+
+
+async def act_9_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
+    act("第九幕 收摊：回收一个 kernel，再关掉守护者")
+    watching_now = anyio.Event()
+
+    def never_but_noted(state: Mapping[str, Any]) -> bool:
+        # 第一帧到了，说明隔着门的观察已经建立；这时再回收，它看到的是对象结束，而不是对象不存在。
+        watching_now.set()
+        return False
+
+    woken: list[kernel_wait.Wakeup] = []
+    async with anyio.create_task_group() as tasks:
+
+        async def watching() -> None:
+            woken.append(await kernel_wait.wait(remote_build, never_but_noted, timeout=60, silence=60))
+
+        tasks.start_soon(watching)
+        await watching_now.wait()
+        await build.recycle()
+    assert woken[0].reason == "ended", woken
+    assert sorted(await directory(bench.client)) == ["daemon", "train"]
+    tell(f"回收 build：隔着门观察它的人以 {woken[0].reason} 醒来；目录里剩 daemon 与 train")
+    return (await snapshot(await bench.client.get("train")))["pid"]
+
+
+async def epilogue_daemon_process() -> None:
+    act("尾声 守护进程：同一个守护者托在进程里，隔着门用同样的句柄")
+    with socket.socket() as spare:
+        spare.bind(("127.0.0.1", 0))
+        port = spare.getsockname()[1]
+    command = [sys.executable, "-m", "kernel_wait", "--port", str(port), "--startup", str(ENVIRONMENT)]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as server:
+        assert server.stdout is not None
+        # 等它在输出里报出地址再连：WSL 里连一个还没人监听的回环端口要挂约 127 秒，所以不先去探端口。
+        heard = b""
+        with anyio.fail_after(30):
+            async for chunk in server.stdout:
+                heard += chunk
+                if f":{port}".encode() in heard:
+                    break
+        async with (
+            httpx.AsyncClient(trust_env=False) as http,
+            PythonClient.remote(f"http://127.0.0.1:{port}", client=http) as client,
+        ):
+            await (await client.get("daemon")).create("lab")
+            lab = await client.get("lab")
+            assert (await kernel_wait.wait(lab, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
+            woke = await kernel_wait.cell(lab, "import os\nprint(os.getpid())")
+            assert woke.state["cell"]["status"] == "ok", woke
+            kernel_pid = int(woke.output)
+        server.send_signal(signal.SIGINT)
+        with anyio.fail_after(30):
+            code = await server.wait()
+    assert code == 0, f"守护进程以 {code} 退出"
+    try:
+        os.kill(kernel_pid, 0)
+    except ProcessLookupError:
+        tell(f"python -m kernel_wait：远程申请 lab、交一格；Ctrl+C 以后进程以 {code} 退出，lab 的进程 {kernel_pid} 随之不在")
+    else:
+        raise AssertionError(f"守护进程退出以后 lab 的进程 {kernel_pid} 还活着")
 
 
 async def main() -> None:
     began = time.perf_counter()
-    async with gateway() as base_url, Client(base_url) as client:
-        print(f"网关在 {base_url}，背后是一个真实的 ipykernel")
-        await act_1_start(client)
-        await act_2_wait_ready(client)
-        await act_3_kernel_stays_free(client)
-        await act_4_silence(client)
-        await act_5_let_go(client)
-        await act_6_whichever_first(client)
-        await act_7_spectator(client)
-        await act_8_surprises(client)
-        await epilogue(client)
-        status = await client.status()
-        print(f"\n落幕：{len(status['records'])} 个地址，流水 {status['cursor']} 条，等待者 {status['waiters']} 个")
-    print(f"八幕走完，用时 {time.perf_counter() - began:.1f} s")
+    before = {path.name for path in Path.cwd().iterdir()}
+    with tempfile.TemporaryDirectory(prefix="kernel-wait-story-") as work:
+        bench = await Workbench.start()
+        try:
+            await bench.enter(partial(kernel_wait.daemon, startup=[ENVIRONMENT]))
+            door = (await bench.serve(port=0)).address
+            # 回环地址直连：不读环境里的代理设置。
+            connection = await Workbench.connect(door, http=lambda: httpx.AsyncClient(trust_env=False))
+            remote_build: ObjectHandle[Any] | None = None
+            try:
+                daemon = await act_1_opening(bench, door)
+                build, train = await act_2_kernels(bench, daemon, work)
+                remote_build = await connection.client.get("build")
+                await act_3_cells_only_start(build)
+                await act_4_each_waits_alone(build, train, remote_build)
+                await act_5_busy_and_interrupt(train)
+                await act_6_slot_and_history(build)
+                await act_7_environment_speaks(build)
+                await act_8_surprises(build, train)
+                train_pid = await act_9_closing(bench, build, remote_build)
+            finally:
+                await connection.aclose()
+        finally:
+            await bench.aclose()
+    try:
+        os.kill(train_pid, 0)
+    except ProcessLookupError:
+        tell(f"关掉守护者：train 的进程 {train_pid} 已经不在")
+    else:
+        raise AssertionError(f"守护者关掉以后 train 的进程 {train_pid} 还活着")
+    await epilogue_daemon_process()
+    leftovers = {path.name for path in Path.cwd().iterdir()} - before
+    assert not leftovers, f"当前目录里多出了 {leftovers}"
+    print(f"\n九幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
 
 
 if __name__ == "__main__":

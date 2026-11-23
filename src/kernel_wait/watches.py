@@ -1,15 +1,13 @@
-"""内核里的监视登记处。
+"""kernel 里的监视登记处，作为 IPython 扩展加载（``--ext kernel_wait.watches``）。
 
-监视（watch）是一个有名字的 awaitable：主壳的格子登记它，它作为内核事件循环上的任务运行，
-格子登记完就结束，等待发生在网关。本模块作为 IPython 扩展加载
-（``--ext kernel_wait.kernelside``），加载后用户命名空间里有登记处 ``watches``::
+监视是一个有名字的 awaitable：格子登记它，它作为 kernel 事件循环上的任务运行，格子登记完就结束。加载后用户命名空间
+里有登记处 ``watches``::
 
     watches.start("pipeline", pipeline.run())        # 活儿本身可以是监视
     watches.start("ready", pipeline.ready.wait())    # 一个条件也可以是监视
     watches["ready"].cancel()
 
-监视打印、展示和返回的内容以监视自己的父消息头发布，网关据此把它们归到监视名下；
-登记与结束各用一条 ``PROTOCOL_MIME`` 类型的展示消息告知网关。
+监视打印、展示与返回的内容以监视自己的父消息头发布；登记与结束各用一条旁路消息告知守护者（:mod:`kernel_wait.sideband`）。
 """
 
 from __future__ import annotations
@@ -25,15 +23,9 @@ from typing import Any, Literal
 import anyio
 from IPython.display import display
 
-PROTOCOL_MIME = "application/vnd.kernel-wait+json"
+from kernel_wait import sideband
 
 type WatchStatus = Literal["running", "ok", "error", "cancelled"]
-
-
-def _announce(**payload: Any) -> None:
-    # 用展示消息而不用 Comm：Comm 消息的父消息头取自内核记录的"创建该任务的格子"，
-    # set_thread_parent 改不到它（ipykernel 7.4.0 实测），展示消息则跟随当前上下文。
-    display({PROTOCOL_MIME: payload}, raw=True)
 
 
 class Watch:
@@ -76,7 +68,7 @@ class Watches:
             raise ValueError(f"监视 {name!r} 还在运行：先取消它，或者换一个名字")
         watch = Watch(name, awaitable)
         self._by_name[name] = watch
-        _announce(event="registered", name=name, msg_id=watch.msg_id)
+        sideband.send({"event": "registered", "name": name, "msg_id": watch.msg_id})
         if self._root is None:
             # anyio 的任务组只能在任务里进入，而 ipykernel 的事件循环早已在运行，
             # 所以根任务直接挂到这个循环上；它以内的一切都是 anyio。
@@ -96,20 +88,21 @@ class Watches:
         # 没有自己父消息头的线程的输出会被一起带到监视名下。
         tokens = self._shell.set_thread_parent(parent)
         error: str | None = None
+        # 被取消时 await 不会回来，结局停在初值。
+        outcome: Literal["ok", "error", "cancelled"] = "cancelled"
         try:
             with watch._scope:
                 try:
                     watch.result = await watch._awaitable
-                    watch.status = "ok"
+                    outcome = "ok"
                     if watch.result is not None:
                         display(watch.result)
                 except Exception as exception:
-                    watch.status = "error"
+                    outcome = "error"
                     error = f"{type(exception).__name__}: {exception}"
                     traceback.print_exc()
-            if watch._scope.cancelled_caught:
-                watch.status = "cancelled"
-            _announce(event="done", name=watch.name, status=watch.status, error=error)
+            watch.status = outcome
+            sideband.send({"event": "done", "name": watch.name, "status": outcome, "error": error})
         finally:
             self._shell.reset_thread_parent(tokens)
 
