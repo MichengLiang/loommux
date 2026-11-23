@@ -33,6 +33,11 @@ type WatchStatus = Literal["running", "ok", "error", "cancelled", "lost"]
 
 _UNFINISHED = ("queued", "running")
 
+# 环境的话总是完整地交到读的人眼前（Wakeup 的显示、检查器），不像输出那样只给尾巴；所以它自己有上界，一个说个不停
+# 的环境撑不满醒来的那一页。上界与截法同 loommux 的 notice（notice.py）：同一条约定，同一种形状。
+NOTICE_MAX_CHARACTERS = 500
+NOTICES_PER_CELL = 10
+
 
 class Cell(TypedDict):
     ticket: str
@@ -83,7 +88,10 @@ class Kernel(LiveObject):
         dict[str, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
     ] = state_field(default_factory=dict)
     notices: Annotated[
-        list[str], Title("环境的话"), Description("开机文件装进 kernel 的环境对使用者说的话"), UpdateMode("collection")
+        list[str],
+        Title("环境的话"),
+        Description("开机文件装进 kernel 的环境对使用者说的话；每条至多 500 字，每格至多留 10 条"),
+        UpdateMode("collection"),
     ] = state_field(default_factory=list)
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
 
@@ -94,6 +102,8 @@ class Kernel(LiveObject):
         self._ask = ask
         # 这个对象发出过几格；票号按它编。事务回滚不退回它，最多跳过一个号。
         self._cells = 0
+        # 这一格过了上界、没有留下的环境的话有几条。
+        self._unkept = 0
 
     @modifies("cell", "output", "notices", "status")
     def submit(self, source: Annotated[str, MinLen(1)]) -> str:
@@ -110,6 +120,7 @@ class Kernel(LiveObject):
         self.cell = Cell(ticket=ticket, source=source, status="queued", error=None)
         self.output = ""
         self.notices = []
+        self._unkept = 0
         self.status = "busy"
         self._ask(Execute(ticket, source))
         return ticket
@@ -209,7 +220,21 @@ class Kernel(LiveObject):
                     watch["status"] = status
                     watch["error"] = error
             case Notice(text):
-                self.notices.append(text)
+                self._hear(text)
+
+    def _hear(self, text: str) -> None:
+        """留下环境的一句话：每条截到上界；留满以后不再留，最后一条说还有几条没留下。"""
+
+        if len(self.notices) < NOTICES_PER_CELL:
+            cut = text if len(text) <= NOTICE_MAX_CHARACTERS else f"{text[: NOTICE_MAX_CHARACTERS - 1]}…"
+            self.notices.append(cut)
+            return
+        self._unkept += 1
+        summary = f"还有 {self._unkept} 条没有留下"
+        if len(self.notices) == NOTICES_PER_CELL:
+            self.notices.append(summary)
+        else:
+            self.notices[-1] = summary
 
     def _ready(self, pid: int) -> None:
         """进程启动或重启完成。重启前还没结束的格子与监视随旧进程消失。"""

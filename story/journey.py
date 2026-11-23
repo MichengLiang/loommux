@@ -240,6 +240,8 @@ async def act_8_environment_speaks(build: ObjectHandle[Any]) -> None:
     woke = await kernel_wait.cell(build, "1 + 1")
     pulse = [notice for notice in woke.state["notices"] if notice.startswith("· 体征｜")]
     assert woke.output == "2\n" and pulse, woke.state
+    # 醒来时看到的那一页上就有它，不必去翻 state。
+    assert f"  环境｜{pulse[0]}" in repr(woke).splitlines(), repr(woke)
     tell(f"体征每格报一次平安：{pulse[0][:48]}…；输出只有 {woke.output.strip()!r}")
 
 

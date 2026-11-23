@@ -19,7 +19,10 @@ type State = Mapping[str, Any]
 
 @dataclass(frozen=True)
 class Wakeup:
-    """一次等待醒来时的样子：为什么醒、醒来时看到的状态。"""
+    """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
+
+    在 IPython 里显示为：原因与 kernel 状态，这一格，输出的最后几行，再接环境的话——全部、单独成段。
+    """
 
     reason: Reason
     state: State
@@ -29,12 +32,20 @@ class Wakeup:
         """kernel 最近一格的输出。"""
         return self.state.get("output", "")
 
+    @property
+    def notices(self) -> list[str]:
+        """环境在最近一格说的话。"""
+        return list(self.state.get("notices") or ())
+
     def __repr__(self) -> str:
         lines = [f"Wakeup({self.reason}) · kernel {self.state.get('status')}"]
         if (cell := self.state.get("cell")) is not None:
             error = "" if cell["error"] is None else f" · {cell['error']}"
             lines.append(f"  {cell['ticket']} {cell['status']}{error}")
         lines += [f"  │ {line[:200]}" for line in self.output.splitlines()[-5:]]
+        # 输出只给尾巴，本身就是一种截断；环境的话若混在其中或不显示，越线的那一句会在最需要它的时候看不见
+        # （loommux 为同一个原因给 notice 单独一条通道）。所以它们单独成段、全部显示，上界由 kernel 对象守着。
+        lines += [f"  环境｜{notice}" for notice in self.notices]
         return "\n".join(lines)
 
 

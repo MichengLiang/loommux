@@ -146,3 +146,13 @@ def test_watch_finished_once_registered_and_no_longer_running() -> None:
 def test_a_wakeup_shows_the_reason_the_cell_and_the_last_lines() -> None:
     shown = repr(waiting.Wakeup("silent", kernel_state()))
     assert shown.splitlines() == ["Wakeup(silent) · kernel busy", "  cell-1 running", "  │ a", "  │ b"]
+
+
+def test_a_wakeup_shows_every_notice_apart_from_the_tail_of_the_output() -> None:
+    # 输出只给尾巴；环境的话不跟着它截，单独成段。
+    state = kernel_state() | {
+        "output": "".join(f"line {number}\n" for number in range(20)),
+        "notices": ["⚠ 体征｜可用内存跌破 2G"],
+    }
+    shown = repr(waiting.Wakeup("silent", state)).splitlines()
+    assert shown[2:] == [*(f"  │ line {number}" for number in range(15, 20)), "  环境｜⚠ 体征｜可用内存跌破 2G"]

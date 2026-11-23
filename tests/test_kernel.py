@@ -11,7 +11,7 @@ import pytest
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
 
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
-from kernel_wait.kernel import Execute, Intent, Interrupt, Kernel, Recycle, Restart
+from kernel_wait.kernel import NOTICE_MAX_CHARACTERS, NOTICES_PER_CELL, Execute, Intent, Interrupt, Kernel, Recycle, Restart
 
 pytestmark = pytest.mark.anyio
 
@@ -134,3 +134,20 @@ async def test_a_kernel_that_could_not_start_says_why() -> None:
         now = await state(handle)
         assert (now["status"], now["error"]) == ("failed", "FileNotFoundError: /nowhere")
         assert "kernel 没能启动：restart 或 recycle" in await refused(handle.submit, "1")
+
+
+async def test_notices_are_bounded_and_say_how_many_were_not_kept() -> None:
+    async with kernel() as (runtime, instance, handle, _):
+        await handle.submit("x")
+        await runtime.submit(instance._accept, Notice("长" * 600))
+        for number in range(NOTICES_PER_CELL + 1):
+            await runtime.submit(instance._accept, Notice(f"n{number}"))
+        notices = (await state(handle))["notices"]
+        assert notices[0] == "长" * (NOTICE_MAX_CHARACTERS - 1) + "…"
+        assert notices[1:NOTICES_PER_CELL] == [f"n{number}" for number in range(NOTICES_PER_CELL - 1)]
+        assert notices[NOTICES_PER_CELL:] == ["还有 2 条没有留下"]
+
+        await runtime.submit(instance._accept, CellFinished("cell-1", "ok", None))
+        await handle.submit("y")
+        await runtime.submit(instance._accept, Notice("again"))
+        assert (await state(handle))["notices"] == ["again"]
