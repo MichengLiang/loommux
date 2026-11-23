@@ -11,8 +11,9 @@ import math
 import os
 import sys
 import tempfile
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from datetime import datetime
 from os import PathLike
 from pathlib import Path
 from typing import Annotated
@@ -23,12 +24,21 @@ from anyio.abc import TaskGroup
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 from hypermorph import Description, DuplicateObjectError, LiveObject, ObjectGroup, Runtime, SourceTask, Title, state_field
 
+from kernel_wait.board import Board, Machine, Round, Usage, machine_of, usage_of
 from kernel_wait.events import Event
 from kernel_wait.kernel import Execute, Intent, Interrupt, Kernel, Recycle, Restart
 from kernel_wait.process import KernelProcess
 from kernel_wait.reader import Translator, pump
 
 DAEMON_ID = "daemon"
+BOARD_ID = "board"
+
+# 看板一轮的间隔：top 的刷新量级。kernel 回答时要读每个子孙进程的 PSS（约 1 ms 一个），底下进程多时一轮几十毫秒。
+BOARD_SECONDS = 2.0
+# 一个 kernel 多久不回答就算这一轮没回答：它的行留着上一次的读数，不让一个 kernel 卡住整张表。
+ANSWER_SECONDS = 1.0
+
+type Kernels = dict[str, tuple[Kernel, KernelProcess]]
 
 
 class NameTakenError(ValueError):
@@ -57,7 +67,7 @@ class Daemon(LiveObject):
 
         :param name: kernel 的名字，也是它的对象身份。
         :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
-        :raises NameTakenError: 名字已经被占用（包括 daemon 本身）。
+        :raises NameTakenError: 名字已经被占用（包括 daemon 与 board）。
         """
 
         try:
@@ -78,6 +88,7 @@ async def daemon(
     """
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
+    kernels: Kernels = {}
     with tempfile.TemporaryDirectory(prefix="kernel-wait-") as sockets:
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
 
@@ -87,8 +98,11 @@ async def daemon(
                 send, receive = anyio.create_memory_object_stream[Intent](math.inf)
                 kernel = objects.open(name, Kernel(cwd=cwd, ask=send.send_nowait))
                 process = KernelProcess(cwd=cwd, startup=files, sockets=Path(tempfile.mkdtemp(dir=sockets)))
-                tasks.start_soon(_tend, runtime, objects, name, kernel, process, send, receive, name=f"kernel {name}")
+                kernels[name] = (kernel, process)
+                tasks.start_soon(_tend, runtime, objects, kernels, name, send, receive, name=f"kernel {name}")
 
+            board = objects.open(BOARD_ID, Board())
+            runtime.attach(_rounds(kernels), into=board._record)
             try:
                 yield objects.open(DAEMON_ID, Daemon(python=sys.executable, startup=files, open_kernel=open_kernel))
             finally:
@@ -98,14 +112,14 @@ async def daemon(
 async def _tend(
     runtime: Runtime,
     objects: ObjectGroup,
+    kernels: Kernels,
     name: str,
-    kernel: Kernel,
-    process: KernelProcess,
     send: MemoryObjectSendStream[Intent],
     receive: MemoryObjectReceiveStream[Intent],
 ) -> None:
-    """一个 kernel 的监督：拉起进程，按顺序处理它的意图，回收时结束对象；守护者退出时停下进程。"""
+    """一个 kernel 的监督：拉起进程，按顺序处理它的意图，回收时结束对象；守护者退出时停下进程。结束时它离开 kernels。"""
 
+    kernel, process = kernels[name]
     with send, receive:
         try:
             async with anyio.create_task_group() as tasks:
@@ -133,6 +147,7 @@ async def _tend(
         finally:
             with anyio.CancelScope(shield=True):
                 await process.stop()
+            kernels.pop(name, None)
 
 
 async def _launch(
@@ -191,3 +206,29 @@ async def _drain(delivered: MemoryObjectReceiveStream[Event]) -> AsyncIterator[E
     with delivered:
         async for event in delivered:
             yield event
+
+
+async def _rounds(kernels: Mapping[str, tuple[Kernel, KernelProcess]]) -> AsyncIterator[Round]:
+    """看板的来源：每 BOARD_SECONDS 秒在 control 通道上同时问一遍空闲或执行中的 kernel，不经过格子。"""
+
+    while True:
+        alive = {name: process for name, (kernel, process) in kernels.items() if kernel.status in ("idle", "busy")}
+        answers: dict[str, Usage] = {}
+        machines: list[Machine] = []
+        async with anyio.create_task_group() as tasks:
+            for name, process in alive.items():
+                tasks.start_soon(_ask, name, process, answers, machines)
+        yield Round(frozenset(alive), answers, machines[-1] if machines else None)
+        await anyio.sleep(BOARD_SECONDS)
+
+
+async def _ask(name: str, process: KernelProcess, answers: dict[str, Usage], machines: list[Machine]) -> None:
+    """问一个 kernel 这一轮的读数；按时回答了，就记进这一轮的 answers 与 machines。"""
+
+    reply = await process.usage(within=ANSWER_SECONDS)
+    if reply is None:
+        return
+    if (usage := usage_of(reply, datetime.now().astimezone().isoformat(timespec="seconds"))) is not None:
+        answers[name] = usage
+    if (machine := machine_of(reply)) is not None:
+        machines.append(machine)

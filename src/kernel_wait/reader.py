@@ -67,10 +67,14 @@ class Translator:
             case "stream":
                 return self._output(parent, content["text"])
             case "display_data" | "execute_result":
-                payload = sideband.payload_in(content["data"])
+                data = content["data"]
+                if (notice := sideband.notice_in(data)) is not None:
+                    # 环境的话不看父消息号；同一个 bundle 里附着的 text/plain 是给别的前端的，不另成输出。
+                    return [Notice(notice)]
+                payload = sideband.payload_in(data)
                 if payload is not None:
                     return self._sideband(payload)
-                text = content["data"].get("text/plain")
+                text = data.get("text/plain")
                 return [] if text is None else self._output(parent, text + "\n")
             case "error":
                 if (closing := self._closing.get(parent)) is not None:
@@ -104,8 +108,6 @@ class Translator:
                 return [WatchStarted(name)]
             case {"event": "done", "name": str() as name, "status": "ok" | "error" | "cancelled" as status}:
                 return [WatchFinished(name, status, payload.get("error"))]
-            case {"event": "notice", "text": str() as text}:
-                return [Notice(text)]
             case _:
                 return []
 

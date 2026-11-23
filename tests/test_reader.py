@@ -83,8 +83,10 @@ def test_a_watch_registers_speaks_and_finishes(translator: Translator) -> None:
     assert translator.iopub(done) == [WatchFinished("test", "error", "RuntimeError: boom")]
 
 
-def test_a_notice_is_heard_whoever_sent_it(translator: Translator) -> None:
-    assert translator.iopub(side(None, {"event": "notice", "text": "可用内存 1.9G"})) == [Notice("可用内存 1.9G")]
+@pytest.mark.parametrize("parent", [None, "m1"])
+def test_a_notice_is_heard_whoever_sent_it_and_its_plain_line_is_no_output(translator: Translator, parent: str | None) -> None:
+    said = {sideband.NOTICE_MIME: "可用内存 1.9G", "text/plain": "可用内存 1.9G"}
+    assert translator.iopub(message("display_data", parent, data=said, metadata={})) == [Notice("可用内存 1.9G")]
 
 
 def test_messages_of_unknown_parents_are_dropped(translator: Translator) -> None:

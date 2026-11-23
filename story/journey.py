@@ -25,6 +25,8 @@ from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Work
 import kernel_wait
 
 ENVIRONMENT = Path(__file__).with_name("environment.ipy")
+# 体征：workbench 里每个 kernel 的环境（.aktant/vitals_ipython），越线时经 notice 说话，每 every 个格子报一次平安。
+VITALS = Path("/home/t103o/workbench/.aktant/vitals_ipython/api.py")
 
 # 故事里被等待的东西：一条分阶段的后台管线。它留下可以被等待的原语：保持置位的 Event（先发生、后来等也不会漏），
 # 以及"状态加谓词"的 Condition。
@@ -89,11 +91,10 @@ async def act_1_opening(bench: Workbench, door: str) -> ObjectHandle[Any]:
     act("第一幕 开张：守护者托管在 Workbench 里，门开着")
     daemon = await bench.client.get("daemon")
     state = await snapshot(daemon)
-    assert await directory(bench.client) == ["daemon"], "开张时目录里只有守护者"
-    assert state["startup"] == [str(ENVIRONMENT.resolve())]
-    tell(
-        f"目录里只有 daemon；kernel 用 {Path(state['python']).name} 启动，开机文件 {Path(state['startup'][0]).name}；门在 {door}"
-    )
+    assert sorted(await directory(bench.client)) == ["board", "daemon"], "开张时目录里只有守护者与看板"
+    assert state["startup"] == [str(VITALS), str(ENVIRONMENT.resolve())]
+    files = "、".join(Path(path).name for path in state["startup"])
+    tell(f"目录里只有 daemon 与 board；kernel 用 {Path(state['python']).name} 启动，开机文件 {files}；门在 {door}")
     return daemon
 
 
@@ -105,7 +106,7 @@ async def act_2_kernels(bench: Workbench, daemon: ObjectHandle[Any], work: str) 
     async with anyio.create_task_group() as tasks:
         for handle in (build, train):
             tasks.start_soon(partial(kernel_wait.wait, handle, kernel_wait.is_idle, timeout=60, silence=60))
-    assert sorted(await directory(bench.client)) == ["build", "daemon", "train"]
+    assert sorted(await directory(bench.client)) == ["board", "build", "daemon", "train"]
     pids = [(await snapshot(handle))["pid"] for handle in (build, train)]
     tell(f"build 与 train 都空闲了，进程号 {pids}；目录里就是它们")
     for name in ("build", "daemon"):
@@ -171,8 +172,38 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
     tell("批准以后 pipeline 结束，返回值 {'processed': 8}")
 
 
-async def act_5_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
-    act("第五幕 忙时拒收，中断只结束前台格子")
+# 格子里起一个吃 300 MB 的子进程，再同步睡着：kernel 正忙。try/finally 让中断以后子进程也随之收掉。
+HOG = """import subprocess, sys, time
+hog = subprocess.Popen([sys.executable, "-c", "b = bytearray(300 * 2**20); import time; time.sleep(60)"])
+try:
+    time.sleep(30)
+finally:
+    hog.kill()
+"""
+
+
+async def act_5_board(bench: Workbench, train: ObjectHandle[Any]) -> None:
+    act("第五幕 看板：守护者不交格子，就知道每个 kernel 占多少")
+    board = await bench.client.get("board")
+    woke = await kernel_wait.wait(board, lambda state: {"build", "train"} <= state["kernels"].keys(), timeout=10)
+    assert woke.reason == "reached", woke.state
+    rows = woke.state["kernels"]
+    available = woke.state["machine"]["available_mib"]
+    tell(f"看板上 build {rows['build']['memory_mib']} MiB、train {rows['train']['memory_mib']} MiB；这台机器可用 {available} MiB")
+    ticket = str(await train.submit(HOG))
+    woke = await kernel_wait.wait(board, lambda state: state["kernels"].get("train", {}).get("memory_mib", 0) > 300, timeout=15)
+    assert woke.reason == "reached", woke.state
+    now = await snapshot(train)
+    assert (now["status"], now["cell"]["ticket"]) == ("busy", ticket), now
+    held = woke.state["kernels"]["train"]["memory_mib"]
+    tell(f"train 正在执行 {ticket}（同步睡着），看板读到它连同子进程 {held} MiB；格子槽位仍是 {ticket}")
+    await train.interrupt()
+    finished = await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=10)
+    assert finished.state["cell"]["status"] == "error", finished
+
+
+async def act_6_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
+    act("第六幕 忙时拒收，中断只结束前台格子")
     ticket = str(await train.submit("import anyio\nawait anyio.sleep(30)"))
     try:
         await train.submit("1 + 1")
@@ -190,23 +221,30 @@ async def act_5_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
     tell(f"{ticket} 开始执行以后中断：{woke.state['cell']['error']!r}，kernel 回到 {woke.state['status']}")
 
 
-async def act_6_slot_and_history(build: ObjectHandle[Any]) -> None:
-    act("第六幕 覆盖与历史：守护者只放此刻，历史在 kernel 里")
+async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
+    act("第七幕 覆盖与历史：守护者只放此刻，历史在 kernel 里")
     woke = await kernel_wait.cell(build, "print(In[1].lstrip().splitlines()[0])")
     assert woke.output == "import anyio\n", woke
     tell(f"最近一格是 {woke.state['cell']['ticket']}；第一格的源码不在守护者里，在 kernel 的 In[1]：{woke.output.strip()!r}")
 
 
-async def act_7_environment_speaks(build: ObjectHandle[Any]) -> None:
-    act("第七幕 环境的话：开机文件装进的环境经旁路说话，不混进输出")
+async def act_8_environment_speaks(build: ObjectHandle[Any]) -> None:
+    act("第八幕 环境的话：开机文件装进的环境（旅程的秒表、体征）经 notice 说话，不混进输出")
     woke = await kernel_wait.cell(build, "import time\ntime.sleep(1.2)\nprint('slept')")
     assert woke.output == "slept\n", woke
-    assert len(woke.state["notices"]) == 1 and woke.state["notices"][0].startswith("这一格跑了 1."), woke.state["notices"]
-    tell(f"输出 {woke.output.strip()!r}；环境说：{woke.state['notices'][0]}")
+    # 体征越线时随时会开口，所以按说话人认，不数条数。
+    stopwatch = [notice for notice in woke.state["notices"] if notice.startswith("这一格跑了")]
+    assert len(stopwatch) == 1 and stopwatch[0].startswith("这一格跑了 1."), woke.state["notices"]
+    tell(f"输出 {woke.output.strip()!r}；秒表说：{stopwatch[0]}")
+    await kernel_wait.cell(build, "vitals.every = 1")
+    woke = await kernel_wait.cell(build, "1 + 1")
+    pulse = [notice for notice in woke.state["notices"] if notice.startswith("· 体征｜")]
+    assert woke.output == "2\n" and pulse, woke.state
+    tell(f"体征每格报一次平安：{pulse[0][:48]}…；输出只有 {woke.output.strip()!r}")
 
 
-async def act_8_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -> None:
-    act("第八幕 意外：监视出错、被取消，进程自己退出，重启")
+async def act_9_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -> None:
+    act("第九幕 意外：监视出错、被取消，进程自己退出，重启")
     await kernel_wait.cell(
         build, "broken = Pipeline(items=6, needs_approval=False, break_at=2)\nwatches.start('broken', broken.run())"
     )
@@ -237,7 +275,7 @@ async def act_8_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) ->
     woke = await kernel_wait.wait(train, kernel_wait.is_idle, timeout=30, silence=30)
     assert woke.reason == "reached" and woke.state["pid"] not in (None, old_pid)
     again = await kernel_wait.cell(train, "import time\ntime.sleep(1.1)")
-    assert again.state["notices"] and again.state["notices"][0].startswith("这一格跑了"), again.state
+    assert any(notice.startswith("这一格跑了") for notice in again.state["notices"]), again.state
     tell(f"重启以后空闲，新进程号 {woke.state['pid']}；开机文件又执行了一遍，环境照常说话")
 
     await kernel_wait.cell(build, "watches.start('slow', anyio.sleep_forever())")
@@ -249,8 +287,8 @@ async def act_8_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) ->
     tell("重启丢掉正在跑的监视：slow 记为 lost；新进程里登记处已经回来")
 
 
-async def act_9_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
-    act("第九幕 收摊：回收一个 kernel，再关掉守护者")
+async def act_10_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
+    act("第十幕 收摊：回收一个 kernel，再关掉守护者")
     watching_now = anyio.Event()
 
     def never_but_noted(state: Mapping[str, Any]) -> bool:
@@ -268,8 +306,10 @@ async def act_9_closing(bench: Workbench, build: ObjectHandle[Any], remote_build
         await watching_now.wait()
         await build.recycle()
     assert woken[0].reason == "ended", woken
-    assert sorted(await directory(bench.client)) == ["daemon", "train"]
-    tell(f"回收 build：隔着门观察它的人以 {woken[0].reason} 醒来；目录里剩 daemon 与 train")
+    assert sorted(await directory(bench.client)) == ["board", "daemon", "train"]
+    gone = await kernel_wait.wait(await bench.client.get("board"), lambda state: "build" not in state["kernels"], timeout=10)
+    assert gone.reason == "reached", gone.state
+    tell(f"回收 build：隔着门观察它的人以 {woken[0].reason} 醒来；目录里剩 board、daemon 与 train，看板上 build 那一行也没了")
     return (await snapshot(await bench.client.get("train")))["pid"]
 
 
@@ -316,7 +356,7 @@ async def main() -> None:
     with tempfile.TemporaryDirectory(prefix="kernel-wait-story-") as work:
         bench = await Workbench.start()
         try:
-            await bench.enter(partial(kernel_wait.daemon, startup=[ENVIRONMENT]))
+            await bench.enter(partial(kernel_wait.daemon, startup=[VITALS, ENVIRONMENT]))
             door = (await bench.serve(port=0)).address
             # 回环地址直连：不读环境里的代理设置。
             connection = await Workbench.connect(door, http=lambda: httpx.AsyncClient(trust_env=False))
@@ -327,11 +367,12 @@ async def main() -> None:
                 remote_build = await connection.client.get("build")
                 await act_3_cells_only_start(build)
                 await act_4_each_waits_alone(build, train, remote_build)
-                await act_5_busy_and_interrupt(train)
-                await act_6_slot_and_history(build)
-                await act_7_environment_speaks(build)
-                await act_8_surprises(build, train)
-                train_pid = await act_9_closing(bench, build, remote_build)
+                await act_5_board(bench, train)
+                await act_6_busy_and_interrupt(train)
+                await act_7_slot_and_history(build)
+                await act_8_environment_speaks(build)
+                await act_9_surprises(build, train)
+                train_pid = await act_10_closing(bench, build, remote_build)
             finally:
                 await connection.aclose()
         finally:
@@ -345,7 +386,7 @@ async def main() -> None:
     await epilogue_daemon_process()
     leftovers = {path.name for path in Path.cwd().iterdir()} - before
     assert not leftovers, f"当前目录里多出了 {leftovers}"
-    print(f"\n九幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
+    print(f"\n十幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
 
 
 if __name__ == "__main__":

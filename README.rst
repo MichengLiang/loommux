@@ -72,4 +72,4 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
        __main__.py            守护进程入口
    story/journey.py           旅程
    story/environment.ipy      旅程用的环境：开机文件，格子跑久了就经旁路说一句
-   tests/                     读者的翻译、kernel 对象的守卫与状态、等待的四种醒法
+   tests/                     读者的翻译、kernel 对象的守卫与状态、看板、等待的四种醒法

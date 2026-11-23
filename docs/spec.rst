@@ -67,7 +67,7 @@ kernel-wait 规格
    申请一个 kernel：当场在 Runtime 里打开身份为 ``name`` 的 kernel 对象，状态 ``starting``\ ，再由监督拉起进程。
    ``cwd`` 是 kernel 的工作目录，省略时取守护者此刻的工作目录；相对路径按守护者的工作目录解析。
 
-   * 名字已被占用（包括 ``daemon`` 本身）时抛 ``NameTakenError``\ ：\ ``名字 build 已经在用``\ 。
+   * 名字已被占用（包括 ``daemon`` 与 ``board``\ ）时抛 ``NameTakenError``\ ：\ ``名字 build 已经在用``\ 。
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``\ ，原因写在它的
      ``error`` 里。
 
@@ -390,4 +390,4 @@ kernel 进程
    * - ``story/environment.ipy``
      - 旅程用的环境：开机文件，格子跑久了就经旁路说一句
    * - ``tests/``
-     - 读者的翻译、kernel 对象的守卫与状态、等待的四种醒法
+     - 读者的翻译、kernel 对象的守卫与状态、看板、等待的四种醒法
