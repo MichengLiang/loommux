@@ -1,0 +1,51 @@
+[project]
+name = "kernel-wait"
+version = "0.1.0"
+description = "格子只启动，等待在别处：让内核里的监视成为可以被 HTTP 请求等待的地址"
+readme = "README.md"
+authors = [
+    { name = "弥澄亮", email = "t103ooooo@stu.mju.edu.cn" }
+]
+requires-python = ">=3.13.16"
+dependencies = [
+    "anyio>=4.16.0",
+    "fastapi>=0.162",
+    "httpx>=0.28.1",
+    "httpx-sse>=0.4.3",
+    "ipykernel>=7.4.0",
+    "jupyter-client>=8.10.0",
+    "sse-starlette>=3.7.0",
+    "uvicorn>=0.54",
+]
+
+[project.scripts]
+kernel-wait = "kernel_wait.app:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.5",
+]
+
+[tool.ruff]
+line-length = 130
+target-version = "py313"
+# poc/.gitignore 忽略了整个 poc 目录；照它办，ruff 会一个文件都不检查，却报告"没有问题"。
+respect-gitignore = false
+extend-exclude = ["tmp"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
+# 文档与旁白是中文，全角标点是有意的。
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.basedpyright]
+include = ["src", "story"]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "standard"

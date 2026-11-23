@@ -1,0 +1,9 @@
+# 环境与工具链缓存
+.venv/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+
+# 工作中的中间产物与 hora 桌面的备份：寿命与一次工作同频，不进仓库
+tmp/
+.hora/
