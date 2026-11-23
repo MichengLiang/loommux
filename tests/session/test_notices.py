@@ -37,6 +37,15 @@ def test_a_notice_survives_omitted_output_and_stays_out_of_every_stream(session:
         assert session.search_output("memory is low", stream=stream)["matched_lines"] == 0
 
 
+def test_a_notice_that_also_carries_plain_text_is_only_a_notice(session: IPythonSession) -> None:
+    # A speaker that does not import loommux (vitals) adds text/plain, so that a frontend which knows no notices shows the line.
+    response = session.run_cell(f"publish_display_data({{{NOTICE_MIME!r}: 'swap grew', 'text/plain': 'swap grew'}})")
+
+    assert session.take_notices() == [{"execution": response["execution"], "text": "swap grew"}]
+    for stream in ("combined", "stdout", "result"):
+        assert session.search_output("swap grew", stream=stream)["matched_lines"] == 0
+
+
 def test_a_notice_is_delivered_once(session: IPythonSession) -> None:
     spoken = session.run_cell("say('once')")
 

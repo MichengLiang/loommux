@@ -7,6 +7,16 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- Notices use the MIME type `application/vnd.workbench.notice` instead of
+  `application/vnd.loommux.notice`. The type is now a convention shared with
+  other hosts of IPython kernels in the workbench (kernel-wait) and with
+  speakers that do not import loommux (vitals); display data carrying it is a
+  notice whatever else the bundle carries, so a speaker may add `text/plain`
+  for frontends that know no notices. A daemon started before this change does
+  not recognize notices from kernels that publish the new type.
+
 ### Added
 
 - A copy button beside each main and child kernel name in the resource

@@ -232,11 +232,18 @@ one shape is the sign that the shape needs a place of its own.
 
 `loommux.notify(text)` speaks inside a cell, including from `pre_run_cell` and
 `post_run_cell` hooks. It publishes display data whose only MIME type is
-`application/vnd.loommux.notice`: a Jupyter frontend has nothing it renders,
+`application/vnd.workbench.notice`: a Jupyter frontend has nothing it renders,
 and loommux records the text on the execution instead of in any output stream,
 so `read_output` and `search_output` never see it. Text spoken while no cell
 runs has no request to belong to and is lost. Outside a kernel, `notify`
 raises.
+
+The type is a convention, not a loommux import. Other hosts of IPython kernels
+in this workbench read it the same way (kernel-wait), and a speaker that must
+not depend on loommux, such as vitals, publishes it directly. Display data that
+carries the type is a notice whatever else it carries, so such a speaker adds
+`text/plain` beside it: a plain Jupyter frontend shows the line, and loommux
+takes the whole message as the notice.
 
 ### 6.3 Delivery
 

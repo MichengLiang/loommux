@@ -9,10 +9,16 @@ docs/kernel-environment-design.md, section 6.
 Both sides of the channel import this module: the kernel speaks through
 ``loommux.notify`` and the daemon's IOPub collector recognizes the MIME type.
 It stays free of imports so that a kernel pays nothing for it.
+
+The MIME type is a convention shared beyond loommux: other hosts of IPython
+kernels in this workbench read it the same way (kernel-wait), and speakers that
+do not depend on loommux publish it directly (vitals). Display data that
+carries it is a notice whatever else the bundle carries; a speaker may add
+``text/plain`` so that a frontend which knows no notices still shows the line.
 """
 
 # Display data of only this type renders as nothing in a Jupyter frontend.
-NOTICE_MIME = "application/vnd.loommux.notice"
+NOTICE_MIME = "application/vnd.workbench.notice"
 NOTICE_MAX_CHARACTERS = 500
 NOTICES_PER_EXECUTION = 10
 
