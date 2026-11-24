@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -29,8 +28,6 @@ from kernel_wait.events import (
 )
 
 type Message = dict[str, Any]
-
-_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 @dataclass
@@ -79,7 +76,8 @@ class Translator:
             case "error":
                 if (closing := self._closing.get(parent)) is not None:
                     closing.error = f"{content['ename']}: {content['evalue']}"
-                return self._output(parent, _ANSI.sub("", "\n".join(content["traceback"])) + "\n")
+                # 回溯原样交出，连同 IPython 上的颜色：剥不剥由读的人定（docs/design.rst 的“读者把 Jupyter 消息译成事件”）。
+                return self._output(parent, "\n".join(content["traceback"]) + "\n")
             case "status" if content["execution_state"] == "idle" and parent in self._closing:
                 self._closing[parent].idle = True
                 return self._finish(parent)

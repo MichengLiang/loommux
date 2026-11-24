@@ -57,11 +57,12 @@ def test_a_cell_finishes_once(translator: Translator) -> None:
     assert translator.shell(reply("m1", "ok")) == []
 
 
-def test_an_error_puts_its_traceback_in_the_output_and_its_name_in_the_finish(translator: Translator) -> None:
+def test_an_error_puts_its_traceback_as_it_is_in_the_output_and_its_name_in_the_finish(translator: Translator) -> None:
+    # 回溯原样，连同 IPython 上的颜色：检查器照它画，Wakeup 的显示自己剥。
     traceback = ["\x1b[31mTraceback (most recent call last)\x1b[0m", "ZeroDivisionError: division by zero"]
     error = message("error", "m1", ename="ZeroDivisionError", evalue="division by zero", traceback=traceback)
     assert translator.iopub(error) == [
-        CellOutput("cell-1", "Traceback (most recent call last)\nZeroDivisionError: division by zero\n")
+        CellOutput("cell-1", "\x1b[31mTraceback (most recent call last)\x1b[0m\nZeroDivisionError: division by zero\n")
     ]
     translator.iopub(idle("m1"))
     assert translator.shell(reply("m1", "error")) == [CellFinished("cell-1", "error", "ZeroDivisionError: division by zero")]

@@ -230,6 +230,11 @@ async def act_6_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
     assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
     tell(f"{ticket} 开始执行以后中断：{woke.state['cell']['error']!r}，kernel 回到 {woke.state['status']}")
+    # 输出是终端的原料：程序写的颜色原样留在状态里（检查器照它画），醒来的那一页剥成看得见的字。
+    colored = await kernel_wait.cell(train, r'print("\x1b[31mred\x1b[0m and plain")', timeout=10)
+    assert "\x1b[31mred\x1b[0m and plain" in colored.output, colored.output
+    assert "  │ red and plain" in repr(colored).splitlines() and "\x1b" not in repr(colored), repr(colored)
+    tell("交一格打印红字：状态里留着转义码，醒来的那一页是“red and plain”")
 
 
 async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:

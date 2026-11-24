@@ -89,7 +89,7 @@ class Cell(TypedDict):
 
 class Watch(TypedDict):
     status: Annotated[WatchStatus, Title("状态")]
-    output: Annotated[str, Title("输出"), Multiline()]
+    output: Annotated[str, Title("输出"), Language("ansi")]
     error: Annotated[str | None, Title("错误")]
 
 
@@ -124,7 +124,8 @@ class Kernel(LiveObject):
     cwd: Annotated[str, Title("工作目录")] = ""
     pid: Annotated[int | None, Title("进程号")] = None
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
-    output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序"), UpdateMode("append")] = ""
+    # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/design.rst）。
+    output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序"), UpdateMode("append"), Language("ansi")] = ""
     watches: Annotated[
         dict[WatchName, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
     ] = state_field(default_factory=dict)

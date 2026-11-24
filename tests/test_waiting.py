@@ -156,3 +156,25 @@ def test_a_wakeup_shows_every_notice_apart_from_the_tail_of_the_output() -> None
     }
     shown = repr(waiting.Wakeup("silent", state)).splitlines()
     assert shown[2:] == [*(f"  │ line {number}" for number in range(15, 20)), "  环境｜⚠ 体征｜可用内存跌破 2G"]
+
+
+def test_a_wakeup_shows_the_output_as_the_letters_a_reader_sees() -> None:
+    # 输出是终端的原料；显示剥成看得见的字，规则与检查器画终端输出的相同。剥完再取最后 5 行。
+    output = (
+        "\x1b]0;pytest\x07\x1b[1m===== test session starts =====\x1b[0m\n"
+        "collecting 1 item\r\x1b[2Kcollected 3 items\n"
+        "\x1b[31mE   assert 200 == 150\n"
+        "E   where 200 = water()\x1b[0m\n"
+        "kept\r\n"
+        "\x1b[1m\x1b[31mFAILED\x1b[0m test_shelf.py::test_water\n"
+        "\x1b[3"
+    )
+    woke = waiting.Wakeup("reached", kernel_state() | {"output": output})
+    assert repr(woke).splitlines()[2:] == [
+        "  │ collected 3 items",
+        "  │ E   assert 200 == 150",
+        "  │ E   where 200 = water()",
+        "  │ kept",
+        "  │ FAILED test_shelf.py::test_water",
+    ]
+    assert woke.output == output

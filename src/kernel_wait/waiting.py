@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -16,12 +17,55 @@ from hypermorph import ObjectHandle
 type Reason = Literal["reached", "silent", "timeout", "ended"]
 type State = Mapping[str, Any]
 
+# 输出是终端的原料，带着程序写的转义码；醒来的那一页给 Agent 读，剥成看得见的字。记号与回车的规则与检查器画终端输出
+# 的那一份相同（Hypermorph registry/live/ansi.tsx 的 TOKEN 与 parseAnsi）：两处看到的是同一段字。依次是完整的 CSI；
+# 以 BEL 或 ST 结束的 OSC 与同属字符串类的 DCS、SOS、PM、APC；ESC 加中间字节再加结束字节；换行；单独的回车；末尾
+# 没到齐的半截转义；其余的控制字符（制表符与换行除外）。
+_TOKEN = re.compile(
+    r"(\x1b\[[0-?]*[ -/]*[@-~])"
+    r"|\x1b[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)"
+    r"|\x1b[ -/]*[0-OQ-WYZ\\`-~]"
+    r"|(\r?\n)"
+    r"|(\r)"
+    r"|\x1b(?:\[[0-?]*[ -/]*|[\]PX^_][^\x07\x1b]*\x1b?|[ -/]*)\Z"
+    r"|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]"
+)
+
+
+def _visible(text: str) -> str:
+    """终端输出剥成看得见的字：转义与控制字符丢掉；回车之后再写字就盖掉这一行原来的（进度条一遍遍重写同一行）。"""
+
+    lines: list[str] = []
+    line = ""
+    overwrite = False
+    last = 0
+
+    def write(chunk: str) -> None:
+        nonlocal line, overwrite
+        if chunk == "":
+            return
+        if overwrite:
+            line, overwrite = "", False
+        line += chunk
+
+    for match in _TOKEN.finditer(text):
+        write(text[last : match.start()])
+        last = match.end()
+        if match.group(2) is not None:
+            lines.append(line)
+            line, overwrite = "", False
+        elif match.group(3) is not None:
+            overwrite = True
+    write(text[last:])
+    lines.append(line)
+    return "\n".join(lines)
+
 
 @dataclass(frozen=True)
 class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-    在 IPython 里显示为：原因与 kernel 状态，这一格，输出的最后几行，再接环境的话——全部、单独成段。
+    在 IPython 里显示为：原因与 kernel 状态，这一格，输出的最后几行（剥成看得见的字），再接环境的话——全部、单独成段。
     """
 
     reason: Reason
@@ -29,7 +73,7 @@ class Wakeup:
 
     @property
     def output(self) -> str:
-        """kernel 最近一格的输出。"""
+        """kernel 最近一格的输出，原样，带着程序写的转义码。"""
         return self.state.get("output", "")
 
     @property
@@ -42,7 +86,7 @@ class Wakeup:
         if (cell := self.state.get("cell")) is not None:
             error = "" if cell["error"] is None else f" · {cell['error']}"
             lines.append(f"  {cell['ticket']} {cell['status']}{error}")
-        lines += [f"  │ {line[:200]}" for line in self.output.splitlines()[-5:]]
+        lines += [f"  │ {line[:200]}" for line in _visible(self.output).splitlines()[-5:]]
         # 输出只给尾巴，本身就是一种截断；环境的话若混在其中或不显示，越线的那一句会在最需要它的时候看不见
         # （loommux 为同一个原因给 notice 单独一条通道）。所以它们单独成段、全部显示，上界由 kernel 对象守着。
         lines += [f"  环境｜{notice}" for notice in self.notices]

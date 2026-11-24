@@ -115,8 +115,9 @@ kernel 对象
      - 进程为什么起不来或为什么不在了
 
 每个字段在声明处带标题（检查器的表头、\ ``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、进程号、最近一格、
-输出、监视、环境的话、进程的问题。\ ``watches`` 的键的标题是“名字”。\ ``notices`` 的每一条与 ``Watch`` 的 ``output``
-是可以分行的文字（\ ``Multiline``\ ）；\ ``Cell`` 的 ``source`` 标了文法 ``python``\ 。
+输出、监视、环境的话、进程的问题。\ ``watches`` 的键的标题是“名字”。\ ``notices`` 的每一条是可以分行的文字
+（\ ``Multiline``\ ）；\ ``output`` 与 ``Watch`` 的 ``output`` 标了文法 ``ansi``\ （终端输出，检查器照程序自己的颜色画）；
+``Cell`` 的 ``source`` 标了文法 ``python``\ 。
 
 ``Cell`` 的字段：\ ``ticket``\ （\ ``"cell-3"``\ ，同一个 kernel 对象里从 1 起递增，重启不归零）、\ ``source``\ 、
 ``status``\ 、\ ``error``\ （\ ``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）。
@@ -129,7 +130,8 @@ kernel 对象
 监视的 ``status``\ ：\ ``running``\ （运行中；在 kernel 的事件循环上跑）、\ ``ok``\ （成功）、\ ``error``\ （出错）、
 ``cancelled``\ （已取消；被 ``cancel()`` 取消）、\ ``lost``\ （丢失；进程重启或退出时还在运行）。
 
-``output`` 收进这一格的标准输出与标准错误、表达式结果与展示内容的 ``text/plain``\ 、出错时的回溯（去掉 ANSI 转义）。
+``output`` 收进这一格的标准输出与标准错误、表达式结果与展示内容的 ``text/plain``\ 、出错时的回溯，都原样，带着程序
+写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的回溯默认带颜色，pytest 在终端之外要 ``--color=yes``\ ）。
 格子启动的后台任务或线程在这一格结束以后才打印的内容，仍归这一格，槽位被下一格覆盖以后到达的就丢掉。
 
 进程状态
@@ -332,7 +334,7 @@ notice 的前端照样显示这一行。
    * - iopub ``display_data``\ 、\ ``execute_result``\ ，不是旁路消息
      - 同上，内容是 ``text/plain`` 加换行
    * - iopub ``error``
-     - 同上，内容是去掉 ANSI 转义的回溯；父消息是格子时记下 ``ename: evalue``
+     - 同上，内容是回溯，原样；父消息是格子时记下 ``ename: evalue``
    * - shell ``execute_reply``\ 、iopub ``status: idle``\ ，父消息是格子
      - 两条都到时 ``CellFinished(ticket, status, error)``\ ；\ ``status`` 取自回执
    * - 旁路 ``registered`` / ``done``
@@ -377,9 +379,12 @@ kernel 进程
   这一格必然已经结束）。
 * ``watch_finished(name)``\ ：这个名字的监视已经登记过，而且不在运行。
 
-``Wakeup`` 有 ``reason`` 与 ``state``\ （醒来时看到的状态字典），\ ``output`` 是 ``state["output"]``\ ，\ ``notices`` 是
-``state["notices"]``\ 。在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、状态、错误）、输出的最后 5 行
-（每行至多 200 字），再接环境的话：每条一行，以 ``环境｜`` 开头，全部显示，不随输出的尾巴截取。
+``Wakeup`` 有 ``reason`` 与 ``state``\ （醒来时看到的状态字典），\ ``output`` 是 ``state["output"]``\ （原样，带着转义码），
+``notices`` 是 ``state["notices"]``\ 。在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、状态、错误）、输出的
+最后 5 行，再接环境的话：每条一行，以 ``环境｜`` 开头，全部显示，不随输出的尾巴截取。
+显示的输出先剥成看得见的字，规则与检查器画终端输出相同：转义序列（CSI、OSC 与其余 ESC 开头的）与除换行、制表、
+回车以外的控制字符丢掉；一行里回车之后写下的字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截
+转义丢掉。剥完再取最后 5 行，每行至多 200 字。
 
 
 收束与所有权
