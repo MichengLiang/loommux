@@ -216,7 +216,10 @@ kernel 对象
 对象 ``board``
 ==============
 
-看板：每个 kernel 此刻占多少资源，一行一个。身份固定为 ``board``\ ，没有命令。
+看板：每个 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``\ 。身份固定为 ``board``\ ，没有命令。
+
+行里有两类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视）由守护者对每个 kernel 对象的投影
+（Hypermorph 的 ``Runtime.views``\ ）提交进来，只在这几项变化时变；读数由下面的时钟问来。
 
 守护者每 2 秒在 control 通道上同时问一遍空闲或执行中的 kernel（ipykernel 的 ``usage_request``\ ），把回答提交进来。
 问不经过格子：不占格子槽位，不进历史，不改执行计数；主壳被同步阻塞时 kernel 照样回答，因为 control 通道由 kernel
@@ -230,22 +233,28 @@ kernel 对象
      - 类型
      - 含义
    * - ``kernels``
-     - ``dict[str, Usage]``
+     - ``dict[str, Row]``
      - 按 kernel 名字，每个一行
    * - ``machine``
      - ``Machine | None``
      - 这台机器：最近一个回答里的主机读数；还没有回答时为 None
 
 ``kernels`` 的键的标题是“kernel”。
-``Usage`` 的字段：\ ``pid``\ （进程号）；\ ``memory_mib``\ （内存，单位 MiB：kernel 进程连同全部子孙进程的内存合计；有
-PSS 用 PSS，否则用 RSS）；\ ``cpu_percent``\ （CPU，单位 %：这些进程的 CPU 占用合计，多核时可以超过 100）；\ ``at``
-（读到的时刻：带时区的 ``datetime``\ ；经网络交出时写成 ISO 8601）。
+``Row`` 的字段，依次是：
+
+* 取自 kernel 对象：\ ``status``\ （状态，取值与标题同 kernel 对象）；\ ``pid``\ （进程号，进程不在时为 None）；
+  ``cell``\ （最近一格的票号，还没交过格子时为 None）；\ ``cell_status``\ （格子，取值与标题同格子的 ``status``\ ）；
+  ``watching``\ （在跑的监视个数）。
+* 读数：\ ``memory_mib``\ （内存，单位 MiB：kernel 进程连同全部子孙进程的内存合计；有 PSS 用 PSS，否则用 RSS）；
+  ``cpu_percent``\ （CPU，单位 %：这些进程的 CPU 占用合计，多核时可以超过 100）；\ ``at``\ （读到的时刻：带时区的
+  ``datetime``\ ；经网络交出时写成 ISO 8601）。还没有读数时三项都是 None。
+
 ``Machine`` 的字段：\ ``available_mib``\ （可用内存，MiB）、\ ``total_mib``\ （总内存，MiB）、\ ``cpu_percent``\ （CPU，%，0 到
 100）。括号里是字段的标题与单位。
 
-* 只问空闲或执行中的 kernel；其余状态的 kernel 没有行。
+* kernel 对象打开（\ ``starting``\ ）时它的行出现；对象结束时行随之消失。
+* 只问空闲或执行中的 kernel；其余状态的 kernel 读数为空（进程不在了，或者正换成新的进程）。
 * 一个 kernel 这一轮没有在 1 秒内回答，它的行保留上一次的读数，\ ``at`` 说明有多旧。
-* kernel 对象结束时，它的行随之消失。
 
 
 kernel 里
@@ -396,7 +405,7 @@ kernel 进程
    * - ``src/kernel_wait/kernel.py``
      - kernel 对象：此刻的状态、命令与守卫
    * - ``src/kernel_wait/board.py``
-     - 看板：各 kernel 此刻占多少资源
+     - 看板：各 kernel 此刻在干什么、占多少资源，像 ``top``
    * - ``src/kernel_wait/events.py``
      - 读者交给 kernel 对象的事件
    * - ``src/kernel_wait/reader.py``

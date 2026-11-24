@@ -14,6 +14,7 @@ import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
+from functools import partial
 from os import PathLike
 from pathlib import Path
 from typing import Annotated
@@ -24,7 +25,7 @@ from anyio.abc import TaskGroup
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 from hypermorph import Description, DuplicateObjectError, LiveObject, ObjectGroup, Runtime, SourceTask, Title, state_field
 
-from kernel_wait.board import Board, Machine, Round, Usage, machine_of, usage_of
+from kernel_wait.board import Board, Machine, Round, Usage, glance_of, machine_of, usage_of
 from kernel_wait.events import Event
 from kernel_wait.kernel import Execute, Intent, Interrupt, Kernel, Recycle, Restart
 from kernel_wait.process import KernelProcess
@@ -93,18 +94,22 @@ async def daemon(
     kernels: Kernels = {}
     with tempfile.TemporaryDirectory(prefix="kernel-wait-") as sockets:
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
+            board = objects.open(BOARD_ID, Board())
+            runtime.attach(_rounds(kernels), into=board._record)
 
             def open_kernel(name: str, cwd: str) -> None:
                 # 在 create 的事务里调用，必须立即返回：意图走不设上限的内存流，send_nowait 不会阻塞；
                 # 意图的数目由 kernel 对象的守卫限住。对象随提交出现在目录里，监督此刻起，第一件事是拉起进程。
                 send, receive = anyio.create_memory_object_stream[Intent](math.inf)
                 kernel = objects.open(name, Kernel(cwd=cwd, ask=send.send_nowait))
+                # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
+                runtime.attach(
+                    runtime.views(name, glance_of), into=partial(board._see, name), on_complete=partial(board._gone, name)
+                )
                 process = KernelProcess(cwd=cwd, startup=files, sockets=Path(tempfile.mkdtemp(dir=sockets)))
                 kernels[name] = (kernel, process)
                 tasks.start_soon(_tend, runtime, objects, kernels, name, send, receive, name=f"kernel {name}")
 
-            board = objects.open(BOARD_ID, Board())
-            runtime.attach(_rounds(kernels), into=board._record)
             try:
                 yield objects.open(DAEMON_ID, Daemon(python=sys.executable, startup=files, open_kernel=open_kernel))
             finally:
@@ -220,7 +225,7 @@ async def _rounds(kernels: Mapping[str, tuple[Kernel, KernelProcess]]) -> AsyncI
         async with anyio.create_task_group() as tasks:
             for name, process in alive.items():
                 tasks.start_soon(_ask, name, process, answers, machines)
-        yield Round(frozenset(alive), answers, machines[-1] if machines else None)
+        yield Round(answers, machines[-1] if machines else None)
         await anyio.sleep(BOARD_SECONDS)
 
 

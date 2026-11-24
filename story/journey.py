@@ -183,20 +183,31 @@ finally:
 
 
 async def act_5_board(bench: Workbench, train: ObjectHandle[Any]) -> None:
-    act("第五幕 看板：守护者不交格子，就知道每个 kernel 占多少")
+    act("第五幕 看板：一张 top，守护者不交格子就知道每个 kernel 在干什么、占多少")
     board = await bench.client.get("board")
-    woke = await kernel_wait.wait(board, lambda state: {"build", "train"} <= state["kernels"].keys(), timeout=10)
+    woke = await kernel_wait.wait(
+        board,
+        lambda state: all(state["kernels"].get(name, {}).get("memory_mib") is not None for name in ("build", "train")),
+        timeout=10,
+    )
     assert woke.reason == "reached", woke.state
     rows = woke.state["kernels"]
     available = woke.state["machine"]["available_mib"]
     tell(f"看板上 build {rows['build']['memory_mib']} MiB、train {rows['train']['memory_mib']} MiB；这台机器可用 {available} MiB")
     ticket = str(await train.submit(HOG))
-    woke = await kernel_wait.wait(board, lambda state: state["kernels"].get("train", {}).get("memory_mib", 0) > 300, timeout=15)
+    woke = await kernel_wait.wait(
+        board, lambda state: (state["kernels"].get("train", {}).get("memory_mib") or 0) > 300, timeout=15
+    )
     assert woke.reason == "reached", woke.state
     now = await snapshot(train)
     assert (now["status"], now["cell"]["ticket"]) == ("busy", ticket), now
-    held = woke.state["kernels"]["train"]["memory_mib"]
-    tell(f"train 正在执行 {ticket}（同步睡着），看板读到它连同子进程 {held} MiB；格子槽位仍是 {ticket}")
+    row = woke.state["kernels"]["train"]
+    # 看板的这一行也是 top：状态与最近一格取自 kernel 对象的投影。
+    assert (row["status"], row["cell"], row["cell_status"], row["pid"]) == ("busy", ticket, "running", now["pid"]), row
+    tell(
+        f"train 正在执行 {ticket}（同步睡着），看板这一行写着执行中、{ticket}，"
+        f"读到它连同子进程 {row['memory_mib']} MiB；格子槽位仍是 {ticket}"
+    )
     await train.interrupt()
     finished = await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=10)
     assert finished.state["cell"]["status"] == "error", finished
