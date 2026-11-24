@@ -60,7 +60,9 @@ class Daemon(LiveObject):
         self.startup = startup
         self._open_kernel = open_kernel
 
-    def create(self, name: Annotated[str, MinLen(1)], cwd: str | None = None) -> None:
+    def create(
+        self, name: Annotated[str, MinLen(1), Title("名字")], cwd: Annotated[str | None, Title("工作目录")] = None
+    ) -> None:
         """申请一个 kernel。
 
         当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成"没能启动"，原因写在它的 error 里。
@@ -228,7 +230,7 @@ async def _ask(name: str, process: KernelProcess, answers: dict[str, Usage], mac
     reply = await process.usage(within=ANSWER_SECONDS)
     if reply is None:
         return
-    if (usage := usage_of(reply, datetime.now().astimezone().isoformat(timespec="seconds"))) is not None:
+    if (usage := usage_of(reply, datetime.now().astimezone())) is not None:
         answers[name] = usage
     if (machine := machine_of(reply)) is not None:
         machines.append(machine)

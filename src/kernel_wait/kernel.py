@@ -12,10 +12,25 @@ from dataclasses import dataclass
 from typing import Annotated, Literal, TypedDict
 
 from annotated_types import MinLen
-from hypermorph import Description, LiveObject, Title, UpdateMode, ValueTitles, guard, modifies, state_field
+from hypermorph import (
+    Description,
+    Language,
+    LiveObject,
+    Multiline,
+    Title,
+    UpdateMode,
+    ValueDescriptions,
+    ValueTitles,
+    guard,
+    irreversible,
+    modifies,
+    state_field,
+)
 
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
 
+# 取值的标题与解释是检查器、help 与远程描述里给人读的话（docs/design.rst 的"在声明处说话"）；取值本身仍是程序照着
+# 说话的那个词。
 type KernelStatus = Annotated[
     Literal["starting", "idle", "busy", "restarting", "stopping", "dead", "failed"],
     ValueTitles(
@@ -27,9 +42,35 @@ type KernelStatus = Annotated[
         dead="进程已退出",
         failed="没能启动",
     ),
+    ValueDescriptions(
+        starting="进程正在拉起",
+        idle="可以交格子；监视可能在后台跑",
+        busy="正在执行一格：从 submit 被接受起，到这一格结束",
+        restarting="正在重启",
+        stopping="正在回收；完成后对象离开目录",
+        dead="进程自己退出了：崩溃、被杀或 os._exit",
+        failed="进程没能启动，原因在“进程的问题”",
+    ),
 ]
-type CellStatus = Literal["queued", "running", "ok", "error", "aborted", "lost"]
-type WatchStatus = Literal["running", "ok", "error", "cancelled", "lost"]
+type CellStatus = Annotated[
+    Literal["queued", "running", "ok", "error", "aborted", "lost"],
+    ValueTitles(queued="排队", running="执行中", ok="成功", error="出错", aborted="中止", lost="丢失"),
+    ValueDescriptions(
+        queued="已接受，kernel 还没开始执行",
+        aborted="kernel 的回执说它没有执行这一格",
+        lost="进程重启或退出时这一格还没结束",
+    ),
+]
+type WatchStatus = Annotated[
+    Literal["running", "ok", "error", "cancelled", "lost"],
+    ValueTitles(running="运行中", ok="成功", error="出错", cancelled="已取消", lost="丢失"),
+    ValueDescriptions(
+        running="在 kernel 的事件循环上跑",
+        cancelled="被 cancel() 取消",
+        lost="进程重启或退出时还在运行",
+    ),
+]
+type WatchName = Annotated[str, Title("名字")]
 
 _UNFINISHED = ("queued", "running")
 
@@ -40,16 +81,16 @@ NOTICES_PER_CELL = 10
 
 
 class Cell(TypedDict):
-    ticket: str
-    source: str
-    status: CellStatus
-    error: str | None
+    ticket: Annotated[str, Title("票号")]
+    source: Annotated[str, Title("代码"), Language("python")]
+    status: Annotated[CellStatus, Title("状态")]
+    error: Annotated[str | None, Title("错误")]
 
 
 class Watch(TypedDict):
-    status: WatchStatus
-    output: str
-    error: str | None
+    status: Annotated[WatchStatus, Title("状态")]
+    output: Annotated[str, Title("输出"), Multiline()]
+    error: Annotated[str | None, Title("错误")]
 
 
 @dataclass(frozen=True)
@@ -85,10 +126,10 @@ class Kernel(LiveObject):
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序"), UpdateMode("append")] = ""
     watches: Annotated[
-        dict[str, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
+        dict[WatchName, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
     ] = state_field(default_factory=dict)
     notices: Annotated[
-        list[str],
+        list[Annotated[str, Multiline()]],
         Title("环境的话"),
         Description("开机文件装进 kernel 的环境对使用者说的话；每条至多 500 字，每格至多留 10 条"),
         UpdateMode("collection"),
@@ -106,7 +147,7 @@ class Kernel(LiveObject):
         self._unkept = 0
 
     @modifies("cell", "output", "notices", "status")
-    def submit(self, source: Annotated[str, MinLen(1)]) -> str:
+    def submit(self, source: Annotated[str, MinLen(1), Title("代码"), Language("python")]) -> str:
         """交一格。
 
         这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。
@@ -134,6 +175,7 @@ class Kernel(LiveObject):
 
         self._ask(Interrupt())
 
+    @irreversible
     @modifies("status")
     def restart(self) -> None:
         """重启 kernel。
@@ -144,9 +186,13 @@ class Kernel(LiveObject):
         self.status = "restarting"
         self._ask(Restart())
 
+    @irreversible
     @modifies("status")
     def recycle(self) -> None:
-        """回收 kernel：停下进程，这个对象随之结束。"""
+        """回收 kernel。
+
+        停下进程，这个对象随之结束。
+        """
 
         self.status = "stopping"
         self._ask(Recycle())

@@ -66,6 +66,7 @@ kernel-wait 规格
 ``create(name: str, cwd: str | None = None) -> None``
    申请一个 kernel：当场在 Runtime 里打开身份为 ``name`` 的 kernel 对象，状态 ``starting``\ ，再由监督拉起进程。
    ``cwd`` 是 kernel 的工作目录，省略时取守护者此刻的工作目录；相对路径按守护者的工作目录解析。
+   两个参数的标题是“名字”与“工作目录”。
 
    * 名字已被占用（包括 ``daemon`` 与 ``board``\ ）时抛 ``NameTakenError``\ ：\ ``名字 build 已经在用``\ 。
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``\ ，原因写在它的
@@ -113,12 +114,20 @@ kernel 对象
      - ``str | None``
      - 进程为什么起不来或为什么不在了
 
+每个字段在声明处带标题（检查器的表头、\ ``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、进程号、最近一格、
+输出、监视、环境的话、进程的问题。\ ``watches`` 的键的标题是“名字”。\ ``notices`` 的每一条与 ``Watch`` 的 ``output``
+是可以分行的文字（\ ``Multiline``\ ）；\ ``Cell`` 的 ``source`` 标了文法 ``python``\ 。
+
 ``Cell`` 的字段：\ ``ticket``\ （\ ``"cell-3"``\ ，同一个 kernel 对象里从 1 起递增，重启不归零）、\ ``source``\ 、
 ``status``\ 、\ ``error``\ （\ ``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）。
-格子的 ``status``\ ：\ ``queued``\ （已接受，kernel 还没开始执行）、\ ``running``\ 、\ ``ok``\ 、\ ``error``\ 、\ ``aborted``\ 、\ ``lost``\ （进程重启或退出时还没结束）。
+标题依次是票号、代码、状态、错误。
+格子的 ``status``\ （取值的标题在括号里）：\ ``queued``\ （排队；已接受，kernel 还没开始执行）、\ ``running``\ （执行中）、
+``ok``\ （成功）、\ ``error``\ （出错）、\ ``aborted``\ （中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``\ ）、
+``lost``\ （丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
 
-``Watch`` 的字段：\ ``status``\ （\ ``running``\ 、\ ``ok``\ 、\ ``error``\ 、\ ``cancelled``\ 、\ ``lost``\ ）、\ ``output``\ （它打印、
-展示与返回的内容）、\ ``error``\ 。
+``Watch`` 的字段：\ ``status``\ 、\ ``output``\ （它打印、展示与返回的内容）、\ ``error``\ ，标题依次是状态、输出、错误。
+监视的 ``status``\ ：\ ``running``\ （运行中；在 kernel 的事件循环上跑）、\ ``ok``\ （成功）、\ ``error``\ （出错）、
+``cancelled``\ （已取消；被 ``cancel()`` 取消）、\ ``lost``\ （丢失；进程重启或退出时还在运行）。
 
 ``output`` 收进这一格的标准输出与标准错误、表达式结果与展示内容的 ``text/plain``\ 、出错时的回溯（去掉 ANSI 转义）。
 格子启动的后台任务或线程在这一格结束以后才打印的内容，仍归这一格，槽位被下一格覆盖以后到达的就丢掉。
@@ -128,32 +137,42 @@ kernel 对象
 
 .. list-table::
    :header-rows: 1
-   :widths: 16 50 34
+   :widths: 16 14 42 28
 
    * - ``status``
+     - 标题
      - 含义
      - 可以按的命令
    * - ``starting``
+     - 启动中
      - 进程正在拉起
      - ``recycle``
    * - ``idle``
+     - 空闲
      - 可以交格子；监视可能在后台跑
      - ``submit``\ 、\ ``restart``\ 、\ ``recycle``
    * - ``busy``
+     - 执行中
      - 正在执行一格：从 ``submit`` 被接受起，到这一格结束
      - ``interrupt``\ （格子 ``running`` 以后）、\ ``restart``\ 、\ ``recycle``
    * - ``restarting``
+     - 重启中
      - 正在重启
      - ``recycle``
    * - ``stopping``
+     - 回收中
      - 正在回收；完成后对象离开目录
      - 无
    * - ``dead``
+     - 进程已退出
      - 进程自己退出了（崩溃、被杀、\ ``os._exit``\ ）
      - ``restart``\ 、\ ``recycle``
    * - ``failed``
+     - 没能启动
      - 进程没能启动
      - ``restart``\ 、\ ``recycle``
+
+“含义”一列就是取值的解释，检查器悬停时显示。
 
 状态怎样变：
 
@@ -168,6 +187,7 @@ kernel 对象
 ----
 
 命令都立即返回。不能按时由守卫拒绝，客户端收到 ``CommandUnavailableError``\ ，消息里是下表的原因。
+命令 docstring 的第一句是按钮上的字：交一格、中断正在执行的格子、重启 kernel、回收 kernel。
 
 .. list-table::
    :header-rows: 1
@@ -189,7 +209,8 @@ kernel 对象
      - 停下进程，结束这个对象
      - ``已经在回收``
 
-``source`` 不能为空字符串。
+``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``\ （检查器里用代码编辑器填）。\ ``restart`` 与
+``recycle`` 撤不回来（\ ``@irreversible``\ ）：检查器里按下先确认。
 
 
 对象 ``board``
@@ -215,9 +236,12 @@ kernel 对象
      - ``Machine | None``
      - 这台机器：最近一个回答里的主机读数；还没有回答时为 None
 
-``Usage`` 的字段：\ ``pid``\ ；\ ``memory_mib``\ （kernel 进程连同全部子孙进程的内存合计，MiB；有 PSS 用 PSS，否则用
-RSS）；\ ``cpu_percent``\ （这些进程的 CPU 占用合计，多核时可以超过 100）；\ ``at``\ （这一行读到的时刻，ISO 8601）。
-``Machine`` 的字段：\ ``available_mib``\ 、\ ``total_mib``\ 、\ ``cpu_percent``\ 。
+``kernels`` 的键的标题是“kernel”。
+``Usage`` 的字段：\ ``pid``\ （进程号）；\ ``memory_mib``\ （内存，单位 MiB：kernel 进程连同全部子孙进程的内存合计；有
+PSS 用 PSS，否则用 RSS）；\ ``cpu_percent``\ （CPU，单位 %：这些进程的 CPU 占用合计，多核时可以超过 100）；\ ``at``
+（读到的时刻：带时区的 ``datetime``\ ；经网络交出时写成 ISO 8601）。
+``Machine`` 的字段：\ ``available_mib``\ （可用内存，MiB）、\ ``total_mib``\ （总内存，MiB）、\ ``cpu_percent``\ （CPU，%，0 到
+100）。括号里是字段的标题与单位。
 
 * 只问空闲或执行中的 kernel；其余状态的 kernel 没有行。
 * 一个 kernel 这一轮没有在 1 秒内回答，它的行保留上一次的读数，\ ``at`` 说明有多旧。
