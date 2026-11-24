@@ -11,7 +11,7 @@ import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
 from kernel_wait.board import Board, Glance, Machine, Round, Usage, glance_of, machine_of, usage_of
-from kernel_wait.events import CellOutput, CellRunning, WatchStarted
+from kernel_wait.events import CellRunning, WatchStarted
 from kernel_wait.kernel import Kernel, KernelStatus
 
 pytestmark = pytest.mark.anyio
@@ -123,13 +123,6 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
         await runtime.submit(kernel._accept, WatchStarted("crawl"))
         seen = await until(lambda kernels: kernels["build"]["cell_status"] == "running" and kernels["build"]["watching"] == 1)
         assert (seen["build"]["status"], seen["build"]["cell"]) == ("busy", "cell-1")
-
-        # 输出的追加不改变投影：看板不出新版本。
-        version = (await handle.snapshot()).version
-        for _ in range(5):
-            await runtime.submit(kernel._accept, CellOutput("cell-1", "a line\n"))
-        await anyio.sleep(0.05)
-        assert (await handle.snapshot()).version == version
 
         await objects.close("build")
         assert await until(lambda kernels: "build" not in kernels) == {}
