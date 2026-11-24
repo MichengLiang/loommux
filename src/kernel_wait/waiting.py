@@ -65,7 +65,8 @@ def _visible(text: str) -> str:
 class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-    在 IPython 里显示为：原因与 kernel 状态，这一格，输出的最后几行（剥成看得见的字），再接环境的话——全部、单独成段。
+    在 IPython 里显示为：原因与 kernel 状态，这一格，输出前面没留下多少（有的话），输出的最后几行（剥成看得见的字），
+    再接环境的话——全部、单独成段。
     """
 
     reason: Reason
@@ -86,6 +87,9 @@ class Wakeup:
         if (cell := self.state.get("cell")) is not None:
             error = "" if cell["error"] is None else f" · {cell['error']}"
             lines.append(f"  {cell['ticket']} {cell['status']}{error}")
+        # 没留下的字数是守护者的话，不是程序的输出：单独一行，不用输出行的 │。
+        if dropped := self.state.get("output_dropped"):
+            lines.append(f"  ⋯ 输出前面 {dropped:,} 字没有留下")
         lines += [f"  │ {line[:200]}" for line in _visible(self.output).splitlines()[-5:]]
         # 输出只给尾巴，本身就是一种截断；环境的话若混在其中或不显示，越线的那一句会在最需要它的时候看不见
         # （loommux 为同一个原因给 notice 单独一条通道）。所以它们单独成段、全部显示，上界由 kernel 对象守着。

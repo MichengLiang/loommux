@@ -7,17 +7,19 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Literal, TypedDict
 
-from annotated_types import MinLen
+from annotated_types import Ge, MinLen
 from hypermorph import (
     Description,
     Language,
     LiveObject,
     Multiline,
     Title,
+    Unit,
     UpdateMode,
     ValueDescriptions,
     ValueTitles,
@@ -79,6 +81,29 @@ _UNFINISHED = ("queued", "running")
 NOTICE_MAX_CHARACTERS = 500
 NOTICES_PER_CELL = 10
 
+# 输出（最近一格的、每个监视的）在守护者内存里的上界，以字计（docs/design.rst 的“kernel 对象只放此刻”）：内存、新观察者
+# 的快照与检查器每次追加的整段重拆都随字数长，只用回车重写的进度条又没有换行。10 万字让页面一次重拆在一帧左右（实测约
+# 0.13 ms/KB）。超过时一次裁到一半：字符串没有“裁掉头部”的操作，裁一次就是整段 replace；每次裁到上界的 f 倍时，送给
+# 观察者的额外字节约是输入的 f/(1-f) 倍，裁一半是 1 倍，每次都裁就是十几倍。
+OUTPUT_MAX_CHARACTERS = 100_000
+OUTPUT_KEPT_CHARACTERS = OUTPUT_MAX_CHARACTERS // 2
+_LINE_START = re.compile(r"\r?\n|\r")
+
+
+def _windowed(text: str) -> tuple[str, int]:
+    """输出超过上界时只留尾巴，交回（留下的, 裁掉的字数）。
+
+    裁口对齐到应裁位置之后的第一个行首（换行或回车之后）：转义码不跨行，裁在行首就不留半截转义。只在留下部分的头
+    四分之一里找：最后一行本身很长时，不能为了对齐把最新的一段整个裁没；找不到就照字裁。
+    """
+
+    if len(text) <= OUTPUT_MAX_CHARACTERS:
+        return text, 0
+    cut = len(text) - OUTPUT_KEPT_CHARACTERS
+    if (line_end := _LINE_START.search(text, cut, cut + OUTPUT_KEPT_CHARACTERS // 4)) is not None:
+        cut = line_end.end()
+    return text[cut:], cut
+
 
 class Cell(TypedDict):
     ticket: Annotated[str, Title("票号")]
@@ -87,9 +112,14 @@ class Cell(TypedDict):
     error: Annotated[str | None, Title("错误")]
 
 
+# 没留下的字数与输出分开记：守护者的话不混进程序的输出。
+type Dropped = Annotated[int, Title("前面没留下的"), Unit("字"), Ge(0)]
+
+
 class Watch(TypedDict):
     status: Annotated[WatchStatus, Title("状态")]
     output: Annotated[str, Title("输出"), Language("ansi")]
+    output_dropped: Dropped
     error: Annotated[str | None, Title("错误")]
 
 
@@ -125,7 +155,10 @@ class Kernel(LiveObject):
     pid: Annotated[int | None, Title("进程号")] = None
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/design.rst）。
-    output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序"), UpdateMode("append"), Language("ansi")] = ""
+    output: Annotated[
+        str, Title("输出"), Description("最近一格的输出，按到达顺序，至多 10 万字"), UpdateMode("append"), Language("ansi")
+    ] = ""
+    output_dropped: Dropped = 0
     watches: Annotated[
         dict[WatchName, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
     ] = state_field(default_factory=dict)
@@ -147,7 +180,7 @@ class Kernel(LiveObject):
         # 这一格过了上界、没有留下的环境的话有几条。
         self._unkept = 0
 
-    @modifies("cell", "output", "notices", "status")
+    @modifies("cell", "output", "output_dropped", "notices", "status")
     def submit(self, source: Annotated[str, MinLen(1), Title("代码"), Language("python")]) -> str:
         """交一格。
 
@@ -161,6 +194,7 @@ class Kernel(LiveObject):
         ticket = f"cell-{self._cells}"
         self.cell = Cell(ticket=ticket, source=source, status="queued", error=None)
         self.output = ""
+        self.output_dropped = 0
         self.notices = []
         self._unkept = 0
         self.status = "busy"
@@ -250,7 +284,8 @@ class Kernel(LiveObject):
                     cell["status"] = "running"
             case CellOutput(ticket, text):
                 if self._current(ticket) is not None:
-                    self.output += text
+                    self.output, dropped = _windowed(self.output + text)
+                    self.output_dropped += dropped
             case CellFinished(ticket, status, error):
                 if (cell := self._current(ticket)) is not None and cell["status"] in _UNFINISHED:
                     cell["status"] = status
@@ -258,10 +293,16 @@ class Kernel(LiveObject):
                     if self.status == "busy":
                         self.status = "idle"
             case WatchStarted(name):
-                self.watches[name] = Watch(status="running", output="", error=None)
+                self.watches[name] = Watch(status="running", output="", output_dropped=0, error=None)
             case WatchOutput(name, text):
-                if name in self.watches:
-                    self.state.append(("watches", name, "output"), text)
+                if (watch := self.watches.get(name)) is not None:
+                    kept, dropped = _windowed(watch["output"] + text)
+                    if dropped == 0:
+                        # 嵌在映射里的字符串声明不了 UpdateMode：普通赋值会推导成整段 replace，没裁时明说是追加。
+                        self.state.append(("watches", name, "output"), text)
+                    else:
+                        watch["output"] = kept
+                        watch["output_dropped"] += dropped
             case WatchFinished(name, status, error):
                 if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
                     watch["status"] = status

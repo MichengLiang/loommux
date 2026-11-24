@@ -178,3 +178,9 @@ def test_a_wakeup_shows_the_output_as_the_letters_a_reader_sees() -> None:
         "  │ FAILED test_shelf.py::test_water",
     ]
     assert woke.output == output
+
+
+def test_a_wakeup_says_how_much_of_the_front_of_the_output_is_gone() -> None:
+    # 没留下的字数是守护者的话：单独一行，在输出的尾巴之前，不用输出行的 │。
+    state = kernel_state() | {"output": "a\nb\n", "output_dropped": 12345}
+    assert repr(waiting.Wakeup("silent", state)).splitlines()[2:] == ["  ⋯ 输出前面 12,345 字没有留下", "  │ a", "  │ b"]
