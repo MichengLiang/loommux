@@ -182,15 +182,18 @@ class Kernel(LiveObject):
     def interrupt(self) -> None:
         """中断正在执行的格子。
 
-        对 kernel 的进程组发 SIGINT：结束的是前台格子，监视照常运行；格子启动的子进程也会收到它。
+        只对 kernel 进程发 SIGINT，不发给它的进程组：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时
+        什么都不做。
         """
 
         # 不改状态的命令什么都不提交，没有要回滚的东西：信号就在这里发，不经过监督（docs/design.rst 的“监督看已经提交的
         # 状态”）。守卫保证这一格正在执行，进程号就在。
         assert self.pid is not None
+        # 不对进程组发：组里混着监视起的子进程，执行格子期间起的那些收到 SIGINT 就会退出。前台在 kernel 里面才分得清
+        # （docs/design.rst 的“中断只打前台”）。
         # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
         with contextlib.suppress(ProcessLookupError):
-            os.killpg(os.getpgid(self.pid), signal.SIGINT)
+            os.kill(self.pid, signal.SIGINT)
 
     @irreversible
     @modifies("status", "launch")

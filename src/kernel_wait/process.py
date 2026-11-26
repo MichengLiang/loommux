@@ -36,7 +36,10 @@ class _OwnInterpreter(KernelSpecManager):
         self._startup = list(startup)
 
     def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
-        arguments = ["--ext", "kernel_wait.watches", *(f"--IPKernelApp.exec_files={path}" for path in self._startup)]
+        arguments = [
+            *("--ext", "kernel_wait.watches", "--ext", "kernel_wait.wakeup"),
+            *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
+        ]
         # 描述让 systemctl --user 列出的 scope 认得出是哪个 kernel；scope 的名字由 systemd 起，每一生一个，不会撞上。
         argv = [*SCOPE, f"--description=kernel-wait {self._name}", *make_ipkernel_cmd(extra_arguments=arguments)]
         return KernelSpec(argv=argv, display_name="kernel-wait", language="python")

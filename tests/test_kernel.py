@@ -4,7 +4,8 @@
 """
 
 import signal
-from collections.abc import AsyncIterator
+import subprocess
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -69,18 +70,35 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
         assert "没有正在执行的格子" in await refused(handle.interrupt)
 
 
-async def test_an_interrupt_signals_the_kernel_without_going_through_the_supervisor() -> None:
-    """中断不改状态，命令里直接发信号；这里的“kernel 进程”是一个自成一组的 sleep。"""
+@pytest.fixture
+def group() -> Iterator[tuple[subprocess.Popen[bytes], subprocess.Popen[bytes]]]:
+    """一个自成一组的 sleep 当“kernel 进程”，同组里另一个 sleep 代表监视起的子进程。
 
-    sleeper = await anyio.open_process(["sleep", "30"], start_new_session=True)
-    async with sleeper, kernel(pid=sleeper.pid) as (runtime, instance, handle):
+    两个都留在这个会话里：进程不能加入另一个会话的进程组。
+    """
+
+    leader = subprocess.Popen(["sleep", "30"], process_group=0)
+    member = subprocess.Popen(["sleep", "30"], process_group=leader.pid)
+    yield leader, member
+    for process in (leader, member):
+        process.kill()
+        process.wait()
+
+
+async def test_an_interrupt_signals_the_kernel_without_going_through_the_supervisor(
+    group: tuple[subprocess.Popen[bytes], subprocess.Popen[bytes]],
+) -> None:
+    """中断不改状态，命令里直接发信号，只发给 kernel 进程：同一个进程组里的别的进程收不到它。"""
+
+    leader, member = group
+    async with kernel(pid=leader.pid) as (runtime, instance, handle):
         await handle.submit("while True: pass")
         await runtime.submit(instance._accept, 1, CellRunning("cell-1"))
         before = (await handle.snapshot()).version
         await handle.interrupt()
-        with anyio.fail_after(5):
-            assert await sleeper.wait() == -signal.SIGINT
+        assert await anyio.to_thread.run_sync(leader.wait, 5) == -signal.SIGINT
         assert (await handle.snapshot()).version == before
+        assert member.poll() is None, "同组的进程也收到了中断"
 
 
 async def test_a_new_cell_clears_the_slot_and_late_words_of_the_old_one_are_dropped() -> None:
