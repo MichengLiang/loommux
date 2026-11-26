@@ -54,10 +54,20 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - 两条都到，才算这一格结束
    * - kernel 启动时把 SIGINT 设为忽略，只在处理消息（执行格子）期间换上中断处理（ipykernel 7.4 ``kernelapp.py``\ 、\ ``kernelbase.py``\ ）；中断结束的是前台格子，事件循环上的任务存活
      - 中断只对一个已经开始执行的格子有意义；监视不受中断波及
+   * - 信号只认进程与进程组。jupyter_client 的 ``interrupt_kernel`` 对 kernel 的整个进程组 ``killpg``\ 。子进程继承"忽略"，\ ``exec`` 以后仍是忽略；Python 的处理函数则在 ``exec`` 时复位为默认。实测整组发 SIGINT：监视在两格之间起的子进程活下来，在一格执行期间起的被打死
+     - 中断只发给 kernel 进程：前台与后台只有 kernel 里面分得清；格子自己起的子进程由起它的一方收
+   * - 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次原生 asyncio 取消；Python 的信号处理函数只在主线程执行字节码时运行，而 kernel 没有登记 ``signal.set_wakeup_fd``\ 。实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停（ipykernel#881）
+     - kernel 开机时登记唤醒描述符，让 SIGINT 叫醒事件循环
+   * - 原生取消只送达一次；AnyIO 的 ``run_process`` 被一次原生取消以后，等子进程自然退出才返回（anyio#1518）
+     - 前台的 ``await anyio.run_process(...)`` 中断不下来，要等子进程结束；它是这一格自己的进程，由回收兜底
    * - IPython 自己保存历史：输入在 ``In`` 与历史库，结果在 ``Out``\ ；\ ``print`` 的输出 IPython 不记（\ ``db_log_output`` 默认为 False）
      - 历史已经有主人，就是那个 kernel
    * - Hypermorph 的 Runtime 对每个对象的命令串行；命令是短事务，在事务里等外部，会让同一个对象的其他命令排队
-     - 命令只记下意图、立即返回；耗时的外部动作在命令之外做，结果再提交回来
+     - 命令只改状态、立即返回；耗时的外部动作由监督在事务外做，结论再提交回来
+   * - Hypermorph 的事务里打开对象、接来源、发消息随提交生效；写进事务外一条内存流的东西不随回滚收回（Hypermorph#112）。只读命令（\ ``@modifies()``\ ）什么都不提交
+     - 监督看已经提交的状态，不听命令发来的意图；不改状态的中断没有要回滚的东西，不经过监督
+   * - ``Runtime.views`` 只在投影变化时产出；等到一次提交返回的一方，此后读到的版本不早于这次提交（Hypermorph 的 ``observation-read-after-submit``\ ）
+     - 状态里记着第几次拉起，连按两次重启也认得出是新的一次；串行的监督不另记"办过了"的表
    * - IPython 的每个格子是一个不同的 asyncio 任务；AnyIO 的任务组必须在同一个任务里进入与退出
      - 跨格子存活的资源要由一个宿主任务持有，格子只把工作递给它（Hypermorph 的 Workbench 在独立线程里做这件事）
    * - Linux 上可以用 pidfd 等一个进程退出
@@ -68,8 +78,14 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - 环境由开机文件提供，守护者只负责把文件交给每个 kernel
    * - 环境的话在 workbench 里有一条约定：一条 MIME 类型为 ``application/vnd.workbench.notice`` 的展示消息，内容是一行文字；loommux 与体征都照它说、照它读
      - kernel-wait 照同一条约定读，体征不必知道自己托在谁那里
-   * - Jupyter 的 control 通道由 kernel 里单独的线程处理；ipykernel 在它上面回答 ``usage_request``\ ：kernel 进程连同全部子孙进程的 CPU 与内存（PSS）、主机的内存与 CPU。实测主壳被 ``time.sleep`` 堵住时 3.9 ms 回答，读数含格子起的子进程，执行计数与 ``In`` 不变
-     - 守护者不交格子就能知道每个 kernel 占多少资源，kernel 正忙时照样能问
+   * - 进程组、会话、父子关系，派生出的进程都换得掉（\ ``start_new_session``\ 、\ ``setsid``\ 、双重 fork 以后过继给 init）；cgroup 由子进程继承，没有特权出不去，cgroup v2 的 ``cgroup.kill`` 一次收掉其中全部进程。实测 jupyter_client 关 kernel（对进程组 SIGKILL）以后，这三种派生的进程都还活着
+     - kernel 的每一生占一个 cgroup；这一生结束时对它写 ``cgroup.kill``
+   * - 守护者托在 IPython 里时，所在的 cgroup（\ ``/non-systemd``\ ）归 root；systemd 用户实例的委派子树归使用者。\ ``systemd-run --user --scope`` 让 systemd 把命令放进这棵子树里一个新的 scope，再 exec 它，进程号不变；实测启动时间无差
+     - kernel 经 ``systemd-run --user --scope`` 启动；守护者要求 systemd 用户实例在运行
+   * - cgroup 的 ``memory.current`` 含随时可以回收的页缓存（实测写一个 400 MB 的文件，它涨 400 MB）；减去 ``inactive_file`` 是 docker stats 与 Kubernetes 的工作集，与 PSS 只差十几 MiB
+     - 看板显示这一生 cgroup 的工作集，读数与回收是同一个边界
+   * - Python 导入子模块时，把子模块设成父包的同名属性
+     - 公开的名字不与子模块同名：否则 ``kernel_wait.daemon`` 第一次取是函数，导入过子模块以后就成了模块
 
 
 各归其位
@@ -90,6 +106,9 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    * - 体征与资源账本
      - 每个 kernel 里的环境
      - 体征的设计是"一样东西只有一个看的地方"，它只做防呆、不做仪表
+   * - 一个 kernel 派生的全部进程
+     - 这一生的 cgroup
+     - 进程组、会话、父子关系都换得掉，cgroup 换不掉；回收收的、看板数的都是这一份
    * - 资源怎么用、什么时候清理
      - 领那份 kernel 的人
      - 大家在同一台电脑上，各管自己领的那一份
@@ -98,7 +117,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - 运行时一直自己跑；看不看、什么时候看、等多久，是看的人自己的事
    * - 各 kernel 此刻占多少资源（一行一个）
      - 守护者的看板
-     - control 通道一问就有；问的只有守护者一个，大家来看
+     - 每一生的 cgroup 里就有；读的只有守护者一个，大家来看
    * - kernel 的此刻
      - 守护者
      - 只有守护者同时读着每个 kernel 的消息
@@ -118,10 +137,10 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    观察者（IPython 里的函数、HTTP 请求、浏览器）      waiting.py
        │  观察、按按钮；自己决定等多久
        ▼
-   守护者（一个 Python 对象；托在进程里就是守护进程）  daemon.py · kernel.py · board.py · reader.py · process.py
-       │  拉起、读消息、归成此刻
+   守护者（一个 Python 对象；托在进程里就是守护进程）  application.py · kernel.py · board.py · reader.py · process.py
+       │  拉起、读消息、归成此刻；每一生一个 cgroup
        ▼
-   kernel（ipykernel 进程）                            watches.py · sideband.py
+   kernel（ipykernel 进程）                            watches.py · wakeup.py · sideband.py
           格子只启动；监视在事件循环上跑，自己说话
 
 守护者是一个宿主持有的应用
@@ -133,6 +152,10 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
 * IPython 里交给 ``Workbench.enter``\ 。Workbench 在自己的线程里持有宿主任务，所以守护者跨格子存活；托管它的
   IPython 跑一个阻塞的格子，守护者照常读消息、照常响应。
 * 独立进程里交给 ``RuntimeServer`` 的 ``application``\ ，这时它就是守护进程。
+
+应用函数叫 ``daemon``\ ，它与 ``daemon`` 对象、每个 kernel 的监督住在 ``application.py``\ ，与 Hypermorph 的示例把宿主持有的
+应用放在 ``application.py`` 一样。模块不能也叫 ``daemon``\ ：Python 导入子模块时把它设成父包的同名属性，\ ``kernel_wait.daemon``
+第一次取是函数，导入过子模块以后就成了模块（实测），README 里的 ``bench.enter(kernel_wait.daemon)`` 第二次就会失败。
 
 开门（HTTP）也是 Hypermorph 的事：\ ``bench.serve()`` 或 ``RuntimeServer`` 把同一个 Runtime 投到网络上，附带检查器
 网页。本地客户端与远程客户端实现同一个传输接口，对象句柄的写法一样，所以"跨不跨进程"只决定用哪个客户端，
@@ -184,13 +207,23 @@ kernel 对象的状态是大家此刻要看的东西：进程的状态、最近�
 想知道每个 kernel 此刻占多少资源，最朴素的做法是往每个 kernel 交一格去查。这一格会占掉 kernel 唯一的格子槽位、
 覆盖使用者的最近一格；kernel 正忙时它会被守卫拒收，偏偏一格正在吃内存时最想知道；它还会进历史。
 
-Jupyter 的 control 通道给了另一条路：\ ``usage_request`` 由 kernel 里单独的线程回答，不经过格子。守护者用一个时钟，
-每两秒在 control 通道上同时问一遍空闲或执行中的 kernel，把回答提交进 ``board`` 对象，一个 kernel 一行。观察者
-不必去问任何 kernel，观察 ``board`` 就收到变化；浏览器打开检查器，就是一张随时刷新的表。
+一个 kernel 占的资源，就是它这一生的 cgroup 里全部进程占的（下文“一生一个 cgroup”）：回收收的是这一份，看板数的也是
+这一份。守护者用一个时钟，每两秒读一遍每一生的 cgroup，把读数提交进 ``board`` 对象，一个 kernel 一行：
+
+* 内存取工作集：\ ``memory.current`` 减去 ``inactive_file``\ 。\ ``memory.current`` 含随时可以回收的页缓存，写过一个大文件的
+  kernel 会显得占了那么多；减去不活跃的文件页，就是 docker stats 与 Kubernetes 显示的那个数，实测与 PSS 只差十几 MiB。
+* CPU 取 ``cpu.stat`` 里 ``usage_usec`` 两轮之差，除以两轮之间的时间；多核时可以超过 100%。
+* 主机那一行（可用内存、总量、CPU）由守护者自己读。
+
+读文件不经过 kernel，也不经过格子：kernel 正忙、卡住、正在重启、进程已经退出时照样读得到。进程自己退出以后，这一生
+派生的进程还在 cgroup 里等着领它的人重启或回收，看板照样数着它们。观察者不必去问任何 kernel，观察 ``board`` 就收到
+变化；浏览器打开检查器，就是一张随时刷新的表。
 
 ``board`` 是一个单独的对象。读数若写进 kernel 对象，每两秒就有一个新版本，观察那个 kernel 的人的静默闹钟会被
-一次次重拨，"卡住了"再也报不出来。两秒是 ``top`` 的刷新量级，也照顾到读数的价钱：读一个进程的 PSS 约 1 ms，
-kernel 底下进程多（一串浏览器）时，一轮要几十毫秒。
+一次次重拨，"卡住了"再也报不出来。两秒是 ``top`` 的刷新量级。
+
+每份读数记着它属于第几次拉起（下文“监督看已经提交的状态”）。重启正好落在一轮里时，旧一生的读数到了，看板那一行
+已经是新的一生，按次数核对就放下它，不把旧进程的读数写到新进程名下。
 
 看板只回答"占多少"。体征怎样工作还怎样工作：越线的告警经 notice 送到 kernel 对象的 ``notices``\ ，细节在那个
 kernel 里的 ``vitals``\ 。
@@ -215,12 +248,32 @@ kernel 对象接一根 Hypermorph 的 ``Runtime.views``\ ，投影出这几项�
 
 这些话只说一次，处处生效：同一份声明也进 ``help()``\ 、远程客户端的描述与 MCP 的工具说明，模型与人读到的是同一句。
 
-命令只发意图，监督在命令之外干活
---------------------------------
+监督看已经提交的状态
+--------------------
 
-``submit``\ 、\ ``interrupt``\ 、\ ``restart``\ 、\ ``recycle`` 与 ``create`` 都是短事务：改状态、记下意图、立即返回。
-每个 kernel 有一个监督任务，按顺序处理这个 kernel 的意图：拉起进程、执行格子、发中断、重启、回收，做完把结果
-提交回对象。这是 Hypermorph 运行板（RunBoard）示例的写法：命令在事务里，外部动作在事务外。
+``submit``\ 、\ ``restart``\ 、\ ``recycle`` 与 ``create`` 都是短事务：只改状态，立即返回。每个 kernel 有一个监督任务，
+串行地看这个 kernel 已经提交的状态，在事务外做事，做完把结论提交回对象：
+
+* 读到 ``starting`` 或 ``restarting``\ ：拉起或重启进程，交回进程就绪或没能启动；
+* 读到最近一格还在排队，而这张票还没发出去：执行它；
+* 读到 ``stopping``\ ：停下进程，结束对象。
+
+它看的是状态，不是命令发来的意图。这个项目上一版的写法是命令在事务里把意图写进一条内存流，监督按顺序取。内存流在
+事务之外，写进去就在了：事务回滚了（例如状态物化时失败），监督照样去做一件没有发生的事。Hypermorph 的运行板示例
+就是因此改成看状态的（Hypermorph#112）；看状态，回滚的命令什么都不留下。
+
+状态里有 ``launch``\ ：第几次拉起，拉起与每次重启各加一。监督读的是 ``Runtime.views`` 的投影，投影不变时不产出：
+连按两次重启，两次的“重启中”一模一样，带上次数才认得出第二次。它也让结论认得出自己过时没有：监督交回的结论
+（进程就绪、没能启动、进程自己退出）与读者交来的事件都绑着这个次数，kernel 对象在锁里核对仍是这一次才落下，旧一生
+迟到的结论放下。监督交回以后读到的版本不早于这次交回（Hypermorph 的 ``observation-read-after-submit``\ ），所以它
+不另记“办过了”的表。
+
+``create`` 只在事务里打开 kernel 对象，打开随提交生效。守护者看着 Runtime 的目录，为每个新出现的 kernel 对象起一个
+监督；目录的每一项带着对象的一生，回收以后同名再开的，认得出是新的那一个。
+
+``interrupt`` 不改状态（\ ``@modifies()``\ ），什么都不提交，没有要回滚的东西，所以不经过监督：命令里直接给 kernel
+进程发信号（下文“中断只打前台”）。中断的结果已经有地方住：这一格以 ``error`` 结束，原因是 ``KeyboardInterrupt``
+或 ``CancelledError``\ ；不为它另造一个计数或一种状态。
 
 忙时拒收
 --------
@@ -233,6 +286,36 @@ kernel 正在执行一格时，\ ``submit`` 被守卫拒绝，原因写着正在
 
 ``interrupt`` 的守卫要求这一格已经开始执行（读者看到了它的 ``execute_input``\ ）。kernel 不在执行格子时忽略 SIGINT，
 在这之前发出的中断会落空；守卫让这条规则在按钮上可见，而不是在监督里猜信号到了没有。
+
+中断只打前台
+------------
+
+中断要结束的是前台这一格。信号只认进程与进程组，分不出“这一格”；在 kernel 进程里面分得清：ipykernel 让同步的格子
+收到 ``KeyboardInterrupt``\ 、取消异步的格子，事件循环上的监视照常运行。所以 ``interrupt`` 只给 kernel 进程发 SIGINT，
+不发给它的进程组。
+
+jupyter_client 的做法是对整个进程组 ``killpg``\ ，像在终端里按 Ctrl+C。可终端的 shell 把后台作业放进别的进程组，
+Ctrl+C 打不到它们；kernel 的进程组里，格子起的与监视起的子进程混在一起。实测整组发会打死监视在某一格执行期间起的
+子进程，两格之间起的却能活下来：kernel 平时把 SIGINT 设为忽略，子进程继承了忽略；执行格子时换上的是 Python 处理
+函数，子进程 ``exec`` 以后复位为默认。kernel-wait 要守住的是“监视不受中断波及”，而且不取决于时机。
+
+格子自己起的子进程，由起它的一方收：\ ``subprocess.run`` 被 ``KeyboardInterrupt`` 打断时杀掉子进程，IPython 的 ``!``
+也自己收（实测 0.3 秒、0.16 秒）。收不干净的有两种，涉及的都只是这一格自己起的进程，它们仍在这一生的 cgroup 里，
+重启或回收时一起收掉：
+
+* ``%%bash``\ ：IPython 只给 bash 这一个进程发信号，bash 先走，它起的进程成了孤儿，接着运行。
+* 前台的 ``await anyio.run_process(...)``\ ：ipykernel 取消异步格子用一次原生取消，AnyIO 用掉它以后，收子进程时等它
+  自然退出（anyio#1518），这一格随之等到子进程结束。
+
+协程里调用同步阻塞的函数（\ ``async def f(): time.sleep(5)``\ ）时，中断停不住：取消要等它让出才能落下，等它让出，
+这一格已经结束（ipykernel#1239）。阻塞事件循环本来就是格子自己的选择。
+
+异步格子的中断还要靠 kernel 开机登记的唤醒。ipykernel 把中断变成一次取消，这件事由一个 Python 层的处理函数做；
+Python 的信号处理函数只在主线程执行字节码时运行，而这时主线程睡在事件循环的等待里，kernel 又没有登记唤醒描述符：
+信号叫不醒它，中断要等别的事情把循环叫醒（实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停；ipykernel#881 自
+2022 年开着）。所以每个 kernel 开机时加载 ``kernel_wait.wakeup``\ ：一对 socket，一端登记为唤醒描述符，另一端挂在
+事件循环上读走，与 asyncio 的 ``add_signal_handler`` 用的是同一个办法。登记以后，异步格子的中断 0.2 秒以内生效；
+kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启时开机再登记一遍。
 
 读者把 Jupyter 消息译成事件
 ------------------------------
@@ -252,9 +335,30 @@ kernel 正在执行一格时，\ ``submit`` 被守卫拒绝，原因写着正在
 kernel 进程
 -----------
 
-kernel 用守护者自己的解释器启动（与守护者同一个环境），加载监视登记处（\ ``--ext kernel_wait.watches``\ ）与守护者的
-开机文件。进程的通信套接字与连接文件放在守护者自己的临时目录里，不落进谁的当前目录。kernel 进程自己退出时，
-pidfd 当场让监督知道：kernel 对象变成 ``dead``\ ，正在跑的格子与监视记为 ``lost``\ ，观察它的人随之醒来。
+kernel 用守护者自己的解释器启动（与守护者同一个环境），加载监视登记处与唤醒（\ ``--ext kernel_wait.watches``\ 、
+``--ext kernel_wait.wakeup``\ ）以及守护者的开机文件。进程的通信套接字与连接文件放在守护者自己的临时目录里，不落进
+谁的当前目录。kernel 进程自己退出时，pidfd 当场让监督知道：kernel 对象变成 ``dead``\ ，正在跑的格子与监视记为
+``lost``\ ，观察它的人随之醒来。
+
+一生一个 cgroup
+---------------
+
+回收一个 kernel，收的是它派生的全部进程。日常开发里，格子与监视会起开发服务器、测试、浏览器，它们又起别的进程。
+jupyter_client 关 kernel 时对 kernel 的进程组发 SIGKILL；可开发服务器与任务托管工具为了能整组管理自己的任务，常把
+任务放进新的会话（\ ``start_new_session``\ ），双重 fork 出来的进程还会过继给 init。实测这三种派生的进程在回收以后都
+还活着。进程组、会话、父子关系，派生出的进程都换得掉；Linux 里换不掉的是 cgroup：子进程继承所在的 cgroup，没有
+特权出不去。systemd 收一个服务的全部进程（\ ``KillMode=control-group``\ ）靠的就是它。
+
+所以 kernel 的每一生（每次拉起与重启）占一个 cgroup。守护者用 ``systemd-run --user --scope`` 启动 kernel：systemd 把它
+放进用户实例委派给使用者的子树里一个新的 scope，再 exec 成 kernel，进程号不变。这一生结束时（重启前的旧一生、回收、
+守护者退出），守护者对它写 ``cgroup.kill``\ ，里面的进程全部收到 SIGKILL，scope 随之由 systemd 收走。
+
+kernel 进程自己退出（\ ``dead``\ ）时不收：那一生什么时候结束，由领它的人用重启或回收决定；这之间它留下的进程照样
+记在看板上。
+
+守护者自己开不了这个 cgroup：托在 IPython 里时，它所在的 cgroup 归 root，不能在下面开子 cgroup，也不能把进程搬到
+别处；用户实例的委派子树归使用者，搬进去由 systemd 做。scope 是一次性的，与 kernel 的一生同生同灭，由守护者建、
+守护者收；它不是常驻的服务，不装任何东西。
 
 等待属于观察者
 --------------
@@ -290,6 +394,15 @@ pidfd 当场让监督知道：kernel 对象变成 ``dead``\ ，正在跑的格�
    * - 格子只启动，等待在别处
      - shell 作业控制：``cmd &``\ 、\ ``wait``\ 、bash ``wait -n``
      - 启动与等待分离
+   * - 中断只打前台
+     - shell 作业控制的另一半：后台作业放进别的进程组，Ctrl+C 只到前台
+     - 中断只给前台；kernel 里前台由 ipykernel 分清，所以只发给 kernel 进程
+   * - 一生一个 cgroup
+     - systemd 的 ``KillMode=control-group``
+     - 一份资源的全部进程以 cgroup 为界，一次收掉
+   * - 开机登记唤醒
+     - asyncio 的 ``loop.add_signal_handler``
+     - ``signal.set_wakeup_fd`` 加一对 socket，信号来了叫醒事件循环
    * - 登记一个监视
      - Erlang 的 ``monitor``
      - 登记不阻塞，结束时得到消息，等多久由等的人定
@@ -306,14 +419,14 @@ pidfd 当场让监督知道：kernel 对象变成 ``dead``\ ，正在跑的格�
      - systemd ``sd_notify`` 的 ``STATUS=``
      - 被监督者在约定的通道上自己说话
    * - 看板的读数
-     - ipykernel 的 ``usage_request``\ （jupyter-resource-usage 用它在 JupyterLab 的状态栏显示 kernel 的内存与 CPU）
-     - 不经过格子，在 control 通道上问 kernel 自己
+     - cgroup v2 的 ``memory.current`` 与 ``cpu.stat``\ ；docker stats 与 Kubernetes（cAdvisor）的工作集
+     - 内存取 ``memory.current`` 减 ``inactive_file``\ ，可回收的页缓存不算
    * - 只放此刻，不记过去
      - Linux 的 ``/proc`` 与 ``top``
      - 读的时候给出现在的样子
-   * - 宿主持有的应用、命令只发意图、Workbench、检查器
-     - Hypermorph（运行板示例、\ ``docs/reference/workbench.rst``\ ）
-     - 跨格子与跨进程的托管、事务外的外部动作、本地与远程同一种句柄
+   * - 宿主持有的应用、监督看已经提交的状态、Workbench、检查器
+     - Hypermorph（运行板示例与 Hypermorph#112、\ ``docs/reference/workbench.rst``\ ）
+     - 跨格子与跨进程的托管、事务外的外部动作与看状态的监督、本地与远程同一种句柄
 
 
 考虑过、因何不取
@@ -333,9 +446,22 @@ pidfd 当场让监督知道：kernel 对象变成 ``dead``\ ，正在跑的格�
 
 **让后来的格子排队。**\ 排队的格子没有地方显示，也无法单独中断或撤回。拒收并说出原因，比一个看不见的队列诚实。
 
+**命令把意图写进内存流，监督按顺序取（上一版的做法）。**\ 内存流在事务之外，回滚的命令照样留下作用（Hypermorph#112）。
+今天没找到能让这几条命令回滚的路径，但这条合同不能靠“碰巧不会回滚”守着。
+
+**中断照 Jupyter 对整个进程组发。**\ 打死监视在某一格执行期间起的子进程，而且取决于时机（见“中断只打前台”）。
+
+**用一个计数或一种状态表示中断，让它也经过监督。**\ 这个字段只有监督读，却挂在 kernel 对象上给所有人看；中断不改
+状态，本来就没有要回滚的东西，它的结果也已经住在这一格的 ``error`` 里。
+
+**回收时遍历 kernel 的进程树，逐个杀。**\ 双重 fork 出来的进程已经过继给 init，不在树里（实测）；遍历的同时还可能
+有新的进程冒出来。cgroup 是 Linux 给出的那条边界，一次写入就收完。
+
 **看板的读数用别的办法拿。**\ 往每个 kernel 交一格查体征：占槽位、忙时被拒、进历史。让体征定时推读数：要改体征的
 触发，每个 kernel 各算一份全机的天气，读数写进 kernel 对象还会重拨观察者的静默闹钟。control 通道上的
-``usage_request`` 三样都避开，kernel 里也不必注入任何东西。
+``usage_request``\ （上一版的做法）不经过格子，可它数的是 kernel 的进程树，过继给 init 的不算，进程退出以后的那一生
+也问不到：与回收不是同一个边界。读数用 ``memory.current``\ ：写过一个 400 MB 文件的 kernel 显得多占 400 MB（实测），
+那是随时可以回收的页缓存。
 
 
 边界
@@ -343,6 +469,11 @@ pidfd 当场让监督知道：kernel 对象变成 ``dead``\ ，正在跑的格�
 
 * kernel 用守护者的解释器启动，这个环境要装着 kernel-wait。想用另一个 Python 环境的 kernel，就在那个环境里托管
   守护者。
+* kernel 经 ``systemd-run --user --scope`` 启动，要 systemd 用户实例在运行（workbench 的 WSL 满足）。不满足时 kernel
+  以“没能启动”结束，原因是 systemd-run 的原话。
+* 守护者自己被 SIGKILL 时来不及收：kernel 发现父进程不在了会自己退出（实测），它派生的进程留在各自的 scope 里，
+  用 ``systemctl --user stop`` 收。
+* 中断停不住或停不干净的三种：协程里的同步阻塞、\ ``%%bash`` 留下的孤儿、前台的 ``anyio.run_process``\ （见“中断只打前台”）。
 * ``print`` 的历史不保存在任何地方：格子槽被覆盖以后，旧格子的打印输出就看不到了，结果与输入仍在 kernel 的
   ``Out`` 与 ``In`` 里。
 * 一格或一个监视的输出只留最近的十万字以内，更早的裁掉就没了，只记下裁掉了多少字。监视的个数没有上界：占用是
