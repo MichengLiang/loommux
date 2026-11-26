@@ -102,11 +102,11 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         instance = objects.open("board", Board())
         handle = await client.get("board")
-        kernel = objects.open("build", Kernel(cwd="/tmp", ask=lambda intent: None))
+        kernel = objects.open("build", Kernel(cwd="/tmp"))
         runtime.attach(
             runtime.views("build", glance_of), into=partial(instance._see, "build"), on_complete=partial(instance._gone, "build")
         )
-        await runtime.submit(kernel._ready, 4242)
+        await runtime.submit(kernel._ready, 1, 4242)
 
         async def until(check: Any) -> dict[str, Any]:
             with anyio.fail_after(5):
@@ -119,8 +119,8 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
 
         await until(lambda kernels: kernels.get("build", {}).get("pid") == 4242)
         await runtime.submit(kernel.submit, "print(1)")
-        await runtime.submit(kernel._accept, CellRunning("cell-1"))
-        await runtime.submit(kernel._accept, WatchStarted("crawl"))
+        await runtime.submit(kernel._accept, 1, CellRunning("cell-1"))
+        await runtime.submit(kernel._accept, 1, WatchStarted("crawl"))
         seen = await until(lambda kernels: kernels["build"]["cell_status"] == "running" and kernels["build"]["watching"] == 1)
         assert (seen["build"]["status"], seen["build"]["cell"]) == ("busy", "cell-1")
 

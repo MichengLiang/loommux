@@ -1,15 +1,17 @@
 """kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
 
 对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格、这一格的输出、各个监视、环境说的话；
-历史在 kernel 自己的 ``In`` 与 ``Out`` 里（``docs/design.rst`` 的"各归其位"）。命令都是短事务：改状态、把意图交给监督、
-立即返回；监督在命令之外拉起、执行、中断、重启与回收，再经私有入口把结果提交回来。
+历史在 kernel 自己的 ``In`` 与 ``Out`` 里（``docs/design.rst`` 的"各归其位"）。命令都是短事务：只改状态、立即返回；
+监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（``docs/design.rst`` 的
+"监督看已经提交的状态"）。
 """
 
 from __future__ import annotations
 
+import contextlib
+import os
 import re
-from collections.abc import Callable
-from dataclasses import dataclass
+import signal
 from typing import Annotated, Literal, TypedDict
 
 from annotated_types import Ge, MinLen
@@ -123,36 +125,15 @@ class Watch(TypedDict):
     error: Annotated[str | None, Title("错误")]
 
 
-@dataclass(frozen=True)
-class Execute:
-    ticket: str
-    source: str
-
-
-@dataclass(frozen=True)
-class Interrupt:
-    pass
-
-
-@dataclass(frozen=True)
-class Restart:
-    pass
-
-
-@dataclass(frozen=True)
-class Recycle:
-    pass
-
-
-type Intent = Execute | Interrupt | Restart | Recycle
-
-
 class Kernel(LiveObject):
     """一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。"""
 
     status: Annotated[KernelStatus, Title("状态")] = "starting"
     cwd: Annotated[str, Title("工作目录")] = ""
     pid: Annotated[int | None, Title("进程号")] = None
+    # 监督读的投影不变时不产出：连按两次重启，两次的“重启中”一模一样，带上次数才认得出第二次；结论与事件也凭它认出
+    # 自己是不是旧一生的。
+    launch: Annotated[int, Title("第几次拉起"), Description("申请时为 1，每次重启加一"), Ge(1)] = 1
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/design.rst）。
     output: Annotated[
@@ -170,11 +151,8 @@ class Kernel(LiveObject):
     ] = state_field(default_factory=list)
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
 
-    def __init__(self, *, cwd: str, ask: Callable[[Intent], None]) -> None:
-        """``ask`` 把意图交给监督，必须立即返回：它在命令的事务里调用。"""
-
+    def __init__(self, *, cwd: str) -> None:
         self.cwd = cwd
-        self._ask = ask
         # 这个对象发出过几格；票号按它编。事务回滚不退回它，最多跳过一个号。
         self._cells = 0
         # 这一格过了上界、没有留下的环境的话有几条。
@@ -198,7 +176,6 @@ class Kernel(LiveObject):
         self.notices = []
         self._unkept = 0
         self.status = "busy"
-        self._ask(Execute(ticket, source))
         return ticket
 
     @modifies()
@@ -208,10 +185,15 @@ class Kernel(LiveObject):
         对 kernel 的进程组发 SIGINT：结束的是前台格子，监视照常运行；格子启动的子进程也会收到它。
         """
 
-        self._ask(Interrupt())
+        # 不改状态的命令什么都不提交，没有要回滚的东西：信号就在这里发，不经过监督（docs/design.rst 的“监督看已经提交的
+        # 状态”）。守卫保证这一格正在执行，进程号就在。
+        assert self.pid is not None
+        # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(os.getpgid(self.pid), signal.SIGINT)
 
     @irreversible
-    @modifies("status")
+    @modifies("status", "launch")
     def restart(self) -> None:
         """重启 kernel。
 
@@ -219,7 +201,7 @@ class Kernel(LiveObject):
         """
 
         self.status = "restarting"
-        self._ask(Restart())
+        self.launch += 1
 
     @irreversible
     @modifies("status")
@@ -230,7 +212,6 @@ class Kernel(LiveObject):
         """
 
         self.status = "stopping"
-        self._ask(Recycle())
 
     @guard(submit)
     def _accepting(self) -> str | None:
@@ -275,9 +256,11 @@ class Kernel(LiveObject):
     def _recyclable(self) -> str | None:
         return "已经在回收" if self.status == "stopping" else None
 
-    def _accept(self, event: Event) -> None:
-        """读者的入口：把一个事件落到此刻的状态上。属于已被覆盖的格子的事件丢掉。"""
+    def _accept(self, launch: int, event: Event) -> None:
+        """读者的入口：把一个事件落到此刻的状态上。旧一生的事件、属于已被覆盖的格子的事件丢掉。"""
 
+        if launch != self.launch:
+            return
         match event:
             case CellRunning(ticket):
                 if (cell := self._current(ticket)) is not None and cell["status"] == "queued":
@@ -324,27 +307,33 @@ class Kernel(LiveObject):
         else:
             self.notices[-1] = summary
 
-    def _ready(self, pid: int) -> None:
+    def _ready(self, launch: int, pid: int) -> None:
         """进程启动或重启完成。重启前还没结束的格子与监视随旧进程消失。"""
 
+        if launch != self.launch:
+            return
         self._lose()
         self.pid = pid
         self.error = None
         if self.status != "stopping":
             self.status = "idle"
 
-    def _failed(self, reason: str) -> None:
+    def _failed(self, launch: int, reason: str) -> None:
         """进程没能启动。"""
 
+        if launch != self.launch:
+            return
         self._lose()
         self.pid = None
         self.error = reason
         if self.status != "stopping":
             self.status = "failed"
 
-    def _died(self, reason: str) -> None:
+    def _died(self, launch: int, reason: str) -> None:
         """进程自己退出了：崩溃、被杀、``os._exit``。"""
 
+        if launch != self.launch:
+            return
         self._lose()
         self.pid = None
         self.error = reason

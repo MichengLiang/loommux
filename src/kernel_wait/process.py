@@ -77,10 +77,6 @@ class KernelProcess:
         # stop_on_error=False：一格出错以后，kernel 不在随后的一小段时间里丢弃接着交来的格子。
         return self.client.execute(source, stop_on_error=False)
 
-    async def interrupt(self) -> None:
-        """对 kernel 的进程组发 SIGINT。"""
-        await self._manager.interrupt_kernel()
-
     async def restart(self) -> None:
         """杀掉旧进程，用同一份连接信息起一个新的；客户端的通道重新连上，开机文件再执行一遍。"""
         await self._manager.restart_kernel(now=True)
