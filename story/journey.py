@@ -207,7 +207,7 @@ async def act_5_board(bench: Workbench, train: ObjectHandle[Any]) -> None:
     assert (row["status"], row["cell"], row["cell_status"], row["pid"]) == ("busy", ticket, "running", now["pid"]), row
     tell(
         f"train 正在执行 {ticket}（同步睡着），看板这一行写着执行中、{ticket}，"
-        f"读到它连同子进程 {row['memory_mib']} MiB；格子槽位仍是 {ticket}"
+        f"读到这一生的 cgroup（连同格子起的子进程）{row['memory_mib']} MiB；格子槽位仍是 {ticket}"
     )
     await train.interrupt()
     finished = await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=10)

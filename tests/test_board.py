@@ -1,16 +1,18 @@
-"""看板：kernel 对象的投影怎样成行，一轮读数怎样落到行上，usage_request 的回答怎样译成读数（docs/spec.rst 的"对象 board"）。"""
+"""看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（docs/spec.rst 的"对象 board"）。"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
+from pathlib import Path
 from typing import Any, cast
 
 import anyio
 import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
-from kernel_wait.board import Board, Glance, Machine, Round, Usage, glance_of, machine_of, usage_of
+from kernel_wait.application import _cgroup_reading
+from kernel_wait.board import Board, Glance, Machine, Round, Usage, glance_of
 from kernel_wait.events import CellRunning, WatchStarted
 from kernel_wait.kernel import Kernel, KernelStatus
 
@@ -35,12 +37,22 @@ MACHINE = Machine(available_mib=9000, total_mib=16000, cpu_percent=3.0)
 EMPTY = {"memory_mib": None, "cpu_percent": None, "at": None}
 
 
-def glance(status: KernelStatus = "idle", pid: int | None = 1, cell: str | None = None, watching: int = 0) -> Glance:
-    return Glance(status=status, pid=pid, cell=cell, cell_status=None if cell is None else "running", watching=watching)
+def glance(
+    status: KernelStatus = "idle", pid: int | None = 1, cell: str | None = None, watching: int = 0, launch: int = 1
+) -> Glance:
+    return Glance(
+        status=status, pid=pid, launch=launch, cell=cell, cell_status=None if cell is None else "running", watching=watching
+    )
 
 
-def usage(memory_mib: int, at: datetime) -> Usage:
-    return Usage(memory_mib=memory_mib, cpu_percent=1.0, at=at)
+def usage(memory_mib: int, at: datetime, launch: int = 1) -> Usage:
+    return Usage(launch=launch, memory_mib=memory_mib, cpu_percent=1.0, at=at)
+
+
+def shown(reading: Usage) -> dict[str, Any]:
+    """一份读数落到行上的那三项。"""
+
+    return {"memory_mib": reading["memory_mib"], "cpu_percent": reading["cpu_percent"], "at": reading["at"]}
 
 
 async def rows(handle: ObjectHandle[Any]) -> dict[str, Any]:
@@ -53,19 +65,19 @@ async def test_a_kernel_glance_makes_a_row_with_no_readings_yet() -> None:
         assert await rows(handle) == {"build": {**glance("starting", pid=None), **EMPTY}}
 
 
-async def test_a_round_puts_each_answer_on_its_row() -> None:
+async def test_a_round_puts_each_reading_on_its_row() -> None:
     async with board() as (runtime, instance, handle):
         await runtime.submit(partial(instance._see, "build"), glance(pid=1))
         await runtime.submit(partial(instance._see, "train"), glance("busy", pid=2, cell="cell-1"))
         await runtime.submit(instance._record, Round({"build": usage(40, T1), "train": usage(345, T1)}, MACHINE))
         assert await rows(handle) == {
-            "build": {**glance(pid=1), **usage(40, T1)},
-            "train": {**glance("busy", pid=2, cell="cell-1"), **usage(345, T1)},
+            "build": {**glance(pid=1), **shown(usage(40, T1))},
+            "train": {**glance("busy", pid=2, cell="cell-1"), **shown(usage(345, T1))},
         }
         assert (await handle.snapshot()).to_dict()["machine"] == MACHINE
 
 
-async def test_a_kernel_that_did_not_answer_in_time_keeps_its_last_reading() -> None:
+async def test_a_kernel_missing_from_a_round_keeps_its_last_reading() -> None:
     async with board() as (runtime, instance, handle):
         for name in ("build", "train"):
             await runtime.submit(partial(instance._see, name), glance())
@@ -77,18 +89,32 @@ async def test_a_kernel_that_did_not_answer_in_time_keeps_its_last_reading() -> 
         assert (await handle.snapshot()).to_dict()["machine"] == MACHINE
 
 
-async def test_readings_clear_when_the_kernel_stops_answering_and_late_answers_are_dropped() -> None:
+async def test_a_restart_clears_the_readings_and_a_late_reading_of_the_old_life_is_dropped() -> None:
     async with board() as (runtime, instance, handle):
         await runtime.submit(partial(instance._see, "build"), glance())
         await runtime.submit(instance._record, Round({"build": usage(40, T1)}, None))
-        await runtime.submit(partial(instance._see, "build"), glance("restarting"))
-        assert (await rows(handle))["build"] == {**glance("restarting"), **EMPTY}
-        # 问的时候还空闲、回答到时已在重启：这份读数属于旧进程。
-        await runtime.submit(instance._record, Round({"build": usage(42, T2)}, None))
-        assert (await rows(handle))["build"] == {**glance("restarting"), **EMPTY}
+        await runtime.submit(partial(instance._see, "build"), glance("restarting", launch=2))
+        assert (await rows(handle))["build"] == {**glance("restarting", launch=2), **EMPTY}
+        # 读的时候还是第一次拉起的那一生，交到时那一行已经是第二次：这份读数属于旧一生。
+        await runtime.submit(instance._record, Round({"build": usage(42, T2, launch=1)}, None))
+        assert (await rows(handle))["build"] == {**glance("restarting", launch=2), **EMPTY}
+        await runtime.submit(instance._record, Round({"build": usage(43, T2, launch=2)}, None))
+        assert (await rows(handle))["build"]["memory_mib"] == 43
 
 
-async def test_a_gone_kernel_loses_its_row_and_answers_do_not_bring_it_back() -> None:
+async def test_a_dead_kernel_keeps_its_readings() -> None:
+    """进程自己退出，这一生留下的进程还在它的 cgroup 里，读数照样留着、照样更新。"""
+
+    async with board() as (runtime, instance, handle):
+        await runtime.submit(partial(instance._see, "build"), glance())
+        await runtime.submit(instance._record, Round({"build": usage(240, T1)}, None))
+        await runtime.submit(partial(instance._see, "build"), glance("dead", pid=None))
+        assert (await rows(handle))["build"] == {**glance("dead", pid=None), **shown(usage(240, T1))}
+        await runtime.submit(instance._record, Round({"build": usage(239, T2)}, None))
+        assert (await rows(handle))["build"]["memory_mib"] == 239
+
+
+async def test_a_gone_kernel_loses_its_row_and_readings_do_not_bring_it_back() -> None:
     async with board() as (runtime, instance, handle):
         await runtime.submit(partial(instance._see, "build"), glance())
         await runtime.submit(instance._gone, "build")
@@ -132,30 +158,23 @@ def test_a_glance_takes_only_the_scalars_of_a_kernel() -> None:
     state = {
         "status": "busy",
         "pid": 7,
+        "launch": 2,
         "cell": {"ticket": "cell-3", "source": "x", "status": "running", "error": None},
         "output": "lots\n" * 100,
         "watches": {"a": {"status": "running", "output": "", "error": None}, "b": {"status": "ok", "output": "", "error": None}},
         "notices": [],
     }
-    assert glance_of(state) == Glance(status="busy", pid=7, cell="cell-3", cell_status="running", watching=1)
+    assert glance_of(state) == Glance(status="busy", pid=7, launch=2, cell="cell-3", cell_status="running", watching=1)
     assert glance_of({**state, "cell": None, "watches": {}}) == Glance(
-        status="busy", pid=7, cell=None, cell_status=None, watching=0
+        status="busy", pid=7, launch=2, cell=None, cell_status=None, watching=0
     )
 
 
-def test_a_usage_reply_becomes_readings_in_mebibytes() -> None:
-    reply = {
-        "pid": 4242,
-        "kernel_memory": 345 * (1 << 20),
-        "kernel_cpu": 12.34,
-        "host_cpu_percent": 5.0,
-        "host_virtual_memory": {"available": 9 * (1 << 30), "total": 16 * (1 << 30)},
-    }
-    assert usage_of(reply, T1) == Usage(memory_mib=345, cpu_percent=12.3, at=T1)
-    assert machine_of(reply) == Machine(available_mib=9216, total_mib=16384, cpu_percent=5.0)
+async def test_a_life_reads_as_its_working_set_and_cpu_time(tmp_path: Path) -> None:
+    """工作集是 memory.current 减去 inactive_file；scope 被 systemd 收走（目录不在）时没有读数。"""
 
-
-def test_a_reply_without_readings_makes_none() -> None:
-    # ipykernel 在没有 psutil 的环境里只回答 hostname、pid 与 cpu_count。
-    assert usage_of({"hostname": "h", "pid": 1, "cpu_count": 8}, T1) is None
-    assert machine_of({"hostname": "h", "pid": 1, "cpu_count": 8}) is None
+    (tmp_path / "memory.current").write_text("954000000\n")
+    (tmp_path / "memory.stat").write_text("anon 539000000\nfile 400000000\ninactive_file 400000000\n")
+    (tmp_path / "cpu.stat").write_text("usage_usec 1234567\nuser_usec 1000000\nsystem_usec 234567\n")
+    assert await _cgroup_reading(tmp_path) == (554000000, 1234567)
+    assert await _cgroup_reading(tmp_path / "collected.scope") is None

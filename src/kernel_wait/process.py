@@ -6,7 +6,6 @@ import contextlib
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 import anyio
 from ipykernel.kernelspec import make_ipkernel_cmd
@@ -141,25 +140,6 @@ class KernelProcess:
             os.close(descriptor)
         provisioner = self._manager.provisioner
         return None if provisioner is None else await provisioner.poll()
-
-    async def usage(self, *, within: float) -> dict[str, Any] | None:
-        """在 control 通道上问这个 kernel 占多少资源（ipykernel 的 ``usage_request``）；within 秒内没有回答为 None。
-
-        control 通道由 kernel 里单独的线程处理：不经过格子，主壳正在执行时照样回答。回答里有 kernel 进程连同全部
-        子孙进程的 CPU（``kernel_cpu``）与内存（``kernel_memory``，PSS 或 RSS），以及主机的读数。
-        """
-        if self._client is None:
-            return None
-        control = self._client.control_channel
-        request = self._client.session.msg("usage_request", {})
-        control.send(request)
-        with anyio.move_on_after(within):
-            while True:
-                reply = await control.get_msg(timeout=None)
-                # 上一轮超时的回答可能这时才到：只认这一次的。
-                if reply["parent_header"].get("msg_id") == request["header"]["msg_id"]:
-                    return reply["content"]
-        return None
 
 
 def _cgroup_of(pid: int) -> Path:

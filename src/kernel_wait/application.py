@@ -16,6 +16,7 @@ import sys
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import aclosing, asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from os import PathLike
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import anyio
+import psutil
 from annotated_types import MinLen
 from anyio.abc import TaskGroup
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
@@ -38,7 +40,7 @@ from hypermorph import (
     state_field,
 )
 
-from kernel_wait.board import Board, Machine, Round, Usage, glance_of, machine_of, usage_of
+from kernel_wait.board import Board, Machine, Round, Usage, glance_of
 from kernel_wait.events import Event
 from kernel_wait.kernel import CellStatus, Kernel, KernelStatus
 from kernel_wait.process import KernelProcess
@@ -47,12 +49,24 @@ from kernel_wait.reader import Translator, pump
 DAEMON_ID = "daemon"
 BOARD_ID = "board"
 
-# 看板一轮的间隔：top 的刷新量级。kernel 回答时要读每个子孙进程的 PSS（约 1 ms 一个），底下进程多时一轮几十毫秒。
+# 看板一轮的间隔：top 的刷新量级。一轮只是每一生读三个 cgroup 文件，很便宜。
 BOARD_SECONDS = 2.0
-# 一个 kernel 多久不回答就算这一轮没回答：它的行留着上一次的读数，不让一个 kernel 卡住整张表。
-ANSWER_SECONDS = 1.0
 
-type Kernels = dict[str, tuple[Kernel, KernelProcess]]
+_MIB = 1 << 20
+
+
+@dataclass(frozen=True)
+class _Life:
+    """看板要读的一生：它的 cgroup 目录，以及它是第几次拉起。由监督记下，看板的来源只读它。"""
+
+    launch: int
+    cgroup: Path
+
+
+# 名字到它此刻的那一生。监督在交回进程就绪之前记下、重启或回收之前摘掉；进程自己退出时留着：那一生派生的进程还在
+# cgroup 里，看板照样读。读数的次数来自这里，不在事务外读 kernel 对象的属性：重启命令刚把 launch 加一时，cgroup 还是
+# 旧的那一生，两样从同一处来才对得上（docs/design.rst 的“看板：守护者去问，大家来看”）。
+type Lives = dict[str, _Life]
 
 # 监督看的那几项：第几次拉起、进程的状态、最近一格的票号、状态与代码。
 type Plan = tuple[int, KernelStatus, str | None, CellStatus | None, str | None]
@@ -107,7 +121,7 @@ async def daemon(
     """
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
-    kernels: Kernels = {}
+    lives: Lives = {}
     # 名字到 kernel 对象。Runtime 不按身份交出实例，监督经实例的私有入口交回结论，所以 open_kernel 在 objects.open 成功
     # 以后记下它。只有目录里出现的（已经提交的）那一生才会被查：回滚的打开留下的一项从不被读；同名的对象还开着时
     # objects.open 先失败，写不到这里；同名再开时，提交的那一次覆盖它。
@@ -115,7 +129,7 @@ async def daemon(
     with tempfile.TemporaryDirectory(prefix="kernel-wait-") as sockets:
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
             board = objects.open(BOARD_ID, Board())
-            runtime.attach(_rounds(kernels), into=board._record)
+            runtime.attach(_rounds(lives), into=board._record)
 
             def open_kernel(name: str, cwd: str) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
@@ -126,7 +140,7 @@ async def daemon(
                     runtime.views(name, glance_of), into=partial(board._see, name), on_complete=partial(board._gone, name)
                 )
 
-            tasks.start_soon(_spot, runtime, objects, opened, kernels, files, Path(sockets), tasks, name="kernel-wait directory")
+            tasks.start_soon(_spot, runtime, objects, opened, lives, files, Path(sockets), tasks, name="kernel-wait directory")
             try:
                 yield objects.open(DAEMON_ID, Daemon(python=sys.executable, startup=files, open_kernel=open_kernel))
             finally:
@@ -137,7 +151,7 @@ async def _spot(
     runtime: Runtime,
     objects: ObjectGroup,
     opened: Mapping[str, Kernel],
-    kernels: Kernels,
+    lives: Lives,
     files: Sequence[str],
     sockets: Path,
     tasks: TaskGroup,
@@ -147,16 +161,16 @@ async def _spot(
     tended: set[tuple[str, ObjectLife]] = set()
     async with aclosing(runtime.directory()) as directories:
         async for current in directories:
-            lives = {
+            present = {
                 (item.object_id, item.life)
                 for item in current
                 if item.module == Kernel.__module__ and item.qualname == Kernel.__qualname__
                 if item.object_id is not None and item.life is not None
             }
-            for name, _ in lives - tended:
-                tasks.start_soon(_tend, runtime, objects, kernels, opened[name], name, files, sockets, name=f"kernel {name}")
+            for name, _ in present - tended:
+                tasks.start_soon(_tend, runtime, objects, lives, opened[name], name, files, sockets, name=f"kernel {name}")
             # 只记此刻开着的：结束了的一生离开目录，也离开这里。
-            tended = lives
+            tended = present
 
 
 def _plan(state: Mapping[str, Any]) -> Plan:
@@ -169,7 +183,7 @@ def _plan(state: Mapping[str, Any]) -> Plan:
 async def _tend(
     runtime: Runtime,
     objects: ObjectGroup,
-    kernels: Kernels,
+    lives: Lives,
     kernel: Kernel,
     name: str,
     files: Sequence[str],
@@ -178,19 +192,26 @@ async def _tend(
     """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收；守护者退出时停下进程。
 
     交回以后读到的版本不早于这次交回（Hypermorph 的 observation-read-after-submit），所以只记“办到第几次拉起”“发出过
-    哪张票”，不另记表。结束时它离开 kernels。
+    哪张票”，不另记表。它在 lives 里记下此刻的那一生，结束时摘掉自己记的那一项。
     """
 
     cwd = str((await runtime.snapshot(name))["cwd"])
     process = KernelProcess(name=name, cwd=cwd, startup=files, sockets=Path(tempfile.mkdtemp(dir=sockets)))
-    kernels[name] = (kernel, process)
     launched = 0
     sent: str | None = None
+    life: _Life | None = None
+
+    def forget() -> None:
+        # 同名的新一生可能已经记下：只摘自己记的那一项。
+        if life is not None and lives.get(name) is life:
+            del lives[name]
+
     try:
         async with anyio.create_task_group() as tasks, aclosing(runtime.views(name, _plan)) as plans:
             listening: _Listening | None = None
             async for launch, status, ticket, cell_status, source in plans:
                 if status == "stopping":
+                    forget()
                     if listening is not None:
                         await listening.stop()
                     await process.stop()
@@ -198,28 +219,30 @@ async def _tend(
                     return
                 if status in ("starting", "restarting") and launch != launched:
                     launched = launch
+                    forget()
                     if listening is not None:
                         await listening.stop()
-                    listening = await _launch(
-                        runtime, kernel, launch, process, tasks, process.restart if process.started else process.start
-                    )
+                    start = process.restart if process.started else process.start
+                    listening = await _launch(runtime, kernel, launch, process, tasks, start)
+                    if listening is not None and process.life is not None:
+                        life = lives[name] = _Life(launch, process.life)
+                        # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
+                        await runtime.submit(kernel._ready, launch, process.pid)
                 elif status == "busy" and cell_status == "queued" and ticket != sent and listening is not None:
                     assert ticket is not None and source is not None
                     sent = ticket
                     # 父消息号在下一个 await 之前交给读者：读者在这之前读不到这一格的回音。
                     listening.translator.expect(process.execute(source), ticket)
     finally:
+        forget()
         with anyio.CancelScope(shield=True):
             await process.stop()
-        # 同名的新一生可能已经登记：只摘自己那一项。
-        if kernels.get(name, (None,))[0] is kernel:
-            del kernels[name]
 
 
 async def _launch(
     runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess, tasks: TaskGroup, start: Callable[[], Awaitable[None]]
 ) -> _Listening | None:
-    """启动或重启进程，作为第 launch 次拉起；成功时开始听它，把进程号提交给 kernel 对象。起不来时停下残余，把原因提交给它。"""
+    """启动或重启进程，作为第 launch 次拉起；成功时开始听它（就绪由监督记下这一生以后再交）。起不来时停下残余，把原因提交给它。"""
 
     try:
         await start()
@@ -228,9 +251,7 @@ async def _launch(
             await process.stop()
         await runtime.submit(kernel._failed, launch, f"{type(error).__name__}: {error}")
         return None
-    listening = _Listening(runtime, kernel, launch, process, tasks)
-    await runtime.submit(kernel._ready, launch, process.pid)
-    return listening
+    return _Listening(runtime, kernel, launch, process, tasks)
 
 
 class _Listening:
@@ -276,27 +297,66 @@ async def _drain(delivered: MemoryObjectReceiveStream[Event]) -> AsyncIterator[E
             yield event
 
 
-async def _rounds(kernels: Mapping[str, tuple[Kernel, KernelProcess]]) -> AsyncIterator[Round]:
-    """看板的来源：每 BOARD_SECONDS 秒在 control 通道上同时问一遍空闲或执行中的 kernel，不经过格子。"""
+async def _rounds(lives: Mapping[str, _Life]) -> AsyncIterator[Round]:
+    """看板的来源：每 BOARD_SECONDS 秒读一遍每一生的 cgroup，不经过 kernel 与格子；再读一遍主机。
 
+    CPU 是两轮之间的用量之差：每一生的第一轮还没有可比的上一次，为 None；主机的第一轮同理，不交。
+    """
+
+    previous: dict[Path, tuple[int, float]] = {}
+    # psutil 的第一次调用只记下起点。
+    psutil.cpu_percent(None)
+    first = True
     while True:
-        alive = {name: process for name, (kernel, process) in kernels.items() if kernel.status in ("idle", "busy")}
         answers: dict[str, Usage] = {}
-        machines: list[Machine] = []
-        async with anyio.create_task_group() as tasks:
-            for name, process in alive.items():
-                tasks.start_soon(_ask, name, process, answers, machines)
-        yield Round(answers, machines[-1] if machines else None)
+        sampled: dict[Path, tuple[int, float]] = {}
+        for name, life in list(lives.items()):
+            reading = await _cgroup_reading(life.cgroup)
+            if reading is None:
+                continue
+            memory, used = reading
+            now = anyio.current_time()
+            sampled[life.cgroup] = (used, now)
+            cpu: float | None = None
+            if (last := previous.get(life.cgroup)) is not None and now > last[1]:
+                cpu = round((used - last[0]) / ((now - last[1]) * 1e6) * 100, 1)
+            answers[name] = Usage(
+                launch=life.launch, memory_mib=round(memory / _MIB), cpu_percent=cpu, at=datetime.now().astimezone()
+            )
+        # 只留这一轮读到的：收走了的一生离开这里。
+        previous = sampled
+        yield Round(answers, None if first else _machine())
+        first = False
         await anyio.sleep(BOARD_SECONDS)
 
 
-async def _ask(name: str, process: KernelProcess, answers: dict[str, Usage], machines: list[Machine]) -> None:
-    """问一个 kernel 这一轮的读数；按时回答了，就记进这一轮的 answers 与 machines。"""
+async def _cgroup_reading(cgroup: Path) -> tuple[int, int] | None:
+    """一生的 cgroup 此刻的（工作集字节数, CPU 累计微秒）；scope 已经被 systemd 收走时为 None。
 
-    reply = await process.usage(within=ANSWER_SECONDS)
-    if reply is None:
-        return
-    if (usage := usage_of(reply, datetime.now().astimezone())) is not None:
-        answers[name] = usage
-    if (machine := machine_of(reply)) is not None:
-        machines.append(machine)
+    工作集是 ``memory.current`` 减去 ``memory.stat`` 的 ``inactive_file``：不活跃的文件页随时可以回收，写过一个大文件不该
+    显得占了那么多（docker stats 与 Kubernetes 的同一个口径）。
+    """
+
+    directory = anyio.Path(cgroup)
+    try:
+        current = int(await (directory / "memory.current").read_text())
+        memory = _fields(await (directory / "memory.stat").read_text())
+        cpu = _fields(await (directory / "cpu.stat").read_text())
+    except FileNotFoundError:
+        return None
+    return max(current - memory["inactive_file"], 0), cpu["usage_usec"]
+
+
+def _fields(text: str) -> dict[str, int]:
+    """``memory.stat`` 与 ``cpu.stat`` 的一行一项：``名字 数``。"""
+
+    return {key: int(value) for key, value in (line.split() for line in text.splitlines())}
+
+
+def _machine() -> Machine:
+    memory = psutil.virtual_memory()
+    return Machine(
+        available_mib=round(memory.available / _MIB),
+        total_mib=round(memory.total / _MIB),
+        cpu_percent=round(psutil.cpu_percent(None), 1),
+    )

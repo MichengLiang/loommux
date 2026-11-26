@@ -586,6 +586,7 @@ dependencies = [
     { name = "hypermorph", extra = ["http"] },
     { name = "ipykernel" },
     { name = "jupyter-client" },
+    { name = "psutil" },
 ]
 
 [package.dev-dependencies]
@@ -602,6 +603,7 @@ requires-dist = [
     { name = "hypermorph", extras = ["http"], editable = "../../playground/Hypermorph" },
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "jupyter-client", specifier = ">=8.10.0" },
+    { name = "psutil", specifier = ">=7.2.2" },
 ]
 
 [package.metadata.requires-dev]

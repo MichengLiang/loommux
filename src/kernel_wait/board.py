@@ -2,10 +2,11 @@
 
 一行有两个来处，各走一个私有入口，这个对象没有命令：
 
-* kernel 此刻的样子（状态、进程号、最近一格、在跑的监视）住在 kernel 对象里。守护者给每个 kernel 对象接一根
+* kernel 此刻的样子（状态、进程号、第几次拉起、最近一格、在跑的监视）住在 kernel 对象里。守护者给每个 kernel 对象接一根
   ``Runtime.views``，投影只取这几项标量（``glance_of``），变化时提交给 ``_see``；对象结束时投影耗尽，``_gone`` 删行。
   看板是观众，行的生死归投影。
-* 读数由守护者在 control 通道上问来（ipykernel 的 ``usage_request``），不经过格子，每一轮交给 ``_record``。
+* 读数由守护者从每一生的 cgroup 读来，不经过 kernel 与格子，每一轮交给 ``_record``。每份读数带着它读的是第几次拉起
+  的那一生：重启以后，旧一生迟到的读数不落到新一生的行上。
 
 看板单独一个对象：读数若写进 kernel 对象，每一轮都出一个新版本，观察那个 kernel 的人的静默闹钟会被一次次重拨。
 """
@@ -22,22 +23,18 @@ from hypermorph import Description, LiveObject, Title, Unit, UpdateMode, state_f
 
 from kernel_wait.kernel import CellStatus, KernelStatus
 
-_MIB = 1 << 20
-
-# 只有这两种状态的 kernel 有一个在回答的进程；别的状态下读数没有所指（进程不在了，或正换成新的）。
-_ANSWERING = ("idle", "busy")
-
 type KernelName = Annotated[str, Title("kernel")]
 type Memory = Annotated[int, Unit("MiB"), Ge(0)]
-# 进程树的 CPU 合计：多核时可以超过 100，没有上界。
+# 这一生的 cgroup 里全部进程的 CPU 合计：多核时可以超过 100，没有上界。
 type Cpu = Annotated[float, Unit("%"), Ge(0)]
 
 
 class Usage(TypedDict):
-    """一个 kernel 这一轮的读数。"""
+    """一个 kernel 这一轮的读数；``launch`` 是读的那一生是第几次拉起，CPU 在这一生的第一轮还没有可比的上一次，为 None。"""
 
+    launch: int
     memory_mib: int
-    cpu_percent: float
+    cpu_percent: float | None
     at: datetime
 
 
@@ -46,6 +43,7 @@ class Glance(TypedDict):
 
     status: KernelStatus
     pid: int | None
+    launch: int
     cell: str | None
     cell_status: CellStatus | None
     watching: int
@@ -54,6 +52,7 @@ class Glance(TypedDict):
 class Row(TypedDict):
     status: Annotated[KernelStatus, Title("状态")]
     pid: Annotated[int | None, Title("进程号")]
+    launch: Annotated[int, Title("第几次拉起"), Ge(1)]
     cell: Annotated[str | None, Title("最近一格")]
     cell_status: Annotated[CellStatus | None, Title("格子")]
     watching: Annotated[int, Title("在跑的监视"), Ge(0)]
@@ -70,7 +69,7 @@ class Machine(TypedDict):
 
 @dataclass(frozen=True)
 class Round:
-    """一轮读数：按时回答了的 kernel 的读数，以及最近一个回答里的主机读数。"""
+    """一轮读数：这一轮读到了的 kernel 的读数，以及主机读数（还没有可比的上一次时为 None）。"""
 
     answers: Mapping[str, Usage]
     machine: Machine | None
@@ -82,18 +81,25 @@ class Board(LiveObject):
     kernels: Annotated[
         dict[KernelName, Row],
         Title("各 kernel"),
-        Description("状态取自 kernel 对象；内存（MiB，PSS）与 CPU（%，多核时可以超过 100）是 kernel 进程连同全部子孙进程的合计"),
+        Description(
+            "状态取自 kernel 对象；内存（MiB，工作集）与 CPU（%，多核时可以超过 100）是这一生的 cgroup 里全部进程的合计，"
+            "逃出进程组的、kernel 退出以后留下的都算"
+        ),
         UpdateMode("mapping"),
     ] = state_field(default_factory=dict)
-    machine: Annotated[Machine | None, Title("这台机器"), Description("最近一个回答里的主机读数")] = None
+    machine: Annotated[Machine | None, Title("这台机器"), Description("守护者最近一轮读到的主机读数")] = None
 
     def _see(self, name: str, glance: Glance) -> None:
-        """投影的入口：换上 kernel 此刻的样子；读数只在它仍在回答时留着，不在回答的状态时清空。"""
+        """投影的入口：换上 kernel 此刻的样子。还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在 cgroup 里）；
+        换了一生（重启）就清空，等新一生的读数。"""
 
-        last = self.kernels.get(name) if glance["status"] in _ANSWERING else None
+        last = self.kernels.get(name)
+        if last is not None and last["launch"] != glance["launch"]:
+            last = None
         self.kernels[name] = Row(
             status=glance["status"],
             pid=glance["pid"],
+            launch=glance["launch"],
             cell=glance["cell"],
             cell_status=glance["cell_status"],
             watching=glance["watching"],
@@ -108,13 +114,13 @@ class Board(LiveObject):
         self.kernels.pop(name, None)
 
     def _record(self, reading: Round) -> None:
-        """读数的入口：按时回答的换上新读数，没按时回答的留着上一次（at 说明多旧）。
+        """读数的入口：这一轮读到的换上新读数，没读到的留着上一次（at 说明多旧）。
 
-        问的时候空闲或执行中、回答到时已经不是（重启或回收正好发生在这一轮里）的 kernel，这份读数属于旧进程，不要。
+        读的时候还是旧一生、交到时那一行已经换成新一生（重启正好落在这一轮里），这份读数属于旧一生，不要。
         """
 
         for name, usage in reading.answers.items():
-            if (row := self.kernels.get(name)) is not None and row["status"] in _ANSWERING:
+            if (row := self.kernels.get(name)) is not None and row["launch"] == usage["launch"]:
                 row["memory_mib"] = usage["memory_mib"]
                 row["cpu_percent"] = usage["cpu_percent"]
                 row["at"] = usage["at"]
@@ -129,30 +135,8 @@ def glance_of(state: Mapping[str, Any]) -> Glance:
     return Glance(
         status=state["status"],
         pid=state["pid"],
+        launch=state["launch"],
         cell=None if cell is None else cell["ticket"],
         cell_status=None if cell is None else cell["status"],
         watching=sum(1 for watch in state["watches"].values() if watch["status"] == "running"),
-    )
-
-
-def usage_of(reply: Mapping[str, Any], at: datetime) -> Usage | None:
-    """一个 ``usage_reply`` 的内容译成读数；kernel 的环境里没有 psutil 时回答里没有这些读数。"""
-
-    if not {"kernel_memory", "kernel_cpu"} <= reply.keys():
-        return None
-    return Usage(
-        memory_mib=round(reply["kernel_memory"] / _MIB),
-        cpu_percent=round(float(reply["kernel_cpu"]), 1),
-        at=at,
-    )
-
-
-def machine_of(reply: Mapping[str, Any]) -> Machine | None:
-    memory = reply.get("host_virtual_memory")
-    if memory is None:
-        return None
-    return Machine(
-        available_mib=round(memory["available"] / _MIB),
-        total_mib=round(memory["total"] / _MIB),
-        cpu_percent=round(float(reply.get("host_cpu_percent", 0.0)), 1),
     )
