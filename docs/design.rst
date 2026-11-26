@@ -57,7 +57,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    * - 信号只认进程与进程组。jupyter_client 的 ``interrupt_kernel`` 对 kernel 的整个进程组 ``killpg``\ 。子进程继承"忽略"，\ ``exec`` 以后仍是忽略；Python 的处理函数则在 ``exec`` 时复位为默认。实测整组发 SIGINT：监视在两格之间起的子进程活下来，在一格执行期间起的被打死
      - 中断只发给 kernel 进程：前台与后台只有 kernel 里面分得清；格子自己起的子进程由起它的一方收
    * - 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次原生 asyncio 取消；Python 的信号处理函数只在主线程执行字节码时运行，而 kernel 没有登记 ``signal.set_wakeup_fd``\ 。实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停（ipykernel#881）
-     - kernel 开机时登记唤醒描述符，让 SIGINT 叫醒事件循环
+     - kernel 在第一格执行之前登记唤醒描述符，让 SIGINT 叫醒事件循环
    * - 原生取消只送达一次；AnyIO 的 ``run_process`` 被一次原生取消以后，等子进程自然退出才返回（anyio#1518）
      - 前台的 ``await anyio.run_process(...)`` 中断不下来，要等子进程结束；它是这一格自己的进程，由回收兜底
    * - IPython 自己保存历史：输入在 ``In`` 与历史库，结果在 ``Out``\ ；\ ``print`` 的输出 IPython 不记（\ ``db_log_output`` 默认为 False）
@@ -314,12 +314,16 @@ Ctrl+C 打不到它们；kernel 的进程组里，格子起的与监视起的子
 协程里调用同步阻塞的函数（\ ``async def f(): time.sleep(5)``\ ）时，中断停不住：取消要等它让出才能落下，等它让出，
 这一格已经结束（ipykernel#1239）。阻塞事件循环本来就是格子自己的选择。
 
-异步格子的中断还要靠 kernel 开机登记的唤醒。ipykernel 把中断变成一次取消，这件事由一个 Python 层的处理函数做；
+异步格子的中断还要靠 kernel 里登记的唤醒。ipykernel 把中断变成一次取消，这件事由一个 Python 层的处理函数做；
 Python 的信号处理函数只在主线程执行字节码时运行，而这时主线程睡在事件循环的等待里，kernel 又没有登记唤醒描述符：
 信号叫不醒它，中断要等别的事情把循环叫醒（实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停；ipykernel#881 自
 2022 年开着）。所以每个 kernel 开机时加载 ``kernel_wait.wakeup``\ ：一对 socket，一端登记为唤醒描述符，另一端挂在
 事件循环上读走，与 asyncio 的 ``add_signal_handler`` 用的是同一个办法。登记以后，异步格子的中断 0.2 秒以内生效；
-kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启时开机再登记一遍。
+kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以后新进程再登记一遍。
+
+登记发生在第一格执行之前（IPython 的 ``pre_run_cell``\ ），不在扩展加载的那一刻：那时事件循环还没转起来，取它要经
+``asyncio.get_event_loop()``\ ，会发 ``DeprecationWarning``\ ，Python 3.14 起直接报错（实测）。中断只对正在执行的格子有
+意义，第一格开始之前登记好就够了；开机文件不经过 ``run_cell``\ ，用不着它。
 
 读者把 Jupyter 消息译成事件
 ------------------------------
@@ -404,7 +408,7 @@ kernel 进程自己退出（\ ``dead``\ ）时不收：那一生什么时候结�
    * - 一生一个 cgroup
      - systemd 的 ``KillMode=control-group``
      - 一份资源的全部进程以 cgroup 为界，一次收掉
-   * - 开机登记唤醒
+   * - 登记唤醒
      - asyncio 的 ``loop.add_signal_handler``
      - ``signal.set_wakeup_fd`` 加一对 socket，信号来了叫醒事件循环
    * - 登记一个监视
