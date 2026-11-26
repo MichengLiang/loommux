@@ -14,7 +14,7 @@ from hypermorph import Runtime
 from hypermorph.http.application import create_app
 from hypermorph.http.server import RuntimeServer
 
-from kernel_wait.daemon import daemon
+from kernel_wait.application import daemon
 
 
 def main() -> None:

@@ -1,8 +1,11 @@
-"""守护者：``daemon`` 对象、托管它的应用 :func:`daemon`，以及每个 kernel 的监督。
+"""守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数。
 
 守护者是 Hypermorph 的宿主持有的应用：IPython 里交给 ``Workbench.enter``，进程里交给 ``RuntimeServer`` 的
 ``application``（``__main__``）。它按名字拉起与收掉 kernel，每个 kernel 是 Runtime 里的一个对象；没有任何东西落盘，
 退出时收掉它拉起的全部 kernel。
+
+模块不叫 ``daemon``：Python 导入子模块时把它设成父包的同名属性，公开的应用 ``kernel_wait.daemon`` 会被换成模块
+（``docs/design.rst`` 的“守护者是一个宿主持有的应用”）。
 """
 
 from __future__ import annotations

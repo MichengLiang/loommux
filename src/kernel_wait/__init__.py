@@ -13,9 +13,9 @@ import importlib
 from typing import TYPE_CHECKING, Any
 
 _HOMES = {
-    "daemon": "kernel_wait.daemon",
-    "Daemon": "kernel_wait.daemon",
-    "NameTakenError": "kernel_wait.daemon",
+    "daemon": "kernel_wait.application",
+    "Daemon": "kernel_wait.application",
+    "NameTakenError": "kernel_wait.application",
     "Kernel": "kernel_wait.kernel",
     "wait": "kernel_wait.waiting",
     "cell": "kernel_wait.waiting",
@@ -41,7 +41,7 @@ __all__ = [
 ]
 
 if TYPE_CHECKING:
-    from kernel_wait.daemon import Daemon, NameTakenError, daemon
+    from kernel_wait.application import Daemon, NameTakenError, daemon
     from kernel_wait.kernel import Kernel
     from kernel_wait.sideband import notify
     from kernel_wait.waiting import Wakeup, cell, cell_finished, is_idle, wait, watch_finished

@@ -60,7 +60,7 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
    docs/design.rst            为什么是这个形状
    docs/spec.rst              规格：对象、命令、消息、等待
    src/kernel_wait/
-       daemon.py              守护者：daemon 对象、托管它的应用、每个 kernel 的监督
+       application.py         守护者：托管它的应用 daemon()、daemon 对象、每个 kernel 的监督
        kernel.py              kernel 对象：此刻的状态、命令与守卫
        board.py               看板：各 kernel 此刻占多少资源
        events.py              读者交给 kernel 对象的事件
