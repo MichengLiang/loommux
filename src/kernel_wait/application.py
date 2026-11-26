@@ -34,6 +34,7 @@ from hypermorph import (
     LiveObject,
     ObjectGroup,
     ObjectLife,
+    ObjectNotFoundError,
     Runtime,
     SourceTask,
     Title,
@@ -122,10 +123,6 @@ async def daemon(
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
     lives: Lives = {}
-    # 名字到 kernel 对象。Runtime 不按身份交出实例，监督经实例的私有入口交回结论，所以 open_kernel 在 objects.open 成功
-    # 以后记下它。只有目录里出现的（已经提交的）那一生才会被查：回滚的打开留下的一项从不被读；同名的对象还开着时
-    # objects.open 先失败，写不到这里；同名再开时，提交的那一次覆盖它。
-    opened: dict[str, Kernel] = {}
     with tempfile.TemporaryDirectory(prefix="kernel-wait-") as sockets:
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
             board = objects.open(BOARD_ID, Board())
@@ -134,13 +131,13 @@ async def daemon(
             def open_kernel(name: str, cwd: str) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
                 # 守护者在目录里看见这个对象，才为它起监督（docs/design.rst 的“监督看已经提交的状态”）。
-                opened[name] = objects.open(name, Kernel(cwd=cwd))
+                objects.open(name, Kernel(cwd=cwd))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(
                     runtime.views(name, glance_of), into=partial(board._see, name), on_complete=partial(board._gone, name)
                 )
 
-            tasks.start_soon(_spot, runtime, objects, opened, lives, files, Path(sockets), tasks, name="kernel-wait directory")
+            tasks.start_soon(_spot, runtime, objects, lives, files, Path(sockets), tasks, name="kernel-wait directory")
             try:
                 yield objects.open(DAEMON_ID, Daemon(python=sys.executable, startup=files, open_kernel=open_kernel))
             finally:
@@ -150,13 +147,16 @@ async def daemon(
 async def _spot(
     runtime: Runtime,
     objects: ObjectGroup,
-    opened: Mapping[str, Kernel],
     lives: Lives,
     files: Sequence[str],
     sockets: Path,
     tasks: TaskGroup,
 ) -> None:
-    """看着 Runtime 的目录，为每个新出现的 kernel 对象起一个监督。目录的每一项带着对象的一生：同名再开的是新的那一个。"""
+    """看着 Runtime 的目录，为每个新出现的 kernel 对象起一个监督。目录的每一项带着对象的一生：同名再开的是新的那一个。
+
+    监督经实例的私有入口交回结论，实例向打开它的对象组按名字与这一生要（``ObjectGroup.get``）。目录是最终一致的值，
+    读到的那一生可能已经结束、名字已经换成下一生：这一生取不到，就没有要监督的，下一生会在之后的目录里出现。
+    """
 
     tended: set[tuple[str, ObjectLife]] = set()
     async with aclosing(runtime.directory()) as directories:
@@ -167,8 +167,12 @@ async def _spot(
                 if item.module == Kernel.__module__ and item.qualname == Kernel.__qualname__
                 if item.object_id is not None and item.life is not None
             }
-            for name, _ in present - tended:
-                tasks.start_soon(_tend, runtime, objects, lives, opened[name], name, files, sockets, name=f"kernel {name}")
+            for name, life in present - tended:
+                try:
+                    kernel = objects.get(name, as_type=Kernel, life=life)
+                except ObjectNotFoundError:
+                    continue
+                tasks.start_soon(_tend, runtime, objects, lives, kernel, name, files, sockets, name=f"kernel {name}")
             # 只记此刻开着的：结束了的一生离开目录，也离开这里。
             tended = present
 

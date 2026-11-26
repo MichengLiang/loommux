@@ -13,7 +13,6 @@ import anyio
 import pytest
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime, StateUpdate
 
-from kernel_wait import kernel as kernel_module
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
 from kernel_wait.kernel import NOTICE_MAX_CHARACTERS, NOTICES_PER_CELL, Kernel
 
@@ -121,11 +120,10 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
         assert (await state(handle))["watches"]["test"] == {
             "status": "ok",
             "output": "1 passed\n2 passed\n",
-            "output_dropped": 0,
             "error": None,
         }
         await runtime.submit(instance._accept, 1, WatchStarted("test"))
-        assert (await state(handle))["watches"]["test"] == {"status": "running", "output": "", "output_dropped": 0, "error": None}
+        assert (await state(handle))["watches"]["test"] == {"status": "running", "output": "", "error": None}
 
 
 async def test_a_restart_loses_what_had_not_finished() -> None:
@@ -212,88 +210,36 @@ async def test_notices_are_bounded_and_say_how_many_were_not_kept() -> None:
         assert (await state(handle))["notices"] == ["again"]
 
 
-# 输出的上界（docs/spec.rst 的“输出的上界”）：测试里把上界缩到 100 字、留 50 字，一行 20 字。
+# 输出不裁（docs/design.rst 的“kernel 对象只放此刻”）：一格、一个监视没结束，它打印的都是此刻，整段在状态里；声明了追加，
+# 观察者每次只收新长出来的一段。每段六万字，三段越过旧日的十万字上界。
+
+PIECES = [f"{number}" * 60_000 + "\n" for number in range(3)]
 
 
-@pytest.fixture
-def small_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(kernel_module, "OUTPUT_MAX_CHARACTERS", 100)
-    monkeypatch.setattr(kernel_module, "OUTPUT_KEPT_CHARACTERS", 50)
-
-
-def line(number: int) -> str:
-    return f"line {number:03d} " + "." * 10 + "\n"
-
-
-@pytest.mark.usefixtures("small_window")
-async def test_the_output_is_cut_in_half_at_a_line_start_and_the_count_is_kept() -> None:
-    async with kernel() as (runtime, instance, handle):
-        await handle.submit("x")
-        await runtime.submit(instance._accept, 1, CellRunning("cell-1"))
-        printed = ""
-        for number in range(12):
-            printed += line(number)
-            await runtime.submit(instance._accept, 1, CellOutput("cell-1", line(number)))
-        now = await state(handle)
-        assert len(now["output"]) <= 100 and now["output"].startswith("line ") and now["output"].endswith(line(11))
-        assert now["output_dropped"] > 0 and now["output_dropped"] + len(now["output"]) == len(printed)
-        assert printed.endswith(now["output"])
-
-
-@pytest.mark.usefixtures("small_window")
-async def test_under_the_bound_an_output_is_one_append_and_a_cut_is_one_replace() -> None:
+async def test_a_long_cell_output_stays_whole_and_each_piece_is_one_append() -> None:
     async with kernel() as (runtime, instance, handle):
         await handle.submit("x")
         await runtime.submit(instance._accept, 1, CellRunning("cell-1"))
         async with handle.observe_frames() as frames:
             await anext(frames)
-            kinds: list[str] = []
-            for number in range(8):
-                await runtime.submit(instance._accept, 1, CellOutput("cell-1", line(number)))
+            for piece in PIECES:
+                await runtime.submit(instance._accept, 1, CellOutput("cell-1", piece))
                 frame = await anext(frames)
                 assert isinstance(frame, StateUpdate)
-                kinds.append(",".join(sorted({op.kind for op in frame.operations if op.path == ("output",)})))
-        # 一次裁到一半：裁的那一次是整段 replace，之后又是一条条 append。
-        assert kinds == ["append"] * 5 + ["replace"] + ["append"] * 2
+                assert [(op.kind, op.path, op.value) for op in frame.operations] == [("append", ("output",), piece)]
+        assert (await state(handle))["output"] == "".join(PIECES)
 
 
-@pytest.mark.usefixtures("small_window")
-async def test_a_line_longer_than_a_quarter_of_what_is_kept_is_cut_where_it_stands() -> None:
-    async with kernel() as (runtime, instance, handle):
-        await handle.submit("x")
-        await runtime.submit(instance._accept, 1, CellRunning("cell-1"))
-        await runtime.submit(instance._accept, 1, CellOutput("cell-1", "z" * 10_000 + "\n"))
-        now = await state(handle)
-        # 行首在留下部分的头四分之一之外：不为对齐把最新的一段裁没，照字裁。
-        assert (len(now["output"]), now["output_dropped"]) == (50, 10_001 - 50)
-
-
-@pytest.mark.usefixtures("small_window")
-async def test_a_new_cell_starts_the_count_from_zero() -> None:
-    async with kernel() as (runtime, instance, handle):
-        await handle.submit("x")
-        await runtime.submit(instance._accept, 1, CellOutput("cell-1", "z" * 500))
-        await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
-        assert (await state(handle))["output_dropped"] > 0
-        await handle.submit("y")
-        now = await state(handle)
-        assert (now["output"], now["output_dropped"]) == ("", 0)
-
-
-@pytest.mark.usefixtures("small_window")
-async def test_a_watch_output_is_bounded_the_same_way_and_stays_an_append_under_the_bound() -> None:
+async def test_a_long_watch_output_stays_whole_and_each_piece_is_one_append() -> None:
     async with kernel() as (runtime, instance, handle):
         await runtime.submit(instance._accept, 1, WatchStarted("train"))
         async with handle.observe_frames() as frames:
             await anext(frames)
-            kinds: list[str] = []
-            for number in range(8):
-                await runtime.submit(instance._accept, 1, WatchOutput("train", line(number)))
+            for piece in PIECES:
+                await runtime.submit(instance._accept, 1, WatchOutput("train", piece))
                 frame = await anext(frames)
                 assert isinstance(frame, StateUpdate)
-                kinds.append(",".join(sorted({op.kind for op in frame.operations if op.path == ("watches", "train", "output")})))
-        assert kinds == ["append"] * 5 + ["replace"] + ["append"] * 2
-        watch = (await state(handle))["watches"]["train"]
-        assert watch["output_dropped"] + len(watch["output"]) == 8 * 20 and watch["output"].startswith("line ")
-        await runtime.submit(instance._accept, 1, WatchStarted("train"))
-        assert (await state(handle))["watches"]["train"]["output_dropped"] == 0
+                assert [(op.kind, op.path, op.value) for op in frame.operations] == [
+                    ("append", ("watches", "train", "output"), piece)
+                ]
+        assert (await state(handle))["watches"]["train"]["output"] == "".join(PIECES)

@@ -23,7 +23,6 @@ import httpx
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Workbench
 
 import kernel_wait
-from kernel_wait.kernel import OUTPUT_MAX_CHARACTERS
 
 ENVIRONMENT = Path(__file__).with_name("environment.ipy")
 # 体征：workbench 里每个 kernel 的环境（.aktant/vitals_ipython），越线时经 notice 说话，每 every 个格子报一次平安。
@@ -160,7 +159,7 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
     assert woken["ready"].reason == "reached" and woken["halfway"].reason == "reached"
     assert "4 items processed" in woken["halfway"].state["watches"]["halfway"]["output"]
     remote = woken["远程 pipeline"]
-    assert remote.reason == "silent", remote
+    assert remote.reason == "quiet", remote
     assert remote.state["watches"]["pipeline"]["output"].splitlines()[-1] == "waiting for approval to publish"
     for label in ("train", "ready", "halfway", "远程 pipeline"):
         tell(f"{label}：{at[label]:.2f} s 醒来，{woken[label].reason}")
@@ -243,19 +242,14 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     woke = await kernel_wait.cell(build, "print(In[1].lstrip().splitlines()[0])")
     assert woke.output == "import anyio\n", woke
     tell(f"最近一格是 {woke.state['cell']['ticket']}；第一格的源码不在守护者里，在 kernel 的 In[1]：{woke.output.strip()!r}")
-    # 输出也只留最近的：一格打印得超过上界，前面裁掉，只记下裁了多少字。
+    # 一格没跑完，它打印的都是此刻：多长都整段在状态里，醒来的那一页只给最后几行。
     rows, width = 12_000, len("row 00000 " + "." * 40 + "\n")
     woke = await kernel_wait.cell(build, "for i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok", woke
-    kept, dropped = woke.output, woke.state["output_dropped"]
-    assert len(kept) <= OUTPUT_MAX_CHARACTERS, len(kept)
-    assert len(kept) + dropped == rows * width, (len(kept), dropped)
-    assert kept.startswith("row ") and kept.endswith("row 11999 " + "." * 40 + "\n"), kept[:80]
-    assert f"  ⋯ 输出前面 {dropped:,} 字没有留下" in repr(woke).splitlines(), repr(woke)
-    tell(
-        f"一格打印 {rows * width:,} 字：留下最近的 {len(kept):,} 字，从一行的开头起；"
-        f"前面 {dropped:,} 字没有留下，醒来的那一页说了出来"
-    )
+    assert len(woke.output) == rows * width, len(woke.output)
+    assert woke.output.startswith("row 00000 ") and woke.output.endswith("row 11999 " + "." * 40 + "\n"), woke.output[-80:]
+    assert "  │ row 11999 " + "." * 40 in repr(woke).splitlines(), repr(woke)
+    tell(f"一格打印 {rows * width:,} 字：整段在状态里，醒来的那一页只给最后 5 行")
 
 
 async def act_8_environment_speaks(build: ObjectHandle[Any]) -> None:

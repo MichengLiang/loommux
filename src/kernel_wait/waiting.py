@@ -1,7 +1,8 @@
 """观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
 
-守护者里没有"等"（``docs/design.rst`` 的"等待属于观察者"）。这里的几行是观察者最常写的那一种，用在任何 Hypermorph
-对象句柄上，本地与远程一样；想要别的唤醒方式，照着写自己的就行。
+守护者里没有"等"（``docs/design.rst`` 的"等待属于观察者"）。等本身是 Hypermorph 的 ``wait``：任何对象句柄，本地与远程
+一样，醒来的规矩只在 SDK 写一处。这里给它两个闹钟各 10 秒的默认值，把醒来的结果画成给 Agent 读的那一页，再加上 kernel
+自己的几个唤醒条件。
 """
 
 from __future__ import annotations
@@ -9,12 +10,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
-import anyio
-from hypermorph import ObjectHandle
+import hypermorph
+from hypermorph import ObjectHandle, WaitReason
 
-type Reason = Literal["reached", "silent", "timeout", "ended"]
 type State = Mapping[str, Any]
 
 # 输出是终端的原料，带着程序写的转义码；醒来的那一页给 Agent 读，剥成看得见的字。记号与回车的规则与检查器画终端输出
@@ -65,11 +65,11 @@ def _visible(text: str) -> str:
 class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-    在 IPython 里显示为：原因与 kernel 状态，这一格，输出前面没留下多少（有的话），输出的最后几行（剥成看得见的字），
-    再接环境的话——全部、单独成段。
+    在 IPython 里显示为：原因与 kernel 状态，这一格，输出的最后几行（剥成看得见的字），再接环境的话——全部、单独成段。
+    只给最后几行是这一页的版面：状态里输出是整段，要全文读 ``output``。
     """
 
-    reason: Reason
+    reason: WaitReason
     state: State
 
     @property
@@ -87,9 +87,6 @@ class Wakeup:
         if (cell := self.state.get("cell")) is not None:
             error = "" if cell["error"] is None else f" · {cell['error']}"
             lines.append(f"  {cell['ticket']} {cell['status']}{error}")
-        # 没留下的字数是守护者的话，不是程序的输出：单独一行，不用输出行的 │。
-        if dropped := self.state.get("output_dropped"):
-            lines.append(f"  ⋯ 输出前面 {dropped:,} 字没有留下")
         lines += [f"  │ {line[:200]}" for line in _visible(self.output).splitlines()[-5:]]
         # 输出只给尾巴，本身就是一种截断；环境的话若混在其中或不显示，越线的那一句会在最需要它的时候看不见
         # （loommux 为同一个原因给 notice 单独一条通道）。所以它们单独成段、全部显示，上界由 kernel 对象守着。
@@ -97,41 +94,23 @@ class Wakeup:
         return "\n".join(lines)
 
 
-# timeout 在这里不是取消，是观察者的闹钟：到点是一种结果，要交回原因与最后看到的状态，并与静默分开报告；
-# 外面套一层 fail_after 做不到这些，所以它是参数（ruff 的 ASYNC109 主张的是前一种用法，pyproject 里对本文件豁免）。
+# timeout 不是取消，是观察者的闹钟：到点是一种醒来，要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，
+# 所以它是参数（与 Hypermorph 的 wait 同一个理由；ruff 的 ASYNC109 在 pyproject 里对本文件豁免）。
 async def wait(handle: ObjectHandle[Any], until: Callable[[State], bool], *, timeout: float = 10, silence: float = 10) -> Wakeup:
-    """观察 handle，直到唤醒条件成立、静默、到点或对象结束，以先到者为准。
+    """观察 handle，直到唤醒条件成立、对象结束、静默或到点，以先到者为准；规矩是 Hypermorph 的 ``wait``。
 
     - reached：until(state) 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回。
-    - silent：连续 silence 秒没有新版本；从本次调用开始与最近一个新版本两者中较晚的一刻算起。
-    - timeout：过了 timeout 秒。两个闹钟同时到，报告 silent：它能分清卡住与慢，到点分不清。
     - ended：对象结束了，state 是它的最终状态。
+    - quiet：连续 silence 秒没有新版本。第一帧不算新版本，静默从开始等与最近一个新版本中较晚的一刻算起。
+    - timeout：从开始等算起过了 timeout 秒。两个闹钟同时到，报告 quiet：它能分清卡住与慢，到点分不清。
 
     取消这次等待只结束观察，被观察的东西照常运行。
 
     :raises ValueError: timeout 或 silence 不是正数。
     """
 
-    if not (timeout > 0 and silence > 0):
-        raise ValueError("timeout 与 silence 都要是正数（秒）")
-    deadline = anyio.current_time() + timeout
-    async with handle.observe() as frames:
-        latest = (await anext(frames)).to_dict()
-        if until(latest):
-            return Wakeup("reached", latest)
-        quiet_since = anyio.current_time()
-        while True:
-            with anyio.move_on_at(min(quiet_since + silence, deadline)) as alarm:
-                try:
-                    latest = (await anext(frames)).to_dict()
-                except StopAsyncIteration:
-                    return Wakeup("ended", latest)
-            if not alarm.cancelled_caught:
-                if until(latest):
-                    return Wakeup("reached", latest)
-                quiet_since = anyio.current_time()
-                continue
-            return Wakeup("silent" if anyio.current_time() >= quiet_since + silence else "timeout", latest)
+    woke = await hypermorph.wait(handle, until, timeout=timeout, silence=silence)
+    return Wakeup(woke.reason, woke.snapshot.to_dict())
 
 
 async def cell(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, silence: float = 10) -> Wakeup:

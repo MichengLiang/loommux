@@ -409,10 +409,8 @@ provides-extras = ["ipython", "http", "http-client", "server", "store", "mcp", "
 
 [package.metadata.requires-dev]
 docs = [
+    { name = "docparts", editable = "../../notes/关于标记语言/关于reST/sphinx-python-example" },
     { name = "docutils", specifier = ">=0.22.4,<1" },
-    { name = "sphinx", specifier = ">=9.1.0,<10" },
-    { name = "sphinx-book-theme", specifier = ">=1.4.0,<2" },
-    { name = "sphinx-copybutton", specifier = ">=0.5.2,<1" },
 ]
 lint = [
     { name = "basedpyright", specifier = ">=1.39.10,<2" },

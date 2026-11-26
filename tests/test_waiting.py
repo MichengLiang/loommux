@@ -58,10 +58,10 @@ async def test_a_change_wakes_the_waiter() -> None:
         assert woke.reason == "reached"
 
 
-async def test_nothing_new_for_a_while_is_silence() -> None:
+async def test_nothing_new_for_a_while_is_quiet() -> None:
     async with lamp() as (_, handle):
         woke = await waiting.wait(handle, never, timeout=60, silence=0.2)
-    assert woke.reason == "silent"
+    assert woke.reason == "quiet"
 
 
 async def test_steady_changes_without_the_condition_run_out_the_clock() -> None:
@@ -78,10 +78,10 @@ async def test_steady_changes_without_the_condition_run_out_the_clock() -> None:
         assert woke.reason == "timeout" and woke.state["level"] > 0
 
 
-async def test_both_alarms_due_together_report_silence() -> None:
+async def test_both_alarms_due_together_report_quiet() -> None:
     async with lamp() as (_, handle):
         woke = await waiting.wait(handle, never, timeout=0.2, silence=0.2)
-    assert woke.reason == "silent"
+    assert woke.reason == "quiet"
 
 
 async def test_an_object_that_ends_ends_the_wait() -> None:
@@ -144,8 +144,8 @@ def test_watch_finished_once_registered_and_no_longer_running() -> None:
 
 
 def test_a_wakeup_shows_the_reason_the_cell_and_the_last_lines() -> None:
-    shown = repr(waiting.Wakeup("silent", kernel_state()))
-    assert shown.splitlines() == ["Wakeup(silent) · kernel busy", "  cell-1 running", "  │ a", "  │ b"]
+    shown = repr(waiting.Wakeup("quiet", kernel_state()))
+    assert shown.splitlines() == ["Wakeup(quiet) · kernel busy", "  cell-1 running", "  │ a", "  │ b"]
 
 
 def test_a_wakeup_shows_every_notice_apart_from_the_tail_of_the_output() -> None:
@@ -154,7 +154,7 @@ def test_a_wakeup_shows_every_notice_apart_from_the_tail_of_the_output() -> None
         "output": "".join(f"line {number}\n" for number in range(20)),
         "notices": ["⚠ 体征｜可用内存跌破 2G"],
     }
-    shown = repr(waiting.Wakeup("silent", state)).splitlines()
+    shown = repr(waiting.Wakeup("quiet", state)).splitlines()
     assert shown[2:] == [*(f"  │ line {number}" for number in range(15, 20)), "  环境｜⚠ 体征｜可用内存跌破 2G"]
 
 
@@ -178,9 +178,3 @@ def test_a_wakeup_shows_the_output_as_the_letters_a_reader_sees() -> None:
         "  │ FAILED test_shelf.py::test_water",
     ]
     assert woke.output == output
-
-
-def test_a_wakeup_says_how_much_of_the_front_of_the_output_is_gone() -> None:
-    # 没留下的字数是守护者的话：单独一行，在输出的尾巴之前，不用输出行的 │。
-    state = kernel_state() | {"output": "a\nb\n", "output_dropped": 12345}
-    assert repr(waiting.Wakeup("silent", state)).splitlines()[2:] == ["  ⋯ 输出前面 12,345 字没有留下", "  │ a", "  │ b"]
