@@ -8,6 +8,9 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
 样子，摆几个立即返回的按钮。格子在 kernel 里登记它关心的事（监视），登记完就结束；想等的一方在 kernel 之外观察，
 自己定唤醒条件与闹钟，放弃等待就是走开。
 
+kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一个 scope 里：重启、回收或关掉守护者时，这一生派生的
+全部进程一起收掉，逃出进程组的开发服务器、双重 fork 出来的进程也在内。
+
 守护者建在 Hypermorph 上：在 IPython 里交给 Workbench 托管，它跨格子存活；交给 ``RuntimeServer``\ ，它就是守护进程。
 本地与远程的句柄写法相同，同一个地址还有一张检查器网页。
 
@@ -33,7 +36,7 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("test"), timeout=900, silence=120)
    woke.reason, woke.output
 
-   board = await bench.client.get("board")             # 看板：各 kernel 占多少资源，守护者每 2 秒问一遍
+   board = await bench.client.get("board")             # 看板：守护者每 2 秒读一遍每一生的 cgroup，一个 kernel 一行
    (await board.snapshot()).to_dict()
 
 另一个 Python 程序用 ``await Workbench.connect("http://127.0.0.1:8811")`` 连进来，取得同样的句柄。
@@ -49,7 +52,8 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
    just serve   # 守护进程：http://127.0.0.1:8811/ 是检查器
 
 项目自带环境（``.venv``\ ，Python 3.13.16），不属于 workbench 的 uv 工作区；Hypermorph 以可编辑的路径依赖引入
-（\ ``../../playground/Hypermorph``\ ）。只在 Linux（WSL2）上跑过。
+（\ ``../../playground/Hypermorph``\ ）。kernel 经 ``systemd-run --user --scope`` 启动，要 systemd 用户实例在运行（cgroup v2）。
+只在 Linux（WSL2）上跑过。
 
 
 文件
@@ -60,16 +64,26 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
    docs/design.rst            为什么是这个形状
    docs/spec.rst              规格：对象、命令、消息、等待
    src/kernel_wait/
-       application.py         守护者：托管它的应用 daemon()、daemon 对象、每个 kernel 的监督
+       application.py         守护者：托管它的应用 daemon()、daemon 对象、每个 kernel 的监督与看板的读数
        kernel.py              kernel 对象：此刻的状态、命令与守卫
        board.py               看板：各 kernel 此刻占多少资源
        events.py              读者交给 kernel 对象的事件
        reader.py              读者：把 Jupyter 消息译成事件
-       process.py             一个 kernel 进程：启动、执行、中断、重启、停下、等它退出、问它占多少资源
+       process.py             一个 kernel 进程：在自己的 scope 里启动、执行、重启、停下并收掉这一生、等它退出
        watches.py             kernel 里的监视登记处（IPython 扩展）
+       wakeup.py              kernel 里：让 SIGINT 叫醒事件循环（IPython 扩展）
        sideband.py            旁路消息：kernel 对守护者说的控制话与 notify
        waiting.py             观察者的等：wait、cell 与唤醒条件
        __main__.py            守护进程入口
    story/journey.py           旅程
    story/environment.ipy      旅程用的环境：开机文件，格子跑久了就经旁路说一句
-   tests/                     读者的翻译、kernel 对象的守卫与状态、看板、等待的四种醒法
+   tests/
+       test_package.py        包的公开名字：导入子模块不改变它们指的东西
+       test_reader.py         读者的翻译：拿消息字典喂 Translator
+       test_kernel.py         kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论
+       test_board.py          看板：投影怎样成行，读数怎样按第几次拉起落到行上
+       test_waiting.py        等待的四种醒法
+       test_supervision.py    监督看已经提交的状态：回滚的 submit 不执行（真 kernel）
+       test_reaping.py        一生一个 cgroup：重启、回收、守护者退出收掉逃出进程组的派生进程（真 kernel）
+       test_interrupt.py      中断只打前台：监视起的子进程活着，异步格子的中断立即生效（真 kernel）
+       test_readings.py       看板的读数：这一生 cgroup 的工作集（真 kernel）
