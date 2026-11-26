@@ -182,7 +182,7 @@ async def _tend(
     """
 
     cwd = str((await runtime.snapshot(name))["cwd"])
-    process = KernelProcess(cwd=cwd, startup=files, sockets=Path(tempfile.mkdtemp(dir=sockets)))
+    process = KernelProcess(name=name, cwd=cwd, startup=files, sockets=Path(tempfile.mkdtemp(dir=sockets)))
     kernels[name] = (kernel, process)
     launched = 0
     sent: str | None = None

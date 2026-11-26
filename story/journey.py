@@ -321,6 +321,12 @@ async def act_9_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) ->
 
 async def act_10_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
     act("第十幕 收摊：回收一个 kernel，再关掉守护者")
+    # 开发服务器式的进程：新会话里的 shell 再派生一个。它逃出了 kernel 的进程组，从前回收以后还活着。
+    server = await kernel_wait.cell(
+        build, "import subprocess\nprint(subprocess.Popen(['sh', '-c', 'sleep 600 & wait'], start_new_session=True).pid)"
+    )
+    server_pid = int(server.output)
+    server_exited = os.pidfd_open(server_pid)
     watching_now = anyio.Event()
 
     def never_but_noted(state: Mapping[str, Any]) -> bool:
@@ -341,7 +347,13 @@ async def act_10_closing(bench: Workbench, build: ObjectHandle[Any], remote_buil
     assert sorted(await directory(bench.client)) == ["board", "daemon", "train"]
     gone = await kernel_wait.wait(await bench.client.get("board"), lambda state: "build" not in state["kernels"], timeout=10)
     assert gone.reason == "reached", gone.state
+    try:
+        with anyio.fail_after(5):
+            await anyio.wait_readable(server_exited)
+    finally:
+        os.close(server_exited)
     tell(f"回收 build：隔着门观察它的人以 {woken[0].reason} 醒来；目录里剩 board、daemon 与 train，看板上 build 那一行也没了")
+    tell(f"build 起的开发服务器式进程 {server_pid} 在新会话里，逃出了进程组，也随这一生的 cgroup 收掉了")
     return (await snapshot(await bench.client.get("train")))["pid"]
 
 
