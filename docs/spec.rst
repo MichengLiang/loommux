@@ -1,13 +1,10 @@
-================================
-kernel-wait 规格
-================================
+# kernel-wait 规格
 
 本文写 kernel-wait 每一处的准确含义：守护者怎样托管，两种活对象的状态与命令，kernel 里的监视与旁路消息，读者怎样
-翻译 Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 ``design.rst``\ 。
+翻译 Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 ``design.rst``。
 
 
-托管
-====
+## 托管
 
 守护者是一个 Hypermorph 的宿主持有的应用：
 
@@ -16,9 +13,9 @@ kernel-wait 规格
    kernel_wait.daemon(runtime, request_stop, *, startup=())
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
-结束。应用函数住在 ``kernel_wait/application.py``\ ，公开的名字是 ``kernel_wait.daemon``\ 。\ ``startup``
-是开机文件（\ ``.py`` 或 ``.ipy``\ ）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
-``functools.partial(kernel_wait.daemon, startup=[...])``\ 。
+结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
+是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
+``functools.partial(kernel_wait.daemon, startup=[...])``。
 
 在 IPython 里，交给 Workbench 托管，守护者跨格子存活：
 
@@ -37,18 +34,17 @@ kernel-wait 规格
 
    python -m kernel_wait --port 8811 --startup /path/to/00-env.ipy
 
-进程入口用 Hypermorph 的 ``RuntimeServer``\ ，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），同一个地址的
+进程入口用 Hypermorph 的 ``RuntimeServer``，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），同一个地址的
 ``/`` 是检查器网页；Ctrl+C 或 SIGTERM 先收掉全部 kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 （跨格子）或 ``PythonClient.remote(地址)`` 连进来，句柄的用法与本地相同。
 
-守护者的宿主必须跑 asyncio 事件循环。Workbench 的宿主线程是 asyncio；自己写宿主时（例如测试里的 ``anyio.run``\ ），
+守护者的宿主必须跑 asyncio 事件循环。Workbench 的宿主线程是 asyncio；自己写宿主时（例如测试里的 ``anyio.run``），
 用 asyncio 后端。
 
 
-对象 ``daemon``
-================
+## 对象 ``daemon``
 
-身份固定为 ``daemon``\ 。
+身份固定为 ``daemon``。
 
 .. list-table:: 状态
    :header-rows: 1
@@ -65,22 +61,20 @@ kernel-wait 规格
      - 开机文件的绝对路径，按执行顺序
 
 ``create(name: str, cwd: str | None = None) -> None``
-   申请一个 kernel：当场在 Runtime 里打开身份为 ``name`` 的 kernel 对象，状态 ``starting``\ ，再由监督拉起进程。
+   申请一个 kernel：当场在 Runtime 里打开身份为 ``name`` 的 kernel 对象，状态 ``starting``，再由监督拉起进程。
    ``cwd`` 是 kernel 的工作目录，省略时取守护者此刻的工作目录；相对路径按守护者的工作目录解析。
    两个参数的标题是“名字”与“工作目录”。
 
-   * 名字已被占用（包括 ``daemon`` 与 ``board``\ ）时抛 ``NameTakenError``\ ：\ ``名字 build 已经在用``\ 。
-   * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``\ ，原因写在它的
+   * 名字已被占用（包括 ``daemon`` 与 ``board``）时抛 ``NameTakenError``：``名字 build 已经在用``。
+   * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
 
 
-kernel 对象
-===========
+## kernel 对象
 
 身份就是 kernel 的名字。全部 kernel 就是 Runtime 目录里除 ``daemon`` 与 ``board`` 以外的对象。
 
-状态
-----
+### 状态
 
 .. list-table::
    :header-rows: 1
@@ -118,32 +112,31 @@ kernel 对象
      - ``str | None``
      - 进程为什么起不来或为什么不在了
 
-每个字段在声明处带标题（检查器的表头、\ ``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、进程号、最近一格、
-第几次拉起、输出、监视、环境的话、进程的问题。\ ``watches`` 的键的标题是“名字”。\ ``notices`` 的每一条是可以分行的文字
-（\ ``Multiline``\ ）；\ ``output`` 与 ``Watch`` 的 ``output`` 标了文法 ``ansi``\ （终端输出，检查器照程序自己的颜色画）；
-``Cell`` 的 ``source`` 标了文法 ``python``\ 。
+每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、进程号、最近一格、
+第几次拉起、输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的每一条是可以分行的文字
+（``Multiline``）；``output`` 与 ``Watch`` 的 ``output`` 标了文法 ``ansi``（终端输出，检查器照程序自己的颜色画）；
+``Cell`` 的 ``source`` 标了文法 ``python``。
 
-``Cell`` 的字段：\ ``ticket``\ （\ ``"cell-3"``\ ，同一个 kernel 对象里从 1 起递增，重启不归零）、\ ``source``\ 、
-``status``\ 、\ ``error``\ （\ ``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）。
+``Cell`` 的字段：``ticket``（``"cell-3"``，同一个 kernel 对象里从 1 起递增，重启不归零）、``source``、
+``status``、``error``（``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）。
 标题依次是票号、代码、状态、错误。
-格子的 ``status``\ （取值的标题在括号里）：\ ``queued``\ （排队；已接受，kernel 还没开始执行）、\ ``running``\ （执行中）、
-``ok``\ （成功）、\ ``error``\ （出错）、\ ``aborted``\ （中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``\ ）、
-``lost``\ （丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
+格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
+``ok``（成功）、``error``（出错）、``aborted``（中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``）、
+``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
 
-``Watch`` 的字段：\ ``status``\ 、\ ``output``\ （它打印、展示与返回的内容，整段）、\ ``error``\ ，标题依次是状态、输出、错误。
+``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，整段）、``error``，标题依次是状态、输出、错误。
 
-输出不裁：\ ``output`` 与 ``Watch`` 的 ``output`` 都声明了追加（\ ``UpdateMode("append")``\ ，监视的嵌在 ``watches`` 里），
-每来一段，观察者收到的是一条只带这一段的 ``append``\ 。一格或一个监视没结束，它的输出都在状态里，多长都不裁
-（\ ``docs/design.rst`` 的“kernel 对象只放此刻”）。
-监视的 ``status``\ ：\ ``running``\ （运行中；在 kernel 的事件循环上跑）、\ ``ok``\ （成功）、\ ``error``\ （出错）、
-``cancelled``\ （已取消；被 ``cancel()`` 取消）、\ ``lost``\ （丢失；进程重启或退出时还在运行）。
+输出不裁：``output`` 与 ``Watch`` 的 ``output`` 都声明了追加（``UpdateMode("append")``，监视的嵌在 ``watches`` 里），
+每来一段，观察者收到的是一条只带这一段的 ``append``。一格或一个监视没结束，它的输出都在状态里，多长都不裁
+（``docs/design.rst`` 的“kernel 对象只放此刻”）。
+监视的 ``status``：``running``（运行中；在 kernel 的事件循环上跑）、``ok``（成功）、``error``（出错）、
+``cancelled``（已取消；被 ``cancel()`` 取消）、``lost``（丢失；进程重启或退出时还在运行）。
 
-``output`` 收进这一格的标准输出与标准错误、表达式结果与展示内容的 ``text/plain``\ 、出错时的回溯，都原样，带着程序
-写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的回溯默认带颜色，pytest 在终端之外要 ``--color=yes``\ ）。
+``output`` 收进这一格的标准输出与标准错误、表达式结果与展示内容的 ``text/plain``、出错时的回溯，都原样，带着程序
+写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的回溯默认带颜色，pytest 在终端之外要 ``--color=yes``）。
 格子启动的后台任务或线程在这一格结束以后才打印的内容，仍归这一格，槽位被下一格覆盖以后到达的就丢掉。
 
-进程状态
---------
+### 进程状态
 
 .. list-table::
    :header-rows: 1
@@ -160,11 +153,11 @@ kernel 对象
    * - ``idle``
      - 空闲
      - 可以交格子；监视可能在后台跑
-     - ``submit``\ 、\ ``restart``\ 、\ ``recycle``
+     - ``submit``、``restart``、``recycle``
    * - ``busy``
      - 执行中
      - 正在执行一格：从 ``submit`` 被接受起，到这一格结束
-     - ``interrupt``\ （格子 ``running`` 以后）、\ ``restart``\ 、\ ``recycle``
+     - ``interrupt``（格子 ``running`` 以后）、``restart``、``recycle``
    * - ``restarting``
      - 重启中
      - 正在重启
@@ -175,32 +168,31 @@ kernel 对象
      - 无
    * - ``dead``
      - 进程已退出
-     - 进程自己退出了（崩溃、被杀、\ ``os._exit``\ ）
-     - ``restart``\ 、\ ``recycle``
+     - 进程自己退出了（崩溃、被杀、``os._exit``）
+     - ``restart``、``recycle``
    * - ``failed``
      - 没能启动
      - 进程没能启动
-     - ``restart``\ 、\ ``recycle``
+     - ``restart``、``recycle``
 
 “含义”一列就是取值的解释，检查器悬停时显示。
 
 状态怎样变：
 
-* 拉起成功 ``starting → idle``\ ；失败 ``→ failed``\ 。
-* ``submit`` 使 ``idle → busy``\ ；这一格结束（不论成败）使 ``busy → idle``\ 。
-* ``restart`` 使状态变成 ``restarting``\ 、\ ``launch`` 加一；旧一生派生的全部进程随之收掉。重启完成 ``→ idle``\ ，这时
-  还没结束的格子与 ``running`` 的监视记为 ``lost``\ ；重启时进程起不来 ``→ failed``\ 。
-* 进程自己退出 ``→ dead``\ ，还没结束的格子与 ``running`` 的监视记为 ``lost``\ ，\ ``error`` 写明退出码。这一生派生的
-  进程不收，留到 ``restart`` 或 ``recycle``\ 。
-* ``recycle`` 使状态变成 ``stopping``\ ；进程停下、这一生派生的全部进程收掉以后对象结束，它的观察者读到最终状态后
+* 拉起成功 ``starting → idle``；失败 ``→ failed``。
+* ``submit`` 使 ``idle → busy``；这一格结束（不论成败）使 ``busy → idle``。
+* ``restart`` 使状态变成 ``restarting``、``launch`` 加一；旧一生派生的全部进程随之收掉。重启完成 ``→ idle``，这时
+  还没结束的格子与 ``running`` 的监视记为 ``lost``；重启时进程起不来 ``→ failed``。
+* 进程自己退出 ``→ dead``，还没结束的格子与 ``running`` 的监视记为 ``lost``，``error`` 写明退出码。这一生派生的
+  进程不收，留到 ``restart`` 或 ``recycle``。
+* ``recycle`` 使状态变成 ``stopping``；进程停下、这一生派生的全部进程收掉以后对象结束，它的观察者读到最终状态后
   正常结束。
 * 进程就绪、没能启动、进程自己退出这几条结论，以及读者交来的事件，都带着它属于第几次拉起；与此刻的 ``launch``
   不符的放下。
 
-命令
-----
+### 命令
 
-命令都立即返回。不能按时由守卫拒绝，客户端收到 ``CommandUnavailableError``\ ，消息里是下表的原因。
+命令都立即返回。不能按时由守卫拒绝，客户端收到 ``CommandUnavailableError``，消息里是下表的原因。
 命令 docstring 的第一句是按钮上的字：交一格、中断正在执行的格子、重启 kernel、回收 kernel。
 
 .. list-table::
@@ -211,29 +203,28 @@ kernel 对象
      - 做什么
      - 守卫的原因
    * - ``submit(source: str) -> str``
-     - 交一格：发一张票号，``cell`` 换成这一格（\ ``queued``\ ），清空 ``output`` 与 ``notices``\ ，状态变 ``busy``\ ；交回票号
-     - ``kernel 还在启动``\ ；\ ``正在执行 cell-3，等它结束再交``\ ；\ ``kernel 正在重启``\ ；\ ``kernel 正在回收``\ ；\ ``kernel 的进程已经退出：restart 或 recycle``\ ；\ ``kernel 没能启动：restart 或 recycle``
+     - 交一格：发一张票号，``cell`` 换成这一格（``queued``），清空 ``output`` 与 ``notices``，状态变 ``busy``；交回票号
+     - ``kernel 还在启动``；``正在执行 cell-3，等它结束再交``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时什么都不做
-     - ``没有正在执行的格子``\ ；\ ``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
+     - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
    * - ``restart() -> None``
      - 重启进程，重新执行开机文件；kernel 里的变量与监视随旧进程消失，旧一生派生的进程全部收掉
-     - ``kernel 还在启动``\ ；\ ``已经在重启``\ ；\ ``kernel 正在回收``
+     - ``kernel 还在启动``；``已经在重启``；``kernel 正在回收``
    * - ``recycle() -> None``
      - 停下进程，收掉这一生派生的全部进程，结束这个对象
      - ``已经在回收``
 
-``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``\ （检查器里用代码编辑器填）。\ ``restart`` 与
-``recycle`` 撤不回来（\ ``@irreversible``\ ）：检查器里按下先确认。
+``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``（检查器里用代码编辑器填）。``restart`` 与
+``recycle`` 撤不回来（``@irreversible``）：检查器里按下先确认。
 
 
-对象 ``board``
-==============
+## 对象 ``board``
 
-看板：每个 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``\ 。身份固定为 ``board``\ ，没有命令。
+看板：每个 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``。身份固定为 ``board``，没有命令。
 
 行里有两类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视）由守护者对每个 kernel 对象的投影
-（Hypermorph 的 ``Runtime.views``\ ）提交进来，只在这几项变化时变；读数由下面的时钟问来。
+（Hypermorph 的 ``Runtime.views``）提交进来，只在这几项变化时变；读数由下面的时钟问来。
 
 守护者每 2 秒读一遍每一生的 cgroup（见“kernel 进程”），把读数提交进来。读的是文件，不经过 kernel 与格子：kernel 正忙、
 卡住、正在重启或进程已经退出时照样读得到。
@@ -255,27 +246,26 @@ kernel 对象
 ``kernels`` 的键的标题是“kernel”。
 ``Row`` 的字段，依次是：
 
-* 取自 kernel 对象：\ ``status``\ （状态，取值与标题同 kernel 对象）；\ ``pid``\ （进程号，进程不在时为 None）；
-  ``launch``\ （第几次拉起）；\ ``cell``\ （最近一格的票号，还没交过格子时为 None）；\ ``cell_status``\ （格子，取值与标题
-  同格子的 ``status``\ ）；\ ``watching``\ （在跑的监视个数）。
-* 读数：\ ``memory_mib``\ （内存，单位 MiB：这一生的 cgroup 的工作集，即 ``memory.current`` 减去 ``memory.stat`` 的
-  ``inactive_file``\ ）；\ ``cpu_percent``\ （CPU，单位 %：\ ``cpu.stat`` 的 ``usage_usec`` 两轮之差除以两轮之间的时间，多核时
-  可以超过 100；这一生的第一轮还没有差，为 None）；\ ``at``\ （读到的时刻：带时区的
-  ``datetime``\ ；经网络交出时写成 ISO 8601）。还没有读数时三项都是 None。
+* 取自 kernel 对象：``status``（状态，取值与标题同 kernel 对象）；``pid``（进程号，进程不在时为 None）；
+  ``launch``（第几次拉起）；``cell``（最近一格的票号，还没交过格子时为 None）；``cell_status``（格子，取值与标题
+  同格子的 ``status``）；``watching``（在跑的监视个数）。
+* 读数：``memory_mib``（内存，单位 MiB：这一生的 cgroup 的工作集，即 ``memory.current`` 减去 ``memory.stat`` 的
+  ``inactive_file``）；``cpu_percent``（CPU，单位 %：``cpu.stat`` 的 ``usage_usec`` 两轮之差除以两轮之间的时间，多核时
+  可以超过 100；这一生的第一轮还没有差，为 None）；``at``（读到的时刻：带时区的
+  ``datetime``；经网络交出时写成 ISO 8601）。还没有读数时三项都是 None。
 
-``Machine`` 的字段：\ ``available_mib``\ （可用内存，MiB）、\ ``total_mib``\ （总内存，MiB）、\ ``cpu_percent``\ （CPU，%，0 到
+``Machine`` 的字段：``available_mib``（可用内存，MiB）、``total_mib``（总内存，MiB）、``cpu_percent``（CPU，%，0 到
 100）。括号里是字段的标题与单位。
 
-* kernel 对象打开（\ ``starting``\ ）时它的行出现；对象结束时行随之消失。
+* kernel 对象打开（``starting``）时它的行出现；对象结束时行随之消失。
 * 每份读数带着它读的是第几次拉起的那一生；与行里的 ``launch`` 不符的放下。重启开始以后、新一生拉起之前，读数为空。
-* 进程自己退出（\ ``dead``\ ）以后照样读：那一生派生的进程还在它的 cgroup 里，直到重启或回收。
-* 主机读数（\ ``Machine``\ ）由守护者用 psutil 读：可用与总内存、全机 CPU 两轮之间的占用。
+* 进程自己退出（``dead``）以后照样读：那一生派生的进程还在它的 cgroup 里，直到重启或回收。
+* 主机读数（``Machine``）由守护者用 psutil 读：可用与总内存、全机 CPU 两轮之间的占用。
 
 
-kernel 里
-=========
+## kernel 里
 
-每个 kernel 开机时加载监视登记处（IPython 扩展 ``kernel_wait.watches``\ ），用户命名空间里有 ``watches``\ ：
+每个 kernel 开机时加载监视登记处（IPython 扩展 ``kernel_wait.watches``），用户命名空间里有 ``watches``：
 
 .. code-block:: python
 
@@ -285,12 +275,12 @@ kernel 里
    watches                                            # 各监视的名字与状态
 
 * 监视是一个有名字的 awaitable，作为 kernel 事件循环上的任务运行。名字在监视运行期间唯一：同名的还在运行时，
-  ``start`` 抛 ``ValueError``\ ；结束以后可以用同一个名字再登记，新的覆盖旧的槽。
-* 监视打印、展示的内容，以及不为 None 的返回值，进入它的 ``output``\ 。返回正常为 ``ok``\ ；抛异常为 ``error``\ ，
-  ``error`` 是 ``类型: 消息``\ ，回溯进入 ``output``\ ；被取消为 ``cancelled``\ 。
+  ``start`` 抛 ``ValueError``；结束以后可以用同一个名字再登记，新的覆盖旧的槽。
+* 监视打印、展示的内容，以及不为 None 的返回值，进入它的 ``output``。返回正常为 ``ok``；抛异常为 ``error``，
+  ``error`` 是 ``类型: 消息``，回溯进入 ``output``；被取消为 ``cancelled``。
 * 长时间的同步工作放进线程或子进程，再以线程安全的方式置位事件：同步阻塞会占住事件循环，所有监视随之停住。
 
-每个 kernel 开机时还加载 ``kernel_wait.wakeup``\ （IPython 扩展），它在第一格执行之前（\ ``pre_run_cell``\ ）登记一次：一对
+每个 kernel 开机时还加载 ``kernel_wait.wakeup``（IPython 扩展），它在第一格执行之前（``pre_run_cell``）登记一次：一对
 socket，一端以 ``signal.set_wakeup_fd`` 登记，另一端挂在事件循环上读走。没有它，异步格子被中断时，处理函数要等事件
 循环因为别的事醒来才运行。它不改任何信号的处理方式。
 
@@ -301,19 +291,18 @@ socket，一端以 ``signal.set_wakeup_fd`` 登记，另一端挂在事件循环
    from kernel_wait import notify
    notify("⚠ 可用内存跌破 2G")
 
-这一句进入 kernel 对象的 ``notices``\ ，不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
-类型 ``application/vnd.workbench.notice``\ ，内容是这一行，同一个 bundle 附着 ``text/plain``\ 。环境的代码不必导入
+这一句进入 kernel 对象的 ``notices``，不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
+类型 ``application/vnd.workbench.notice``，内容是这一行，同一个 bundle 附着 ``text/plain``。环境的代码不必导入
 kernel-wait，照约定发这条消息就行（体征就是这样做的，loommux 也照同一条约定读）；附着的 ``text/plain`` 让不认得
 notice 的前端照样显示这一行。
 开机文件执行时说的话发生在守护者开始听这个 kernel 之前（就绪探测会读掉这段时间的消息），读不到；环境要说的话，
 从开机以后的格子开始说（例如挂在 IPython 的 ``post_run_cell`` 事件上）。
 
 
-旁路消息
-========
+## 旁路消息
 
-监视对守护者说的控制话，是 MIME 类型为 ``application/vnd.kernel-wait+json`` 的展示消息（\ ``display_data``\ ，
-``raw=True``\ ），内容是一个 JSON 对象。环境的话不在这里，它走 workbench 的 notice 约定（见"kernel 里"）。
+监视对守护者说的控制话，是 MIME 类型为 ``application/vnd.kernel-wait+json`` 的展示消息（``display_data``，
+``raw=True``），内容是一个 JSON 对象。环境的话不在这里，它走 workbench 的 notice 约定（见"kernel 里"）。
 
 .. list-table::
    :header-rows: 1
@@ -327,11 +316,10 @@ notice 的前端照样显示这一行。
      - 一个监视登记了；它此后的输出用 ``msg_id`` 作父消息号
    * - ``{"event": "done", "name": …, "status": …, "error": …}``
      - 监视自己
-     - 监视结束；``status`` 为 ``ok``\ 、\ ``error`` 或 ``cancelled``
+     - 监视结束；``status`` 为 ``ok``、``error`` 或 ``cancelled``
 
 
-读者的翻译
-==========
+## 读者的翻译
 
 读者同时读一个 kernel 的 iopub 与 shell 通道，把消息译成事件交给 kernel 对象。它知道两种地址：
 
@@ -344,89 +332,85 @@ notice 的前端照样显示这一行。
 
    * - 消息
      - 事件
-   * - iopub ``execute_input``\ ，父消息是格子
+   * - iopub ``execute_input``，父消息是格子
      - ``CellRunning(ticket)``
    * - iopub ``stream``
-     - ``CellOutput`` 或 ``WatchOutput``\ ，内容原样
-   * - iopub ``display_data``\ 、\ ``execute_result``\ ，不是旁路消息
+     - ``CellOutput`` 或 ``WatchOutput``，内容原样
+   * - iopub ``display_data``、``execute_result``，不是旁路消息
      - 同上，内容是 ``text/plain`` 加换行
    * - iopub ``error``
      - 同上，内容是回溯，原样；父消息是格子时记下 ``ename: evalue``
-   * - shell ``execute_reply``\ 、iopub ``status: idle``\ ，父消息是格子
-     - 两条都到时 ``CellFinished(ticket, status, error)``\ ；\ ``status`` 取自回执
+   * - shell ``execute_reply``、iopub ``status: idle``，父消息是格子
+     - 两条都到时 ``CellFinished(ticket, status, error)``；``status`` 取自回执
    * - 旁路 ``registered`` / ``done``
      - ``WatchStarted(name)`` / ``WatchFinished(name, status, error)``
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
-     - ``Notice(text)``\ ；同一个 bundle 里的 ``text/plain`` 不另成输出
+     - ``Notice(text)``；同一个 bundle 里的 ``text/plain`` 不另成输出
 
-父消息号对不上任何地址的消息（例如就绪探测的 ``kernel_info``\ ）丢弃；notice 不看父消息号。
+父消息号对不上任何地址的消息（例如就绪探测的 ``kernel_info``）丢弃；notice 不看父消息号。
 
 
-kernel 进程
-===========
+## kernel 进程
 
-* 命令行：\ ``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``\ ，后接守护者的解释器运行
-  ``ipykernel_launcher``\ ，参数 ``--ext kernel_wait.watches``\ 、\ ``--ext kernel_wait.wakeup``\ ，每个开机文件一个
-  ``--IPKernelApp.exec_files=<路径>``\ 。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
+* 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
+  ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``，每个开机文件一个
+  ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生（拉起或重启一次）一个 scope，守护者在 kernel 就绪以后从 ``/proc/<进程号>/cgroup`` 读出它的路径。就绪之前不读：
   systemd-run 刚被 exec 起来时还在守护者自己的 cgroup 里，那时读到的路径若当成这一生，收它就收掉了守护者。读到的
   必须是一个 scope、且不是守护者自己的 cgroup，否则这一生以 ``failed`` 结束。拉起到一半失败、还没记下这一生时，停下之前
-  再从 kernel 进程找一次。这一生结束时（重启前、回收、守护者退出），守护者在停下 kernel 以后对它写 ``cgroup.kill``\ ；
+  再从 kernel 进程找一次。这一生结束时（重启前、回收、守护者退出），守护者在停下 kernel 以后对它写 ``cgroup.kill``；
   scope 已经被 systemd 收走（里面没有进程了）时什么都不做。
 * systemd 用户实例不在（systemd-run 开不了 scope）时，kernel 没回答就退出了；守护者用同样的参数再开一次 scope 接住
-  systemd-run 的话，kernel 对象的 ``error`` 是 ``RuntimeError: systemd-run 开不了 scope：<它的原话>``\ ，例如
-  ``Failed to connect to bus: No such file or directory``\ 。只在没等到就绪时这样做。
-* 环境变量继承守护者，另加 ``PYTHONUNBUFFERED=1``\ ：输出按块缓冲时，静默闹钟会把正常打印的进程看成沉默。
+  systemd-run 的话，kernel 对象的 ``error`` 是 ``RuntimeError: systemd-run 开不了 scope：<它的原话>``，例如
+  ``Failed to connect to bus: No such file or directory``。只在没等到就绪时这样做。
+* 环境变量继承守护者，另加 ``PYTHONUNBUFFERED=1``：输出按块缓冲时，静默闹钟会把正常打印的进程看成沉默。
 * 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除。
-* 进程退出用 pidfd 发现。监督主动重启或回收时先撤下这一监听，只有进程自己退出才使对象变成 ``dead``\ 。
+* 进程退出用 pidfd 发现。监督主动重启或回收时先撤下这一监听，只有进程自己退出才使对象变成 ``dead``。
 * control 通道不用：中断是发给 kernel 进程的信号，停与重启是杀进程，看板读 cgroup。
 
 
-观察者的等
-==========
+## 观察者的等
 
 ``wait(handle, until, *, timeout=10, silence=10) -> Wakeup``
-   观察 ``handle``\ （任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``\ ，
-   这里只给两个闹钟各 10 秒的默认值，并把结果交成 ``Wakeup``\ ：
+   观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``，
+   这里只给两个闹钟各 10 秒的默认值，并把结果交成 ``Wakeup``：
 
-   * ``reached``\ ：\ ``until(state)`` 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回；对象结束前的
+   * ``reached``：``until(state)`` 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回；对象结束前的
      最终状态也先查。
-   * ``ended``\ ：对象结束（例如 kernel 被回收），\ ``state`` 是它的最终状态。
-   * ``quiet``\ ：连续 ``silence`` 秒没有新版本。第一帧不算新版本，静默从开始等与最近一个新版本中较晚的一刻算起。
-   * ``timeout``\ ：从开始等算起过了 ``timeout`` 秒。两个闹钟同时到，报告 ``quiet``\ 。
+   * ``ended``：对象结束（例如 kernel 被回收），``state`` 是它的最终状态。
+   * ``quiet``：连续 ``silence`` 秒没有新版本。第一帧不算新版本，静默从开始等与最近一个新版本中较晚的一刻算起。
+   * ``timeout``：从开始等算起过了 ``timeout`` 秒。两个闹钟同时到，报告 ``quiet``。
 
    ``timeout`` 与 ``silence`` 必须是正数。离开（取消这次等待）只结束观察，被观察的东西照常运行。
 
 ``cell(handle, source, *, timeout=10, silence=10) -> Wakeup``
-   ``submit(source)``\ ，再 ``wait`` 到这一格结束。kernel 不能交格子时，守卫的 ``CommandUnavailableError`` 原样抛出。
+   ``submit(source)``，再 ``wait`` 到这一格结束。kernel 不能交格子时，守卫的 ``CommandUnavailableError`` 原样抛出。
 
 唤醒条件：
 
-* ``is_idle(state)``\ ：kernel 空闲。
-* ``cell_finished(ticket)``\ ：这一格结束了，或者槽位已经被后来的格子占用（kernel 一次只执行一格，后来的格子能交进来，
+* ``is_idle(state)``：kernel 空闲。
+* ``cell_finished(ticket)``：这一格结束了，或者槽位已经被后来的格子占用（kernel 一次只执行一格，后来的格子能交进来，
   这一格必然已经结束）。
-* ``watch_finished(name)``\ ：这个名字的监视已经登记过，而且不在运行。
+* ``watch_finished(name)``：这个名字的监视已经登记过，而且不在运行。
 
-``Wakeup`` 有 ``reason`` 与 ``state``\ （醒来时看到的状态字典），\ ``output`` 是 ``state["output"]``\ （原样，带着转义码），
-``notices`` 是 ``state["notices"]``\ 。在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、状态、错误）、输出的
+``Wakeup`` 有 ``reason`` 与 ``state``（醒来时看到的状态字典），``output`` 是 ``state["output"]``（原样，带着转义码），
+``notices`` 是 ``state["notices"]``。在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、状态、错误）、输出的
 最后 5 行，再接环境的话：每条一行，以 ``环境｜`` 开头，全部显示，不随输出的尾巴截取。
 显示的输出先剥成看得见的字，规则与检查器画终端输出相同：转义序列（CSI、OSC 与其余 ESC 开头的）与除换行、制表、
 回车以外的控制字符丢掉；一行里回车之后写下的字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截
 转义丢掉。剥完再取最后 5 行，每行至多 200 字。只给最后 5 行是这一页的版面，状态里输出是整段。
 
 
-收束与所有权
-============
+## 收束与所有权
 
 * 守护者拥有它拉起的 kernel 进程、每一生的 cgroup、它们的通信目录与它打开的对象。退出时先收掉全部进程（每一生写
-  ``cgroup.kill``\ ），再结束对象，最后删除通信目录；观察者读到最终状态后正常结束。
+  ``cgroup.kill``），再结束对象，最后删除通信目录；观察者读到最终状态后正常结束。
 * 观察者拥有自己的观察与等待；取消它们不影响守护者与 kernel。
 * kernel 里的变量、历史与环境属于 kernel，随进程结束。格子与监视起的子进程，中断时由起它的一方收；它们都在这一生的
   cgroup 里，这一生结束时一起收掉。
 
 
-文件
-====
+## 文件
 
 .. list-table::
    :header-rows: 1
@@ -435,7 +419,7 @@ kernel 进程
    * - 路径
      - 内容
    * - ``src/kernel_wait/application.py``
-     - 守护者：托管它的应用 ``daemon()``\ 、\ ``daemon`` 对象、每个 kernel 的监督与看板的读数
+     - 守护者：托管它的应用 ``daemon()``、``daemon`` 对象、每个 kernel 的监督与看板的读数
    * - ``src/kernel_wait/kernel.py``
      - kernel 对象：此刻的状态、命令与守卫
    * - ``src/kernel_wait/board.py``
@@ -453,7 +437,7 @@ kernel 进程
    * - ``src/kernel_wait/sideband.py``
      - 旁路消息：kernel 对守护者说的控制话与 ``notify``
    * - ``src/kernel_wait/waiting.py``
-     - 观察者的等：\ ``wait``\ 、\ ``cell`` 与唤醒条件
+     - 观察者的等：``wait``、``cell`` 与唤醒条件
    * - ``src/kernel_wait/__main__.py``
      - 守护进程入口
    * - ``story/journey.py``

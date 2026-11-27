@@ -48,7 +48,7 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
 .. code-block:: sh
 
    just story   # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
-   just check   # ruff format、ruff check、basedpyright、pytest、reST 语法
+   just check   # ruff format、ruff check、basedpyright、pytest、文档（docparts 读 docs/，docutils 校验 README）
    just serve   # 守护进程：http://127.0.0.1:8811/ 是检查器
 
 项目自带环境（``.venv``\ ，Python 3.13.16），不属于 workbench 的 uv 工作区；Hypermorph 以可编辑的路径依赖引入
