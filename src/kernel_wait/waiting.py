@@ -88,7 +88,8 @@ class Wakeup:
         lines = [f"Wakeup({self.reason}) · kernel {self.state.get('status')}"]
         if (cell := self.state.get(self.slot)) is not None:
             error = "" if cell["error"] is None else f" · {cell['error']}"
-            lines.append(f"  {cell['ticket']} {cell['status']}{error}")
+            number = "" if cell["number"] is None else f" · In[{cell['number']}]"
+            lines.append(f"  {cell['ticket']}{number} {cell['status']}{error}")
         lines += [f"  │ {line[:200]}" for line in _visible(self.output).splitlines()[-5:]]
         # 输出只给尾巴，本身就是一种截断；环境的话若混在其中或不显示，越线的那一句会在最需要它的时候看不见
         # （loommux 为同一个原因给 notice 单独一条通道）。所以它们单独成段、全部显示，上界由 kernel 对象守着。

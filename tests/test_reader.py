@@ -34,7 +34,7 @@ def translator() -> Translator:
 
 def test_a_cell_starts_and_speaks(translator: Translator) -> None:
     assert translator.iopub(message("status", "m1", execution_state="busy")) == []
-    assert translator.iopub(message("execute_input", "m1", code="print(1); 2", execution_count=1)) == [CellRunning("cell-1")]
+    assert translator.iopub(message("execute_input", "m1", code="print(1); 2", execution_count=1)) == [CellRunning("cell-1", 1)]
     assert translator.iopub(message("stream", "m1", name="stdout", text="1\n")) == [CellOutput("cell-1", "1\n")]
     result = message("execute_result", "m1", data={"text/plain": "2"}, metadata={}, execution_count=1)
     assert translator.iopub(result) == [CellOutput("cell-1", "2\n")]

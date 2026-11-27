@@ -1,7 +1,7 @@
 """kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
 
 对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格与它的输出、最近一眼与它的输出、各个监视、环境说的话；
-历史在 kernel 自己的 ``In`` 与 ``Out`` 里（``docs/design.rst`` 的"各归其位"）。命令都是短事务：只改状态、立即返回；
+历史在这一生的历史库里（``docs/design.rst`` 的“这一生的历史”）。命令都是短事务：只改状态、立即返回；
 监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（``docs/design.rst`` 的
 "监督看已经提交的状态"）。
 """
@@ -84,6 +84,7 @@ NOTICES_PER_CELL = 10
 
 class Cell(TypedDict):
     ticket: Annotated[str, Title("票号")]
+    number: Annotated[int | None, Title("格子号"), Description("In[n] 的 n：IPython 在这一生里数的，开始执行时记下；一眼没有")]
     source: Annotated[str, Title("代码"), Language("python")]
     status: Annotated[CellStatus, Title("状态")]
     error: Annotated[str | None, Title("错误")]
@@ -135,6 +136,9 @@ class Kernel(LiveObject):
         self._looks = 0
         # 这一格过了上界、没有留下的环境的话有几条。
         self._unkept = 0
+        # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
+        # 碰头（docs/design.rst 的“这一生的历史”）；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
+        self._numbers: dict[str, int] = {}
 
     @modifies("cell", "output", "notices", "status")
     def submit(self, source: Annotated[str, MinLen(1), Title("代码"), Language("python")]) -> str:
@@ -148,7 +152,7 @@ class Kernel(LiveObject):
 
         self._cells += 1
         ticket = f"cell-{self._cells}"
-        self.cell = Cell(ticket=ticket, source=source, status="queued", error=None)
+        self.cell = Cell(ticket=ticket, number=None, source=source, status="queued", error=None)
         self.output = ""
         self.notices = []
         self._unkept = 0
@@ -168,7 +172,7 @@ class Kernel(LiveObject):
 
         self._looks += 1
         ticket = f"look-{self._looks}"
-        self.glance = Cell(ticket=ticket, source=source, status="queued", error=None)
+        self.glance = Cell(ticket=ticket, number=None, source=source, status="queued", error=None)
         self.glance_output = ""
         return ticket
 
@@ -199,6 +203,7 @@ class Kernel(LiveObject):
 
         self.status = "restarting"
         self.launch += 1
+        self._numbers.clear()
 
     @irreversible
     @modifies("status")
@@ -272,9 +277,13 @@ class Kernel(LiveObject):
         if launch != self.launch:
             return
         match event:
-            case CellRunning(ticket):
+            case CellRunning(ticket, number):
                 if (cell := self._slot(ticket)) is not None and cell["status"] == "queued":
                     cell["status"] = "running"
+                # 一眼不进历史：它带的号是下一格的（它不推进计数），不记。
+                if (cell := self._current(ticket)) is not None:
+                    cell["number"] = number
+                    self._numbers[ticket] = number
             case CellOutput(ticket, text):
                 if self._current(ticket) is not None:
                     self.output += text

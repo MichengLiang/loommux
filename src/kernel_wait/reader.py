@@ -60,7 +60,7 @@ class Translator:
         content = message["content"]
         match message["header"]["msg_type"]:
             case "execute_input" if parent in self._cells:
-                return [CellRunning(self._cells[parent])]
+                return [CellRunning(self._cells[parent], content["execution_count"])]
             case "stream":
                 return self._output(parent, content["text"])
             case "display_data" | "execute_result":

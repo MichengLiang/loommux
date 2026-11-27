@@ -60,12 +60,18 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
         assert "正在执行 cell-1，等它结束再交" in await refused(handle.submit, "2")
         assert "cell-1 还没开始执行" in await refused(handle.interrupt)
 
-        await runtime.submit(instance._accept, 1, CellRunning("cell-1"))
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
         await runtime.submit(instance._accept, 1, CellOutput("cell-1", "1\n"))
         await runtime.submit(instance._accept, 1, CellFinished("cell-1", "error", "KeyboardInterrupt: "))
         now = await state(handle)
         assert now["status"] == "idle" and now["output"] == "1\n"
-        assert now["cell"] == {"ticket": "cell-1", "source": "print(1)", "status": "error", "error": "KeyboardInterrupt: "}
+        assert now["cell"] == {
+            "ticket": "cell-1",
+            "number": 1,
+            "source": "print(1)",
+            "status": "error",
+            "error": "KeyboardInterrupt: ",
+        }
         assert "没有正在执行的格子" in await refused(handle.interrupt)
 
 
@@ -92,7 +98,7 @@ async def test_an_interrupt_signals_the_kernel_without_going_through_the_supervi
     leader, member = group
     async with kernel(pid=leader.pid) as (runtime, instance, handle):
         await handle.submit("while True: pass")
-        await runtime.submit(instance._accept, 1, CellRunning("cell-1"))
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
         before = (await handle.snapshot()).version
         await handle.interrupt()
         assert await anyio.to_thread.run_sync(leader.wait, 5) == -signal.SIGINT
@@ -129,7 +135,7 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
 async def test_a_restart_loses_what_had_not_finished() -> None:
     async with kernel() as (runtime, instance, handle):
         await handle.submit("await forever()")
-        await runtime.submit(instance._accept, 1, CellRunning("cell-1"))
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
         await runtime.submit(instance._accept, 1, WatchStarted("slow"))
         await handle.restart()
         now = await state(handle)
@@ -219,7 +225,7 @@ PIECES = [f"{number}" * 60_000 + "\n" for number in range(3)]
 async def test_a_long_cell_output_stays_whole_and_each_piece_is_one_append() -> None:
     async with kernel() as (runtime, instance, handle):
         await handle.submit("x")
-        await runtime.submit(instance._accept, 1, CellRunning("cell-1"))
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
         async with handle.observe_frames() as frames:
             await anext(frames)
             for piece in PIECES:
@@ -251,10 +257,10 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
         assert await handle.look("progress") == "look-1"
         now = await state(handle)
         assert now["status"] == "busy" and now["cell"]["ticket"] == "cell-1"
-        assert now["glance"] == {"ticket": "look-1", "source": "progress", "status": "queued", "error": None}
+        assert now["glance"] == {"ticket": "look-1", "number": None, "source": "progress", "status": "queued", "error": None}
         assert "正在看 look-1，等它看完再看" in await refused(handle.look, "x")
 
-        await runtime.submit(instance._accept, 1, CellRunning("look-1"))
+        await runtime.submit(instance._accept, 1, CellRunning("look-1", 1))
         await runtime.submit(instance._accept, 1, CellOutput("look-1", "'epoch 3/10'\n"))
         await runtime.submit(instance._accept, 1, CellOutput("cell-1", "loss 0.4\n"))
         await runtime.submit(instance._accept, 1, CellFinished("look-1", "ok", None))
@@ -280,10 +286,25 @@ async def test_a_look_is_refused_for_the_same_reasons_a_cell_is_when_the_process
         assert "kernel 的进程已经退出：restart 或 recycle" in await refused(handle.look, "1")
 
 
+async def test_a_cell_keeps_the_number_the_kernel_gave_it_and_a_restart_forgets_the_pairs() -> None:
+    """格子号取自源头（execute_input）；一眼带的号是下一格的，不记；格子号随这一生重数，重启时私下的对应清空。"""
+
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("train()")
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 7))
+        await handle.look("progress")
+        await runtime.submit(instance._accept, 1, CellRunning("look-1", 8))
+        now = await state(handle)
+        assert (now["cell"]["number"], now["glance"]["number"]) == (7, None)
+        assert instance._numbers == {"cell-1": 7}
+        await handle.restart()
+        assert instance._numbers == {}
+
+
 async def test_a_restart_loses_a_look_that_had_not_finished() -> None:
     async with kernel() as (runtime, instance, handle):
         await handle.look("time.sleep(60)")
-        await runtime.submit(instance._accept, 1, CellRunning("look-1"))
+        await runtime.submit(instance._accept, 1, CellRunning("look-1", 1))
         await handle.restart()
         await runtime.submit(instance._ready, 2, 4343)
         now = await state(handle)

@@ -137,7 +137,7 @@ def kernel_state(
 ) -> dict[str, Any]:
     return {
         "status": status,
-        "cell": {"ticket": ticket, "source": "x", "status": cell_status, "error": None},
+        "cell": {"ticket": ticket, "number": None, "source": "x", "status": cell_status, "error": None},
         "output": "a\nb\n",
         "watches": watches or {},
     }
@@ -189,6 +189,12 @@ def test_a_wakeup_shows_the_reason_the_cell_and_the_last_lines() -> None:
     assert shown.splitlines() == ["Wakeup(quiet) · kernel busy", "  cell-1 running", "  │ a", "  │ b"]
 
 
+def test_a_wakeup_shows_the_cell_number_once_the_kernel_gave_one() -> None:
+    state = kernel_state()
+    state["cell"]["number"] = 3
+    assert repr(waiting.Wakeup("quiet", state)).splitlines()[1] == "  cell-1 · In[3] running"
+
+
 def test_a_wakeup_shows_every_notice_apart_from_the_tail_of_the_output() -> None:
     # 输出只给尾巴；环境的话不跟着它截，单独成段。
     state = kernel_state() | {
@@ -223,7 +229,7 @@ def test_a_wakeup_shows_the_output_as_the_letters_a_reader_sees() -> None:
 
 def test_glance_finished_once_the_look_is_done_or_replaced() -> None:
     finished = waiting.glance_finished("look-2")
-    look = {"ticket": "look-2", "source": "x", "status": "running", "error": None}
+    look = {"ticket": "look-2", "number": None, "source": "x", "status": "running", "error": None}
     assert not finished({"glance": look})
     assert finished({"glance": look | {"status": "ok"}})
     assert finished({"glance": look | {"ticket": "look-3"}})
@@ -231,7 +237,7 @@ def test_glance_finished_once_the_look_is_done_or_replaced() -> None:
 
 def test_the_glance_part_is_the_look_and_its_output() -> None:
     state = kernel_state() | {
-        "glance": {"ticket": "look-1", "source": "x", "status": "running", "error": None},
+        "glance": {"ticket": "look-1", "number": None, "source": "x", "status": "running", "error": None},
         "glance_output": "",
     }
     assert waiting.glance_part(state | {"output": "more\n", "notices": ["n"]}) == waiting.glance_part(state)
@@ -240,7 +246,7 @@ def test_the_glance_part_is_the_look_and_its_output() -> None:
 
 def test_a_look_page_shows_the_look_and_its_output_without_the_notices() -> None:
     state = kernel_state() | {
-        "glance": {"ticket": "look-1", "source": "x", "status": "ok", "error": None},
+        "glance": {"ticket": "look-1", "number": None, "source": "x", "status": "ok", "error": None},
         "glance_output": "'epoch 3/10'\n",
         "notices": ["⚠ 体征｜可用内存跌破 2G"],
     }

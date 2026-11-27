@@ -110,6 +110,20 @@ async def test_recycling_removes_the_history(tmp_path: Path) -> None:
         assert not list(path.parent.glob("history.sqlite*"))
 
 
+async def test_a_cell_carries_the_number_ipython_gave_it_and_a_new_life_counts_from_one(tmp_path: Path) -> None:
+    async with _build(tmp_path) as build:
+        first = await kernel_wait.cell(build, "1", timeout=30)
+        second = await kernel_wait.cell(build, "2", timeout=30)
+        assert (first.state["cell"]["number"], second.state["cell"]["number"]) == (1, 2)
+        launch = (await build.snapshot()).to_dict()["launch"]
+        await build.restart()
+        woke = await kernel_wait.wait(
+            build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30
+        )
+        assert woke.reason == "reached", woke
+        assert (await kernel_wait.cell(build, "3", timeout=30)).state["cell"]["number"] == 1
+
+
 async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(tmp_path: Path) -> None:
     async with _build(tmp_path) as build:
         path = await _history_file(build)

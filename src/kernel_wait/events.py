@@ -8,9 +8,10 @@ from typing import Literal
 
 @dataclass(frozen=True)
 class CellRunning:
-    """kernel 开始执行这一格。"""
+    """kernel 开始执行这一格；``number`` 是 ``execute_input`` 带的格子号（``In[n]`` 的 n），由 IPython 在这一生里数。"""
 
     ticket: str
+    number: int
 
 
 @dataclass(frozen=True)
