@@ -55,7 +55,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - kernel 在第一格执行之前登记唤醒描述符，让 SIGINT 叫醒事件循环
    * - 原生取消只送达一次；AnyIO 的 ``run_process`` 被一次原生取消以后，等子进程自然退出才返回（anyio#1518）
      - 前台的 ``await anyio.run_process(...)`` 中断不下来，要等子进程结束；它是这一格自己的进程，由回收兜底
-   * - IPython 把输入写进历史库：SQLite，一格一行，主键是（会话, 格子号）；库里还有一张 ``output_history`` 表，``db_log_output`` 为 False（默认）时 IPython 不往里写；``HistoryAccessor`` 在别的进程里也读得到它。不指定 ``hist_file`` 时，库是全机共用的 ``~/.ipython/profile_default/history.sqlite``
+   * - IPython 把输入写进历史库：SQLite，一格一行，主键是（会话, 格子号）；库里还有一张 ``output_history`` 表，``db_log_output`` 为 False（默认）时 IPython 不往里写；``HistoryAccessor`` 在别的进程里也读得到它。不指定 ``hist_file`` 时，库是 ``IPYTHONDIR`` 下默认 profile 的 ``history.sqlite``（通常是 ``~/.ipython/profile_default/``），这个用户的所有 IPython 共用
      - 历史有现成的库：每一生指定自己的文件，完整输出写进 ``output_history``
    * - 格子号每一生从 1 数起；``In``、``Out`` 随重启清空
      - 历史以格子号为钥匙，它属于这一生
@@ -398,8 +398,8 @@ kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以�
 存在哪里，IPython 已经给了：它的历史库是 SQLite，输入一格一行，还有一张 ``output_history`` 表，主键都是（会话,
 格子号）；``db_log_output`` 为 False 时 IPython 不往这张表里写；``HistoryAccessor`` 在别的进程里也读得到。所以守护者
 启动 kernel 时，用 ``--HistoryManager.hist_file`` 把库指到这个 kernel 自己的目录里：输入由 IPython 照常写，完整输出
-写进 ``output_history``；``db_log_output`` 保持 False，这张表只有一个写的人。不指定时，IPython 写的是全机共用的
-``~/.ipython`` 里那一个文件，每个 kernel 的每一格输入都永远留在那里，与“历史随进程结束”相悖。
+写进 ``output_history``；``db_log_output`` 保持 False，这张表只有一个写的人。不指定时，IPython 写的是 ``IPYTHONDIR``
+下所有 IPython 共用的那一个文件，每个 kernel 的每一格输入都永远留在那里，与“历史随进程结束”相悖。
 
 完整输出从哪里来：IPython 9 自己在内存里按格子号收输出（``history_manager.outputs``），可它在 ipykernel 里收不全
 （上文的约束表）。完整的那一份，是前端实际收到的那些消息。kernel 里的 kernel、展示、displayhook、标准输出与标准错误

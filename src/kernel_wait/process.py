@@ -39,6 +39,7 @@ class _OwnInterpreter(KernelSpecManager):
     def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
         arguments = [
             *("--ext", "kernel_wait.watches", "--ext", "kernel_wait.wakeup", "--ext", "kernel_wait.underscore"),
+            *("--ext", "kernel_wait.history"),
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生
             # （docs/design.rst 的“这一生的历史”）。
             f"--HistoryManager.hist_file={self._history}",
