@@ -51,9 +51,9 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - 中断只对一个已经开始执行的格子有意义；监视不受中断波及
    * - 信号只认进程与进程组。jupyter_client 的 ``interrupt_kernel`` 对 kernel 的整个进程组 ``killpg``。子进程继承"忽略"，``exec`` 以后仍是忽略；Python 的处理函数则在 ``exec`` 时复位为默认。实测整组发 SIGINT：监视在两格之间起的子进程活下来，在一格执行期间起的被打死
      - 中断只发给 kernel 进程：前台与后台只有 kernel 里面分得清；格子自己起的子进程由起它的一方收
-   * - 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次原生 asyncio 取消；Python 的信号处理函数只在主线程执行字节码时运行，而 kernel 没有登记 ``signal.set_wakeup_fd``。实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停（ipykernel#881）
+   * - 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次原生 asyncio 取消；Python 的信号处理函数只在主线程执行字节码时运行，而 kernel 没有登记 ``signal.set_wakeup_fd``。实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停（https://github.com/ipython/ipykernel/issues/881）
      - kernel 在第一格执行之前登记唤醒描述符，让 SIGINT 叫醒事件循环
-   * - 原生取消只送达一次；AnyIO 的 ``run_process`` 被一次原生取消以后，等子进程自然退出才返回（anyio#1518）
+   * - 原生取消只送达一次；AnyIO 的 ``run_process`` 被一次原生取消以后，等子进程自然退出才返回（https://github.com/agronholm/anyio/issues/1518）
      - 前台的 ``await anyio.run_process(...)`` 中断不下来，要等子进程结束；它是这一格自己的进程，由回收兜底
    * - IPython 把输入写进历史库：SQLite，一格一行，主键是（会话, 格子号）；库里还有一张 ``output_history`` 表，``db_log_output`` 为 False（默认）时 IPython 不往里写；``HistoryAccessor`` 在别的进程里也读得到它。不指定 ``hist_file`` 时，库是 ``IPYTHONDIR`` 下默认 profile 的 ``history.sqlite``（通常是 ``~/.ipython/profile_default/``），这个用户的所有 IPython 共用
      - 历史有现成的库：每一生指定自己的文件，完整输出写进 ``output_history``
@@ -322,14 +322,14 @@ Ctrl+C 打不到它们；kernel 的进程组里，格子起的与监视起的子
 
 * ``%%bash``：IPython 只给 bash 这一个进程发信号，bash 先走，它起的进程成了孤儿，接着运行。
 * 前台的 ``await anyio.run_process(...)``：ipykernel 取消异步格子用一次原生取消，AnyIO 用掉它以后，收子进程时等它
-  自然退出（anyio#1518），这一格随之等到子进程结束。
+  自然退出（https://github.com/agronholm/anyio/issues/1518），这一格随之等到子进程结束。
 
 协程里调用同步阻塞的函数（``async def f(): time.sleep(5)``）时，中断停不住：取消要等它让出才能落下，等它让出，
-这一格已经结束（ipykernel#1239）。阻塞事件循环本来就是格子自己的选择。
+这一格已经结束（https://github.com/ipython/ipykernel/issues/1239）。阻塞事件循环本来就是格子自己的选择。
 
 异步格子的中断还要靠 kernel 里登记的唤醒。ipykernel 把中断变成一次取消，这件事由一个 Python 层的处理函数做；
 Python 的信号处理函数只在主线程执行字节码时运行，而这时主线程睡在事件循环的等待里，kernel 又没有登记唤醒描述符：
-信号叫不醒它，中断要等别的事情把循环叫醒（实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停；ipykernel#881 自
+信号叫不醒它，中断要等别的事情把循环叫醒（实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停；https://github.com/ipython/ipykernel/issues/881 自
 2022 年开着）。所以每个 kernel 开机时加载 ``kernel_wait.wakeup``：一对 socket，一端登记为唤醒描述符，另一端挂在
 事件循环上读走，与 asyncio 的 ``add_signal_handler`` 用的是同一个办法。登记以后，异步格子的中断 0.2 秒以内生效；
 kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以后新进程再登记一遍。
@@ -654,9 +654,9 @@ kernel 里的事，大家都看得到；交给问的人的，是醒来的那一�
   在 ``history`` 命令与这一生的历史库里。
 * 后台线程在起它的那一格结束以后才打印的内容，归到最近一次请求：后来的一格，或一眼（约束表）。槽位与历史照同一条
   规则。线程要让输出留在起它的那一格，自己在线程里调 ``get_ipython().set_thread_parent(parent)``（``parent`` 是那一格
-  里 ``get_ipython().get_parent()`` 取到的；监视靠的就是这个方法）。一眼会把线程的退路改到它自己身上，已报 ipykernel#1603。
+  里 ``get_ipython().get_parent()`` 取到的；监视靠的就是这个方法）。一眼会把线程的退路改到它自己身上，已报 https://github.com/ipython/ipykernel/issues/1603。
 * 一眼与前台一格在时间上交错时，IPython 在内存里收标准输出的那份捕获（给 ``%notebook`` 用）摘不掉，此后每次打印都
-  在前台那一格名下多存一份（约束表）。这是 IPython 的缺陷（ipython#15490），kernel-wait 不在本地改它。
+  在前台那一格名下多存一份（约束表）。这是 IPython 的缺陷（https://github.com/ipython/ipython/issues/15490），kernel-wait 不在本地改它。
 * 一格或一个监视的输出整段留在内存里，没有上界：一个一直在打印的监视会让守护者的内存一直涨，留多少是监视自己的
   代码的事（见“kernel 对象只放此刻”）。
 * 只在 Linux（WSL2）上跑过；进程退出的发现依赖 pidfd。

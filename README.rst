@@ -77,6 +77,17 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
 只在 Linux（WSL2）上跑过。
 
 
+维护
+====
+
+在 IPython kernel 里接着干这个项目：kernel 新开或重启以后
+``%run /home/t103o/workbench/poc/kernel-wait/maintenance/workbench.ipy``\ ，它重建路径、命令对象、受检提交与上游
+订阅。设计与规格在 ``docs/``\ ：先读 ``docs/design.rst``\ （为什么是这个形状），再查 ``docs/spec.rst``\ 。
+
+订阅的是 kernel-wait 还在等的上游讨论串：修好以后这里有东西要删或要改的那几个，每一条为什么在等写在配方里。哪一个
+有了动静，单元格末尾提醒一行，并指到工作区里引用它的地方，所以文档与代码里引用上游写完整链接。
+
+
 文件
 ====
 
@@ -84,6 +95,7 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
 
    docs/design.rst            为什么是这个形状
    docs/spec.rst              规格：对象、命令、消息、等待
+   maintenance/workbench.ipy  工作台配方：kernel 新开或重启以后 %run 它；上游订阅的名单
    src/kernel_wait/
        application.py         守护者：托管它的应用 daemon()、daemon 对象、每个 kernel 的监督与看板的读数
        kernel.py              kernel 对象：此刻的状态、命令与守卫

@@ -1,0 +1,40 @@
+# kernel-wait 的工作台配方：在 IPython kernel 里重建在这个项目上干活要用的名字。
+# kernel 新开或重启以后 %run /home/t103o/workbench/poc/kernel-wait/maintenance/workbench.ipy。
+# 这里只写怎样重建，不存状态：桌面由 hora.desk(project, 身份) 从备份取回。交接时句柄改了名、多订阅了一个上游，就顺手写进来。
+import os
+from pathlib import Path
+from plumbum import local
+
+kw = Path("/home/t103o/workbench/poc/kernel-wait")
+project = str(kw)
+# 主 kernel 不 import kernel_wait：项目有自己的 .venv，不属于 workbench 的 uv 工作区，共享环境里没有它。试改过的代码
+# 走项目自己的环境（just check、just story，或 uv run ipython），结论交给新进程。
+os.chdir(kw)
+%run /home/t103o/workbench/.aktant/docutouch_ipython/api.py
+%run /home/t103o/workbench/.aktant/apply_patch.py
+import hora
+
+git = local["git"].with_cwd(kw)
+just = local["just"].with_cwd(kw)
+
+# 受检提交：门禁 just check。分身用它提交，主刀读完提交再在桌面上记已办。
+提交 = hora.Committer(project, gate=lambda: just["check"]())
+
+# 上游订阅：只收还在等、修好以后这里有东西要删或要改的（.aktant/notifications/docs/upstream.md）。有动静时单元格末尾说
+# 一行，并指到工作区里引用这个链接的地方，所以文档与代码里引用上游写完整链接。对外的事用小亮的 GitHub 账号，他授权过。
+# root=kw：poc/ 被 workbench 的外层仓库整个忽略，从 workbench 根搜不到这里的引用处。
+%run /home/t103o/workbench/.aktant/notifications/upstream.py
+上游 = watch(
+    # wakeup.py 的唤醒描述符是为它写的绕路：上游登记了 set_wakeup_fd，就删掉 wakeup.py 与它的 --ext。
+    "https://github.com/ipython/ipykernel/issues/881",
+    # 设计文档“边界”：前台的 anyio.run_process 中断不下来；修好就改那一条边界。
+    "https://github.com/agronholm/anyio/issues/1518",
+    # 设计文档“边界”：一眼与前台一格交错时，IPython 给 %notebook 收输出的那份捕获摘不掉。
+    "https://github.com/ipython/ipython/issues/15490",
+    # 规格“输出”与设计文档“边界”：子壳里的请求（一眼）改写后台线程输出的退路。
+    "https://github.com/ipython/ipykernel/issues/1603",
+    # 我们提的修复（ipykernel#1602 的 display 记号），等评审。改动在 workbench/external/ipykernel 的
+    # fix-display-history-count 分支，推到 MichengLiang/ipykernel；合并或关闭以后删掉 external/ipykernel，从名单里拿掉。
+    "https://github.com/ipython/ipykernel/pull/1604",
+    root=kw,
+)

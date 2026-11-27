@@ -2,8 +2,9 @@
 
 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次取消。Python 的信号处理函数只在主线程执行
 字节码时运行，而这时主线程睡在事件循环的等待里；kernel 没有登记唤醒描述符，信号叫不醒它，中断要等别的事情把循环
-叫醒才生效（ipykernel#881，``docs/design.rst`` 的“中断只打前台”）。这里做 asyncio 的 ``add_signal_handler`` 做的那件事：
-一对 socket，写端登记为唤醒描述符，读端挂在事件循环上，读到的字节丢掉。
+叫醒才生效（``docs/design.rst`` 的“中断只打前台”；上游 https://github.com/ipython/ipykernel/issues/881 修好以后，
+这个扩展连同它的 ``--ext`` 就删掉）。这里做 asyncio 的 ``add_signal_handler`` 做的那件事：一对 socket，写端登记为
+唤醒描述符，读端挂在事件循环上，读到的字节丢掉。
 
 它不改任何信号的处理方式。kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西。
 """

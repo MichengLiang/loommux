@@ -159,7 +159,7 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的回溯默认带颜色，pytest 在终端之外要 ``--color=yes``）。
 归属看父消息号：格子起的 asyncio 任务带着这一格的上下文，它在这一格结束以后才打印的内容仍归这一格。后台线程没有
 自己的父消息上下文，ipykernel 把它的打印归到最近一次请求：之后没有新请求时归这一格，之后交了一格或看了一眼，就归
-那一格或那一眼（ipykernel#1603）。线程要让输出留在起它的那一格，就在线程里先调 ``get_ipython().set_thread_parent(parent)``，
+那一格或那一眼（https://github.com/ipython/ipykernel/issues/1603）。线程要让输出留在起它的那一格，就在线程里先调 ``get_ipython().set_thread_parent(parent)``，
 ``parent`` 是在那一格里用 ``get_ipython().get_parent()`` 取到的。槽位被覆盖以后才到、仍归这一格的内容，不再进槽位，
 进这一生的历史（见“历史”）。
 
