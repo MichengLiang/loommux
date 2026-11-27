@@ -28,7 +28,7 @@
 
    bench = await Workbench.start()
    await bench.enter(kernel_wait.daemon)
-   door = await bench.serve(port=8811)      # 需要时开门：HTTP 与检查器网页
+   door = await bench.serve(port=8811, app=kernel_wait.create_app)   # 需要时开门：页面、Agent 那扇门、检查器与对象协议
 
 作为独立的守护进程：
 
@@ -50,8 +50,8 @@
 
 入口先绑好端口、开始听，再把监听套接字交给 ``RuntimeServer``；所以报出这一行时已经连得上。
 
-进程入口用 Hypermorph 的 ``RuntimeServer``，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），同一个地址的
-``/`` 是检查器网页；Ctrl+C 或 SIGTERM 先收掉全部 kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
+进程入口用 Hypermorph 的 ``RuntimeServer``，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），地址上装的是
+``create_app`` 的全部（下文“门”）；Ctrl+C 或 SIGTERM 先收掉全部 kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 （跨格子）或 ``PythonClient.remote(地址)`` 连进来，句柄的用法与本地相同。
 
 守护者的宿主必须跑 asyncio 事件循环。Workbench 的宿主线程是 asyncio；自己写宿主时（例如测试里的 ``anyio.run``），
@@ -680,6 +680,48 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   最里面的至多 6 帧。``speaker()`` 记登记的地方用同一条规则。
 * 数 token 的规则同醒来那一页：看得见的字、``o200k_base``。
 
+
+## 门
+
+.. code-block:: python
+
+   kernel_wait.create_app(runtime, *, browser=BROWSER) -> fastapi.FastAPI
+
+装配一个地址（``kernel_wait/http.py``）：
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - 路径
+     - 内容
+   * - ``/objects``、``/object/…``、``/commands`` 等
+     - Hypermorph 的对象协议，原样；读到的状态里是原文
+   * - ``/inspector``
+     - Hypermorph 的检查器
+   * - ``/``、``/assets``
+     - kernel-wait 的页面（``browser`` 目录里的构建产物）；目录不存在时不挂
+   * - ``POST /kernels/{name}/cell``
+     - 交一格并等，交回醒来那一页
+   * - ``POST /kernels/{name}/look``
+     - 看一眼并等，交回醒来那一页
+
+两条路由的请求体是 JSON，字段与同名函数的参数一一对应：
+
+* ``cell``：``source``（必填）、``full_output``（默认 ``false``）、``watches``（名字的列表，默认空）、``timeout``、
+  ``silence``（秒，省略时取格子头，格子头也没说时各 10 秒）。
+* ``look``：``source``、``full_output``、``timeout``、``silence``。
+
+回答：
+
+* ``200``，``text/plain; charset=utf-8``：醒来那一页，与 IPython 里 ``repr(await kernel_wait.cell(...))`` 逐字相同。
+* ``404``：没有叫这个名字的 kernel。
+* ``409``：kernel 此刻不能交（守卫的原因，例如正在执行另一格），正文是原因。
+* ``422``：请求体不对，或格子头的语法不对、同一个说法两处都说了（``ValueError`` 的原话）。这时什么都不交。
+
+连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。路由不接着等已有的票（设计文档“边界”）。
+
+
 ## 收束与所有权
 
 * 守护者拥有它拉起的 kernel 进程、每一生的 cgroup、它们的通信目录与它打开的对象。退出时先收掉全部进程（每一生写
@@ -729,6 +771,12 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 交付：看得见的字、``o200k_base`` 的 token 数、提示语
    * - ``src/kernel_wait/waiting.py``
      - 观察者的等：``wait``、``cell``、``look``、唤醒条件与醒来那一页
+   * - ``src/kernel_wait/http.py``
+     - 门：对象协议、检查器、页面与两条交回那一页的路由装在一个地址上（``create_app``）
+   * - ``src/kernel_wait/web/``
+     - 页面工程（React）：kernel 们、Agent 视角；壳与组件按拷贝对齐，账本是 ``vendored.json``
+   * - ``src/kernel_wait/browser/``
+     - 页面的构建产物，``just web`` 生成，不进 Git
    * - ``src/kernel_wait/__main__.py``
      - 守护进程入口
    * - ``story/journey.py``
