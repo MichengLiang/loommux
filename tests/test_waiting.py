@@ -2,7 +2,7 @@
 
 import sqlite3
 from collections.abc import AsyncIterator, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from typing import Any, cast
 
@@ -462,7 +462,7 @@ def _library(path: Path, rows: list[tuple[int, str, str | None]]) -> Path:
 
     with HistoryAccessor(hist_file=str(path)):
         pass
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("INSERT INTO sessions VALUES (1, '2026-11-27 00:00:00', NULL, NULL, '')")
         for number, source, output in rows:
             connection.execute("INSERT INTO history VALUES (1, ?, ?, ?)", (number, source, source))
@@ -524,7 +524,7 @@ async def test_cell_polls_until_the_recorder_writes_its_output(tmp_path: Path) -
 
         async def write_later() -> None:
             await anyio.sleep(0.3)
-            with sqlite3.connect(library) as connection:
+            with closing(sqlite3.connect(library)) as connection, connection:
                 connection.execute("INSERT INTO output_history VALUES (1, 1, 'written\n')")
 
         tasks.start_soon(write_later)

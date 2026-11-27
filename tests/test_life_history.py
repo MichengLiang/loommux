@@ -5,7 +5,7 @@
 
 import sqlite3
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +53,7 @@ async def _history_file(build: ObjectHandle[Any]) -> Path:
 
 def _inputs(path: Path) -> list[tuple[int, str]]:
     # 可写地打开：进程死在写库的中途时留下热日志，读之前要先回滚它，只读的连接做不到（docs/reference/spec.rst 的“历史”）。
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         return connection.execute("SELECT line, source FROM history ORDER BY session, line").fetchall()
 
 
@@ -69,7 +69,7 @@ async def _written(path: Path, mark: str) -> None:
 def _in_shared(mark: str) -> bool:
     if not _SHARED.exists():
         return False
-    with sqlite3.connect(f"file:{_SHARED}?mode=ro", uri=True) as connection:
+    with closing(sqlite3.connect(f"file:{_SHARED}?mode=ro", uri=True)) as connection, connection:
         return connection.execute("SELECT count(*) FROM history WHERE source LIKE ?", (f"%{mark}%",)).fetchone()[0] > 0
 
 
