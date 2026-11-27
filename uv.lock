@@ -392,6 +392,7 @@ requires-dist = [
     { name = "httpx", extras = ["socks"], marker = "extra == 'http-client'", specifier = ">=0.28.1,<1" },
     { name = "httpx-sse", marker = "extra == 'http'", specifier = ">=0.4.3,<1" },
     { name = "httpx-sse", marker = "extra == 'http-client'", specifier = ">=0.4.3,<1" },
+    { name = "hypermorph", extras = ["store"], marker = "extra == 'hosting'", editable = "../../playground/Hypermorph" },
     { name = "ipython", marker = "extra == 'ipython'", specifier = ">=9,<10" },
     { name = "jsonpatch", specifier = ">=1.34,<2" },
     { name = "jsonpointer", specifier = ">=3.2,<4" },
@@ -405,7 +406,7 @@ requires-dist = [
     { name = "trio", marker = "extra == 'server'", specifier = ">=0.35,<1" },
     { name = "typer", marker = "extra == 'typer'", specifier = ">=0.29.1,<1" },
 ]
-provides-extras = ["ipython", "http", "http-client", "server", "store", "mcp", "typer", "kernel-desk"]
+provides-extras = ["ipython", "http", "http-client", "server", "store", "mcp", "hosting", "typer", "kernel-desk"]
 
 [package.metadata.requires-dev]
 docs = [
