@@ -142,15 +142,23 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
     began = time.perf_counter()
     at: dict[str, float] = {}
 
-    async def waiter(label: str, handle: ObjectHandle[Any], until: Any, **alarms: float) -> None:
-        woken[label] = await kernel_wait.wait(handle, until, **alarms)
+    async def waiter(label: str, handle: ObjectHandle[Any], until: Any, *, on: Any = None, **alarms: float) -> None:
+        woken[label] = await kernel_wait.wait(handle, until, on=on, **alarms)
         at[label] = time.perf_counter() - began
 
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(partial(waiter, "ready", build, kernel_wait.watch_finished("ready"), timeout=30, silence=30))
         tasks.start_soon(partial(waiter, "halfway", build, kernel_wait.watch_finished("halfway"), timeout=30, silence=30))
         tasks.start_soon(
-            partial(waiter, "远程 pipeline", remote_build, kernel_wait.watch_finished("pipeline"), timeout=30, silence=1.5)
+            partial(
+                waiter,
+                "远程 pipeline",
+                remote_build,
+                kernel_wait.watch_finished("pipeline"),
+                timeout=30,
+                silence=1.5,
+                on=kernel_wait.watch_part("pipeline"),
+            )
         )
         woken["train"] = await kernel_wait.cell(train, "sum(range(10**6))")
         at["train"] = time.perf_counter() - began
@@ -170,6 +178,24 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
     assert woke.reason == "reached" and woke.state["watches"]["pipeline"]["status"] == "ok"
     assert "{'processed': 8}" in woke.state["watches"]["pipeline"]["output"]
     tell("批准以后 pipeline 结束，返回值 {'processed': 8}")
+
+    # 静默是等的那件事的动静：一个监视每 0.25 秒说一句，前台一格一声不吭；等这一格的人照样在静默闹钟处醒来。
+    # 到点给得远（20 秒），断言原因与用时上界，慢机器上也不翻转。
+    await kernel_wait.cell(
+        build,
+        "async def chatter():\n    for line in range(16):\n        print('chatter', line)\n        await anyio.sleep(0.25)\n"
+        "watches.start('chatter', chatter())",
+    )
+    began = time.perf_counter()
+    woke = await kernel_wait.cell(build, "await anyio.sleep(3)", timeout=20, silence=1)
+    quiet_after = time.perf_counter() - began
+    assert woke.reason == "quiet" and quiet_after < 2.5, (woke, quiet_after)
+    chatter = woke.state["watches"]["chatter"]
+    assert chatter["status"] == "running" and chatter["output"].count("\n") >= 2, chatter
+    tell(f"监视 chatter 在说话，前台一格不出声：{quiet_after:.2f} s 报 quiet（静默只看这一格）")
+    assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=10)).reason == "reached"
+    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("chatter"), timeout=10, on=kernel_wait.watch_part("chatter"))
+    assert woke.reason == "reached", woke
 
 
 # 格子里起一个吃 300 MB 的子进程，再同步睡着：kernel 正忙。try/finally 让中断以后子进程也随之收掉。

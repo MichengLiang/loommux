@@ -23,6 +23,8 @@ _HOMES = {
     "is_idle": "kernel_wait.waiting",
     "cell_finished": "kernel_wait.waiting",
     "watch_finished": "kernel_wait.waiting",
+    "cell_part": "kernel_wait.waiting",
+    "watch_part": "kernel_wait.waiting",
     "notify": "kernel_wait.sideband",
 }
 
@@ -33,18 +35,20 @@ __all__ = [
     "Wakeup",
     "cell",
     "cell_finished",
+    "cell_part",
     "daemon",
     "is_idle",
     "notify",
     "wait",
     "watch_finished",
+    "watch_part",
 ]
 
 if TYPE_CHECKING:
     from kernel_wait.application import Daemon, NameTakenError, daemon
     from kernel_wait.kernel import Kernel
     from kernel_wait.sideband import notify
-    from kernel_wait.waiting import Wakeup, cell, cell_finished, is_idle, wait, watch_finished
+    from kernel_wait.waiting import Wakeup, cell, cell_finished, cell_part, is_idle, wait, watch_finished, watch_part
 
 
 def __getattr__(name: str) -> Any:

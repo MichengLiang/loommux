@@ -33,7 +33,8 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
 
    await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)
    woke = await kernel_wait.cell(build, "watches.start('test', run_tests())")   # 提交，再等这一格；最多 10 秒
-   woke = await kernel_wait.wait(build, kernel_wait.watch_finished("test"), timeout=900, silence=120)
+   woke = await kernel_wait.wait(build, kernel_wait.watch_finished("test"), timeout=900, silence=120,
+                                 on=kernel_wait.watch_part("test"))   # 静默只看这个监视
    woke.reason, woke.output
 
    board = await bench.client.get("board")             # 看板：守护者每 2 秒读一遍每一生的 cgroup，一个 kernel 一行

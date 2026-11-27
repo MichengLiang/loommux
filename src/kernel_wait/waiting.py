@@ -2,7 +2,7 @@
 
 守护者里没有"等"（``docs/design.rst`` 的"等待属于观察者"）。等本身是 Hypermorph 的 ``wait``：任何对象句柄，本地与远程
 一样，醒来的规矩只在 SDK 写一处。这里给它两个闹钟各 10 秒的默认值，把醒来的结果画成给 Agent 读的那一页，再加上 kernel
-自己的几个唤醒条件。
+自己的几个唤醒条件，以及静默看的那几部分（``on``）。
 """
 
 from __future__ import annotations
@@ -96,28 +96,40 @@ class Wakeup:
 
 # timeout 不是取消，是观察者的闹钟：到点是一种醒来，要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，
 # 所以它是参数（与 Hypermorph 的 wait 同一个理由；ruff 的 ASYNC109 在 pyproject 里对本文件豁免）。
-async def wait(handle: ObjectHandle[Any], until: Callable[[State], bool], *, timeout: float = 10, silence: float = 10) -> Wakeup:
+async def wait(
+    handle: ObjectHandle[Any],
+    until: Callable[[State], bool],
+    *,
+    timeout: float = 10,
+    silence: float = 10,
+    on: Callable[[State], object] | None = None,
+) -> Wakeup:
     """观察 handle，直到唤醒条件成立、对象结束、静默或到点，以先到者为准；规矩是 Hypermorph 的 ``wait``。
 
     - reached：until(state) 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回。
     - ended：对象结束了，state 是它的最终状态。
-    - quiet：连续 silence 秒没有新版本。第一帧不算新版本，静默从开始等与最近一个新版本中较晚的一刻算起。
+    - quiet：连续 silence 秒里，看的那一部分（on）没有变；省略 on 时是没有新版本。第一帧不算变化，静默从开始等与
+      最近一次变化中较晚的一刻算起。
     - timeout：从开始等算起过了 timeout 秒。两个闹钟同时到，报告 quiet：它能分清卡住与慢，到点分不清。
+
+    on 是状态的投影（与 until 收到同一个只读视图），结果与上一次 != 才算变化；它只管什么算动静，until 照旧读整个状态。
+    kernel 对象里同住着前台一格、后台的监视与环境的话，等其中一件就交它那一部分（cell_part、watch_part），别的东西
+    说话不重拨静默闹钟。
 
     取消这次等待只结束观察，被观察的东西照常运行。
 
     :raises ValueError: timeout 或 silence 不是正数。
     """
 
-    woke = await hypermorph.wait(handle, until, timeout=timeout, silence=silence)
+    woke = await hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=on)
     return Wakeup(woke.reason, woke.snapshot.to_dict())
 
 
 async def cell(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, silence: float = 10) -> Wakeup:
-    """交一格，再等这一格结束。kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。"""
+    """交一格，再等这一格结束；静默只看这一格（cell_part）。kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。"""
 
     ticket = str(await handle.submit(source))
-    return await wait(handle, cell_finished(ticket), timeout=timeout, silence=silence)
+    return await wait(handle, cell_finished(ticket), timeout=timeout, silence=silence, on=cell_part)
 
 
 def is_idle(state: State) -> bool:
@@ -143,3 +155,18 @@ def watch_finished(name: str) -> Callable[[State], bool]:
         return watch is not None and watch["status"] != "running"
 
     return finished
+
+
+def cell_part(state: State) -> object:
+    """最近一格：槽位（票号、状态、错误）与它的输出。环境的话不算：体征说内存越线，不说明这一格在往前走。"""
+
+    return state["cell"], state["output"]
+
+
+def watch_part(name: str) -> Callable[[State], object]:
+    """这个名字的监视（状态、输出、错误）；还没登记时为 None。"""
+
+    def part(state: State) -> object:
+        return state["watches"].get(name)
+
+    return part

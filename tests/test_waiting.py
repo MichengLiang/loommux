@@ -20,11 +20,16 @@ def anyio_backend() -> str:
 
 class Lamp(LiveObject):
     level: int = 0
+    hum: int = 0
 
     @modifies("level")
     def brighten(self) -> int:
         self.level += 1
         return self.level
+
+    @modifies("hum")
+    def buzz(self) -> None:
+        self.hum += 1
 
 
 @asynccontextmanager
@@ -84,6 +89,22 @@ async def test_both_alarms_due_together_report_quiet() -> None:
     assert woke.reason == "quiet"
 
 
+async def test_changes_outside_the_part_on_watches_do_not_keep_the_wait_awake() -> None:
+    # 别处一直在变，看的那一部分不动：静默照样到。到点远在 60 秒后，结论不随机器快慢翻转。
+    async with lamp() as (_, handle), anyio.create_task_group() as tasks:
+
+        async def keep_buzzing() -> None:
+            while True:
+                await handle.buzz()
+                await anyio.sleep(0.02)
+
+        tasks.start_soon(keep_buzzing)
+        with anyio.fail_after(30):
+            woke = await waiting.wait(handle, never, timeout=60, silence=0.2, on=lambda state: state["level"])
+        tasks.cancel_scope.cancel()
+        assert woke.reason == "quiet" and woke.state["hum"] > 0
+
+
 async def test_an_object_that_ends_ends_the_wait() -> None:
     observing = anyio.Event()
 
@@ -141,6 +162,26 @@ def test_watch_finished_once_registered_and_no_longer_running() -> None:
     assert not finished(kernel_state())
     assert not finished(kernel_state(watches={"test": {"status": "running", "output": "", "error": None}}))
     assert finished(kernel_state(watches={"test": {"status": "cancelled", "output": "", "error": None}}))
+
+
+def test_the_cell_part_is_the_slot_and_its_output_without_the_notices() -> None:
+    state = kernel_state()
+    talking = state | {
+        "notices": ["⚠ 体征｜可用内存跌破 2G"],
+        "watches": {"w": {"status": "running", "output": "x", "error": None}},
+    }
+    assert waiting.cell_part(talking) == waiting.cell_part(state)
+    assert waiting.cell_part(state | {"output": "a\nb\nc\n"}) != waiting.cell_part(state)
+    assert waiting.cell_part(kernel_state(cell_status="ok")) != waiting.cell_part(state)
+
+
+def test_the_watch_part_is_that_watch_alone() -> None:
+    part = waiting.watch_part("test")
+    running = {"status": "running", "output": "", "error": None}
+    assert part(kernel_state()) is None
+    assert part(kernel_state(watches={"test": running})) == running
+    other = kernel_state(watches={"test": running, "other": running | {"output": "chatter"}})
+    assert part(other) == part(kernel_state(watches={"test": running}))
 
 
 def test_a_wakeup_shows_the_reason_the_cell_and_the_last_lines() -> None:

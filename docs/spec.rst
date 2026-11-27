@@ -385,20 +385,24 @@ notice 的前端照样显示这一行。
 
 ## 观察者的等
 
-``wait(handle, until, *, timeout=10, silence=10) -> Wakeup``
+``wait(handle, until, *, timeout=10, silence=10, on=None) -> Wakeup``
    观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``，
    这里只给两个闹钟各 10 秒的默认值，并把结果交成 ``Wakeup``：
 
    * ``reached``：``until(state)`` 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回；对象结束前的
      最终状态也先查。
    * ``ended``：对象结束（例如 kernel 被回收），``state`` 是它的最终状态。
-   * ``quiet``：连续 ``silence`` 秒没有新版本。第一帧不算新版本，静默从开始等与最近一个新版本中较晚的一刻算起。
+   * ``quiet``：连续 ``silence`` 秒里，看的那一部分（``on``）没有变；省略 ``on`` 时是没有新版本。第一帧不算变化，
+     静默从开始等与最近一次变化中较晚的一刻算起。
    * ``timeout``：从开始等算起过了 ``timeout`` 秒。两个闹钟同时到，报告 ``quiet``。
 
-   ``timeout`` 与 ``silence`` 必须是正数。离开（取消这次等待）只结束观察，被观察的东西照常运行。
+   ``on`` 是状态的投影，与 ``until`` 收到同一个只读视图，结果与上一次 ``!=`` 才算变化；它只管什么算动静，
+   ``until`` 照旧读整个状态。``timeout`` 与 ``silence`` 必须是正数。离开（取消这次等待）只结束观察，被观察的东西
+   照常运行。
 
 ``cell(handle, source, *, timeout=10, silence=10) -> Wakeup``
-   ``submit(source)``，再 ``wait`` 到这一格结束。kernel 不能交格子时，守卫的 ``CommandUnavailableError`` 原样抛出。
+   ``submit(source)``，再 ``wait`` 到这一格结束，``on=cell_part``：监视在说话、环境在说话都不算这一格的动静。kernel
+   不能交格子时，守卫的 ``CommandUnavailableError`` 原样抛出。
 
 唤醒条件：
 
@@ -406,6 +410,11 @@ notice 的前端照样显示这一行。
 * ``cell_finished(ticket)``：这一格结束了，或者槽位已经被后来的格子占用（kernel 一次只执行一格，后来的格子能交进来，
   这一格必然已经结束）。
 * ``watch_finished(name)``：这个名字的监视已经登记过，而且不在运行。
+
+看的那一部分（交给 ``on``）：
+
+* ``cell_part(state)``：最近一格的槽位（票号、状态、错误）与它的输出。
+* ``watch_part(name)``：这个名字的监视（状态、输出、错误）。
 
 ``Wakeup`` 有 ``reason`` 与 ``state``（醒来时看到的状态字典），``output`` 是 ``state["output"]``（原样，带着转义码），
 ``notices`` 是 ``state["notices"]``。在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、状态、错误）、输出的
