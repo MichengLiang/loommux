@@ -272,6 +272,8 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
   没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回空列表。
 * 守护者在命令里用 IPython 的 ``HistoryAccessor`` 读这个文件，不经过格子，也不经过子壳：kernel 忙着、卡住、进程已经
   退出时都照样交回。
+* 读的一方用可写的连接打开（``HistoryAccessor`` 就是）。进程死在写库的中途时，库旁边留下一个热日志，SQLite 在读之前
+  先把它回滚；只读打开（``mode=ro``）回滚不了，读时报 ``attempt to write a readonly database``。
 * 只读（``@modifies()``）：不改状态，观察者收不到新版本。
 
 ``Entry`` 的字段：``number``（格子号）、``ticket``（这一格的票号；认不出时为 None）、``source``（输入）、``output``
