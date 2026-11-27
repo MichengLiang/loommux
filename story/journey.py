@@ -1,4 +1,5 @@
-"""kernel-wait 的旅程：用 Workbench 托管真实的守护者，把故事走一遍，每一幕带断言；尾声把同一个守护者托在进程里再走一小段。
+"""kernel-wait 的旅程：用 Workbench 托管真实的守护者，把故事走一遍，每一幕带断言；尾声把同一个守护者托在进程里再走一小段，
+再看它被 SIGKILL 时每一生自己收掉。
 
 运行：``just story``。这里的调用就是 IPython 里会敲的那一组（README 的"手感"），只是每一格换成了一个函数。
 任何一条断言不成立，脚本以非零状态退出。
@@ -499,6 +500,41 @@ async def epilogue_daemon_process() -> None:
         raise AssertionError(f"守护进程退出以后 lab 的进程 {kernel_pid} 还活着")
 
 
+async def epilogue_daemon_killed() -> None:
+    act("尾声 守护进程被 SIGKILL：来不及收尾，每一生自己收掉")
+    command = [sys.executable, "-m", "kernel_wait", "--port", "0", "--announce"]
+    with tempfile.TemporaryFile() as log:
+        async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
+            assert server.stdout is not None
+            with anyio.fail_after(30):
+                address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+            async with (
+                httpx.AsyncClient(trust_env=False) as http,
+                PythonClient.remote(address, client=http) as client,
+            ):
+                await (await client.get("daemon")).create("orphan")
+                orphan = await client.get("orphan")
+                assert (await kernel_wait.wait(orphan, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
+                woke = await kernel_wait.cell(
+                    orphan,
+                    "import os, subprocess\nprint(os.getpid(), subprocess.Popen(['sleep', '300'], start_new_session=True).pid)",
+                )
+                assert woke.state["cell"]["status"] == "ok", woke
+                kernel_pid, sleeper_pid = (int(part) for part in woke.output.split())
+            # 先拿到两个进程的 pidfd：它们退出时变得可读，不必去猜进程号有没有被复用。
+            exits = [os.pidfd_open(kernel_pid), os.pidfd_open(sleeper_pid)]
+            server.kill()
+            await server.wait()
+    try:
+        with anyio.fail_after(10):
+            for exit_ in exits:
+                await anyio.wait_readable(exit_)
+    finally:
+        for exit_ in exits:
+            os.close(exit_)
+    tell(f"守护进程被 SIGKILL：orphan 的进程 {kernel_pid} 与它在新会话里起的 sleep {sleeper_pid} 都由这一生的守夜人收掉")
+
+
 async def main() -> None:
     began = time.perf_counter()
     before = {path.name for path in Path.cwd().iterdir()}
@@ -534,6 +570,7 @@ async def main() -> None:
     else:
         raise AssertionError(f"守护者关掉以后 train 的进程 {train_pid} 还活着")
     await epilogue_daemon_process()
+    await epilogue_daemon_killed()
     leftovers = {path.name for path in Path.cwd().iterdir()} - before
     assert not leftovers, f"当前目录里多出了 {leftovers}"
     print(f"\n十一幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")

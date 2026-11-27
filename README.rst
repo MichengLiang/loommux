@@ -10,6 +10,7 @@ kernel-wait 是一个守护者：一个 Python 对象，按名字拉起与收掉
 
 kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一个 scope 里：重启、回收或关掉守护者时，这一生派生的
 全部进程一起收掉，逃出进程组的开发服务器、双重 fork 出来的进程也在内。
+守护者被强杀、来不及收尾时，每一生里的守夜人自己收掉这一生。
 
 守护者建在 Hypermorph 上：在 IPython 里交给 Workbench 托管，它跨格子存活；交给 ``RuntimeServer``\ ，它就是守护进程。
 本地与远程的句柄写法相同，同一个地址还有一张检查器网页。
@@ -107,6 +108,7 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
        wakeup.py              kernel 里：让 SIGINT 叫醒事件循环（IPython 扩展）
        underscore.py          kernel 里：看一眼不改 _（IPython 扩展）
        history.py             kernel 里：把每一格的完整输出写进这一生的历史库（IPython 扩展）
+       lifeline.py            kernel 里：守护者不在了，这一生自己收掉（IPython 扩展；当脚本运行时就是守夜人）
        sideband.py            旁路消息：kernel 对守护者说的控制话与 notify
        waiting.py             观察者的等：wait、cell、look 与唤醒条件；cell 被覆盖时从历史取回自己那一格
        __main__.py            守护进程入口
@@ -128,3 +130,4 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
        test_life_history.py   每一生一个历史库：不写共用库，重启、回收删掉，进程退出留着（真 kernel）
        test_history_outputs.py  记录器：每一格的完整输出与 kernel 对象的 output 相同，一眼、监视、环境的话不进（真 kernel）
        test_history_command.py  history 命令：按号、按票、守卫，忙着与进程退出以后照样翻（真 kernel）
+       test_lifeline.py       守护者不在了，这一生自己收掉：守护进程被 SIGKILL、守护者死在启动期间、每一生一个守夜人（真守护进程）

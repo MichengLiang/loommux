@@ -24,7 +24,7 @@ SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect")
 
 
 class _OwnInterpreter(KernelSpecManager):
-    """总是交出"在新 scope 里运行的守护者的解释器 + 监视登记处 + 这个 kernel 的历史库 + 开机文件"这一份内核规格。
+    """总是交出"在新 scope 里运行的守护者的解释器 + 监视登记处 + 这个 kernel 的历史库 + 守夜人 + 开机文件"这一份内核规格。
 
     按名字查 ``python3`` 会先命中用户目录里登记的同名内核，它可能指向别的环境；kernel 必须与守护者在同一个环境，
     才有 ``kernel_wait.watches`` 可加载。
@@ -40,6 +40,8 @@ class _OwnInterpreter(KernelSpecManager):
         arguments = [
             *("--ext", "kernel_wait.watches", "--ext", "kernel_wait.wakeup", "--ext", "kernel_wait.underscore"),
             *("--ext", "kernel_wait.history"),
+            # 守护者来不及收尾就消失时，这一生自己收掉（docs/design.rst 的“守护者不在了，这一生自己收掉”）。
+            *("--ext", "kernel_wait.lifeline"),
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生
             # （docs/design.rst 的“这一生的历史”）。
             f"--HistoryManager.hist_file={self._history}",
