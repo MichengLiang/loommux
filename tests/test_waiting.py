@@ -1,14 +1,19 @@
 """等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/spec.rst 的"观察者的等"）。"""
 
+import sqlite3
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
-from typing import Any
+from pathlib import Path
+from typing import Any, cast
 
 import anyio
 import pytest
 from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runtime, modifies
+from IPython.core.history import HistoryAccessor
 
 from kernel_wait import waiting
+from kernel_wait.events import CellFinished, CellRunning
+from kernel_wait.kernel import Kernel
 
 pytestmark = pytest.mark.anyio
 
@@ -253,3 +258,128 @@ def test_a_look_page_shows_the_look_and_its_output_without_the_notices() -> None
     woke = waiting.Wakeup("reached", state, slot="glance")
     assert woke.output == "'epoch 3/10'\n"
     assert repr(woke).splitlines() == ["Wakeup(reached) · kernel busy", "  look-1 ok", "  │ 'epoch 3/10'"]
+
+
+def test_a_page_overtaken_by_a_later_cell_draws_its_own_cell_from_the_history() -> None:
+    state = kernel_state(ticket="cell-8") | {"notices": ["属于 cell-8 的话"]}
+    entry = {"number": 3, "ticket": "cell-7", "source": "x", "output": "mine\n"}
+    woke = waiting.Wakeup("reached", state, ticket="cell-7", entry=entry)
+    assert woke.output == "mine\n"
+    assert repr(woke).splitlines() == [
+        "Wakeup(reached) · kernel busy",
+        "  cell-7 · In[3] · 已被 cell-8 覆盖，取自这一生的历史",
+        "  │ mine",
+    ]
+
+
+def test_a_page_overtaken_says_when_the_output_is_not_written_yet_or_gone() -> None:
+    state = kernel_state(ticket="cell-8")
+    unwritten = {"number": 3, "ticket": "cell-7", "source": "x", "output": None}
+    assert repr(waiting.Wakeup("reached", state, ticket="cell-7", entry=unwritten)).splitlines() == [
+        "Wakeup(reached) · kernel busy",
+        "  cell-7 · In[3] · 已被 cell-8 覆盖，输出还没写进历史",
+    ]
+    assert repr(waiting.Wakeup("reached", state, ticket="cell-7")).splitlines() == [
+        "Wakeup(reached) · kernel busy",
+        "  cell-7 · 已被 cell-8 覆盖，这一生已经结束，取不回",
+    ]
+
+
+def test_a_page_whose_cell_is_still_in_the_slot_is_drawn_from_the_slot() -> None:
+    woke = waiting.Wakeup("reached", kernel_state(cell_status="ok"), ticket="cell-1")
+    assert woke.overtaken_by is None
+    assert repr(woke).splitlines()[1] == "  cell-1 ok"
+
+
+def _library(path: Path, rows: list[tuple[int, str, str | None]]) -> Path:
+    """照 IPython 的表写一个只有一个会话的历史库：每行（格子号, 输入, 输出）；输出为 None 时不写那一行。"""
+
+    with HistoryAccessor(hist_file=str(path)):
+        pass
+    with sqlite3.connect(path) as connection:
+        connection.execute("INSERT INTO sessions VALUES (1, '2026-11-27 00:00:00', NULL, NULL, '')")
+        for number, source, output in rows:
+            connection.execute("INSERT INTO history VALUES (1, ?, ?, ?)", (number, source, source))
+            if output is not None:
+                connection.execute("INSERT INTO output_history VALUES (1, ?, ?)", (number, output))
+    return path
+
+
+class _Overtaken:
+    """一个 kernel 句柄：交一格时，它在交回票号之前就让这一格开始、结束，再交下一格占住槽位。
+
+    等的人醒来的第一帧里，槽位已经是别人的格子：观察跳过了这一格结束的那几版，正是 cell() 要从历史里取回自己那一格的
+    情形。restart 为真时，结束以后先重启、换到新的一生再交下一格。
+    """
+
+    def __init__(self, handle: ObjectHandle[Any], runtime: Runtime, kernel: Kernel, library: Path, *, restart: bool) -> None:
+        self._handle = handle
+        self._runtime = runtime
+        self._kernel = kernel
+        self._library = library
+        self._restart = restart
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._handle, name)
+
+    async def submit(self, source: str) -> str:
+        ticket = str(await self._handle.submit(source))
+        await self._runtime.submit(self._kernel._accept, 1, CellRunning(ticket, 1))
+        await self._runtime.submit(self._kernel._accept, 1, CellFinished(ticket, "ok", None))
+        if self._restart:
+            await self._handle.restart()
+            await self._runtime.submit(self._kernel._ready, 2, 4343, self._library)
+        await self._handle.submit("later")
+        return ticket
+
+
+@asynccontextmanager
+async def _overtaken(library: Path, *, restart: bool = False) -> AsyncIterator[ObjectHandle[Any]]:
+    async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
+        kernel = objects.open("build", Kernel(cwd="/work"))
+        await runtime.submit(kernel._ready, 1, 4242, library)
+        handle = await client.get("build")
+        yield cast("ObjectHandle[Any]", _Overtaken(handle, runtime, kernel, library, restart=restart))
+
+
+async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path: Path) -> None:
+    library = _library(tmp_path / "history.sqlite", [(1, "mine", "mine\n")])
+    async with _overtaken(library) as handle:
+        with anyio.fail_after(5):
+            woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
+    assert (woke.reason, woke.ticket, woke.overtaken_by) == ("reached", "cell-1", "cell-2")
+    assert woke.entry == {"number": 1, "ticket": "cell-1", "source": "mine", "output": "mine\n"}
+    assert woke.output == "mine\n"
+
+
+async def test_cell_polls_until_the_recorder_writes_its_output(tmp_path: Path) -> None:
+    library = _library(tmp_path / "history.sqlite", [(1, "mine", None)])
+    async with _overtaken(library) as handle, anyio.create_task_group() as tasks:
+
+        async def write_later() -> None:
+            await anyio.sleep(0.3)
+            with sqlite3.connect(library) as connection:
+                connection.execute("INSERT INTO output_history VALUES (1, 1, 'written\n')")
+
+        tasks.start_soon(write_later)
+        with anyio.fail_after(5):
+            woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
+        assert woke.entry is not None and woke.entry["output"] == "written\n"
+
+
+async def test_cell_gives_up_polling_when_its_time_is_up(tmp_path: Path) -> None:
+    library = _library(tmp_path / "history.sqlite", [(1, "mine", None)])
+    async with _overtaken(library) as handle:
+        with anyio.fail_after(5):
+            woke = await waiting.cell(handle, "mine", timeout=0.3, silence=60)
+    assert woke.entry is not None and woke.entry["output"] is None
+    assert repr(woke).splitlines()[1] == "  cell-1 · In[1] · 已被 cell-2 覆盖，输出还没写进历史"
+
+
+async def test_cell_says_its_cell_is_gone_when_the_life_ended(tmp_path: Path) -> None:
+    library = _library(tmp_path / "history.sqlite", [(1, "mine", "mine\n")])
+    async with _overtaken(library, restart=True) as handle:
+        with anyio.fail_after(5):
+            woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
+    assert woke.entry is None
+    assert repr(woke).splitlines()[1] == "  cell-1 · 已被 cell-2 覆盖，这一生已经结束，取不回"

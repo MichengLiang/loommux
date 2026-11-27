@@ -10,10 +10,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
+import anyio
 import hypermorph
-from hypermorph import ObjectHandle, WaitReason
+from hypermorph import CommandUnavailableError, ObjectHandle, WaitReason
 
 type State = Mapping[str, Any]
 
@@ -68,15 +69,25 @@ class Wakeup:
     在 IPython 里显示为：原因与 kernel 状态，这一格，输出的最后几行（剥成看得见的字），再接环境的话——全部、单独成段。
     只给最后几行是这一页的版面：状态里输出是整段，要全文读 ``output``。``look`` 交回的那一页画的是最近一眼
     （``slot="glance"``）：这一眼与它的输出；环境的话属于格子，不在这一页上。
+
+    ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
+    那一格（``entry``），取不回时如实说；这时状态里的环境的话属于后来的那一格，不在这一页上。
     """
 
     reason: WaitReason
     state: State
     slot: Literal["cell", "glance"] = "cell"
+    ticket: str | None = None
+    entry: Mapping[str, Any] | None = None
 
     @property
     def output(self) -> str:
-        """这一页画的那个槽位（最近一格或最近一眼）的输出，原样，带着程序写的转义码。"""
+        """这一页画的那一格的输出，原样，带着程序写的转义码：最近一格或最近一眼。
+
+        槽位已经被后来的格子占了时，是从历史里取回的那一格的（还没写下、或取不回时为空）：状态里的输出属于后来那一格。
+        """
+        if self.overtaken_by is not None:
+            return "" if self.entry is None else self.entry["output"] or ""
         return self.state.get("output" if self.slot == "cell" else "glance_output", "")
 
     @property
@@ -84,18 +95,34 @@ class Wakeup:
         """环境在最近一格说的话。"""
         return list(self.state.get("notices") or ())
 
+    @property
+    def overtaken_by(self) -> str | None:
+        """醒来时占着槽位的后来那一格的票号；自己那一格还在槽位上，或不知道自己等的是哪张票时为 None。"""
+        current = self.state.get("cell")
+        if self.slot != "cell" or self.ticket is None or current is None or current["ticket"] == self.ticket:
+            return None
+        return current["ticket"]
+
     def __repr__(self) -> str:
         lines = [f"Wakeup({self.reason}) · kernel {self.state.get('status')}"]
-        if (cell := self.state.get(self.slot)) is not None:
+        if (later := self.overtaken_by) is not None:
+            lines.append(f"  {self._recalled(later)}")
+        elif (cell := self.state.get(self.slot)) is not None:
             error = "" if cell["error"] is None else f" · {cell['error']}"
             number = "" if cell["number"] is None else f" · In[{cell['number']}]"
             lines.append(f"  {cell['ticket']}{number} {cell['status']}{error}")
         lines += [f"  │ {line[:200]}" for line in _visible(self.output).splitlines()[-5:]]
         # 输出只给尾巴，本身就是一种截断；环境的话若混在其中或不显示，越线的那一句会在最需要它的时候看不见
         # （loommux 为同一个原因给 notice 单独一条通道）。所以它们单独成段、全部显示，上界由 kernel 对象守着。
-        if self.slot == "cell":
+        if self.slot == "cell" and later is None:
             lines += [f"  环境｜{notice}" for notice in self.notices]
         return "\n".join(lines)
+
+    def _recalled(self, later: str) -> str:
+        if self.entry is None:
+            return f"{self.ticket} · 已被 {later} 覆盖，这一生已经结束，取不回"
+        where = "取自这一生的历史" if self.entry["output"] is not None else "输出还没写进历史"
+        return f"{self.ticket} · In[{self.entry['number']}] · 已被 {later} 覆盖，{where}"
 
 
 # timeout 不是取消，是观察者的闹钟：到点是一种醒来，要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，
@@ -130,10 +157,39 @@ async def wait(
 
 
 async def cell(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, silence: float = 10) -> Wakeup:
-    """交一格，再等这一格结束；静默只看这一格（cell_part）。kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。"""
+    """交一格，再等这一格结束；静默只看这一格（cell_part）。kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。
 
+    观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
+    取回自己那一格，醒来的那一页画它（``docs/design.rst`` 的“这一生的历史”）。
+    """
+
+    deadline = anyio.current_time() + timeout
     ticket = str(await handle.submit(source))
-    return await wait(handle, cell_finished(ticket), timeout=timeout, silence=silence, on=cell_part)
+    woke = replace(await wait(handle, cell_finished(ticket), timeout=timeout, silence=silence, on=cell_part), ticket=ticket)
+    if woke.reason != "reached" or woke.overtaken_by is None:
+        return woke
+    return replace(woke, entry=await _recall(handle, ticket, deadline))
+
+
+async def _recall(handle: ObjectHandle[Any], ticket: str, deadline: float) -> Mapping[str, Any] | None:
+    """凭票号从这一生的历史里取回一格；取不回（这一生已经结束，或这张票不在这一生的历史里）时为 None。
+
+    取回的那一刻，这一格不一定已经写下：kernel 里的记录线程与守护者的读者各自收到收尾消息，两边没有先后。槽位已经被
+    后来的格子占了，记录线程随后就会写下，所以在剩下的时限里短轮询；时限用完仍没写下，就交回还没有输出的那一格。
+    """
+
+    while True:
+        try:
+            entries = cast("list[Mapping[str, Any]]", await handle.history(ticket=ticket))
+        except CommandUnavailableError:
+            return None
+        if not entries:
+            return None
+        (entry,) = entries
+        if entry["output"] is not None or anyio.current_time() >= deadline:
+            return entry
+        # 等的是 kernel 里另一个线程写下的文件，没有可以观察的版本。
+        await anyio.sleep(0.05)
 
 
 async def look(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, silence: float = 10) -> Wakeup:
