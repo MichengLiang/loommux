@@ -2,18 +2,27 @@
 default:
     @just --list
 
+python := justfile_directory() / "../../.venv/bin/python"
+web_dir := justfile_directory() / "src/kernel_wait/web"
+
 # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
 story:
     uv run python story/journey.py
 
-# 守护进程：http://127.0.0.1:8811/ 是检查器
-serve *args:
+# 守护进程：http://127.0.0.1:8811/ 是 kernel-wait 的页面，/inspector 是检查器（先构建页面）
+serve *args: web
     uv run kernel-wait {{args}}
+
+# 构建页面到 src/kernel_wait/browser（不进 Git）
+web: _web-deps
+    cd {{web_dir}} && pnpm build
 
 # 门禁：docparts check 分车道同时跑代码（ruff、格式、basedpyright、complexipy）、测试、地图与文章、文章里的例子、
 # 源码包，并核对地图与阅读文档仍与源一致；输入没变时只报一行、不重跑。它从 workbench 根运行，用的是工作区共享的环境。
-check:
+# 再跑页面工程的检查：类型、lint、格式、查重、无用代码、壳与组件副本的离线核对，与起真守护进程的浏览器冒烟。
+check: _web-deps
     cd {{justfile_directory()}}/../.. && uv run --package kernel-wait docparts check {{justfile_directory()}}
+    cd {{web_dir}} && pnpm check
 
 # 改了源码以后重算地图 docs/map.rst（check 会核对它与源码一致）
 map:
@@ -22,3 +31,9 @@ map:
 # 改了操作指南或 docstring 以后重写阅读文档 docs/reading.txt（check 会核对它与文档源一致）
 reading:
     cd {{justfile_directory()}}/../.. && uv run --package kernel-wait docparts reading {{justfile_directory()}}
+
+# SDK 的 JavaScript 随 hypermorph 包分发：链接指向已安装包的 javascript/，包装在哪里由 Python 环境说了算。
+# pnpm 经 socks 代理会卡住或断开，安装时去掉 ALL_PROXY；项目根的 pnpm-workspace.yaml 让 pnpm 停在这里。
+_web-deps:
+    ln -sfn "$({{python}} -c 'import hypermorph, pathlib; print(pathlib.Path(hypermorph.__file__).parent / "javascript")')" {{web_dir}}/hypermorph
+    env -u ALL_PROXY -u all_proxy pnpm install --frozen-lockfile

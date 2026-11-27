@@ -28,10 +28,12 @@ def main() -> None:
     options = parser.parse_args()
     # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/explanation/design.rst 的“守护者是一个
     # 宿主持有的应用”）。WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读这一行，不去探端口。
-    listener = socket.create_server((options.host, options.port))
+    # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
+    ipv6 = ":" in options.host
+    listener = socket.create_server((options.host, options.port), family=socket.AF_INET6 if ipv6 else socket.AF_INET)
     port = listener.getsockname()[1]
     if options.announce:
-        print(f"http://{options.host}:{port}", flush=True)
+        print(f"http://{f'[{options.host}]' if ipv6 else options.host}:{port}", flush=True)
     runtime = Runtime()
     app = create_app(runtime)
     server = RuntimeServer(app, runtime, host=options.host, port=port, application=partial(daemon, startup=options.startup))

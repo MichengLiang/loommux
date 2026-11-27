@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // 进货的源码（shadcn 与 ReUI 的原子、SDK 的 live/）随来源整体替换，用哪些由页面挑：没用到的文件与导出不是问题。
+  // 模板不是页面：下划线开头，永远不被 import。
+  "ignore": [
+    "src/components/ui/**",
+    "src/components/reui/**",
+    "src/components/live/**",
+    "src/pages/_template/**",
+  ],
+  "ignoreIssues": {
+    "src/components/ui/**": ["exports", "types"],
+    "src/components/reui/**": ["exports", "types"],
+    "src/components/live/**": ["exports", "types"],
+  },
+}

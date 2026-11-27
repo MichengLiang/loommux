@@ -1,0 +1,159 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc", "jsx-a11y"],
+  "jsPlugins": ["eslint-plugin-sonarjs"],
+  "ignorePatterns": [
+    "src/components/ui/**",
+    "src/components/reui/**",
+    "src/components/live/**",
+    "browser/**"
+  ],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/only-export-components": [
+      "warn",
+      {
+        "allowConstantExport": true
+      }
+    ],
+    "no-unused-vars": [
+      "warn",
+      {
+        "ignoreRestSiblings": true
+      }
+    ],
+    "complexity": [
+      "warn",
+      {
+        "max": 10
+      }
+    ],
+    "sonarjs/cognitive-complexity": ["warn", 15],
+    "max-lines-per-function": [
+      "warn",
+      {
+        "max": 80,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "max-lines": [
+      "warn",
+      {
+        "max": 400,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "max-depth": [
+      "warn",
+      {
+        "max": 4
+      }
+    ],
+    "max-params": [
+      "warn",
+      {
+        "max": 4
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/components/**", "src/hooks/use-mobile.ts"],
+      "rules": {
+        "complexity": "off",
+        "sonarjs/cognitive-complexity": "off",
+        "max-lines-per-function": "off",
+        "max-lines": "off",
+        "max-depth": "off",
+        "max-params": "off",
+        "react/only-export-components": "off",
+        "react/set-state-in-effect": "off"
+      }
+    },
+    {
+      "files": ["src/shell/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/pages/*", "@/biz/*", "**/pages/**", "**/biz/**"],
+                "message": "壳不认识页面与业务：它只提供槽（页头、内容列、侧栏），谁填进去是别人的事。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/biz/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/pages/*", "@/shell/*", "**/pages/**", "**/shell/**"],
+                "message": "业务组件不知道壳，也不知道页面：只许往下引 components。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/settings/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/pages/*",
+                  "@/biz/*",
+                  "@/shell/*",
+                  "@/components/*",
+                  "**/pages/**",
+                  "**/biz/**",
+                  "**/shell/**",
+                  "**/components/**"
+                ],
+                "message": "设置那一套是自包含的：只认 CSS 变量这层契约，不认我们的任何一层。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/pages/*",
+                  "@/biz/*",
+                  "@/shell/*",
+                  "@/settings/*",
+                  "**/pages/**",
+                  "**/biz/**",
+                  "**/shell/**",
+                  "**/settings/**"
+                ],
+                "message": "进货的源码不认识我们的任何一层：它随 registry 整体替换，一旦反过来引用 pages，升级时会带走一段业务。"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "files": [],
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"],
+      "@hypermorph/view": ["./hypermorph/view/index.d.ts"],
+      "@hypermorph/node": ["./hypermorph/node/index.d.ts"],
+      "@hypermorph/state": ["./hypermorph/state/index.d.ts"]
+    }
+  },
+  "references": [
+    {
+      "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "./tsconfig.node.json"
+    }
+  ]
+}
