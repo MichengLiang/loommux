@@ -23,14 +23,6 @@ kernel-wait = "kernel_wait.__main__:main"
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
 
-[dependency-groups]
-dev = [
-    "basedpyright>=1.40.2",
-    "docutils>=0.21",
-    "pytest>=9.2.0",
-    "ruff>=0.17.5",
-]
-
 [tool.ruff]
 line-length = 130
 target-version = "py313"
@@ -46,12 +38,12 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.basedpyright]
 include = ["src", "story", "tests"]
-venvPath = "."
-venv = ".venv"
 typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
 [tool.uv.sources]
-hypermorph = { path = "../../playground/Hypermorph", editable = true }
+
+[tool.uv.sources.hypermorph]
+workspace = true
