@@ -281,7 +281,7 @@ def test_a_page_overtaken_says_when_the_output_is_not_written_yet_or_gone() -> N
     ]
     assert repr(waiting.Wakeup("reached", state, ticket="cell-7")).splitlines() == [
         "Wakeup(reached) · kernel busy",
-        "  cell-7 · 已被 cell-8 覆盖，这一生已经结束，取不回",
+        "  cell-7 · 已被 cell-8 覆盖，不在这一生的历史里，取不回",
     ]
 
 
@@ -382,4 +382,4 @@ async def test_cell_says_its_cell_is_gone_when_the_life_ended(tmp_path: Path) ->
         with anyio.fail_after(5):
             woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
     assert woke.entry is None
-    assert repr(woke).splitlines()[1] == "  cell-1 · 已被 cell-2 覆盖，这一生已经结束，取不回"
+    assert repr(woke).splitlines()[1] == "  cell-1 · 已被 cell-2 覆盖，不在这一生的历史里，取不回"

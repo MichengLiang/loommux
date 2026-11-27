@@ -120,7 +120,8 @@ class Wakeup:
 
     def _recalled(self, later: str) -> str:
         if self.entry is None:
-            return f"{self.ticket} · 已被 {later} 覆盖，这一生已经结束，取不回"
+            # 取不回的有两种：这一生已经结束（重启、回收），或这一格没有执行（被中止）；两种都不在这一生的历史里。
+            return f"{self.ticket} · 已被 {later} 覆盖，不在这一生的历史里，取不回"
         where = "取自这一生的历史" if self.entry["output"] is not None else "输出还没写进历史"
         return f"{self.ticket} · In[{self.entry['number']}] · 已被 {later} 覆盖，{where}"
 
@@ -172,7 +173,7 @@ async def cell(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, s
 
 
 async def _recall(handle: ObjectHandle[Any], ticket: str, deadline: float) -> Mapping[str, Any] | None:
-    """凭票号从这一生的历史里取回一格；取不回（这一生已经结束，或这张票不在这一生的历史里）时为 None。
+    """凭票号从这一生的历史里取回一格；它不在这一生的历史里（这一生已经结束，或它被中止、没有执行）时为 None。
 
     取回的那一刻，这一格不一定已经写下：kernel 里的记录线程与守护者的读者各自收到收尾消息，两边没有先后。槽位已经被
     后来的格子占了，记录线程随后就会写下，所以在剩下的时限里短轮询；时限用完仍没写下，就交回还没有输出的那一格。
