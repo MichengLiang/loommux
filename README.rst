@@ -87,3 +87,4 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
        test_reaping.py        一生一个 cgroup：重启、回收、守护者退出收掉逃出进程组的派生进程（真 kernel）
        test_interrupt.py      中断只打前台：监视起的子进程活着，异步格子的中断立即生效（真 kernel）
        test_readings.py       看板的读数：这一生 cgroup 的工作集（真 kernel）
+       test_entry.py          守护进程的入口：--port 0 --announce 报出的地址已经连得上（真守护进程）

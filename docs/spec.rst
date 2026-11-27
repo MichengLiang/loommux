@@ -34,6 +34,20 @@
 
    python -m kernel_wait --port 8811 --startup /path/to/00-env.ipy
 
+参数：
+
+``--host``
+   监听的地址，默认 ``127.0.0.1``。
+``--port``
+   端口，默认 ``8811``；``0`` 由系统挑一个空着的。
+``--startup FILE``
+   开机文件，每个 kernel 开机与重启时执行；可以给多次，按给出的先后执行。
+``--announce``
+   开始听以后，往标准输出报一行实际地址 ``http://<host>:<port>``，这是标准输出的第一行。托管守护进程的程序用
+   ``--port 0 --announce`` 起它、读这一行，不去探端口。
+
+入口先绑好端口、开始听，再把监听套接字交给 ``RuntimeServer``；所以报出这一行时已经连得上。
+
 进程入口用 Hypermorph 的 ``RuntimeServer``，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），同一个地址的
 ``/`` 是检查器网页；Ctrl+C 或 SIGTERM 先收掉全部 kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 （跨格子）或 ``PythonClient.remote(地址)`` 连进来，句柄的用法与本地相同。

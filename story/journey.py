@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
@@ -20,6 +19,7 @@ from typing import Any
 
 import anyio
 import httpx
+from anyio.streams.buffered import BufferedByteReceiveStream
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Workbench
 
 import kernel_wait
@@ -353,33 +353,30 @@ async def act_10_closing(bench: Workbench, build: ObjectHandle[Any], remote_buil
 
 async def epilogue_daemon_process() -> None:
     act("尾声 守护进程：同一个守护者托在进程里，隔着门用同样的句柄")
-    with socket.socket() as spare:
-        spare.bind(("127.0.0.1", 0))
-        port = spare.getsockname()[1]
-    command = [sys.executable, "-m", "kernel_wait", "--port", str(port), "--startup", str(ENVIRONMENT)]
-    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as server:
-        assert server.stdout is not None
-        # 等它在输出里报出地址再连：WSL 里连一个还没人监听的回环端口要挂约 127 秒，所以不先去探端口。
-        heard = b""
-        with anyio.fail_after(30):
-            async for chunk in server.stdout:
-                heard += chunk
-                if f":{port}".encode() in heard:
-                    break
-        async with (
-            httpx.AsyncClient(trust_env=False) as http,
-            PythonClient.remote(f"http://127.0.0.1:{port}", client=http) as client,
-        ):
-            await (await client.get("daemon")).create("lab")
-            lab = await client.get("lab")
-            assert (await kernel_wait.wait(lab, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
-            woke = await kernel_wait.cell(lab, "import os\nprint(os.getpid())")
-            assert woke.state["cell"]["status"] == "ok", woke
-            kernel_pid = int(woke.output)
-        server.send_signal(signal.SIGINT)
-        with anyio.fail_after(30):
-            code = await server.wait()
-    assert code == 0, f"守护进程以 {code} 退出"
+    command = [sys.executable, "-m", "kernel_wait", "--port", "0", "--announce", "--startup", str(ENVIRONMENT)]
+    # 服务器的日志写进一个临时文件：不搅进旁白，守护进程异常退出时随断言一起交出来。
+    with tempfile.TemporaryFile() as log:
+        async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
+            assert server.stdout is not None
+            # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听（docs/spec.rst 的“托管”），所以不去探端口。
+            with anyio.fail_after(30):
+                address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+            tell(f"python -m kernel_wait --port 0 --announce：报出地址 {address}")
+            async with (
+                httpx.AsyncClient(trust_env=False) as http,
+                PythonClient.remote(address, client=http) as client,
+            ):
+                await (await client.get("daemon")).create("lab")
+                lab = await client.get("lab")
+                assert (await kernel_wait.wait(lab, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
+                woke = await kernel_wait.cell(lab, "import os\nprint(os.getpid())")
+                assert woke.state["cell"]["status"] == "ok", woke
+                kernel_pid = int(woke.output)
+            server.send_signal(signal.SIGINT)
+            with anyio.fail_after(30):
+                code = await server.wait()
+        log.seek(0)
+        assert code == 0, f"守护进程以 {code} 退出：\n{log.read().decode(errors='replace')[-2000:]}"
     try:
         os.kill(kernel_pid, 0)
     except ProcessLookupError:
