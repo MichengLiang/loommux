@@ -3,7 +3,7 @@
 一行有两个来处，各走一个私有入口，这个对象没有命令：
 
 * kernel 此刻的样子（状态、进程号、第几次拉起、最近一格、在跑的监视）住在 kernel 对象里。守护者给每个 kernel 对象接一根
-  ``Runtime.views``，投影只取这几项标量（``glance_of``），变化时提交给 ``_see``；对象结束时投影耗尽，``_gone`` 删行。
+  ``Runtime.views``，投影只取这几项标量（``summary_of``），变化时提交给 ``_see``；对象结束时投影耗尽，``_gone`` 删行。
   看板是观众，行的生死归投影。
 * 读数由守护者从每一生的 cgroup 读来，不经过 kernel 与格子，每一轮交给 ``_record``。每份读数带着它读的是第几次拉起
   的那一生：重启以后，旧一生迟到的读数不落到新一生的行上。
@@ -38,7 +38,7 @@ class Usage(TypedDict):
     at: datetime
 
 
-class Glance(TypedDict):
+class Summary(TypedDict):
     """投影：kernel 对象此刻的几项标量。输出的追加不改变它，所以一格不停打印时看板不跟着出新版本。"""
 
     status: KernelStatus
@@ -89,20 +89,20 @@ class Board(LiveObject):
     ] = state_field(default_factory=dict)
     machine: Annotated[Machine | None, Title("这台机器"), Description("守护者最近一轮读到的主机读数")] = None
 
-    def _see(self, name: str, glance: Glance) -> None:
+    def _see(self, name: str, summary: Summary) -> None:
         """投影的入口：换上 kernel 此刻的样子。还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在 cgroup 里）；
         换了一生（重启）就清空，等新一生的读数。"""
 
         last = self.kernels.get(name)
-        if last is not None and last["launch"] != glance["launch"]:
+        if last is not None and last["launch"] != summary["launch"]:
             last = None
         self.kernels[name] = Row(
-            status=glance["status"],
-            pid=glance["pid"],
-            launch=glance["launch"],
-            cell=glance["cell"],
-            cell_status=glance["cell_status"],
-            watching=glance["watching"],
+            status=summary["status"],
+            pid=summary["pid"],
+            launch=summary["launch"],
+            cell=summary["cell"],
+            cell_status=summary["cell_status"],
+            watching=summary["watching"],
             memory_mib=None if last is None else last["memory_mib"],
             cpu_percent=None if last is None else last["cpu_percent"],
             at=None if last is None else last["at"],
@@ -128,11 +128,11 @@ class Board(LiveObject):
             self.machine = reading.machine
 
 
-def glance_of(state: Mapping[str, Any]) -> Glance:
+def summary_of(state: Mapping[str, Any]) -> Summary:
     """从 kernel 对象的状态取出看板要的几项标量（``Runtime.views`` 的投影）。"""
 
     cell = state["cell"]
-    return Glance(
+    return Summary(
         status=state["status"],
         pid=state["pid"],
         launch=state["launch"],

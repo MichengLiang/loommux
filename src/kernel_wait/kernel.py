@@ -1,6 +1,6 @@
 """kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
 
-对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格、这一格的输出、各个监视、环境说的话；
+对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格与它的输出、最近一眼与它的输出、各个监视、环境说的话；
 历史在 kernel 自己的 ``In`` 与 ``Out`` 里（``docs/design.rst`` 的"各归其位"）。命令都是短事务：只改状态、立即返回；
 监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（``docs/design.rst`` 的
 "监督看已经提交的状态"）。
@@ -111,6 +111,11 @@ class Kernel(LiveObject):
     output: Annotated[
         str, Title("输出"), Description("最近一格的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")
     ] = ""
+    # 最近一眼：走这一生的子壳、不进历史的一次执行，与最近一格并排，下一眼来了覆盖（docs/design.rst 的“看一眼”）。
+    glance: Annotated[Cell | None, Title("最近一眼"), Description("看一眼交进来时覆盖")] = None
+    glance_output: Annotated[
+        str, Title("这一眼的输出"), Description("最近一眼的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")
+    ] = ""
     watches: Annotated[
         dict[WatchName, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
     ] = state_field(default_factory=dict)
@@ -126,6 +131,8 @@ class Kernel(LiveObject):
         self.cwd = cwd
         # 这个对象发出过几格；票号按它编。事务回滚不退回它，最多跳过一个号。
         self._cells = 0
+        # 看过几眼；一眼的票号另起一个序列，与格子的分得开。
+        self._looks = 0
         # 这一格过了上界、没有留下的环境的话有几条。
         self._unkept = 0
 
@@ -146,6 +153,23 @@ class Kernel(LiveObject):
         self.notices = []
         self._unkept = 0
         self.status = "busy"
+        return ticket
+
+    @modifies("glance", "glance_output")
+    def look(self, source: Annotated[str, MinLen(1), Title("代码"), Language("python")]) -> str:
+        """看一眼。
+
+        这段代码在这一生的子壳里执行：不进历史，不推进执行计数，``_`` 不变，最后一行的值照常显示；前台正忙着照样能看。
+        这一眼成为最近一眼，它的输出清空。中断打不断它，卡住时只能重启。
+
+        :param source: 要看的代码，例如 ``progress`` 或 ``%who``。
+        :returns: 这一眼的票号，例如 ``look-2``。
+        """
+
+        self._looks += 1
+        ticket = f"look-{self._looks}"
+        self.glance = Cell(ticket=ticket, source=source, status="queued", error=None)
+        self.glance_output = ""
         return ticket
 
     @modifies()
@@ -188,11 +212,23 @@ class Kernel(LiveObject):
 
     @guard(submit)
     def _accepting(self) -> str | None:
+        if self.status == "busy":
+            return f"正在执行 {self._ticket()}，等它结束再交"
+        return self._unreachable()
+
+    @guard(look)
+    def _lookable(self) -> str | None:
+        # 前台忙不碍事：一眼走子壳。槽位只有一个，后来的一眼没有地方显示，与忙时拒收同一个道理。
+        if self.glance is not None and self.glance["status"] in _UNFINISHED and self.status in ("idle", "busy"):
+            return f"正在看 {self.glance['ticket']}，等它看完再看"
+        return None if self.status == "busy" else self._unreachable()
+
+    def _unreachable(self) -> str | None:
+        """进程此刻接不了代码的原因；空闲时为 None。"""
+
         match self.status:
-            case "idle":
+            case "idle" | "busy":
                 return None
-            case "busy":
-                return f"正在执行 {self._ticket()}，等它结束再交"
             case "starting":
                 return "kernel 还在启动"
             case "restarting":
@@ -230,22 +266,26 @@ class Kernel(LiveObject):
         return "已经在回收" if self.status == "stopping" else None
 
     def _accept(self, launch: int, event: Event) -> None:
-        """读者的入口：把一个事件落到此刻的状态上。旧一生的事件、属于已被覆盖的格子的事件丢掉。"""
+        """读者的入口：把一个事件落到此刻的状态上。格子与一眼按票号落到各自的槽位；旧一生的事件、属于已被覆盖的格子
+        或一眼的事件丢掉。"""
 
         if launch != self.launch:
             return
         match event:
             case CellRunning(ticket):
-                if (cell := self._current(ticket)) is not None and cell["status"] == "queued":
+                if (cell := self._slot(ticket)) is not None and cell["status"] == "queued":
                     cell["status"] = "running"
             case CellOutput(ticket, text):
                 if self._current(ticket) is not None:
                     self.output += text
+                elif self._glancing(ticket) is not None:
+                    self.glance_output += text
             case CellFinished(ticket, status, error):
-                if (cell := self._current(ticket)) is not None and cell["status"] in _UNFINISHED:
+                if (cell := self._slot(ticket)) is not None and cell["status"] in _UNFINISHED:
                     cell["status"] = status
                     cell["error"] = error
-                    if self.status == "busy":
+                    # 一眼看完不动 status：它与前台这一格无关。
+                    if self._current(ticket) is not None and self.status == "busy":
                         self.status = "idle"
             case WatchStarted(name):
                 self.watches[name] = Watch(status="running", output="", error=None)
@@ -306,14 +346,22 @@ class Kernel(LiveObject):
         self.status = "dead"
 
     def _lose(self) -> None:
-        if self.cell is not None and self.cell["status"] in _UNFINISHED:
-            self.cell["status"] = "lost"
+        for cell in (self.cell, self.glance):
+            if cell is not None and cell["status"] in _UNFINISHED:
+                cell["status"] = "lost"
         for watch in self.watches.values():
             if watch["status"] == "running":
                 watch["status"] = "lost"
 
     def _current(self, ticket: str) -> Cell | None:
         return self.cell if self.cell is not None and self.cell["ticket"] == ticket else None
+
+    def _glancing(self, ticket: str) -> Cell | None:
+        return self.glance if self.glance is not None and self.glance["ticket"] == ticket else None
+
+    def _slot(self, ticket: str) -> Cell | None:
+        """票号此刻占着的槽位：最近一格或最近一眼；已被覆盖时为 None。"""
+        return self._current(ticket) or self._glancing(ticket)
 
     def _ticket(self) -> str:
         return "一格" if self.cell is None else self.cell["ticket"]

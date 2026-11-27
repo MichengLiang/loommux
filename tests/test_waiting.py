@@ -219,3 +219,31 @@ def test_a_wakeup_shows_the_output_as_the_letters_a_reader_sees() -> None:
         "  │ FAILED test_shelf.py::test_water",
     ]
     assert woke.output == output
+
+
+def test_glance_finished_once_the_look_is_done_or_replaced() -> None:
+    finished = waiting.glance_finished("look-2")
+    look = {"ticket": "look-2", "source": "x", "status": "running", "error": None}
+    assert not finished({"glance": look})
+    assert finished({"glance": look | {"status": "ok"}})
+    assert finished({"glance": look | {"ticket": "look-3"}})
+
+
+def test_the_glance_part_is_the_look_and_its_output() -> None:
+    state = kernel_state() | {
+        "glance": {"ticket": "look-1", "source": "x", "status": "running", "error": None},
+        "glance_output": "",
+    }
+    assert waiting.glance_part(state | {"output": "more\n", "notices": ["n"]}) == waiting.glance_part(state)
+    assert waiting.glance_part(state | {"glance_output": "42\n"}) != waiting.glance_part(state)
+
+
+def test_a_look_page_shows_the_look_and_its_output_without_the_notices() -> None:
+    state = kernel_state() | {
+        "glance": {"ticket": "look-1", "source": "x", "status": "ok", "error": None},
+        "glance_output": "'epoch 3/10'\n",
+        "notices": ["⚠ 体征｜可用内存跌破 2G"],
+    }
+    woke = waiting.Wakeup("reached", state, slot="glance")
+    assert woke.output == "'epoch 3/10'\n"
+    assert repr(woke).splitlines() == ["Wakeup(reached) · kernel busy", "  look-1 ok", "  │ 'epoch 3/10'"]

@@ -115,6 +115,12 @@
    * - ``output``
      - ``str``
      - 最近一格的输出，按到达顺序拼接，整段（见下）；新一格交进来时清空
+   * - ``glance``
+     - ``Cell | None``
+     - 最近一眼（见“命令”的 ``look``）；还没看过时为 None
+   * - ``glance_output``
+     - ``str``
+     - 最近一眼的输出，同 ``output`` 的规矩；新一眼交进来时清空
    * - ``watches``
      - ``dict[str, Watch]``
      - 各个监视，按名字
@@ -127,13 +133,14 @@
      - 进程为什么起不来或为什么不在了
 
 每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、进程号、最近一格、
-第几次拉起、输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的每一条是可以分行的文字
-（``Multiline``）；``output`` 与 ``Watch`` 的 ``output`` 标了文法 ``ansi``（终端输出，检查器照程序自己的颜色画）；
-``Cell`` 的 ``source`` 标了文法 ``python``。
+第几次拉起、输出、最近一眼、这一眼的输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的
+每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 标了文法 ``ansi``
+（终端输出，检查器照程序自己的颜色画）；``Cell`` 的 ``source`` 标了文法 ``python``。
 
 ``Cell`` 的字段：``ticket``（``"cell-3"``，同一个 kernel 对象里从 1 起递增，重启不归零）、``source``、
 ``status``、``error``（``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）。
 标题依次是票号、代码、状态、错误。
+最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；状态的取值与格子相同。
 格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
 ``ok``（成功）、``error``（出错）、``aborted``（中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``）、
 ``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
@@ -167,11 +174,11 @@
    * - ``idle``
      - 空闲
      - 可以交格子；监视可能在后台跑
-     - ``submit``、``restart``、``recycle``
+     - ``submit``、``look``、``restart``、``recycle``
    * - ``busy``
      - 执行中
      - 正在执行一格：从 ``submit`` 被接受起，到这一格结束
-     - ``interrupt``（格子 ``running`` 以后）、``restart``、``recycle``
+     - ``interrupt``（格子 ``running`` 以后）、``look``、``restart``、``recycle``
    * - ``restarting``
      - 重启中
      - 正在重启
@@ -196,9 +203,10 @@
 * 拉起成功 ``starting → idle``；失败 ``→ failed``。
 * ``submit`` 使 ``idle → busy``；这一格结束（不论成败）使 ``busy → idle``。
 * ``restart`` 使状态变成 ``restarting``、``launch`` 加一；旧一生派生的全部进程随之收掉。重启完成 ``→ idle``，这时
-  还没结束的格子与 ``running`` 的监视记为 ``lost``；重启时进程起不来 ``→ failed``。
-* 进程自己退出 ``→ dead``，还没结束的格子与 ``running`` 的监视记为 ``lost``，``error`` 写明退出码。这一生派生的
-  进程不收，留到 ``restart`` 或 ``recycle``。
+  还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``；重启时进程起不来 ``→ failed``。
+* 进程自己退出 ``→ dead``，还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``，``error`` 写明退出码。
+  这一生派生的进程不收，留到 ``restart`` 或 ``recycle``。
+* ``look`` 不改 ``status``：一眼走子壳，与前台这一格无关。
 * ``recycle`` 使状态变成 ``stopping``；进程停下、这一生派生的全部进程收掉以后对象结束，它的观察者读到最终状态后
   正常结束。
 * 进程就绪、没能启动、进程自己退出这几条结论，以及读者交来的事件，都带着它属于第几次拉起；与此刻的 ``launch``
@@ -207,7 +215,7 @@
 ### 命令
 
 命令都立即返回。不能按时由守卫拒绝，客户端收到 ``CommandUnavailableError``，消息里是下表的原因。
-命令 docstring 的第一句是按钮上的字：交一格、中断正在执行的格子、重启 kernel、回收 kernel。
+命令 docstring 的第一句是按钮上的字：交一格、看一眼、中断正在执行的格子、重启 kernel、回收 kernel。
 
 .. list-table::
    :header-rows: 1
@@ -219,6 +227,9 @@
    * - ``submit(source: str) -> str``
      - 交一格：发一张票号，``cell`` 换成这一格（``queued``），清空 ``output`` 与 ``notices``，状态变 ``busy``；交回票号
      - ``kernel 还在启动``；``正在执行 cell-3，等它结束再交``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
+   * - ``look(source: str) -> str``
+     - 看一眼：发一张票号，``glance`` 换成这一眼（``queued``），清空 ``glance_output``；交回票号。监督把它发进这一生的子壳，以 ``store_history=False`` 执行：不进 ``In``，不推进执行计数，``_`` 不变，最后一行的值照常显示。前台忙着照样能看；中断打不断它
+     - ``kernel 还在启动``；``正在看 look-2，等它看完再看``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时什么都不做
      - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
@@ -229,8 +240,11 @@
      - 停下进程，收掉这一生派生的全部进程，结束这个对象
      - ``已经在回收``
 
-``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``（检查器里用代码编辑器填）。``restart`` 与
-``recycle`` 撤不回来（``@irreversible``）：检查器里按下先确认。
+``submit`` 与 ``look`` 的 ``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``（检查器里用代码编辑器填）。
+``restart`` 与 ``recycle`` 撤不回来（``@irreversible``）：检查器里按下先确认。
+
+一眼卡住时（看的代码自己不结束），``glance`` 停在 ``running``，再看被拒；``interrupt`` 只落在主线程，管不到它，出路是
+``restart``。
 
 
 ## 对象 ``board``
@@ -294,9 +308,14 @@
   ``error`` 是 ``类型: 消息``，回溯进入 ``output``；被取消为 ``cancelled``。
 * 长时间的同步工作放进线程或子进程，再以线程安全的方式置位事件：同步阻塞会占住事件循环，所有监视随之停住。
 
-每个 kernel 开机时还加载 ``kernel_wait.wakeup``（IPython 扩展），它在第一格执行之前（``pre_run_cell``）登记一次：一对
-socket，一端以 ``signal.set_wakeup_fd`` 登记，另一端挂在事件循环上读走。没有它，异步格子被中断时，处理函数要等事件
-循环因为别的事醒来才运行。它不改任何信号的处理方式。
+每个 kernel 开机时还加载 ``kernel_wait.wakeup``（IPython 扩展），它在主线程上的第一格执行之前（``pre_run_cell``）登记
+一次：一对 socket，一端以 ``signal.set_wakeup_fd`` 登记，另一端挂在主线程的事件循环上读走。子壳线程里触发的
+``pre_run_cell`` 不登记，也不摘掉钩子。没有它，异步格子被中断时，处理函数要等事件循环因为别的事醒来才运行。它不改
+任何信号的处理方式。
+
+以及 ``kernel_wait.underscore``（IPython 扩展）：不进历史的执行（``info.store_history`` 为 False，例如看一眼）结束时，
+若 ``_`` 正是这次执行的结果，把 ``_``、``__``、``___`` 换回执行之前的值；``_`` 已经被别处（例如恰好结束的前台格子）
+换掉时不动。
 
 环境（开机文件装进 kernel 的代码）对使用者说话用：
 
@@ -338,6 +357,7 @@ notice 的前端照样显示这一行。
 读者同时读一个 kernel 的 iopub 与 shell 通道，把消息译成事件交给 kernel 对象。它知道两种地址：
 
 * 格子：监督调用 ``execute`` 得到父消息号，在下一个 ``await`` 之前交给读者，与票号对上。
+  一眼也是这样一个地址，票号是 ``look-N``；它的事件落在 ``glance`` 与 ``glance_output`` 上，不改 ``status``。
 * 监视：读到 ``registered`` 旁路消息时，把监视的 ``msg_id`` 与名字对上。
 
 .. list-table::
@@ -367,8 +387,8 @@ notice 的前端照样显示这一行。
 ## kernel 进程
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
-  ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``，每个开机文件一个
-  ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
+  ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``、``--ext kernel_wait.underscore``，
+  每个开机文件一个 ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生（拉起或重启一次）一个 scope，守护者在 kernel 就绪以后从 ``/proc/<进程号>/cgroup`` 读出它的路径。就绪之前不读：
   systemd-run 刚被 exec 起来时还在守护者自己的 cgroup 里，那时读到的路径若当成这一生，收它就收掉了守护者。读到的
   必须是一个 scope、且不是守护者自己的 cgroup，否则这一生以 ``failed`` 结束。拉起到一半失败、还没记下这一生时，停下之前
@@ -380,7 +400,8 @@ notice 的前端照样显示这一行。
 * 环境变量继承守护者，另加 ``PYTHONUNBUFFERED=1``：输出按块缓冲时，静默闹钟会把正常打印的进程看成沉默。
 * 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除。
 * 进程退出用 pidfd 发现。监督主动重启或回收时先撤下这一监听，只有进程自己退出才使对象变成 ``dead``。
-* control 通道不用：中断是发给 kernel 进程的信号，停与重启是杀进程，看板读 cgroup。
+* 每一生就绪以后，守护者在 control 通道上申请一个子壳（``create_subshell_request``），一眼发进它；子壳随这一生结束。
+  control 通道只做这一件：中断是发给 kernel 进程的信号，停与重启是杀进程，看板读 cgroup。
 
 
 ## 观察者的等
@@ -404,17 +425,24 @@ notice 的前端照样显示这一行。
    ``submit(source)``，再 ``wait`` 到这一格结束，``on=cell_part``：监视在说话、环境在说话都不算这一格的动静。kernel
    不能交格子时，守卫的 ``CommandUnavailableError`` 原样抛出。
 
+``look(handle, source, *, timeout=10, silence=10) -> Wakeup``
+   ``look(source)``，再 ``wait`` 到这一眼看完，``on=glance_part``。不能看时，守卫的 ``CommandUnavailableError`` 原样
+   抛出。醒来的那一页画的是这一眼：一行原因与 kernel 状态、一行这一眼（票号、状态、错误）、它的输出的最后 5 行；
+   环境的话属于格子，不在这一页上。
+
 唤醒条件：
 
 * ``is_idle(state)``：kernel 空闲。
 * ``cell_finished(ticket)``：这一格结束了，或者槽位已经被后来的格子占用（kernel 一次只执行一格，后来的格子能交进来，
   这一格必然已经结束）。
 * ``watch_finished(name)``：这个名字的监视已经登记过，而且不在运行。
+* ``glance_finished(ticket)``：这一眼看完了，或者槽位已经被后来的一眼占用。
 
 看的那一部分（交给 ``on``）：
 
 * ``cell_part(state)``：最近一格的槽位（票号、状态、错误）与它的输出。
 * ``watch_part(name)``：这个名字的监视（状态、输出、错误）。
+* ``glance_part(state)``：最近一眼的槽位与它的输出。
 
 ``Wakeup`` 有 ``reason`` 与 ``state``（醒来时看到的状态字典），``output`` 是 ``state["output"]``（原样，带着转义码），
 ``notices`` 是 ``state["notices"]``。在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、状态、错误）、输出的
@@ -457,6 +485,8 @@ notice 的前端照样显示这一行。
      - kernel 里的监视登记处（IPython 扩展）
    * - ``src/kernel_wait/wakeup.py``
      - kernel 里：让 SIGINT 叫醒事件循环（IPython 扩展）
+   * - ``src/kernel_wait/underscore.py``
+     - kernel 里：不进历史的执行（看一眼）不改 ``_``（IPython 扩展）
    * - ``src/kernel_wait/sideband.py``
      - 旁路消息：kernel 对守护者说的控制话与 ``notify``
    * - ``src/kernel_wait/waiting.py``

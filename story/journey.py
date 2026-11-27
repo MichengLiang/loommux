@@ -278,8 +278,48 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     tell(f"一格打印 {rows * width:,} 字：整段在状态里，醒来的那一页只给最后 5 行")
 
 
-async def act_8_environment_speaks(build: ObjectHandle[Any]) -> None:
-    act("第八幕 环境的话：开机文件装进的环境（旅程的秒表、体征）经 notice 说话，不混进输出")
+# 前台一个同步的训练循环，每 0.6 秒更新一次 progress：它占着主线程，交一格会被拒。
+TRAINING = """import time
+for epoch in range(1, 6):
+    time.sleep(0.6)
+    progress = f"epoch {epoch}/5"
+"""
+
+
+async def act_8_a_look(train: ObjectHandle[Any]) -> None:
+    act("第八幕 看一眼：走子壳，前台忙着照样看，不进历史")
+    await kernel_wait.cell(train, "progress = 'epoch 0/5'\n'before the looks'")
+    ticket = str(await train.submit(TRAINING))
+    running = await kernel_wait.wait(train, lambda state: state["cell"]["status"] == "running", timeout=10)
+    assert running.reason == "reached", running
+    await anyio.sleep(0.8)
+    began = time.perf_counter()
+    seen = await kernel_wait.look(train, "progress", timeout=5)
+    took = time.perf_counter() - began
+    assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
+    assert seen.output.startswith("'epoch ") and seen.state["status"] == "busy", seen
+    tell(f"train 正在执行 {ticket}（同步训练），看一眼 progress：{seen.output.strip()}，{took:.2f} s 回来；kernel 仍是 busy")
+    names = await kernel_wait.look(train, "%who str", timeout=5)
+    assert "progress" in names.output, names
+    tell(f"再看一眼命名空间（%who str）：{names.output.strip()}")
+    # 一眼卡住时槽位停在“正在看”，再看被拒；中断只落在主线程，管不到它。等它自己看完。
+    slow = str(await train.look("import time\ntime.sleep(2)\n'looked'"))
+    try:
+        await train.look("progress")
+    except CommandUnavailableError as refused:
+        tell(f"{slow} 还在看（它睡 2 秒），再看被拒：{refused}")
+    else:
+        raise AssertionError("上一眼没看完，下一眼却交进来了")
+    woke = await kernel_wait.wait(train, kernel_wait.glance_finished(slow), timeout=10, on=kernel_wait.glance_part)
+    assert woke.reason == "reached" and woke.state["glance"]["status"] == "ok", woke
+    assert (await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=15)).reason == "reached"
+    traces = await kernel_wait.cell(train, "print(repr(_), [line for line in In if line in ('progress', '%who str')])")
+    assert traces.output == "'before the looks' []\n", traces
+    tell(f"训练结束以后看痕迹：_ 仍是 {traces.output.split(' [')[0]}，In 里没有那几眼")
+
+
+async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
+    act("第九幕 环境的话：开机文件装进的环境（旅程的秒表、体征）经 notice 说话，不混进输出")
     woke = await kernel_wait.cell(build, "import time\ntime.sleep(1.2)\nprint('slept')")
     assert woke.output == "slept\n", woke
     # 体征越线时随时会开口，所以按说话人认，不数条数。
@@ -295,8 +335,8 @@ async def act_8_environment_speaks(build: ObjectHandle[Any]) -> None:
     tell(f"体征每格报一次平安：{pulse[0][:48]}…；输出只有 {woke.output.strip()!r}")
 
 
-async def act_9_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -> None:
-    act("第九幕 意外：监视出错、被取消，进程自己退出，重启")
+async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -> None:
+    act("第十幕 意外：监视出错、被取消，进程自己退出，重启")
     await kernel_wait.cell(
         build, "broken = Pipeline(items=6, needs_approval=False, break_at=2)\nwatches.start('broken', broken.run())"
     )
@@ -339,8 +379,8 @@ async def act_9_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) ->
     tell("重启丢掉正在跑的监视：slow 记为 lost；新进程里登记处已经回来")
 
 
-async def act_10_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
-    act("第十幕 收摊：回收一个 kernel，再关掉守护者")
+async def act_11_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
+    act("第十一幕 收摊：回收一个 kernel，再关掉守护者")
     # 开发服务器式的进程：新会话里的 shell 再派生一个。它逃出了 kernel 的进程组，从前回收以后还活着。
     server = await kernel_wait.cell(
         build, "import subprocess\nprint(subprocess.Popen(['sh', '-c', 'sleep 600 & wait'], start_new_session=True).pid)"
@@ -431,9 +471,10 @@ async def main() -> None:
                 await act_5_board(bench, train)
                 await act_6_busy_and_interrupt(train)
                 await act_7_slot_and_history(build)
-                await act_8_environment_speaks(build)
-                await act_9_surprises(build, train)
-                train_pid = await act_10_closing(bench, build, remote_build)
+                await act_8_a_look(train)
+                await act_9_environment_speaks(build)
+                await act_10_surprises(build, train)
+                train_pid = await act_11_closing(bench, build, remote_build)
             finally:
                 await connection.aclose()
         finally:
@@ -447,7 +488,7 @@ async def main() -> None:
     await epilogue_daemon_process()
     leftovers = {path.name for path in Path.cwd().iterdir()} - before
     assert not leftovers, f"当前目录里多出了 {leftovers}"
-    print(f"\n十幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
+    print(f"\n十一幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
 
 
 if __name__ == "__main__":

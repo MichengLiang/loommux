@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, replace
+from typing import Any, Literal
 
 import hypermorph
 from hypermorph import ObjectHandle, WaitReason
@@ -66,16 +66,18 @@ class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
     在 IPython 里显示为：原因与 kernel 状态，这一格，输出的最后几行（剥成看得见的字），再接环境的话——全部、单独成段。
-    只给最后几行是这一页的版面：状态里输出是整段，要全文读 ``output``。
+    只给最后几行是这一页的版面：状态里输出是整段，要全文读 ``output``。``look`` 交回的那一页画的是最近一眼
+    （``slot="glance"``）：这一眼与它的输出；环境的话属于格子，不在这一页上。
     """
 
     reason: WaitReason
     state: State
+    slot: Literal["cell", "glance"] = "cell"
 
     @property
     def output(self) -> str:
-        """kernel 最近一格的输出，原样，带着程序写的转义码。"""
-        return self.state.get("output", "")
+        """这一页画的那个槽位（最近一格或最近一眼）的输出，原样，带着程序写的转义码。"""
+        return self.state.get("output" if self.slot == "cell" else "glance_output", "")
 
     @property
     def notices(self) -> list[str]:
@@ -84,13 +86,14 @@ class Wakeup:
 
     def __repr__(self) -> str:
         lines = [f"Wakeup({self.reason}) · kernel {self.state.get('status')}"]
-        if (cell := self.state.get("cell")) is not None:
+        if (cell := self.state.get(self.slot)) is not None:
             error = "" if cell["error"] is None else f" · {cell['error']}"
             lines.append(f"  {cell['ticket']} {cell['status']}{error}")
         lines += [f"  │ {line[:200]}" for line in _visible(self.output).splitlines()[-5:]]
         # 输出只给尾巴，本身就是一种截断；环境的话若混在其中或不显示，越线的那一句会在最需要它的时候看不见
         # （loommux 为同一个原因给 notice 单独一条通道）。所以它们单独成段、全部显示，上界由 kernel 对象守着。
-        lines += [f"  环境｜{notice}" for notice in self.notices]
+        if self.slot == "cell":
+            lines += [f"  环境｜{notice}" for notice in self.notices]
         return "\n".join(lines)
 
 
@@ -132,6 +135,18 @@ async def cell(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, s
     return await wait(handle, cell_finished(ticket), timeout=timeout, silence=silence, on=cell_part)
 
 
+async def look(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, silence: float = 10) -> Wakeup:
+    """看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
+
+    一眼走 kernel 的子壳，不进历史，前台正忙着照样能看（``docs/design.rst`` 的“看一眼”）。不能看时，守卫的
+    CommandUnavailableError 原样抛出。
+    """
+
+    ticket = str(await handle.look(source))
+    woke = await wait(handle, glance_finished(ticket), timeout=timeout, silence=silence, on=glance_part)
+    return replace(woke, slot="glance")
+
+
 def is_idle(state: State) -> bool:
     """kernel 空闲。"""
     return state["status"] == "idle"
@@ -142,6 +157,16 @@ def cell_finished(ticket: str) -> Callable[[State], bool]:
 
     def finished(state: State) -> bool:
         current = state["cell"]
+        return current is None or current["ticket"] != ticket or current["status"] not in ("queued", "running")
+
+    return finished
+
+
+def glance_finished(ticket: str) -> Callable[[State], bool]:
+    """这一眼看完了，或者槽位已经被后来的一眼占用：上一眼没看完时下一眼交不进来。"""
+
+    def finished(state: State) -> bool:
+        current = state["glance"]
         return current is None or current["ticket"] != ticket or current["status"] not in ("queued", "running")
 
     return finished
@@ -170,3 +195,9 @@ def watch_part(name: str) -> Callable[[State], object]:
         return state["watches"].get(name)
 
     return part
+
+
+def glance_part(state: State) -> object:
+    """最近一眼：槽位（票号、状态、错误）与它的输出。"""
+
+    return state["glance"], state["glance_output"]

@@ -33,6 +33,7 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
 
    await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)
    woke = await kernel_wait.cell(build, "watches.start('test', run_tests())")   # 提交，再等这一格；最多 10 秒
+   seen = await kernel_wait.look(build, "progress")                             # 看一眼：走子壳，前台忙着照样看，不进历史
    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("test"), timeout=900, silence=120,
                                  on=kernel_wait.watch_part("test"))   # 静默只看这个监视
    woke.reason, woke.output
@@ -73,6 +74,7 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
        process.py             一个 kernel 进程：在自己的 scope 里启动、执行、重启、停下并收掉这一生、等它退出
        watches.py             kernel 里的监视登记处（IPython 扩展）
        wakeup.py              kernel 里：让 SIGINT 叫醒事件循环（IPython 扩展）
+       underscore.py          kernel 里：看一眼不改 _（IPython 扩展）
        sideband.py            旁路消息：kernel 对守护者说的控制话与 notify
        waiting.py             观察者的等：wait、cell 与唤醒条件
        __main__.py            守护进程入口
@@ -87,5 +89,7 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
        test_supervision.py    监督看已经提交的状态：回滚的 submit 不执行（真 kernel）
        test_reaping.py        一生一个 cgroup：重启、回收、守护者退出收掉逃出进程组的派生进程（真 kernel）
        test_interrupt.py      中断只打前台：监视起的子进程活着，异步格子的中断立即生效（真 kernel）
+       test_look.py           看一眼：前台忙着照样回答、不留痕迹，先跑的一眼不夺走唤醒（真 kernel）
+       test_underscore.py     看一眼不改 _，前台恰好设下的 _ 留着
        test_readings.py       看板的读数：这一生 cgroup 的工作集（真 kernel）
        test_entry.py          守护进程的入口：--port 0 --announce 报出的地址已经连得上（真守护进程）

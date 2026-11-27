@@ -12,7 +12,7 @@ import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
 from kernel_wait.application import _cgroup_reading
-from kernel_wait.board import Board, Glance, Machine, Round, Usage, glance_of
+from kernel_wait.board import Board, Machine, Round, Summary, Usage, summary_of
 from kernel_wait.events import CellRunning, WatchStarted
 from kernel_wait.kernel import Kernel, KernelStatus
 
@@ -37,10 +37,10 @@ MACHINE = Machine(available_mib=9000, total_mib=16000, cpu_percent=3.0)
 EMPTY = {"memory_mib": None, "cpu_percent": None, "at": None}
 
 
-def glance(
+def summary(
     status: KernelStatus = "idle", pid: int | None = 1, cell: str | None = None, watching: int = 0, launch: int = 1
-) -> Glance:
-    return Glance(
+) -> Summary:
+    return Summary(
         status=status, pid=pid, launch=launch, cell=cell, cell_status=None if cell is None else "running", watching=watching
     )
 
@@ -59,20 +59,20 @@ async def rows(handle: ObjectHandle[Any]) -> dict[str, Any]:
     return (await handle.snapshot()).to_dict()["kernels"]
 
 
-async def test_a_kernel_glance_makes_a_row_with_no_readings_yet() -> None:
+async def test_a_kernel_summary_makes_a_row_with_no_readings_yet() -> None:
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), glance("starting", pid=None))
-        assert await rows(handle) == {"build": {**glance("starting", pid=None), **EMPTY}}
+        await runtime.submit(partial(instance._see, "build"), summary("starting", pid=None))
+        assert await rows(handle) == {"build": {**summary("starting", pid=None), **EMPTY}}
 
 
 async def test_a_round_puts_each_reading_on_its_row() -> None:
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), glance(pid=1))
-        await runtime.submit(partial(instance._see, "train"), glance("busy", pid=2, cell="cell-1"))
+        await runtime.submit(partial(instance._see, "build"), summary(pid=1))
+        await runtime.submit(partial(instance._see, "train"), summary("busy", pid=2, cell="cell-1"))
         await runtime.submit(instance._record, Round({"build": usage(40, T1), "train": usage(345, T1)}, MACHINE))
         assert await rows(handle) == {
-            "build": {**glance(pid=1), **shown(usage(40, T1))},
-            "train": {**glance("busy", pid=2, cell="cell-1"), **shown(usage(345, T1))},
+            "build": {**summary(pid=1), **shown(usage(40, T1))},
+            "train": {**summary("busy", pid=2, cell="cell-1"), **shown(usage(345, T1))},
         }
         assert (await handle.snapshot()).to_dict()["machine"] == MACHINE
 
@@ -80,7 +80,7 @@ async def test_a_round_puts_each_reading_on_its_row() -> None:
 async def test_a_kernel_missing_from_a_round_keeps_its_last_reading() -> None:
     async with board() as (runtime, instance, handle):
         for name in ("build", "train"):
-            await runtime.submit(partial(instance._see, name), glance())
+            await runtime.submit(partial(instance._see, name), summary())
         await runtime.submit(instance._record, Round({"build": usage(40, T1), "train": usage(345, T1)}, MACHINE))
         await runtime.submit(instance._record, Round({"build": usage(41, T2)}, None))
         now = await rows(handle)
@@ -91,13 +91,13 @@ async def test_a_kernel_missing_from_a_round_keeps_its_last_reading() -> None:
 
 async def test_a_restart_clears_the_readings_and_a_late_reading_of_the_old_life_is_dropped() -> None:
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), glance())
+        await runtime.submit(partial(instance._see, "build"), summary())
         await runtime.submit(instance._record, Round({"build": usage(40, T1)}, None))
-        await runtime.submit(partial(instance._see, "build"), glance("restarting", launch=2))
-        assert (await rows(handle))["build"] == {**glance("restarting", launch=2), **EMPTY}
+        await runtime.submit(partial(instance._see, "build"), summary("restarting", launch=2))
+        assert (await rows(handle))["build"] == {**summary("restarting", launch=2), **EMPTY}
         # 读的时候还是第一次拉起的那一生，交到时那一行已经是第二次：这份读数属于旧一生。
         await runtime.submit(instance._record, Round({"build": usage(42, T2, launch=1)}, None))
-        assert (await rows(handle))["build"] == {**glance("restarting", launch=2), **EMPTY}
+        assert (await rows(handle))["build"] == {**summary("restarting", launch=2), **EMPTY}
         await runtime.submit(instance._record, Round({"build": usage(43, T2, launch=2)}, None))
         assert (await rows(handle))["build"]["memory_mib"] == 43
 
@@ -106,17 +106,17 @@ async def test_a_dead_kernel_keeps_its_readings() -> None:
     """进程自己退出，这一生留下的进程还在它的 cgroup 里，读数照样留着、照样更新。"""
 
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), glance())
+        await runtime.submit(partial(instance._see, "build"), summary())
         await runtime.submit(instance._record, Round({"build": usage(240, T1)}, None))
-        await runtime.submit(partial(instance._see, "build"), glance("dead", pid=None))
-        assert (await rows(handle))["build"] == {**glance("dead", pid=None), **shown(usage(240, T1))}
+        await runtime.submit(partial(instance._see, "build"), summary("dead", pid=None))
+        assert (await rows(handle))["build"] == {**summary("dead", pid=None), **shown(usage(240, T1))}
         await runtime.submit(instance._record, Round({"build": usage(239, T2)}, None))
         assert (await rows(handle))["build"]["memory_mib"] == 239
 
 
 async def test_a_gone_kernel_loses_its_row_and_readings_do_not_bring_it_back() -> None:
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), glance())
+        await runtime.submit(partial(instance._see, "build"), summary())
         await runtime.submit(instance._gone, "build")
         await runtime.submit(instance._record, Round({"build": usage(40, T1)}, None))
         assert await rows(handle) == {}
@@ -130,7 +130,7 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
         handle = await client.get("board")
         kernel = objects.open("build", Kernel(cwd="/tmp"))
         runtime.attach(
-            runtime.views("build", glance_of), into=partial(instance._see, "build"), on_complete=partial(instance._gone, "build")
+            runtime.views("build", summary_of), into=partial(instance._see, "build"), on_complete=partial(instance._gone, "build")
         )
         await runtime.submit(kernel._ready, 1, 4242)
 
@@ -154,7 +154,7 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
         assert await until(lambda kernels: "build" not in kernels) == {}
 
 
-def test_a_glance_takes_only_the_scalars_of_a_kernel() -> None:
+def test_a_summary_takes_only_the_scalars_of_a_kernel() -> None:
     state = {
         "status": "busy",
         "pid": 7,
@@ -164,8 +164,8 @@ def test_a_glance_takes_only_the_scalars_of_a_kernel() -> None:
         "watches": {"a": {"status": "running", "output": "", "error": None}, "b": {"status": "ok", "output": "", "error": None}},
         "notices": [],
     }
-    assert glance_of(state) == Glance(status="busy", pid=7, launch=2, cell="cell-3", cell_status="running", watching=1)
-    assert glance_of({**state, "cell": None, "watches": {}}) == Glance(
+    assert summary_of(state) == Summary(status="busy", pid=7, launch=2, cell="cell-3", cell_status="running", watching=1)
+    assert summary_of({**state, "cell": None, "watches": {}}) == Summary(
         status="busy", pid=7, launch=2, cell=None, cell_status=None, watching=0
     )
 

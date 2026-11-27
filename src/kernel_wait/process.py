@@ -1,4 +1,5 @@
-"""一个 kernel 进程：在自己的 scope 里用守护者的解释器启动，经 ipc 通信；启动、执行、重启、停下并收掉这一生、等它退出。"""
+"""一个 kernel 进程：在自己的 scope 里用守护者的解释器启动，经 ipc 通信；启动、执行、看一眼、重启、停下并收掉这一生、
+等它退出。"""
 
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ class _OwnInterpreter(KernelSpecManager):
 
     def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
         arguments = [
-            *("--ext", "kernel_wait.watches", "--ext", "kernel_wait.wakeup"),
+            *("--ext", "kernel_wait.watches", "--ext", "kernel_wait.wakeup", "--ext", "kernel_wait.underscore"),
             *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
         ]
         # 描述让 systemctl --user 列出的 scope 认得出是哪个 kernel；scope 的名字由 systemd 起，每一生一个，不会撞上。
@@ -45,7 +46,7 @@ class _OwnInterpreter(KernelSpecManager):
 
 
 class KernelProcess:
-    """一个 kernel 进程、连着它的客户端，以及它这一生的 cgroup。"""
+    """一个 kernel 进程、连着它的客户端，以及它这一生的 cgroup 与子壳。"""
 
     def __init__(self, *, name: str, cwd: str, startup: Sequence[str], sockets: Path) -> None:
         self._cwd = cwd
@@ -60,6 +61,7 @@ class KernelProcess:
         )
         self._client: AsyncKernelClient | None = None
         self._life: Path | None = None
+        self._subshell: str | None = None
 
     @property
     def started(self) -> bool:
@@ -94,16 +96,38 @@ class KernelProcess:
         # stop_on_error=False：一格出错以后，kernel 不在随后的一小段时间里丢弃接着交来的格子。
         return self.client.execute(source, stop_on_error=False)
 
+    def look(self, source: str) -> str:
+        """看一眼：在这一生的子壳里执行，不进历史；交回它的父消息号。
+
+        子壳是 kernel 里的另一个线程（ipykernel 7 的子壳，JEP 91），前台这一格占着主线程时照样执行。jupyter_client 的
+        ``execute`` 不收子壳，所以这里自己拼 ``execute_request``，把子壳写进消息头。
+        """
+
+        assert self._subshell is not None, "这一生还没有子壳"
+        content = {
+            "code": source,
+            "silent": False,
+            "store_history": False,
+            "user_expressions": {},
+            "allow_stdin": False,
+            "stop_on_error": False,
+        }
+        message = self.client.session.msg("execute_request", content)
+        message["header"]["subshell_id"] = self._subshell
+        self.client.shell_channel.send(message)
+        return message["header"]["msg_id"]
+
     async def restart(self) -> None:
         """杀掉旧进程，收掉旧的一生，用同一份连接信息起一个新的；客户端的通道重新连上，开机文件再执行一遍。"""
         old = self._life
         await self._manager.restart_kernel(now=True)
         _reap(old)
         self._life = None
+        self._subshell = None
         await self._ready()
 
     async def _ready(self) -> None:
-        """等 kernel 就绪，记下这一生。没等到，而原因是 systemd-run 开不了 scope 时，换成它自己的话。
+        """等 kernel 就绪，记下这一生与它的子壳。没等到，而原因是 systemd-run 开不了 scope 时，换成它自己的话。
 
         systemd-run 的错误写在守护者的标准错误里，kernel 对象上只看得到"kernel 没回答就退出了"；用同样的参数再开一次
         scope 就能接住那句话。只在没等到时才这样做，正常拉起不多花什么。
@@ -116,6 +140,21 @@ class KernelProcess:
                 raise RuntimeError(f"systemd-run 开不了 scope：{result.stderr.decode().strip()}") from error
             raise
         self._life = _own_scope(self.pid)
+        self._subshell = await self._open_subshell()
+
+    async def _open_subshell(self) -> str:
+        """在 control 通道上申请一个子壳，交回它的编号。子壳属于这一生：进程重启或退出，它随之不在。
+
+        control 通道上只有守护者自己的这一个请求（中断是信号，看板读 cgroup），读者也不读它，所以下一条回答就是它的；
+        仍按父消息号核对，认错了宁可失败。
+        """
+
+        request = self.client.session.msg("create_subshell_request", {})
+        self.client.control_channel.send(request)
+        reply = await self.client.get_control_msg(timeout=READY_SECONDS)
+        if reply["parent_header"].get("msg_id") != request["header"]["msg_id"] or reply["content"].get("status") != "ok":
+            raise RuntimeError(f"kernel 没开出子壳：{reply['content']}")
+        return reply["content"]["subshell_id"]
 
     async def stop(self) -> None:
         """停下进程，收掉这一生派生的全部进程，删掉它的连接文件与套接字。重复调用无事。"""
@@ -130,6 +169,7 @@ class KernelProcess:
             await self._manager.shutdown_kernel(now=True)
         _reap(self._life)
         self._life = None
+        self._subshell = None
 
     async def exited(self) -> int | None:
         """等这个进程退出，交回退出码。"""

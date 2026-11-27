@@ -41,7 +41,7 @@ from hypermorph import (
     state_field,
 )
 
-from kernel_wait.board import Board, Machine, Round, Usage, glance_of
+from kernel_wait.board import Board, Machine, Round, Usage, summary_of
 from kernel_wait.events import Event
 from kernel_wait.kernel import CellStatus, Kernel, KernelStatus
 from kernel_wait.process import KernelProcess
@@ -69,8 +69,15 @@ class _Life:
 # 旧的那一生，两样从同一处来才对得上（docs/design.rst 的“看板：守护者去问，大家来看”）。
 type Lives = dict[str, _Life]
 
-# 监督看的那几项：第几次拉起、进程的状态、最近一格的票号、状态与代码。
-type Plan = tuple[int, KernelStatus, str | None, CellStatus | None, str | None]
+
+@dataclass(frozen=True)
+class _Plan:
+    """监督看的那几项：第几次拉起、进程的状态，以及最近一格、最近一眼各自的票号、状态与代码。"""
+
+    launch: int
+    status: KernelStatus
+    cell: tuple[str, CellStatus, str] | None
+    glance: tuple[str, CellStatus, str] | None
 
 
 class NameTakenError(ValueError):
@@ -134,7 +141,7 @@ async def daemon(
                 objects.open(name, Kernel(cwd=cwd))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(
-                    runtime.views(name, glance_of), into=partial(board._see, name), on_complete=partial(board._gone, name)
+                    runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name)
                 )
 
             tasks.start_soon(_spot, runtime, objects, lives, files, Path(sockets), tasks, name="kernel-wait directory")
@@ -177,11 +184,19 @@ async def _spot(
             tended = present
 
 
-def _plan(state: Mapping[str, Any]) -> Plan:
-    cell = state["cell"]
-    if cell is None:
-        return state["launch"], state["status"], None, None, None
-    return state["launch"], state["status"], cell["ticket"], cell["status"], cell["source"]
+def _plan(state: Mapping[str, Any]) -> _Plan:
+    def slot(cell: Mapping[str, Any] | None) -> tuple[str, CellStatus, str] | None:
+        return None if cell is None else (cell["ticket"], cell["status"], cell["source"])
+
+    return _Plan(state["launch"], state["status"], slot(state["cell"]), slot(state["glance"]))
+
+
+def _unsent(slot: tuple[str, CellStatus, str] | None, sent: str | None) -> tuple[str, str] | None:
+    """一个槽位里排着、还没发出去的那一格或一眼：（票号，代码）。"""
+
+    if slot is None or slot[1] != "queued" or slot[0] == sent:
+        return None
+    return slot[0], slot[2]
 
 
 async def _tend(
@@ -196,13 +211,15 @@ async def _tend(
     """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收；守护者退出时停下进程。
 
     交回以后读到的版本不早于这次交回（Hypermorph 的“提交返回以后读到的版本”），所以只记“办到第几次拉起”“发出过
-    哪张票”，不另记表。它在 lives 里记下此刻的那一生，结束时摘掉自己记的那一项。
+    哪张票”，不另记表。格子发进主壳，一眼发进这一生的子壳（``docs/design.rst`` 的“看一眼”）。它在 lives 里记下此刻
+    的那一生，结束时摘掉自己记的那一项。
     """
 
     cwd = str((await runtime.snapshot(name))["cwd"])
     process = KernelProcess(name=name, cwd=cwd, startup=files, sockets=Path(tempfile.mkdtemp(dir=sockets)))
     launched = 0
     sent: str | None = None
+    looked: str | None = None
     life: _Life | None = None
 
     def forget() -> None:
@@ -213,30 +230,35 @@ async def _tend(
     try:
         async with anyio.create_task_group() as tasks, aclosing(runtime.views(name, _plan)) as plans:
             listening: _Listening | None = None
-            async for launch, status, ticket, cell_status, source in plans:
-                if status == "stopping":
+            async for plan in plans:
+                if plan.status == "stopping":
                     forget()
                     if listening is not None:
                         await listening.stop()
                     await process.stop()
                     await objects.close(name)
                     return
-                if status in ("starting", "restarting") and launch != launched:
-                    launched = launch
+                if plan.status in ("starting", "restarting") and plan.launch != launched:
+                    launched = plan.launch
                     forget()
                     if listening is not None:
                         await listening.stop()
                     start = process.restart if process.started else process.start
-                    listening = await _launch(runtime, kernel, launch, process, tasks, start)
+                    listening = await _launch(runtime, kernel, plan.launch, process, tasks, start)
                     if listening is not None and process.life is not None:
-                        life = lives[name] = _Life(launch, process.life)
+                        life = lives[name] = _Life(plan.launch, process.life)
                         # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
-                        await runtime.submit(kernel._ready, launch, process.pid)
-                elif status == "busy" and cell_status == "queued" and ticket != sent and listening is not None:
-                    assert ticket is not None and source is not None
-                    sent = ticket
-                    # 父消息号在下一个 await 之前交给读者：读者在这之前读不到这一格的回音。
-                    listening.translator.expect(process.execute(source), ticket)
+                        await runtime.submit(kernel._ready, plan.launch, process.pid)
+                    continue
+                if listening is None:
+                    continue
+                # 父消息号在下一个 await 之前交给读者：读者在这之前读不到这一格、这一眼的回音。
+                if plan.status == "busy" and (cell := _unsent(plan.cell, sent)) is not None:
+                    sent, source = cell
+                    listening.translator.expect(process.execute(source), sent)
+                if plan.status in ("idle", "busy") and (glance := _unsent(plan.glance, looked)) is not None:
+                    looked, source = glance
+                    listening.translator.expect(process.look(source), looked)
     finally:
         forget()
         with anyio.CancelScope(shield=True):

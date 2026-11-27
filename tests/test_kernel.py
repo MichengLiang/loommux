@@ -243,3 +243,49 @@ async def test_a_long_watch_output_stays_whole_and_each_piece_is_one_append() ->
                     ("append", ("watches", "train", "output"), piece)
                 ]
         assert (await state(handle))["watches"]["train"]["output"] == "".join(PIECES)
+
+
+async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> None:
+    async with kernel() as (runtime, instance, handle):
+        assert await handle.submit("train()") == "cell-1"
+        assert await handle.look("progress") == "look-1"
+        now = await state(handle)
+        assert now["status"] == "busy" and now["cell"]["ticket"] == "cell-1"
+        assert now["glance"] == {"ticket": "look-1", "source": "progress", "status": "queued", "error": None}
+        assert "正在看 look-1，等它看完再看" in await refused(handle.look, "x")
+
+        await runtime.submit(instance._accept, 1, CellRunning("look-1"))
+        await runtime.submit(instance._accept, 1, CellOutput("look-1", "'epoch 3/10'\n"))
+        await runtime.submit(instance._accept, 1, CellOutput("cell-1", "loss 0.4\n"))
+        await runtime.submit(instance._accept, 1, CellFinished("look-1", "ok", None))
+        now = await state(handle)
+        assert now["glance"]["status"] == "ok" and now["glance_output"] == "'epoch 3/10'\n"
+        assert now["output"] == "loss 0.4\n"
+        # 一眼看完不动 status：前台这一格还在执行。
+        assert now["status"] == "busy" and now["cell"]["status"] == "queued"
+
+        assert await handle.look("x") == "look-2"
+        now = await state(handle)
+        assert now["glance"]["ticket"] == "look-2" and now["glance_output"] == ""
+        # 被覆盖的那一眼迟到的话放下。
+        await runtime.submit(instance._accept, 1, CellOutput("look-1", "late\n"))
+        assert (await state(handle))["glance_output"] == ""
+
+
+async def test_a_look_is_refused_for_the_same_reasons_a_cell_is_when_the_process_cannot_take_code() -> None:
+    async with kernel(ready=False) as (runtime, instance, handle):
+        assert "kernel 还在启动" in await refused(handle.look, "1")
+        await runtime.submit(instance._ready, 1, 4242)
+        await runtime.submit(instance._died, 1, "进程自己退出了，退出码 3")
+        assert "kernel 的进程已经退出：restart 或 recycle" in await refused(handle.look, "1")
+
+
+async def test_a_restart_loses_a_look_that_had_not_finished() -> None:
+    async with kernel() as (runtime, instance, handle):
+        await handle.look("time.sleep(60)")
+        await runtime.submit(instance._accept, 1, CellRunning("look-1"))
+        await handle.restart()
+        await runtime.submit(instance._ready, 2, 4343)
+        now = await state(handle)
+        assert now["glance"]["status"] == "lost" and now["status"] == "idle"
+        assert await handle.look("1") == "look-2"
