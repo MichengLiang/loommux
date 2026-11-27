@@ -1,0 +1,41 @@
+# 看 Agent 读到的那一页
+
+醒来那一页只在等的那一方画出来：IPython 里是 ``await kernel_wait.cell(...)`` 交回的 ``Wakeup``。隔着网络的读者从门上的两条
+路由拿到它，交回的文字与 IPython 里显示的逐字相同；守护者与对象协议交出的状态里，输出始终是原文。
+
+## 在浏览器里
+
+打开门的地址（守护进程默认 ``http://127.0.0.1:8811/``，先 ``just web`` 构建页面），进“Agent 视角”：
+
+* 选一个 kernel，写一格，第一行可以写格子头，与 Agent 写的一样（``%%kernel_wait --full-output --wait 60 --watch test``）。
+* “交一格并等”或“看一眼并等”：下面原样显示门交回的那一页，一个字不改；旁边是这一格的原文与它的行数、字数，省略了什么、
+  提示语怎么写，并排对照。
+* “不等了”就是走开：门里替你等的那一次随之取消，交出去的格子照常跑。
+
+“kernel 们”那一页看的是此刻：每个 kernel 的最近一格写成 ``In [n]:``，代码下面是整段的原文，人自己滚着看。
+
+## 用 curl
+
+.. code-block:: sh
+
+   curl -s -X POST http://127.0.0.1:8811/kernels/build/cell \
+        -H 'content-type: application/json' \
+        -d '{"source": "for i in range(5000): print(i)"}'
+
+交回 ``text/plain`` 的那一页。请求体的字段与 ``kernel_wait.cell`` 的参数同名：``source``、``full_output``、``watches``、
+``timeout``、``silence``；``/look`` 没有 ``watches``。这几样也可以写在 ``source`` 第一行的格子头里，同一个说法只在一处说。
+
+* ``404``：没有叫这个名字的 kernel（``daemon``、``board`` 不是 kernel）。
+* ``409``：kernel 此刻不能交，正文是原因，例如哪一格正在执行。
+* ``422``：请求体不对，或格子头写错、同一个说法两处都说了；这时什么都不交。
+
+连接断了就是走开，格子照常跑。路由不接着等一张已有的票：要等得久，交的时候写 ``--wait``。
+
+## 原文在哪
+
+.. code-block:: sh
+
+   curl -s http://127.0.0.1:8811/objects/build/snapshot
+
+快照里 ``output`` 是最近一格的原文，整段，带着程序写的颜色。之前的格子在这一生的历史里：``history`` 命令，或 kernel 里的
+``Outputs[n]``（见“看一眼、翻历史、读输出”）。

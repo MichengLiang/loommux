@@ -27,10 +27,30 @@
 .. code-block:: sh
 
    just check     # docparts check：代码、测试、地图、文章、文章里的例子、源码包；输入没变时只报一行
+                  # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、副本的离线核对、起真守护进程的浏览器冒烟
    just map       # 改了源码以后重算 docs/map.rst
    just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
    just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
-   just serve     # 守护进程：http://127.0.0.1:8811/ 是检查器
+   just web       # 构建页面到 src/kernel_wait/browser（不进 Git）
+   just serve     # 先构建页面，再起守护进程：http://127.0.0.1:8811/ 是页面，/inspector 是检查器
+
+## 页面工程
+
+页面工程在 ``src/kernel_wait/web``，是项目根 pnpm 工作区里的一个包，锁文件在项目根。``just web`` 建一条符号链接
+``web/hypermorph`` 指向已安装的 hypermorph 包里的 ``javascript/``（``@hypermorph/view``、``@hypermorph/state`` 与渲染组件的
+registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
+
+壳、设置页与几件原子拷自 ``poc/reui-poc``，渲染组件（``components/live/``）拷自 SDK 的 registry；来源与每个副本的哈希记在
+``web/vendored.json``。有意保留的本地差异登记在它的 ``modified``，附理由。来源修了缺陷、提交以后再同步：
+
+.. code-block:: sh
+
+   # 在 src/kernel_wait/web 执行
+   node scripts/vendor.mjs . --commit <reui-poc 的提交>   # 壳跟到来源的这个提交；SDK 的组件按当前装着的包同步
+   node scripts/vendor.mjs . --check                       # 离线核对副本与账本一致（just check 里也跑）
+
+公共壳的缺陷回 reui-poc 修，SDK 渲染组件的缺陷回 Hypermorph 修，不在副本里改。同步合同见
+``poc/reui-poc/docs/design/vendoring.md``。
 
 ## 环境
 

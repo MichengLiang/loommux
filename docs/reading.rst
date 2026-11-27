@@ -22,6 +22,10 @@
    :target: 看一眼、翻历史、读输出
    :placement: sibling
 
+.. include-section:: how-to/agent-view.rst
+   :target: 看 Agent 读到的那一页
+   :placement: sibling
+
 .. include-section:: how-to/kernel-side.rst
    :target: kernel 里：监视与环境的话
    :placement: sibling

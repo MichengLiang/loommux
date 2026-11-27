@@ -115,7 +115,10 @@ async def act_1_opening(bench: Workbench, door: str) -> ObjectHandle[Any]:
     assert sorted(await directory(bench.client)) == ["board", "daemon"], "开张时目录里只有守护者与看板"
     assert state["startup"] == [str(VITALS), str(ENVIRONMENT.resolve())]
     files = "、".join(Path(path).name for path in state["startup"])
-    tell(f"目录里只有 daemon 与 board；kernel 用 {Path(state['python']).name} 启动，开机文件 {files}；门在 {door}")
+    # 门交入的是 kernel_wait.create_app：检查器挪到了 /inspector（根地址是页面，构建过才有）。
+    async with httpx.AsyncClient(base_url=door, trust_env=False) as http:
+        assert (await http.get("/inspector/")).status_code == 200
+    tell(f"目录里只有 daemon 与 board；kernel 用 {Path(state['python']).name} 启动，开机文件 {files}；门在 {door}，检查器在 /inspector/")
     return daemon
 
 
@@ -477,8 +480,28 @@ async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -
     tell("重启丢掉正在跑的监视：slow 记为 lost；新进程里登记处已经回来")
 
 
-async def act_11_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
-    act("第十一幕 收摊：回收一个 kernel，再关掉守护者")
+async def act_11_the_door(door: str, build: ObjectHandle[Any]) -> None:
+    act("第十一幕 Agent 那扇门：隔着网络交一格，拿回的就是 Agent 读到的那一页")
+    rows = 3_000
+    async with httpx.AsyncClient(base_url=door, trust_env=False, timeout=60) as http:
+        answer = await http.post("/kernels/build/cell", json={"source": f"for i in range({rows}):\n    print('line', i, '.' * 40)"})
+        assert answer.status_code == 200 and answer.headers["content-type"].startswith("text/plain"), answer.text[:300]
+        ticket = (await snapshot(build))["cell"]["ticket"]
+        # 同一刻在 IPython 里等这一格，显示出来的就是门交回的那一页：那一页只由 Python 画一处。
+        here = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket))
+        assert answer.text == repr(here), (answer.text[:300], repr(here)[:300])
+        assert "  输出已省略：" in answer.text and len(here.output.splitlines()) == rows, answer.text[:300]
+        tell(f"POST /kernels/build/cell：交回 text/plain 的那一页，与 repr(Wakeup) 逐字相同；{rows:,} 行超了上界，换成提示语")
+        raw = (await http.get("/objects/build/snapshot")).json()
+        assert raw.get("state", raw)["output"] == here.output
+        tell(f"对象协议的快照照旧交回原文：{len(here.output):,} 字整段")
+        refused = await http.post("/kernels/board/cell", json={"source": "1"})
+        assert refused.status_code == 404, refused.text
+        tell(f"board 不是 kernel：{refused.status_code} {refused.text}")
+
+
+async def act_12_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
+    act("第十二幕 收摊：回收一个 kernel，再关掉守护者")
     # 开发服务器式的进程：新会话里的 shell 再派生一个。它逃出了 kernel 的进程组，从前回收以后还活着。
     server = await kernel_wait.cell(
         build, "import subprocess\nprint(subprocess.Popen(['sh', '-c', 'sleep 600 & wait'], start_new_session=True).pid)"
@@ -591,7 +614,7 @@ async def main() -> None:
         bench = await Workbench.start()
         try:
             await bench.enter(partial(kernel_wait.daemon, startup=[VITALS, ENVIRONMENT]))
-            door = (await bench.serve(port=0)).address
+            door = (await bench.serve(port=0, app=kernel_wait.create_app)).address
             # 回环地址直连：不读环境里的代理设置。
             connection = await Workbench.connect(door, http=lambda: httpx.AsyncClient(trust_env=False))
             remote_build: ObjectHandle[Any] | None = None
@@ -607,7 +630,8 @@ async def main() -> None:
                 await act_8_a_look(train)
                 await act_9_environment_speaks(build)
                 await act_10_surprises(build, train)
-                train_pid = await act_11_closing(bench, build, remote_build)
+                await act_11_the_door(door, build)
+                train_pid = await act_12_closing(bench, build, remote_build)
             finally:
                 await connection.aclose()
         finally:
@@ -622,7 +646,7 @@ async def main() -> None:
     await epilogue_daemon_killed()
     leftovers = {path.name for path in Path.cwd().iterdir()} - before
     assert not leftovers, f"当前目录里多出了 {leftovers}"
-    print(f"\n十一幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
+    print(f"\n十二幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
 
 
 if __name__ == "__main__":

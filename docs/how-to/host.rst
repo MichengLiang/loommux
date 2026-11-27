@@ -10,7 +10,11 @@ kernel 跑一个阻塞的格子，它照常读消息、照常回答。kernel-wai
 
    bench = await Workbench.start()
    await bench.enter(kernel_wait.daemon)
-   door = await bench.serve(port=8811)        # 需要时开门：同一个地址的 / 是检查器网页
+   door = await bench.serve(port=8811, app=kernel_wait.create_app)   # 需要时开门
+
+门的地址上装的是 ``kernel_wait.create_app`` 的全部：根地址是 kernel-wait 的页面（先 ``just web`` 构建），``/inspector`` 是
+Hypermorph 的检查器，``POST /kernels/{name}/cell`` 与 ``/look`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent 读到的
+那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
 每个 kernel 开机与重启时都要执行的文件（例如体征），用 ``functools.partial`` 绑给 ``daemon`` 的 ``startup``：
 
@@ -40,7 +44,8 @@ kernel 跑一个阻塞的格子，它照常读消息、照常回答。kernel-wai
 ## 隔着网络用同一个守护者
 
 守护进程是 ``kernel-wait`` 命令（或 ``python -m kernel_wait``），默认听 ``127.0.0.1:8811``：``--port 0`` 由系统挑端口，
-``--announce`` 在开始听以后往标准输出报一行实际地址，``--startup FILE`` 给开机文件。另一个 Python 程序连进来，句柄的写法相同：
+``--announce`` 在开始听以后往标准输出报一行实际地址，``--startup FILE`` 给开机文件。地址上装的与上面开门时一样。另一个
+Python 程序连进来，句柄的写法相同：
 
 .. code-block:: python
 
@@ -55,4 +60,4 @@ kernel 跑一个阻塞的格子，它照常读消息、照常回答。kernel-wai
    (await board.snapshot()).to_dict()
 
 一个 kernel 一行：此刻的状态、最近一格、几个监视在跑，以及这一生的内存（工作集）与 CPU，守护者每 2 秒读一遍。浏览器打开
-门的地址，看板就是一张随时刷新的表。
+门的地址，“kernel 们”那一页最上面就是这张随时刷新的表，下面每个 kernel 一块：最近一格写成 ``In [n]:``，代码下面是整段的原文。
