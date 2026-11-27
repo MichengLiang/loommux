@@ -39,6 +39,16 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
                                  on=kernel_wait.watch_part("test"))   # 静默只看这个监视
    woke.reason, woke.output
 
+   # 格子头：提交与等待写在一起。这一格登记完监视就结束，这一次调用等到 test 结束才回来；
+   # 程序里同样的说法是 cell(build, source, watches=("test",), timeout=900, silence=120)。
+   woke = await kernel_wait.cell(build, "%%kernel_wait --watch test --wait 900 --silence 120\n"
+                                        "watches.start('test', run_tests())")
+   woke          # 醒来那一页：这一格与点名的监视，最后是 <notice> 信封里环境的话
+
+   # 醒来那一页交付有上界：看得见的字 8,192 个 o200k token 以内整段给，超了换成提示语；原文整段留在状态与历史里。
+   # 要一次读完，交的时候说：格子头 --full-output，或 cell(..., full_output=True)；监视在登记时说。
+   woke = await kernel_wait.cell(build, "%%kernel_wait --full-output\nprint(report)")
+
    await build.history()                               # 翻这一生的历史：每一格的输入与完整输出，kernel 忙着、崩了也翻得到
    await build.history(3, 5)                           # 按格子号（In[3] 到 In[5]）
    await build.history(ticket="cell-7")                # 按票号：被后来的格子覆盖了的那一格
@@ -47,6 +57,20 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
    (await board.snapshot()).to_dict()
 
 另一个 Python 程序用 ``await Workbench.connect("http://127.0.0.1:8811")`` 连进来，取得同样的句柄。
+
+kernel 里（格子里或看一眼）：
+
+.. code-block:: python
+
+   Outputs[7].splitlines()[-40:]                        # In[7] 看得见的全部输出；正在跑的那一格读到它此刻打到的地方
+   [line for line in Outputs[7].splitlines() if "FAILED" in line]
+   Outputs.raw(7)                                       # 原样，带着转义码
+
+   watches.start("test", run_tests(), full_output=True) # 等它的人醒来，那一页整段交付它的输出
+
+   from kernel_wait import speaker
+   say = speaker("训练进度", budget=50_000)              # 环境的话：每个说话者每格默认 8,192 token，要说长话就登记
+   say("epoch 3/10 …")                                  # 说超了，这一格它的话换成指出说话与登记地方的报告
 
 
 这一生的历史

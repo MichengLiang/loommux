@@ -147,7 +147,7 @@ async def act_2_kernels(bench: Workbench, daemon: ObjectHandle[Any], work: str) 
 
 
 async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
-    act("第三幕 格子只启动：登记三个监视，格子随即结束")
+    act("第三幕 格子只启动：登记三个监视，格子随即结束；格子头把提交与等待写在一起")
     woke = await kernel_wait.cell(build, PIPELINE)
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok", woke
     assert woke.state["status"] == "idle"
@@ -155,6 +155,23 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
         ("pipeline", "ready", "halfway"), "running"
     )
     tell(f"{woke.state['cell']['ticket']} 已结束，kernel 空闲；三个监视在跑：{sorted(woke.state['watches'])}")
+    # 格子头：这一格登记完监视就结束，这一次调用等到它登记的监视结束才回来（docs/design.rst 的“格子头”）。
+    began = time.perf_counter()
+    woke = await kernel_wait.cell(
+        build,
+        "%%kernel_wait --watch nap --wait 20 --silence 20\n"
+        "async def nap():\n    await anyio.sleep(1.2)\n    print('rested')\n"
+        "watches.start('nap', nap())",
+    )
+    took = time.perf_counter() - began
+    nap = woke.state["watches"]["nap"]
+    assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok" and nap["status"] == "ok", woke
+    assert nap["ticket"] == woke.ticket and took >= 1.2, (nap, took)
+    page = repr(woke).splitlines()
+    assert "  watch nap · ok" in page and "  │ rested" in page, repr(woke)
+    tell(
+        f"%%kernel_wait --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap · ok"
+    )
 
 
 async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> None:
@@ -297,6 +314,21 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     assert woke.output.startswith("row 00000 ") and woke.output.endswith("row 11999 " + "." * 40 + "\n"), woke.output[-80:]
     assert f"  输出已省略：{rows:,} 行" in repr(woke) and "│" not in repr(woke), repr(woke)
     tell(f"一格打印 {rows * width:,} 字：整段在状态里，醒来的那一页超了 8,192 token，换成提示语")
+    # 原文还在：紧接着在 kernel 里读它（读之前经记录器的收件箱放路标，上一格一定已经写下）。
+    number = woke.state["cell"]["number"]
+    assert f"Outputs[{number}]" in repr(woke), repr(woke)
+    tail = await kernel_wait.cell(build, f"print(*Outputs[{number}].splitlines()[-2:], sep='\\n')")
+    assert tail.output == "".join(f"row {i:05d} {'.' * 40}\n" for i in (11998, 11999)), tail.output
+    tell(f"提示语指向 Outputs[{number}]：紧接着交一格读它的末尾两行，原文都在")
+    whole = await kernel_wait.cell(
+        build, "%%kernel_wait --full-output\nfor i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)"
+    )
+    assert whole.state["cell"]["full_output"] and len(whole.output) == rows * width, whole.state["cell"]
+    # 只数输出行：一格跑过一秒，旅程的秒表会在信封里说一句。
+    page = repr(whole).splitlines()
+    assert sum(line.startswith("  │ row ") for line in page) == rows and "  │ row 11999 " + "." * 40 in page, page[-3:]
+    assert not any(line.startswith("  输出已省略") for line in page), page[:4]
+    tell(f"同一段输出写上 %%kernel_wait --full-output：醒来的那一页整段交付，{rows:,} 行")
 
     # 报错的那一格已经被覆盖：槽位上是后来那一格，它打印的与回溯在这一生的历史里。
     entry = await written(build, failed_ticket)
@@ -310,18 +342,20 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     assert long["output"] == woke.output
     entries = await browse(build)
     assert [entry["number"] for entry in entries] == list(range(1, len(entries) + 1)), entries
-    assert "Pipeline" in entries[0]["source"] and entries[-1]["number"] == woke.state["cell"]["number"], entries[0]
+    assert "Pipeline" in entries[0]["source"] and entries[-1]["number"] == whole.state["cell"]["number"], entries[0]
+    assert entries[-1]["source"].startswith("%%kernel_wait --full-output\n"), entries[-1]["source"][:40]
     tell(
         f"history() 翻出这一生的 {len(entries)} 格，从 In[1]（登记管线的那一格）到 In[{entries[-1]['number']}]；"
-        f"那 {rows * width:,} 字也整段在里面"
+        f"那 {rows * width:,} 字也整段在里面，格子头随原文进了历史"
     )
 
 
-# 前台一个同步的训练循环，每 0.6 秒更新一次 progress：它占着主线程，交一格会被拒。
+# 前台一个同步的训练循环，每 0.6 秒更新一次 progress 并打印：它占着主线程，交一格会被拒。
 TRAINING = """import time
 for epoch in range(1, 6):
     time.sleep(0.6)
     progress = f"epoch {epoch}/5"
+    print(progress)
 """
 
 
@@ -338,6 +372,11 @@ async def act_8_a_look(train: ObjectHandle[Any]) -> None:
     assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
     assert seen.output.startswith("'epoch ") and seen.state["status"] == "busy", seen
     tell(f"train 正在执行 {ticket}（同步训练），看一眼 progress：{seen.output.strip()}，{took:.2f} s 回来；kernel 仍是 busy")
+    # 正在跑的那一格还没写进历史，记录器手上攒着它：看一眼读 Outputs，就是它此刻打到的地方。
+    number = running.state["cell"]["number"]
+    printed = await kernel_wait.look(train, f"Outputs[{number}].splitlines()[-1]", timeout=5)
+    assert printed.reason == "reached" and printed.output.startswith("'epoch "), printed
+    tell(f"看一眼读正在跑的 In[{number}]：Outputs[{number}] 的最后一行是 {printed.output.strip()}")
     entries = await browse(train)
     assert (entries[-1]["ticket"], entries[-1]["output"]) == (ticket, None), entries[-1]
     assert entries[-2]["output"] == "'before the looks'\n", entries[-2]
@@ -378,6 +417,16 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     page = repr(woke).splitlines()
     assert pulse[0] in page[page.index("<notice>") :], repr(woke)
     tell(f"体征每格报一次平安：{pulse[0][:48]}…；输出只有 {woke.output.strip()!r}")
+    # 环境的话有上界：一个说话者每格至多说多少 token。说超了是异常，换成一份指出说话与登记地方的报告。
+    woke = await kernel_wait.cell(
+        build, "from kernel_wait import speaker\nsay = speaker('长话', budget=50)\nsay('一句很长的话 ' * 60)"
+    )
+    reports = [notice for notice in woke.state["notices"] if notice.startswith("⚠ 环境的话越过上界：「长话」")]
+    assert len(reports) == 1 and "上界 50（登记时给的）" in reports[0], woke.state["notices"]
+    assert "说话的地方：" in reports[0] and "登记的地方：" in reports[0] and "line 3" in reports[0], reports[0]
+    page = repr(woke).splitlines()
+    assert reports[0].splitlines()[0] in page[page.index("<notice>") :], repr(woke)
+    tell(f"登记上界 50 的说话者说超了：那一页的信封里是报告——{reports[0].splitlines()[0][:44]}…，列出说话与登记的地方")
 
 
 async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -> None:
