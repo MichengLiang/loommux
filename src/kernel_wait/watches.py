@@ -5,6 +5,7 @@
 
     watches.start("pipeline", pipeline.run())        # 活儿本身可以是监视
     watches.start("ready", pipeline.ready.wait())    # 一个条件也可以是监视
+    watches.start("test", run_tests(), full_output=True)   # 醒来那一页整段交付它的输出
     watches["ready"].cancel()
 
 监视打印、展示与返回的内容以监视自己的父消息头发布；登记与结束各用一条旁路消息告知守护者（:mod:`kernel_wait.sideband`）。
@@ -31,9 +32,10 @@ type WatchStatus = Literal["running", "ok", "error", "cancelled"]
 class Watch:
     """一个已登记的监视。``status`` 与 ``result`` 在它结束时写入。"""
 
-    def __init__(self, name: str, awaitable: Awaitable[Any]) -> None:
+    def __init__(self, name: str, awaitable: Awaitable[Any], *, full_output: bool) -> None:
         self.name = name
         self.msg_id = f"watch-{uuid.uuid4().hex}"
+        self.full_output = full_output
         self.status: WatchStatus = "running"
         self.result: Any = None
         self._awaitable = awaitable
@@ -56,19 +58,23 @@ class Watches:
         self._send, self._receive = anyio.create_memory_object_stream[Watch](math.inf)
         self._root: asyncio.Task[None] | None = None
 
-    def start(self, name: str, awaitable: Awaitable[Any]) -> Watch:
+    def start(self, name: str, awaitable: Awaitable[Any], *, full_output: bool = False) -> Watch:
         """登记并启动一个监视，立即返回。在主壳的格子里调用。
 
         名字在监视运行期间唯一；结束以后同名可以再登记，新的取代旧的。
+
+        ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
+        有几个人在等，怎样交付跟着产出它的这一方（``docs/design.rst`` 的“交付”）。
         """
         current = self._by_name.get(name)
         if current is not None and current.status == "running":
             if inspect.iscoroutine(awaitable):
                 awaitable.close()  # 不会再有人等它；不关掉，解释器会报"协程从未被等待"
             raise ValueError(f"监视 {name!r} 还在运行：先取消它，或者换一个名字")
-        watch = Watch(name, awaitable)
+        watch = Watch(name, awaitable, full_output=full_output)
         self._by_name[name] = watch
-        sideband.send({"event": "registered", "name": name, "msg_id": watch.msg_id})
+        # 发在登记它的那一格的父消息头下：读者凭它认出是哪一格登记的（格子头的 --watch 只认这一格登记的那一个）。
+        sideband.send({"event": "registered", "name": name, "msg_id": watch.msg_id, "full_output": full_output})
         if self._root is None:
             # anyio 的任务组只能在任务里进入，而 ipykernel 的事件循环早已在运行，
             # 所以根任务直接挂到这个循环上；它以内的一切都是 anyio。

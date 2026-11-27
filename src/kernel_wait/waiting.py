@@ -7,8 +7,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any, Literal, cast
 
 import anyio
@@ -31,6 +32,9 @@ class Wakeup:
     ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
     那一格（``entry``），照交它时说的 ``full_output`` 交付，取不回时如实说；这时状态里的环境的话属于后来的那一格，不在
     这一页上。
+
+    ``cell`` 点名了监视（``watches``）时，这一格之后为每个点名的监视画一行，照它登记时说的 ``full_output`` 交付；
+    这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。
     """
 
     reason: WaitReason
@@ -40,6 +44,7 @@ class Wakeup:
     # 取回的那一格已经不在槽位上，槽位上的 full_output 是后来那一格的；交它的人说过的，只有 cell() 自己记得。
     full_output: bool = False
     entry: Mapping[str, Any] | None = None
+    watches: tuple[str, ...] = ()
 
     @property
     def output(self) -> str:
@@ -76,14 +81,28 @@ class Wakeup:
             lines.append(f"  {cell['ticket']}{number} {cell['status']}{error}")
             if cell["status"] in ("queued", "running"):
                 # 还在跑的那一格没有产出可交：最后几行是进度。
-                lines += [f"  │ {line[:200]}" for line in delivery.visible(self.output).splitlines()[-5:]]
+                lines += _progress(self.output)
             else:
                 lines += _delivered(self.output, full_output=cell["full_output"], omitted=self._omitted)
+        if self.slot == "cell":
+            for name in self.watches:
+                lines += self._watch(name)
         # 环境的话不随输出省略：输出换成提示语时，越线的那一句往往正属于那一格（loommux 为同一个原因给 notice 单独一条
         # 通道）。信封放在最后，读的人分得清哪些是这一格打的、哪些是环境说的；它的上界由 kernel 对象守着。
         if self.slot == "cell" and later is None and self.notices:
             lines += ["<notice>", *self.notices, "</notice>"]
         return "\n".join(lines)
+
+    def _watch(self, name: str) -> list[str]:
+        watch = self.state["watches"].get(name)
+        if watch is None or watch["ticket"] != self.ticket:
+            return [f"  watch {name} · 这一格没有登记它"]
+        error = "" if watch["error"] is None else f" · {watch['error']}"
+        lines = [f"  watch {name} · {watch['status']}{error}"]
+        if watch["status"] == "running":
+            return lines + _progress(watch["output"])
+        omitted = partial(delivery.omitted_watch, name=name)
+        return lines + _delivered(watch["output"], full_output=watch["full_output"], omitted=omitted)
 
     def _omitted(self, text: str) -> str:
         if self.slot == "glance":
@@ -108,6 +127,12 @@ def _delivered(raw: str, *, full_output: bool, omitted: Callable[[str], str]) ->
     if whole:
         return [f"  │ {line}" for line in text.splitlines()]
     return [f"  {line}" for line in omitted(text).splitlines()]
+
+
+def _progress(raw: str) -> list[str]:
+    """还在跑的东西没有产出可交：最后 5 行，每行至多 200 字，那是进度。"""
+
+    return [f"  │ {line[:200]}" for line in delivery.visible(raw).splitlines()[-5:]]
 
 
 # timeout 不是取消，是观察者的闹钟：到点是一种醒来，要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，
@@ -142,22 +167,37 @@ async def wait(
 
 
 async def cell(
-    handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float = 10, silence: float = 10
+    handle: ObjectHandle[Any],
+    source: str,
+    *,
+    full_output: bool = False,
+    watches: Sequence[str] = (),
+    timeout: float = 10,
+    silence: float = 10,
 ) -> Wakeup:
-    """交一格，再等这一格结束；静默只看这一格（cell_part）。kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。
+    """交一格，再等这一格结束，或等它登记的监视；kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。
 
     ``full_output`` 是这一格的约定，随 ``submit`` 记在槽位上：醒来的那一页整段交付它的输出，不受上界。
+
+    ``watches`` 点名这一格登记的监视：醒的规则见 :func:`cell_settled`。静默只看这一格（``cell_part``）与点名的监视
+    （``watch_part``），别的监视、环境说话都不算动静。
 
     观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
     取回自己那一格，醒来的那一页画它（``docs/design.rst`` 的“这一生的历史”）。
     """
 
+    named = tuple(watches)
     deadline = anyio.current_time() + timeout
     ticket = str(await handle.submit(source, full_output=full_output))
+
+    def part(state: State) -> object:
+        return (cell_part(state), *(watch_part(name)(state) for name in named))
+
     woke = replace(
-        await wait(handle, cell_finished(ticket), timeout=timeout, silence=silence, on=cell_part),
+        await wait(handle, cell_settled(ticket, named), timeout=timeout, silence=silence, on=part),
         ticket=ticket,
         full_output=full_output,
+        watches=named,
     )
     if woke.reason != "reached" or woke.overtaken_by is None:
         return woke
@@ -212,6 +252,34 @@ def cell_finished(ticket: str) -> Callable[[State], bool]:
         return current is None or current["ticket"] != ticket or current["status"] not in ("queued", "running")
 
     return finished
+
+
+def cell_settled(ticket: str, watches: Sequence[str] = ()) -> Callable[[State], bool]:
+    """``cell`` 等的那件事有了着落：照 ``docs/design.rst`` 的“格子头：提交与等待写在一起”。
+
+    - 这一格以 error、aborted、lost 结束：醒。监视也许根本没登记上。
+    - 这一格登记的、点名的监视里任何一个不在运行：醒（bash 的 ``wait -n``）。
+    - 这一格结束了（或槽位已经被后来的格子占了），而没有点名监视，或点名的某个监视它没有登记：醒，没有可等的。
+
+    名字下旧的那个监视不算：它是别的格子登记的，早已结束，认它就会一提交就醒；所以认登记它的那一格（``ticket``）。
+    登记的旁路消息在这一格收尾之前到，所以这一格结束时，它登记的监视已经在状态里。
+    """
+
+    named = tuple(watches)
+
+    def settled(state: State) -> bool:
+        current = state["cell"]
+        if current is not None and current["ticket"] == ticket and current["status"] in ("error", "aborted", "lost"):
+            return True
+        mine = [state["watches"].get(name) for name in named]
+        if any(watch is not None and watch["ticket"] == ticket and watch["status"] != "running" for watch in mine):
+            return True
+        # 槽位被后来的格子占了：kernel 一次只执行一格，这一格必然已经结束。
+        if not cell_finished(ticket)(state):
+            return False
+        return not named or any(watch is None or watch["ticket"] != ticket for watch in mine)
+
+    return settled
 
 
 def glance_finished(ticket: str) -> Callable[[State], bool]:

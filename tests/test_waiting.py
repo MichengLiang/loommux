@@ -181,6 +181,88 @@ def test_watch_finished_once_registered_and_no_longer_running() -> None:
     assert finished(kernel_state(watches={"test": {"status": "cancelled", "output": "", "error": None}}))
 
 
+def watch(
+    status: str = "running", *, ticket: str | None = "cell-1", output: str = "", full_output: bool = False
+) -> dict[str, Any]:
+    return {"status": status, "output": output, "error": None, "ticket": ticket, "full_output": full_output}
+
+
+def test_cell_settled_without_watches_is_cell_finished() -> None:
+    settled = waiting.cell_settled("cell-1")
+    assert not settled(kernel_state(cell_status="running"))
+    assert settled(kernel_state(cell_status="ok"))
+    assert settled(kernel_state(ticket="cell-2", cell_status="running"))
+
+
+def test_cell_settled_waits_for_a_watch_the_cell_registered() -> None:
+    settled = waiting.cell_settled("cell-1", ("test",))
+    assert not settled(kernel_state(cell_status="running"))
+    # 这一格登记完就结束了：它登记的监视还在跑，接着等。
+    assert not settled(kernel_state(cell_status="ok", watches={"test": watch()}))
+    assert settled(kernel_state(cell_status="ok", watches={"test": watch("ok")}))
+    # 监视先于这一格结束也醒：wait -n。
+    assert settled(kernel_state(cell_status="running", watches={"test": watch("error")}))
+
+
+def test_cell_settled_wakes_when_the_cell_failed_or_did_not_register_the_watch() -> None:
+    settled = waiting.cell_settled("cell-1", ("test",))
+    assert settled(kernel_state(cell_status="error"))
+    assert settled(kernel_state(cell_status="ok"))
+    # 名字下是别的格子登记的旧监视：它早已结束，不能一提交就把人叫醒；这一格结束而没有登记新的，醒。
+    old = {"test": watch("ok", ticket="cell-0")}
+    assert not settled(kernel_state(cell_status="running", watches=old))
+    assert settled(kernel_state(cell_status="ok", watches=old))
+
+
+def test_cell_settled_on_several_watches_wakes_on_the_first_to_end() -> None:
+    settled = waiting.cell_settled("cell-1", ("a", "b"))
+    assert not settled(kernel_state(cell_status="ok", watches={"a": watch(), "b": watch()}))
+    assert settled(kernel_state(cell_status="ok", watches={"a": watch(), "b": watch("cancelled")}))
+    assert settled(kernel_state(cell_status="ok", watches={"a": watch()}))
+
+
+def test_cell_settled_after_being_overtaken_looks_at_the_watches() -> None:
+    settled = waiting.cell_settled("cell-1", ("test",))
+    assert not settled(kernel_state(ticket="cell-2", watches={"test": watch()}))
+    assert settled(kernel_state(ticket="cell-2", watches={"test": watch("ok")}))
+    assert settled(kernel_state(ticket="cell-2"))
+
+
+def test_a_page_draws_each_named_watch_after_the_cell() -> None:
+    state = kernel_state(cell_status="ok") | {"output": "registered\n"}
+    state["watches"] = {
+        "test": watch("ok", output="3 passed\n"),
+        "train": watch(output="".join(f"epoch {i}\n" for i in range(9))),
+        "old": watch("ok", ticket="cell-0", output="stale\n"),
+    }
+    woke = waiting.Wakeup("reached", state, ticket="cell-1", watches=("test", "train", "old", "never"))
+    assert repr(woke).splitlines()[1:] == [
+        "  cell-1 ok",
+        "  │ registered",
+        "  watch test · ok",
+        "  │ 3 passed",
+        "  watch train · running",
+        *(f"  │ epoch {i}" for i in range(4, 9)),
+        "  watch old · 这一格没有登记它",
+        "  watch never · 这一格没有登记它",
+    ]
+
+
+def test_a_watch_over_the_limit_is_delivered_as_its_prompt_unless_it_was_registered_for_full_output() -> None:
+    state = kernel_state(cell_status="ok") | {"output": ""}
+    state["watches"] = {"test": watch("error", output=ROWS) | {"error": "RuntimeError: boom"}}
+    lines = repr(waiting.Wakeup("reached", state, ticket="cell-1", watches=("test",))).splitlines()
+    assert lines[2:] == [
+        "  watch test · error · RuntimeError: boom",
+        "  输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
+        '  原文在 kernel 对象的 watches["test"]["output"] 上，同名的新监视登记时覆盖它。',
+        '  要一次读完，登记时写 watches.start("test", …, full_output=True)。',
+    ]
+    state["watches"]["test"]["full_output"] = True
+    whole = repr(waiting.Wakeup("reached", state, ticket="cell-1", watches=("test",))).splitlines()
+    assert whole[3:] == ["  │ row 1"] * 3000
+
+
 def test_the_cell_part_is_the_slot_and_its_output_without_the_notices() -> None:
     state = kernel_state()
     talking = state | {

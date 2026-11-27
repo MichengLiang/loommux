@@ -19,11 +19,12 @@ NOTICE_MIME = "application/vnd.workbench.notice"
 
 
 class Registered(TypedDict):
-    """一个监视登记了；它此后的输出以 ``msg_id`` 作父消息号。发在登记它的那一格的父消息头下。"""
+    """一个监视登记了；它此后的输出以 ``msg_id`` 作父消息号。发在登记它的那一格的父消息头下；``full_output`` 是登记时说的。"""
 
     event: Literal["registered"]
     name: str
     msg_id: str
+    full_output: bool
 
 
 class Done(TypedDict):

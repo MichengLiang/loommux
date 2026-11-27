@@ -75,7 +75,9 @@ def test_output_printed_after_the_cell_finished_still_belongs_to_it(translator: 
 
 
 def test_a_watch_registers_speaks_and_finishes(translator: Translator) -> None:
-    assert translator.iopub(side("m1", {"event": "registered", "name": "test", "msg_id": "w1"})) == [WatchStarted("test")]
+    # 登记发在登记它的那一格的父消息头下：对上 cell-1，就是 cell-1 登记的。
+    registered = side("m1", {"event": "registered", "name": "test", "msg_id": "w1", "full_output": True})
+    assert translator.iopub(registered) == [WatchStarted("test", "cell-1", True)]
     assert translator.iopub(message("stream", "w1", name="stdout", text="3 passed\n")) == [WatchOutput("test", "3 passed\n")]
     assert translator.iopub(message("display_data", "w1", data={"text/plain": "'done'"}, metadata={})) == [
         WatchOutput("test", "'done'\n")
@@ -88,6 +90,12 @@ def test_a_watch_registers_speaks_and_finishes(translator: Translator) -> None:
 def test_a_notice_is_heard_whoever_sent_it_and_its_plain_line_is_no_output(translator: Translator, parent: str | None) -> None:
     said = {sideband.NOTICE_MIME: "可用内存 1.9G", "text/plain": "可用内存 1.9G"}
     assert translator.iopub(message("display_data", parent, data=said, metadata={})) == [Notice("可用内存 1.9G")]
+
+
+def test_a_watch_registered_outside_any_cell_has_no_ticket(translator: Translator) -> None:
+    # 开机文件里登记的，父消息对不上任何格子。
+    registered = side("startup", {"event": "registered", "name": "pulse", "msg_id": "w2", "full_output": False})
+    assert translator.iopub(registered) == [WatchStarted("pulse", None, False)]
 
 
 def test_messages_of_unknown_parents_are_dropped(translator: Translator) -> None:

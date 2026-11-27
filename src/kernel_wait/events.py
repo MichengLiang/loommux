@@ -33,7 +33,11 @@ class CellFinished:
 
 @dataclass(frozen=True)
 class WatchStarted:
+    """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的。"""
+
     name: str
+    ticket: str | None
+    full_output: bool
 
 
 @dataclass(frozen=True)

@@ -102,6 +102,16 @@ class Watch(TypedDict):
     # 监视的输出与最近一格的一样只在末尾长：声明追加，嵌在 watches 里也只交新长出来的一段。
     output: Annotated[str, Title("输出"), UpdateMode("append"), Language("ansi")]
     error: Annotated[str | None, Title("错误")]
+    ticket: Annotated[
+        str | None,
+        Title("登记它的格子"),
+        Description("登记它的那一格的票号；开机文件里登记的、认不出的为空。格子头的 --watch 只等这一格登记的那一个"),
+    ]
+    full_output: Annotated[
+        bool,
+        Title("完整输出"),
+        Description("登记时说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
+    ]
 
 
 class Entry(TypedDict):
@@ -388,8 +398,8 @@ class Kernel(LiveObject):
                     # 一眼看完不动 status：它与前台这一格无关。
                     if self._current(ticket) is not None and self.status == "busy":
                         self.status = "idle"
-            case WatchStarted(name):
-                self.watches[name] = Watch(status="running", output="", error=None)
+            case WatchStarted(name, ticket, full_output):
+                self.watches[name] = Watch(status="running", output="", error=None, ticket=ticket, full_output=full_output)
             case WatchOutput(name, text):
                 if (watch := self.watches.get(name)) is not None:
                     watch["output"] += text

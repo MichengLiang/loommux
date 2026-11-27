@@ -1,0 +1,52 @@
+"""cell 等这一格登记的监视（docs/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+from hypermorph import ObjectHandle, PythonClient, Runtime
+
+import kernel_wait
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+def nobody_stops() -> None:
+    pass
+
+
+@asynccontextmanager
+async def _kernel(tmp_path: Path) -> AsyncIterator[ObjectHandle[Any]]:
+    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
+        await runtime.submit(keeper.create, "build", str(tmp_path))
+        build = await client.get("build")
+        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+        yield build
+
+
+async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for_the_watch(tmp_path: Path) -> None:
+    async with _kernel(tmp_path) as build:
+        source = "import anyio\nasync def job():\n    await anyio.sleep(1.5)\n    print('done')\nwatches.start('test', job())"
+        woke = await kernel_wait.cell(build, source, watches=("test",), timeout=20, silence=10)
+        assert woke.reason == "reached", woke
+        assert woke.state["cell"]["status"] == "ok"
+        assert woke.state["watches"]["test"] == {
+            "status": "ok",
+            "output": "done\n",
+            "error": None,
+            "ticket": woke.ticket,
+            "full_output": False,
+        }
+        assert repr(woke).splitlines()[-2:] == ["  watch test · ok", "  │ done"]
+
+        # 同一个名字下已经有结束了的那一个：再交一格不登记新的，它不能把人叫醒成“结束了”，只能说没有登记。
+        again = await kernel_wait.cell(build, "1", watches=("test",), timeout=10)
+        assert again.reason == "reached", again
+        assert repr(again).splitlines()[-1] == "  watch test · 这一格没有登记它"

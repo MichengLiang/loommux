@@ -70,7 +70,7 @@ class Translator:
                     return [Notice(notice)]
                 payload = sideband.payload_in(data)
                 if payload is not None:
-                    return self._sideband(payload)
+                    return self._sideband(parent, payload)
                 text = data.get("text/plain")
                 return [] if text is None else self._output(parent, text + "\n")
             case "error":
@@ -99,11 +99,12 @@ class Translator:
             return [WatchOutput(name, text)]
         return []
 
-    def _sideband(self, payload: sideband.Payload) -> list[Event]:
+    def _sideband(self, parent: str, payload: sideband.Payload) -> list[Event]:
         match payload:
-            case {"event": "registered", "name": str() as name, "msg_id": str() as msg_id}:
+            case {"event": "registered", "name": str() as name, "msg_id": str() as msg_id, "full_output": bool() as full_output}:
                 self._watches[msg_id] = name
-                return [WatchStarted(name)]
+                # 登记的旁路消息发在登记它的那一格的父消息头下：对上一格，就是那一格登记的。
+                return [WatchStarted(name, self._cells.get(parent), full_output)]
             case {"event": "done", "name": str() as name, "status": "ok" | "error" | "cancelled" as status}:
                 return [WatchFinished(name, status, payload.get("error"))]
             case _:

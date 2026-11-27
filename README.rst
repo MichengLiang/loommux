@@ -124,6 +124,7 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
        test_reaping.py        一生一个 cgroup：重启、回收、守护者退出收掉逃出进程组的派生进程（真 kernel）
        test_interrupt.py      中断只打前台：监视起的子进程活着，异步格子的中断立即生效（真 kernel）
        test_look.py           看一眼：前台忙着照样回答、不留痕迹，先跑的一眼不夺走唤醒（真 kernel）
+       test_cell_watches.py   cell 等这一格登记的监视，旧的同名监视叫不醒它（真 kernel）
        test_underscore.py     看一眼不改 _，前台恰好设下的 _ 留着
        test_readings.py       看板的读数：这一生 cgroup 的工作集（真 kernel）
        test_entry.py          守护进程的入口：--port 0 --announce 报出的地址已经连得上（真守护进程）

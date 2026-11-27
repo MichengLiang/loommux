@@ -134,23 +134,32 @@ async def test_a_new_cell_clears_the_slot_and_late_words_of_the_old_one_are_drop
 
 async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old() -> None:
     async with kernel() as (runtime, instance, handle):
-        for event in (WatchStarted("test"), WatchOutput("test", "1 passed\n"), WatchOutput("test", "2 passed\n")):
+        for event in (WatchStarted("test", "cell-1", True), WatchOutput("test", "1 passed\n"), WatchOutput("test", "2 passed\n")):
             await runtime.submit(instance._accept, 1, event)
         await runtime.submit(instance._accept, 1, WatchFinished("test", "ok", None))
         assert (await state(handle))["watches"]["test"] == {
             "status": "ok",
             "output": "1 passed\n2 passed\n",
             "error": None,
+            "ticket": "cell-1",
+            "full_output": True,
         }
-        await runtime.submit(instance._accept, 1, WatchStarted("test"))
-        assert (await state(handle))["watches"]["test"] == {"status": "running", "output": "", "error": None}
+        # 新登记的同名监视换掉旧的：登记它的格子与它的约定都是新的。
+        await runtime.submit(instance._accept, 1, WatchStarted("test", None, False))
+        assert (await state(handle))["watches"]["test"] == {
+            "status": "running",
+            "output": "",
+            "error": None,
+            "ticket": None,
+            "full_output": False,
+        }
 
 
 async def test_a_restart_loses_what_had_not_finished() -> None:
     async with kernel() as (runtime, instance, handle):
         await handle.submit("await forever()")
         await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
-        await runtime.submit(instance._accept, 1, WatchStarted("slow"))
+        await runtime.submit(instance._accept, 1, WatchStarted("slow", None, False))
         await handle.restart()
         now = await state(handle)
         assert (now["status"], now["launch"]) == ("restarting", 2)
@@ -252,7 +261,7 @@ async def test_a_long_cell_output_stays_whole_and_each_piece_is_one_append() -> 
 
 async def test_a_long_watch_output_stays_whole_and_each_piece_is_one_append() -> None:
     async with kernel() as (runtime, instance, handle):
-        await runtime.submit(instance._accept, 1, WatchStarted("train"))
+        await runtime.submit(instance._accept, 1, WatchStarted("train", None, False))
         async with handle.observe_frames() as frames:
             await anext(frames)
             for piece in PIECES:

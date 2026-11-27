@@ -149,7 +149,7 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
         await until(lambda kernels: kernels.get("build", {}).get("pid") == 4242)
         await runtime.submit(kernel.submit, "print(1)")
         await runtime.submit(kernel._accept, 1, CellRunning("cell-1", 1))
-        await runtime.submit(kernel._accept, 1, WatchStarted("crawl"))
+        await runtime.submit(kernel._accept, 1, WatchStarted("crawl", None, False))
         seen = await until(lambda kernels: kernels["build"]["cell_status"] == "running" and kernels["build"]["watching"] == 1)
         assert (seen["build"]["status"], seen["build"]["cell"]) == ("busy", "cell-1")
 
