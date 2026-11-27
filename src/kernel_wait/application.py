@@ -248,7 +248,7 @@ async def _tend(
                     if listening is not None and process.life is not None:
                         life = lives[name] = _Life(plan.launch, process.life)
                         # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
-                        await runtime.submit(kernel._ready, plan.launch, process.pid)
+                        await runtime.submit(kernel._ready, plan.launch, process.pid, process.history)
                     continue
                 if listening is None:
                     continue

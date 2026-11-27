@@ -7,6 +7,7 @@ import signal
 import subprocess
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import anyio
@@ -17,6 +18,9 @@ from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, Wa
 from kernel_wait.kernel import NOTICE_MAX_CHARACTERS, NOTICES_PER_CELL, Kernel
 
 pytestmark = pytest.mark.anyio
+
+# 监督在就绪时交来这一生的历史库；这些测试不翻历史，一个不存在的路径就够。
+HISTORY = Path("/nonexistent/history.sqlite")
 
 
 @pytest.fixture
@@ -29,7 +33,7 @@ async def kernel(*, ready: bool = True, pid: int = 4242) -> AsyncIterator[tuple[
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         instance = objects.open("build", Kernel(cwd="/work"))
         if ready:
-            await runtime.submit(instance._ready, 1, pid)
+            await runtime.submit(instance._ready, 1, pid, HISTORY)
         yield runtime, instance, await client.get("build")
 
 
@@ -46,7 +50,7 @@ async def refused(command: Any, *args: Any) -> str:
 async def test_a_starting_kernel_takes_no_cells_until_it_is_ready() -> None:
     async with kernel(ready=False) as (runtime, instance, handle):
         assert "kernel 还在启动" in await refused(handle.submit, "1")
-        await runtime.submit(instance._ready, 1, 4242)
+        await runtime.submit(instance._ready, 1, 4242, HISTORY)
         assert (await state(handle))["status"] == "idle"
         assert (await state(handle))["pid"] == 4242
 
@@ -141,7 +145,7 @@ async def test_a_restart_loses_what_had_not_finished() -> None:
         now = await state(handle)
         assert (now["status"], now["launch"]) == ("restarting", 2)
         assert "已经在重启" in await refused(handle.restart)
-        await runtime.submit(instance._ready, 2, 4343)
+        await runtime.submit(instance._ready, 2, 4343, HISTORY)
         now = await state(handle)
         assert (now["status"], now["pid"], now["cell"]["status"], now["watches"]["slow"]["status"]) == (
             "idle",
@@ -157,18 +161,18 @@ async def test_conclusions_and_events_of_an_earlier_launch_are_dropped() -> None
     async with kernel() as (runtime, instance, handle):
         await handle.submit("x")
         await handle.restart()
-        await runtime.submit(instance._ready, 1, 1111)
+        await runtime.submit(instance._ready, 1, 1111, HISTORY)
         await runtime.submit(instance._died, 1, "旧进程退出了")
         await runtime.submit(instance._accept, 1, CellOutput("cell-1", "old\n"))
         now = await state(handle)
         assert (now["status"], now["launch"], now["pid"], now["output"], now["error"]) == ("restarting", 2, 4242, "", None)
 
-        await runtime.submit(instance._ready, 2, 2222)
+        await runtime.submit(instance._ready, 2, 2222, HISTORY)
         await handle.restart()
         await runtime.submit(instance._failed, 2, "旧的那次没能启动")
         now = await state(handle)
         assert (now["status"], now["launch"], now["error"]) == ("restarting", 3, None)
-        await runtime.submit(instance._ready, 3, 3333)
+        await runtime.submit(instance._ready, 3, 3333, HISTORY)
         assert ((await state(handle))["status"], (await state(handle))["pid"]) == ("idle", 3333)
 
 
@@ -187,7 +191,7 @@ async def test_recycling_is_pressed_once_and_nothing_brings_the_kernel_back() ->
         await handle.recycle()
         assert (await state(handle))["status"] == "stopping"
         assert "已经在回收" in await refused(handle.recycle)
-        await runtime.submit(instance._ready, 1, 4444)
+        await runtime.submit(instance._ready, 1, 4444, HISTORY)
         assert (await state(handle))["status"] == "stopping"
 
 
@@ -281,7 +285,7 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
 async def test_a_look_is_refused_for_the_same_reasons_a_cell_is_when_the_process_cannot_take_code() -> None:
     async with kernel(ready=False) as (runtime, instance, handle):
         assert "kernel 还在启动" in await refused(handle.look, "1")
-        await runtime.submit(instance._ready, 1, 4242)
+        await runtime.submit(instance._ready, 1, 4242, HISTORY)
         await runtime.submit(instance._died, 1, "进程自己退出了，退出码 3")
         assert "kernel 的进程已经退出：restart 或 recycle" in await refused(handle.look, "1")
 
@@ -306,7 +310,7 @@ async def test_a_restart_loses_a_look_that_had_not_finished() -> None:
         await handle.look("time.sleep(60)")
         await runtime.submit(instance._accept, 1, CellRunning("look-1", 1))
         await handle.restart()
-        await runtime.submit(instance._ready, 2, 4343)
+        await runtime.submit(instance._ready, 2, 4343, HISTORY)
         now = await state(handle)
         assert now["glance"]["status"] == "lost" and now["status"] == "idle"
         assert await handle.look("1") == "look-2"

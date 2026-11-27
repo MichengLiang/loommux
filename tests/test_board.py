@@ -16,6 +16,9 @@ from kernel_wait.board import Board, Machine, Round, Summary, Usage, summary_of
 from kernel_wait.events import CellRunning, WatchStarted
 from kernel_wait.kernel import Kernel, KernelStatus
 
+# 监督在就绪时交来这一生的历史库；看板不翻历史，一个不存在的路径就够。
+HISTORY = Path("/nonexistent/history.sqlite")
+
 pytestmark = pytest.mark.anyio
 
 
@@ -132,7 +135,7 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
         runtime.attach(
             runtime.views("build", summary_of), into=partial(instance._see, "build"), on_complete=partial(instance._gone, "build")
         )
-        await runtime.submit(kernel._ready, 1, 4242)
+        await runtime.submit(kernel._ready, 1, 4242, HISTORY)
 
         async def until(check: Any) -> dict[str, Any]:
             with anyio.fail_after(5):

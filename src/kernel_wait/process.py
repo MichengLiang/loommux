@@ -90,6 +90,11 @@ class KernelProcess:
         """这一生的 cgroup 目录；还没拉起，或这一生已经收掉时为 None。kernel 进程自己退出以后它还在，直到重启或停下。"""
         return self._life
 
+    @property
+    def history(self) -> Path:
+        """这一生的历史库。每一生用同一个路径：上一生的在这一生开机之前已经删掉。"""
+        return self._history
+
     async def start(self) -> None:
         await self._spawn()
         self._client = self._manager.client()

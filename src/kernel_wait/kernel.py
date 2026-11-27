@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
+from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 
 from annotated_types import Ge, MinLen
@@ -28,6 +29,7 @@ from hypermorph import (
     modifies,
     state_field,
 )
+from IPython.core.history import HistoryAccessor
 
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
 
@@ -97,6 +99,20 @@ class Watch(TypedDict):
     error: Annotated[str | None, Title("错误")]
 
 
+class Entry(TypedDict):
+    """这一生的历史里的一格。"""
+
+    number: Annotated[int, Title("格子号"), Description("In[n] 的 n")]
+    ticket: Annotated[str | None, Title("票号"), Description("这一格的票号；认不出时为空")]
+    source: Annotated[str, Title("代码"), Language("python")]
+    output: Annotated[
+        str | None,
+        Title("输出"),
+        Description("完整输出；还没写进历史时为空：这一格正在跑，或进程死在这一格"),
+        Language("ansi"),
+    ]
+
+
 class Kernel(LiveObject):
     """一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。"""
 
@@ -139,6 +155,8 @@ class Kernel(LiveObject):
         # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
         # 碰头（docs/design.rst 的“这一生的历史”）；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
         self._numbers: dict[str, int] = {}
+        # 这一生的历史库：监督在这一生就绪时交来。路径由监督在事务外建的目录定，所以不在打开对象时给。
+        self._history: Path | None = None
 
     @modifies("cell", "output", "notices", "status")
     def submit(self, source: Annotated[str, MinLen(1), Title("代码"), Language("python")]) -> str:
@@ -175,6 +193,49 @@ class Kernel(LiveObject):
         self.glance = Cell(ticket=ticket, number=None, source=source, status="queued", error=None)
         self.glance_output = ""
         return ticket
+
+    @modifies()
+    def history(
+        self,
+        first: Annotated[int, Ge(1), Title("从第几格")] = 1,
+        last: Annotated[int, Ge(1), Title("到第几格")] | None = None,
+        *,
+        ticket: Annotated[str | None, Title("票号")] = None,
+    ) -> list[Entry]:
+        """翻这一生的历史。
+
+        按格子号从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）交回每一格的输入与完整输出；给了 ``ticket``
+        时只交回那一格，这张票在这一生里没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回空列表。守护者在
+        kernel 外面读这一生的历史库，不经过格子：kernel 忙着、卡住、进程已经退出时都照样交回。结果只交给调用的一方。
+
+        :param first: 从第几格起。
+        :param last: 到第几格止，含这一格。
+        :param ticket: 只翻这张票的那一格；给了它就不再给 ``first`` 与 ``last``。
+        :returns: 按格子号排的每一格。
+        :raises ValueError: 同时给了 ``ticket`` 与 ``first`` 或 ``last``。
+        """
+
+        if ticket is not None:
+            if first != 1 or last is not None:
+                raise ValueError("给了 ticket 就只翻那一格，不再给 first 与 last")
+            if (number := self._numbers.get(ticket)) is None:
+                return []
+            first = last = number
+        # 守卫保证这一生已经就绪，监督交来了历史库；不存在时不能交给 HistoryAccessor，它会建一个空库。
+        assert self._history is not None
+        if not self._history.exists():
+            return []
+        tickets = {number: ticket for ticket, number in self._numbers.items()}
+        with HistoryAccessor(hist_file=str(self._history)) as accessor:
+            # 一生一个库，会话只有一个；仍取最后一个，不写死它的号。
+            if (session := accessor.get_last_session_id()) is None:
+                return []
+            rows = accessor.get_range(session, first, None if last is None else last + 1, raw=True, output=True)
+            entries = [
+                Entry(number=line, ticket=tickets.get(line), source=source, output=output)
+                for _, line, (source, output) in rows  # pyright: ignore[reportGeneralTypeIssues] -- output=True 时是三元组
+            ]
+        return sorted(entries, key=lambda entry: entry["number"])
 
     @modifies()
     def interrupt(self) -> None:
@@ -254,6 +315,21 @@ class Kernel(LiveObject):
             return f"{self.cell['ticket']} 还没开始执行：kernel 只在执行格子时接收中断"
         return None
 
+    @guard(history)
+    def _browsable(self) -> str | None:
+        # 进程自己退出（dead）以后照样能翻：这一生的历史留到重启或回收。
+        match self.status:
+            case "starting":
+                return "kernel 还在启动"
+            case "restarting":
+                return "kernel 正在重启"
+            case "stopping":
+                return "kernel 正在回收"
+            case "failed":
+                return "kernel 没能启动：restart 或 recycle"
+            case _:
+                return None
+
     @guard(restart)
     def _restartable(self) -> str | None:
         match self.status:
@@ -322,13 +398,14 @@ class Kernel(LiveObject):
         else:
             self.notices[-1] = summary
 
-    def _ready(self, launch: int, pid: int) -> None:
-        """进程启动或重启完成。重启前还没结束的格子与监视随旧进程消失。"""
+    def _ready(self, launch: int, pid: int, history: Path) -> None:
+        """进程启动或重启完成，这一生的历史库在 ``history``。重启前还没结束的格子与监视随旧进程消失。"""
 
         if launch != self.launch:
             return
         self._lose()
         self.pid = pid
+        self._history = history
         self.error = None
         if self.status != "stopping":
             self.status = "idle"
