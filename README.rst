@@ -59,7 +59,8 @@ kernel 里的 IPython 把每一格的输入写进这一生的历史库，kernel 
 ``HistoryAccessor`` 或 SQLite 读；要可写地打开，进程死在写库中途时留下的日志要先回滚。
 
 kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只有表达式的结果；完整的输出在 ``history`` 里。后台线程
-在一格结束以后才打印的内容，归到最近一次请求（后来的一格，或一眼）。
+在一格结束以后才打印的内容，归到最近一次请求（后来的一格，或一眼）；要它留在起它的那一格，在线程里先调
+``get_ipython().set_thread_parent(parent)``\ （``parent`` 是那一格里 ``get_ipython().get_parent()`` 取到的）。
 
 
 跑起来
