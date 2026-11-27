@@ -14,6 +14,8 @@
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
+守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
+``kernel_wait.lifeline``）。
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
 ``functools.partial(kernel_wait.daemon, startup=[...])``。
 
@@ -318,7 +320,8 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   ``launch``（第几次拉起）；``cell``（最近一格的票号，还没交过格子时为 None）；``cell_status``（格子，取值与标题
   同格子的 ``status``）；``watching``（在跑的监视个数）。
 * 读数：``memory_mib``（内存，单位 MiB：这一生的 cgroup 的工作集，即 ``memory.current`` 减去 ``memory.stat`` 的
-  ``inactive_file``）；``cpu_percent``（CPU，单位 %：``cpu.stat`` 的 ``usage_usec`` 两轮之差除以两轮之间的时间，多核时
+  ``inactive_file``；含这一生的守夜人，约 12 MiB）；``cpu_percent``（CPU，单位 %：``cpu.stat`` 的 ``usage_usec`` 两轮之差
+  除以两轮之间的时间，多核时
   可以超过 100；这一生的第一轮还没有差，为 None）；``at``（读到的时刻：带时区的
   ``datetime``；经网络交出时写成 ISO 8601）。还没有读数时三项都是 None。
 
@@ -366,6 +369,19 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 * 这一格结束时，把它攒下的输出写进 ``output_history``：``INSERT … ON CONFLICT DO UPDATE SET output = output ||
   excluded.output``；结束以后迟到的，等队列空下来同样拼上。正在跑的格子不写。
 * 记录线程自己的连接 ``synchronous=OFF``：这个库只需要挺过 kernel 进程的死亡。
+
+以及 ``kernel_wait.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。
+
+* 它在 ipykernel 的 ``initialize()`` 里加载，那时父进程轮询还没启动。守护者的进程号取 ``IPKernelApp.parent_handle``
+  （jupyter_client 交的 ``JPY_PARENT_PID``）；为 0 时什么都不做。这一生的 cgroup 取 ``/proc/self/cgroup``；它不是一个
+  scope，或与守护者的 cgroup 相同时，什么都不做。这一生的目录是连接文件所在的目录（套接字、连接文件、历史库）。
+* ``os.pidfd_open`` 守护者，再核对 ``os.getppid()`` 仍是守护者。打不开（进程已经不在）或核对不成立：删掉这一生的目录，
+  守护者的临时目录空了也删掉，再对 cgroup 写 ``cgroup.kill``。
+* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``kernel_wait/lifeline.py`` 这个文件，参数是 pidfd、
+  cgroup 目录与这一生的目录；pidfd 经 ``pass_fds`` 交给它，标准输入输出接 ``/dev/null``。kernel 随即关掉自己那份 pidfd。
+  拉起以后才把 ``app.poller`` 设为 None：ipykernel 自己的父进程轮询不再启动。没拉起来时什么都不改。
+* 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录、空了的守护者临时目录，最后对 cgroup 写 ``cgroup.kill``
+  （它自己也在里面）。
 
 环境（开机文件装进 kernel 的代码）对使用者说话用：
 
@@ -438,8 +454,10 @@ notice 的前端照样显示这一行。
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
   ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``、``--ext kernel_wait.underscore``、
-  ``--ext kernel_wait.history``、``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
+  ``--ext kernel_wait.history``、``--ext kernel_wait.lifeline``、
+  ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
+* 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。
 * 重启是两步：停下旧的一生（停进程、写 ``cgroup.kill``、删掉历史库及其日志文件），再用同一份连接信息起新的一生。
   回收与守护者退出时同样删掉历史库。进程自己退出时不删。
 * 每一生（拉起或重启一次）一个 scope，守护者在 kernel 就绪以后从 ``/proc/<进程号>/cgroup`` 读出它的路径。就绪之前不读：
@@ -451,7 +469,8 @@ notice 的前端照样显示这一行。
   systemd-run 的话，kernel 对象的 ``error`` 是 ``RuntimeError: systemd-run 开不了 scope：<它的原话>``，例如
   ``Failed to connect to bus: No such file or directory``。只在没等到就绪时这样做。
 * 环境变量继承守护者，另加 ``PYTHONUNBUFFERED=1``：输出按块缓冲时，静默闹钟会把正常打印的进程看成沉默。
-* 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除。
+* 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除，来不及
+  删时由每一生的守夜人删掉自己那个子目录，最后一个删掉整个目录。
 * 进程退出用 pidfd 发现。监督主动重启或回收时先撤下这一监听，只有进程自己退出才使对象变成 ``dead``。
 * 每一生就绪以后，守护者在 control 通道上申请一个子壳（``create_subshell_request``），一眼发进它；子壳随这一生结束。
   control 通道只做这一件：中断是发给 kernel 进程的信号，停与重启是杀进程，看板读 cgroup。
@@ -520,6 +539,7 @@ notice 的前端照样显示这一行。
 
 * 守护者拥有它拉起的 kernel 进程、每一生的 cgroup、它们的通信目录与它打开的对象。退出时先收掉全部进程（每一生写
   ``cgroup.kill``），再结束对象，最后删除通信目录；观察者读到最终状态后正常结束。
+* 守护者来不及收尾就消失时，每一生的守夜人收掉这一生：删掉它的目录，写 ``cgroup.kill``。
 * 观察者拥有自己的观察与等待；取消它们不影响守护者与 kernel。
 * kernel 里的变量与环境属于 kernel，随进程结束。这一生的历史属于这一生：重启、回收、守护者退出时删掉；进程自己退出时
   留到重启或回收。要留下，在那之前自己导出。
@@ -554,6 +574,8 @@ notice 的前端照样显示这一行。
      - kernel 里：不进历史的执行（看一眼）不改 ``_``（IPython 扩展）
    * - ``src/kernel_wait/history.py``
      - kernel 里：把每一格的完整输出写进这一生的历史库（IPython 扩展）
+  * - ``src/kernel_wait/lifeline.py``
+    - kernel 里：守护者不在了，这一生自己收掉（IPython 扩展；当脚本运行时就是守夜人）
    * - ``src/kernel_wait/sideband.py``
      - 旁路消息：kernel 对守护者说的控制话与 ``notify``
    * - ``src/kernel_wait/waiting.py``
