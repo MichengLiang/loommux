@@ -110,7 +110,7 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
        underscore.py          kernel 里：看一眼不改 _（IPython 扩展）
        history.py             kernel 里：把每一格的完整输出写进这一生的历史库，Outputs 读它（IPython 扩展）
        lifeline.py            kernel 里：守护者不在了，这一生自己收掉（IPython 扩展；当脚本运行时就是守夜人）
-       sideband.py            旁路消息：kernel 对守护者说的控制话与 notify
+       sideband.py            旁路消息：kernel 对守护者说的控制话；环境的话（notify、speaker），kernel 里补上说话的地方（IPython 扩展）
        header.py              格子头 %%kernel_wait：语法；kernel 里化掉它（IPython 扩展）
        waiting.py             观察者的等：wait、cell、look 与唤醒条件；cell 被覆盖时从历史取回自己那一格
        __main__.py            守护进程入口
@@ -135,4 +135,5 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
        test_history_outputs.py  记录器：每一格的完整输出与 kernel 对象的 output 相同，一眼、监视、环境的话不进（真 kernel）
        test_history_command.py  history 命令：按号、按票、守卫，忙着与进程退出以后照样翻（真 kernel）
        test_outputs.py        Outputs：紧接着读上一格一次不缺，看一眼读正在跑的那一格，原样与看得见的字（真 kernel）
+       test_notices.py        环境的话越过上界：报告指到说话与登记的地方（真 kernel）
        test_lifeline.py       守护者不在了，这一生自己收掉：守护进程被 SIGKILL、守护者死在启动期间、每一生一个守夜人（真守护进程）

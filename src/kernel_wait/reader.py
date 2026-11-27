@@ -67,7 +67,16 @@ class Translator:
                 data = content["data"]
                 if (notice := sideband.notice_in(data)) is not None:
                     # 环境的话不看父消息号；同一个 bundle 里附着的 text/plain 是给别的前端的，不另成输出。
-                    return [Notice(notice)]
+                    fields = sideband.notice_fields(content.get("metadata"))
+                    return [
+                        Notice(
+                            notice,
+                            fields.get("speaker"),
+                            fields.get("budget"),
+                            tuple(fields.get("registered", ())),
+                            tuple(fields.get("spoke", ())),
+                        )
+                    ]
                 payload = sideband.payload_in(data)
                 if payload is not None:
                     return self._sideband(parent, payload)

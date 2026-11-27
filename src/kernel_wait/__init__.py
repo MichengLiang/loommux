@@ -30,6 +30,7 @@ _HOMES = {
     "glance_finished": "kernel_wait.waiting",
     "glance_part": "kernel_wait.waiting",
     "notify": "kernel_wait.sideband",
+    "speaker": "kernel_wait.sideband",
 }
 
 __all__ = [
@@ -47,6 +48,7 @@ __all__ = [
     "is_idle",
     "look",
     "notify",
+    "speaker",
     "wait",
     "watch_finished",
     "watch_part",
@@ -55,7 +57,7 @@ __all__ = [
 if TYPE_CHECKING:
     from kernel_wait.application import Daemon, NameTakenError, daemon
     from kernel_wait.kernel import Kernel
-    from kernel_wait.sideband import notify
+    from kernel_wait.sideband import notify, speaker
     from kernel_wait.waiting import (
         Wakeup,
         cell,

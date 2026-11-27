@@ -14,8 +14,9 @@ import anyio
 import pytest
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime, StateUpdate
 
+from kernel_wait import delivery
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
-from kernel_wait.kernel import NOTICE_MAX_CHARACTERS, NOTICES_PER_CELL, Kernel
+from kernel_wait.kernel import Kernel
 
 pytestmark = pytest.mark.anyio
 
@@ -247,21 +248,76 @@ async def test_a_kernel_that_could_not_start_says_why() -> None:
         assert "kernel 没能启动：restart 或 recycle" in await refused(handle.submit, "1")
 
 
-async def test_notices_are_bounded_and_say_how_many_were_not_kept() -> None:
+# 环境的话的上界（docs/spec.rst 的“环境的话的上界”）。" x" 在 o200k_base 里是一个 token。
+HOOK = ('File "/env/vitals.py", line 245, in _say', 'File "/env/vitals.py", line 439, in _after_cell')
+
+
+async def test_a_speaker_may_say_8192_tokens_in_a_cell_and_a_long_notice_is_kept_whole() -> None:
     async with kernel() as (runtime, instance, handle):
         await handle.submit("x")
-        await runtime.submit(instance._accept, 1, Notice("长" * 600))
-        for number in range(NOTICES_PER_CELL + 1):
-            await runtime.submit(instance._accept, 1, Notice(f"n{number}"))
-        notices = (await state(handle))["notices"]
-        assert notices[0] == "长" * (NOTICE_MAX_CHARACTERS - 1) + "…"
-        assert notices[1:NOTICES_PER_CELL] == [f"n{number}" for number in range(NOTICES_PER_CELL - 1)]
-        assert notices[NOTICES_PER_CELL:] == ["还有 2 条没有留下"]
+        whole = " x" * (delivery.LIMIT - 1)
+        await runtime.submit(instance._accept, 1, Notice(whole, spoke=HOOK))
+        await runtime.submit(instance._accept, 1, Notice(" y", spoke=HOOK))
+        assert (await state(handle))["notices"] == [whole, " y"]
 
+
+async def test_crossing_the_budget_turns_that_speakers_words_into_a_report_in_place_of_its_first() -> None:
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("x")
+        await runtime.submit(instance._accept, 1, Notice("别人先说", spoke=('File "/env/other.py", line 1, in other',)))
+        await runtime.submit(instance._accept, 1, Notice(" a" * 8000, spoke=HOOK))
+        await runtime.submit(instance._accept, 1, Notice("别人后说", spoke=('File "/env/other.py", line 1, in other',)))
+        # 同一个钩子换一行说话仍是它：按文件与函数认。
+        moved = (HOOK[0], 'File "/env/vitals.py", line 450, in _after_cell')
+        await runtime.submit(instance._accept, 1, Notice(" b" * 300, spoke=moved))
+        notices = (await state(handle))["notices"]
+        assert notices[0] == "别人先说" and notices[2] == "别人后说" and len(notices) == 3, notices
+        assert notices[1] == "\n".join(
+            [
+                "⚠ 环境的话越过上界：没有登记的说话者在这一格说了 8,300 token，上界 8,192（默认）；它在这一格说的话没有留下。",
+                "说话的地方：",
+                f"  {moved[0]}",
+                f"  {moved[1]}",
+            ]
+        )
+        # 之后再说的不留，报告里的数跟着长。
+        await runtime.submit(instance._accept, 1, Notice(" c" * 10, spoke=HOOK))
+        notices = (await state(handle))["notices"]
+        assert len(notices) == 3 and "说了 8,310 token" in notices[1], notices
+
+        # 交新的一格，账清零。
         await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
         await handle.submit("y")
-        await runtime.submit(instance._accept, 1, Notice("again"))
-        assert (await state(handle))["notices"] == ["again"]
+        await runtime.submit(instance._accept, 1, Notice(" d", spoke=HOOK))
+        assert (await state(handle))["notices"] == [" d"]
+
+
+async def test_a_registered_speaker_is_known_by_name_with_its_own_budget_and_where_it_registered() -> None:
+    registered = ('File "/work/train.py", line 12, in <module>',)
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("x")
+        say = {"speaker": "训练进度", "budget": 20_000, "registered": registered}
+        await runtime.submit(instance._accept, 1, Notice(" a" * 15_000, spoke=HOOK, **say))
+        # 同一个地方说话、却没登记的，是另一个说话者，各算各的账。
+        await runtime.submit(instance._accept, 1, Notice(" b" * 100, spoke=HOOK))
+        assert len((await state(handle))["notices"]) == 2
+        await runtime.submit(instance._accept, 1, Notice(" c" * 6_000, spoke=('File "/work/train.py", line 40, in step',), **say))
+        notices = (await state(handle))["notices"]
+        assert notices[1] == " b" * 100
+        assert notices[0].splitlines() == [
+            "⚠ 环境的话越过上界：「训练进度」在这一格说了 21,000 token，上界 20,000（登记时给的）；它在这一格说的话没有留下。",
+            "说话的地方：",
+            '  File "/work/train.py", line 40, in step',
+            "登记的地方：",
+            '  File "/work/train.py", line 12, in <module>',
+        ]
+
+
+async def test_a_speaker_nobody_can_place_is_reported_as_not_known() -> None:
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("x")
+        await runtime.submit(instance._accept, 1, Notice(" a" * 9000))
+        assert (await state(handle))["notices"][0].splitlines()[1] == "说话的地方：不知道"
 
 
 # 输出不裁（docs/design.rst 的“kernel 对象只放此刻”）：一格、一个监视没结束，它打印的都是此刻，整段在状态里；声明了追加，

@@ -55,9 +55,16 @@ class WatchFinished:
 
 @dataclass(frozen=True)
 class Notice:
-    """环境的一句话。"""
+    """环境的一句话，连同约定的 metadata：谁说的、它的上界、登记的地方与说话的地方（traceback 样式的行，最里面的在最后）。
+
+    后四样说话的一方都可以不给：没登记的没有名字与上界，不经 ``kernel_wait.sideband`` 的没有说话的地方。
+    """
 
     text: str
+    speaker: str | None = None
+    budget: int | None = None
+    registered: tuple[str, ...] = ()
+    spoke: tuple[str, ...] = ()
 
 
 type Event = CellRunning | CellOutput | CellFinished | WatchStarted | WatchOutput | WatchFinished | Notice

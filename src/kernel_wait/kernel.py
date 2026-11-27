@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import signal
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 
@@ -31,7 +33,7 @@ from hypermorph import (
 )
 from IPython.core.history import HistoryAccessor
 
-from kernel_wait import header
+from kernel_wait import delivery, header
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
 
 # 取值的标题与解释是检查器、help 与远程描述里给人读的话（docs/design.rst 的"在声明处说话"）；取值本身仍是程序照着
@@ -79,10 +81,20 @@ type WatchName = Annotated[str, Title("名字")]
 
 _UNFINISHED = ("queued", "running")
 
-# 环境的话总是完整地交到读的人眼前（Wakeup 的显示、检查器），不像输出那样只给尾巴；所以它自己有上界，一个说个不停
-# 的环境撑不满醒来的那一页。上界与截法同 loommux 的 notice（notice.py）：同一条约定，同一种形状。
-NOTICE_MAX_CHARACTERS = 500
-NOTICES_PER_CELL = 10
+# 说话处的一行（traceback 样式）：没登记的说话者按它最里面那一帧的文件与函数认，同一个钩子换一行说话仍是它。
+_FRAME = re.compile(r'File "(.*)", line \d+, in (.*)')
+
+type Speaker = tuple[str, str]
+"""一个说话者的认法：登记的名字，或说话处的文件与函数。"""
+
+
+@dataclass
+class _Said:
+    """一个说话者在这一格说了多少；越过上界以后，报告照越线的那一句写。"""
+
+    budget: int
+    tokens: int = 0
+    crossing: Notice | None = None
 
 
 class Cell(TypedDict):
@@ -155,7 +167,7 @@ class Kernel(LiveObject):
     notices: Annotated[
         list[Annotated[str, Multiline()]],
         Title("环境的话"),
-        Description("开机文件装进 kernel 的环境对使用者说的话；每条至多 500 字，每格至多留 10 条"),
+        Description("开机文件装进 kernel 的环境对使用者说的话；一个说话者每格至多 8,192 token，越过时它的话换成一条报告"),
         UpdateMode("collection"),
     ] = state_field(default_factory=list)
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
@@ -166,8 +178,10 @@ class Kernel(LiveObject):
         self._cells = 0
         # 看过几眼；一眼的票号另起一个序列，与格子的分得开。
         self._looks = 0
-        # 这一格过了上界、没有留下的环境的话有几条。
-        self._unkept = 0
+        # 环境的话的账（docs/design.rst 的“环境的话：信封、上界与来源”）：每个说话者在这一格说了多少；notices 里每一条
+        # 是谁说的，与 notices 一一对应。上界按格计，交新的一格时清空。
+        self._said: dict[Speaker, _Said] = {}
+        self._speakers: list[Speaker] = []
         # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
         # 碰头（docs/design.rst 的“这一生的历史”）；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
         self._numbers: dict[str, int] = {}
@@ -200,7 +214,8 @@ class Kernel(LiveObject):
         self.cell = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)
         self.output = ""
         self.notices = []
-        self._unkept = 0
+        self._said = {}
+        self._speakers = []
         self.status = "busy"
         return ticket
 
@@ -416,22 +431,33 @@ class Kernel(LiveObject):
                 if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
                     watch["status"] = status
                     watch["error"] = error
-            case Notice(text):
-                self._hear(text)
+            case Notice():
+                self._hear(event)
 
-    def _hear(self, text: str) -> None:
-        """留下环境的一句话：每条截到上界；留满以后不再留，最后一条说还有几条没留下。"""
+    def _hear(self, notice: Notice) -> None:
+        """留下环境的一句话，照它的说话者在这一格的上界（``docs/spec.rst`` 的“环境的话的上界”）。
 
-        if len(self.notices) < NOTICES_PER_CELL:
-            cut = text if len(text) <= NOTICE_MAX_CHARACTERS else f"{text[: NOTICE_MAX_CHARACTERS - 1]}…"
-            self.notices.append(cut)
+        越过上界的那一句到来时，这个说话者留下的话拿掉，在它第一句的位置换成一条报告；它之后再说的不留，报告里的数
+        跟着长。
+        """
+
+        key = _speaker(notice)
+        said = self._said.setdefault(key, _Said(budget=notice.budget or delivery.LIMIT))
+        said.tokens += delivery.tokens(delivery.visible(notice.text))
+        if said.crossing is not None:
+            self.notices[self._speakers.index(key)] = _report(said.crossing, said.tokens, said.budget)
             return
-        self._unkept += 1
-        summary = f"还有 {self._unkept} 条没有留下"
-        if len(self.notices) == NOTICES_PER_CELL:
-            self.notices.append(summary)
-        else:
-            self.notices[-1] = summary
+        if said.tokens <= said.budget:
+            self.notices.append(notice.text)
+            self._speakers.append(key)
+            return
+        said.crossing = notice
+        # 它第一句之前的都是别人的：拿掉它的话以后，那个位置的下标不变。
+        first = self._speakers.index(key) if key in self._speakers else len(self._speakers)
+        kept = [(text, speaker) for text, speaker in zip(self.notices, self._speakers, strict=True) if speaker != key]
+        kept.insert(first, (_report(notice, said.tokens, said.budget), key))
+        self.notices = [text for text, _ in kept]
+        self._speakers = [speaker for _, speaker in kept]
 
     def _ready(self, launch: int, pid: int, history: Path) -> None:
         """进程启动或重启完成，这一生的历史库在 ``history``。重启前还没结束的格子与监视随旧进程消失。"""
@@ -486,3 +512,26 @@ class Kernel(LiveObject):
 
     def _ticket(self) -> str:
         return "一格" if self.cell is None else self.cell["ticket"]
+
+
+def _speaker(notice: Notice) -> Speaker:
+    """认出说话者：登记的名字；没登记时说话处最里面那一帧的文件与函数；两样都没有的，都算同一个认不出的。"""
+
+    if notice.speaker is not None:
+        return ("名字", notice.speaker)
+    if not notice.spoke:
+        return ("地方", "")
+    innermost = notice.spoke[-1]
+    return ("地方", f"{match[1]}:{match[2]}" if (match := _FRAME.fullmatch(innermost)) else innermost)
+
+
+def _report(notice: Notice, tokens: int, budget: int) -> str:
+    """说话者越过上界时留下的那一条：像 traceback 一样列出说话与登记的地方，读的人与写工具的人顺着它找得到。"""
+
+    who = "没有登记的说话者" if notice.speaker is None else f"「{notice.speaker}」"
+    whose = "默认" if notice.budget is None else "登记时给的"
+    lines = [f"⚠ 环境的话越过上界：{who}在这一格说了 {tokens:,} token，上界 {budget:,}（{whose}）；它在这一格说的话没有留下。"]
+    lines += ["说话的地方：", *(f"  {line}" for line in notice.spoke)] if notice.spoke else ["说话的地方：不知道"]
+    if notice.registered:
+        lines += ["登记的地方：", *(f"  {line}" for line in notice.registered)]
+    return "\n".join(lines)

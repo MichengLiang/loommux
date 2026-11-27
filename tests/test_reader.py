@@ -92,6 +92,17 @@ def test_a_notice_is_heard_whoever_sent_it_and_its_plain_line_is_no_output(trans
     assert translator.iopub(message("display_data", parent, data=said, metadata={})) == [Notice("可用内存 1.9G")]
 
 
+def test_a_notice_carries_the_conventional_fields_and_ignores_what_breaks_the_convention(translator: Translator) -> None:
+    said = {sideband.NOTICE_MIME: "epoch 3", "text/plain": "epoch 3"}
+    fields = {"speaker": "训练进度", "budget": 50_000, "registered": ['File "t.py", line 1, in <module>'], "spoke": ["s"]}
+    heard = translator.iopub(message("display_data", None, data=said, metadata={sideband.NOTICE_MIME: fields}))
+    assert heard == [Notice("epoch 3", "训练进度", 50_000, ('File "t.py", line 1, in <module>',), ("s",))]
+    # 说话的一方不一定是 kernel-wait：不合约定的一样当作没说。
+    junk = {"speaker": 7, "budget": True, "registered": "not a list", "spoke": [1]}
+    heard = translator.iopub(message("display_data", None, data=said, metadata={sideband.NOTICE_MIME: junk}))
+    assert heard == [Notice("epoch 3")]
+
+
 def test_a_watch_registered_outside_any_cell_has_no_ticket(translator: Translator) -> None:
     # 开机文件里登记的，父消息对不上任何格子。
     registered = side("startup", {"event": "registered", "name": "pulse", "msg_id": "w2", "full_output": False})
