@@ -1,7 +1,8 @@
 """守护进程：``python -m kernel_wait``，或安装后的 ``kernel-wait`` 命令。
 
 进程入口拥有服务器、信号与退出：Ctrl+C 或 SIGTERM 时，宿主先退出守护者（收掉全部 kernel），再收束 Runtime 与网络。
-同一个地址的 ``/`` 是检查器网页。``--port 0`` 由系统挑端口，``--announce`` 在开始听以后往标准输出报一行实际地址。
+地址上装的是 :func:`kernel_wait.create_app` 的全部：根地址是页面，``/inspector`` 是检查器，两条路由交回醒来那一页。
+``--port 0`` 由系统挑端口，``--announce`` 在开始听以后往标准输出报一行实际地址。
 """
 
 from __future__ import annotations
@@ -12,10 +13,10 @@ from functools import partial
 
 import anyio
 from hypermorph import Runtime
-from hypermorph.http.application import create_app
 from hypermorph.http.server import RuntimeServer
 
 from kernel_wait.application import daemon
+from kernel_wait.http import create_app
 
 
 def main() -> None:
@@ -32,7 +33,7 @@ def main() -> None:
     if options.announce:
         print(f"http://{options.host}:{port}", flush=True)
     runtime = Runtime()
-    app = create_app(runtime, inspector=True)
+    app = create_app(runtime)
     server = RuntimeServer(app, runtime, host=options.host, port=port, application=partial(daemon, startup=options.startup))
     # RuntimeServer.run() 在 trio 上运行；jupyter_client 的异步接口建在 asyncio 上（zmq.asyncio、asyncio.wait_for），
     # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。

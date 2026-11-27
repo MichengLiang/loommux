@@ -1,0 +1,141 @@
+"""门：一个地址上的对象协议、检查器、kernel-wait 的页面，与两条交回醒来那一页的路由。
+
+醒来那一页只在观察者那一侧出生（``Wakeup`` 显示的那一刻）；守护者、对象协议与检查器交出的都是状态，状态里是原文。
+手里没有这个 Python 包的读者（curl、浏览器、将来经 MCP 干活的 Agent）要那一页，就由住在门里的观察者替它等：路由在服务端
+调 :func:`kernel_wait.cell`、:func:`kernel_wait.look`，把那一页原样交回（``docs/explanation/design.rst`` 的“Agent 那扇门与
+自己的页面”）。进程入口与 IPython 里的 ``Workbench.serve(app=…)`` 都用 :func:`create_app`。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Annotated, Any
+
+import anyio
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
+from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError, PythonClient, Runtime
+from hypermorph.http.application import create_app as create_runtime_app
+from pydantic import BaseModel, Field
+
+from kernel_wait import waiting
+
+BROWSER = Path(__file__).with_name("browser")
+"""页面工程的构建产物（``just web``）；不进 Git，构建以前不存在。"""
+
+type Seconds = Annotated[float | None, Field(gt=0)]
+
+
+class CellRequest(BaseModel):
+    """``POST /kernels/{name}/cell`` 的请求体：字段与 :func:`kernel_wait.cell` 的参数同名。"""
+
+    source: Annotated[str, Field(min_length=1)]
+    full_output: bool = False
+    watches: list[str] = []
+    timeout: Seconds = None
+    silence: Seconds = None
+
+
+class LookRequest(BaseModel):
+    """``POST /kernels/{name}/look`` 的请求体：字段与 :func:`kernel_wait.look` 的参数同名。"""
+
+    source: Annotated[str, Field(min_length=1)]
+    full_output: bool = False
+    timeout: Seconds = None
+    silence: Seconds = None
+
+
+def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
+    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，与两条交回醒来那一页的路由。
+
+    页面还没构建（``browser`` 不存在）时只是不挂 ``/`` 与 ``/assets``：协议、检查器与两条路由不必等页面。
+
+    :param runtime: 守护者托在其中的 Runtime。
+    :param browser: 页面构建产物的目录。
+    """
+
+    app = create_runtime_app(runtime)
+    app.mount("/inspector", create_runtime_app(runtime, inspector=True), name="inspector")
+
+    async def cell(name: str, body: CellRequest, request: Request) -> Response:
+        """交一格并等，交回醒来那一页。"""
+
+        def wait(handle: ObjectHandle[Any]) -> Awaitable[waiting.Wakeup]:
+            return waiting.cell(
+                handle, body.source, full_output=body.full_output, watches=body.watches, timeout=body.timeout, silence=body.silence
+            )
+
+        return await _page(runtime, request, name, wait)
+
+    async def look(name: str, body: LookRequest, request: Request) -> Response:
+        """看一眼并等，交回醒来那一页。"""
+
+        def wait(handle: ObjectHandle[Any]) -> Awaitable[waiting.Wakeup]:
+            return waiting.look(handle, body.source, full_output=body.full_output, timeout=body.timeout, silence=body.silence)
+
+        return await _page(runtime, request, name, wait)
+
+    app.add_api_route("/kernels/{name}/cell", cell, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{name}/look", look, methods=["POST"], response_class=PlainTextResponse)
+    if browser.is_dir():
+        # 构建以 /assets/ 为基础路径，入口页里的脚本与样式都从这里取。
+        app.mount("/assets", StaticFiles(directory=browser), name="kernel-wait-assets")
+
+        async def page() -> FileResponse:
+            return FileResponse(browser / "index.html")
+
+        app.add_api_route("/", page, methods=["GET"], include_in_schema=False)
+    return app
+
+
+async def _page(runtime: Runtime, request: Request, name: str, wait: Callable[[ObjectHandle[Any]], Awaitable[waiting.Wakeup]]) -> Response:
+    """在门里替读的人等：取这个名字的 kernel，等它醒来，交回那一页；读的人走开，这次等待随之取消。"""
+
+    async with PythonClient.local(runtime) as client:
+        try:
+            handle = await client.get(name)
+        except ObjectNotFoundError:
+            handle = None
+        # 守护者与看板也住在同一个目录里，它们没有格子可交。
+        if handle is None or handle.descriptor.qualname != "Kernel":
+            return PlainTextResponse(f"没有叫 {name} 的 kernel", status_code=404)
+        try:
+            woke = await _unless_gone(request, lambda: wait(handle))
+        except CommandUnavailableError as refused:
+            return PlainTextResponse(str(refused), status_code=409)
+        except ValueError as wrong:
+            return PlainTextResponse(str(wrong), status_code=422)
+    if woke is None:
+        # 读的人已经走了，这份回答没人收。
+        return Response(status_code=499)
+    return PlainTextResponse(repr(woke))
+
+
+async def _unless_gone(request: Request, wait: Callable[[], Awaitable[waiting.Wakeup]]) -> waiting.Wakeup | None:
+    """运行 ``wait``；读的人先断开时取消它，交回 None。
+
+    请求体已经读完，此后 ASGI 的 receive 只在连接断开时交回 ``http.disconnect``：服务器不会因为断开就取消普通路由，
+    所以让等待与它赛跑（第一版 kernel-wait 的 ``unless_gone`` 同一个做法）。格子已经交出去，取消的只是这次等待。
+    """
+
+    woke: waiting.Wakeup | None = None
+    failure: Exception | None = None
+    async with anyio.create_task_group() as tasks:
+
+        async def leave() -> None:
+            while (await request.receive())["type"] != "http.disconnect":
+                pass
+            tasks.cancel_scope.cancel()
+
+        tasks.start_soon(leave)
+        try:
+            woke = await wait()
+        except Exception as error:  # noqa: BLE001 - 交回任务组外面再抛：任务组会把它包进 ExceptionGroup
+            failure = error
+        finally:
+            tasks.cancel_scope.cancel()
+    if failure is not None:
+        raise failure
+    return woke

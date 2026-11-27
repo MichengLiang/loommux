@@ -8,6 +8,8 @@
 观察者（``kernel_wait.cell``、``look``、``wait``）
    交一格或看一眼，再等到结束、静默或到点。醒来那一页上是这一格的输出（看得见的字 8,192 token 以内整段，超了换成提示语）、
    等的监视，以及 ``<notice>`` 信封里环境的话。
+门（``kernel_wait.create_app``）
+   一个地址上的对象协议、``/inspector`` 的检查器、页面，与两条替隔着网络的读者等、交回醒来那一页的路由。
 kernel 里
    ``watches`` 登记在后台跑的监视，格子登记完就结束；``Outputs[n]`` 读这一生每一格的输出；环境说话用 ``notify`` 与
    ``speaker``。
@@ -37,6 +39,7 @@ _HOMES = {
     "glance_part": "kernel_wait.waiting",
     "notify": "kernel_wait.sideband",
     "speaker": "kernel_wait.sideband",
+    "create_app": "kernel_wait.http",
 }
 
 __all__ = [
@@ -48,6 +51,7 @@ __all__ = [
     "cell_finished",
     "cell_part",
     "cell_settled",
+    "create_app",
     "daemon",
     "glance_finished",
     "glance_part",
@@ -62,6 +66,7 @@ __all__ = [
 
 if TYPE_CHECKING:
     from kernel_wait.application import Daemon, NameTakenError, daemon
+    from kernel_wait.http import create_app
     from kernel_wait.kernel import Kernel
     from kernel_wait.sideband import notify, speaker
     from kernel_wait.waiting import (

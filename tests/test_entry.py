@@ -33,7 +33,7 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
             assert match is not None and int(match[1]) != 0, address
             # 回环地址直连：不读环境里的代理设置。
             async with httpx.AsyncClient(trust_env=False) as http:
-                response = await http.get(f"{address}/")
+                response = await http.get(f"{address}/inspector/")
             assert response.status_code == 200, response
         finally:
             # 进程已经自己退出时（例如参数不认得）不再发信号：退出码才是要看的原因。

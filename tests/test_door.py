@@ -1,0 +1,117 @@
+"""门（docs/reference/spec.rst 的“门”）：两条路由替隔着网络的读者等，交回醒来那一页。
+
+起真实的守护者、kernel 与 HTTP 服务器：路由交回的那一页与 IPython 里显示的 Wakeup 逐字相同；读的人断开，服务端的等待
+随之取消，格子照常跑完。
+"""
+
+import socket
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import anyio
+import httpx
+import pytest
+from hypermorph import ObjectHandle, PythonClient, Runtime
+from hypermorph.http.server import RuntimeServer
+
+import kernel_wait
+from kernel_wait import waiting
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+def nobody_stops() -> None:
+    pass
+
+
+@asynccontextmanager
+async def _door(tmp_path: Path) -> AsyncIterator[tuple[httpx.AsyncClient, ObjectHandle[Any]]]:
+    """守护者、一个空闲的 kernel ``build``，与挂着 create_app 的服务器；交回连着它的 HTTP 客户端与 build 的本地句柄。"""
+
+    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
+        await runtime.submit(keeper.create, "build", str(tmp_path))
+        build = await client.get("build")
+        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+        listener = socket.create_server(("127.0.0.1", 0))
+        listener.setblocking(False)
+        port = listener.getsockname()[1]
+        server = RuntimeServer(kernel_wait.create_app(runtime, browser=tmp_path / "unbuilt"), runtime, port=port, runtime_owner="external")
+        async with anyio.create_task_group() as tasks:
+            await tasks.start(server.serve, [listener])
+            # 回环地址直连：不读环境里的代理设置。
+            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=30) as http:
+                yield http, build
+            await server.shutdown()
+
+
+async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tmp_path: Path) -> None:
+    async with _door(tmp_path) as (http, build):
+        answer = await http.post("/kernels/build/cell", json={"source": "for i in range(4000): print(i, 'x' * 40)"})
+        assert answer.status_code == 200, answer.text
+        assert answer.headers["content-type"].startswith("text/plain")
+        page = answer.text
+        assert page.splitlines()[:2] == ["Wakeup(reached) · kernel idle", "  cell-1 · In[1] ok"], page
+        assert "输出已省略" in page and "x" * 40 not in page
+        # 同一刻在 IPython 里等这一格，显示出来的就是这一页。
+        here = await kernel_wait.wait(build, kernel_wait.cell_finished("cell-1"))
+        assert repr(here) == page
+        # 原文照旧整段留在状态里。
+        assert here.output.count("\n") == 4000
+
+        whole = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --full-output\nfor i in range(4000): print(i)"})
+        assert whole.status_code == 200 and "输出已省略" not in whole.text, whole.text[:300]
+        assert whole.text.splitlines()[-1] == "  │ 3999", whole.text[-300:]
+
+
+async def test_the_look_route_hands_back_the_glance(tmp_path: Path) -> None:
+    async with _door(tmp_path) as (http, _build):
+        answer = await http.post("/kernels/build/look", json={"source": "1 + 1"})
+        assert answer.status_code == 200, answer.text
+        assert answer.text.splitlines()[1:] == ["  look-1 ok", "  │ 2"], answer.text
+
+
+async def test_refusals_say_why_and_submit_nothing(tmp_path: Path) -> None:
+    async with _door(tmp_path) as (http, build):
+        for name in ("nobody", "board", "daemon"):
+            missing = await http.post(f"/kernels/{name}/cell", json={"source": "1"})
+            assert missing.status_code == 404 and name in missing.text, missing.text
+
+        wrong = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --wait\n1"})
+        assert wrong.status_code == 422, wrong.text
+        twice = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --wait 5\n1", "timeout": 5})
+        assert twice.status_code == 422 and "--wait" in twice.text, twice.text
+        assert (await build.snapshot()).to_dict()["cell"] is None, "格子头不对时什么都不交"
+
+        ticket = str(await build.submit("import time\ntime.sleep(3)"))
+        busy = await http.post("/kernels/build/cell", json={"source": "1"})
+        assert busy.status_code == 409 and ticket in busy.text, busy.text
+        assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)).reason == "reached"
+
+
+async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    abandoned = anyio.Event()
+    original = waiting.cell
+
+    async def watched(*args: Any, **kwargs: Any) -> waiting.Wakeup:
+        try:
+            return await original(*args, **kwargs)
+        except anyio.get_cancelled_exc_class():
+            abandoned.set()
+            raise
+
+    monkeypatch.setattr(waiting, "cell", watched)
+    async with _door(tmp_path) as (http, build):
+        source = "import time\ntime.sleep(3)\nprint('done')"
+        with pytest.raises(httpx.ReadTimeout):
+            await http.post("/kernels/build/cell", json={"source": source, "timeout": 30, "silence": 30}, timeout=1)
+        with anyio.fail_after(5):
+            await abandoned.wait()
+        woke = await kernel_wait.wait(build, kernel_wait.cell_finished("cell-1"), timeout=10)
+        assert woke.reason == "reached" and woke.output == "done\n", woke

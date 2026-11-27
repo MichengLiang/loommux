@@ -25,9 +25,9 @@
 
 ``kernel_wait/`` [T]
    :F: kernel-wait：格子只启动，等待在别处。
-   :A: Daemon, Kernel, NameTakenError, Wakeup, cell, cell_finished, cell_part, cell_settled, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
-   :R: → application.py, kernel.py, sideband.py, waiting.py
-   :R: ← test_cell_watches.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :A: Daemon, Kernel, NameTakenError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
+   :R: → application.py, http.py, kernel.py, sideband.py, waiting.py
+   :R: ← test_cell_watches.py, test_door.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
    :S: ``-``
 
 ``events.py`` [T]
@@ -65,6 +65,13 @@
    :R: ← kernel_wait/, reader.py, watches.py, test_reader.py
    :S: ``-``
 
+``waiting.py`` [M]
+   :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
+   :A: DEFAULT_SECONDS, Wakeup, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :R: → delivery.py, header.py
+   :R: ← kernel_wait/, http.py, test_door.py, test_waiting.py
+   :S: ``-``
+
 ``header.py`` [S]
    :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
    :A: MAGIC, HeaderError, Header, read, read_look, dissolve, HELP, load_ipython_extension
@@ -86,18 +93,18 @@
    :R: ← application.py, test_board.py
    :S: ``-``
 
+``http.py`` [S]
+   :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，与两条交回醒来那一页的路由。
+   :A: BROWSER, CellRequest, LookRequest, create_app
+   :R: → waiting.py
+   :R: ← kernel_wait/, __main__.py
+   :S: ``-``
+
 ``process.py`` [M]
    :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
    :A: READY_SECONDS, SCOPE, KernelProcess
    :R: → ``-``
    :R: ← application.py, test_lifeline.py
-   :S: ``-``
-
-``waiting.py`` [M]
-   :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
-   :A: DEFAULT_SECONDS, Wakeup, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
-   :R: → delivery.py, header.py
-   :R: ← kernel_wait/, test_waiting.py
    :S: ``-``
 
 ``underscore.py`` [T]
@@ -110,7 +117,7 @@
 ``__main__.py`` [T]
    :F: 守护进程：``python -m kernel_wait``，或安装后的 ``kernel-wait`` 命令。
    :A: main
-   :R: → application.py
+   :R: → application.py, http.py
    :R: ← ``-``
    :S: ``-``
 
@@ -162,6 +169,13 @@
    :F: 交付规则：看得见的字、o200k 的 token 数与上界、提示语（docs/reference/spec.rst 的“醒来那一页”）。
    :A: ``-``
    :R: → delivery.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_door.py`` [S]
+   :F: 门（docs/reference/spec.rst 的“门”）：两条路由替隔着网络的读者等，交回醒来那一页。
+   :A: ``-``
+   :R: → kernel_wait/, waiting.py
    :R: ← ``-``
    :S: ``-``
 
