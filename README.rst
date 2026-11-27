@@ -59,7 +59,8 @@ kernel 里的 IPython 把每一格的输入写进这一生的历史库，kernel 
 里的 ``history.sqlite``\ （格子里 ``get_ipython().history_manager.hist_file`` 说出它在哪里），用 IPython 的
 ``HistoryAccessor`` 或 SQLite 读；要可写地打开，进程死在写库中途时留下的日志要先回滚。
 
-kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只有表达式的结果；完整的输出在 ``history`` 里。后台线程
+kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只有表达式的结果；完整的输出在 ``history`` 里，kernel 里
+读 ``Outputs[n]``\ （看得见的字）与 ``Outputs.raw(n)``\ （原样），切片、搜索都用 Python。后台线程
 在一格结束以后才打印的内容，归到最近一次请求（后来的一格，或一眼）；要它留在起它的那一格，在线程里先调
 ``get_ipython().set_thread_parent(parent)``\ （``parent`` 是那一格里 ``get_ipython().get_parent()`` 取到的）。
 
@@ -107,7 +108,7 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
        watches.py             kernel 里的监视登记处（IPython 扩展）
        wakeup.py              kernel 里：让 SIGINT 叫醒事件循环（IPython 扩展）
        underscore.py          kernel 里：看一眼不改 _（IPython 扩展）
-       history.py             kernel 里：把每一格的完整输出写进这一生的历史库（IPython 扩展）
+       history.py             kernel 里：把每一格的完整输出写进这一生的历史库，Outputs 读它（IPython 扩展）
        lifeline.py            kernel 里：守护者不在了，这一生自己收掉（IPython 扩展；当脚本运行时就是守夜人）
        sideband.py            旁路消息：kernel 对守护者说的控制话与 notify
        header.py              格子头 %%kernel_wait：语法；kernel 里化掉它（IPython 扩展）
@@ -133,4 +134,5 @@ kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只�
        test_life_history.py   每一生一个历史库：不写共用库，重启、回收删掉，进程退出留着（真 kernel）
        test_history_outputs.py  记录器：每一格的完整输出与 kernel 对象的 output 相同，一眼、监视、环境的话不进（真 kernel）
        test_history_command.py  history 命令：按号、按票、守卫，忙着与进程退出以后照样翻（真 kernel）
+       test_outputs.py        Outputs：紧接着读上一格一次不缺，看一眼读正在跑的那一格，原样与看得见的字（真 kernel）
        test_lifeline.py       守护者不在了，这一生自己收掉：守护进程被 SIGKILL、守护者死在启动期间、每一生一个守夜人（真守护进程）
