@@ -42,6 +42,8 @@ class _OwnInterpreter(KernelSpecManager):
             *("--ext", "kernel_wait.history"),
             # 守护者来不及收尾就消失时，这一生自己收掉（docs/design.rst 的“守护者不在了，这一生自己收掉”）。
             *("--ext", "kernel_wait.lifeline"),
+            # 格子头在输入转换时化掉，正文就是这一格本身（docs/design.rst 的“格子头：提交与等待写在一起”）。
+            *("--ext", "kernel_wait.header"),
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生
             # （docs/design.rst 的“这一生的历史”）。
             f"--HistoryManager.hist_file={self._history}",

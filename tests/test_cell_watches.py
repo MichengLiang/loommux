@@ -1,4 +1,4 @@
-"""cell 等这一格登记的监视（docs/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。"""
+"""cell 等这一格登记的监视、格子头（docs/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -50,3 +50,27 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
         again = await kernel_wait.cell(build, "1", watches=("test",), timeout=10)
         assert again.reason == "reached", again
         assert repr(again).splitlines()[-1] == "  watch test · 这一格没有登记它"
+
+
+async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_the_cell(tmp_path: Path) -> None:
+    async with _kernel(tmp_path) as build:
+        # 格子头不交给 IPython 解释：正文就是这一格本身，顶层 await 照常。
+        source = (
+            "%%kernel_wait --watch test --wait 20\n"
+            "import anyio\n"
+            "await anyio.sleep(0.1)\n"
+            "async def job():\n"
+            "    await anyio.sleep(1)\n"
+            "    print('done')\n"
+            "watches.start('test', job())"
+        )
+        woke = await kernel_wait.cell(build, source)
+        assert woke.reason == "reached", woke
+        assert woke.state["cell"]["status"] == "ok" and woke.state["watches"]["test"]["status"] == "ok", woke
+        assert repr(woke).splitlines()[-2:] == ["  watch test · ok", "  │ done"]
+
+        # In[n] 里格子头是一个空行，行号仍按写下的格子数；进历史的原文带着它。
+        number = woke.state["cell"]["number"]
+        raw = f"get_ipython().history_manager.input_hist_raw[{number}]"
+        seen = await kernel_wait.cell(build, f"print(repr(In[{number}].splitlines()[0]))\nprint({raw} == {source!r})")
+        assert seen.output == "''\nTrue\n", seen

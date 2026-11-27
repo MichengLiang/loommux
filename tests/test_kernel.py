@@ -64,6 +64,31 @@ async def test_full_output_is_the_cells_own_contract_kept_on_its_slot() -> None:
     assert now["cell"]["full_output"] is True and now["glance"]["full_output"] is True
 
 
+async def test_the_header_full_output_is_read_on_submit_and_look_and_the_source_stays_whole() -> None:
+    # 格子头是参数的另一种写法：--full-output 哪一处说了都算；原文连同格子头交给 kernel，在那里化掉。
+    async with kernel() as (runtime, instance, handle):
+        source = "%%kernel_wait --full-output --wait 900\nprint(1)"
+        ticket = str(await handle.submit(source))
+        await handle.look("%%kernel_wait --full-output\nprogress")
+        now = await state(handle)
+        assert now["cell"]["full_output"] is True and now["cell"]["source"] == source
+        assert now["glance"]["full_output"] is True
+        await runtime.submit(instance._accept, 1, CellRunning(ticket, 1))
+        await runtime.submit(instance._accept, 1, CellFinished(ticket, "ok", None))
+        await handle.submit("print(2)")
+        assert (await state(handle))["cell"]["full_output"] is False
+
+
+async def test_a_header_that_does_not_parse_submits_nothing() -> None:
+    async with kernel() as (_, _instance, handle):
+        with pytest.raises(ValueError, match="--wai"):
+            await handle.submit("%%kernel_wait --wai 5\nprint(1)")
+        with pytest.raises(ValueError, match="--watch"):
+            await handle.look("%%kernel_wait --watch test\nprogress")
+        now = await state(handle)
+    assert now["cell"] is None and now["glance"] is None and now["status"] == "idle"
+
+
 async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_ends() -> None:
     async with kernel() as (runtime, instance, handle):
         assert await handle.submit("print(1)") == "cell-1"

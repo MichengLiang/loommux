@@ -16,9 +16,12 @@ import anyio
 import hypermorph
 from hypermorph import CommandUnavailableError, ObjectHandle, WaitReason
 
-from kernel_wait import delivery
+from kernel_wait import delivery, header
 
 type State = Mapping[str, Any]
+
+# 两个闹钟都没人说时的长度：直接调用 cell 最多这么久就带着原因回来，格子在 kernel 里照常跑。
+DEFAULT_SECONDS = 10.0
 
 
 @dataclass(frozen=True)
@@ -172,8 +175,8 @@ async def cell(
     *,
     full_output: bool = False,
     watches: Sequence[str] = (),
-    timeout: float = 10,
-    silence: float = 10,
+    timeout: float | None = None,
+    silence: float | None = None,
 ) -> Wakeup:
     """交一格，再等这一格结束，或等它登记的监视；kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。
 
@@ -182,11 +185,24 @@ async def cell(
     ``watches`` 点名这一格登记的监视：醒的规则见 :func:`cell_settled`。静默只看这一格（``cell_part``）与点名的监视
     （``watch_part``），别的监视、环境说话都不算动静。
 
+    这几样也可以写在 ``source`` 第一行的格子头里（``%%kernel_wait --full-output --wait 900 --silence 120 --watch
+    test``，``docs/design.rst`` 的“格子头：提交与等待写在一起”）。``timeout``、``silence`` 省略时取格子头的
+    ``--wait``、``--silence``，格子头也没说时各 10 秒。
+
     观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
     取回自己那一格，醒来的那一页画它（``docs/design.rst`` 的“这一生的历史”）。
+
+    :raises ValueError: 格子头的语法不对；或同一个说法参数与格子头都说了（``timeout`` 与 ``--wait``、``silence`` 与
+        ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个。这时什么都不交。
     """
 
-    named = tuple(watches)
+    said = header.read(source)
+    timeout = _one_of("timeout", timeout, "--wait", said.wait)
+    silence = _one_of("silence", silence, "--silence", said.silence)
+    if watches and said.watches:
+        raise ValueError("watches 与格子头的 --watch 都说了等哪些监视：只在一处说")
+    named = tuple(watches) or said.watches
+    full_output = full_output or said.full_output
     deadline = anyio.current_time() + timeout
     ticket = str(await handle.submit(source, full_output=full_output))
 
@@ -226,17 +242,37 @@ async def _recall(handle: ObjectHandle[Any], ticket: str, deadline: float) -> Ma
 
 
 async def look(
-    handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float = 10, silence: float = 10
+    handle: ObjectHandle[Any],
+    source: str,
+    *,
+    full_output: bool = False,
+    timeout: float | None = None,
+    silence: float | None = None,
 ) -> Wakeup:
     """看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
 
     一眼走 kernel 的子壳，不进历史，前台正忙着照样能看（``docs/design.rst`` 的“看一眼”）。不能看时，守卫的
-    CommandUnavailableError 原样抛出。``full_output`` 同 ``cell``。
+    CommandUnavailableError 原样抛出。``full_output``、闹钟与格子头同 ``cell``。
+
+    :raises ValueError: 格子头的语法不对、写了 ``--watch``，或同一个说法参数与格子头都说了。这时什么都不交。
     """
 
+    said = header.read_look(source)
+    timeout = _one_of("timeout", timeout, "--wait", said.wait)
+    silence = _one_of("silence", silence, "--silence", said.silence)
     ticket = str(await handle.look(source, full_output=full_output))
     woke = await wait(handle, glance_finished(ticket), timeout=timeout, silence=silence, on=glance_part)
     return replace(woke, slot="glance")
+
+
+def _one_of(parameter: str, given: float | None, option: str, said: float | None) -> float:
+    """一个闹钟的长度：参数与格子头只能有一处说；都没说时 10 秒。"""
+
+    if given is not None and said is not None:
+        raise ValueError(f"{parameter} 与格子头的 {option} 都说了：只在一处说")
+    if given is not None:
+        return given
+    return DEFAULT_SECONDS if said is None else said
 
 
 def is_idle(state: State) -> bool:

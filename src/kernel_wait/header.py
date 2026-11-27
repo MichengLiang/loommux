@@ -1,0 +1,185 @@
+"""格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定（要不要一次读完）与等它的说法（等谁、最多多久、多久没动静算卡住）。
+
+写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（``docs/design.rst`` 的“格子头：提交与等待写在一起”）。
+语法只写在这里一处，三个读者都用它，所以不会对语法各执一词：
+
+* 守护者的 ``submit``、``look`` 读 ``--full-output``，记在槽位上；
+* kernel 里的转换器（本模块作为 IPython 扩展加载，``--ext kernel_wait.header``）化掉它；
+* 观察者的 ``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``。
+
+守护者一侧导入本模块，所以它只依赖标准库与 IPython 的输入清理函数；魔法在扩展加载时才注册。
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import shlex
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, NoReturn
+
+from IPython.core.inputtransformer2 import leading_empty_lines, leading_indent
+
+MAGIC = "kernel_wait"
+_PREFIX = f"%%{MAGIC}"
+
+
+class HeaderError(ValueError):
+    """格子头的语法不对；消息说出哪里不对。"""
+
+
+@dataclass(frozen=True)
+class Header:
+    """一个格子头说了什么；没说的为 None 或空：没有格子头的一格什么都没说。"""
+
+    full_output: bool = False
+    wait: float | None = None
+    silence: float | None = None
+    watches: tuple[str, ...] = ()
+
+
+class _Parser(argparse.ArgumentParser):
+    # argparse 报错的办法是打印用法再退出进程：那会结束守护者或 kernel；语法错是一个要交回去的值。
+    def error(self, message: str) -> NoReturn:
+        raise HeaderError(message)
+
+
+def _seconds(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = math.nan
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError(f"要一个正的秒数，收到 {value!r}")
+    return seconds
+
+
+# 只收选项，写全：argparse 默认的前缀匹配会把手误的 --wai 5 悄悄读成 --wait 5，位置参数会把漏了两个横杠的字读成
+# 别的东西；两样都不收，写错就是错（loommux 的 cell_header.py 也这样）。默认值都是 None：没说与说了 10 秒是两回事，
+# 观察者要分得出“参数与格子头都说了”。
+_PARSER = _Parser(prog=_PREFIX, add_help=False, allow_abbrev=False)
+_PARSER.add_argument("--full-output", action="store_true")
+_PARSER.add_argument("--wait", type=_seconds, metavar="SECONDS")
+_PARSER.add_argument("--silence", type=_seconds, metavar="SECONDS")
+_PARSER.add_argument("--watch", action="append", default=[], metavar="NAME")
+
+
+def _arguments(line: str) -> str | None:
+    """``line`` 是格子头时交出它的参数文本，否则 None。
+
+    ``%%kernel_wait?`` 是 IPython 对这个魔法的求助，不是格子头，所以名字之后要么是空白，要么是行尾。
+    """
+    if not line.startswith(_PREFIX):
+        return None
+    rest = line[len(_PREFIX) :]
+    if rest and not rest[0].isspace():
+        return None
+    return rest.strip()
+
+
+def _parse(arguments: str) -> Header:
+    try:
+        tokens = shlex.split(arguments)
+    except ValueError as exc:
+        raise HeaderError(str(exc)) from exc
+    options = _PARSER.parse_args(tokens)
+    return Header(full_output=options.full_output, wait=options.wait, silence=options.silence, watches=tuple(options.watch))
+
+
+def _first_line(lines: Sequence[str]) -> str | None:
+    # IPython 认 cell magic 时看的那一行，由它自己的清理函数定：格子头前面有空行或缩进时，对两个读者要么都是格子头，
+    # 要么都不是。
+    cleaned = leading_indent(leading_empty_lines(list(lines)))
+    return cleaned[0] if cleaned else None
+
+
+def read(source: str) -> Header:
+    """读 ``source`` 第一行的格子头；没有格子头时是什么都没说的 ``Header()``。
+
+    :raises HeaderError: 第一行是格子头，可语法不对。
+    """
+    line = _first_line(source.splitlines(keepends=True))
+    arguments = None if line is None else _arguments(line)
+    return Header() if arguments is None else _parse(arguments)
+
+
+def read_look(source: str) -> Header:
+    """读一眼的格子头：同 :func:`read`，写了 ``--watch`` 也是错。
+
+    一眼在子壳的线程里执行，监视住在主线程的事件循环上，不从一眼里登记，所以没有可等的监视。
+
+    :raises HeaderError: 语法不对，或写了 ``--watch``。
+    """
+    said = read(source)
+    if said.watches:
+        raise HeaderError("一眼不认 --watch：一眼在子壳的线程里执行，监视不从一眼里登记；要等监视，交一格")
+    return said
+
+
+def dissolve(lines: list[str]) -> list[str]:
+    """kernel 里的输入转换：化掉第一行的格子头，正文就是这一格本身。
+
+    不注册成 cell magic：cell magic 是同步的，执行正文只能嵌套 ``run_cell``，嵌套的跑不了顶层 ``await``。格子头换成一个
+    空行，回溯的行号仍按写下的格子数；第二行是另一个 cell magic（例如 ``%%bash``）时，它要在第一行才认得，交出第二行起
+    的正文，它的行号归它自己的解释器。语法不对或两行格子头时原样留着：IPython 把它当成 cell magic 交给同名的魔法，那里
+    报出怎样写。IPython 可能把同一格转换不止一次，所以这是参数的纯函数。
+    """
+    if not lines or (arguments := _arguments(lines[0])) is None:
+        return lines
+    try:
+        _parse(arguments)
+    except HeaderError:
+        return lines
+    body = lines[1:]
+    if body and _arguments(body[0]) is not None:
+        return lines
+    if body and body[0].startswith("%%"):
+        return body
+    return ["\n", *body]
+
+
+HELP = f"""在格子的第一行说这一格的约定与等它的说法。
+
+    {_PREFIX} [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+
+--full-output    醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限
+--wait SECONDS   最多等多久（默认 10 秒）
+--silence SECONDS
+                 等的那几样连续这么久没有动静就先回来（默认 10 秒）
+--watch NAME     等这一格登记的这个监视；可以写几个，任何一个结束就醒
+
+一格只有一个格子头；下一行可以接另一个 cell magic，例如 %%bash。
+"""
+
+
+def _misread(line: str, cell: str) -> None:
+    # 转换器原样留下的格子头才会到这里：语法不对，或者两行格子头。
+    from IPython.core.error import UsageError
+
+    try:
+        _parse(line)
+    except HeaderError as exc:
+        raise UsageError(f"格子头 {_PREFIX} 写得不对：{exc}") from None
+    raise UsageError(f"一格只有一个格子头，写在第一行；把选项都写在那一行，例如 {_PREFIX} --watch test --wait 900")
+
+
+def _misplaced(line: str) -> None:
+    # IPython 把不在第一行的 %%kernel_wait 读成名字带一个百分号的 line magic。
+    from IPython.core.error import UsageError
+
+    raise UsageError(f"{_PREFIX} 要写在格子的第一行")
+
+
+def _one_percent(line: str) -> None:
+    from IPython.core.error import UsageError
+
+    raise UsageError(f"格子头写成 {_PREFIX}，两个百分号，写在格子的第一行")
+
+
+def load_ipython_extension(shell: Any) -> None:
+    shell.input_transformers_cleanup.append(dissolve)
+    _misread.__doc__ = HELP
+    shell.magics_manager.register_function(_misread, "cell", MAGIC)
+    shell.magics_manager.register_function(_misplaced, "line", f"%{MAGIC}")
+    shell.magics_manager.register_function(_one_percent, "line", MAGIC)

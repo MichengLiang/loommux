@@ -31,6 +31,7 @@ from hypermorph import (
 )
 from IPython.core.history import HistoryAccessor
 
+from kernel_wait import header
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
 
 # 取值的标题与解释是检查器、help 与远程描述里给人读的话（docs/design.rst 的"在声明处说话"）；取值本身仍是程序照着
@@ -183,12 +184,17 @@ class Kernel(LiveObject):
 
         这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。
 
+        第一行可以是格子头（``%%kernel_wait``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
+        等待的说法是观察者的，这里不读。
+
         :param source: 这一格的代码。
         :param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样
-            留在状态与历史里，这里说的只是交付。
+            留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。
         :returns: 这一格的票号，例如 ``cell-3``。
+        :raises ValueError: 格子头的语法不对；这一格不交。
         """
 
+        full_output = full_output or header.read(source).full_output
         self._cells += 1
         ticket = f"cell-{self._cells}"
         self.cell = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)
@@ -210,10 +216,13 @@ class Kernel(LiveObject):
         这一眼成为最近一眼，它的输出清空。中断打不断它，卡住时只能重启。
 
         :param source: 要看的代码，例如 ``progress`` 或 ``%who``。
-        :param full_output: 要一次读完，同 ``submit``。
+        :param full_output: 要一次读完，同 ``submit``；格子头同样读。
         :returns: 这一眼的票号，例如 ``look-2``。
+        :raises ValueError: 格子头的语法不对，或写了 ``--watch``：一眼在子壳的线程里执行，监视住在主线程的事件循环上，
+            不从一眼里登记。这一眼不交。
         """
 
+        full_output = full_output or header.read_look(source).full_output
         self._looks += 1
         ticket = f"look-{self._looks}"
         self.glance = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)

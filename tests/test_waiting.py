@@ -551,3 +551,39 @@ async def test_cell_says_its_cell_is_gone_when_the_life_ended(tmp_path: Path) ->
             woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
     assert woke.entry is None
     assert repr(woke).splitlines()[1] == "  cell-1 · 已被 cell-2 覆盖，不在这一生的历史里，取不回"
+
+
+class _Untouched:
+    """一个什么都不该被调用的句柄：说法冲突时 cell 与 look 在交之前就报错。"""
+
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"不该调用 {name}")
+
+
+@pytest.mark.parametrize(
+    ("source", "given", "problem"),
+    [
+        ("%%kernel_wait --wait 5\nx", {"timeout": 3}, "timeout 与格子头的 --wait"),
+        ("%%kernel_wait --silence 5\nx", {"silence": 3}, "silence 与格子头的 --silence"),
+        ("%%kernel_wait --watch test\nx", {"watches": ("test",)}, "--watch"),
+        ("%%kernel_wait --wai 5\nx", {}, "--wai"),
+    ],
+)
+async def test_cell_refuses_a_saying_given_in_two_places_and_submits_nothing(
+    source: str, given: dict[str, Any], problem: str
+) -> None:
+    with pytest.raises(ValueError, match=problem):
+        await waiting.cell(cast("ObjectHandle[Any]", _Untouched()), source, **given)
+
+
+async def test_look_refuses_a_watch_and_a_saying_given_twice() -> None:
+    with pytest.raises(ValueError, match="--watch"):
+        await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%kernel_wait --watch test\nx")
+    with pytest.raises(ValueError, match="timeout 与格子头的 --wait"):
+        await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%kernel_wait --wait 5\nx", timeout=3)
+
+
+def test_an_alarm_is_said_in_one_place_or_defaults_to_ten_seconds() -> None:
+    assert waiting._one_of("timeout", None, "--wait", None) == 10
+    assert waiting._one_of("timeout", 3, "--wait", None) == 3
+    assert waiting._one_of("timeout", None, "--wait", 900) == 900
