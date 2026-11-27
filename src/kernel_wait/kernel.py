@@ -90,6 +90,11 @@ class Cell(TypedDict):
     source: Annotated[str, Title("代码"), Language("python")]
     status: Annotated[CellStatus, Title("状态")]
     error: Annotated[str | None, Title("错误")]
+    full_output: Annotated[
+        bool,
+        Title("完整输出"),
+        Description("交的时候说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
+    ]
 
 
 class Watch(TypedDict):
@@ -159,18 +164,24 @@ class Kernel(LiveObject):
         self._history: Path | None = None
 
     @modifies("cell", "output", "notices", "status")
-    def submit(self, source: Annotated[str, MinLen(1), Title("代码"), Language("python")]) -> str:
+    def submit(
+        self,
+        source: Annotated[str, MinLen(1), Title("代码"), Language("python")],
+        full_output: Annotated[bool, Title("完整输出")] = False,
+    ) -> str:
         """交一格。
 
         这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。
 
         :param source: 这一格的代码。
+        :param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样
+            留在状态与历史里，这里说的只是交付。
         :returns: 这一格的票号，例如 ``cell-3``。
         """
 
         self._cells += 1
         ticket = f"cell-{self._cells}"
-        self.cell = Cell(ticket=ticket, number=None, source=source, status="queued", error=None)
+        self.cell = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)
         self.output = ""
         self.notices = []
         self._unkept = 0
@@ -178,19 +189,24 @@ class Kernel(LiveObject):
         return ticket
 
     @modifies("glance", "glance_output")
-    def look(self, source: Annotated[str, MinLen(1), Title("代码"), Language("python")]) -> str:
+    def look(
+        self,
+        source: Annotated[str, MinLen(1), Title("代码"), Language("python")],
+        full_output: Annotated[bool, Title("完整输出")] = False,
+    ) -> str:
         """看一眼。
 
         这段代码在这一生的子壳里执行：不进历史，不推进执行计数，``_`` 不变，最后一行的值照常显示；前台正忙着照样能看。
         这一眼成为最近一眼，它的输出清空。中断打不断它，卡住时只能重启。
 
         :param source: 要看的代码，例如 ``progress`` 或 ``%who``。
+        :param full_output: 要一次读完，同 ``submit``。
         :returns: 这一眼的票号，例如 ``look-2``。
         """
 
         self._looks += 1
         ticket = f"look-{self._looks}"
-        self.glance = Cell(ticket=ticket, number=None, source=source, status="queued", error=None)
+        self.glance = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)
         self.glance_output = ""
         return ticket
 

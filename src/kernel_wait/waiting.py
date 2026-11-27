@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
@@ -16,68 +15,30 @@ import anyio
 import hypermorph
 from hypermorph import CommandUnavailableError, ObjectHandle, WaitReason
 
+from kernel_wait import delivery
+
 type State = Mapping[str, Any]
-
-# 输出是终端的原料，带着程序写的转义码；醒来的那一页给 Agent 读，剥成看得见的字。记号与回车的规则与检查器画终端输出
-# 的那一份相同（Hypermorph registry/live/ansi.tsx 的 TOKEN 与 parseAnsi）：两处看到的是同一段字。依次是完整的 CSI；
-# 以 BEL 或 ST 结束的 OSC 与同属字符串类的 DCS、SOS、PM、APC；ESC 加中间字节再加结束字节；换行；单独的回车；末尾
-# 没到齐的半截转义；其余的控制字符（制表符与换行除外）。
-_TOKEN = re.compile(
-    r"(\x1b\[[0-?]*[ -/]*[@-~])"
-    r"|\x1b[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)"
-    r"|\x1b[ -/]*[0-OQ-WYZ\\`-~]"
-    r"|(\r?\n)"
-    r"|(\r)"
-    r"|\x1b(?:\[[0-?]*[ -/]*|[\]PX^_][^\x07\x1b]*\x1b?|[ -/]*)\Z"
-    r"|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]"
-)
-
-
-def _visible(text: str) -> str:
-    """终端输出剥成看得见的字：转义与控制字符丢掉；回车之后再写字就盖掉这一行原来的（进度条一遍遍重写同一行）。"""
-
-    lines: list[str] = []
-    line = ""
-    overwrite = False
-    last = 0
-
-    def write(chunk: str) -> None:
-        nonlocal line, overwrite
-        if chunk == "":
-            return
-        if overwrite:
-            line, overwrite = "", False
-        line += chunk
-
-    for match in _TOKEN.finditer(text):
-        write(text[last : match.start()])
-        last = match.end()
-        if match.group(2) is not None:
-            lines.append(line)
-            line, overwrite = "", False
-        elif match.group(3) is not None:
-            overwrite = True
-    write(text[last:])
-    lines.append(line)
-    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
 class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-    在 IPython 里显示为：原因与 kernel 状态，这一格，输出的最后几行（剥成看得见的字），再接环境的话——全部、单独成段。
-    只给最后几行是这一页的版面：状态里输出是整段，要全文读 ``output``。``look`` 交回的那一页画的是最近一眼
-    （``slot="glance"``）：这一眼与它的输出；环境的话属于格子，不在这一页上。
+    在 IPython 里显示为醒来的那一页（``docs/spec.rst`` 的“醒来那一页”）：原因与 kernel 状态，这一格与照交付规则交出的
+    输出（:mod:`kernel_wait.delivery`），最后是环境的话的信封。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的
+    那一页画的是最近一眼（``slot="glance"``）：这一眼与它的输出；环境的话属于格子，不在这一页上。
 
     ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
-    那一格（``entry``），取不回时如实说；这时状态里的环境的话属于后来的那一格，不在这一页上。
+    那一格（``entry``），照交它时说的 ``full_output`` 交付，取不回时如实说；这时状态里的环境的话属于后来的那一格，不在
+    这一页上。
     """
 
     reason: WaitReason
     state: State
     slot: Literal["cell", "glance"] = "cell"
     ticket: str | None = None
+    # 取回的那一格已经不在槽位上，槽位上的 full_output 是后来那一格的；交它的人说过的，只有 cell() 自己记得。
+    full_output: bool = False
     entry: Mapping[str, Any] | None = None
 
     @property
@@ -107,16 +68,30 @@ class Wakeup:
         lines = [f"Wakeup({self.reason}) · kernel {self.state.get('status')}"]
         if (later := self.overtaken_by) is not None:
             lines.append(f"  {self._recalled(later)}")
+            if self.entry is not None and self.entry["output"] is not None:
+                lines += _delivered(self.entry["output"], full_output=self.full_output, omitted=self._omitted)
         elif (cell := self.state.get(self.slot)) is not None:
             error = "" if cell["error"] is None else f" · {cell['error']}"
             number = "" if cell["number"] is None else f" · In[{cell['number']}]"
             lines.append(f"  {cell['ticket']}{number} {cell['status']}{error}")
-        lines += [f"  │ {line[:200]}" for line in _visible(self.output).splitlines()[-5:]]
-        # 输出只给尾巴，本身就是一种截断；环境的话若混在其中或不显示，越线的那一句会在最需要它的时候看不见
-        # （loommux 为同一个原因给 notice 单独一条通道）。所以它们单独成段、全部显示，上界由 kernel 对象守着。
-        if self.slot == "cell" and later is None:
-            lines += [f"  环境｜{notice}" for notice in self.notices]
+            if cell["status"] in ("queued", "running"):
+                # 还在跑的那一格没有产出可交：最后几行是进度。
+                lines += [f"  │ {line[:200]}" for line in delivery.visible(self.output).splitlines()[-5:]]
+            else:
+                lines += _delivered(self.output, full_output=cell["full_output"], omitted=self._omitted)
+        # 环境的话不随输出省略：输出换成提示语时，越线的那一句往往正属于那一格（loommux 为同一个原因给 notice 单独一条
+        # 通道）。信封放在最后，读的人分得清哪些是这一格打的、哪些是环境说的；它的上界由 kernel 对象守着。
+        if self.slot == "cell" and later is None and self.notices:
+            lines += ["<notice>", *self.notices, "</notice>"]
         return "\n".join(lines)
+
+    def _omitted(self, text: str) -> str:
+        if self.slot == "glance":
+            return delivery.omitted_glance(text)
+        if self.overtaken_by is not None:
+            assert self.entry is not None
+            return delivery.omitted_cell(text, self.entry["number"])
+        return delivery.omitted_cell(text, self.state["cell"]["number"])
 
     def _recalled(self, later: str) -> str:
         if self.entry is None:
@@ -124,6 +99,15 @@ class Wakeup:
             return f"{self.ticket} · 已被 {later} 覆盖，不在这一生的历史里，取不回"
         where = "取自这一生的历史" if self.entry["output"] is not None else "输出还没写进历史"
         return f"{self.ticket} · In[{self.entry['number']}] · 已被 {later} 覆盖，{where}"
+
+
+def _delivered(raw: str, *, full_output: bool, omitted: Callable[[str], str]) -> list[str]:
+    """一段结束了的输出画在那一页上的几行：整段时每行以 │ 起头；超了上界时是提示语，不带 │，它不是输出。"""
+
+    text, whole = delivery.deliver(raw, full_output=full_output)
+    if whole:
+        return [f"  │ {line}" for line in text.splitlines()]
+    return [f"  {line}" for line in omitted(text).splitlines()]
 
 
 # timeout 不是取消，是观察者的闹钟：到点是一种醒来，要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，
@@ -157,16 +141,24 @@ async def wait(
     return Wakeup(woke.reason, woke.snapshot.to_dict())
 
 
-async def cell(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, silence: float = 10) -> Wakeup:
+async def cell(
+    handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float = 10, silence: float = 10
+) -> Wakeup:
     """交一格，再等这一格结束；静默只看这一格（cell_part）。kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。
+
+    ``full_output`` 是这一格的约定，随 ``submit`` 记在槽位上：醒来的那一页整段交付它的输出，不受上界。
 
     观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
     取回自己那一格，醒来的那一页画它（``docs/design.rst`` 的“这一生的历史”）。
     """
 
     deadline = anyio.current_time() + timeout
-    ticket = str(await handle.submit(source))
-    woke = replace(await wait(handle, cell_finished(ticket), timeout=timeout, silence=silence, on=cell_part), ticket=ticket)
+    ticket = str(await handle.submit(source, full_output=full_output))
+    woke = replace(
+        await wait(handle, cell_finished(ticket), timeout=timeout, silence=silence, on=cell_part),
+        ticket=ticket,
+        full_output=full_output,
+    )
     if woke.reason != "reached" or woke.overtaken_by is None:
         return woke
     return replace(woke, entry=await _recall(handle, ticket, deadline))
@@ -193,14 +185,16 @@ async def _recall(handle: ObjectHandle[Any], ticket: str, deadline: float) -> Ma
         await anyio.sleep(0.05)
 
 
-async def look(handle: ObjectHandle[Any], source: str, *, timeout: float = 10, silence: float = 10) -> Wakeup:
+async def look(
+    handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float = 10, silence: float = 10
+) -> Wakeup:
     """看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
 
     一眼走 kernel 的子壳，不进历史，前台正忙着照样能看（``docs/design.rst`` 的“看一眼”）。不能看时，守卫的
-    CommandUnavailableError 原样抛出。
+    CommandUnavailableError 原样抛出。``full_output`` 同 ``cell``。
     """
 
-    ticket = str(await handle.look(source))
+    ticket = str(await handle.look(source, full_output=full_output))
     woke = await wait(handle, glance_finished(ticket), timeout=timeout, silence=silence, on=glance_part)
     return replace(woke, slot="glance")
 

@@ -289,14 +289,14 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     failed = await kernel_wait.cell(build, "print('before the error')\n1/0")
     assert failed.state["cell"]["status"] == "error", failed
     failed_ticket, failed_number = failed.state["cell"]["ticket"], failed.state["cell"]["number"]
-    # 一格没跑完，它打印的都是此刻：多长都整段在状态里，醒来的那一页只给最后几行。
+    # 一格打印的都是它的产出：多长都整段在状态里；醒来的那一页交付有上界，超了换成提示语。
     rows, width = 12_000, len("row 00000 " + "." * 40 + "\n")
     woke = await kernel_wait.cell(build, "for i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok", woke
     assert len(woke.output) == rows * width, len(woke.output)
     assert woke.output.startswith("row 00000 ") and woke.output.endswith("row 11999 " + "." * 40 + "\n"), woke.output[-80:]
-    assert "  │ row 11999 " + "." * 40 in repr(woke).splitlines(), repr(woke)
-    tell(f"一格打印 {rows * width:,} 字：整段在状态里，醒来的那一页只给最后 5 行")
+    assert f"  输出已省略：{rows:,} 行" in repr(woke) and "│" not in repr(woke), repr(woke)
+    tell(f"一格打印 {rows * width:,} 字：整段在状态里，醒来的那一页超了 8,192 token，换成提示语")
 
     # 报错的那一格已经被覆盖：槽位上是后来那一格，它打印的与回溯在这一生的历史里。
     entry = await written(build, failed_ticket)
@@ -375,7 +375,8 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     pulse = [notice for notice in woke.state["notices"] if notice.startswith("· 体征｜")]
     assert woke.output == "2\n" and pulse, woke.state
     # 醒来时看到的那一页上就有它，不必去翻 state。
-    assert f"  环境｜{pulse[0]}" in repr(woke).splitlines(), repr(woke)
+    page = repr(woke).splitlines()
+    assert pulse[0] in page[page.index("<notice>") :], repr(woke)
     tell(f"体征每格报一次平安：{pulse[0][:48]}…；输出只有 {woke.output.strip()!r}")
 
 

@@ -55,6 +55,15 @@ async def test_a_starting_kernel_takes_no_cells_until_it_is_ready() -> None:
         assert (await state(handle))["pid"] == 4242
 
 
+async def test_full_output_is_the_cells_own_contract_kept_on_its_slot() -> None:
+    # 要不要全文是交格子的人说的：记在槽位上，任何人醒来看到这一格都照它交付（docs/design.rst 的“交付”）。
+    async with kernel() as (_, _instance, handle):
+        await handle.submit("print(1)", full_output=True)
+        await handle.look("progress", full_output=True)
+        now = await state(handle)
+    assert now["cell"]["full_output"] is True and now["glance"]["full_output"] is True
+
+
 async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_ends() -> None:
     async with kernel() as (runtime, instance, handle):
         assert await handle.submit("print(1)") == "cell-1"
@@ -75,6 +84,7 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
             "source": "print(1)",
             "status": "error",
             "error": "KeyboardInterrupt: ",
+            "full_output": False,
         }
         assert "没有正在执行的格子" in await refused(handle.interrupt)
 
@@ -261,7 +271,14 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
         assert await handle.look("progress") == "look-1"
         now = await state(handle)
         assert now["status"] == "busy" and now["cell"]["ticket"] == "cell-1"
-        assert now["glance"] == {"ticket": "look-1", "number": None, "source": "progress", "status": "queued", "error": None}
+        assert now["glance"] == {
+            "ticket": "look-1",
+            "number": None,
+            "source": "progress",
+            "status": "queued",
+            "error": None,
+            "full_output": False,
+        }
         assert "正在看 look-1，等它看完再看" in await refused(handle.look, "x")
 
         await runtime.submit(instance._accept, 1, CellRunning("look-1", 1))
