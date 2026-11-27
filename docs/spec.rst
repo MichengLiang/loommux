@@ -128,8 +128,8 @@
      - 各个监视，按名字
    * - ``notices``
      - ``list[str]``
-     - 环境说的话（见"kernel 里"）：每条至多 500 字，超出处截断并以 ``…`` 结尾；每格至多留 10 条，再多的不留，最后
-       一条写"还有 N 条没有留下"；新一格交进来时清空
+     - 环境说的话（见"kernel 里"），一句一条，按到达的顺序；一个说话者在这一格越过上界时，它说的话换成一条报告（见
+       “环境的话的上界”）；新一格交进来时清空
    * - ``error``
      - ``str | None``
      - 进程为什么起不来或为什么不在了
@@ -141,15 +141,18 @@
 
 ``Cell`` 的字段：``ticket``（``"cell-3"``，同一个 kernel 对象里从 1 起递增，重启不归零）、``number``（格子号，
 即 ``In[n]`` 的 n：IPython 在这一生里数的，开始执行时由读者照 ``execute_input`` 记下；还没开始执行、没有执行过时为
-None）、``source``、``status``、``error``（``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）。
-标题依次是票号、格子号、代码、状态、错误。
+None）、``source``、``status``、``error``（``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）、
+``full_output``（交的时候说了要一次读完：醒来那一页整段交付它的输出，不受上界，见“醒来那一页”）。
+标题依次是票号、格子号、代码、状态、错误、完整输出。
 最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；它不进历史，``number``
 总是 None；状态的取值与格子相同。
 格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
 ``ok``（成功）、``error``（出错）、``aborted``（中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``）、
 ``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
 
-``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，整段）、``error``，标题依次是状态、输出、错误。
+``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，整段）、``error``、``ticket``（登记它的那一格的
+票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完），标题依次是状态、输出、错误、
+登记它的格子、完整输出。
 
 输出不裁：``output`` 与 ``Watch`` 的 ``output`` 都声明了追加（``UpdateMode("append")``，监视的嵌在 ``watches`` 里），
 每来一段，观察者收到的是一条只带这一段的 ``append``。一格或一个监视没结束，它的输出都在状态里，多长都不裁
@@ -232,11 +235,11 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
    * - 命令
      - 做什么
      - 守卫的原因
-   * - ``submit(source: str) -> str``
-     - 交一格：发一张票号，``cell`` 换成这一格（``queued``），清空 ``output`` 与 ``notices``，状态变 ``busy``；交回票号
+   * - ``submit(source: str, full_output: bool = False) -> str``
+     - 交一格：读格子头（见“格子头”），发一张票号，``cell`` 换成这一格（``queued``；参数或格子头说了要全文时 ``full_output`` 为 True），清空 ``output`` 与 ``notices``，状态变 ``busy``；交回票号
      - ``kernel 还在启动``；``正在执行 cell-3，等它结束再交``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
-   * - ``look(source: str) -> str``
-     - 看一眼：发一张票号，``glance`` 换成这一眼（``queued``），清空 ``glance_output``；交回票号。监督把它发进这一生的子壳，以 ``store_history=False`` 执行：不进 ``In``，不推进执行计数，``_`` 不变，最后一行的值照常显示。前台忙着照样能看；中断打不断它
+   * - ``look(source: str, full_output: bool = False) -> str``
+     - 看一眼：读格子头，发一张票号，``glance`` 换成这一眼（``queued``，``full_output`` 同 ``submit``），清空 ``glance_output``；交回票号。监督把它发进这一生的子壳，以 ``store_history=False`` 执行：不进 ``In``，不推进执行计数，``_`` 不变，最后一行的值照常显示。前台忙着照样能看；中断打不断它
      - ``kernel 还在启动``；``正在看 look-2，等它看完再看``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
    * - ``history(first: int = 1, last: int | None = None, *, ticket: str | None = None) -> list[Entry]``
      - 翻这一生的历史（见“历史”）。只读，不改状态；结果只交给调用的一方
@@ -252,6 +255,9 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
      - ``已经在回收``
 
 ``submit`` 与 ``look`` 的 ``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``（检查器里用代码编辑器填）。
+它们先读 ``source`` 第一行的格子头（见“格子头”）：语法不对，或 ``look`` 的格子头写了 ``--watch``，``ValueError``，
+什么都不交。等待的说法（``--wait``、``--silence``、``--watch``）它们不读，那是观察者的；``source`` 原样交给 kernel。
+``full_output`` 的标题是“完整输出”。
 ``restart`` 与 ``recycle`` 撤不回来（``@irreversible``）：检查器里按下先确认。
 
 一眼卡住时（看的代码自己不结束），``glance`` 停在 ``running``，再看被拒；``interrupt`` 只落在主线程，管不到它，出路是
@@ -342,6 +348,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
    watches.start("pipeline", pipeline.run())         # 登记一个监视，立即返回 Watch
    watches.start("ready", pipeline.ready.wait())     # 等一个事件
+   watches.start("test", run_tests(), full_output=True)   # 醒来那一页整段交付它的输出
    watches["ready"].cancel()                         # 取消；它以 cancelled 结束
    watches                                            # 各监视的名字与状态
 
@@ -349,6 +356,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   ``start`` 抛 ``ValueError``；结束以后可以用同一个名字再登记，新的覆盖旧的槽。
 * 监视打印、展示的内容，以及不为 None 的返回值，进入它的 ``output``。返回正常为 ``ok``；抛异常为 ``error``，
   ``error`` 是 ``类型: 消息``，回溯进入 ``output``；被取消为 ``cancelled``。
+* ``full_output`` 随 ``registered`` 旁路消息交给守护者，记在 ``Watch.full_output`` 上。
 * 长时间的同步工作放进线程或子进程，再以线程安全的方式置位事件：同步阻塞会占住事件循环，所有监视随之停住。
 
 每个 kernel 开机时还加载 ``kernel_wait.wakeup``（IPython 扩展），它在主线程上的第一格执行之前（``pre_run_cell``）登记
@@ -369,6 +377,30 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 * 这一格结束时，把它攒下的输出写进 ``output_history``：``INSERT … ON CONFLICT DO UPDATE SET output = output ||
   excluded.output``；结束以后迟到的，等队列空下来同样拼上。正在跑的格子不写。
 * 记录线程自己的连接 ``synchronous=OFF``：这个库只需要挺过 kernel 进程的死亡。
+* 它把 ``Outputs`` 放进用户命名空间（``%who`` 不列它）：
+
+  .. code-block:: python
+
+     Outputs[3]          # In[3] 那一格看得见的全部输出：剥字的规则同醒来那一页
+     Outputs.raw(3)      # 原样，带着转义码
+
+  这一格已经结束：它在历史库里的输出，加上结束以后迟到、还没拼上的；正在跑：记录器此刻攒下的。读之前往记录线程的
+  收件箱放一个路标，等记录线程处理到它（至多 5 秒，过了 ``TimeoutError``）：读这一下开始之前发出的消息，都已经翻译、
+  该写的都已经写下。``n`` 不是这一生进了历史的格子（一眼、还没开始执行、属于上一生）时 ``KeyError``。主壳与子壳里
+  都能读。
+
+以及 ``kernel_wait.header``（IPython 扩展）：在 IPython 的输入转换（``input_transformers_cleanup``）里化掉第一行的
+格子头（见“格子头”）。
+
+* 第一行是语法正确的格子头、第二行不是另一个格子头时，第一行换成一个空行，回溯的行号仍按写下的格子数；第二行以
+  ``%%`` 开头（例如 ``%%bash``）时直接交出第二行起的正文：cell magic 要在第一行才认得。
+* 别的情形（语法不对、格子头不在第一行、两行格子头）原样留着，IPython 会把它当成 cell magic ``kernel_wait`` 交给
+  同名的魔法，它只报 ``UsageError``，说清格子头要怎样写。
+* 它是纯函数：IPython 可能对同一格转换不止一次。
+
+以及 ``kernel_wait.sideband``（IPython 扩展）：环境的话带上说话的地方。它包住 ``shell.display_pub.publish``：数据里有
+notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈，滤掉框架的帧（见“环境的话的上界”），写进
+``metadata[NOTICE_MIME]["spoke"]``，其余原样交出。
 
 以及 ``kernel_wait.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。
 
@@ -390,10 +422,19 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
    from kernel_wait import notify
    notify("⚠ 可用内存跌破 2G")
 
+   from kernel_wait import speaker
+   说 = speaker("训练进度", budget=50_000)   # 登记：名字、这一格至多说多少 token；登记的地方记下
+   说("epoch 3/10 …")
+
 这一句进入 kernel 对象的 ``notices``，不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
 类型 ``application/vnd.workbench.notice``，内容是这一行，同一个 bundle 附着 ``text/plain``。环境的代码不必导入
 kernel-wait，照约定发这条消息就行（体征就是这样做的，loommux 也照同一条约定读）；附着的 ``text/plain`` 让不认得
 notice 的前端照样显示这一行。
+
+约定的 metadata（都可以省略）：``metadata["application/vnd.workbench.notice"]`` 是一个字典，``speaker``（名字）、
+``budget``（这个说话者每格至多说多少 token，省略时 8,192）、``registered`` 与 ``spoke``（登记的地方、说话的地方：
+traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面的在最后）。``speaker()`` 交回的函数每句都带上
+前三样；``spoke`` 由 ``kernel_wait.sideband`` 补上。
 开机文件执行时说的话发生在守护者开始听这个 kernel 之前（就绪探测会读掉这段时间的消息），读不到；环境要说的话，
 从开机以后的格子开始说（例如挂在 IPython 的 ``post_run_cell`` 事件上）。
 
@@ -410,9 +451,9 @@ notice 的前端照样显示这一行。
    * - 内容
      - 发在谁的父消息头下
      - 含义
-   * - ``{"event": "registered", "name": …, "msg_id": …}``
+   * - ``{"event": "registered", "name": …, "msg_id": …, "full_output": …}``
      - 登记它的那一格
-     - 一个监视登记了；它此后的输出用 ``msg_id`` 作父消息号
+     - 一个监视登记了；它此后的输出用 ``msg_id`` 作父消息号；``full_output`` 是登记时说的
    * - ``{"event": "done", "name": …, "status": …, "error": …}``
      - 监视自己
      - 监视结束；``status`` 为 ``ok``、``error`` 或 ``cancelled``
@@ -443,9 +484,11 @@ notice 的前端照样显示这一行。
    * - shell ``execute_reply``、iopub ``status: idle``，父消息是格子
      - 两条都到时 ``CellFinished(ticket, status, error)``；``status`` 取自回执
    * - 旁路 ``registered`` / ``done``
-     - ``WatchStarted(name)`` / ``WatchFinished(name, status, error)``
+     - ``WatchStarted(name, ticket, full_output)`` / ``WatchFinished(name, status, error)``；``ticket`` 是这条消息的
+       父消息对上的格子（一眼、开机文件或认不出时为 None）
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
-     - ``Notice(text)``；同一个 bundle 里的 ``text/plain`` 不另成输出
+     - ``Notice(text, speaker, budget, registered, spoke)``，后四样取自约定的 metadata（见“kernel 里”）；同一个 bundle
+       里的 ``text/plain`` 不另成输出
 
 父消息号对不上任何地址的消息（例如就绪探测的 ``kernel_info``）丢弃；notice 不看父消息号。
 
@@ -454,7 +497,7 @@ notice 的前端照样显示这一行。
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
   ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``、``--ext kernel_wait.underscore``、
-  ``--ext kernel_wait.history``、``--ext kernel_wait.lifeline``、
+  ``--ext kernel_wait.history``、``--ext kernel_wait.lifeline``、``--ext kernel_wait.header``、``--ext kernel_wait.sideband``、
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。
@@ -493,28 +536,37 @@ notice 的前端照样显示这一行。
    ``until`` 照旧读整个状态。``timeout`` 与 ``silence`` 必须是正数。离开（取消这次等待）只结束观察，被观察的东西
    照常运行。
 
-``cell(handle, source, *, timeout=10, silence=10) -> Wakeup``
-   ``submit(source)``，再 ``wait`` 到这一格结束，``on=cell_part``：监视在说话、环境在说话都不算这一格的动静。kernel
-   不能交格子时，守卫的 ``CommandUnavailableError`` 原样抛出。
+``cell(handle, source, *, full_output=False, watches=(), timeout=None, silence=None) -> Wakeup``
+   读 ``source`` 的格子头（见“格子头”），``submit(source, full_output)``，再 ``wait`` 到下面的条件之一：
+
+   * 这一格以 ``error``、``aborted``、``lost`` 结束；
+   * 没有点名监视时：这一格结束（或槽位已经被后来的格子占了）；
+   * 点名了监视（参数 ``watches`` 或格子头的 ``--watch``）时：这一格已经结束，而点名的某个监视它没有登记
+     （``watches`` 里没有这个名字，或名字下那一个的 ``ticket`` 不是这一格），或者它登记的、点名的监视里任何一个不在
+     运行。
+
+   ``on`` 是这一格的槽位与输出，加上点名的每个监视（``cell_part`` 与 ``watch_part``）：别的监视、环境在说话都不算动静。
+   ``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。同一个说法参数与格子头
+   都给了（``timeout`` 与 ``--wait``、``silence`` 与 ``--silence``、``watches`` 与 ``--watch``），``ValueError``，什么都
+   不交；``full_output`` 与 ``--full-output`` 哪一处说了都算。kernel 不能交格子时，守卫的 ``CommandUnavailableError``
+   原样抛出。
 
    醒来时槽位已经被后来的格子占了（观察跳过了这一格结束的那几版），就凭票号调 ``history(ticket=…)`` 取回这一格，
-   交回的 ``Wakeup`` 带着它（``entry``）。那一页画它：一行原因与 kernel 状态，一行“``cell-7 · In[3] · 已被 cell-8
-   覆盖，取自这一生的历史``”，它的输出的最后 5 行；环境的话属于后来那一格，不在这一页上。取不回时那一行写
-   “``cell-7 · 已被 cell-8 覆盖，不在这一生的历史里，取不回``”：这一生已经结束（重启、回收），或这一格没有执行
-   （被中止），都是这样。
+   交回的 ``Wakeup`` 带着它（``entry``），那一页画它（见“醒来那一页”）；环境的话属于后来那一格，不在这一页上。
    取回的这一格输出还没写下（``output`` 为 None）时，在剩下的时限（``timeout`` 减去已经等了的）里每 0.05 秒再取
-   一次，直到写下；时限用完仍没写下，交回的 ``entry`` 照样带着它，那一行写“``输出还没写进历史``”。
+   一次，直到写下；时限用完仍没写下，交回的 ``entry`` 照样带着它。
 
-``look(handle, source, *, timeout=10, silence=10) -> Wakeup``
-   ``look(source)``，再 ``wait`` 到这一眼看完，``on=glance_part``。不能看时，守卫的 ``CommandUnavailableError`` 原样
-   抛出。醒来的那一页画的是这一眼：一行原因与 kernel 状态、一行这一眼（票号、状态、错误）、它的输出的最后 5 行；
-   环境的话属于格子，不在这一页上。
+``look(handle, source, *, full_output=False, timeout=None, silence=None) -> Wakeup``
+   读格子头，``look(source, full_output)``，再 ``wait`` 到这一眼看完，``on=glance_part``；闹钟与格子头的规矩同
+   ``cell``，格子头写了 ``--watch`` 时 ``ValueError``。不能看时，守卫的 ``CommandUnavailableError`` 原样抛出。醒来的
+   那一页画的是这一眼；环境的话属于格子，不在这一页上。
 
 唤醒条件：
 
 * ``is_idle(state)``：kernel 空闲。
 * ``cell_finished(ticket)``：这一格结束了，或者槽位已经被后来的格子占用（kernel 一次只执行一格，后来的格子能交进来，
   这一格必然已经结束）。
+* ``cell_settled(ticket, watches)``：``cell`` 用的那一条，规则见上。
 * ``watch_finished(name)``：这个名字的监视已经登记过，而且不在运行。
 * ``glance_finished(ticket)``：这一眼看完了，或者槽位已经被后来的一眼占用。
 
@@ -525,15 +577,108 @@ notice 的前端照样显示这一行。
 * ``glance_part(state)``：最近一眼的槽位与它的输出。
 
 ``Wakeup`` 有 ``reason``、``state``（醒来时看到的状态字典）、``ticket``（``cell`` 等的那张票；``wait`` 与 ``look``
-交回的为 None）与 ``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）；``overtaken_by`` 是醒来时占着槽位的
-后来那一格的票号（自己那一格还在槽位上时为 None）。``output`` 是 ``state["output"]``（原样，带着转义码）；被覆盖时
-是取回的那一格的输出（还没写下或取不回时为空串）。``notices`` 是 ``state["notices"]``。
-在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、格子号、状态、错误）、输出的最后 5 行，再接环境的话：每条
-一行，以 ``环境｜`` 开头，全部显示，不随输出的尾巴截取。
-显示的输出先剥成看得见的字，规则与检查器画终端输出相同：转义序列（CSI、OSC 与其余 ESC 开头的）与除换行、制表、
-回车以外的控制字符丢掉；一行里回车之后写下的字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截
-转义丢掉。剥完再取最后 5 行，每行至多 200 字。只给最后 5 行是这一页的版面，状态里输出是整段。
+交回的为 None）、``watches``（``cell`` 点名的监视）、``full_output``（``cell`` 交这一格时说的，画取回的那一格时用）与
+``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
+（自己那一格还在槽位上时为 None）。``output`` 是这一页画的那一格的原文（``state["output"]`` 或 ``glance_output``，
+带着转义码，不受上界）；被覆盖时是取回的那一格的输出（还没写下或取不回时为空串）。``notices`` 是 ``state["notices"]``。
+在 IPython 里的显示见“醒来那一页”。
 
+
+## 格子头
+
+.. code-block:: text
+
+   %%kernel_wait [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+
+* 写在格子的第一行，一格只有一个；``SECONDS`` 是正数；``--watch`` 可以写几次，``NAME`` 是监视的名字。选项不缩写，
+  不收位置参数；语法不对时报出哪里不对。
+* 语法只在 ``kernel_wait/header.py`` 一处，三个读者都用它：``submit``、``look`` 读 ``--full-output``；kernel 里的
+  ``kernel_wait.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``。
+* 原文连同格子头交给 kernel、进这一生的历史（``history`` 的 ``source``、``Outputs`` 对应的那一格的输入都带着它）；
+  ``In[n]`` 里它是一个空行。
+
+## 醒来那一页
+
+``Wakeup`` 在 IPython 里显示为：
+
+.. code-block:: text
+
+   Wakeup(reached) · kernel idle
+     cell-7 · In[3] ok
+     │ 这一格看得见的输出，整段
+     watch test · ok
+     │ 这个监视看得见的输出，整段
+   <notice>
+   环境的一句话
+   </notice>
+
+* 第一行：原因与 kernel 状态。
+* 这一格一行：票号、格子号、状态、错误（同上一版）；被覆盖、从历史取回时写“``cell-7 · In[3] · 已被 cell-8 覆盖，取自这一生的
+  历史``”（输出还没写下时“``输出还没写进历史``”），取不回时写“``cell-7 · 已被 cell-8 覆盖，不在这一生的历史里，取不回``”。
+* 点名的每个监视一行：``watch <名字> · <状态>``，出错时接 `` · <错误>``；这一格没有登记它时写
+  ``watch <名字> · 这一格没有登记它``，下面不画输出。一眼的那一页没有这一部分。
+* 输出照交付规则：
+
+  * 还在跑（``queued``、``running``）：最后 5 行，每行至多 200 字，那是进度。
+  * 结束了：看得见的字在 8,192 个 ``o200k_base`` token 以内（``encode_ordinary``），或交的时候说了 ``full_output``，
+    整段；否则换成提示语（下）。
+  * 每行输出以 ``│`` 起头；提示语不带它，它不是输出。
+
+* 看得见的字：转义序列（CSI、OSC 与其余 ESC 开头的）与除换行、制表、回车以外的控制字符丢掉；一行里回车之后写下的
+  字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截转义丢掉。规则与检查器画终端输出相同，也是
+  ``Outputs[n]`` 的规则。
+* 提示语，``<行数>``、``<字数>``、``<大小>`` 是看得见的字的（大小是 UTF-8 字节，写成 ``404 KiB`` 这样）：
+
+  * 一格：
+
+    .. code-block:: text
+
+       输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
+       原文在这一生的历史里：kernel 里读 Outputs[<格子号>]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、不进历史），kernel 外面 history(<格子号>, <格子号>)。
+       要一次读完，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。
+
+  * 一眼：
+
+    .. code-block:: text
+
+       输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
+       这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。
+       要一次读完，看的时候第一行写 %%kernel_wait --full-output（程序里 full_output=True）。
+
+  * 一个监视：
+
+    .. code-block:: text
+
+       输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
+       原文在 kernel 对象的 watches["<名字>"]["output"] 上，同名的新监视登记时覆盖它。
+       要一次读完，登记时写 watches.start("<名字>", …, full_output=True)。
+
+* 环境的话：``notices`` 不为空时，最后是 ``<notice>`` 一行、每条一段（报告是多行的）、``</notice>`` 一行。只在画
+  最近一格的那一页上有：一眼的那一页、画取回的那一格的那一页都没有，那时的 ``notices`` 属于别的格子。
+
+## 环境的话的上界
+
+* 一个说话者在一格里说的话，看得见的字合起来至多 ``budget`` 个 token：登记时给的（约定的 metadata 里的 ``budget``），
+  没给时 8,192。
+* 说话者按 ``speaker`` 认；没有 ``speaker`` 时按 ``spoke`` 的最后一行（说话处最里面那一帧）认；两样都没有的，都算
+  同一个没有登记、认不出地方的说话者。
+* 越过上界的那一句到来时，这个说话者在这一格留下的话从 ``notices`` 里拿掉，换成一条报告，放在它第一句原来的位置；
+  它在这一格之后再说的话不留，报告里的数跟着长：
+
+  .. code-block:: text
+
+     ⚠ 环境的话越过上界：「训练进度」在这一格说了 9,012 token，上界 8,192（登记时给的）；它在这一格说的话没有留下。
+     说话的地方：
+       File "/home/t103o/workbench/.aktant/vitals_ipython/api.py", line 245, in _say
+       File "/home/t103o/workbench/.aktant/vitals_ipython/api.py", line 439, in _after_cell
+     登记的地方：
+       File "/home/t103o/work/train.py", line 12, in <module>
+
+  没登记的写“没有登记的说话者”、上界后写“（默认）”，没有“登记的地方”一段；``spoke`` 为空时“说话的地方”写“不知道”。
+* 说话的地方取自 ``kernel_wait.sideband`` 补上的调用栈：去掉文件在 IPython、ipykernel、traitlets、zmq、tornado、
+  jupyter_client、asyncio、threading 与 kernel_wait 包里的帧，以及 ``<frozen …>`` 与 ``ipykernel_launcher.py`` 的帧，留
+  最里面的至多 6 帧。``speaker()`` 记登记的地方用同一条规则。
+* 数 token 的规则同醒来那一页：看得见的字、``o200k_base``。
 
 ## 收束与所有权
 
@@ -573,13 +718,17 @@ notice 的前端照样显示这一行。
    * - ``src/kernel_wait/underscore.py``
      - kernel 里：不进历史的执行（看一眼）不改 ``_``（IPython 扩展）
    * - ``src/kernel_wait/history.py``
-     - kernel 里：把每一格的完整输出写进这一生的历史库（IPython 扩展）
+     - kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它（IPython 扩展）
   * - ``src/kernel_wait/lifeline.py``
     - kernel 里：守护者不在了，这一生自己收掉（IPython 扩展；当脚本运行时就是守夜人）
    * - ``src/kernel_wait/sideband.py``
-     - 旁路消息：kernel 对守护者说的控制话与 ``notify``
+     - 旁路消息：kernel 对守护者说的控制话，环境的话（``notify``、``speaker``）；kernel 里给环境的话补上说话的地方（IPython 扩展）
+   * - ``src/kernel_wait/header.py``
+     - 格子头：语法；kernel 里化掉它（IPython 扩展）
+   * - ``src/kernel_wait/delivery.py``
+     - 交付：看得见的字、``o200k_base`` 的 token 数、提示语
    * - ``src/kernel_wait/waiting.py``
-     - 观察者的等：``wait``、``cell`` 与唤醒条件
+     - 观察者的等：``wait``、``cell``、``look``、唤醒条件与醒来那一页
    * - ``src/kernel_wait/__main__.py``
      - 守护进程入口
    * - ``story/journey.py``
