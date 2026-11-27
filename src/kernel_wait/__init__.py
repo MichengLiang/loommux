@@ -1,10 +1,16 @@
 """kernel-wait：格子只启动，等待在别处。
 
-守护者按名字拉起与收掉 IPython kernel，把每个 kernel 的消息归成此刻；格子在 kernel 里登记监视，观察者在 kernel 之外等。
-设计见 ``docs/explanation/design.rst``，规格见 ``docs/reference/spec.rst``。
+一个守护者按名字拉起与收掉 IPython kernel。事情分在三个地方：
 
-公开的名字按需导入（PEP 562 的模块 ``__getattr__``）：kernel 开机时以 ``--ext kernel_wait.watches`` 加载监视登记处，
-导入子模块会先执行本文件，守护者一侧的依赖（Hypermorph、jupyter_client）因此不进每个 kernel 的开机。
+守护者（``kernel_wait.daemon``）
+   托管在 Hypermorph 的 Workbench 里，或作为守护进程（``kernel-wait`` 命令）。每个 kernel 是一个活对象，名字就是它的身份；
+   它的命令（交一格、看一眼、翻历史、中断、重启、回收）都立即返回。
+观察者（``kernel_wait.cell``、``look``、``wait``）
+   交一格或看一眼，再等到结束、静默或到点。醒来那一页上是这一格的输出（看得见的字 8,192 token 以内整段，超了换成提示语）、
+   等的监视，以及 ``<notice>`` 信封里环境的话。
+kernel 里
+   ``watches`` 登记在后台跑的监视，格子登记完就结束；``Outputs[n]`` 读这一生每一格的输出；环境说话用 ``notify`` 与
+   ``speaker``。
 """
 
 from __future__ import annotations
@@ -75,6 +81,8 @@ if TYPE_CHECKING:
 
 
 def __getattr__(name: str) -> object:
+    # 公开的名字按需导入（PEP 562）：kernel 开机时以 --ext kernel_wait.watches 等加载 kernel 一侧的模块，导入子模块会先执行
+    # 本文件，守护者一侧的依赖（Hypermorph、jupyter_client）因此不进每个 kernel 的开机。
     home = _HOMES.get(name)
     if home is None:
         raise AttributeError(f"module 'kernel_wait' has no attribute {name!r}")

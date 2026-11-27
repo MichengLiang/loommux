@@ -1,0 +1,60 @@
+# 交一格并等它
+
+``cell`` 交一格，再等这一格结束。两个闹钟默认各 10 秒，所以直接调用最多 10 秒就带着原因回来；格子在 kernel 里照常跑，想接着
+等就再等。
+
+.. code-block:: python
+
+   woke = await kernel_wait.cell(build, "import report; report.build()")
+   woke                                         # 醒来那一页
+
+## 读醒来那一页
+
+第一行是醒来的原因与 kernel 的状态（四种原因见 API 里的 ``wait``）。``quiet`` 说等的那几样连续 ``silence`` 秒没有动静，
+多半是卡住了；``timeout`` 只说到点了，它可能还在慢慢往前走。接着是这一格（票号、格子号、状态、错误）与它的输出：
+
+* 还在跑：最后 5 行，那是进度。
+* 结束了：看得见的字在 8,192 个 token 以内就整段给；超了，这一次换成一段提示语，说清有多少、原文在哪、怎样一次读完。原文
+  整段留在 kernel 对象与这一生的历史里，一个字不少。
+
+最后，环境有话说时（例如体征说内存紧），装在 ``<notice>`` 与 ``</notice>`` 之间，不随输出省略。
+
+## 格子头：在格子里说怎样交付、怎样等
+
+.. code-block:: text
+
+   %%kernel_wait --full-output --wait 900 --silence 120 --watch test
+
+* ``--full-output``：醒来那一页整段交付这一格的输出，不受上界。它是这一格的约定，交的时候说；等多久都不改变它交出什么。
+* ``--wait``、``--silence``：两个闹钟的秒数。
+* ``--watch NAME``：等这一格登记的这个监视，可以写几个，任何一个结束就醒。
+
+格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。程序里同样的
+说法是参数：``cell(build, source, full_output=True, watches=("test",), timeout=900, silence=120)``。
+
+## 格子只启动，等待在别处
+
+要跑很久的事登记成监视，这一格马上结束，kernel 随即空闲：
+
+.. code-block:: python
+
+   woke = await kernel_wait.cell(build, '%%kernel_wait --watch test --wait 900 --silence 120\nwatches.start("test", run_tests())')
+
+这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。这一格出错，或者没有登记它，立刻醒。只认这一格登记的那一个：
+同名的旧监视早已结束，不会让人一提交就醒。
+
+## 自己定唤醒条件
+
+.. code-block:: python
+
+   woke = await kernel_wait.wait(
+       build, kernel_wait.watch_finished("test"), timeout=3600, silence=600, on=kernel_wait.watch_part("test"),
+   )
+
+格子头只说得出名字；唤醒条件要写成 Python、或者等的不是这一格登记的东西（别的格子登记的监视、kernel 空闲）时，用 ``wait``，
+并用 ``on`` 交出等的那一部分，否则别的监视、环境说话都会重拨静默闹钟。等到一半走开就行，被等的东西照常运行。
+
+## 忙时拒收与中断
+
+kernel 正在执行一格时，再交一格被拒（``CommandUnavailableError``，原因写明正在执行哪一格）：等它结束再交，或者看一眼。
+``await build.interrupt()`` 只打前台这一格；监视与它们起的子进程照常运行。

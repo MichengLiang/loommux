@@ -1,0 +1,73 @@
+..
+   这一页是配方：docparts reading 把零件按读的顺序拼成 docs/reading.txt，交给用这个工具的人或模型，常常整份注入提示词。
+   放什么、零件怎么写才能拼进同一页，见 docparts 的《一份事实，按消费者拼》：
+   /home/t103o/workbench/notes/关于标记语言/关于reST/sphinx-python-example/docs/explanation/by-consumer.rst
+
+# kernel-wait
+
+## 总览
+
+.. automodule:: kernel_wait
+
+## 操作指南
+
+.. include-section:: how-to/host.rst
+   :target: 托管守护者，领 kernel
+
+.. include-section:: how-to/cells.rst
+   :target: 交一格并等它
+   :placement: sibling
+
+.. include-section:: how-to/look-and-history.rst
+   :target: 看一眼、翻历史、读输出
+   :placement: sibling
+
+.. include-section:: how-to/kernel-side.rst
+   :target: kernel 里：监视与环境的话
+   :placement: sibling
+
+## API
+
+.. autofunction:: kernel_wait.waiting.cell
+
+.. autofunction:: kernel_wait.waiting.look
+
+.. autofunction:: kernel_wait.waiting.wait
+
+.. autoclass:: kernel_wait.waiting.Wakeup
+   :members: output, notices, overtaken_by
+   :member-order: bysource
+
+.. autofunction:: kernel_wait.waiting.is_idle
+
+.. autofunction:: kernel_wait.waiting.watch_finished
+
+.. autofunction:: kernel_wait.waiting.watch_part
+
+.. autofunction:: kernel_wait.waiting.cell_part
+
+.. autoclass:: kernel_wait.kernel.Kernel()
+   :members: submit, look, history, interrupt, restart, recycle
+   :member-order: bysource
+
+.. autoclass:: kernel_wait.kernel.Entry
+   :show-inheritance:
+
+.. autofunction:: kernel_wait.application.daemon
+
+.. autoclass:: kernel_wait.application.Daemon()
+   :members: create
+
+.. autoexception:: kernel_wait.application.NameTakenError
+   :show-inheritance:
+
+.. autoclass:: kernel_wait.watches.Watches()
+   :members: start
+
+.. autoclass:: kernel_wait.history.Outputs()
+   :members: raw, numbers
+   :member-order: bysource
+
+.. autofunction:: kernel_wait.sideband.notify
+
+.. autofunction:: kernel_wait.sideband.speaker

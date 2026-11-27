@@ -1,0 +1,55 @@
+# kernel-wait
+
+格子只启动，等待在别处：按名字拉起与收掉 IPython kernel 的守护者，建在 Hypermorph 上。
+
+这是一个已经注册到当前 uv workspace 的 Python 包，有自己的 git 仓库。
+
+## 导入与运行
+
+```python
+import kernel_wait
+```
+
+守护进程：
+
+```bash
+uv run --package kernel-wait kernel-wait --help
+```
+
+## 检查
+
+```bash
+uv run --package kernel-wait docparts check poc/kernel-wait
+```
+
+一条命令同时跑几条车道：Ruff（代码与格式）、BasedPyright、complexipy；pytest；地图与阅读文档的校验、
+文章检查（每篇都拼得进阅读文档，引用与 py 名字都对得上）；文章里的例子；源码包清单。命令由 docparts 提供，
+项目里的 `just check` 调的就是它。
+
+## 文档
+
+读这个项目时先读 `docs/reading.txt`：用 kernel-wait 的人与 Agent 动手之前读的那一页（总览、操作指南、API）。
+
+- `docs/explanation/design.rst`：为什么是这个形状；`docs/reference/spec.rst`：每个对象、命令与消息的准确含义；
+- `docs/how-to/`：操作指南，`maintain.rst` 给改这个项目的人；
+- `docs/map.rst` 是每个文件一行的地图，`docs/reading.txt` 由 `docs/reading.rst` 拼成，两者都是投影，不手改。源码或文档变了，
+  重新生成：
+
+```bash
+uv run --package kernel-wait docparts map poc/kernel-wait
+uv run --package kernel-wait docparts reading poc/kernel-wait
+```
+
+## IPython 工作台
+
+```python
+from pathlib import Path
+
+workbench = Path("/home/t103o/workbench")
+project = workbench / "poc/kernel-wait"
+src = project / "src"
+tests = project / "tests"
+```
+
+在这个项目上接着干活，kernel 新开或重启以后 `%run /home/t103o/workbench/poc/kernel-wait/maintenance/workbench.ipy`。
+workbench 的共享环境由 uv 管理；依赖变化时在 workspace 根目录执行 `uv sync --all-packages`。
