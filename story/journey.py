@@ -15,7 +15,7 @@ import time
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import anyio
 import httpx
@@ -85,6 +85,26 @@ async def snapshot(handle: ObjectHandle[Any]) -> dict[str, Any]:
 async def directory(client: PythonClient) -> list[str]:
     async with client.directory() as listing:
         return [str(item.object_id) for item in await anext(listing)]
+
+
+async def browse(handle: ObjectHandle[Any], *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+    """翻这一生的历史（kernel 对象的 history 命令）；句柄上命令的返回值没有类型，这里说出它的形状。"""
+    return cast("list[dict[str, Any]]", await handle.history(*args, **kwargs))
+
+
+async def written(handle: ObjectHandle[Any], ticket: str) -> dict[str, Any]:
+    """这一格在这一生的历史里的那一条，等到它的输出写下。
+
+    kernel 里的记录线程与守护者的读者各收一份收尾消息，两边没有先后：cell() 醒来时，这一格可能还没写进历史。
+    """
+
+    with anyio.fail_after(10):
+        while True:
+            entries = await browse(handle, ticket=ticket)
+            if entries and entries[0]["output"] is not None:
+                return entries[0]
+            # 等的是 kernel 里另一个线程写下的文件，没有可以观察的版本。
+            await anyio.sleep(0.05)
 
 
 async def act_1_opening(bench: Workbench, door: str) -> ObjectHandle[Any]:
@@ -264,10 +284,10 @@ async def act_6_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
 
 
 async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
-    act("第七幕 覆盖与历史：守护者只放此刻，历史在 kernel 里")
-    woke = await kernel_wait.cell(build, "print(In[1].lstrip().splitlines()[0])")
-    assert woke.output == "import anyio\n", woke
-    tell(f"最近一格是 {woke.state['cell']['ticket']}；第一格的源码不在守护者里，在 kernel 的 In[1]：{woke.output.strip()!r}")
+    act("第七幕 覆盖与历史：槽位只放此刻，这一生的历史在 kernel 里，守护者在外面翻")
+    failed = await kernel_wait.cell(build, "print('before the error')\n1/0")
+    assert failed.state["cell"]["status"] == "error", failed
+    failed_ticket, failed_number = failed.state["cell"]["ticket"], failed.state["cell"]["number"]
     # 一格没跑完，它打印的都是此刻：多长都整段在状态里，醒来的那一页只给最后几行。
     rows, width = 12_000, len("row 00000 " + "." * 40 + "\n")
     woke = await kernel_wait.cell(build, "for i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
@@ -276,6 +296,24 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     assert woke.output.startswith("row 00000 ") and woke.output.endswith("row 11999 " + "." * 40 + "\n"), woke.output[-80:]
     assert "  │ row 11999 " + "." * 40 in repr(woke).splitlines(), repr(woke)
     tell(f"一格打印 {rows * width:,} 字：整段在状态里，醒来的那一页只给最后 5 行")
+
+    # 报错的那一格已经被覆盖：槽位上是后来那一格，它打印的与回溯在这一生的历史里。
+    entry = await written(build, failed_ticket)
+    assert entry["number"] == failed_number and entry["source"] == "print('before the error')\n1/0", entry
+    assert entry["output"].startswith("before the error\n") and "ZeroDivisionError" in entry["output"], entry["output"][-200:]
+    tell(
+        f"被覆盖的 {failed_ticket} 是 In[{failed_number}]：history(ticket=…) 翻回它打印的一行与回溯，"
+        f"槽位上已是 {woke.state['cell']['ticket']}"
+    )
+    long = await written(build, woke.state["cell"]["ticket"])
+    assert long["output"] == woke.output
+    entries = await browse(build)
+    assert [entry["number"] for entry in entries] == list(range(1, len(entries) + 1)), entries
+    assert "Pipeline" in entries[0]["source"] and entries[-1]["number"] == woke.state["cell"]["number"], entries[0]
+    tell(
+        f"history() 翻出这一生的 {len(entries)} 格，从 In[1]（登记管线的那一格）到 In[{entries[-1]['number']}]；"
+        f"那 {rows * width:,} 字也整段在里面"
+    )
 
 
 # 前台一个同步的训练循环，每 0.6 秒更新一次 progress：它占着主线程，交一格会被拒。
@@ -299,6 +337,10 @@ async def act_8_a_look(train: ObjectHandle[Any]) -> None:
     assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
     assert seen.output.startswith("'epoch ") and seen.state["status"] == "busy", seen
     tell(f"train 正在执行 {ticket}（同步训练），看一眼 progress：{seen.output.strip()}，{took:.2f} s 回来；kernel 仍是 busy")
+    entries = await browse(train)
+    assert (entries[-1]["ticket"], entries[-1]["output"]) == (ticket, None), entries[-1]
+    assert entries[-2]["output"] == "'before the looks'\n", entries[-2]
+    tell(f"kernel 忙着照样翻历史：正在跑的 {ticket} 是 In[{entries[-1]['number']}]，输出还没写进历史，在槽位上；前一格的输出在")
     names = await kernel_wait.look(train, "%who str", timeout=5)
     assert "progress" in names.output, names
     tell(f"再看一眼命名空间（%who str）：{names.output.strip()}")
@@ -315,7 +357,8 @@ async def act_8_a_look(train: ObjectHandle[Any]) -> None:
     assert (await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=15)).reason == "reached"
     traces = await kernel_wait.cell(train, "print(repr(_), [line for line in In if line in ('progress', '%who str')])")
     assert traces.output == "'before the looks' []\n", traces
-    tell(f"训练结束以后看痕迹：_ 仍是 {traces.output.split(' [')[0]}，In 里没有那几眼")
+    assert not any(entry["source"] in ("progress", "%who str") for entry in await browse(train)), "一眼进了历史"
+    tell(f"训练结束以后看痕迹：_ 仍是 {traces.output.split(' [')[0]}，In 与这一生的历史里都没有那几眼")
 
 
 async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
@@ -357,6 +400,9 @@ async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -
     assert (woke.reason, woke.state["status"], woke.state["cell"]["status"]) == ("reached", "dead", "lost"), woke
     assert woke.state["error"] == "进程自己退出了，退出码 3"
     tell(f"进程自己退出：kernel {woke.state['status']}，这一格 {woke.state['cell']['status']}，{woke.state['error']}")
+    remains = await browse(train)
+    assert remains and remains[0]["number"] == 1, remains
+    tell(f"进程不在了，这一生的历史还在：照样翻出 {len(remains)} 格，等重启或回收")
     try:
         await train.submit("1")
     except CommandUnavailableError as refused:
@@ -366,9 +412,11 @@ async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -
     await train.restart()
     woke = await kernel_wait.wait(train, kernel_wait.is_idle, timeout=30, silence=30)
     assert woke.reason == "reached" and woke.state["pid"] not in (None, old_pid)
+    assert await browse(train) == [], "重启以后旧一生的历史应当删掉"
     again = await kernel_wait.cell(train, "import time\ntime.sleep(1.1)")
     assert any(notice.startswith("这一格跑了") for notice in again.state["notices"]), again.state
-    tell(f"重启以后空闲，新进程号 {woke.state['pid']}；开机文件又执行了一遍，环境照常说话")
+    assert again.state["cell"]["number"] == 1, again.state["cell"]
+    tell(f"重启以后空闲，新进程号 {woke.state['pid']}；旧一生的历史随它删掉，新一格是 In[1]；开机文件又执行了一遍，环境照常说话")
 
     await kernel_wait.cell(build, "watches.start('slow', anyio.sleep_forever())")
     await build.restart()

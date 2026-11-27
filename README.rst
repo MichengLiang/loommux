@@ -38,10 +38,28 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
                                  on=kernel_wait.watch_part("test"))   # 静默只看这个监视
    woke.reason, woke.output
 
+   await build.history()                               # 翻这一生的历史：每一格的输入与完整输出，kernel 忙着、崩了也翻得到
+   await build.history(3, 5)                           # 按格子号（In[3] 到 In[5]）
+   await build.history(ticket="cell-7")                # 按票号：被后来的格子覆盖了的那一格
+
    board = await bench.client.get("board")             # 看板：守护者每 2 秒读一遍每一生的 cgroup，一个 kernel 一行
    (await board.snapshot()).to_dict()
 
 另一个 Python 程序用 ``await Workbench.connect("http://127.0.0.1:8811")`` 连进来，取得同样的句柄。
+
+
+这一生的历史
+============
+
+kernel 里的 IPython 把每一格的输入写进这一生的历史库，kernel 里的记录器把它的完整输出（打印的、报错的回溯、展示的
+文字）写在一旁；守护者在 kernel 外面读它，所以前台忙着、卡住、进程已经退出时都翻得到，翻的时候不打扰前台。
+
+历史随这一生：重启、回收、关掉守护者时删掉。要留下，在那之前自己导出：这一生里它就是这个 kernel 在守护者临时目录
+里的 ``history.sqlite``\ （格子里 ``get_ipython().history_manager.hist_file`` 说出它在哪里），用 IPython 的
+``HistoryAccessor`` 或 SQLite 读；要可写地打开，进程死在写库中途时留下的日志要先回滚。
+
+kernel 里的 ``%history -o`` 读当前这一生时走 IPython 的内存，只有表达式的结果；完整的输出在 ``history`` 里。后台线程
+在一格结束以后才打印的内容，归到最近一次请求（后来的一格，或一眼）。
 
 
 跑起来
@@ -75,8 +93,9 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
        watches.py             kernel 里的监视登记处（IPython 扩展）
        wakeup.py              kernel 里：让 SIGINT 叫醒事件循环（IPython 扩展）
        underscore.py          kernel 里：看一眼不改 _（IPython 扩展）
+       history.py             kernel 里：把每一格的完整输出写进这一生的历史库（IPython 扩展）
        sideband.py            旁路消息：kernel 对守护者说的控制话与 notify
-       waiting.py             观察者的等：wait、cell 与唤醒条件
+       waiting.py             观察者的等：wait、cell、look 与唤醒条件；cell 被覆盖时从历史取回自己那一格
        __main__.py            守护进程入口
    story/journey.py           旅程
    story/environment.ipy      旅程用的环境：开机文件，格子跑久了就经旁路说一句
@@ -93,3 +112,6 @@ kernel 的每一生（拉起或重启一次）放在 systemd 用户实例的一�
        test_underscore.py     看一眼不改 _，前台恰好设下的 _ 留着
        test_readings.py       看板的读数：这一生 cgroup 的工作集（真 kernel）
        test_entry.py          守护进程的入口：--port 0 --announce 报出的地址已经连得上（真守护进程）
+       test_life_history.py   每一生一个历史库：不写共用库，重启、回收删掉，进程退出留着（真 kernel）
+       test_history_outputs.py  记录器：每一格的完整输出与 kernel 对象的 output 相同，一眼、监视、环境的话不进（真 kernel）
+       test_history_command.py  history 命令：按号、按票、守卫，忙着与进程退出以后照样翻（真 kernel）
