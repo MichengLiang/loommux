@@ -1,4 +1,4 @@
-"""kernel 对象的只读命令 ``history``：翻这一生的历史（docs/spec.rst 的“历史”）。
+"""kernel 对象的只读命令 ``history``：翻这一生的历史（docs/reference/spec.rst 的“历史”）。
 
 前半在本地 Runtime 里打开一个 Kernel、没有监督，历史库是测试照 IPython 的表写下的几行；后半起真实的守护者与 kernel。
 """

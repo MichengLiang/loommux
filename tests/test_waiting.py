@@ -1,4 +1,4 @@
-"""等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/spec.rst 的"观察者的等"）。"""
+"""等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/reference/spec.rst 的"观察者的等"）。"""
 
 import sqlite3
 from collections.abc import AsyncIterator, Mapping

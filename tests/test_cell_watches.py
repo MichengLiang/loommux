@@ -1,4 +1,4 @@
-"""cell 等这一格登记的监视、格子头（docs/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。"""
+"""cell 等这一格登记的监视、格子头（docs/explanation/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

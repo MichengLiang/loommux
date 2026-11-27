@@ -1,4 +1,6 @@
-"""kernel 里的记录器（``kernel_wait.history``）：每一格的完整输出写进这一生的历史库（docs/design.rst 的“这一生的历史”）。
+"""kernel 里的记录器（``kernel_wait.history``）：每一格的完整输出写进这一生的历史库。
+
+设计见 docs/explanation/design.rst 的“这一生的历史”。
 
 起真实的守护者与 kernel；库用 IPython 的 ``HistoryAccessor`` 从外面读，与守护者以后读它的办法一样。
 """

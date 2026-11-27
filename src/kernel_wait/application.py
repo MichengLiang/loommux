@@ -5,7 +5,7 @@
 退出时收掉它拉起的全部 kernel。
 
 模块不叫 ``daemon``：Python 导入子模块时把它设成父包的同名属性，公开的应用 ``kernel_wait.daemon`` 会被换成模块
-（``docs/design.rst`` 的“守护者是一个宿主持有的应用”）。
+（``docs/explanation/design.rst`` 的“守护者是一个宿主持有的应用”）。
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ class _Life:
 
 # 名字到它此刻的那一生。监督在交回进程就绪之前记下、重启或回收之前摘掉；进程自己退出时留着：那一生派生的进程还在
 # cgroup 里，看板照样读。读数的次数来自这里，不在事务外读 kernel 对象的属性：重启命令刚把 launch 加一时，cgroup 还是
-# 旧的那一生，两样从同一处来才对得上（docs/design.rst 的“看板：守护者去问，大家来看”）。
+# 旧的那一生，两样从同一处来才对得上（docs/explanation/design.rst 的“看板：守护者去问，大家来看”）。
 type Lives = dict[str, _Life]
 
 
@@ -133,7 +133,7 @@ async def daemon(
 
             def open_kernel(name: str, cwd: str) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
-                # 守护者在目录里看见这个对象，才为它起监督（docs/design.rst 的“监督看已经提交的状态”）。
+                # 守护者在目录里看见这个对象，才为它起监督（docs/explanation/design.rst 的“监督看已经提交的状态”）。
                 objects.open(name, Kernel(cwd=cwd))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
@@ -205,7 +205,7 @@ async def _tend(
     """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收；守护者退出时停下进程。
 
     交回以后读到的版本不早于这次交回（Hypermorph 的“提交返回以后读到的版本”），所以只记“办到第几次拉起”“发出过
-    哪张票”，不另记表。格子发进主壳，一眼发进这一生的子壳（``docs/design.rst`` 的“看一眼”）。它在 lives 里记下此刻
+    哪张票”，不另记表。格子发进主壳，一眼发进这一生的子壳（``docs/explanation/design.rst`` 的“看一眼”）。它在 lives 里记下此刻
     的那一生，结束时摘掉自己记的那一项。
     """
 

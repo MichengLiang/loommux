@@ -2,7 +2,7 @@
 
 约定是要不要一次读完；等它的说法是等谁、最多多久、多久没动静算卡住。
 
-写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（``docs/design.rst`` 的“格子头：提交与等待写在一起”）。
+写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”）。
 语法只写在这里一处，三个读者都用它，所以不会对语法各执一词：
 
 * 守护者的 ``submit``、``look`` 读 ``--full-output``，记在槽位上；

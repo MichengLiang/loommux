@@ -2,7 +2,7 @@
 
 协议的细节都在这里：消息按父消息号归到地址（最近一格的票号、监视的名字）；一格要等到两条收尾消息才算结束；
 旁路消息是控制话，不是输出。:class:`Translator` 不碰通道，测试直接拿消息字典喂它；:func:`pump` 把它接到真实的通道上。
-翻译表见 ``docs/spec.rst`` 的"读者的翻译"。
+翻译表见 ``docs/reference/spec.rst`` 的"读者的翻译"。
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ class Translator:
             case "error":
                 if (closing := self._closing.get(parent)) is not None:
                     closing.error = f"{content['ename']}: {content['evalue']}"
-                # 回溯原样交出，连同 IPython 上的颜色：剥不剥由读的人定（docs/design.rst 的“读者把 Jupyter 消息译成事件”）。
+                # 回溯原样交出，连同 IPython 上的颜色：剥不剥由读的人定（docs/explanation/design.rst 的“读者把 Jupyter 消息译成事件”）。
                 return self._output(parent, "\n".join(content["traceback"]) + "\n")
             case "status" if content["execution_state"] == "idle" and parent in self._closing:
                 self._closing[parent].idle = True

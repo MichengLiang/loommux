@@ -1,7 +1,7 @@
 # kernel-wait 规格
 
 本文写 kernel-wait 每一处的准确含义：守护者怎样托管，两种活对象的状态与命令，kernel 里的监视与旁路消息，读者怎样
-翻译 Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 ``design.rst``。
+翻译 Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 :doc:`../explanation/design`。
 
 
 ## 托管
@@ -156,7 +156,7 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 
 输出不裁：``output`` 与 ``Watch`` 的 ``output`` 都声明了追加（``UpdateMode("append")``，监视的嵌在 ``watches`` 里），
 每来一段，观察者收到的是一条只带这一段的 ``append``。一格或一个监视没结束，它的输出都在状态里，多长都不裁
-（``docs/design.rst`` 的“kernel 对象只放此刻”）。
+（``docs/explanation/design.rst`` 的“kernel 对象只放此刻”）。
 监视的 ``status``：``running``（运行中；在 kernel 的事件循环上跑）、``ok``（成功）、``error``（出错）、
 ``cancelled``（已取消；被 ``cancel()`` 取消）、``lost``（丢失；进程重启或退出时还在运行）。
 

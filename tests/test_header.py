@@ -1,4 +1,4 @@
-"""格子头：语法、kernel 里的转换（docs/spec.rst 的“格子头”）。"""
+"""格子头：语法、kernel 里的转换（docs/reference/spec.rst 的“格子头”）。"""
 
 import pytest
 

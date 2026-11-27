@@ -1,4 +1,4 @@
-"""看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（docs/spec.rst 的"对象 board"）。"""
+"""看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（docs/reference/spec.rst 的"对象 board"）。"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

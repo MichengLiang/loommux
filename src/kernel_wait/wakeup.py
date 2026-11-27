@@ -2,7 +2,7 @@
 
 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次取消。Python 的信号处理函数只在主线程执行
 字节码时运行，而这时主线程睡在事件循环的等待里；kernel 没有登记唤醒描述符，信号叫不醒它，中断要等别的事情把循环
-叫醒才生效（``docs/design.rst`` 的“中断只打前台”；上游 https://github.com/ipython/ipykernel/issues/881 修好以后，
+叫醒才生效（``docs/explanation/design.rst`` 的“中断只打前台”；上游 https://github.com/ipython/ipykernel/issues/881 修好以后，
 这个扩展连同它的 ``--ext`` 就删掉）。这里做 asyncio 的 ``add_signal_handler`` 做的那件事：一对 socket，写端登记为
 唤醒描述符，读端挂在事件循环上，读到的字节丢掉。
 
@@ -31,7 +31,7 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
     # 不经过 run_cell，不触发它。
     def register(*_: object) -> None:
         # 子壳里的执行（看一眼）也触发 pre_run_cell，可它跑在别的线程上：set_wakeup_fd 只能在主线程调用，要挂的也是
-        # 主线程的事件循环。留给主线程上的第一格，钩子不摘（docs/design.rst 的“中断只打前台”）。
+        # 主线程的事件循环。留给主线程上的第一格，钩子不摘（docs/explanation/design.rst 的“中断只打前台”）。
         if threading.current_thread() is not threading.main_thread():
             return
         shell.events.unregister("pre_run_cell", register)

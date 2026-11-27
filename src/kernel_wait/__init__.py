@@ -1,7 +1,7 @@
 """kernel-wait：格子只启动，等待在别处。
 
 守护者按名字拉起与收掉 IPython kernel，把每个 kernel 的消息归成此刻；格子在 kernel 里登记监视，观察者在 kernel 之外等。
-设计见 ``docs/design.rst``，规格见 ``docs/spec.rst``。
+设计见 ``docs/explanation/design.rst``，规格见 ``docs/reference/spec.rst``。
 
 公开的名字按需导入（PEP 562 的模块 ``__getattr__``）：kernel 开机时以 ``--ext kernel_wait.watches`` 加载监视登记处，
 导入子模块会先执行本文件，守护者一侧的依赖（Hypermorph、jupyter_client）因此不进每个 kernel 的开机。

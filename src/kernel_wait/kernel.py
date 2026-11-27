@@ -1,8 +1,8 @@
 """kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
 
 对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格与它的输出、最近一眼与它的输出、各个监视、环境说的话；
-历史在这一生的历史库里（``docs/design.rst`` 的“这一生的历史”）。命令都是短事务：只改状态、立即返回；
-监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（``docs/design.rst`` 的
+历史在这一生的历史库里（``docs/explanation/design.rst`` 的“这一生的历史”）。命令都是短事务：只改状态、立即返回；
+监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（``docs/explanation/design.rst`` 的
 "监督看已经提交的状态"）。
 """
 
@@ -36,7 +36,7 @@ from IPython.core.history import HistoryAccessor
 from kernel_wait import delivery, header
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
 
-# 取值的标题与解释是检查器、help 与远程描述里给人读的话（docs/design.rst 的"在声明处说话"）；取值本身仍是程序照着
+# 取值的标题与解释是检查器、help 与远程描述里给人读的话（docs/explanation/design.rst 的"在声明处说话"）；取值本身仍是程序照着
 # 说话的那个词。
 type KernelStatus = Annotated[
     Literal["starting", "idle", "busy", "restarting", "stopping", "dead", "failed"],
@@ -151,10 +151,10 @@ class Kernel(LiveObject):
     # 自己是不是旧一生的。
     launch: Annotated[int, Title("第几次拉起"), Description("申请时为 1，每次重启加一"), Ge(1)] = 1
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
-    # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/design.rst）。这一格没跑完，
-    # 它打印的都是此刻，不裁（docs/design.rst 的“kernel 对象只放此刻”）。
+    # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/explanation/design.rst）。这一格没跑完，
+    # 它打印的都是此刻，不裁（docs/explanation/design.rst 的“kernel 对象只放此刻”）。
     output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")] = ""
-    # 最近一眼：走这一生的子壳、不进历史的一次执行，与最近一格并排，下一眼来了覆盖（docs/design.rst 的“看一眼”）。
+    # 最近一眼：走这一生的子壳、不进历史的一次执行，与最近一格并排，下一眼来了覆盖（docs/explanation/design.rst 的“看一眼”）。
     glance: Annotated[Cell | None, Title("最近一眼"), Description("看一眼交进来时覆盖")] = None
     glance_output: Annotated[
         str, Title("这一眼的输出"), Description("最近一眼的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")
@@ -176,12 +176,12 @@ class Kernel(LiveObject):
         self._cells = 0
         # 看过几眼；一眼的票号另起一个序列，与格子的分得开。
         self._looks = 0
-        # 环境的话的账（docs/design.rst 的“环境的话：信封、上界与来源”）：每个说话者在这一格说了多少；notices 里每一条
+        # 环境的话的账（docs/explanation/design.rst 的“环境的话：信封、上界与来源”）：每个说话者在这一格说了多少；notices 里每一条
         # 是谁说的，与 notices 一一对应。上界按格计，交新的一格时清空。
         self._said: dict[Speaker, _Said] = {}
         self._speakers: list[Speaker] = []
         # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
-        # 碰头（docs/design.rst 的“这一生的历史”）；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
+        # 碰头（docs/explanation/design.rst 的“这一生的历史”）；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
         self._numbers: dict[str, int] = {}
         # 这一生的历史库：监督在这一生就绪时交来。路径由监督在事务外建的目录定，所以不在打开对象时给。
         self._history: Path | None = None
@@ -293,11 +293,11 @@ class Kernel(LiveObject):
         什么都不做。
         """
 
-        # 不改状态的命令什么都不提交，没有要回滚的东西：信号就在这里发，不经过监督（docs/design.rst 的“监督看已经提交的
+        # 不改状态的命令什么都不提交，没有要回滚的东西：信号就在这里发，不经过监督（docs/explanation/design.rst 的“监督看已经提交的
         # 状态”）。守卫保证这一格正在执行，进程号就在。
         assert self.pid is not None
         # 不对进程组发：组里混着监视起的子进程，执行格子期间起的那些收到 SIGINT 就会退出。前台在 kernel 里面才分得清
-        # （docs/design.rst 的“中断只打前台”）。
+        # （docs/explanation/design.rst 的“中断只打前台”）。
         # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
         with contextlib.suppress(ProcessLookupError):
             os.kill(self.pid, signal.SIGINT)
@@ -445,7 +445,7 @@ class Kernel(LiveObject):
                     watch["error"] = error
 
     def _hear(self, notice: Notice) -> None:
-        """留下环境的一句话，照它的说话者在这一格的上界（``docs/spec.rst`` 的“环境的话的上界”）。
+        """留下环境的一句话，照它的说话者在这一格的上界（``docs/reference/spec.rst`` 的“环境的话的上界”）。
 
         越过上界的那一句到来时，这个说话者留下的话拿掉，在它第一句的位置换成一条报告；它之后再说的不留，报告里的数
         跟着长。

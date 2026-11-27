@@ -4,9 +4,9 @@
 
 历史库是 IPython 自己的那一个（守护者用 ``--HistoryManager.hist_file`` 把它指到这个 kernel 的目录里）：输入由 IPython
 写进 ``history`` 表，这里把输出写进 ``output_history`` 表。``db_log_output`` 保持 False，IPython 不碰这张表，它只有这里
-一个写的人。为什么是这个样子，见 ``docs/design.rst`` 的“这一生的历史”。
+一个写的人。为什么是这个样子，见 ``docs/explanation/design.rst`` 的“这一生的历史”。
 
-``Outputs`` 在 kernel 里读这一生每一格的输出（``docs/design.rst`` 的“在 kernel 里读这一生的输出”）。它读的是记录器手上
+``Outputs`` 在 kernel 里读这一生每一格的输出（``docs/explanation/design.rst`` 的“在 kernel 里读这一生的输出”）。它读的是记录器手上
 的东西：写下的在库里，正在跑与迟到还没拼上的在记录线程的手里，所以它与记录器住在一处，读也经记录线程的收件箱。
 """
 
@@ -87,7 +87,7 @@ class Outputs:
 
     def _ask(self, key: Key | None) -> object:
         # 不直接读库：上一格的收尾消息可能还排在记录线程的收件箱里，它还没写下。收件箱是先进先出的，读请求排在这一下
-        # 之前发出的一切后面，记录线程处理到它时，它们都已处理完（docs/design.rst 的“在 kernel 里读这一生的输出”）。
+        # 之前发出的一切后面，记录线程处理到它时，它们都已处理完（docs/explanation/design.rst 的“在 kernel 里读这一生的输出”）。
         request = _Read(key)
         self._inbox.put(request)
         if not request.done.wait(READ_SECONDS):

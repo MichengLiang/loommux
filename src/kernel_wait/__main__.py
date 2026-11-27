@@ -25,7 +25,7 @@ def main() -> None:
     parser.add_argument("--startup", action="append", default=[], metavar="FILE", help="开机文件，每个 kernel 开机与重启时执行；可以给多次")
     parser.add_argument("--announce", action="store_true", help="开始听以后往标准输出报一行实际地址")
     options = parser.parse_args()
-    # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/design.rst 的“守护者是一个
+    # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/explanation/design.rst 的“守护者是一个
     # 宿主持有的应用”）。WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读这一行，不去探端口。
     listener = socket.create_server((options.host, options.port))
     port = listener.getsockname()[1]

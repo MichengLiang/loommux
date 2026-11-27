@@ -1,4 +1,6 @@
-"""``Outputs``：kernel 里读这一生每一格的输出（docs/design.rst 的“在 kernel 里读这一生的输出”）。起真实的守护者与 kernel。"""
+"""``Outputs``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
+
+设计见 docs/explanation/design.rst 的“在 kernel 里读这一生的输出”。"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

@@ -1,4 +1,4 @@
-"""中断只打前台（docs/design.rst 的“中断只打前台”）：起真实的守护者与 kernel。"""
+"""中断只打前台（docs/explanation/design.rst 的“中断只打前台”）：起真实的守护者与 kernel。"""
 
 import os
 import signal

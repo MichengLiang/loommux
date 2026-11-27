@@ -1,4 +1,4 @@
-"""看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/spec.rst`` 的"对象 board"）。
+"""看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
 
 一行有两个来处，各走一个私有入口，这个对象没有命令：
 

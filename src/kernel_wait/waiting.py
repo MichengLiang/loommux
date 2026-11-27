@@ -1,6 +1,6 @@
 """观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
 
-守护者里没有"等"（``docs/design.rst`` 的"等待属于观察者"）。等本身是 Hypermorph 的 ``wait``：任何对象句柄，本地与远程
+守护者里没有"等"（``docs/explanation/design.rst`` 的"等待属于观察者"）。等本身是 Hypermorph 的 ``wait``：任何对象句柄，本地与远程
 一样，醒来的规矩只在 SDK 写一处。这里给它两个闹钟各 10 秒的默认值，把醒来的结果画成给 Agent 读的那一页，再加上 kernel
 自己的几个唤醒条件，以及静默看的那几部分（``on``）。
 """
@@ -28,7 +28,7 @@ DEFAULT_SECONDS = 10.0
 class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-    在 IPython 里显示为醒来的那一页（``docs/spec.rst`` 的“醒来那一页”）：原因与 kernel 状态，这一格与照交付规则交出的
+    在 IPython 里显示为醒来的那一页（``docs/reference/spec.rst`` 的“醒来那一页”）：原因与 kernel 状态，这一格与照交付规则交出的
     输出（:mod:`kernel_wait.delivery`），最后是环境的话的信封。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的
     那一页画的是最近一眼（``slot="glance"``）：这一眼与它的输出；环境的话属于格子，不在这一页上。
 
@@ -192,11 +192,11 @@ async def cell(
     （``watch_part``），别的监视、环境说话都不算动静。
 
     这几样也可以写在 ``source`` 第一行的格子头里（``%%kernel_wait --full-output --wait 900 --silence 120 --watch
-    test``，``docs/design.rst`` 的“格子头：提交与等待写在一起”）。``timeout``、``silence`` 省略时取格子头的
+    test``，``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”）。``timeout``、``silence`` 省略时取格子头的
     ``--wait``、``--silence``，格子头也没说时各 10 秒。
 
     观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
-    取回自己那一格，醒来的那一页画它（``docs/design.rst`` 的“这一生的历史”）。
+    取回自己那一格，醒来的那一页画它（``docs/explanation/design.rst`` 的“这一生的历史”）。
 
     :raises ValueError: 格子头的语法不对；或同一个说法参数与格子头都说了（``timeout`` 与 ``--wait``、``silence`` 与
         ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个。这时什么都不交。
@@ -257,7 +257,7 @@ async def look(
 ) -> Wakeup:
     """看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
 
-    一眼走 kernel 的子壳，不进历史，前台正忙着照样能看（``docs/design.rst`` 的“看一眼”）。不能看时，守卫的
+    一眼走 kernel 的子壳，不进历史，前台正忙着照样能看（``docs/explanation/design.rst`` 的“看一眼”）。不能看时，守卫的
     CommandUnavailableError 原样抛出。``full_output``、闹钟与格子头同 ``cell``。
 
     :raises ValueError: 格子头的语法不对、写了 ``--watch``，或同一个说法参数与格子头都说了。这时什么都不交。
@@ -297,7 +297,7 @@ def cell_finished(ticket: str) -> Callable[[State], bool]:
 
 
 def cell_settled(ticket: str, watches: Sequence[str] = ()) -> Callable[[State], bool]:
-    """``cell`` 等的那件事有了着落：照 ``docs/design.rst`` 的“格子头：提交与等待写在一起”。
+    """``cell`` 等的那件事有了着落：照 ``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”。
 
     - 这一格以 error、aborted、lost 结束：醒。监视也许根本没登记上。
     - 这一格登记的、点名的监视里任何一个不在运行：醒（bash 的 ``wait -n``）。

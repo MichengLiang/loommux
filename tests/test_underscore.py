@@ -1,4 +1,4 @@
-"""kernel 里：不进历史的执行不改 ``_``（docs/design.rst 的“看一眼”）。用一个只有命名空间与事件的 shell 替身。"""
+"""kernel 里：不进历史的执行不改 ``_``（docs/explanation/design.rst 的“看一眼”）。用一个只有命名空间与事件的 shell 替身。"""
 
 import threading
 from types import SimpleNamespace

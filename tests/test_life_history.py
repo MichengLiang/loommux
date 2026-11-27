@@ -1,4 +1,4 @@
-"""每一生一个历史库（docs/design.rst 的“这一生的历史”）：kernel 的输入写进这一生自己的库，这一生结束时删掉。
+"""每一生一个历史库（docs/explanation/design.rst 的“这一生的历史”）：kernel 的输入写进这一生自己的库，这一生结束时删掉。
 
 起真实的守护者与 kernel。记录完整输出的扩展另有测试；这里只看库属于哪一生：在哪里、什么时候没了。
 """
@@ -52,7 +52,7 @@ async def _history_file(build: ObjectHandle[Any]) -> Path:
 
 
 def _inputs(path: Path) -> list[tuple[int, str]]:
-    # 可写地打开：进程死在写库的中途时留下热日志，读之前要先回滚它，只读的连接做不到（docs/spec.rst 的“历史”）。
+    # 可写地打开：进程死在写库的中途时留下热日志，读之前要先回滚它，只读的连接做不到（docs/reference/spec.rst 的“历史”）。
     with sqlite3.connect(path) as connection:
         return connection.execute("SELECT line, source FROM history ORDER BY session, line").fetchall()
 

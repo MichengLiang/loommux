@@ -1,10 +1,10 @@
-"""旁路消息：监视对守护者说的控制话（``docs/spec.rst`` 的"旁路消息"），以及环境的话（workbench 的 notice 约定）。
+"""旁路消息：监视对守护者说的控制话（``docs/reference/spec.rst`` 的"旁路消息"），以及环境的话（workbench 的 notice 约定）。
 
 它们是 MIME 类型为 :data:`MIME` 的展示消息。展示消息跟随当前上下文的父消息头，所以监视在自己的任务里说的话落在
 监视名下，读者据此认出是谁在说；Comm 消息的父消息头取自创建任务的那个格子（ipykernel 7.4 实测），监视改不了它，
 所以不用 Comm。
 
-环境的话越过上界时要指出是谁说的（``docs/design.rst`` 的“环境的话：信封、上界与来源”）：本模块作为 IPython 扩展加载
+环境的话越过上界时要指出是谁说的（``docs/explanation/design.rst`` 的“环境的话：信封、上界与来源”）：本模块作为 IPython 扩展加载
 （``--ext kernel_wait.sideband``）时，给每一句补上说话的地方；``speaker()`` 登记一个说话者，带上名字、上界与登记的地方。
 
 kernel 与守护者两边都导入本模块：IPython 只在真正发消息时才导入，守护者读消息时用不着它。
@@ -90,7 +90,7 @@ def speaker(name: str, *, budget: int = delivery.LIMIT) -> Callable[[str], None]
     """登记一个说话者，交回它说话的函数。在 kernel 里调用。
 
     ``budget`` 是它在一格里至多说多少 token（看得见的字，``o200k_base``）；越过时，它在这一格说的话换成一份报告，
-    指出它是谁、在哪里登记、在哪里说的（``docs/spec.rst`` 的“环境的话的上界”）。每一句都带上名字、上界与登记的地方。
+    指出它是谁、在哪里登记、在哪里说的（``docs/reference/spec.rst`` 的“环境的话的上界”）。每一句都带上名字、上界与登记的地方。
     """
 
     if budget <= 0:
@@ -151,7 +151,7 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
     publisher = shell.display_pub
     original = publisher.publish
 
-    # 发布在说话者自己的线程上，这一刻的调用栈里，滤掉框架的帧，剩下的就是说话的那段代码（docs/design.rst 的约束表）。
+    # 发布在说话者自己的线程上，这一刻的调用栈里，滤掉框架的帧，剩下的就是说话的那段代码（docs/explanation/design.rst 的约束表）。
     # 其余实参（source、transient、update……）原样交给 IPython 的发布器，它们的类型由它定。
     def publish(
         data: dict[str, Any],

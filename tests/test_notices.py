@@ -1,4 +1,4 @@
-"""环境的话从哪里来（docs/design.rst 的“环境的话：信封、上界与来源”）：起真实的守护者与 kernel。
+"""环境的话从哪里来（docs/explanation/design.rst 的“环境的话：信封、上界与来源”）：起真实的守护者与 kernel。
 
 ``kernel_wait.sideband`` 在 kernel 里给每一句补上说话的地方；越过上界时，报告凭它指到说话的那段代码。
 """

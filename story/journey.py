@@ -155,7 +155,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
         ("pipeline", "ready", "halfway"), "running"
     )
     tell(f"{woke.state['cell']['ticket']} 已结束，kernel 空闲；三个监视在跑：{sorted(woke.state['watches'])}")
-    # 格子头：这一格登记完监视就结束，这一次调用等到它登记的监视结束才回来（docs/design.rst 的“格子头”）。
+    # 格子头：这一格登记完监视就结束，这一次调用等到它登记的监视结束才回来（docs/explanation/design.rst 的“格子头”）。
     began = time.perf_counter()
     woke = await kernel_wait.cell(
         build,
@@ -522,7 +522,7 @@ async def epilogue_daemon_process() -> None:
     with tempfile.TemporaryFile() as log:
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
             assert server.stdout is not None
-            # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听（docs/spec.rst 的“托管”），所以不去探端口。
+            # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听（docs/reference/spec.rst 的“托管”），所以不去探端口。
             with anyio.fail_after(30):
                 address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
             tell(f"python -m kernel_wait --port 0 --announce：报出地址 {address}")
