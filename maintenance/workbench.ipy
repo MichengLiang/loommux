@@ -7,8 +7,9 @@ from plumbum import local
 
 kw = Path("/home/t103o/workbench/poc/kernel-wait")
 project = str(kw)
-# 主 kernel 不 import kernel_wait：项目有自己的 .venv，不属于 workbench 的 uv 工作区，共享环境里没有它。试改过的代码
-# 走项目自己的环境（just check、just story，或 uv run ipython），结论交给新进程。
+# kernel-wait 是 workbench 工作区的成员，共享环境里 import 得到它；可在这里干活的主 kernel 不 import 它：活对象由已经
+# 加载的类组成，改过的模块重载进来就对不上（hora 的“一台电脑，两个人坐”）。试改过的代码走子 kernel 或新进程（just check、
+# just story），结论交给新进程。
 os.chdir(kw)
 %run /home/t103o/workbench/.aktant/docutouch_ipython/api.py
 %run /home/t103o/workbench/.aktant/apply_patch.py
