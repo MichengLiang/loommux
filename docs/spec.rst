@@ -137,10 +137,12 @@
 每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 标了文法 ``ansi``
 （终端输出，检查器照程序自己的颜色画）；``Cell`` 的 ``source`` 标了文法 ``python``。
 
-``Cell`` 的字段：``ticket``（``"cell-3"``，同一个 kernel 对象里从 1 起递增，重启不归零）、``source``、
-``status``、``error``（``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）。
-标题依次是票号、代码、状态、错误。
-最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；状态的取值与格子相同。
+``Cell`` 的字段：``ticket``（``"cell-3"``，同一个 kernel 对象里从 1 起递增，重启不归零）、``number``（格子号，
+即 ``In[n]`` 的 n：IPython 在这一生里数的，开始执行时由读者照 ``execute_input`` 记下；还没开始执行、没有执行过时为
+None）、``source``、``status``、``error``（``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）。
+标题依次是票号、格子号、代码、状态、错误。
+最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；它不进历史，``number``
+总是 None；状态的取值与格子相同。
 格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
 ``ok``（成功）、``error``（出错）、``aborted``（中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``）、
 ``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
@@ -155,7 +157,9 @@
 
 ``output`` 收进这一格的标准输出与标准错误、表达式结果与展示内容的 ``text/plain``、出错时的回溯，都原样，带着程序
 写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的回溯默认带颜色，pytest 在终端之外要 ``--color=yes``）。
-格子启动的后台任务或线程在这一格结束以后才打印的内容，仍归这一格，槽位被下一格覆盖以后到达的就丢掉。
+归属看父消息号：格子起的 asyncio 任务带着这一格的上下文，它在这一格结束以后才打印的内容仍归这一格。后台线程没有
+自己的父消息上下文，ipykernel 把它的打印归到最近一次请求：之后没有新请求时归这一格，之后交了一格或看了一眼，就归
+那一格或那一眼。槽位被覆盖以后才到、仍归这一格的内容，不再进槽位，进这一生的历史（见“历史”）。
 
 ### 进程状态
 
@@ -174,11 +178,11 @@
    * - ``idle``
      - 空闲
      - 可以交格子；监视可能在后台跑
-     - ``submit``、``look``、``restart``、``recycle``
+     - ``submit``、``look``、``history``、``restart``、``recycle``
    * - ``busy``
      - 执行中
      - 正在执行一格：从 ``submit`` 被接受起，到这一格结束
-     - ``interrupt``（格子 ``running`` 以后）、``look``、``restart``、``recycle``
+     - ``interrupt``（格子 ``running`` 以后）、``look``、``history``、``restart``、``recycle``
    * - ``restarting``
      - 重启中
      - 正在重启
@@ -190,7 +194,7 @@
    * - ``dead``
      - 进程已退出
      - 进程自己退出了（崩溃、被杀、``os._exit``）
-     - ``restart``、``recycle``
+     - ``history``、``restart``、``recycle``
    * - ``failed``
      - 没能启动
      - 进程没能启动
@@ -202,8 +206,8 @@
 
 * 拉起成功 ``starting → idle``；失败 ``→ failed``。
 * ``submit`` 使 ``idle → busy``；这一格结束（不论成败）使 ``busy → idle``。
-* ``restart`` 使状态变成 ``restarting``、``launch`` 加一；旧一生派生的全部进程随之收掉。重启完成 ``→ idle``，这时
-  还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``；重启时进程起不来 ``→ failed``。
+* ``restart`` 使状态变成 ``restarting``、``launch`` 加一；旧一生派生的全部进程随之收掉，旧一生的历史随之删掉。重启
+  完成 ``→ idle``，这时还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``；重启时进程起不来 ``→ failed``。
 * 进程自己退出 ``→ dead``，还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``，``error`` 写明退出码。
   这一生派生的进程不收，留到 ``restart`` 或 ``recycle``。
 * ``look`` 不改 ``status``：一眼走子壳，与前台这一格无关。
@@ -215,7 +219,7 @@
 ### 命令
 
 命令都立即返回。不能按时由守卫拒绝，客户端收到 ``CommandUnavailableError``，消息里是下表的原因。
-命令 docstring 的第一句是按钮上的字：交一格、看一眼、中断正在执行的格子、重启 kernel、回收 kernel。
+命令 docstring 的第一句是按钮上的字：交一格、看一眼、翻这一生的历史、中断正在执行的格子、重启 kernel、回收 kernel。
 
 .. list-table::
    :header-rows: 1
@@ -230,6 +234,9 @@
    * - ``look(source: str) -> str``
      - 看一眼：发一张票号，``glance`` 换成这一眼（``queued``），清空 ``glance_output``；交回票号。监督把它发进这一生的子壳，以 ``store_history=False`` 执行：不进 ``In``，不推进执行计数，``_`` 不变，最后一行的值照常显示。前台忙着照样能看；中断打不断它
      - ``kernel 还在启动``；``正在看 look-2，等它看完再看``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
+   * - ``history(first: int = 1, last: int | None = None, *, ticket: str | None = None) -> list[Entry]``
+     - 翻这一生的历史（见“历史”）。只读，不改状态；结果只交给调用的一方
+     - ``kernel 还在启动``；``kernel 正在重启``；``kernel 正在回收``；``kernel 没能启动：restart 或 recycle``
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时什么都不做
      - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
@@ -245,6 +252,32 @@
 
 一眼卡住时（看的代码自己不结束），``glance`` 停在 ``running``，再看被拒；``interrupt`` 只落在主线程，管不到它，出路是
 ``restart``。
+
+### 历史
+
+每一生一个历史库：IPython 的历史库（SQLite），放在这个 kernel 在守护者临时目录里的子目录下，名为
+``history.sqlite``。输入由 IPython 写进 ``history`` 表；每一格的完整输出由 kernel 里的 ``kernel_wait.history`` 写进
+``output_history`` 表（见“kernel 里”）。一生一个文件，会话总是一个。
+
+* 只记进历史的格子（``store_history`` 为真，经 ``submit`` 交的都是）；一眼不进历史。
+* 一格的输出与 kernel 对象的 ``output`` 是同一份规则（见“读者的翻译”）：原样带转义码，不含环境的话与监视的输出。
+* 这一格结束（两条收尾消息都到）时写下；结束以后迟到、仍归它的，拼到末尾。正在跑的那一格的输出还没写进历史，在
+  ``output`` 上。
+* 这一生结束（重启、回收、守护者退出）时删掉；进程自己退出（``dead``）时留着，直到重启或回收。
+
+``history(first=1, last=None, *, ticket=None)`` 交回 ``list[Entry]``，按格子号排：
+
+* 按格子号翻：从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）。
+* 按票号翻：给了 ``ticket`` 时只交回那一格，不能同时给 ``first`` 或 ``last``（``ValueError``）；这张票在这一生里
+  没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回空列表。
+* 守护者在命令里用 IPython 的 ``HistoryAccessor`` 读这个文件，不经过格子，也不经过子壳：kernel 忙着、卡住、进程已经
+  退出时都照样交回。
+* 只读（``@modifies()``）：不改状态，观察者收不到新版本。
+
+``Entry`` 的字段：``number``（格子号）、``ticket``（这一格的票号；认不出时为 None）、``source``（输入）、``output``
+（完整输出；还没写进历史时为 None：这一格正在跑，或进程死在这一格）。
+
+kernel 对象私下记着这一生里票号与格子号的对应（读者交来 ``CellRunning`` 时记下），重启时清空；它不在公开状态里。
 
 
 ## 对象 ``board``
@@ -317,6 +350,16 @@
 若 ``_`` 正是这次执行的结果，把 ``_``、``__``、``___`` 换回执行之前的值；``_`` 已经被别处（例如恰好结束的前台格子）
 换掉时不动。
 
+以及 ``kernel_wait.history``（IPython 扩展）：把每一格的完整输出写进这一生的历史库。
+
+* 加载时包住 kernel 的 ``session.send``（kernel、展示、displayhook、标准输出与标准错误共用这一个 session）：交出
+  原来的结果之前，把这条消息放进一个队列，此外什么都不做。
+* 一个记录线程从队列里取，用读者的 ``Translator`` 翻译。``execute_input`` 发出时，``kernel.get_parent()`` 是这次
+  请求：它的 ``store_history`` 为真（且不是 ``silent``）时，以（会话, ``execute_input`` 带的格子号）登记这个父消息号。
+* 这一格结束时，把它攒下的输出写进 ``output_history``：``INSERT … ON CONFLICT DO UPDATE SET output = output ||
+  excluded.output``；结束以后迟到的，等队列空下来同样拼上。正在跑的格子不写。
+* 记录线程自己的连接 ``synchronous=OFF``：这个库只需要挺过 kernel 进程的死亡。
+
 环境（开机文件装进 kernel 的代码）对使用者说话用：
 
 .. code-block:: python
@@ -367,7 +410,7 @@ notice 的前端照样显示这一行。
    * - 消息
      - 事件
    * - iopub ``execute_input``，父消息是格子
-     - ``CellRunning(ticket)``
+     - ``CellRunning(ticket, number)``，``number`` 是它带的格子号
    * - iopub ``stream``
      - ``CellOutput`` 或 ``WatchOutput``，内容原样
    * - iopub ``display_data``、``execute_result``，不是旁路消息
@@ -387,8 +430,11 @@ notice 的前端照样显示这一行。
 ## kernel 进程
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
-  ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``、``--ext kernel_wait.underscore``，
-  每个开机文件一个 ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
+  ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``、``--ext kernel_wait.underscore``、
+  ``--ext kernel_wait.history``、``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
+  ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
+* 重启是两步：停下旧的一生（停进程、写 ``cgroup.kill``、删掉历史库及其日志文件），再用同一份连接信息起新的一生。
+  回收与守护者退出时同样删掉历史库。进程自己退出时不删。
 * 每一生（拉起或重启一次）一个 scope，守护者在 kernel 就绪以后从 ``/proc/<进程号>/cgroup`` 读出它的路径。就绪之前不读：
   systemd-run 刚被 exec 起来时还在守护者自己的 cgroup 里，那时读到的路径若当成这一生，收它就收掉了守护者。读到的
   必须是一个 scope、且不是守护者自己的 cgroup，否则这一生以 ``failed`` 结束。拉起到一半失败、还没记下这一生时，停下之前
@@ -425,6 +471,11 @@ notice 的前端照样显示这一行。
    ``submit(source)``，再 ``wait`` 到这一格结束，``on=cell_part``：监视在说话、环境在说话都不算这一格的动静。kernel
    不能交格子时，守卫的 ``CommandUnavailableError`` 原样抛出。
 
+   醒来时槽位已经被后来的格子占了（观察跳过了这一格结束的那几版），就凭票号调 ``history(ticket=…)`` 取回这一格，
+   交回的 ``Wakeup`` 带着它（``entry``）。那一页画它：一行原因与 kernel 状态，一行“``cell-7 · In[3] · 已被 cell-8
+   覆盖，取自这一生的历史``”，它的输出的最后 5 行；取不回（这一生已经结束）时那一行写“``cell-7 · 已被 cell-8 覆盖，
+   这一生已经结束，取不回``”。
+
 ``look(handle, source, *, timeout=10, silence=10) -> Wakeup``
    ``look(source)``，再 ``wait`` 到这一眼看完，``on=glance_part``。不能看时，守卫的 ``CommandUnavailableError`` 原样
    抛出。醒来的那一页画的是这一眼：一行原因与 kernel 状态、一行这一眼（票号、状态、错误）、它的输出的最后 5 行；
@@ -444,9 +495,10 @@ notice 的前端照样显示这一行。
 * ``watch_part(name)``：这个名字的监视（状态、输出、错误）。
 * ``glance_part(state)``：最近一眼的槽位与它的输出。
 
-``Wakeup`` 有 ``reason`` 与 ``state``（醒来时看到的状态字典），``output`` 是 ``state["output"]``（原样，带着转义码），
-``notices`` 是 ``state["notices"]``。在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、状态、错误）、输出的
-最后 5 行，再接环境的话：每条一行，以 ``环境｜`` 开头，全部显示，不随输出的尾巴截取。
+``Wakeup`` 有 ``reason``、``state``（醒来时看到的状态字典）与 ``entry``（``cell`` 取回的那一格，没有取时为 None），
+``output`` 是 ``state["output"]``（原样，带着转义码；有 ``entry`` 时是它的输出），``notices`` 是 ``state["notices"]``。
+在 IPython 里显示为一行原因与 kernel 状态、一行格子（票号、格子号、状态、错误）、输出的最后 5 行，再接环境的话：每条
+一行，以 ``环境｜`` 开头，全部显示，不随输出的尾巴截取。
 显示的输出先剥成看得见的字，规则与检查器画终端输出相同：转义序列（CSI、OSC 与其余 ESC 开头的）与除换行、制表、
 回车以外的控制字符丢掉；一行里回车之后写下的字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截
 转义丢掉。剥完再取最后 5 行，每行至多 200 字。只给最后 5 行是这一页的版面，状态里输出是整段。
@@ -457,8 +509,9 @@ notice 的前端照样显示这一行。
 * 守护者拥有它拉起的 kernel 进程、每一生的 cgroup、它们的通信目录与它打开的对象。退出时先收掉全部进程（每一生写
   ``cgroup.kill``），再结束对象，最后删除通信目录；观察者读到最终状态后正常结束。
 * 观察者拥有自己的观察与等待；取消它们不影响守护者与 kernel。
-* kernel 里的变量、历史与环境属于 kernel，随进程结束。格子与监视起的子进程，中断时由起它的一方收；它们都在这一生的
-  cgroup 里，这一生结束时一起收掉。
+* kernel 里的变量与环境属于 kernel，随进程结束。这一生的历史属于这一生：重启、回收、守护者退出时删掉；进程自己退出时
+  留到重启或回收。要留下，在那之前自己导出。
+* 格子与监视起的子进程，中断时由起它的一方收；它们都在这一生的 cgroup 里，这一生结束时一起收掉。
 
 
 ## 文件
@@ -487,6 +540,8 @@ notice 的前端照样显示这一行。
      - kernel 里：让 SIGINT 叫醒事件循环（IPython 扩展）
    * - ``src/kernel_wait/underscore.py``
      - kernel 里：不进历史的执行（看一眼）不改 ``_``（IPython 扩展）
+   * - ``src/kernel_wait/history.py``
+     - kernel 里：把每一格的完整输出写进这一生的历史库（IPython 扩展）
    * - ``src/kernel_wait/sideband.py``
      - 旁路消息：kernel 对守护者说的控制话与 ``notify``
    * - ``src/kernel_wait/waiting.py``
