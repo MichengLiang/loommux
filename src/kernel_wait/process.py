@@ -1,5 +1,5 @@
 """一个 kernel 进程：在自己的 scope 里用守护者的解释器启动，经 ipc 通信；启动、执行、看一眼、重启、停下并收掉这一生、
-等它退出。"""
+等它退出。每一生有自己的历史库，这一生结束时删掉。"""
 
 from __future__ import annotations
 
@@ -24,20 +24,24 @@ SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect")
 
 
 class _OwnInterpreter(KernelSpecManager):
-    """总是交出"在新 scope 里运行的守护者的解释器 + 监视登记处 + 开机文件"这一份内核规格。
+    """总是交出"在新 scope 里运行的守护者的解释器 + 监视登记处 + 这个 kernel 的历史库 + 开机文件"这一份内核规格。
 
     按名字查 ``python3`` 会先命中用户目录里登记的同名内核，它可能指向别的环境；kernel 必须与守护者在同一个环境，
     才有 ``kernel_wait.watches`` 可加载。
     """
 
-    def __init__(self, name: str, startup: Sequence[str]) -> None:
+    def __init__(self, name: str, startup: Sequence[str], history: Path) -> None:
         super().__init__()
         self._name = name
         self._startup = list(startup)
+        self._history = history
 
     def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
         arguments = [
             *("--ext", "kernel_wait.watches", "--ext", "kernel_wait.wakeup", "--ext", "kernel_wait.underscore"),
+            # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生
+            # （docs/design.rst 的“这一生的历史”）。
+            f"--HistoryManager.hist_file={self._history}",
             *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
         ]
         # 描述让 systemctl --user 列出的 scope 认得出是哪个 kernel；scope 的名字由 systemd 起，每一生一个，不会撞上。
@@ -46,15 +50,16 @@ class _OwnInterpreter(KernelSpecManager):
 
 
 class KernelProcess:
-    """一个 kernel 进程、连着它的客户端，以及它这一生的 cgroup 与子壳。"""
+    """一个 kernel 进程、连着它的客户端，以及它这一生的 cgroup、子壳与历史库。"""
 
     def __init__(self, *, name: str, cwd: str, startup: Sequence[str], sockets: Path) -> None:
         self._cwd = cwd
         self._sockets = sockets
+        self._history = sockets / "history.sqlite"
         # ipc 的套接字以 ip 为前缀建在文件系统上（kernel-1 … kernel-5）。放进守护者的临时目录：不落进谁的当前目录，
         # 路径也短——Unix 套接字的路径不能超过 108 字节。
         self._manager = AsyncKernelManager(
-            kernel_spec_manager=_OwnInterpreter(name, startup),
+            kernel_spec_manager=_OwnInterpreter(name, startup, self._history),
             transport="ipc",
             ip=str(sockets / "kernel"),
             connection_file=str(sockets / "kernel.json"),
@@ -85,11 +90,14 @@ class KernelProcess:
         return self._life
 
     async def start(self) -> None:
-        # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
-        await self._manager.start_kernel(cwd=self._cwd, env={**os.environ, "PYTHONUNBUFFERED": "1"})
+        await self._spawn()
         self._client = self._manager.client()
         self._client.start_channels()
         await self._ready()
+
+    async def _spawn(self) -> None:
+        # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
+        await self._manager.start_kernel(cwd=self._cwd, env={**os.environ, "PYTHONUNBUFFERED": "1"})
 
     def execute(self, source: str) -> str:
         """交一格，交回它的父消息号。"""
@@ -118,12 +126,14 @@ class KernelProcess:
         return message["header"]["msg_id"]
 
     async def restart(self) -> None:
-        """杀掉旧进程，收掉旧的一生，用同一份连接信息起一个新的；客户端的通道重新连上，开机文件再执行一遍。"""
-        old = self._life
-        await self._manager.restart_kernel(now=True)
-        _reap(old)
-        self._life = None
-        self._subshell = None
+        """杀掉旧进程，收掉旧的一生，用同一份连接信息起一个新的；客户端的通道重新连上，开机文件再执行一遍。
+
+        不用 ``restart_kernel``：它在一次调用里杀旧起新，中间没有空档，启动参数又不变，新一生会打开旧一生的历史库
+        接着写。这里是它的两半（``shutdown_kernel(restart=True)`` 留着连接信息，再 ``start_kernel``），中间收掉旧的一生。
+        """
+        await self._manager.shutdown_kernel(now=True, restart=True)
+        self._end_life()
+        await self._spawn()
         await self._ready()
 
     async def _ready(self) -> None:
@@ -157,7 +167,7 @@ class KernelProcess:
         return reply["content"]["subshell_id"]
 
     async def stop(self) -> None:
-        """停下进程，收掉这一生派生的全部进程，删掉它的连接文件与套接字。重复调用无事。"""
+        """停下进程，收掉这一生派生的全部进程，删掉它的连接文件、套接字与历史库。重复调用无事。"""
         if self._client is not None:
             self._client.stop_channels()
             self._client = None
@@ -167,9 +177,16 @@ class KernelProcess:
                 self._life = _own_scope(self.pid)
         if self._manager.has_kernel:
             await self._manager.shutdown_kernel(now=True)
+        self._end_life()
+
+    def _end_life(self) -> None:
+        """这一生结束：里面的进程全部收掉，它的历史库删掉。进程自己退出时不调它：那一生留到重启或回收。"""
         _reap(self._life)
         self._life = None
         self._subshell = None
+        # 连同 SQLite 留在旁边的日志文件（-journal，或换成 WAL 时的 -wal 与 -shm）。
+        for path in self._sockets.glob(f"{self._history.name}*"):
+            path.unlink(missing_ok=True)
 
     async def exited(self) -> int | None:
         """等这个进程退出，交回退出码。"""
