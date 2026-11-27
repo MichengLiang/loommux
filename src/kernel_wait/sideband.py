@@ -18,9 +18,12 @@ import traceback
 from collections.abc import Callable
 from functools import cache
 from pathlib import Path
-from typing import Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from kernel_wait import delivery
+
+if TYPE_CHECKING:
+    from IPython.core.interactiveshell import InteractiveShell
 
 MIME = "application/vnd.kernel-wait+json"
 
@@ -142,21 +145,27 @@ def here() -> list[str]:
     return [f'File "{frame.filename}", line {frame.lineno}, in {frame.name}' for frame in frames[-FRAMES:]]
 
 
-def load_ipython_extension(shell: Any) -> None:
+def load_ipython_extension(shell: InteractiveShell) -> None:
     """kernel 里：环境的话发出之前补上说话的地方（``spoke``），说话的一方照约定直接发消息就行，体征不必改。"""
 
     publisher = shell.display_pub
     original = publisher.publish
 
     # 发布在说话者自己的线程上，这一刻的调用栈里，滤掉框架的帧，剩下的就是说话的那段代码（docs/design.rst 的约束表）。
-    def publish(data: Any, metadata: Any = None, **kwargs: Any) -> Any:
+    # 其余实参（source、transient、update……）原样交给 IPython 的发布器，它们的类型由它定。
+    def publish(
+        data: dict[str, Any],
+        metadata: dict[str, Any] | None = None,
+        *args: Any,  # noqa: ANN401
+        **kwargs: Any,  # noqa: ANN401
+    ) -> None:
         if isinstance(data, dict) and NOTICE_MIME in data:
             metadata = dict(metadata or {})
             fields = dict(metadata.get(NOTICE_MIME) or {})
             if "spoke" not in fields:
                 fields["spoke"] = here()
                 metadata[NOTICE_MIME] = fields
-        return original(data, metadata, **kwargs)
+        original(data, metadata, *args, **kwargs)
 
     publisher.publish = publish
 

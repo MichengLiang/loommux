@@ -95,9 +95,7 @@ async def test_looks_watches_and_the_environment_stay_out_of_the_history(tmp_pat
 
 
 async def test_output_arriving_after_the_cell_finished_is_appended(tmp_path: Path) -> None:
-    source = (
-        'import threading, time\nthreading.Thread(target=lambda: (time.sleep(0.5), print("late_7"))).start()\nprint("early_7")'
-    )
+    source = 'import threading, time\nthreading.Thread(target=lambda: (time.sleep(0.5), print("late_7"))).start()\nprint("early_7")'
     async with _build(tmp_path) as (build, path):
         woke = await kernel_wait.cell(build, source, timeout=30)
         assert woke.output == "early_7\n", woke

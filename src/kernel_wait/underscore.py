@@ -11,20 +11,23 @@
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from IPython.core.interactiveshell import ExecutionInfo, ExecutionResult, InteractiveShell
 
 _NAMES = ("_", "__", "___")
 _ABSENT = object()
 
 
-def load_ipython_extension(shell: Any) -> None:
+def load_ipython_extension(shell: InteractiveShell) -> None:
     before: dict[int, tuple[object, ...]] = {}
 
-    def remember(info: Any) -> None:
+    def remember(info: ExecutionInfo) -> None:
         if not info.store_history:
             before[threading.get_ident()] = tuple(shell.user_ns.get(name, _ABSENT) for name in _NAMES)
 
-    def restore(result: Any) -> None:
+    def restore(result: ExecutionResult) -> None:
         kept = before.pop(threading.get_ident(), None)
         if kept is None or result.result is None or shell.user_ns.get("_", _ABSENT) is not result.result:
             return

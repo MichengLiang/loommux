@@ -181,9 +181,7 @@ def test_watch_finished_once_registered_and_no_longer_running() -> None:
     assert finished(kernel_state(watches={"test": {"status": "cancelled", "output": "", "error": None}}))
 
 
-def watch(
-    status: str = "running", *, ticket: str | None = "cell-1", output: str = "", full_output: bool = False
-) -> dict[str, Any]:
+def watch(status: str = "running", *, ticket: str | None = "cell-1", output: str = "", full_output: bool = False) -> dict[str, Any]:
     return {"status": status, "output": output, "error": None, "ticket": ticket, "full_output": full_output}
 
 
@@ -569,9 +567,7 @@ class _Untouched:
         ("%%kernel_wait --wai 5\nx", {}, "--wai"),
     ],
 )
-async def test_cell_refuses_a_saying_given_in_two_places_and_submits_nothing(
-    source: str, given: dict[str, Any], problem: str
-) -> None:
+async def test_cell_refuses_a_saying_given_in_two_places_and_submits_nothing(source: str, given: dict[str, Any], problem: str) -> None:
     with pytest.raises(ValueError, match=problem):
         await waiting.cell(cast("ObjectHandle[Any]", _Untouched()), source, **given)
 

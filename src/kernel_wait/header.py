@@ -1,4 +1,6 @@
-"""格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定（要不要一次读完）与等它的说法（等谁、最多多久、多久没动静算卡住）。
+"""格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
+
+约定是要不要一次读完；等它的说法是等谁、最多多久、多久没动静算卡住。
 
 写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（``docs/design.rst`` 的“格子头：提交与等待写在一起”）。
 语法只写在这里一处，三个读者都用它，所以不会对语法各执一词：
@@ -17,9 +19,12 @@ import math
 import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 from IPython.core.inputtransformer2 import leading_empty_lines, leading_indent
+
+if TYPE_CHECKING:
+    from IPython.core.interactiveshell import InteractiveShell
 
 MAGIC = "kernel_wait"
 _PREFIX = f"%%{MAGIC}"
@@ -177,7 +182,7 @@ def _one_percent(line: str) -> None:
     raise UsageError(f"格子头写成 {_PREFIX}，两个百分号，写在格子的第一行")
 
 
-def load_ipython_extension(shell: Any) -> None:
+def load_ipython_extension(shell: InteractiveShell) -> None:
     shell.input_transformers_cleanup.append(dissolve)
     _misread.__doc__ = HELP
     shell.magics_manager.register_function(_misread, "cell", MAGIC)

@@ -73,20 +73,8 @@ class Wakeup:
         return current["ticket"]
 
     def __repr__(self) -> str:
-        lines = [f"Wakeup({self.reason}) · kernel {self.state.get('status')}"]
-        if (later := self.overtaken_by) is not None:
-            lines.append(f"  {self._recalled(later)}")
-            if self.entry is not None and self.entry["output"] is not None:
-                lines += _delivered(self.entry["output"], full_output=self.full_output, omitted=self._omitted)
-        elif (cell := self.state.get(self.slot)) is not None:
-            error = "" if cell["error"] is None else f" · {cell['error']}"
-            number = "" if cell["number"] is None else f" · In[{cell['number']}]"
-            lines.append(f"  {cell['ticket']}{number} {cell['status']}{error}")
-            if cell["status"] in ("queued", "running"):
-                # 还在跑的那一格没有产出可交：最后几行是进度。
-                lines += _progress(self.output)
-            else:
-                lines += _delivered(self.output, full_output=cell["full_output"], omitted=self._omitted)
+        later = self.overtaken_by
+        lines = [f"Wakeup({self.reason}) · kernel {self.state.get('status')}", *self._slot_lines(later)]
         if self.slot == "cell":
             for name in self.watches:
                 lines += self._watch(name)
@@ -95,6 +83,24 @@ class Wakeup:
         if self.slot == "cell" and later is None and self.notices:
             lines += ["<notice>", *self.notices, "</notice>"]
         return "\n".join(lines)
+
+    def _slot_lines(self, later: str | None) -> list[str]:
+        """这一页画的那一格或那一眼：一行它的样子，接着它照交付规则交出的输出。"""
+
+        if later is not None:
+            lines = [f"  {self._recalled(later)}"]
+            if self.entry is not None and self.entry["output"] is not None:
+                lines += _delivered(self.entry["output"], full_output=self.full_output, omitted=self._omitted)
+            return lines
+        if (cell := self.state.get(self.slot)) is None:
+            return []
+        error = "" if cell["error"] is None else f" · {cell['error']}"
+        number = "" if cell["number"] is None else f" · In[{cell['number']}]"
+        lines = [f"  {cell['ticket']}{number} {cell['status']}{error}"]
+        if cell["status"] in ("queued", "running"):
+            # 还在跑的那一格没有产出可交：最后几行是进度。
+            return lines + _progress(self.output)
+        return lines + _delivered(self.output, full_output=cell["full_output"], omitted=self._omitted)
 
     def _watch(self, name: str) -> list[str]:
         watch = self.state["watches"].get(name)

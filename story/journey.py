@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
 from typing import Any, cast
@@ -88,7 +88,7 @@ async def directory(client: PythonClient) -> list[str]:
         return [str(item.object_id) for item in await anext(listing)]
 
 
-async def browse(handle: ObjectHandle[Any], *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+async def browse(handle: ObjectHandle[Any], *args: object, **kwargs: object) -> list[dict[str, Any]]:
     """翻这一生的历史（kernel 对象的 history 命令）；句柄上命令的返回值没有类型，这里说出它的形状。"""
     return cast("list[dict[str, Any]]", await handle.history(*args, **kwargs))
 
@@ -169,9 +169,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
     assert nap["ticket"] == woke.ticket and took >= 1.2, (nap, took)
     page = repr(woke).splitlines()
     assert "  watch nap · ok" in page and "  │ rested" in page, repr(woke)
-    tell(
-        f"%%kernel_wait --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap · ok"
-    )
+    tell(f"%%kernel_wait --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap · ok")
 
 
 async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> None:
@@ -180,7 +178,14 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
     began = time.perf_counter()
     at: dict[str, float] = {}
 
-    async def waiter(label: str, handle: ObjectHandle[Any], until: Any, *, on: Any = None, **alarms: float) -> None:
+    async def waiter(
+        label: str,
+        handle: ObjectHandle[Any],
+        until: Callable[[Mapping[str, Any]], bool],
+        *,
+        on: Callable[[Mapping[str, Any]], object] | None = None,
+        **alarms: float,
+    ) -> None:
         woken[label] = await kernel_wait.wait(handle, until, on=on, **alarms)
         at[label] = time.perf_counter() - began
 
@@ -259,9 +264,7 @@ async def act_5_board(bench: Workbench, train: ObjectHandle[Any]) -> None:
     available = woke.state["machine"]["available_mib"]
     tell(f"看板上 build {rows['build']['memory_mib']} MiB、train {rows['train']['memory_mib']} MiB；这台机器可用 {available} MiB")
     ticket = str(await train.submit(HOG))
-    woke = await kernel_wait.wait(
-        board, lambda state: (state["kernels"].get("train", {}).get("memory_mib") or 0) > 300, timeout=15
-    )
+    woke = await kernel_wait.wait(board, lambda state: (state["kernels"].get("train", {}).get("memory_mib") or 0) > 300, timeout=15)
     assert woke.reason == "reached", woke.state
     now = await snapshot(train)
     assert (now["status"], now["cell"]["ticket"]) == ("busy", ticket), now
@@ -418,9 +421,7 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     assert pulse[0] in page[page.index("<notice>") :], repr(woke)
     tell(f"体征每格报一次平安：{pulse[0][:48]}…；输出只有 {woke.output.strip()!r}")
     # 环境的话有上界：一个说话者每格至多说多少 token。说超了是异常，换成一份指出说话与登记地方的报告。
-    woke = await kernel_wait.cell(
-        build, "from kernel_wait import speaker\nsay = speaker('长话', budget=50)\nsay('一句很长的话 ' * 60)"
-    )
+    woke = await kernel_wait.cell(build, "from kernel_wait import speaker\nsay = speaker('长话', budget=50)\nsay('一句很长的话 ' * 60)")
     reports = [notice for notice in woke.state["notices"] if notice.startswith("⚠ 环境的话越过上界：「长话」")]
     assert len(reports) == 1 and "上界 50（登记时给的）" in reports[0], woke.state["notices"]
     assert "说话的地方：" in reports[0] and "登记的地方：" in reports[0] and "line 3" in reports[0], reports[0]
@@ -431,9 +432,7 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
 
 async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -> None:
     act("第十幕 意外：监视出错、被取消，进程自己退出，重启")
-    await kernel_wait.cell(
-        build, "broken = Pipeline(items=6, needs_approval=False, break_at=2)\nwatches.start('broken', broken.run())"
-    )
+    await kernel_wait.cell(build, "broken = Pipeline(items=6, needs_approval=False, break_at=2)\nwatches.start('broken', broken.run())")
     woke = await kernel_wait.wait(build, kernel_wait.watch_finished("broken"), timeout=10)
     broken = woke.state["watches"]["broken"]
     assert (broken["status"], broken["error"]) == ("error", "RuntimeError: item 2 is malformed")

@@ -1,9 +1,12 @@
-# 环境与工具链缓存
-.venv/
-__pycache__/
-.ruff_cache/
-.pytest_cache/
-
-# 工作中的中间产物与 hora 桌面的备份：寿命与一次工作同频，不进仓库
+# docparts check 的临时状态（pytest basetemp、源码包）；工作中的中间产物也放这里。
 tmp/
+
+# docparts check 就地跑 pytest 与 ruff：不忽略这两样，跑一次检查项目自己就变脏。
+__pycache__/
+.coverage
+
+# uv build 的输出。
+dist/
+
+# hora 桌面的备份：寿命与一次工作同频，不进仓库。
 .hora/

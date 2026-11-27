@@ -90,18 +90,14 @@ class Daemon(LiveObject):
     public_errors = (NameTakenError,)
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
-    startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(
-        default_factory=list
-    )
+    startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
 
     def __init__(self, *, python: str, startup: list[str], open_kernel: Callable[[str, str], None]) -> None:
         self.python = python
         self.startup = startup
         self._open_kernel = open_kernel
 
-    def create(
-        self, name: Annotated[str, MinLen(1), Title("名字")], cwd: Annotated[str | None, Title("工作目录")] = None
-    ) -> None:
+    def create(self, name: Annotated[str, MinLen(1), Title("名字")], cwd: Annotated[str | None, Title("工作目录")] = None) -> None:
         """申请一个 kernel。
 
         当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成"没能启动"，原因写在它的 error 里。
@@ -140,9 +136,7 @@ async def daemon(
                 # 守护者在目录里看见这个对象，才为它起监督（docs/design.rst 的“监督看已经提交的状态”）。
                 objects.open(name, Kernel(cwd=cwd))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
-                runtime.attach(
-                    runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name)
-                )
+                runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
 
             tasks.start_soon(_spot, runtime, objects, lives, files, Path(sockets), tasks, name="kernel-wait directory")
             try:
@@ -217,52 +211,76 @@ async def _tend(
 
     cwd = str((await runtime.snapshot(name))["cwd"])
     process = KernelProcess(name=name, cwd=cwd, startup=files, sockets=Path(tempfile.mkdtemp(dir=sockets)))
-    launched = 0
-    sent: str | None = None
-    looked: str | None = None
-    life: _Life | None = None
-
-    def forget() -> None:
-        # 同名的新一生可能已经记下：只摘自己记的那一项。
-        if life is not None and lives.get(name) is life:
-            del lives[name]
-
+    tending = _Tending(runtime, lives, kernel, name, process)
     try:
         async with anyio.create_task_group() as tasks, aclosing(runtime.views(name, _plan)) as plans:
-            listening: _Listening | None = None
             async for plan in plans:
                 if plan.status == "stopping":
-                    forget()
-                    if listening is not None:
-                        await listening.stop()
-                    await process.stop()
+                    await tending.retire()
                     await objects.close(name)
                     return
-                if plan.status in ("starting", "restarting") and plan.launch != launched:
-                    launched = plan.launch
-                    forget()
-                    if listening is not None:
-                        await listening.stop()
-                    start = process.restart if process.started else process.start
-                    listening = await _launch(runtime, kernel, plan.launch, process, tasks, start)
-                    if listening is not None and process.life is not None:
-                        life = lives[name] = _Life(plan.launch, process.life)
-                        # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
-                        await runtime.submit(kernel._ready, plan.launch, process.pid, process.history)
-                    continue
-                if listening is None:
-                    continue
-                # 父消息号在下一个 await 之前交给读者：读者在这之前读不到这一格、这一眼的回音。
-                if plan.status == "busy" and (cell := _unsent(plan.cell, sent)) is not None:
-                    sent, source = cell
-                    listening.translator.expect(process.execute(source), sent)
-                if plan.status in ("idle", "busy") and (glance := _unsent(plan.glance, looked)) is not None:
-                    looked, source = glance
-                    listening.translator.expect(process.look(source), looked)
+                await tending.follow(plan, tasks)
     finally:
-        forget()
+        tending.forget()
         with anyio.CancelScope(shield=True):
             await process.stop()
+
+
+class _Tending:
+    """一个 kernel 的监督手上记着的：办到第几次拉起、发出过哪张票与哪一眼、此刻在听的那一生。"""
+
+    def __init__(self, runtime: Runtime, lives: Lives, kernel: Kernel, name: str, process: KernelProcess) -> None:
+        self._runtime = runtime
+        self._lives = lives
+        self._kernel = kernel
+        self._name = name
+        self._process = process
+        self._launched = 0
+        self._sent: str | None = None
+        self._looked: str | None = None
+        self._life: _Life | None = None
+        self._listening: _Listening | None = None
+
+    def forget(self) -> None:
+        """从 lives 里摘掉自己记的那一生。"""
+        # 同名的新一生可能已经记下：只摘自己记的那一项。
+        if self._life is not None and self._lives.get(self._name) is self._life:
+            del self._lives[self._name]
+
+    async def retire(self) -> None:
+        """回收：不再听，停下进程，收掉这一生。"""
+        self.forget()
+        if self._listening is not None:
+            await self._listening.stop()
+        await self._process.stop()
+
+    async def follow(self, plan: _Plan, tasks: TaskGroup) -> None:
+        """照一份已经提交的状态办事：该拉起就拉起，有排着、还没发出去的格子或一眼就发。"""
+        if plan.status in ("starting", "restarting") and plan.launch != self._launched:
+            await self._relaunch(plan.launch, tasks)
+            return
+        if self._listening is None:
+            return
+        # 父消息号在下一个 await 之前交给读者：读者在这之前读不到这一格、这一眼的回音。
+        if plan.status == "busy" and (cell := _unsent(plan.cell, self._sent)) is not None:
+            self._sent, source = cell
+            self._listening.translator.expect(self._process.execute(source), self._sent)
+        if plan.status in ("idle", "busy") and (glance := _unsent(plan.glance, self._looked)) is not None:
+            self._looked, source = glance
+            self._listening.translator.expect(self._process.look(source), self._looked)
+
+    async def _relaunch(self, launch: int, tasks: TaskGroup) -> None:
+        self._launched = launch
+        self.forget()
+        if self._listening is not None:
+            await self._listening.stop()
+        process = self._process
+        start = process.restart if process.started else process.start
+        self._listening = await _launch(self._runtime, self._kernel, launch, process, tasks, start)
+        if self._listening is not None and process.life is not None:
+            self._life = self._lives[self._name] = _Life(launch, process.life)
+            # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
+            await self._runtime.submit(self._kernel._ready, launch, process.pid, process.history)
 
 
 async def _launch(
@@ -346,9 +364,7 @@ async def _rounds(lives: Mapping[str, _Life]) -> AsyncIterator[Round]:
             cpu: float | None = None
             if (last := previous.get(life.cgroup)) is not None and now > last[1]:
                 cpu = round((used - last[0]) / ((now - last[1]) * 1e6) * 100, 1)
-            answers[name] = Usage(
-                launch=life.launch, memory_mib=round(memory / _MIB), cpu_percent=cpu, at=datetime.now().astimezone()
-            )
+            answers[name] = Usage(launch=life.launch, memory_mib=round(memory / _MIB), cpu_percent=cpu, at=datetime.now().astimezone())
         # 只留这一轮读到的：收走了的一生离开这里。
         previous = sampled
         yield Round(answers, None if first else _machine())

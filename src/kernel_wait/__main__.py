@@ -22,9 +22,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="kernel-wait", description="守护者：按名字拉起与收掉 IPython kernel。")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8811, help="端口；0 由系统挑一个空着的")
-    parser.add_argument(
-        "--startup", action="append", default=[], metavar="FILE", help="开机文件，每个 kernel 开机与重启时执行；可以给多次"
-    )
+    parser.add_argument("--startup", action="append", default=[], metavar="FILE", help="开机文件，每个 kernel 开机与重启时执行；可以给多次")
     parser.add_argument("--announce", action="store_true", help="开始听以后往标准输出报一行实际地址")
     options = parser.parse_args()
     # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/design.rst 的“守护者是一个

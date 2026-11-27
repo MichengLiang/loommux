@@ -349,9 +349,7 @@ async def test_a_long_watch_output_stays_whole_and_each_piece_is_one_append() ->
                 await runtime.submit(instance._accept, 1, WatchOutput("train", piece))
                 frame = await anext(frames)
                 assert isinstance(frame, StateUpdate)
-                assert [(op.kind, op.path, op.value) for op in frame.operations] == [
-                    ("append", ("watches", "train", "output"), piece)
-                ]
+                assert [(op.kind, op.path, op.value) for op in frame.operations] == [("append", ("watches", "train", "output"), piece)]
         assert (await state(handle))["watches"]["train"]["output"] == "".join(PIECES)
 
 

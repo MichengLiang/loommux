@@ -1,0 +1,292 @@
+# kernel-wait
+
+这份文件是源码的投影，不是一份要同步维护的文档：每一行都从 ``src/`` 与
+``tests/`` 下的源码读出，重跑 ``docparts map`` 即可重算；与源码不一致时
+检查会失败，所以它不会比源码旧。
+
+每个文件一段。首行是 ``文件名`` 与规模，下面是四个字段：
+
+* ``:F:`` 它负责什么，取自模块 docstring 的首段第一行；
+* ``:A:`` 它导出哪些名字，取自 ``__all__``；
+* ``:R:`` 依赖的两头：``→`` 是它依赖谁，``←`` 是谁依赖它；都按 import 语句
+  算，只算仓库内部；
+* ``:S:`` 是读代码读不出来、又错不得的约束；括号里是它在源码中的行号。
+
+规模写在方括号里：[T] 不足 100 行、[S] 100 到 200、[M] 200 到 400、[L] 更多。
+同一目录内按被依赖次数从多到少排——排得越前，动它牵得越广。
+``:S: -`` 与 ``:A: -`` 表示这一项确实为空，不是漏填。
+
+拿到一个不熟的仓库：先扫文件名与 ``:F:``，找到你要说的那个词落在哪个
+文件；再看目标文件的 ``:R: ←``，那是动手时要连带检查的清单；动手之前
+看 ``:S:``，那是不能改错的地方。设计理由与跨模块的推导在
+``docs/explanation/``，不在这份文件里。
+
+## src/kernel_wait
+
+``kernel_wait/`` [T]
+   :F: kernel-wait：格子只启动，等待在别处。
+   :A: Daemon, Kernel, NameTakenError, Wakeup, cell, cell_finished, cell_part, cell_settled, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
+   :R: → application.py, kernel.py, sideband.py, waiting.py
+   :R: ← test_cell_watches.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :S: ``-``
+
+``events.py`` [T]
+   :F: 读者交给 kernel 对象的事件。kernel 对象只认这些，不懂 Jupyter 协议（翻译在 :mod:`kernel_wait.reader`）。
+   :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice
+   :R: → ``-``
+   :R: ← application.py, history.py, kernel.py, reader.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_waiting.py
+   :S: ``-``
+
+``kernel.py`` [L]
+   :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
+   :A: Cell, Watch, Entry, Kernel
+   :R: → delivery.py, header.py, events.py
+   :R: ← kernel_wait/, application.py, board.py, test_board.py, test_history_command.py, test_kernel.py, test_supervision.py, test_waiting.py
+   :S: ``-``
+
+``delivery.py`` [S]
+   :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
+   :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
+   :R: → ``-``
+   :R: ← history.py, kernel.py, sideband.py, waiting.py, test_delivery.py, test_kernel.py
+   :S: ``-``
+
+``application.py`` [L]
+   :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数。
+   :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, Daemon
+   :R: → board.py, events.py, kernel.py, process.py, reader.py
+   :R: ← kernel_wait/, __main__.py, test_board.py, test_reaping.py
+   :S: ``-``
+
+``sideband.py`` [M]
+   :F: 旁路消息：监视对守护者说的控制话（``docs/spec.rst`` 的"旁路消息"），以及环境的话（workbench 的 notice 约定）。
+   :A: MIME, NOTICE_MIME, FRAMES, NoticeFields, Registered, Done, send, notify, speaker, here, load_ipython_extension, payload_in, notice_in, notice_fields
+   :R: → delivery.py
+   :R: ← kernel_wait/, reader.py, watches.py, test_reader.py
+   :S: ``-``
+
+``header.py`` [S]
+   :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
+   :A: MAGIC, HeaderError, Header, read, read_look, dissolve, HELP, load_ipython_extension
+   :R: → ``-``
+   :R: ← kernel.py, waiting.py, test_header.py
+   :S: ``-``
+
+``reader.py`` [S]
+   :F: 读者：读一个 kernel 的 iopub 与 shell 两个通道，把 Jupyter 消息译成 kernel 对象认得的事件。
+   :A: Translator
+   :R: → sideband.py, events.py
+   :R: ← application.py, history.py, test_reader.py
+   :S: ``-``
+
+``board.py`` [S]
+   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/spec.rst`` 的"对象 board"）。
+   :A: Usage, Summary, Row, Machine, Round, Board, summary_of
+   :R: → kernel.py
+   :R: ← application.py, test_board.py
+   :S: ``-``
+
+``process.py`` [M]
+   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
+   :A: READY_SECONDS, SCOPE, KernelProcess
+   :R: → ``-``
+   :R: ← application.py, test_lifeline.py
+   :S: ``-``
+
+``waiting.py`` [M]
+   :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
+   :A: DEFAULT_SECONDS, Wakeup, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :R: → delivery.py, header.py
+   :R: ← kernel_wait/, test_waiting.py
+   :S: ``-``
+
+``underscore.py`` [T]
+   :F: kernel 里：不进历史的执行（看一眼）不改 ``_``，作为 IPython 扩展加载（``--ext kernel_wait.underscore``）。
+   :A: load_ipython_extension
+   :R: → ``-``
+   :R: ← test_underscore.py
+   :S: ``-``
+
+``__main__.py`` [T]
+   :F: 守护进程：``python -m kernel_wait``，或安装后的 ``kernel-wait`` 命令。
+   :A: main
+   :R: → application.py
+   :R: ← ``-``
+   :S: ``-``
+
+``history.py`` [M]
+   :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
+   :A: READ_SECONDS, Outputs, load_ipython_extension
+   :R: → delivery.py, events.py, reader.py
+   :R: ← ``-``
+   :S: ``-``
+
+``lifeline.py`` [S]
+   :F: kernel 里：守护者不在了，这一生自己收掉。
+   :A: load_ipython_extension
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``wakeup.py`` [T]
+   :F: kernel 里：让 SIGINT 叫醒事件循环，作为 IPython 扩展加载（``--ext kernel_wait.wakeup``）。
+   :A: load_ipython_extension
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``watches.py`` [S]
+   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext kernel_wait.watches``）。
+   :A: Watch, Watches, load_ipython_extension
+   :R: → sideband.py
+   :R: ← ``-``
+   :S: ``-``
+
+## tests
+
+``test_board.py`` [S]
+   :F: 看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（docs/spec.rst 的"对象 board"）。
+   :A: ``-``
+   :R: → application.py, board.py, events.py, kernel.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_cell_watches.py`` [T]
+   :F: cell 等这一格登记的监视、格子头（docs/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_delivery.py`` [T]
+   :F: 交付规则：看得见的字、o200k 的 token 数与上界、提示语（docs/spec.rst 的“醒来那一页”）。
+   :A: ``-``
+   :R: → delivery.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_entry.py`` [T]
+   :F: 守护进程的入口：``--port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（docs/spec.rst 的“托管”）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_header.py`` [T]
+   :F: 格子头：语法、kernel 里的转换（docs/spec.rst 的“格子头”）。
+   :A: ``-``
+   :R: → header.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_history_command.py`` [S]
+   :F: kernel 对象的只读命令 ``history``：翻这一生的历史（docs/spec.rst 的“历史”）。
+   :A: ``-``
+   :R: → kernel_wait/, events.py, kernel.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_history_outputs.py`` [S]
+   :F: kernel 里的记录器（``kernel_wait.history``）：每一格的完整输出写进这一生的历史库（docs/design.rst 的“这一生的历史”）。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_interrupt.py`` [T]
+   :F: 中断只打前台（docs/design.rst 的“中断只打前台”）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_kernel.py`` [L]
+   :F: kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（docs/spec.rst 的"kernel 对象"）。
+   :A: ``-``
+   :R: → delivery.py, events.py, kernel.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_life_history.py`` [S]
+   :F: 每一生一个历史库（docs/design.rst 的“这一生的历史”）：kernel 的输入写进这一生自己的库，这一生结束时删掉。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_lifeline.py`` [M]
+   :F: 守护者不在了，这一生自己收掉（docs/design.rst 的同名一节）：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
+   :A: ``-``
+   :R: → kernel_wait/, process.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_look.py`` [T]
+   :F: 看一眼（docs/design.rst 的“看一眼”）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_notices.py`` [T]
+   :F: 环境的话从哪里来（docs/design.rst 的“环境的话：信封、上界与来源”）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_outputs.py`` [T]
+   :F: ``Outputs``：kernel 里读这一生每一格的输出（docs/design.rst 的“在 kernel 里读这一生的输出”）。起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_package.py`` [T]
+   :F: 包的公开名字：导入子模块不改变它们指的东西。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_reader.py`` [S]
+   :F: 读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（docs/spec.rst 的"读者的翻译"）。
+   :A: ``-``
+   :R: → sideband.py, events.py, reader.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_readings.py`` [S]
+   :F: 看板的读数：这一生的 cgroup 的工作集（docs/design.rst 的“看板：守护者去问，大家来看”）。起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_reaping.py`` [S]
+   :F: 一生一个 cgroup（docs/design.rst 的“一生一个 cgroup”）：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
+   :A: ``-``
+   :R: → kernel_wait/, application.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_supervision.py`` [T]
+   :F: 监督看已经提交的状态（docs/design.rst 的“监督看已经提交的状态”）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/, kernel.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_underscore.py`` [T]
+   :F: kernel 里：不进历史的执行不改 ``_``（docs/design.rst 的“看一眼”）。用一个只有命名空间与事件的 shell 替身。
+   :A: ``-``
+   :R: → underscore.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_waiting.py`` [L]
+   :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/spec.rst 的"观察者的等"）。
+   :A: ``-``
+   :R: → waiting.py, events.py, kernel.py
+   :R: ← ``-``
+   :S: ``-``

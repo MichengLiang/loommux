@@ -90,9 +90,7 @@ async def test_a_restart_starts_the_new_life_with_an_empty_history(tmp_path: Pat
         await _written(path, "mark_7411")
         launch = (await build.snapshot()).to_dict()["launch"]
         await build.restart()
-        woke = await kernel_wait.wait(
-            build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30
-        )
+        woke = await kernel_wait.wait(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30)
         assert woke.reason == "reached", woke
         assert await _history_file(build) == path
         await _run(build, "mark_7412 = 1")
@@ -118,9 +116,7 @@ async def test_a_cell_carries_the_number_ipython_gave_it_and_a_new_life_counts_f
         assert (first.state["cell"]["number"], second.state["cell"]["number"]) == (1, 2)
         launch = (await build.snapshot()).to_dict()["launch"]
         await build.restart()
-        woke = await kernel_wait.wait(
-            build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30
-        )
+        woke = await kernel_wait.wait(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30)
         assert woke.reason == "reached", woke
         assert (await kernel_wait.cell(build, "3", timeout=30)).state["cell"]["number"] == 1
 

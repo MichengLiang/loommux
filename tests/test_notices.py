@@ -69,9 +69,9 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(t
         woke = await kernel_wait.cell(build, source, timeout=30)
         (report,) = woke.notices
         lines = report.splitlines()
-        assert lines[0] == (
-            "⚠ 环境的话越过上界：「训练进度」在这一格说了 120 token，上界 100（登记时给的）；它在这一格说的话没有留下。"
-        ), report
+        assert lines[0] == ("⚠ 环境的话越过上界：「训练进度」在这一格说了 120 token，上界 100（登记时给的）；它在这一格说的话没有留下。"), (
+            report
+        )
         assert lines[lines.index("说话的地方：") + 1].endswith(", line 4, in <module>"), report
         assert lines[lines.index("登记的地方：") + 1].endswith(", line 2, in <module>"), report
 

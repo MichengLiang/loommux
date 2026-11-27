@@ -29,9 +29,7 @@ def test_special_token_spellings_are_ordinary_text() -> None:
 
 def test_a_prompt_counts_lines_letters_and_size_of_the_visible_text() -> None:
     text = "数据\n" * 1000
-    assert delivery.omitted_glance(text).splitlines()[0] == (
-        "输出已省略：1,000 行，3,000 字，6.84 KiB；超过 8,192 token 的上限。"
-    )
+    assert delivery.omitted_glance(text).splitlines()[0] == ("输出已省略：1,000 行，3,000 字，6.84 KiB；超过 8,192 token 的上限。")
     assert delivery.omitted_glance("x").splitlines()[0].startswith("输出已省略：1 行，1 字，1 B；")
 
 

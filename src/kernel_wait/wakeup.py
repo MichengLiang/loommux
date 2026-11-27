@@ -15,14 +15,21 @@ import asyncio
 import signal
 import socket
 import threading
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from IPython.core.interactiveshell import InteractiveShell
 
 
-def load_ipython_extension(shell: Any) -> None:
+# 一个 kernel 进程只有一个 shell、一个主线程的事件循环：唤醒的两端放在这里，不挂到 shell 上它没有的属性里。
+_ENDS: list[socket.socket] = []
+
+
+def load_ipython_extension(shell: InteractiveShell) -> None:
     # 扩展在 kernel 开机时加载，那时事件循环还没转起来：取它要经 asyncio.get_event_loop()，会发 DeprecationWarning
     # （Python 3.14 起报错，tornado 的 IOLoop.current() 也一样，实测）。第一格执行之前循环已经在转，在那时登记；开机文件
     # 不经过 run_cell，不触发它。
-    def register(*_: Any) -> None:
+    def register(*_: object) -> None:
         # 子壳里的执行（看一眼）也触发 pre_run_cell，可它跑在别的线程上：set_wakeup_fd 只能在主线程调用，要挂的也是
         # 主线程的事件循环。留给主线程上的第一格，钩子不摘（docs/design.rst 的“中断只打前台”）。
         if threading.current_thread() is not threading.main_thread():
@@ -33,7 +40,7 @@ def load_ipython_extension(shell: Any) -> None:
         send.setblocking(False)
         asyncio.get_running_loop().add_reader(receive.fileno(), receive.recv, 4096)
         signal.set_wakeup_fd(send.fileno(), warn_on_full_buffer=False)
-        # 两端随 shell 活着：socket 对象被回收就会关掉描述符，唤醒随之失效。
-        shell.kernel_wait_wakeup = (receive, send)
+        # 两端随这个进程活着：socket 对象被回收就会关掉描述符，唤醒随之失效。
+        _ENDS.extend((receive, send))
 
     shell.events.register("pre_run_cell", register)

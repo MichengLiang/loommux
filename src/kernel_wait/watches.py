@@ -19,12 +19,15 @@ import math
 import traceback
 import uuid
 from collections.abc import Awaitable, Iterator
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import anyio
 from IPython.display import display
 
 from kernel_wait import sideband
+
+if TYPE_CHECKING:
+    from ipykernel.zmqshell import ZMQInteractiveShell
 
 type WatchStatus = Literal["running", "ok", "error", "cancelled"]
 
@@ -52,7 +55,7 @@ class Watch:
 class Watches:
     """登记处：名字到监视的映射，加上运行它们的任务组。"""
 
-    def __init__(self, shell: Any) -> None:
+    def __init__(self, shell: ZMQInteractiveShell) -> None:
         self._shell = shell
         self._by_name: dict[str, Watch] = {}
         self._send, self._receive = anyio.create_memory_object_stream[Watch](math.inf)
@@ -122,5 +125,5 @@ class Watches:
         return "Watches(" + ", ".join(f"{watch.name}={watch.status}" for watch in self) + ")"
 
 
-def load_ipython_extension(shell: Any) -> None:
+def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
     shell.push({"watches": Watches(shell)})

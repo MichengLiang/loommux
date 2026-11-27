@@ -1,4 +1,6 @@
-"""kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它；作为 IPython 扩展加载（``--ext kernel_wait.history``）。
+"""kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
+
+作为 IPython 扩展加载（``--ext kernel_wait.history``）。
 
 历史库是 IPython 自己的那一个（守护者用 ``--HistoryManager.hist_file`` 把它指到这个 kernel 的目录里）：输入由 IPython
 写进 ``history`` 表，这里把输出写进 ``output_history`` 表。``db_log_output`` 保持 False，IPython 不碰这张表，它只有这里
@@ -13,12 +15,17 @@ from __future__ import annotations
 import queue
 import sqlite3
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 from kernel_wait import delivery
 from kernel_wait.events import CellFinished, CellOutput
 from kernel_wait.reader import Message, Translator
+
+if TYPE_CHECKING:
+    from ipykernel.zmqshell import ZMQInteractiveShell
+    from IPython.core.history import HistoryManager
 
 type Key = tuple[int, int]
 """历史库里一格的钥匙：（会话, 格子号）。"""
@@ -44,7 +51,7 @@ class _Read:
 
     key: Key | None
     done: threading.Event = field(default_factory=threading.Event)
-    answer: Any = None
+    answer: object = None
     error: BaseException | None = None
 
 
@@ -56,7 +63,7 @@ class Outputs:
     历史，不在这里，它们的原文在 kernel 对象上。
     """
 
-    def __init__(self, inbox: queue.SimpleQueue[_Line | _Read | Message], history: Any) -> None:
+    def __init__(self, inbox: queue.SimpleQueue[_Line | _Read | Message], history: HistoryManager) -> None:
         self._inbox = inbox
         self._history = history
 
@@ -72,13 +79,13 @@ class Outputs:
         # bool 是 int 的子类；Outputs[True] 多半是写错了，不当成第 1 格。
         if isinstance(number, bool) or not isinstance(number, int):
             raise TypeError(f"格子号是一个 int，收到 {type(number).__name__}")
-        return self._ask((self._history.session_number, number))
+        return cast("str", self._ask((self._history.session_number, number)))
 
     def numbers(self) -> list[int]:
         """这一生进了历史、此刻读得到的格子号，从小到大。"""
-        return self._ask(None)
+        return cast("list[int]", self._ask(None))
 
-    def _ask(self, key: Key | None) -> Any:
+    def _ask(self, key: Key | None) -> object:
         # 不直接读库：上一格的收尾消息可能还排在记录线程的收件箱里，它还没写下。收件箱是先进先出的，读请求排在这一下
         # 之前发出的一切后面，记录线程处理到它时，它们都已处理完（docs/design.rst 的“在 kernel 里读这一生的输出”）。
         request = _Read(key)
@@ -98,18 +105,17 @@ class Outputs:
         )
 
 
-def load_ipython_extension(shell: Any) -> None:
+def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
     kernel = shell.kernel
     history = shell.history_manager
+    assert history is not None
     inbox: queue.SimpleQueue[_Line | _Read | Message] = queue.SimpleQueue()
-    original = kernel.session.send
 
     # 在 send 上接，不用 IPython 自己在内存里收的输出（history_manager.outputs）：它在 ipykernel 里收不到异步格子的
     # 标准输出、把 display 记到下一格、收不到迟到的输出，与子壳交错时还会泄漏。前端实际收到的就是经这里发出的那些
     # 消息：kernel、展示、displayhook、标准输出与标准错误共用这一个 session，主线程、IOPub 线程、子壳线程都经过它。
     # 这里在发送者的线程上，只放进队列，翻译与写库在记录线程里做。
-    def send(stream: Any, msg_or_type: Any, *args: Any, **kwargs: Any) -> Message:
-        message = original(stream, msg_or_type, *args, **kwargs)
+    def keep(message: Message) -> None:
         if message["msg_type"] == "execute_input":
             # execute_input 在执行这次请求的线程上发出，此刻的 get_parent() 就是这次请求；一眼带的格子号与下一格相同，
             # 凭它的 store_history=False 不记。
@@ -118,12 +124,23 @@ def load_ipython_extension(shell: Any) -> None:
                 key = (history.session_number, message["content"]["execution_count"])
                 inbox.put(_Line(message["parent_header"]["msg_id"], key))
         inbox.put(message)
-        return message
 
-    kernel.session.send = send
+    kernel.session.send = _after(kernel.session.send, keep)
     threading.Thread(target=_record, args=(inbox, str(history.hist_file)), name="kernel-wait history", daemon=True).start()
     # %who 不列它：它属于 kernel，不是使用者的东西。
     shell.push({"Outputs": Outputs(inbox, history)}, interactive=False)
+
+
+def _after[**P](send: Callable[P, Message | None], keep: Callable[[Message], None]) -> Callable[P, Message | None]:
+    """包住 ``send``：实参原样转交，发出去的那条消息再交给 ``keep``。"""
+
+    def sending(*args: P.args, **kwargs: P.kwargs) -> Message | None:
+        message = send(*args, **kwargs)
+        if message is not None:
+            keep(message)
+        return message
+
+    return sending
 
 
 def _record(inbox: queue.SimpleQueue[_Line | _Read | Message], path: str) -> None:
@@ -134,41 +151,56 @@ def _record(inbox: queue.SimpleQueue[_Line | _Read | Message], path: str) -> Non
     页缓存里，进程死了它还在。
     """
 
-    translator = Translator()
-    keys: dict[str, Key] = {}
-    seen: set[Key] = set()
-    pending: dict[Key, list[str]] = {}
-    finished: set[Key] = set()
-    late: set[Key] = set()
-    connection = sqlite3.connect(path, timeout=30)
-    connection.execute("PRAGMA synchronous=OFF")
-    while True:
-        try:
-            item = inbox.get_nowait() if late else inbox.get()
-        except queue.Empty:
-            _write(connection, pending, late)
-            late.clear()
-            continue
-        if isinstance(item, _Line):
-            ticket = f"{item.key[0]}/{item.key[1]}"
-            keys[ticket] = item.key
-            seen.add(item.key)
-            translator.expect(item.msg_id, ticket)
-            continue
-        if isinstance(item, _Read):
-            _answer(item, connection, seen, pending)
-            continue
-        for event in translator.iopub(item) + translator.shell(item):
+    # SQLite 的连接只能在建它的线程里用：记录器在记录线程里建。
+    _Recorder(path).run(inbox)
+
+
+class _Recorder:
+    """记录线程手上的东西：翻译器、格子号、还没写下的输出、已经结束与有迟到输出的格子。"""
+
+    def __init__(self, path: str) -> None:
+        self._translator = Translator()
+        self._keys: dict[str, Key] = {}
+        self._seen: set[Key] = set()
+        self._pending: dict[Key, list[str]] = {}
+        self._finished: set[Key] = set()
+        self._late: set[Key] = set()
+        self._connection = sqlite3.connect(path, timeout=30)
+        self._connection.execute("PRAGMA synchronous=OFF")
+
+    def run(self, inbox: queue.SimpleQueue[_Line | _Read | Message]) -> None:
+        while True:
+            try:
+                item = inbox.get_nowait() if self._late else inbox.get()
+            except queue.Empty:
+                _write(self._connection, self._pending, self._late)
+                self._late.clear()
+                continue
+            if isinstance(item, _Line):
+                self._expect(item)
+            elif isinstance(item, _Read):
+                _answer(item, self._connection, self._seen, self._pending)
+            else:
+                self._translate(item)
+
+    def _expect(self, line: _Line) -> None:
+        ticket = f"{line.key[0]}/{line.key[1]}"
+        self._keys[ticket] = line.key
+        self._seen.add(line.key)
+        self._translator.expect(line.msg_id, ticket)
+
+    def _translate(self, message: Message) -> None:
+        for event in self._translator.iopub(message) + self._translator.shell(message):
             match event:
                 case CellOutput(ticket, text):
-                    key = keys[ticket]
-                    pending.setdefault(key, []).append(text)
-                    if key in finished:
-                        late.add(key)
+                    key = self._keys[ticket]
+                    self._pending.setdefault(key, []).append(text)
+                    if key in self._finished:
+                        self._late.add(key)
                 case CellFinished(ticket):
-                    key = keys[ticket]
-                    finished.add(key)
-                    _write(connection, pending, {key})
+                    key = self._keys[ticket]
+                    self._finished.add(key)
+                    _write(self._connection, self._pending, {key})
                 case _:
                     pass
 
@@ -200,7 +232,6 @@ def _write(connection: sqlite3.Connection, pending: dict[Key, list[str]], keys: 
     rows = [(*key, "".join(pending.pop(key, []))) for key in keys]
     with connection:
         connection.executemany(
-            "INSERT INTO output_history VALUES (?, ?, ?) "
-            "ON CONFLICT (session, line) DO UPDATE SET output = output || excluded.output",
+            "INSERT INTO output_history VALUES (?, ?, ?) ON CONFLICT (session, line) DO UPDATE SET output = output || excluded.output",
             rows,
         )

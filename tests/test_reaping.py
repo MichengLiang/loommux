@@ -132,9 +132,7 @@ async def test_the_daemon_leaving_reaps_every_kernel_life(tmp_path: Path) -> Non
         _kill_leftovers(marks)
 
 
-async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """kernel 继承守护者的环境：总线指到不存在的地方，systemd-run 开不了 scope，原因是它自己的话。"""
 
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus")

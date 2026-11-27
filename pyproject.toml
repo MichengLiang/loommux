@@ -1,3 +1,6 @@
+# ========================================
+# 项目元数据
+# ========================================
 [project]
 name = "kernel-wait"
 version = "0.1.0"
@@ -6,7 +9,10 @@ readme = "README.rst"
 authors = [
     { name = "弥澄亮", email = "t103ooooo@stu.mju.edu.cn" }
 ]
-requires-python = ">=3.13.16"
+# 所有生成项目与 workbench 根工作区保持同一个 Python 版本基线。
+requires-python = ">=3.13"
+# 这里只声明项目运行时真正需要的依赖；Pytest、Ruff 和 BasedPyright
+# 等通用开发工具由根工作区的 dependency group 统一提供。
 dependencies = [
     "anyio>=4.16.0",
     "hypermorph[http]",
@@ -16,34 +22,158 @@ dependencies = [
     "tiktoken>=0.14.0",
 ]
 
+# ========================================
+# CLI 命令入口
+# ========================================
+# 守护进程：python -m kernel_wait 的同一个入口。
 [project.scripts]
 kernel-wait = "kernel_wait.__main__:main"
 
+# ========================================
+# 构建系统
+# ========================================
+# 这是标准纯 Python src-layout 项目，使用 uv 官方的 uv_build；
+# 不需要为每个 workspace member 引入额外的构建框架。
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+# 源码包带上 tests/ 与 docs/ 两个目录。复现文档少不得哪些文件，由 docparts 从项目树推（docparts.checks.expected_sources），docparts check 的 sdist 一步核对它们都在包里。
+source-include = [
+    "tests/**",
+    "docs/**",
+]
+
+# Hypermorph 是工作区成员，以可编辑的方式用它：两个项目常常一起改。
+[tool.uv.sources]
+hypermorph = { workspace = true }
+
+# ========================================
+# BasedPyright - 目录级别类型检查
+# ========================================
+[tool.basedpyright]
+# BasedPyright 支持以下常用检查模式：
+# off         - 完全关闭类型检查
+# basic       - 基本类型检查
+# standard    - 标准类型检查
+# strict      - 严格类型检查
+# recommended - 推荐类型检查
+# all         - BasedPyright 提供的最严格模式
+#
+# 模板默认使用 standard，在日常项目中兼顾检查强度和第三方库兼容性。
+typeCheckingMode = "standard"
+pythonVersion = "3.13"
+include = ["src"]
+exclude = [
+    "**/__pycache__",
+    # 测试代码主要表达行为和边界，不强制继承生产源码的类型策略。
+    "tests",
+    "tests/**",
+    "**/tests",
+    "**/tests/**",
+    "**/test_*.py",
+    "**/*_test.py",
+    "**/.venv",
+]
+
+# 第三方库缺少类型存根时不阻断当前项目。
+reportMissingTypeStubs = false
+# 不允许用普通 `# type: ignore` 无约束地吞掉类型问题。
+enableTypeIgnoreComments = false
+# 禁用旧的可达性分析标记，使用当前更准确的诊断规则。
+enableReachabilityAnalysis = false
+# 不可达代码在模板项目中不单独报告，避免与旧分析行为产生噪声。
+reportUnreachable = "none"
+
+# 暂时没有目录需要单独覆盖类型检查环境；以后有真实差异时再添加。
+executionEnvironments = []
+
+# ========================================
+# Ruff - 代码规范与格式化
+# ========================================
 [tool.ruff]
-line-length = 130
+# 140 是量出来的（2026-11-27，Hypermorph、docparts、hora 共 3.1 万行模型写的代码）：99% 的代码行不超过 138 列，
+# 在 140 下格式化器拆开的不到 1%，写成一行的照旧是一行。拆开的语句会不会被拼回去，由魔术尾逗号管，不由行宽管：
+# 拆开时末尾留逗号，任何行宽都不拼；没留逗号的，拼回去也不超过 140 列。从前的 220 让格式化器把有意拆开、
+# 却没留逗号的语句拼成一长行。
+line-length = 140
 target-version = "py313"
+# Markdown 中的代码示例独立维护，避免编辑器直接传入 README 时改写代码围栏。
+extend-exclude = ["*.md"]
+force-exclude = true
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
-# 文档与旁白是中文，全角标点是有意的。
-ignore = ["RUF001", "RUF002", "RUF003"]
+# 默认启用适合现代 Python 项目的核心规则集。
+select = [
+    "E",      # pycodestyle errors
+    "F",      # Pyflakes
+    "I",      # import 排序
+    "N",      # PEP 8 命名
+    "UP",     # Python 版本升级建议
+    "B",      # flake8-bugbear
+    "A",      # 避免覆盖 Python 内置名称
+    "ANN",    # 生产源码类型注解
+    "C4",     # 推导式简化
+    "SIM101", # 合并同一对象的多个 isinstance 检查
+    "SIM102", # 合并可以折叠的嵌套 if
+    "SIM109", # 合并同一对象的多个相等比较
+    "PIE794", # 重复的类字段定义
+    "RUF068", # __all__ 中的重复名称
+    "C901",   # McCabe 圈复杂度
+    # 本项目加的：守护者与 kernel 两边都是 AnyIO/asyncio 代码，阻塞调用、丢掉的任务、超时写法由它查。
+    "ASYNC",
+]
 
+ignore = [
+    "E501",   # 行长由 formatter 按上面的 line-length 管理
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+# 测试代码以断言表达力和故障构造为先，不要求与生产源码完全相同的规则。
 [tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "ANN",    # 测试函数和辅助对象不强制完整类型注解
+    "B017",   # 测试异常边界时允许捕获宽泛异常
+    "E402",   # 个别测试可在准备运行环境后再导入模块
+    "E501",   # 较长断言优先保持语义完整
+    "F841",   # 测试夹具允许保留只用于触发副作用的局部变量
+    "D",      # 测试不强制 docstring
+    "S101",   # pytest 测试必须使用 assert
+    "C901",   # McCabe 圈复杂度
+]
 # wait 与 cell 的 timeout 是观察者的闹钟，到点是一种结果（理由写在 waiting.py 的 wait 上方）。
 "src/kernel_wait/waiting.py" = ["ASYNC109"]
 
-[tool.basedpyright]
-include = ["src", "story", "tests"]
-typeCheckingMode = "standard"
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+# Python docstring 中的代码示例由作者维护，不让 formatter 自动改写。
+docstring-code-format = false
 
+# ========================================
+# Pytest - 测试与覆盖率
+# ========================================
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+python_files = "test_*.py"
+python_functions = "test_*"
+addopts = [
+    "-v",                         # 显示每个测试用例
+    "--tb=short",                 # 保留有效调用栈，同时避免输出过度膨胀
+    "--cov=kernel_wait",          # 覆盖率目标必须对应真实 Python 导入包
+    "--cov-report=term-missing",  # 在终端列出尚未覆盖的代码行
+]
 
-[tool.uv.sources]
+# 当前模板没有自定义 marker；需要区分慢速或集成测试时在这里统一声明。
+markers = []
 
-[tool.uv.sources.hypermorph]
-workspace = true
+
+[tool.complexipy]
+paths = ["src"]
+max-complexity-allowed = 15
+failed = true
+sort = "desc"
+check-script = false

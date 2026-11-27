@@ -14,6 +14,7 @@ from typing import Any, Literal
 import anyio
 from anyio.streams.memory import MemoryObjectSendStream
 from jupyter_client.asynchronous.client import AsyncKernelClient
+from jupyter_client.channels import AsyncZMQSocketChannel
 
 from kernel_wait import sideband
 from kernel_wait.events import (
@@ -131,7 +132,7 @@ class Translator:
 async def pump(client: AsyncKernelClient, translator: Translator, events: MemoryObjectSendStream[Event]) -> None:
     """读两个通道，直到被取消；每条消息译出的事件依次送出。"""
 
-    async def read(channel: Any, translate: Callable[[Message], list[Event]]) -> None:
+    async def read(channel: AsyncZMQSocketChannel, translate: Callable[[Message], list[Event]]) -> None:
         while True:
             for event in translate(await channel.get_msg(timeout=None)):
                 events.send_nowait(event)

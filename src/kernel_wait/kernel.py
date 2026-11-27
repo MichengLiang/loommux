@@ -153,9 +153,7 @@ class Kernel(LiveObject):
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/design.rst）。这一格没跑完，
     # 它打印的都是此刻，不裁（docs/design.rst 的“kernel 对象只放此刻”）。
-    output: Annotated[
-        str, Title("输出"), Description("最近一格的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")
-    ] = ""
+    output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")] = ""
     # 最近一眼：走这一生的子壳、不进历史的一次执行，与最近一格并排，下一眼来了覆盖（docs/design.rst 的“看一眼”）。
     glance: Annotated[Cell | None, Title("最近一眼"), Description("看一眼交进来时覆盖")] = None
     glance_output: Annotated[
@@ -403,25 +401,39 @@ class Kernel(LiveObject):
         if launch != self.launch:
             return
         match event:
-            case CellRunning(ticket, number):
-                if (cell := self._slot(ticket)) is not None and cell["status"] == "queued":
-                    cell["status"] = "running"
-                # 一眼不进历史：它带的号是下一格的（它不推进计数），不记。
-                if (cell := self._current(ticket)) is not None:
-                    cell["number"] = number
-                    self._numbers[ticket] = number
+            case CellRunning():
+                self._running(event)
             case CellOutput(ticket, text):
                 if self._current(ticket) is not None:
                     self.output += text
                 elif self._glancing(ticket) is not None:
                     self.glance_output += text
-            case CellFinished(ticket, status, error):
-                if (cell := self._slot(ticket)) is not None and cell["status"] in _UNFINISHED:
-                    cell["status"] = status
-                    cell["error"] = error
-                    # 一眼看完不动 status：它与前台这一格无关。
-                    if self._current(ticket) is not None and self.status == "busy":
-                        self.status = "idle"
+            case CellFinished():
+                self._finished(event)
+            case WatchStarted() | WatchOutput() | WatchFinished():
+                self._watch_event(event)
+            case Notice():
+                self._hear(event)
+
+    def _running(self, event: CellRunning) -> None:
+        if (cell := self._slot(event.ticket)) is not None and cell["status"] == "queued":
+            cell["status"] = "running"
+        # 一眼不进历史：它带的号是下一格的（它不推进计数），不记。
+        if (cell := self._current(event.ticket)) is not None:
+            cell["number"] = event.number
+            self._numbers[event.ticket] = event.number
+
+    def _finished(self, event: CellFinished) -> None:
+        if (cell := self._slot(event.ticket)) is None or cell["status"] not in _UNFINISHED:
+            return
+        cell["status"] = event.status
+        cell["error"] = event.error
+        # 一眼看完不动 status：它与前台这一格无关。
+        if self._current(event.ticket) is not None and self.status == "busy":
+            self.status = "idle"
+
+    def _watch_event(self, event: WatchStarted | WatchOutput | WatchFinished) -> None:
+        match event:
             case WatchStarted(name, ticket, full_output):
                 self.watches[name] = Watch(status="running", output="", error=None, ticket=ticket, full_output=full_output)
             case WatchOutput(name, text):
@@ -431,8 +443,6 @@ class Kernel(LiveObject):
                 if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
                     watch["status"] = status
                     watch["error"] = error
-            case Notice():
-                self._hear(event)
 
     def _hear(self, notice: Notice) -> None:
         """留下环境的一句话，照它的说话者在这一格的上界（``docs/spec.rst`` 的“环境的话的上界”）。

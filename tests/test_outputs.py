@@ -43,9 +43,7 @@ async def test_the_previous_cell_is_there_right_after_cell_wakes(tmp_path: Path)
 
 async def test_a_look_reads_the_tail_of_a_cell_still_running(tmp_path: Path) -> None:
     async with _kernel(tmp_path) as build:
-        ticket = str(
-            await build.submit("import time\nfor i in range(15):\n    print(f'second {i}', flush=True)\n    time.sleep(0.2)")
-        )
+        ticket = str(await build.submit("import time\nfor i in range(15):\n    print(f'second {i}', flush=True)\n    time.sleep(0.2)"))
         running = await kernel_wait.wait(build, lambda state: "second 3" in state["output"], timeout=30)
         assert running.reason == "reached", running
         number = running.state["cell"]["number"]
@@ -71,9 +69,7 @@ async def test_a_look_or_a_number_never_run_is_a_key_error(tmp_path: Path) -> No
         last = (await kernel_wait.cell(build, "1", timeout=30)).state["cell"]["number"]
         await kernel_wait.look(build, "print('look')", timeout=10)
         # 一眼带的号与下一格相同，可它不进历史；下一格还没交，这个号谁都没有。
-        missing = await kernel_wait.look(
-            build, f"try:\n    Outputs[{last + 1}]\nexcept KeyError:\n    print('KeyError')", timeout=10
-        )
+        missing = await kernel_wait.look(build, f"try:\n    Outputs[{last + 1}]\nexcept KeyError:\n    print('KeyError')", timeout=10)
         assert missing.output == "KeyError\n", missing
         never = await kernel_wait.cell(build, "try:\n    Outputs[999]\nexcept KeyError:\n    print('KeyError')", timeout=30)
         assert never.output == "KeyError\n", never

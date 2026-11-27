@@ -112,9 +112,7 @@ def omitted_cell(text: str, number: int | None) -> str:
             f"原文在这一生的历史里：kernel 里读 Outputs[{number}]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、"
             f"不进历史），kernel 外面 history({number}, {number})。"
         )
-    return "\n".join(
-        (_summary(text), where, "要一次读完，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。")
-    )
+    return "\n".join((_summary(text), where, "要一次读完，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。"))
 
 
 def omitted_glance(text: str) -> str:

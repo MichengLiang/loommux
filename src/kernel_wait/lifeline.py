@@ -1,4 +1,6 @@
-"""kernel 里：守护者不在了，这一生自己收掉。作为 IPython 扩展加载（``--ext kernel_wait.lifeline``）；当脚本运行时就是守夜人。
+"""kernel 里：守护者不在了，这一生自己收掉。
+
+作为 IPython 扩展加载（``--ext kernel_wait.lifeline``）；当脚本运行时就是守夜人。
 
 守护者在重启、回收与自己退出时收掉每一生；它被 SIGKILL，或托管它的宿主不经收束就退出时，来不及做。这时由这一生
 自己收：扩展在 kernel 开机时核对守护者还在，在这一生的 scope 里拉起一个守夜人进程，把守护者的 pidfd 交给它；守护者
@@ -15,10 +17,17 @@ import contextlib
 import os
 import select
 import sys
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, NoReturn
+
+if TYPE_CHECKING:
+    from IPython.core.interactiveshell import InteractiveShell
 
 
-def load_ipython_extension(shell: Any) -> None:
+# 一个 kernel 进程只有一个 shell：要随进程活着的东西放在这里，不挂到 shell 上它没有的属性里。
+_KEPT: list[object] = []
+
+
+def load_ipython_extension(shell: InteractiveShell) -> None:
     # 扩展在 ipykernel 的 initialize() 里加载：父进程轮询已经建好，要到 start() 才启动，所以这里关得掉它。
     import subprocess
     from pathlib import Path
@@ -63,8 +72,8 @@ def load_ipython_extension(shell: Any) -> None:
         )
     finally:
         os.close(watched)
-    # Popen 随 shell 活着：它被回收时，Python 会把还在跑的子进程当作忘了等的报 ResourceWarning。
-    shell.kernel_wait_lifeline = warden
+    # Popen 随这个进程活着：它被回收时，Python 会把还在跑的子进程当作忘了等的报 ResourceWarning。
+    _KEPT.append(warden)
     # 守夜人起来了才关：ipykernel 的父进程轮询有启动竞态（https://github.com/ipython/ipykernel/issues/1605），察觉了也只让
     # kernel 自己退出。同一件事只有一个管的人；上面任何一步没成，它照旧。
     app.poller = None

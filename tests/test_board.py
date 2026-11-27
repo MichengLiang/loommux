@@ -40,12 +40,8 @@ MACHINE = Machine(available_mib=9000, total_mib=16000, cpu_percent=3.0)
 EMPTY = {"memory_mib": None, "cpu_percent": None, "at": None}
 
 
-def summary(
-    status: KernelStatus = "idle", pid: int | None = 1, cell: str | None = None, watching: int = 0, launch: int = 1
-) -> Summary:
-    return Summary(
-        status=status, pid=pid, launch=launch, cell=cell, cell_status=None if cell is None else "running", watching=watching
-    )
+def summary(status: KernelStatus = "idle", pid: int | None = 1, cell: str | None = None, watching: int = 0, launch: int = 1) -> Summary:
+    return Summary(status=status, pid=pid, launch=launch, cell=cell, cell_status=None if cell is None else "running", watching=watching)
 
 
 def usage(memory_mib: int, at: datetime, launch: int = 1) -> Usage:

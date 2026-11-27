@@ -79,9 +79,7 @@ def test_a_watch_registers_speaks_and_finishes(translator: Translator) -> None:
     registered = side("m1", {"event": "registered", "name": "test", "msg_id": "w1", "full_output": True})
     assert translator.iopub(registered) == [WatchStarted("test", "cell-1", True)]
     assert translator.iopub(message("stream", "w1", name="stdout", text="3 passed\n")) == [WatchOutput("test", "3 passed\n")]
-    assert translator.iopub(message("display_data", "w1", data={"text/plain": "'done'"}, metadata={})) == [
-        WatchOutput("test", "'done'\n")
-    ]
+    assert translator.iopub(message("display_data", "w1", data={"text/plain": "'done'"}, metadata={})) == [WatchOutput("test", "'done'\n")]
     done = side("w1", {"event": "done", "name": "test", "status": "error", "error": "RuntimeError: boom"})
     assert translator.iopub(done) == [WatchFinished("test", "error", "RuntimeError: boom")]
 
