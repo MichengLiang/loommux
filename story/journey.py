@@ -500,8 +500,56 @@ async def act_11_the_door(door: str, build: ObjectHandle[Any]) -> None:
         tell(f"board 不是 kernel：{refused.status_code} {refused.text}")
 
 
-async def act_12_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
-    act("第十二幕 收摊：回收一个 kernel，再关掉守护者")
+async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], work: str) -> None:
+    act("第十二幕 最后操作与回收：看板记着每个 kernel 最后一次被操作的时刻，回收带上看到的那一刻")
+    board = await bench.client.get("board")
+    await daemon.create("stale", cwd=work)
+    stale = await bench.client.get("stale")
+    assert (await kernel_wait.wait(stale, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
+    opened = (await snapshot(stale))["touched"]
+
+    async def row_until(check: Callable[[Mapping[str, Any]], bool]) -> dict[str, Any]:
+        woke = await kernel_wait.wait(board, lambda state: check(state["kernels"].get("stale", {})), timeout=10)
+        assert woke.reason == "reached", woke.state["kernels"].get("stale")
+        return woke.state["kernels"]["stale"]
+
+    # 观察与 kernel 自己的动静（拉起、就绪）不算操作：最后操作仍是申请的那一刻。
+    await row_until(lambda row: row.get("touched") == opened and row.get("status") == "idle")
+    tell(f"申请 stale 以后它一直空闲、只被观察：最后操作仍是申请的那一刻 {opened:%H:%M:%S}")
+    ticket = str(await stale.submit("import anyio\nawait anyio.sleep(1)"))
+    running = await row_until(lambda row: row.get("running") is True)
+    assert running["touched"] > opened and running["cell"] == ticket, running
+    finished = await kernel_wait.wait(stale, kernel_wait.cell_finished(ticket), timeout=10)
+    seen = (await row_until(lambda row: row.get("running") is False))["touched"]
+    assert seen == finished.state["touched"] == running["touched"], (seen, finished.state["touched"])
+    tell(f"交一格：最后操作走到 {seen:%H:%M:%S}，跑着时看板那一行 running；格子跑完不改最后操作")
+
+    # 页面勾选以后、按下回收之前，有人看了一眼：带着先前看到的那一刻去收，kernel 拒绝，什么都不改。
+    await kernel_wait.look(stale, "1 + 1", timeout=10)
+    try:
+        await stale.recycle(seen=seen)
+    except kernel_wait.OperatedSinceError as refused:
+        tell(f"看到以后有人看了一眼，带着旧的那一刻回收：{refused}")
+    else:
+        raise AssertionError("最后操作已经变了，回收应当被拒")
+    assert (await snapshot(stale))["status"] == "idle"
+    current = (await snapshot(stale))["touched"]
+    await row_until(lambda row: row.get("touched") == current)
+    await stale.recycle(seen=current)
+    gone = await kernel_wait.wait(board, lambda state: "stale" not in state["kernels"], timeout=10)
+    assert gone.reason == "reached" and "stale" not in await directory(bench.client), gone.state
+    tell("带着此刻看板上的那一刻回收：收掉了，目录与看板上都没有 stale")
+
+    await daemon.set_recycle_after(60)
+    assert (await snapshot(daemon))["recycle_after"] == 60
+    await daemon.set_recycle_after()
+    assert (await snapshot(daemon))["recycle_after"] is None
+    # 最短的时限也是一分钟，旅程不等它真到期：拨快了时钟的回收器在 tests/test_recycling.py 里验。
+    tell("自动回收设成 60 分钟，再关掉；真到期要等至少一分钟，旅程不等，tests/test_recycling.py 用拨快的时钟验")
+
+
+async def act_13_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
+    act("第十三幕 收摊：回收一个 kernel，再关掉守护者")
     # 开发服务器式的进程：新会话里的 shell 再派生一个。它逃出了 kernel 的进程组，从前回收以后还活着。
     server = await kernel_wait.cell(
         build, "import subprocess\nprint(subprocess.Popen(['sh', '-c', 'sleep 600 & wait'], start_new_session=True).pid)"
@@ -631,7 +679,8 @@ async def main() -> None:
                 await act_9_environment_speaks(build)
                 await act_10_surprises(build, train)
                 await act_11_the_door(door, build)
-                train_pid = await act_12_closing(bench, build, remote_build)
+                await act_12_last_operation(bench, daemon, work)
+                train_pid = await act_13_closing(bench, build, remote_build)
             finally:
                 await connection.aclose()
         finally:
@@ -646,7 +695,7 @@ async def main() -> None:
     await epilogue_daemon_killed()
     leftovers = {path.name for path in Path.cwd().iterdir()} - before
     assert not leftovers, f"当前目录里多出了 {leftovers}"
-    print(f"\n十二幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
+    print(f"\n十三幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
 
 
 if __name__ == "__main__":
