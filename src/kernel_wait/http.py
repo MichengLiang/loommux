@@ -1,8 +1,8 @@
-"""门：一个地址上的对象协议、检查器、kernel-wait 的页面，与两条交回醒来那一页的路由。
+"""门：一个地址上的对象协议、检查器、kernel-wait 的页面，与三条交回醒来那一页的路由。
 
 醒来那一页只在观察者那一侧出生（``Wakeup`` 显示的那一刻）；守护者、对象协议与检查器交出的都是状态，状态里是原文。
 手里没有这个 Python 包的读者（curl、浏览器、将来经 MCP 干活的 Agent）要那一页，就由住在门里的观察者替它等：路由在服务端
-调 :func:`kernel_wait.cell`、:func:`kernel_wait.look`，把那一页原样交回（``docs/explanation/design.rst`` 的“Agent 那扇门与
+调 :func:`kernel_wait.cell`、:func:`kernel_wait.look`、:func:`kernel_wait.wait`，把那一页原样交回（``docs/explanation/design.rst`` 的“Agent 那扇门与
 自己的页面”）。进程入口与 IPython 里的 ``Workbench.serve(app=…)`` 都用 :func:`create_app`。
 """
 
@@ -47,10 +47,18 @@ class LookRequest(BaseModel):
     silence: Seconds = None
 
 
-def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
-    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，与两条交回醒来那一页的路由。
+class WaitRequest(BaseModel):
+    """``POST /kernels/{name}/wait`` 的请求体：字段与 :func:`kernel_wait.wait` 不给唤醒条件时的参数同名。"""
 
-    页面还没构建（``browser`` 不存在）时只是不挂 ``/`` 与 ``/assets``：协议、检查器与两条路由不必等页面。
+    watches: list[str] = []
+    timeout: Seconds = None
+    silence: Seconds = None
+
+
+def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
+    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，与三条交回醒来那一页的路由。
+
+    页面还没构建（``browser`` 不存在）时只是不挂 ``/`` 与 ``/assets``：协议、检查器与三条路由不必等页面。
 
     :param runtime: 守护者托在其中的 Runtime。
     :param browser: 页面构建产物的目录。
@@ -77,8 +85,22 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
 
         return await _page(runtime, request, name, wait)
 
+    async def keep_waiting(name: str, body: WaitRequest, request: Request) -> Response:
+        """接着等主壳此刻的这一格或点名的监视，交回醒来那一页。"""
+
+        def wait(handle: ObjectHandle[Any]) -> Awaitable[waiting.Wakeup]:
+            return waiting.wait(
+                handle,
+                watches=body.watches,
+                timeout=waiting.DEFAULT_SECONDS if body.timeout is None else body.timeout,
+                silence=waiting.DEFAULT_SECONDS if body.silence is None else body.silence,
+            )
+
+        return await _page(runtime, request, name, wait)
+
     app.add_api_route("/kernels/{name}/cell", cell, methods=["POST"], response_class=PlainTextResponse)
     app.add_api_route("/kernels/{name}/look", look, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{name}/wait", keep_waiting, methods=["POST"], response_class=PlainTextResponse)
     if browser.is_dir():
         # 构建以 /assets/ 为基础路径，入口页里的脚本与样式都从这里取。
         app.mount("/assets", StaticFiles(directory=browser), name="kernel-wait-assets")

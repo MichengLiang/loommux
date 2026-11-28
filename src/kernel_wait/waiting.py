@@ -38,7 +38,8 @@ class Wakeup:
     这一页上。
 
     ``cell`` 点名了监视（``watches``）时，这一格之后为每个点名的监视画一行，照它登记时说的 ``full_output`` 交付；
-    这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。
+    这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait`` 点名的监视不认登记它的格子，
+    名字下的那一个就画它，还没有登记时如实说。
     """
 
     reason: WaitReason
@@ -105,7 +106,9 @@ class Wakeup:
 
     def _watch(self, name: str) -> list[str]:
         watch = self.state["watches"].get(name)
-        if watch is None or watch["ticket"] != self.ticket:
+        if watch is None and self.ticket is None:
+            return [f"  watch {name} · 还没有登记"]
+        if watch is None or (self.ticket is not None and watch["ticket"] != self.ticket):
             return [f"  watch {name} · 这一格没有登记它"]
         error = "" if watch["error"] is None else f" · {watch['error']}"
         lines = [f"  watch {name} · {watch['status']}{error}"]
@@ -149,13 +152,26 @@ def _progress(raw: str) -> list[str]:
 # 所以它是参数（与 Hypermorph 的 wait 同一个理由；ruff 的 ASYNC109 在 pyproject 里对本文件豁免）。
 async def wait(
     handle: ObjectHandle[Any],
-    until: Callable[[State], bool],
+    until: Callable[[State], bool] | None = None,
     *,
+    watches: Sequence[str] = (),
     timeout: float = 10,
     silence: float = 10,
     on: Callable[[State], object] | None = None,
 ) -> Wakeup:
-    """观察 handle，直到唤醒条件成立、对象结束、静默或到点，以先到者为准；规矩是 Hypermorph 的 ``wait``。
+    """接着等这个 kernel：默认等主壳此刻的这一格结束，点名监视就等监视；给了唤醒条件就等它成立。
+
+    不给 ``until`` 时等的是一个 kernel：
+
+    - 不点名监视：主壳此刻的这一格。主壳上没有在跑的格子（已经结束，或这一生还没交过）时立即醒；否则等它结束，槽位被
+      后来的格子占了也算结束。不用票号来指：kernel 一次只执行一格，忙时拒收，主壳此刻在跑的只有一格。静默看这一格。
+    - 点名监视（``watches``）：点名的任何一个登记了、不在运行就醒（bash 的 ``wait -n``）；某个名字下还没有监视、主壳上
+      又没有在跑的格子时也醒，没有可等的。静默看点名的那几个。
+
+    醒来那一页画槽位上此刻的那一格，照它交的时候说的 ``full_output`` 交付：要不要一次读完是交格子时说的，等待只是迟
+    一点去取，所以这里没有这个说法。
+
+    给了 ``until`` 时，``handle`` 可以是任何 Hypermorph 对象，规矩是 Hypermorph 的 ``wait``，醒来以先到者为准：
 
     - reached：until(state) 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回。
     - ended：对象结束了，state 是它的最终状态。
@@ -163,17 +179,70 @@ async def wait(
       最近一次变化中较晚的一刻算起。
     - timeout：从开始等算起过了 timeout 秒。两个闹钟同时到，报告 quiet：它能分清卡住与慢，到点分不清。
 
+    上面四种醒法对不给 ``until`` 的等同样成立（kernel 被回收是 ended）。
+
     on 是状态的投影（与 until 收到同一个只读视图），结果与上一次 != 才算变化；它只管什么算动静，until 照旧读整个状态。
     kernel 对象里同住着前台一格、后台的监视与环境的话，等其中一件就交它那一部分（cell_part、watch_part），别的东西
     说话不重拨静默闹钟。
 
     取消这次等待只结束观察，被观察的东西照常运行。
 
-    :raises ValueError: timeout 或 silence 不是正数。
+    :raises ValueError: timeout 或 silence 不是正数；或 until 与 watches 都给了：醒的条件只在一处说。
     """
 
+    # 设计：docs/explanation/design.rst 的“命令行：每一样公共能力一条命令”（wait 默认等主壳，点名就等监视，不带票号）。
+    named = tuple(watches)
+    if until is not None and named:
+        raise ValueError("until 与 watches 都说了醒的条件：只在一处说")
+    if until is None:
+        until = _watches_settled(named) if named else _main_shell_settled()
+        if on is None:
+            on = _watch_parts(named) if named else cell_part
     woke = await hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=on)
-    return Wakeup(woke.reason, woke.snapshot.to_dict())
+    return Wakeup(woke.reason, woke.snapshot.to_dict(), watches=named)
+
+
+def _running(cell: Mapping[str, Any] | None) -> bool:
+    return cell is not None and cell["status"] in ("queued", "running")
+
+
+def _main_shell_settled() -> Callable[[State], bool]:
+    """主壳此刻的这一格结束了：第一帧上记下那一格的票号，之后照 ``cell_finished``；第一帧上没有在跑的格子就立即成立。"""
+
+    # Hypermorph 的 wait 先在第一帧上查一次唤醒条件，所以第一次调用看到的就是开始等的那一刻。
+    first: list[str | None] = []
+
+    def settled(state: State) -> bool:
+        if not first:
+            current = state["cell"]
+            first.append(current["ticket"] if _running(current) else None)
+        ticket = first[0]
+        return ticket is None or cell_finished(ticket)(state)
+
+    return settled
+
+
+def _watches_settled(named: tuple[str, ...]) -> Callable[[State], bool]:
+    """点名的监视里任何一个登记了、不在运行；或某个名字下还没有监视，而主壳上没有在跑的格子，没有可等的。"""
+
+    def settled(state: State) -> bool:
+        busy = _running(state["cell"])
+        for name in named:
+            watch = state["watches"].get(name)
+            if watch is None and not busy:
+                return True
+            if watch is not None and watch["status"] != "running":
+                return True
+        return False
+
+    return settled
+
+
+def _watch_parts(named: tuple[str, ...]) -> Callable[[State], object]:
+    def parts(state: State) -> object:
+        return tuple(watch_part(name)(state) for name in named)
+
+    return parts
 
 
 async def cell(
@@ -267,7 +336,7 @@ async def look(
     """
 
     # 设计：docs/explanation/design.rst 的“看一眼：不走格子的一扇门”。
-    said = header.read_look(source)
+    said = header.read(source, "look")
     timeout = _one_of("timeout", timeout, "--wait", said.wait)
     silence = _one_of("silence", silence, "--silence", said.silence)
     ticket = str(await handle.look(source, full_output=full_output))

@@ -1,4 +1,4 @@
-"""门（docs/reference/spec.rst 的“门”）：两条路由替隔着网络的读者等，交回醒来那一页。
+"""门（docs/reference/spec.rst 的“门”）：三条路由替隔着网络的读者等，交回醒来那一页。
 
 起真实的守护者、kernel 与 HTTP 服务器：路由交回的那一页与 IPython 里显示的 Wakeup 逐字相同；读的人断开，服务端的等待
 随之取消，格子照常跑完。
@@ -75,6 +75,26 @@ async def test_the_look_route_hands_back_the_glance(tmp_path: Path) -> None:
         answer = await http.post("/kernels/build/look", json={"source": "1 + 1"})
         assert answer.status_code == 200, answer.text
         assert answer.text.splitlines()[1:] == ["  look-1 ok", "  │ 2"], answer.text
+
+
+async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(tmp_path: Path) -> None:
+    async with _door(tmp_path) as (http, _build):
+        early = await http.post("/kernels/build/cell", json={"source": "import time\ntime.sleep(1.5)\nprint('done')", "timeout": 0.3})
+        assert early.status_code == 200 and early.text.splitlines()[:2] == ["Wakeup(timeout) · kernel busy", "  cell-1 · In[1] running"], (
+            early.text
+        )
+        # 交回“还在跑”以后接着等：不带票号，等的是主壳此刻的这一格。
+        later = await http.post("/kernels/build/wait", json={"timeout": 30, "silence": 30})
+        assert later.status_code == 200 and later.text.splitlines()[1:] == ["  cell-1 · In[1] ok", "  │ done"], later.text
+
+        source = "import anyio\nasync def run():\n    await anyio.sleep(1)\n    print('3 passed')\nwatches.start('test', run())"
+        registered = await http.post("/kernels/build/cell", json={"source": source})
+        assert registered.status_code == 200, registered.text
+        watched = await http.post("/kernels/build/wait", json={"watches": ["test"], "timeout": 30, "silence": 30})
+        assert watched.status_code == 200 and watched.text.splitlines()[-2:] == ["  watch test · ok", "  │ 3 passed"], watched.text
+
+        missing = await http.post("/kernels/nobody/wait", json={})
+        assert missing.status_code == 404, missing.text
 
 
 async def test_refusals_say_why_and_submit_nothing(tmp_path: Path) -> None:

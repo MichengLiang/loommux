@@ -256,7 +256,7 @@ class Kernel(LiveObject):
             不从一眼里登记。这一眼不交。
         """
 
-        full_output = full_output or header.read_look(source).full_output
+        full_output = full_output or header.read(source, "look").full_output
         self._looks += 1
         ticket = f"look-{self._looks}"
         self.glance = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)

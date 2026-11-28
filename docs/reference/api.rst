@@ -88,14 +88,18 @@
 
 ## 格子头
 
-``kernel_wait.header``：``%%kernel_wait`` 的语法，交格子的一方、kernel 与观察者共用这一份。
+``kernel_wait.header``：``%%kernel_wait`` 的语法与选项的说明，交格子的一方、kernel、观察者与命令行共用这一份。
 
 .. autoclass:: kernel_wait.header.Header
    :members:
 
 .. autofunction:: kernel_wait.header.read
 
-.. autofunction:: kernel_wait.header.read_look
+.. autofunction:: kernel_wait.header.parse
+
+.. autofunction:: kernel_wait.header.options_help
+
+.. autodata:: kernel_wait.header.Reader
 
 .. autoexception:: kernel_wait.header.HeaderError
    :show-inheritance:

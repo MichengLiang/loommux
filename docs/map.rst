@@ -65,7 +65,7 @@
    :R: ← kernel_wait/, reader.py, watches.py, test_reader.py
    :S: ``-``
 
-``waiting.py`` [M]
+``waiting.py`` [L]
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
    :A: DEFAULT_SECONDS, Wakeup, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
    :R: → delivery.py, header.py
@@ -79,9 +79,9 @@
    :R: ← application.py, test_board.py, test_recycling.py
    :S: ``-``
 
-``header.py`` [S]
+``header.py`` [M]
    :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
-   :A: MAGIC, HeaderError, Header, read, read_look, dissolve, HELP, load_ipython_extension
+   :A: MAGIC, HeaderError, Header, parse, options_help, read, dissolve, HELP, load_ipython_extension
    :R: → ``-``
    :R: ← kernel.py, waiting.py, test_header.py
    :S: ``-``
@@ -94,8 +94,8 @@
    :S: ``-``
 
 ``http.py`` [S]
-   :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，与两条交回醒来那一页的路由。
-   :A: BROWSER, CellRequest, LookRequest, create_app
+   :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，与三条交回醒来那一页的路由。
+   :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
    :R: → waiting.py
    :R: ← kernel_wait/, __main__.py
    :S: ``-``
@@ -180,7 +180,7 @@
    :S: ``-``
 
 ``test_door.py`` [S]
-   :F: 门（docs/reference/spec.rst 的“门”）：两条路由替隔着网络的读者等，交回醒来那一页。
+   :F: 门（docs/reference/spec.rst 的“门”）：三条路由替隔着网络的读者等，交回醒来那一页。
    :A: ``-``
    :R: → kernel_wait/, waiting.py
    :R: ← ``-``

@@ -3,11 +3,12 @@
 约定是要不要一次读完；等它的说法是等谁、最多多久、多久没动静算卡住。
 
 写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”）。
-语法只写在这里一处，三个读者都用它，所以不会对语法各执一词：
+语法与每个选项的说明只写在这里一处，几个读者都用它，所以不会对语法各执一词：
 
 * 守护者的 ``submit``、``look`` 读 ``--full-output``，记在槽位上；
 * kernel 里的转换器（本模块作为 IPython 扩展加载，``--ext kernel_wait.header``）化掉它；
-* 观察者的 ``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``。
+* 观察者的 ``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；
+* 命令行的 ``cell``、``look``、``wait`` 把收到的选项交给 :func:`parse`，帮助里的选项说明取自 :func:`options_help`。
 
 守护者一侧导入本模块，所以它只依赖标准库与 IPython 的输入清理函数；魔法在扩展加载时才注册。
 """
@@ -19,7 +20,7 @@ import math
 import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
 from IPython.core.inputtransformer2 import leading_empty_lines, leading_indent
 
@@ -28,6 +29,9 @@ if TYPE_CHECKING:
 
 MAGIC = "kernel_wait"
 _PREFIX = f"%%{MAGIC}"
+
+type Reader = Literal["cell", "look", "wait"]
+"""谁在读这些选项：交一格（全部选项）、看一眼（不认 ``--watch``）、接着等（不认 ``--full-output``）。"""
 
 
 class HeaderError(ValueError):
@@ -63,11 +67,35 @@ def _seconds(value: str) -> float:
 # 只收选项，写全：argparse 默认的前缀匹配会把手误的 --wai 5 悄悄读成 --wait 5，位置参数会把漏了两个横杠的字读成
 # 别的东西；两样都不收，写错就是错（loommux 的 cell_header.py 也这样）。默认值都是 None：没说与说了 10 秒是两回事，
 # 观察者要分得出“参数与格子头都说了”。
-_PARSER = _Parser(prog=_PREFIX, add_help=False, allow_abbrev=False)
-_PARSER.add_argument("--full-output", action="store_true")
-_PARSER.add_argument("--wait", type=_seconds, metavar="SECONDS")
-_PARSER.add_argument("--silence", type=_seconds, metavar="SECONDS")
-_PARSER.add_argument("--watch", action="append", default=[], metavar="NAME")
+# help 是每个选项唯一的说明：解析器、格子头的求助（%%kernel_wait?）与命令行的帮助都从这张表取。
+_OPTIONS: dict[str, dict[str, Any]] = {
+    "--full-output": {"action": "store_true", "help": "醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限"},
+    "--wait": {"type": _seconds, "metavar": "SECONDS", "help": "最多等多久（默认 10 秒）"},
+    "--silence": {"type": _seconds, "metavar": "SECONDS", "help": "等的那几样连续这么久没有动静就先回来（默认 10 秒）"},
+    "--watch": {
+        "action": "append",
+        "default": [],
+        "metavar": "NAME",
+        "help": "等这个名字的监视（交一格时是这一格登记的那一个）；可以写几个，任何一个结束就醒",
+    },
+}
+
+# 读者不认的选项与不认的缘由：写了就是语法不对，说出为什么。
+_REFUSED: dict[Reader, dict[str, str]] = {
+    "cell": {},
+    "look": {"--watch": "一眼不认 --watch：一眼在子壳的线程里执行，监视不从一眼里登记；要等监视，交一格"},
+    "wait": {"--full-output": "wait 不认 --full-output：要不要一次读完是那一格交的时候说的，等待只是迟一点去取"},
+}
+
+
+def _parser() -> _Parser:
+    parser = _Parser(prog=_PREFIX, add_help=False, allow_abbrev=False)
+    for flag, spec in _OPTIONS.items():
+        parser.add_argument(flag, **spec)
+    return parser
+
+
+_PARSER = _parser()
 
 
 def _arguments(line: str) -> str | None:
@@ -83,13 +111,40 @@ def _arguments(line: str) -> str | None:
     return rest.strip()
 
 
-def _parse(arguments: str) -> Header:
+def parse(arguments: Sequence[str], reader: Reader = "cell") -> Header:
+    """把一串已经分好的参数（例如命令行收到的 ``--watch test --wait 900``）读成一个 ``Header``。
+
+    与格子头同一个语法：选项写全、不收位置参数；``reader`` 不认的选项写了也是语法不对（见 :data:`Reader`）。
+
+    :raises HeaderError: 语法不对，消息说出哪里不对。
+    """
+    options = _PARSER.parse_args(list(arguments))
+    said = Header(full_output=options.full_output, wait=options.wait, silence=options.silence, watches=tuple(options.watch))
+    given = {"--full-output": said.full_output, "--watch": bool(said.watches)}
+    for flag, why in _REFUSED[reader].items():
+        if given[flag]:
+            raise HeaderError(why)
+    return said
+
+
+def options_help(reader: Reader = "cell") -> str:
+    """``reader`` 认得的选项与各自的说明，一行一个；格子头的求助与命令行的帮助都用它。"""
+
+    lines = []
+    for flag, spec in _OPTIONS.items():
+        if flag in _REFUSED[reader]:
+            continue
+        name = f"{flag} {spec['metavar']}" if "metavar" in spec else flag
+        lines.append(f"{name:<20} {spec['help']}")
+    return "\n".join(lines)
+
+
+def _parse(arguments: str, reader: Reader = "cell") -> Header:
     try:
         tokens = shlex.split(arguments)
     except ValueError as exc:
         raise HeaderError(str(exc)) from exc
-    options = _PARSER.parse_args(tokens)
-    return Header(full_output=options.full_output, wait=options.wait, silence=options.silence, watches=tuple(options.watch))
+    return parse(tokens, reader)
 
 
 def _first_line(lines: Sequence[str]) -> str | None:
@@ -99,27 +154,16 @@ def _first_line(lines: Sequence[str]) -> str | None:
     return cleaned[0] if cleaned else None
 
 
-def read(source: str) -> Header:
+def read(source: str, reader: Reader = "cell") -> Header:
     """读 ``source`` 第一行的格子头；没有格子头时是什么都没说的 ``Header()``。
 
-    :raises HeaderError: 第一行是格子头，可语法不对。
+    ``reader`` 是谁在读：看一眼的格子头写了 ``--watch`` 也是错，一眼在子壳的线程里执行，监视不从一眼里登记。
+
+    :raises HeaderError: 第一行是格子头，可语法不对，或写了 ``reader`` 不认的选项。
     """
     line = _first_line(source.splitlines(keepends=True))
     arguments = None if line is None else _arguments(line)
-    return Header() if arguments is None else _parse(arguments)
-
-
-def read_look(source: str) -> Header:
-    """读一眼的格子头：同 :func:`read`，写了 ``--watch`` 也是错。
-
-    一眼在子壳的线程里执行，监视住在主线程的事件循环上，不从一眼里登记，所以没有可等的监视。
-
-    :raises HeaderError: 语法不对，或写了 ``--watch``。
-    """
-    said = read(source)
-    if said.watches:
-        raise HeaderError("一眼不认 --watch：一眼在子壳的线程里执行，监视不从一眼里登记；要等监视，交一格")
-    return said
+    return Header() if arguments is None else _parse(arguments, reader)
 
 
 def dissolve(lines: list[str]) -> list[str]:
@@ -148,11 +192,7 @@ HELP = f"""在格子的第一行说这一格的约定与等它的说法。
 
     {_PREFIX} [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
 
---full-output    醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限
---wait SECONDS   最多等多久（默认 10 秒）
---silence SECONDS
-                 等的那几样连续这么久没有动静就先回来（默认 10 秒）
---watch NAME     等这一格登记的这个监视；可以写几个，任何一个结束就醒
+{options_help()}
 
 一格只有一个格子头；下一行可以接另一个 cell magic，例如 %%bash。
 """

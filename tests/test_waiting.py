@@ -12,7 +12,7 @@ from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runt
 from IPython.core.history import HistoryAccessor
 
 from kernel_wait import waiting
-from kernel_wait.events import CellFinished, CellRunning
+from kernel_wait.events import CellFinished, CellRunning, WatchFinished, WatchOutput, WatchStarted
 from kernel_wait.kernel import Kernel
 
 pytestmark = pytest.mark.anyio
@@ -583,3 +583,101 @@ def test_an_alarm_is_said_in_one_place_or_defaults_to_ten_seconds() -> None:
     assert waiting._one_of("timeout", None, "--wait", None) == 10
     assert waiting._one_of("timeout", 3, "--wait", None) == 3
     assert waiting._one_of("timeout", None, "--wait", 900) == 900
+
+
+# 不给唤醒条件的 wait：接着等主壳此刻的这一格，或点名的监视（docs/reference/spec.rst 的“观察者的等”）。没有监督：
+# 读者的事件由测试经私有入口提交。
+@asynccontextmanager
+async def _kernel() -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:
+    async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
+        kernel = objects.open("build", Kernel(cwd="/work"))
+        await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"))
+        yield runtime, kernel, await client.get("build")
+
+
+async def test_wait_on_a_kernel_with_nothing_running_wakes_at_once() -> None:
+    async with _kernel() as (runtime, kernel, handle):
+        with anyio.fail_after(5):
+            assert (await waiting.wait(handle, timeout=60, silence=60)).reason == "reached"
+        ticket = str(await handle.submit("print(1)"))
+        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
+        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
+        with anyio.fail_after(5):
+            woke = await waiting.wait(handle, timeout=60, silence=60)
+    assert woke.reason == "reached"
+    assert repr(woke).splitlines()[1] == "  cell-1 · In[1] ok"
+
+
+async def test_wait_on_a_kernel_waits_for_the_cell_on_the_main_shell() -> None:
+    async with _kernel() as (runtime, kernel, handle), anyio.create_task_group() as tasks:
+        ticket = str(await handle.submit("train()"))
+        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
+
+        async def finish() -> None:
+            await anyio.sleep(0.3)
+            await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
+
+        tasks.start_soon(finish)
+        with anyio.fail_after(5):
+            woke = await waiting.wait(handle, timeout=60, silence=60)
+        assert (woke.reason, woke.state["cell"]["status"]) == ("reached", "ok")
+
+
+async def test_wait_on_a_kernel_still_running_comes_back_with_the_alarm() -> None:
+    async with _kernel() as (runtime, kernel, handle):
+        ticket = str(await handle.submit("train()"))
+        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
+        woke = await waiting.wait(handle, timeout=0.3, silence=60)
+    assert woke.reason == "timeout"
+    assert repr(woke).splitlines()[1] == "  cell-1 · In[1] running"
+
+
+def test_wait_on_the_main_shell_counts_a_cell_overtaken_as_finished() -> None:
+    settled = waiting._main_shell_settled()
+    assert not settled(kernel_state(cell_status="running"))
+    # 记下的是第一帧上的那一格：槽位被后来的格子占了，它必然已经结束。
+    assert settled(kernel_state(ticket="cell-2", cell_status="running"))
+    assert waiting._main_shell_settled()(kernel_state(cell_status="ok"))
+    assert waiting._main_shell_settled()({"status": "idle", "cell": None, "output": "", "watches": {}})
+
+
+def test_wait_on_named_watches_wakes_on_the_first_to_end_or_when_there_is_nothing_to_wait_for() -> None:
+    settled = waiting._watches_settled(("test", "lint"))
+    assert not settled(kernel_state(cell_status="ok", watches={"test": watch(ticket="cell-0"), "lint": watch()}))
+    # 不认登记它的格子：名字下的那一个结束就醒。
+    assert settled(kernel_state(cell_status="ok", watches={"test": watch("ok", ticket="cell-0"), "lint": watch()}))
+    # 名字下还没有监视：主壳上的格子还在跑，它也许正要登记；主壳空了就没有可等的。
+    assert not settled(kernel_state(cell_status="running", watches={"test": watch()}))
+    assert settled(kernel_state(cell_status="ok", watches={"test": watch()}))
+
+
+async def test_wait_on_a_named_watch_draws_it_and_looks_at_it_alone() -> None:
+    async with _kernel() as (runtime, kernel, handle), anyio.create_task_group() as tasks:
+        ticket = str(await handle.submit("watches.start('test', run())"))
+        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
+        await runtime.submit(kernel._accept, 1, WatchStarted("test", ticket, False))
+        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
+
+        async def run() -> None:
+            for i in range(3):
+                await anyio.sleep(0.1)
+                await runtime.submit(kernel._accept, 1, WatchOutput("test", f"{i} passed\n"))
+            await runtime.submit(kernel._accept, 1, WatchFinished("test", "ok", None))
+
+        tasks.start_soon(run)
+        with anyio.fail_after(5):
+            woke = await waiting.wait(handle, watches=["test"], timeout=60, silence=60)
+    assert woke.reason == "reached"
+    assert repr(woke).splitlines()[2:] == ["  watch test · ok", "  │ 0 passed", "  │ 1 passed", "  │ 2 passed"]
+
+
+def test_a_page_of_a_plain_wait_draws_the_watch_under_the_name_whichever_cell_registered_it() -> None:
+    state = kernel_state(cell_status="ok", watches={"test": watch("ok", ticket="cell-0", output="done\n")})
+    woke = waiting.Wakeup("reached", state, watches=("test", "never"))
+    assert repr(woke).splitlines()[-3:] == ["  watch test · ok", "  │ done", "  watch never · 还没有登记"]
+
+
+async def test_wait_takes_the_condition_in_one_place() -> None:
+    async with lamp() as (_, handle):
+        with pytest.raises(ValueError, match="只在一处说"):
+            await waiting.wait(handle, never, watches=["test"])

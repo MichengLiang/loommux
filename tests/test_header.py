@@ -47,9 +47,29 @@ def test_a_header_that_does_not_parse_says_where(line: str, problem: str) -> Non
 
 
 def test_a_look_does_not_take_watch() -> None:
-    assert header.read_look("%%kernel_wait --full-output\nx").full_output is True
+    assert header.read("%%kernel_wait --full-output\nx", "look").full_output is True
     with pytest.raises(HeaderError, match="--watch"):
-        header.read_look("%%kernel_wait --watch test\nx")
+        header.read("%%kernel_wait --watch test\nx", "look")
+
+
+def test_the_command_line_hands_its_options_to_the_same_grammar() -> None:
+    assert header.parse(["--watch", "test", "--wait", "600"]) == Header(wait=600.0, watches=("test",))
+    assert header.parse([], "wait") == Header()
+    with pytest.raises(HeaderError, match="--wai"):
+        header.parse(["--wai", "6"])
+    with pytest.raises(HeaderError, match="wait 不认 --full-output"):
+        header.parse(["--full-output"], "wait")
+    with pytest.raises(HeaderError, match="一眼不认 --watch"):
+        header.parse(["--watch", "test"], "look")
+
+
+def test_each_reader_is_told_the_options_it_takes() -> None:
+    every = header.options_help()
+    assert all(flag in every for flag in ("--full-output", "--wait SECONDS", "--silence SECONDS", "--watch NAME"))
+    assert "--watch" not in header.options_help("look")
+    assert "--full-output" not in header.options_help("wait")
+    # 格子头的求助读的是同一张表。
+    assert every in header.HELP
 
 
 def test_the_kernel_dissolves_the_header_into_a_blank_line() -> None:
