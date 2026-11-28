@@ -10,7 +10,7 @@
 
 .. code-block:: python
 
-   kernel_wait.daemon(runtime, request_stop, *, startup=(), reap_after=None)
+   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_after=None)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
@@ -18,7 +18,7 @@
 ``kernel_wait.lifeline``）。
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
 ``functools.partial(kernel_wait.daemon, startup=[...])``。
-``reap_after`` 是自动回收的初值（分钟；None 是关，见对象 ``daemon`` 的“自动回收”），同样用 ``partial`` 绑定。
+``recycle_after`` 是自动回收的初值（分钟；None 是关，见对象 ``daemon`` 的“自动回收”），同样用 ``partial`` 绑定。
 
 在 IPython 里，交给 Workbench 托管，守护者跨格子存活：
 
@@ -46,8 +46,8 @@
    端口，默认 ``8811``；``0`` 由系统挑一个空着的。
 ``--startup FILE``
    开机文件，每个 kernel 开机与重启时执行；可以给多次，按给出的先后执行。
-``--reap-after MINUTES``
-   自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；不给时关。运行中用 ``daemon`` 的 ``set_reap_after`` 改。
+``--recycle-after MINUTES``
+   自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；不给时关。运行中用 ``daemon`` 的 ``set_recycle_after`` 改。
 ``--announce``
    开始听以后，往标准输出报一行实际地址 ``http://<host>:<port>``，这是标准输出的第一行。托管守护进程的程序用
    ``--port 0 --announce`` 起它、读这一行，不去探端口。
@@ -79,7 +79,7 @@
    * - ``startup``
      - ``list[str]``
      - 开机文件的绝对路径，按执行顺序
-   * - ``reap_after``
+   * - ``recycle_after``
      - ``int | None``
      - 自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；None 是关（默认）。标题“自动回收”，单位分钟，不小于 1
 
@@ -92,19 +92,19 @@
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
 
-``set_reap_after(minutes: int | None) -> None``
-   设定自动回收：把 ``reap_after`` 换成 ``minutes``（不小于 1），None 是关。按钮上的字是“设定自动回收”，参数的标题是
+``set_recycle_after(minutes: int | None) -> None``
+   设定自动回收：把 ``recycle_after`` 换成 ``minutes``（不小于 1），None 是关。按钮上的字是“设定自动回收”，参数的标题是
    “分钟”。立即生效：回收器按新的时限重算。
 
 ### 自动回收
 
-回收器是守护者里的一位普通客户端（``kernel_wait/reaping.py``），与人在页面上做的一样，用 kernel 对象的
+回收器是守护者里的一位普通客户端（``kernel_wait/recycling.py``），与人在页面上做的一样，用 kernel 对象的
 ``recycle(seen=)`` 收：
 
-* ``reap_after`` 不为 None 时，一个 kernel 到期：它的 ``touched`` 早于此刻减去 ``reap_after`` 分钟，看板那一行的
+* ``recycle_after`` 不为 None 时，一个 kernel 到期：它的 ``touched`` 早于此刻减去 ``recycle_after`` 分钟，看板那一行的
   ``running`` 为假，状态不是 ``stopping``。``dead`` 与 ``failed`` 照同一条算。
 * 到期时调 ``recycle(seen=那一行的 touched)``；被拒（``OperatedSinceError``，或守卫的 ``已经在回收``）就放下。
-* 它看看板的投影（每一行的 ``touched``、``running`` 与 ``status``）与 ``daemon`` 的 ``reap_after``，睡到最早到期的那一刻；
+* 它看看板的投影（每一行的 ``touched``、``running`` 与 ``status``）与 ``daemon`` 的 ``recycle_after``，睡到最早到期的那一刻；
   投影或策略变化时重算。读数变化不惊动它，它也不轮询。
 * 时间是墙上时间（与 ``touched`` 同一个钟）：电脑睡眠以后醒来，超过时限的在那一刻被收。
 
@@ -779,7 +779,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - kernel 对象：此刻的状态、命令与守卫
    * - ``src/kernel_wait/board.py``
      - 看板：各 kernel 此刻在干什么、占多少资源，像 ``top``
-   * - ``src/kernel_wait/reaping.py``
+   * - ``src/kernel_wait/recycling.py``
      - 自动回收：守护者里的一位客户端，最后操作超过时限、又不在跑的 kernel 照 ``recycle(seen=)`` 收掉
    * - ``src/kernel_wait/events.py``
      - 读者交给 kernel 对象的事件

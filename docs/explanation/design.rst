@@ -175,7 +175,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    观察者（IPython 里的函数、HTTP 请求、浏览器）      waiting.py · delivery.py · header.py · http.py · web/
        │  观察、按按钮；自己决定等多久；醒来那一页按交付规则交出输出
        ▼
-   守护者（一个 Python 对象；托在进程里就是守护进程）  application.py · kernel.py · board.py · reaping.py · reader.py · process.py
+   守护者（一个 Python 对象；托在进程里就是守护进程）  application.py · kernel.py · board.py · recycling.py · reader.py · process.py
        │  拉起、读消息、归成此刻；每一生一个 cgroup
        ▼
    kernel（ipykernel 进程）                            watches.py · wakeup.py · underscore.py · history.py · lifeline.py · sideband.py · header.py
@@ -308,19 +308,21 @@ jupyter_server 的 ``cull_busy`` 默认也不收忙着的。“在跑”这条�
 由领域在锁里核对。在跑的 kernel 也被它护住：开始跑一格、一眼、一个监视都先要一条命令（开机文件登记的监视随申请或重启
 而来），``touched`` 已经变了。不给 ``seen`` 就是无条件回收，kernel 卡片上那个按钮就是这样。
 
-**策略由守护者的主人设，默认关。**``daemon`` 对象有一个字段 ``reap_after``：最后操作超过多少分钟就回收，None 是关。
-命令 ``set_reap_after`` 随时改它，托管守护者时也可以直接给（``daemon(..., reap_after=60)``、``--reap-after 60``）。
+**策略由守护者的主人设，默认关。**``daemon`` 对象有一个字段 ``recycle_after``：最后操作超过多少分钟就回收，None 是关。
+命令 ``set_recycle_after`` 随时改它，托管守护者时也可以直接给（``daemon(..., recycle_after=60)``、``--recycle-after 60``）。
 守护者什么都不落盘，重开以后策略回到托管时给的那个。默认关，因为回收撤不回来：变量没了，这一生的历史随之删掉。
 一隅三反录记着 loommux 当年“kernel 闲置即被回收”，Agent 无端丢了手上的 kernel；jupyter_server 的
 ``cull_idle_timeout`` 默认也是 0。只有这一个旋钮：“在跑的收不收”不留开关，理由在上面。
 
-**执行策略的是守护者里的一位普通客户端**（``reaping.py``）。它做的事和人在页面上做的一样：看着看板（投影只取每一行的
-``touched``、``running`` 与 ``status``，读数两秒一变不惊动它）与 ``daemon`` 的 ``reap_after``，算出最早到期的那一个，
+**执行策略的是守护者里的一位普通客户端**（``recycling.py``）。它做的事和人在页面上做的一样：看着看板（投影只取每一行的
+``touched``、``running`` 与 ``status``，读数两秒一变不惊动它）与 ``daemon`` 的 ``recycle_after``，算出最早到期的那一个，
 睡到那一刻，中途投影一变就重算；到期的用 ``recycle(seen=它看到的 touched)`` 去收，被拒就放下，那是有人刚用过它，或者
 它已经在回收。不轮询，也不另走一条跳过守卫的回收路径。
+名字跟着它用的命令叫 recycle（``recycling.py``、``recycle_after``）：这个项目里 reap 专指写 ``cgroup.kill`` 收掉一生的
+进程（``process.py``、``lifeline.py`` 与 ``tests/test_reaping.py``），自动回收做的是回收一个 kernel，不是那件事。
 
 页面上，看板多一列“最后操作”，每行一个勾选框；“选中最后操作超过 N 分钟的”不选在跑的，与策略同一条规则；“回收选中的”
-先确认，再逐个以 ``recycle(seen=)`` 收，逐个报结果；“自动回收”一块读写 ``reap_after``。
+先确认，再逐个以 ``recycle(seen=)`` 收，逐个报结果；“自动回收”一块读写 ``recycle_after``。
 
 **墙上时间。**想过让“超过一小时”不把电脑睡眠的那一夜算进去，那要一个睡眠时会停的钟。实测这台 WSL 开机 82 小时，
 ``CLOCK_MONOTONIC``、``CLOCK_BOOTTIME`` 与墙上时间走过的一样长，分不清是没睡过还是醒来时一起拨快了，靠不住。所以用墙上
