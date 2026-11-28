@@ -26,6 +26,10 @@
    :target: 看 Agent 读到的那一页
    :placement: sibling
 
+.. include-section:: how-to/command-line.rst
+   :target: 只有一个 Bash 时：命令行
+   :placement: sibling
+
 .. include-section:: how-to/kernel-side.rst
    :target: kernel 里：监视与环境的话
    :placement: sibling

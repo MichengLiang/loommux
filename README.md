@@ -10,7 +10,8 @@
 import kernel_wait
 ```
 
-命令行（守护进程是 `kernel-wait serve`）：
+命令行：守护进程是 `kernel-wait serve`；领 kernel、交一格并等、接着等、看一眼也都是命令，只有一个 Bash 的 Agent 照样能用
+（`docs/how-to/command-line.rst`）。
 
 ```bash
 uv run --package kernel-wait kernel-wait --help

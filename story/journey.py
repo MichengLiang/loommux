@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -592,24 +593,28 @@ async def epilogue_daemon_process() -> None:
     # 服务器的日志写进一个临时文件：不搅进旁白，守护进程异常退出时随断言一起交出来。
     with tempfile.TemporaryFile() as log:
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
-            assert server.stdout is not None
-            # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听（docs/reference/spec.rst 的“托管”），所以不去探端口。
-            with anyio.fail_after(30):
-                address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
-            tell(f"kernel-wait serve --port 0 --announce：报出地址 {address}")
-            async with (
-                httpx.AsyncClient(trust_env=False) as http,
-                PythonClient.remote(address, client=http) as client,
-            ):
-                await (await client.get("daemon")).create("lab")
-                lab = await client.get("lab")
-                assert (await kernel_wait.wait(lab, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
-                woke = await kernel_wait.cell(lab, "import os\nprint(os.getpid())")
-                assert woke.state["cell"]["status"] == "ok", woke
-                kernel_pid = int(woke.output)
-            server.send_signal(signal.SIGINT)
-            with anyio.fail_after(30):
-                code = await server.wait()
+            # 收掉守护进程放在 finally：任何一条断言失败都先收掉它再浮出来；否则 Process.aclose 一直等一个没人叫它退出的进程。
+            try:
+                assert server.stdout is not None
+                # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听（docs/reference/spec.rst 的“托管”），所以不去探端口。
+                with anyio.fail_after(30):
+                    address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+                tell(f"kernel-wait serve --port 0 --announce：报出地址 {address}")
+                async with (
+                    httpx.AsyncClient(trust_env=False) as http,
+                    PythonClient.remote(address, client=http) as client,
+                ):
+                    await (await client.get("daemon")).create("lab")
+                    lab = await client.get("lab")
+                    assert (await kernel_wait.wait(lab, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
+                    woke = await kernel_wait.cell(lab, "import os\nprint(os.getpid())")
+                    assert woke.state["cell"]["status"] == "ok", woke
+                    kernel_pid = int(woke.output)
+                await only_bash(address)
+            finally:
+                server.send_signal(signal.SIGINT)
+                with anyio.CancelScope(shield=True), anyio.fail_after(30):
+                    code = await server.wait()
         log.seek(0)
         assert code == 0, f"守护进程以 {code} 退出：\n{log.read().decode(errors='replace')[-2000:]}"
     try:
@@ -618,6 +623,35 @@ async def epilogue_daemon_process() -> None:
         tell(f"kernel-wait serve：远程申请 lab、交一格；Ctrl+C 以后进程以 {code} 退出，lab 的进程 {kernel_pid} 随之不在")
     else:
         raise AssertionError(f"守护进程退出以后 lab 的进程 {kernel_pid} 还活着")
+
+
+async def only_bash(address: str) -> None:
+    """只有一个 Bash 的 Agent：每一步都是一条 kernel-wait 命令、一个新进程，什么都不留，每次带上地址与名字。"""
+
+    async def run(*args: str, stdin: str | None = None) -> tuple[int, str]:
+        done = await anyio.run_process(
+            [sys.executable, "-m", "kernel_wait", "--url", address, *args],
+            input=None if stdin is None else stdin.encode(),
+            check=False,
+        )
+        assert not done.stderr, (args, done.stderr.decode())
+        return done.returncode, done.stdout.decode()
+
+    code, created = await run("daemon", "create", "--name", "shell")
+    assert code == 0 and json.loads(created) == {"value": None}, (code, created)
+    code, page = await run("wait", "shell", "--wait", "30", "--silence", "30")
+    assert code == 0 and page.startswith("Wakeup(reached) · kernel idle"), page
+    # 闹钟先响：那一页说还在跑，命令照样以 0 回来；接着等不带票号。
+    code, page = await run("cell", "shell", "--wait", "0.5", stdin="import time\ntime.sleep(2)\nprint('done')\n")
+    assert code == 0 and page.splitlines()[:2] == ["Wakeup(timeout) · kernel busy", "  cell-1 · In[1] running"], page
+    code, page = await run("wait", "shell", "--wait", "30", "--silence", "30")
+    # 这个守护进程装着旅程的开机文件，秒表在那一页末尾的信封里说这一格跑了多久：只比这一格与它的输出。
+    assert code == 0 and page.splitlines()[1:3] == ["  cell-1 · In[1] ok", "  │ done"], page
+    code, history = await run("kernel", "shell", "history")
+    assert code == 0 and json.loads(history)["value"][0]["output"] == "done\n", history
+    tell(
+        "只有 Bash：daemon create、wait 等它启动好、cell 0.5 秒交回“还在跑”、wait 等到 done、kernel shell history 读出这一格；每一步一个新进程"
+    )
 
 
 async def epilogue_daemon_killed() -> None:

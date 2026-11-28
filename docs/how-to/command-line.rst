@@ -1,0 +1,82 @@
+# 只有一个 Bash 时：命令行
+
+``kernel-wait`` 是又一位客户端：手里只有一个 Bash 工具的 Agent、终端前的人、脚本，都用它领 kernel、交格子、等结果。每次调用
+是一个新进程，什么都留不住，所以每次带上 kernel 的名字；守护者不在默认地址时，再带上 ``--url``（写在子命令前面）。能力与
+IPython 里的句柄是同一份，各条命令的参数与说明以 ``kernel-wait <命令> --help`` 为准。
+
+## 一轮从头到尾
+
+守护者开着（没开就 ``kernel-wait serve``，默认听 ``127.0.0.1:8811``）。领一个 kernel，等它启动好：
+
+.. code-block:: sh
+
+   kernel-wait daemon create --name build
+   kernel-wait wait build          # 等它启动好；醒来就能交格子
+
+交一格并等。代码从 stdin 送进去，heredoc 写多行不用和引号较劲；格子头写在源码第一行，与在 IPython 里写的一样：
+
+.. code-block:: sh
+
+   kernel-wait cell build <<'EOF'
+   %%kernel_wait --wait 260 --silence 35
+   import time
+   for epoch in range(3):
+       time.sleep(60)
+       print("epoch", epoch)
+   EOF
+
+格子头的选项也可以写在命令行上：``kernel-wait cell build --wait 260 --silence 35 <<'EOF' …``。两处只写一处，同一个说法两处
+都写了是用法错。一行的代码用 ``--source``：``kernel-wait cell build --source 'print(1)'``。
+
+stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行说为什么醒：``Wakeup(reached)`` 是跑完了；
+``Wakeup(timeout)``、``Wakeup(quiet)`` 是闹钟先响，那一页写这一格还在跑，附最后几行。还在跑就接着等，不用带票号：
+
+.. code-block:: sh
+
+   kernel-wait wait build --wait 600 --silence 60   # 等主壳此刻的这一格
+
+## 监视
+
+登记监视的格子很快就结束；要等监视，交的时候点名，或者之后再等：
+
+.. code-block:: sh
+
+   kernel-wait cell build --watch test --wait 900 <<'EOF'
+   watches.start("test", run_tests())
+   EOF
+
+   kernel-wait wait build --watch test --wait 900    # 主壳空着时，这样接着等它
+
+主壳没有被监视占住，等的期间照样可以交别的格子。
+
+## 看一眼、翻历史、中断
+
+.. code-block:: sh
+
+   kernel-wait look build --source 'progress'        # 前台忙着也能看，不进历史
+   kernel-wait kernel build history --first 3        # 这一生的历史：一行 JSON
+   kernel-wait kernel build interrupt                # 停下前台这一格
+   kernel-wait board snapshot                        # 现在有哪些 kernel、各自多忙
+
+``kernel NAME …``、``daemon …``、``board …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
+（``--cwd '"/tmp"'``），规矩见各自的 ``--help`` 与 Hypermorph 的“Typer 命令行投影”。
+
+## 退出码
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 88
+
+   * - 退出码
+     - 含义（``cell``、``look``、``wait``）
+   * - ``0``
+     - 拿到了那一页，不论醒来的原因；格子里的错误是那一页的内容，不是命令的失败
+   * - ``2``
+     - 用法错：选项或格子头写错、同一个说法两处都写了；什么都不交
+   * - ``1``
+     - 没有这个 kernel、它此刻不能交（原因写在 stderr，例如哪一格正在执行）、连不上守护者
+   * - ``130``
+     - Ctrl+C：只是不等了
+
+不想等了与停下这一格是两件事。按 ESC、Ctrl+C，或者工具自己的超时结束了命令，都只是走开：格子与监视照常跑，下一次
+``wait`` 先看此刻，已经跑完的立即交回。要停下这一格，用 ``kernel NAME interrupt``。
