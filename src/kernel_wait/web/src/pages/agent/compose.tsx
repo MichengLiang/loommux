@@ -1,6 +1,13 @@
 /* 写一格、选一个 kernel、交并等：程序里给 cell() 的那几样，这里都写在格子头里。 */
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import type { Door } from '@/biz/door'
 
@@ -25,17 +32,27 @@ export function Compose({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Label htmlFor="agent-kernel">kernel</Label>
-        <select
-          id="agent-kernel"
-          className="border-input bg-background h-8 rounded-md border px-2 font-mono text-sm"
-          value={kernel ?? ''}
-          onChange={(event) => onKernel(event.target.value)}
-        >
-          {names.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
+        {/*
+          原生 <select> 的弹层由浏览器画，CSS 够不到，所以它一直是系统那副样子；换成 Select 组件之后，
+          弹层也是这一套的表面与间距。
+
+          label 的 htmlFor 到不了 trigger：trigger 是 button，不是 labelable 元素。用 aria-labelledby
+          把可见的那行字接成它的名字——可见文本与可访问名字是同一句，改文案只改一处；aria-label 会让
+          同一句话在代码里存在两份，早晚改成只有一个。
+        */}
+        <Label id="agent-kernel-label">kernel</Label>
+        <Select value={kernel ?? ''} onValueChange={(value) => value !== null && onKernel(value)}>
+          <SelectTrigger aria-labelledby="agent-kernel-label" className="font-mono">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {names.map((name) => (
+              <SelectItem key={name} value={name}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <Label htmlFor="agent-source">代码</Label>
       <Textarea
