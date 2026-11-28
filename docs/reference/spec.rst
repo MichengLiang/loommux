@@ -170,7 +170,9 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 即 ``In[n]`` 的 n：IPython 在这一生里数的，开始执行时由读者照 ``execute_input`` 记下；还没开始执行、没有执行过时为
 None）、``source``、``status``、``error``（``"ZeroDivisionError: division by zero"`` 这样的一行，没有错误时为 None）、
 ``full_output``（交的时候说了要一次读完：醒来那一页整段交付它的输出，不受上界，见“醒来那一页”）。
-标题依次是票号、格子号、代码、状态、错误、完整输出。
+``started``、``finished``（kernel 开始执行与结束这一格的时刻，取自那几条消息头里的 ``date``，带时区；还没开始、还没
+结束时为 None，没有执行就结束的 ``aborted`` 只有 ``finished``，``lost`` 的 ``finished`` 是守护者记下它丢了的那一刻）。
+标题依次是票号、格子号、代码、状态、错误、完整输出、开始、结束。
 最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；它不进历史，``number``
 总是 None；状态的取值与格子相同。
 格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
@@ -178,8 +180,8 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
 
 ``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，整段）、``error``、``ticket``（登记它的那一格的
-票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完），标题依次是状态、输出、错误、
-登记它的格子、完整输出。
+票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完）、``started``、``finished``（登记与
+结束那两条旁路消息头里的 ``date``；``lost`` 时同上），标题依次是状态、输出、错误、登记它的格子、完整输出、开始、结束。
 
 输出不裁：``output`` 与 ``Watch`` 的 ``output`` 都声明了追加（``UpdateMode("append")``，监视的嵌在 ``watches`` 里），
 每来一段，观察者收到的是一条只带这一段的 ``append``。一格或一个监视没结束，它的输出都在状态里，多长都不裁
@@ -506,7 +508,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - 消息
      - 事件
    * - iopub ``execute_input``，父消息是格子
-     - ``CellRunning(ticket, number)``，``number`` 是它带的格子号
+     - ``CellRunning(ticket, number, at)``，``number`` 是它带的格子号，``at`` 是它头里的 ``date``
    * - iopub ``stream``
      - ``CellOutput`` 或 ``WatchOutput``，内容原样
    * - iopub ``display_data``、``execute_result``，不是旁路消息
@@ -514,10 +516,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - iopub ``error``
      - 同上，内容是回溯，原样；父消息是格子时记下 ``ename: evalue``
    * - shell ``execute_reply``、iopub ``status: idle``，父消息是格子
-     - 两条都到时 ``CellFinished(ticket, status, error)``；``status`` 取自回执
+     - 两条都到时 ``CellFinished(ticket, status, error, at)``；``status`` 取自回执，``at`` 是两条头里 ``date`` 较晚的那个
    * - 旁路 ``registered`` / ``done``
-     - ``WatchStarted(name, ticket, full_output)`` / ``WatchFinished(name, status, error)``；``ticket`` 是这条消息的
-       父消息对上的格子（一眼、开机文件或认不出时为 None）
+     - ``WatchStarted(name, ticket, full_output, at)`` / ``WatchFinished(name, status, error, at)``；``ticket`` 是这条消息的
+       父消息对上的格子（一眼、开机文件或认不出时为 None），``at`` 是这条消息头里的 ``date``
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
      - ``Notice(text, speaker, budget, registered, spoke)``，后四样取自约定的 metadata（见“kernel 里”）；同一个 bundle
        里的 ``text/plain`` 不另成输出
@@ -622,7 +624,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ``Wakeup`` 有 ``reason``、``state``（醒来时看到的状态字典）、``ticket``（``cell`` 等的那张票；``wait`` 与 ``look``
 交回的为 None）、``watches``（``cell`` 点名的监视）、``full_output``（``cell`` 交这一格时说的，画取回的那一格时用）与
-``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
+``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）、``silence``（这次等待的静默闹钟，秒；画“多久没有新输出”
+时用）与 ``at``（醒来那一刻，带时区；还在跑的耗时从它减）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
 （自己那一格还在槽位上时为 None）。``output`` 是这一页画的那一格的原文（``state["output"]`` 或 ``glance_output``，
 带着转义码，不受上界）；被覆盖时是取回的那一格的输出（还没写下或取不回时为空串）。``notices`` 是 ``state["notices"]``。
 在 IPython 里的显示见“醒来那一页”。
@@ -649,26 +652,60 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: text
 
-   Wakeup(reached) · kernel idle
-     cell-7 · In[3] ok
-     │ 这一格看得见的输出，整段
-     watch test · ok
-     │ 这个监视看得见的输出，整段
+   In [3] · 1.2 s:
+   这一格看得见的输出，整段，原样
+   watch test · 30.1 s:
+   这个监视看得见的输出，整段，原样
    <notice>
    环境的一句话
    </notice>
 
-* 第一行：原因与 kernel 状态。
-* 这一格一行：票号、格子号、状态、错误；被覆盖、从历史取回时写“``cell-7 · In[3] · 已被 cell-8 覆盖，取自这一生的
-  历史``”（输出还没写下时“``输出还没写进历史``”），取不回时写“``cell-7 · 已被 cell-8 覆盖，不在这一生的历史里，取不回``”。
-* 点名的每个监视一行：``watch <名字> · <状态>``，出错时接 `` · <错误>``；这一格没有登记它时写
-  ``watch <名字> · 这一格没有登记它``，下面不画输出。一眼的那一页没有这一部分。
+一格、一眼、一个监视各占一段。每段的第一行是它的全部元信息，各项以 `` · `` 隔开；下面有输出时以 ``:`` 结束，紧接着是
+输出，原样，不缩进、不加前缀。正常的不写：成功不写状态，kernel 空闲不写。
+
+* 坐标：一格写 ``In [<格子号>]``；还没有格子号（排队、没有执行）时写票号；一眼写 ``看一眼``；监视写 ``watch <名字>``。
+* 耗时：结束了的是 ``finished`` 减 ``started``，还在跑的是 ``Wakeup.at`` 减 ``started``；不到一秒写整数毫秒（``12 ms``），
+  一秒以上写一位小数的秒（``47.3 s``），不换算成分钟。没有开始时刻的（排队、没有执行、取自历史）不写这一项。
+* 第一行按状态（一格与一眼）：
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 22 78
+
+     * - 状态
+       - 第一行
+     * - ``ok``
+       - ``In [3] · 1.2 s:``
+     * - ``error``
+       - ``In [3] · 0.8 s · ZeroDivisionError: division by zero:``（错误是 ``Cell.error``；中断时是 ``KeyboardInterrupt`` 或 ``CancelledError``）
+     * - ``running``，因到点醒来
+       - ``In [3] · 10.0 s · 还在跑:``，下面是最后几行
+     * - ``running``，因静默醒来
+       - ``In [3] · 47.3 s · 还在跑，35 s 没有新输出:``，秒数是这次等待的 ``silence``，下面是最后几行
+     * - ``queued``
+       - ``cell-7 · 排队，还没开始执行``
+     * - ``aborted``
+       - ``cell-7 · 没有执行，kernel 中止了它``
+     * - ``lost``
+       - ``In [3] · 12.4 s · 丢了：<原因>:``，原因是 kernel 的 ``error``（进程退出时，例如 ``进程自己退出了，退出码 3``），
+         kernel 在重启时写 ``kernel 重启了``；还没开始就丢了时坐标写票号，不写耗时
+
+  对象已经结束（醒来的原因是 ``ended``，kernel 被回收）时，第一行末尾再加一项 `` · kernel 已被回收``。
+* 被覆盖、从历史取回的那一格：``In [3]（取自历史；之后 In [4] 已交进来）:``，后来那一格还没有格子号时写它的票号；输出
+  还没写下时括号里是“取自历史，输出还没写下”，下面不画输出；取不回时是一行
+  ``cell-7 · 已被 <后来那一格> 覆盖，不在这一生的历史里，取不回``。环境的话不画（它们属于后来那一格）。
+* 监视（``cell`` 点名的、``wait`` 点名的）各一段，第一行 ``watch <名字> · <耗时>``，接着按状态：成功不写；出错写错误；
+  ``cancelled`` 写 ``被取消``；``running`` 写 ``还在跑``（静默醒来时同上加多久没有新输出），下面是最后几行；``lost`` 写
+  ``丢了：<原因>``。``cell`` 点名而这一格没有登记它时写 ``watch <名字> · 这一格没有登记它``；``wait`` 点名而名字下还没有
+  监视时写 ``watch <名字> · 还没有登记``；这两种下面不画输出。
+* ``cell`` 的那一页先画这一格，再画点名的监视；``wait`` 点名监视时只画监视；``look`` 的那一页只画这一眼。
+* ``wait`` 等主壳而主壳上没有格子时，那一页是一行 kernel 此刻的样子：``kernel 空闲，这一生还没交过格子``、
+  ``kernel 没能启动：<原因>``、``kernel 进程已退出：<原因>``；闹钟先响时 ``kernel 还在启动``、``kernel 还在重启``。
 * 输出照交付规则：
 
   * 还在跑（``queued``、``running``）：最后 5 行，每行至多 200 字，那是进度。
   * 结束了：看得见的字在 8,192 个 ``o200k_base`` token 以内（``encode_ordinary``），或交的时候说了 ``full_output``，
     整段；否则换成提示语（下）。
-  * 每行输出以 ``│`` 起头；提示语不带它，它不是输出。
 
 * 看得见的字：转义序列（CSI、OSC 与其余 ESC 开头的）与除换行、制表、回车以外的控制字符丢掉；一行里回车之后写下的
   字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截转义丢掉。规则与检查器画终端输出相同，也是
