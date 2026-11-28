@@ -116,11 +116,16 @@ async def act_1_opening(bench: Workbench, door: str) -> ObjectHandle[Any]:
     state = await snapshot(daemon)
     assert sorted(await directory(bench.client)) == ["board", "daemon"], "开张时目录里只有守护者与看板"
     assert state["startup"] == [str(VITALS), str(ENVIRONMENT.resolve())]
+    # 门先开，它的地址交给守护者：拉起每一生时写进那一生的环境，kernel 里的 Kernels 连它（第十三幕）。
+    assert state["url"] == door, state["url"]
     files = "、".join(Path(path).name for path in state["startup"])
     # 门交入的是 kernel_wait.create_app：检查器挪到了 /inspector（根地址是页面，构建过才有）。
     async with httpx.AsyncClient(base_url=door, trust_env=False) as http:
         assert (await http.get("/inspector/")).status_code == 200
-    tell(f"目录里只有 daemon 与 board；kernel 用 {Path(state['python']).name} 启动，开机文件 {files}；门在 {door}，检查器在 /inspector/")
+    tell(
+        f"目录里只有 daemon 与 board；kernel 用 {Path(state['python']).name} 启动，开机文件 {files}；"
+        f"门在 {door}，检查器在 /inspector/，守护者记着这个地址"
+    )
     return daemon
 
 
@@ -550,8 +555,46 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     tell("自动回收设成 60 分钟，再关掉；真到期要等至少一分钟，旅程不等，tests/test_recycling.py 用拨快的时钟验")
 
 
-async def act_13_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
-    act("第十三幕 收摊：回收一个 kernel，再关掉守护者")
+# train 里的一格：领一个兄弟 kernel，等它启动好，交一格。用的是 kernel 里的 Kernels 与原来那一套函数。
+SIBLING = """%%kernel_wait --wait 60 --silence 60
+import kernel_wait
+helper = await Kernels.create("helper")
+await kernel_wait.wait(helper, kernel_wait.is_idle, timeout=30, silence=30)
+print(Kernels.name, (await kernel_wait.cell(helper, "21 * 2")).output, end="")
+"""
+
+# 等兄弟登记成监视：这一格马上结束，外面用 --watch 等；helper 醒来那一页是监视的返回值。
+SIBLING_WATCH = """%%kernel_wait --watch helper --wait 60 --silence 60
+watches.start("helper", kernel_wait.cell(helper, "import time; time.sleep(1); print('hi from helper')"));
+"""
+
+
+async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> None:
+    act("第十三幕 kernel 里管别的 kernel：守护者把名字与地址交给每一生，Kernels 连回来")
+    woke = await kernel_wait.cell(train, SIBLING)
+    assert woke.state["cell"]["status"] == "ok" and woke.output == "train 42\n", woke
+    helper = await bench.client.get("helper")
+    assert (await snapshot(helper))["cwd"] == (await snapshot(train))["cwd"]
+    tell("train 里 await Kernels.create('helper')：领到一个兄弟，工作目录随 train；Kernels.name 是 train，helper 交回 42")
+
+    woke = await kernel_wait.cell(train, SIBLING_WATCH)
+    cell, watch = woke.state["cell"], woke.state["watches"]["helper"]
+    assert cell["status"] == "ok" and watch["status"] == "ok", woke
+    # 这一格在 helper 跑完之前就结束了，train 的主壳随即空着；helper 那一页进了监视的输出。
+    assert cell["finished"] < watch["finished"], (cell, watch)
+    assert re.match(r"In \[\d+\] · \d+(\.\d)? m?s:\nhi from helper\n", watch["output"]), watch["output"]
+    page = repr(woke).splitlines()
+    assert any(line.startswith("watch helper · ") for line in page) and "hi from helper" in page, repr(woke)
+    tell("等 helper 登记成监视：这一格马上结束，外面写 --watch helper 等；醒来那一页里套着 helper 醒来的那一页")
+
+    await kernel_wait.cell(train, "await helper.recycle()")
+    gone = await kernel_wait.wait(await bench.client.get("board"), lambda state: "helper" not in state["kernels"], timeout=10)
+    assert gone.reason == "reached" and "helper" not in await directory(bench.client), gone.state
+    tell("train 里 await helper.recycle()：领来的兄弟由领它的人收，目录与看板上都没有 helper")
+
+
+async def act_14_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
+    act("第十四幕 收摊：回收一个 kernel，再关掉守护者")
     # 开发服务器式的进程：新会话里的 shell 再派生一个。它逃出了 kernel 的进程组，从前回收以后还活着。
     server = await kernel_wait.cell(
         build, "import subprocess\nprint(subprocess.Popen(['sh', '-c', 'sleep 600 & wait'], start_new_session=True).pid)"
@@ -696,8 +739,9 @@ async def main() -> None:
     with tempfile.TemporaryDirectory(prefix="kernel-wait-story-") as work:
         bench = await Workbench.start()
         try:
-            await bench.enter(partial(kernel_wait.daemon, startup=[VITALS, ENVIRONMENT]))
+            # 先开门，再把门的地址交给守护者（docs/how-to/host.rst）：kernel 里的 Kernels 连它。
             door = (await bench.serve(port=0, app=kernel_wait.create_app)).address
+            await bench.enter(partial(kernel_wait.daemon, startup=[VITALS, ENVIRONMENT], url=door))
             # 回环地址直连：不读环境里的代理设置。
             connection = await Workbench.connect(door, http=lambda: httpx.AsyncClient(trust_env=False))
             remote_build: ObjectHandle[Any] | None = None
@@ -715,7 +759,8 @@ async def main() -> None:
                 await act_10_surprises(build, train)
                 await act_11_the_door(door, build)
                 await act_12_last_operation(bench, daemon, work)
-                train_pid = await act_13_closing(bench, build, remote_build)
+                await act_13_kernels_inside(bench, train)
+                train_pid = await act_14_closing(bench, build, remote_build)
             finally:
                 await connection.aclose()
         finally:
@@ -730,7 +775,7 @@ async def main() -> None:
     await epilogue_daemon_killed()
     leftovers = {path.name for path in Path.cwd().iterdir()} - before
     assert not leftovers, f"当前目录里多出了 {leftovers}"
-    print(f"\n十三幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
+    print(f"\n十四幕与尾声走完，用时 {time.perf_counter() - began:.1f} s；当前目录里没有留下套接字或连接文件")
 
 
 if __name__ == "__main__":
