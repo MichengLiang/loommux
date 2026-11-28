@@ -49,7 +49,7 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
   await expect(row).toContainText('刚刚')
 
   // 筛选问看板的 select：不按时间、在跑的不选，刚申请的 stale 合上；只选在跑的，它不合。
-  const minutes = board.getByLabel('最后操作超过（分钟，空着是不按时间）')
+  const minutes = board.getByLabel('最后操作超过')
   await minutes.fill('')
   await board.getByRole('button', { name: '选中合筛选的' }).click()
   await expect(row.getByRole('checkbox', { name: '选中 stale' })).toBeChecked()

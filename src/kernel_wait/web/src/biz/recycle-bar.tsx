@@ -7,6 +7,7 @@
  * 用过它，kernel 在锁里核对、拒绝，这里照原话报出来（recycle.ts，与 kernel 卡片的回收同一条路）。
  */
 import { invokeCommand } from '@hypermorph/state'
+import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 
 import { commandFailure } from '@/components/live/use-live'
@@ -26,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useIsMobile } from '@/hooks/use-mobile'
 
 import { descendantsOf } from './group'
 import { recycleSeen } from './recycle'
@@ -106,9 +108,20 @@ function Confirm({
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger
-        render={<Button variant="destructive" disabled={chosen.length === 0 || busy} />}
+        /*
+          可见文本是「回收」，名字仍是「回收选中的（N）」：条上已经写着「已选 N 个」，
+          按钮再说一遍数字就是同一句话说了两遍。aria-label 覆盖可见文本，所以读屏与
+          e2e 拿到的名字不变，只有眼睛看到的那几个字短了。
+        */
+        render={
+          <Button
+            variant="destructive"
+            aria-label={`回收选中的（${chosen.length}）`}
+            disabled={chosen.length === 0 || busy}
+          />
+        }
       >
-        回收选中的（{chosen.length}）
+        回收
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -152,6 +165,56 @@ function Results({ results }: { results: readonly Result[] }) {
   )
 }
 
+/**
+ * 选中才出现的操作条。
+ *
+ * 常驻的话它永远是「回收选中的（0）」：一个禁用但画成红色的按钮，占着筛选行的位置，
+ * 又不说明任何事。只有真的选中了什么，它才从底边浮上来。它是 overlay、不参与流，
+ * 所以勾选与取消勾选都不会移动表里任何一行（壳的「不要因为出现了什么而把用户刚点的
+ * 东西挤走」）。
+ *
+ * fixed 而不是 sticky：内容列是 overflow-y-auto，sticky 的元素只会在它本该在的流位置
+ * 附近粘住，内容短的时候根本浮不起来；要做到「始终浮在可视底部」，只能相对视口定位。
+ * 左边避开侧栏的宽度（--shell-width 由 use-panel-motion 每帧写，拖拽时跟着走；接缝
+ * 8px），窄屏时侧栏是抽屉、不在布局里，于是从 0 开始居中。
+ *
+ * 动效只解释「它从底边来」：transform 与 opacity。**时长与曲线不在这里写**——ShellMotion
+ * 的 MotionConfig 已经写着 `--dur-move`（240ms）与 `--ease-standard` 这同一组数（Motion
+ * 读不到 CSS 变量，所以那一处是 JS 侧唯一的副本）；在这里再写一遍就成了第三份。减弱动效
+ * 也在那里统一处理。
+ */
+function FloatingBar({
+  rows,
+  chosen,
+  busy,
+  onConfirm,
+}: {
+  rows: Chosen
+  chosen: Chosen
+  busy: boolean
+  onConfirm: () => void
+}) {
+  const isMobile = useIsMobile()
+  return (
+    <AnimatePresence>
+      {chosen.length === 0 ? null : (
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 16 }}
+          className="pointer-events-none fixed bottom-6 z-30 flex justify-center"
+          style={{ left: isMobile ? 0 : 'calc(var(--shell-width) + 8px)', right: 0 }}
+        >
+          <div className="bg-popover pointer-events-auto flex items-center gap-3 rounded-full border px-3 py-2 shadow-lg">
+            <span className="text-sm">已选 {chosen.length} 个</span>
+            <Confirm rows={rows} chosen={chosen} busy={busy} onConfirm={onConfirm} />
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
 /** 筛选的两种用法：照它选中（问看板的 select），或把它存成自动回收（daemon 的 set_recycle_when）。说明一句话报在下面。 */
 function useCondition(onSelect: (names: ReadonlySet<string>) => void) {
   const caller = useCaller()
@@ -192,20 +255,24 @@ export function RecycleBar({ rows, selected, onSelect }: Props) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid gap-1">
-          <Label htmlFor="idle-minutes" className="text-muted-foreground text-xs">
-            最后操作超过（分钟，空着是不按时间）
+          <Label htmlFor="idle-minutes" className="text-muted-foreground text-sm">
+            最后操作超过
           </Label>
-          <Input
-            id="idle-minutes"
-            type="number"
-            min={1}
-            value={minutes}
-            onChange={(event) => setMinutes(event.target.value)}
-            className="w-24 tabular-nums"
-          />
+          <div className="flex items-center gap-1.5">
+            <Input
+              id="idle-minutes"
+              type="number"
+              min={1}
+              placeholder="不限"
+              value={minutes}
+              onChange={(event) => setMinutes(event.target.value)}
+              className="w-24 tabular-nums"
+            />
+            <span className="text-muted-foreground text-sm">分钟</span>
+          </div>
         </div>
         <div className="grid gap-1">
-          <span className="text-muted-foreground text-xs">在跑的</span>
+          <span className="text-muted-foreground text-sm">在跑的</span>
           <ToggleGroup
             multiple={false}
             size="sm"
@@ -228,15 +295,15 @@ export function RecycleBar({ rows, selected, onSelect }: Props) {
         <Button variant="outline" onClick={() => void keep(condition)}>
           设为自动回收
         </Button>
-        <Confirm
-          rows={rows}
-          chosen={chosen}
-          busy={busy}
-          onConfirm={() => void recycle(chosen).then(() => onSelect(new Set()))}
-        />
       </div>
       {said === null ? null : <output className="block text-sm">{said}</output>}
       <Results results={results} />
+      <FloatingBar
+        rows={rows}
+        chosen={chosen}
+        busy={busy}
+        onConfirm={() => void recycle(chosen).then(() => onSelect(new Set()))}
+      />
     </div>
   )
 }
