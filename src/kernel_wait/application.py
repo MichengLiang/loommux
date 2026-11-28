@@ -86,9 +86,6 @@ class NameTakenError(ValueError):
     """这个名字已经有一个对象在用。"""
 
 
-type Minutes = Annotated[int, Ge(1)]
-
-
 class Daemon(LiveObject):
     """守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。"""
 
@@ -98,7 +95,7 @@ class Daemon(LiveObject):
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
     # 默认关：回收撤不回来，变量与这一生的历史随之没了（docs/explanation/design.rst 的“最后操作与回收”）。
     recycle_after: Annotated[
-        Minutes | None,
+        Annotated[int, Ge(1)] | None,
         Title("自动回收"),
         Unit("分钟"),
         Description("最后操作超过这么多分钟、又不在跑的 kernel 收掉；空着是关"),
@@ -128,7 +125,7 @@ class Daemon(LiveObject):
             raise NameTakenError(f"名字 {name} 已经在用") from None
 
     @modifies("recycle_after")
-    def set_recycle_after(self, minutes: Annotated[Minutes | None, Title("分钟")] = None) -> None:
+    def set_recycle_after(self, minutes: Annotated[Annotated[int, Ge(1)] | None, Title("分钟")] = None) -> None:
         """设定自动回收。
 
         最后操作超过这么多分钟、又不在跑的 kernel 由守护者收掉；不给（表单里空着）就是关。立即生效：回收器按新的时限重算。

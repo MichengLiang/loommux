@@ -346,11 +346,11 @@ class Kernel(LiveObject):
         停下进程，这个对象随之结束。
 
         :param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：批量回收与自动回收
-            看到的是片刻之前的样子，这期间有人用过它，就不该收（``docs/explanation/design.rst`` 的“最后操作与回收”）。
-            不给就是无条件回收。
+            看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。
         :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
         """
 
+        # 结论带上它看的是哪一份，由领域在锁里核对（Hypermorph#112；docs/explanation/design.rst 的“最后操作与回收”）。
         if seen is not None and seen != self.touched:
             raise OperatedSinceError(f"这个 kernel 在你看到以后又被操作过（最后操作 {self.touched.astimezone():%H:%M:%S}），没有回收")
         self.status = "stopping"

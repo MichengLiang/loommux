@@ -67,8 +67,9 @@ class Watches:
         名字在监视运行期间唯一；结束以后同名可以再登记，新的取代旧的。
 
         ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
-        有几个人在等，怎样交付跟着产出它的这一方（``docs/explanation/design.rst`` 的“交付”）。
+        有几个人在等，怎样交付跟着产出它的这一方。
         """
+        # 交付跟着产出的一方：docs/explanation/design.rst 的“交付：产出原样，交到读的人眼前那一次有上界”。
         current = self._by_name.get(name)
         if current is not None and current.status == "running":
             if inspect.iscoroutine(awaitable):

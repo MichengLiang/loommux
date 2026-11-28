@@ -32,3 +32,13 @@ docstring 有两种读者：读源码的维护者（出处对他有用）与读�
 * 醒来的规则若要在这一页上说清，把 ``cell_settled`` 也拼进来，或者在 ``cell`` 的 docstring 里直接说出三条规则。
 * ``Annotated`` 在声明处照旧（检查器、help 与远程描述靠它）；签名显示得干净，要么在 docparts 拼装时把 ``Annotated[T, …]`` 显示成
   ``T``（那是 docparts 的事，记录寄过去），要么接受它。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/001-reading-api-for-maintainers.rst``）
+
+阅读文档 API 一节里给维护者的出处挪进源码注释：Wakeup、cell、look、Kernel.recycle、Watches.start、speaker 的 docstring 不再写
+“docs/explanation/design.rst 的……”“docs/reference/spec.rst 的……”，出处留在函数体或类前的注释里；Outputs 不再指向页外的
+delivery.visible，而是说出看得见的字的规则；cell 不再“见 cell_settled”，三条醒的规则直接写在 docstring 里。daemon 的
+recycle_after 与 set_recycle_after 不再用别名 Minutes，签名里写出 Annotated[int, Ge(1)] | None。签名里 Annotated 的元数据
+是 docparts 拼签名的事，寄成 docparts#039；那一项修好以前，签名照旧带着标注。

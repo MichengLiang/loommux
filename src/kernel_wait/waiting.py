@@ -24,12 +24,13 @@ type State = Mapping[str, Any]
 DEFAULT_SECONDS = 10.0
 
 
+# 醒来那一页的准确样子在 docs/reference/spec.rst 的“醒来那一页”；交付的道理在 docs/explanation/design.rst 的“交付”。
 @dataclass(frozen=True)
 class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-    在 IPython 里显示为醒来的那一页（``docs/reference/spec.rst`` 的“醒来那一页”）：原因与 kernel 状态，这一格与照交付规则交出的
-    输出（:mod:`kernel_wait.delivery`），最后是环境的话的信封。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的
+    在 IPython 里显示为醒来的那一页：原因与 kernel 状态，这一格与它的输出（看得见的字 8,192 token 以内整段，超了换成一段
+    提示语），最后是环境的话的信封。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的
     那一页画的是最近一眼（``slot="glance"``）：这一眼与它的输出；环境的话属于格子，不在这一页上。
 
     ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
@@ -188,20 +189,22 @@ async def cell(
 
     ``full_output`` 是这一格的约定，随 ``submit`` 记在槽位上：醒来的那一页整段交付它的输出，不受上界。
 
-    ``watches`` 点名这一格登记的监视：醒的规则见 :func:`cell_settled`。静默只看这一格（``cell_part``）与点名的监视
-    （``watch_part``），别的监视、环境说话都不算动静。
+    ``watches`` 点名这一格登记的监视。不点名时，这一格结束就醒；点名时，三种情形醒：这一格以 error、aborted 或 lost
+    结束（监视也许根本没登记上）；点名的、这一格登记的监视里任何一个不在运行了（bash 的 ``wait -n``）；这一格结束了，
+    而某个点名的监视它没有登记，没有可等的。名字下早先别的格子登记的那个不算。静默只看这一格（``cell_part``）与点名的
+    监视（``watch_part``），别的监视、环境说话都不算动静。
 
     这几样也可以写在 ``source`` 第一行的格子头里（``%%kernel_wait --full-output --wait 900 --silence 120 --watch
-    test``，``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”）。``timeout``、``silence`` 省略时取格子头的
-    ``--wait``、``--silence``，格子头也没说时各 10 秒。
+    test``）。``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。
 
     观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
-    取回自己那一格，醒来的那一页画它（``docs/explanation/design.rst`` 的“这一生的历史”）。
+    取回自己那一格，醒来的那一页画它。
 
     :raises ValueError: 格子头的语法不对；或同一个说法参数与格子头都说了（``timeout`` 与 ``--wait``、``silence`` 与
         ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个。这时什么都不交。
     """
 
+    # 设计：docs/explanation/design.rst 的“格子头：提交与等待写在一起”（醒的规则，即 cell_settled）与“这一生的历史”（取回）。
     said = header.read(source)
     timeout = _one_of("timeout", timeout, "--wait", said.wait)
     silence = _one_of("silence", silence, "--silence", said.silence)
@@ -257,12 +260,13 @@ async def look(
 ) -> Wakeup:
     """看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
 
-    一眼走 kernel 的子壳，不进历史，前台正忙着照样能看（``docs/explanation/design.rst`` 的“看一眼”）。不能看时，守卫的
-    CommandUnavailableError 原样抛出。``full_output``、闹钟与格子头同 ``cell``。
+    一眼走 kernel 的子壳，不进历史，前台正忙着照样能看。不能看时，守卫的 CommandUnavailableError 原样抛出。
+    ``full_output``、闹钟与格子头同 ``cell``。
 
     :raises ValueError: 格子头的语法不对、写了 ``--watch``，或同一个说法参数与格子头都说了。这时什么都不交。
     """
 
+    # 设计：docs/explanation/design.rst 的“看一眼：不走格子的一扇门”。
     said = header.read_look(source)
     timeout = _one_of("timeout", timeout, "--wait", said.wait)
     silence = _one_of("silence", silence, "--silence", said.silence)

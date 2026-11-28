@@ -90,9 +90,10 @@ def speaker(name: str, *, budget: int = delivery.LIMIT) -> Callable[[str], None]
     """登记一个说话者，交回它说话的函数。在 kernel 里调用。
 
     ``budget`` 是它在一格里至多说多少 token（看得见的字，``o200k_base``）；越过时，它在这一格说的话换成一份报告，
-    指出它是谁、在哪里登记、在哪里说的（``docs/reference/spec.rst`` 的“环境的话的上界”）。每一句都带上名字、上界与登记的地方。
+    指出它是谁、在哪里登记、在哪里说的。每一句都带上名字、上界与登记的地方。
     """
 
+    # 上界与报告的准确样子：docs/reference/spec.rst 的“环境的话的上界”。
     if budget <= 0:
         raise ValueError(f"上界要一个正数，收到 {budget}")
     fields = NoticeFields(speaker=name, budget=budget, registered=here())

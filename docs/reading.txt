@@ -295,15 +295,16 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
 
    ``full_output`` 是这一格的约定，随 ``submit`` 记在槽位上：醒来的那一页整段交付它的输出，不受上界。
 
-   ``watches`` 点名这一格登记的监视：醒的规则见 :func:`cell_settled`。静默只看这一格（``cell_part``）与点名的监视
-   （``watch_part``），别的监视、环境说话都不算动静。
+   ``watches`` 点名这一格登记的监视。不点名时，这一格结束就醒；点名时，三种情形醒：这一格以 error、aborted 或 lost
+   结束（监视也许根本没登记上）；点名的、这一格登记的监视里任何一个不在运行了（bash 的 ``wait -n``）；这一格结束了，
+   而某个点名的监视它没有登记，没有可等的。名字下早先别的格子登记的那个不算。静默只看这一格（``cell_part``）与点名的
+   监视（``watch_part``），别的监视、环境说话都不算动静。
 
    这几样也可以写在 ``source`` 第一行的格子头里（``%%kernel_wait --full-output --wait 900 --silence 120 --watch
-   test``，``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”）。``timeout``、``silence`` 省略时取格子头的
-   ``--wait``、``--silence``，格子头也没说时各 10 秒。
+   test``）。``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。
 
    观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
-   取回自己那一格，醒来的那一页画它（``docs/explanation/design.rst`` 的“这一生的历史”）。
+   取回自己那一格，醒来的那一页画它。
 
    :raises ValueError: 格子头的语法不对；或同一个说法参数与格子头都说了（``timeout`` 与 ``--wait``、``silence`` 与
        ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个。这时什么都不交。
@@ -313,8 +314,8 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
 
    看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
 
-   一眼走 kernel 的子壳，不进历史，前台正忙着照样能看（``docs/explanation/design.rst`` 的“看一眼”）。不能看时，守卫的
-   CommandUnavailableError 原样抛出。``full_output``、闹钟与格子头同 ``cell``。
+   一眼走 kernel 的子壳，不进历史，前台正忙着照样能看。不能看时，守卫的 CommandUnavailableError 原样抛出。
+   ``full_output``、闹钟与格子头同 ``cell``。
 
    :raises ValueError: 格子头的语法不对、写了 ``--watch``，或同一个说法参数与格子头都说了。这时什么都不交。
 
@@ -341,8 +342,8 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-   在 IPython 里显示为醒来的那一页（``docs/reference/spec.rst`` 的“醒来那一页”）：原因与 kernel 状态，这一格与照交付规则交出的
-   输出（:mod:`kernel_wait.delivery`），最后是环境的话的信封。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的
+   在 IPython 里显示为醒来的那一页：原因与 kernel 状态，这一格与它的输出（看得见的字 8,192 token 以内整段，超了换成一段
+   提示语），最后是环境的话的信封。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的
    那一页画的是最近一眼（``slot="glance"``）：这一眼与它的输出；环境的话属于格子，不在这一页上。
 
    ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
@@ -451,8 +452,7 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
       停下进程，这个对象随之结束。
 
       :param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：批量回收与自动回收
-          看到的是片刻之前的样子，这期间有人用过它，就不该收（``docs/explanation/design.rst`` 的“最后操作与回收”）。
-          不给就是无条件回收。
+          看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。
       :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
 
 .. py:exception:: kernel_wait.kernel.OperatedSinceError
@@ -492,7 +492,7 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
       :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
       :raises NameTakenError: 名字已经被占用（包括 daemon 与 board）。
 
-   .. py:method:: set_recycle_after(minutes: Annotated[Minutes | None, Title('分钟')] = None) -> None
+   .. py:method:: set_recycle_after(minutes: Annotated[Annotated[int, Ge(1)] | None, Title('分钟')] = None) -> None
 
       设定自动回收。
 
@@ -517,13 +517,14 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
       名字在监视运行期间唯一；结束以后同名可以再登记，新的取代旧的。
 
       ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
-      有几个人在等，怎样交付跟着产出它的这一方（``docs/explanation/design.rst`` 的“交付”）。
+      有几个人在等，怎样交付跟着产出它的这一方。
 
 .. py:class:: kernel_wait.history.Outputs
 
    这一生每一格的输出：``Outputs[3]`` 是 ``In[3]`` 那一格看得见的全部输出，``Outputs.raw(3)`` 是原样。
 
-   看得见的字照醒来那一页的规则剥（:func:`kernel_wait.delivery.visible`）。这一格已经结束：它在历史库里的输出，加上
+   看得见的字与醒来那一页同一条规则：转义与控制字符丢掉，回车之后再写的字盖掉这一行原来的（进度条只留最后一版）。
+   这一格已经结束：它在历史库里的输出，加上
    结束以后迟到、还没拼上的；正在跑：记录器此刻攒下的。主壳与子壳（看一眼）里都能读。只读这一生：一眼与监视不进
    历史，不在这里，它们的原文在 kernel 对象上。
 
@@ -550,4 +551,4 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
    登记一个说话者，交回它说话的函数。在 kernel 里调用。
 
    ``budget`` 是它在一格里至多说多少 token（看得见的字，``o200k_base``）；越过时，它在这一格说的话换成一份报告，
-   指出它是谁、在哪里登记、在哪里说的（``docs/reference/spec.rst`` 的“环境的话的上界”）。每一句都带上名字、上界与登记的地方。
+   指出它是谁、在哪里登记、在哪里说的。每一句都带上名字、上界与登记的地方。
