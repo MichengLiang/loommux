@@ -1,7 +1,7 @@
 ..
    这一页是配方：docparts reading 把零件按读的顺序拼成 docs/reading.txt，交给用这个工具的人或模型，常常整份注入提示词。
    放什么、零件怎么写才能拼进同一页，见 docparts 的《一份事实，按消费者拼》：
-   /home/t103o/workbench/notes/关于标记语言/关于reST/sphinx-python-example/docs/explanation/by-consumer.rst
+   /home/t103o/workbench/projects/docparts/docs/explanation/by-consumer.rst
 
 # kernel-wait
 
