@@ -100,13 +100,26 @@ class Daemon(LiveObject):
         Unit("分钟"),
         Description("最后操作超过这么多分钟、又不在跑的 kernel 收掉；空着是关"),
     ] = None
+    # 门由宿主开，应用看不见它：地址由宿主交进来（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
+    url: Annotated[
+        str | None,
+        Title("地址"),
+        Description("kernel 里的 Kernels 连回来的地址，拉起每一生时交给它；空着时 kernel 里用不了 Kernels"),
+    ] = None
 
     def __init__(
-        self, *, python: str, startup: list[str], open_kernel: Callable[[str, str], None], recycle_after: int | None = None
+        self,
+        *,
+        python: str,
+        startup: list[str],
+        open_kernel: Callable[[str, str], None],
+        recycle_after: int | None = None,
+        url: str | None = None,
     ) -> None:
         self.python = python
         self.startup = startup
         self.recycle_after = recycle_after
+        self.url = url
         self._open_kernel = open_kernel
 
     def create(self, name: Annotated[str, MinLen(1), Title("名字")], cwd: Annotated[str | None, Title("工作目录")] = None) -> None:
@@ -143,6 +156,7 @@ async def daemon(
     *,
     startup: Sequence[str | PathLike[str]] = (),
     recycle_after: int | None = None,
+    url: str | None = None,
 ) -> AsyncIterator[Daemon]:
     """守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
 
@@ -151,6 +165,8 @@ async def daemon(
     :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
     :param recycle_after: 自动回收的初值：最后操作超过这么多分钟、又不在跑的 kernel 收掉；None 是关。运行中用 daemon
         对象的 ``set_recycle_after`` 改。
+    :param url: kernel 连回守护者的地址，宿主开的那扇门：拉起每一生时写进它的环境，kernel 里的 ``Kernels`` 连它。
+        None 时 kernel 里用不了 ``Kernels``。``kernel-wait serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
     """
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
@@ -167,9 +183,10 @@ async def daemon(
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
 
-            tasks.start_soon(_spot, runtime, objects, lives, files, Path(sockets), tasks, name="kernel-wait directory")
+            tasks.start_soon(_spot, runtime, objects, lives, files, url, Path(sockets), tasks, name="kernel-wait directory")
             keeper = objects.open(
-                DAEMON_ID, Daemon(python=sys.executable, startup=files, open_kernel=open_kernel, recycle_after=recycle_after)
+                DAEMON_ID,
+                Daemon(python=sys.executable, startup=files, open_kernel=open_kernel, recycle_after=recycle_after, url=url),
             )
             # 回收器看 daemon 对象的策略，所以在它打开以后起。
             tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID), name="kernel-wait recycling")
@@ -184,6 +201,7 @@ async def _spot(
     objects: ObjectGroup,
     lives: Lives,
     files: Sequence[str],
+    url: str | None,
     sockets: Path,
     tasks: TaskGroup,
 ) -> None:
@@ -207,7 +225,7 @@ async def _spot(
                     kernel = objects.get(name, as_type=Kernel, life=life)
                 except ObjectNotFoundError:
                     continue
-                tasks.start_soon(_tend, runtime, objects, lives, kernel, name, files, sockets, name=f"kernel {name}")
+                tasks.start_soon(_tend, runtime, objects, lives, kernel, name, files, url, sockets, name=f"kernel {name}")
             # 只记此刻开着的：结束了的一生离开目录，也离开这里。
             tended = present
 
@@ -234,6 +252,7 @@ async def _tend(
     kernel: Kernel,
     name: str,
     files: Sequence[str],
+    url: str | None,
     sockets: Path,
 ) -> None:
     """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收；守护者退出时停下进程。
@@ -244,7 +263,7 @@ async def _tend(
     """
 
     cwd = str((await runtime.snapshot(name))["cwd"])
-    process = KernelProcess(name=name, cwd=cwd, startup=files, sockets=Path(tempfile.mkdtemp(dir=sockets)))
+    process = KernelProcess(name=name, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)))
     tending = _Tending(runtime, lives, kernel, name, process)
     try:
         async with anyio.create_task_group() as tasks, aclosing(runtime.views(name, _plan)) as plans:

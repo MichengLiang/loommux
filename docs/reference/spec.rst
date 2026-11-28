@@ -10,13 +10,15 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 
 .. code-block:: python
 
-   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_after=None)
+   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_after=None, url=None)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
 ``functools.partial(kernel_wait.daemon, startup=[...])``。
 ``recycle_after`` 是自动回收的初值（分钟；None 是关，见对象 ``daemon`` 的“自动回收”），同样用 ``partial`` 绑定。
+``url`` 是 kernel 连回守护者的地址，宿主开的那扇门：守护者拉起每一生时把它写进那一生的环境（见“kernel 进程”），kernel 里的
+``Kernels`` 连它；None（默认）时没有地址，kernel 里用不了 ``Kernels``。同样用 ``partial`` 绑定。
 守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
 ``kernel_wait.lifeline``）。
 
@@ -24,12 +26,17 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 
 .. code-block:: python
 
+   from functools import partial
+
    from hypermorph import Workbench
    import kernel_wait
 
    bench = await Workbench.start()
-   await bench.enter(kernel_wait.daemon)
-   door = await bench.serve(port=8811, app=kernel_wait.create_app)   # 需要时开门：页面、Agent 那扇门、检查器与对象协议
+   door = await bench.serve(port=8811, app=kernel_wait.create_app)   # 门：页面、Agent 那扇门、检查器与对象协议
+   await bench.enter(partial(kernel_wait.daemon, url=door.address))  # 门的地址交给守护者，kernel 里的 Kernels 连它
+
+门可以开在守护者之前：门上的路由与对象协议在请求到来时才去目录里找对象。不开门时写 ``await bench.enter(kernel_wait.daemon)``，
+kernel 里没有地址。
 
 作为独立的守护进程：
 
@@ -53,6 +60,8 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
    ``--port 0 --announce`` 起它、读这一行，不去探端口。
 
 入口先绑好端口、开始听，再把监听套接字交给 ``RuntimeServer``；所以报出这一行时已经连得上。
+守护进程把自己的地址交给守护者（``url``），就是 ``--announce`` 报的那一行；监听在通配地址（``0.0.0.0``、``::``）上时，交的是
+对应的回环地址（``127.0.0.1``、``[::1]``）：kernel 与守护者总在同一台电脑上。
 
 进程入口用 Hypermorph 的 ``RuntimeServer``，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），地址上装的是
 ``create_app`` 的全部（下文“门”）；Ctrl+C 或 SIGTERM 先收掉全部 kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
@@ -82,6 +91,10 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
    * - ``recycle_after``
      - ``int | None``
      - 自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；None 是关（默认）。标题“自动回收”，单位分钟，不小于 1
+   * - ``url``
+     - ``str | None``
+     - kernel 连回守护者的地址，托管时给的 ``url``（见“托管”）；拉起每一生时写进它的环境。None 时 kernel 里用不了
+       ``Kernels``。标题“地址”
 
 ``create(name: str, cwd: str | None = None) -> None``
    申请一个 kernel：当场在 Runtime 里打开身份为 ``name`` 的 kernel 对象，状态 ``starting``，再由监督拉起进程。
@@ -548,6 +561,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   systemd-run 的话，kernel 对象的 ``error`` 是 ``RuntimeError: systemd-run 开不了 scope：<它的原话>``，例如
   ``Failed to connect to bus: No such file or directory``。只在没等到就绪时这样做。
 * 环境变量继承守护者，另加 ``PYTHONUNBUFFERED=1``：输出按块缓冲时，静默闹钟会把正常打印的进程看成沉默。
+* 环境里还有守护者交给这一生的两样事实，拉起与重启时都写：``KERNEL_WAIT_NAME`` 是这个 kernel 的名字；守护者有地址
+  （``daemon`` 的 ``url``）时 ``KERNEL_WAIT_URL`` 是它，没有时从继承来的环境里去掉 ``KERNEL_WAIT_URL``：守护者可能开在另一个
+  守护者的 kernel 里，这一生不连到祖辈那里去。
 * 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除，来不及
   删时由每一生的守夜人删掉自己那个子目录，最后一个删掉整个目录。
 * 进程退出用 pidfd 发现。监督主动重启或回收时先撤下这一监听，只有进程自己退出才使对象变成 ``dead``。

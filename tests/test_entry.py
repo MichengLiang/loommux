@@ -12,6 +12,7 @@ import anyio
 import httpx
 import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
+from hypermorph import PythonClient
 
 pytestmark = pytest.mark.anyio
 
@@ -34,7 +35,11 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
             # 回环地址直连：不读环境里的代理设置。
             async with httpx.AsyncClient(trust_env=False) as http:
                 response = await http.get(f"{address}/inspector/")
-            assert response.status_code == 200, response
+                assert response.status_code == 200, response
+                # 守护者拉起每一生时交出的地址，就是它报的这一行（design.rst 的“kernel 里的 Kernels”）。
+                async with PythonClient.remote(address, client=http) as client:
+                    daemon = await client.get("daemon")
+                    assert (await daemon.snapshot())["url"] == address
         finally:
             # 进程已经自己退出时（例如参数不认得）不再发信号：退出码才是要看的原因。
             if server.returncode is None:

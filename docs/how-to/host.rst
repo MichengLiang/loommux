@@ -5,24 +5,27 @@ kernel 跑一个阻塞的格子，它照常读消息、照常回答。kernel-wai
 
 .. code-block:: python
 
+   from functools import partial
+
    from hypermorph import Workbench
    import kernel_wait
 
    bench = await Workbench.start()
-   await bench.enter(kernel_wait.daemon)
-   door = await bench.serve(port=8811, app=kernel_wait.create_app)   # 需要时开门
+   door = await bench.serve(port=8811, app=kernel_wait.create_app)
+   await bench.enter(partial(kernel_wait.daemon, url=door.address))
 
 门的地址上装的是 ``kernel_wait.create_app`` 的全部：根地址是 kernel-wait 的页面（先 ``just web`` 构建），``/inspector`` 是
 Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent
 读到的那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
+门先开，它的地址（``door.address``）绑给守护者：守护者拉起每个 kernel 时把地址与 kernel 的名字写进它的环境，kernel 里连回
+守护者、管别的 kernel 就靠它们。不需要门时写 ``await bench.enter(kernel_wait.daemon)``，kernel 里就没有地址。
+
 每个 kernel 开机与重启时都要执行的文件（例如体征），用 ``functools.partial`` 绑给 ``daemon`` 的 ``startup``：
 
 .. code-block:: python
 
-   from functools import partial
-
-   await bench.enter(partial(kernel_wait.daemon, startup=["/home/t103o/workbench/.aktant/vitals_ipython/api.py"]))
+   await bench.enter(partial(kernel_wait.daemon, url=door.address, startup=["/home/t103o/workbench/.aktant/vitals_ipython/api.py"]))
 
 ## 领一个 kernel
 
@@ -44,8 +47,8 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 ## 隔着网络用同一个守护者
 
 守护进程是 ``kernel-wait serve``（或 ``python -m kernel_wait serve``），默认听 ``127.0.0.1:8811``：``--port 0`` 由系统挑端口，
-``--announce`` 在开始听以后往标准输出报一行实际地址，``--startup FILE`` 给开机文件。地址上装的与上面开门时一样。另一个
-Python 程序连进来，句柄的写法相同：
+``--announce`` 在开始听以后往标准输出报一行实际地址，``--startup FILE`` 给开机文件。地址上装的与上面开门时一样，它也就是
+交给每个 kernel 的那个地址。另一个 Python 程序连进来，句柄的写法相同：
 
 .. code-block:: python
 

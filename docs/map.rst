@@ -27,7 +27,7 @@
    :F: kernel-wait：格子只启动，等待在别处。
    :A: Daemon, Kernel, NameTakenError, OperatedSinceError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, sideband.py, waiting.py
-   :R: ← cli.py, test_cell_watches.py, test_door.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :R: ← cli.py, test_cell_watches.py, test_door.py, test_environment.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
    :S: ``-``
 
 ``kernel.py`` [L]
@@ -95,7 +95,7 @@
 
 ``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：起守护进程，按对象的命令，交一格、看一眼、接着等并打出醒来那一页。
-   :A: URL, app, configure, daemon_commands, board_commands, kernel_commands, select_kernel, serve, Name, Source, cell, look, wait, main
+   :A: URL, app, configure, daemon_commands, board_commands, kernel_commands, select_kernel, address, reachable, serve, Name, Source, cell, look, wait, main
    :R: → kernel_wait/, header.py, waiting.py, application.py, board.py, http.py, kernel.py
    :R: ← __main__.py, test_cli.py
    :S: ``-``
@@ -109,7 +109,7 @@
 
 ``process.py`` [M]
    :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
-   :A: READY_SECONDS, SCOPE, KernelProcess
+   :A: READY_SECONDS, SCOPE, NAME_VARIABLE, URL_VARIABLE, KernelProcess
    :R: → ``-``
    :R: ← application.py, test_lifeline.py
    :S: ``-``
@@ -204,6 +204,13 @@
    :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（spec.rst 的“托管”）。
    :A: ``-``
    :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_environment.py`` [T]
+   :F: 守护者拉起每一生时交给它的名字与地址（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
+   :A: ``-``
+   :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 

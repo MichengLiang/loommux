@@ -18,7 +18,7 @@ import pytest
 from typer.testing import CliRunner
 
 from kernel_wait import header, waiting
-from kernel_wait.cli import app
+from kernel_wait.cli import app, reachable
 
 COMMAND = [sys.executable, "-m", "kernel_wait"]
 # 这个地址上没有人听：帮助与用法错若去连它，测试就会挂住（WSL 里连没人听的回环端口要等约 127 秒）。
@@ -35,6 +35,21 @@ def kernel_wait(*args: str, url: str = NOWHERE, stdin: str | None = None, timeou
 def test_the_projected_groups_answer_help_without_connecting(args: list[str]) -> None:
     result = CliRunner().invoke(app, ["--url", NOWHERE, *args])
     assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize(
+    ("host", "url"),
+    [
+        ("127.0.0.1", "http://127.0.0.1:8811"),
+        ("0.0.0.0", "http://127.0.0.1:8811"),
+        ("::", "http://[::1]:8811"),
+        ("::1", "http://[::1]:8811"),
+        ("192.168.1.5", "http://192.168.1.5:8811"),
+    ],
+)
+def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> None:
+    # kernel 与守护者在同一台电脑上：听着通配地址的守护进程，交给 kernel 的是回环地址。
+    assert reachable(host, 8811) == url
 
 
 @pytest.mark.parametrize(

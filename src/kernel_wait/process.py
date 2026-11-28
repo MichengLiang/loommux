@@ -23,6 +23,11 @@ READY_SECONDS = 30
 # 进程号不变；--collect 让 scope 空了就被收走，不论里面的进程怎样退出。
 SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect")
 
+# 守护者拉起每一生时交给它的两样事实：kernel 自己猜不出它叫什么、守护者在哪（docs/explanation/design.rst 的
+# “kernel 里的 Kernels”）。环境变量随这一生派生的进程继承下去，kernel 里起的命令行读的是同一份。
+NAME_VARIABLE = "KERNEL_WAIT_NAME"
+URL_VARIABLE = "KERNEL_WAIT_URL"
+
 
 class _OwnInterpreter(KernelSpecManager):
     """总是交出"在新 scope 里运行的守护者的解释器 + 监视登记处 + 这个 kernel 的历史库 + 守夜人 + 开机文件"这一份内核规格。
@@ -60,8 +65,10 @@ class _OwnInterpreter(KernelSpecManager):
 class KernelProcess:
     """一个 kernel 进程、连着它的客户端，以及它这一生的 cgroup、子壳与历史库。"""
 
-    def __init__(self, *, name: str, cwd: str, startup: Sequence[str], sockets: Path) -> None:
+    def __init__(self, *, name: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path) -> None:
+        self._name = name
         self._cwd = cwd
+        self._url = url
         self._sockets = sockets
         self._history = sockets / "history.sqlite"
         # ipc 的套接字以 ip 为前缀建在文件系统上（kernel-1 … kernel-5）。放进守护者的临时目录：不落进谁的当前目录，
@@ -110,7 +117,12 @@ class KernelProcess:
 
     async def _spawn(self) -> None:
         # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
-        await self._manager.start_kernel(cwd=self._cwd, env={**os.environ, "PYTHONUNBUFFERED": "1"})
+        environment = {**os.environ, "PYTHONUNBUFFERED": "1", NAME_VARIABLE: self._name}
+        # 守护者可能就开在另一个守护者的 kernel 里：没有地址时也去掉继承来的那一个，这一生不连到祖辈那里去。
+        environment.pop(URL_VARIABLE, None)
+        if self._url is not None:
+            environment[URL_VARIABLE] = self._url
+        await self._manager.start_kernel(cwd=self._cwd, env=environment)
 
     def execute(self, source: str) -> str:
         """交一格，交回它的父消息号。"""

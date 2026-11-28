@@ -96,6 +96,22 @@ app.add_typer(board_commands.app, name="board")
 app.add_typer(kernel_commands.app, name="kernel")
 
 
+def address(host: str, port: int) -> str:
+    """监听在 ``host:port`` 上的 HTTP 地址；IPv6 的地址加方括号。"""
+
+    return f"http://{f'[{host}]' if ':' in host else host}:{port}"
+
+
+def reachable(host: str, port: int) -> str:
+    """kernel 连回这个守护进程的地址：通配地址换成对应的回环地址。
+
+    通配地址听着本机的每一处，而 kernel 与守护者总在同一台电脑上，连回环就到（docs/explanation/design.rst 的
+    “kernel 里的 Kernels”）。
+    """
+
+    return address({"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host), port)
+
+
 @app.command()
 def serve(
     host: Annotated[str, typer.Option(help="监听的地址；IPv6 也可以，例如 ::1。")] = "127.0.0.1",
@@ -119,9 +135,10 @@ def serve(
     listener = socket.create_server((host, port), family=socket.AF_INET6 if ipv6 else socket.AF_INET)
     port = listener.getsockname()[1]
     if announce:
-        print(f"http://{f'[{host}]' if ipv6 else host}:{port}", flush=True)
+        print(address(host, port), flush=True)
     runtime = Runtime()
-    application = partial(daemon, startup=startup or [], recycle_after=recycle_after)
+    # 地址在绑定以后才确定（--port 0），所以在这里交给守护者：它拉起每一生时把它写进那一生的环境。
+    application = partial(daemon, startup=startup or [], recycle_after=recycle_after, url=reachable(host, port))
     server = RuntimeServer(create_app(runtime), runtime, host=host, port=port, application=application)
     # RuntimeServer.run() 在 trio 上运行；jupyter_client 的异步接口建在 asyncio 上（zmq.asyncio、asyncio.wait_for），
     # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。
