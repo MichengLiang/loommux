@@ -102,7 +102,7 @@
 
 ``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：起守护进程，按对象的命令，交一格、看一眼、接着等并打出醒来那一页。
-   :A: URL, app, configure, daemon_commands, board_commands, kernel_commands, select_kernel, address, reachable, serve, Name, Source, cell, look, wait, main
+   :A: URL, NoAddressError, app, configure, daemon_commands, board_commands, kernel_commands, select_kernel, address, reachable, serve, Name, Source, cell, look, wait, main
    :R: → kernel_wait/, header.py, waiting.py, application.py, board.py, http.py, kernel.py, kernels.py
    :R: ← __main__.py, test_cli.py
    :S: ``-``
@@ -189,7 +189,7 @@
 ``test_cli.py`` [M]
    :F: 命令行（docs/reference/spec.rst 的“命令行”）：每一样公共能力一条命令。
    :A: ``-``
-   :R: → header.py, waiting.py, cli.py, kernels.py
+   :R: → cli.py, header.py, waiting.py, kernels.py
    :R: ← ``-``
    :S: ``-``
 

@@ -11,6 +11,7 @@ Bash 的 Agent：每次调用是一个新进程，什么都留不住，所以每
 from __future__ import annotations
 
 import inspect
+import os
 import socket
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -35,7 +36,12 @@ from kernel_wait.kernel import Kernel
 from kernel_wait.kernels import NAME_VARIABLE, URL_VARIABLE
 
 URL = "http://127.0.0.1:8811"
-"""环境里没有 ``KERNEL_WAIT_URL`` 时 ``--url`` 的默认值：``serve`` 默认听的那个地址。"""
+"""环境里没有 ``KERNEL_WAIT_URL`` 时 ``--url`` 的默认值：``serve`` 默认听的那个地址。在 kernel 里不退回它。"""
+
+
+class NoAddressError(ConnectionError):
+    """在一个 kernel 里，它的守护者没有交出地址，命令行上也没写 ``--url``：不去猜默认的地址。"""
+
 
 app = typer.Typer(
     help=(inspect.getdoc(kernel_wait) or "").splitlines()[0],
@@ -49,18 +55,36 @@ def configure(
     ctx: typer.Context,
     # 在 kernel-wait 的 kernel 里起的命令行，环境里有守护者交给那一生的地址与名字：不带 --url 就连托管它的守护者，
     # 署这个 kernel 的名字（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
-    url: Annotated[str, typer.Option("--url", envvar=URL_VARIABLE, help="守护者的地址；serve 不读它。")] = URL,
+    url: Annotated[
+        str | None,
+        typer.Option(
+            "--url",
+            envvar=URL_VARIABLE,
+            show_default=URL,
+            help="守护者的地址；在守护者没有交出地址的 kernel 里不退回默认值；serve 不读它。",
+        ),
+    ] = None,
     caller: Annotated[str | None, typer.Option("--caller", envvar=NAME_VARIABLE, help="连接的署名；serve 不读它。")] = None,
 ) -> None:
     """连一个守护者，按它的命令；或者起一个守护者。"""
 
-    # 只记下输入：帮助与补全不连服务。
+    # 只记下输入：帮助与补全不连服务。环境里有名字没有地址，是“我在一个 kernel 里，它的守护者没有交出地址”：
+    # 默认的 8811 上可能是另一个守护者，按下的命令会落在别人的 kernel 上（实测），所以不退回它，记成没有地址，
+    # 连的那一刻再说（design.rst 的“命令行”）。url 为 None 就是命令行上没写、环境里也没有（Click 把空的环境变量当作
+    # 没设）；退回默认值由这里说出来，不去问参数的来源：Typer 自带一份 Click，它的 ParameterSource 与 click 包里的不是同一个。
+    if url is None and not os.environ.get(NAME_VARIABLE):
+        url = URL
     ctx.obj = {"url": url, "caller": caller}
 
 
 @asynccontextmanager
 async def _connected(ctx: typer.Context) -> AsyncIterator[PythonClient]:
     settings = ctx.find_root().obj
+    if settings["url"] is None:
+        raise NoAddressError(
+            f"这个 kernel（{os.environ.get(NAME_VARIABLE)}）的守护者没有交出地址，不去猜 {URL}：那里可能是另一个守护者，"
+            "也可能没人听。写 --url，或托管时把门的地址交给守护者（partial(kernel_wait.daemon, url=door.address)）"
+        )
     # 回环与局域网的地址不该绕进环境里的代理，所以连接池不读它（Hypermorph 管家的命令行也这样连）。
     async with (
         httpx.AsyncClient(trust_env=False) as http,
@@ -216,6 +240,8 @@ def _print_page(ctx: typer.Context, name: str, wait: Callable[[ObjectHandle[Any]
     except ValueError as wrong:
         # 同名函数的用法错：格子头的语法、同一个说法两处都说了。
         _fail(str(wrong), 2)
+    except NoAddressError as missing:
+        _fail(str(missing), 1)
     except (httpx.HTTPError, OSError) as unreachable:
         _fail(f"连不上 {ctx.find_root().obj['url']}：{unreachable}", 1)
     # 拿到那一页就以 0 退出，不论醒来的原因：原因是那一页的第一行，格子里的错误是那一页的内容。

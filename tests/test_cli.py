@@ -18,7 +18,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from kernel_wait import header, waiting
+from kernel_wait import cli, header, waiting
 from kernel_wait.cli import app, reachable
 from kernel_wait.kernels import NAME_VARIABLE, URL_VARIABLE
 
@@ -188,6 +188,30 @@ def test_inside_a_kernel_the_command_line_reaches_its_own_daemon(daemon_url: str
 
 def test_an_explicit_url_wins_over_the_environment(daemon_url: str) -> None:
     environment = {**os.environ, URL_VARIABLE: NOWHERE}
+    result = subprocess.run(
+        [*COMMAND, "--url", daemon_url, "board", "snapshot"], env=environment, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert result.returncode == 0 and "kernels" in result.stdout, result
+
+
+def _must_not_connect(*_args: object, **_kwargs: object) -> None:
+    raise AssertionError("在守护者没有交出地址的 kernel 里，命令行不该去连任何地址")
+
+
+@pytest.mark.parametrize("args", [["board", "snapshot"], ["kernel", "build", "interrupt"], ["cell", "build", "--source", "1"]])
+def test_inside_a_kernel_without_an_address_it_does_not_guess_the_default(args: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    # 环境里有名字没有地址：守护者没有交出地址。退回 8811 会连上那里的另一个守护者（design.rst 的“命令行”，实测过）；
+    # 连的入口被换成断言，任何一次连都会让测试失败，所以这里不会碰到任何端口。
+    monkeypatch.delenv(URL_VARIABLE, raising=False)
+    monkeypatch.setenv(NAME_VARIABLE, "orphan")
+    monkeypatch.setattr(cli.PythonClient, "remote", _must_not_connect)
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1, result.output
+    assert "orphan" in result.output and "没有交出地址" in result.output and "--url" in result.output, result.output
+
+
+def test_inside_a_kernel_without_an_address_an_explicit_url_still_counts(daemon_url: str) -> None:
+    environment = {key: value for key, value in os.environ.items() if key != URL_VARIABLE} | {NAME_VARIABLE: "orphan"}
     result = subprocess.run(
         [*COMMAND, "--url", daemon_url, "board", "snapshot"], env=environment, capture_output=True, text=True, timeout=60, check=False
     )

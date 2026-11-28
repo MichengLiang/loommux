@@ -847,7 +847,10 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
   “在声明处说话”写下的注解与 docstring；帮助与补全不连服务。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
   ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``KERNEL_WAIT_URL``，没有时是
   ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同），``--caller`` 署名（默认取 ``KERNEL_WAIT_NAME``）：在 kernel 里
-  起的命令行连的是这个 kernel 的守护者，署的是这个 kernel 的名字（下文“kernel 里的 Kernels”）。
+  起的命令行连的是这个 kernel 的守护者，署的是这个 kernel 的名字（下文“kernel 里的 Kernels”）。环境里有
+  ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``，说的是“我在一个 kernel 里，它的守护者没有交出地址”：这时不退回
+  8811，那里可能是另一个守护者，也可能没人听；没写 ``--url`` 就报错，说清缘故（实测退回时连上的是 8811 上另一个守护者，
+  按下的命令落在别人的 kernel 上）。
 * 观察者那一侧的 ``cell``、``look``、``wait`` 不是对象的命令（上文“等待属于观察者”），手写：连上、取句柄、调用同名的
   函数、把醒来那一页打到 stdout。起守护进程的 ``serve`` 也手写：它是宿主，不是客户端。
 
@@ -923,7 +926,7 @@ kernel 缺的是两样它自己不知道的事实：守护者在哪，自己叫�
 * 守护者拉起与重启时把它们写进 kernel 的环境：``KERNEL_WAIT_NAME`` 是名字，``KERNEL_WAIT_URL`` 是地址。没有地址时，从
   守护者自己的环境里继承来的 ``KERNEL_WAIT_URL`` 也要去掉：守护者可能就开在另一个守护者的 kernel 里，留着它，孙辈就连到
   祖辈那里去了（loommux 的 ``launch.py`` 同样先删掉继承来的身份）。环境变量随这一生派生的进程继承下去，kernel 里起的
-  命令行读的是同一份（上文“命令行”）。
+  命令行读的是同一份，没有地址时它同样不猜（上文“命令行”）。
 * kernel 里的入口是扩展 ``kernel_wait.kernels``，命名空间里多一个 ``Kernels``：``await Kernels.get("build")`` 取守护者
   目录里任何对象的句柄（kernel、``daemon``、``board``），``await Kernels.create("build")`` 申请一个 kernel、交回它的
   句柄，``Kernels.name`` 是自己的名字。句柄与观察者的函数还是原来那一套：``await kernel_wait.cell(build, …)``、
@@ -1206,7 +1209,8 @@ scope 的守护者确实已经不在。
 
 **开机就连上守护者。**每个 kernel 多 166 毫秒与一个线程，不用它的也付。
 
-**在 kernel 里默认连 ``127.0.0.1:8811``。**只在守护者恰好开在那里时对；猜错了，在 WSL 里白挂约 127 秒。
+**在 kernel 里默认连 ``127.0.0.1:8811``。**只在守护者恰好开在那里时对；猜错了，要么连上另一个守护者、命令落在别人的
+kernel 上，要么在 WSL 里白挂约 127 秒。``Kernels`` 与 kernel 里起的命令行都不这样做。
 
 **入口叫 ``kernel_wait``、``kernels``、``client`` 或 ``daemon``。**叫 ``kernel_wait``，一格 ``import kernel_wait`` 就把它
 换成模块；``kernels``、``client`` 太常见，与不叫 ``outputs`` 同一个理由；``daemon`` 已经是托管守护者的那个应用
