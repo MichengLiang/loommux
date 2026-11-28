@@ -30,7 +30,7 @@ export function KernelCard({
   const launch = at('launch')?.value
   const error = at('error')?.value
   return (
-    <article aria-label={`kernel ${name}`} className="space-y-5 rounded-xl border p-5">
+    <article aria-label={`kernel ${name}`} className="bg-card space-y-5 rounded-xl border p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 className="font-mono text-lg font-semibold">{name}</h2>
