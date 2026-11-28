@@ -54,13 +54,17 @@
    :members: submit, look, history, interrupt, restart, recycle
    :member-order: bysource
 
+.. autoexception:: kernel_wait.kernel.OperatedSinceError
+   :show-inheritance:
+
 .. autoclass:: kernel_wait.kernel.Entry
    :show-inheritance:
 
 .. autofunction:: kernel_wait.application.daemon
 
 .. autoclass:: kernel_wait.application.Daemon()
-   :members: create
+   :members: create, set_recycle_after
+   :member-order: bysource
 
 .. autoexception:: kernel_wait.application.NameTakenError
    :show-inheritance:

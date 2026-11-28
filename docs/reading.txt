@@ -455,6 +455,12 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
           不给就是无条件回收。
       :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
 
+.. py:exception:: kernel_wait.kernel.OperatedSinceError
+
+   Bases: ``ValueError``
+
+   回收时带上的 ``seen`` 已经不是这个 kernel 的最后操作：调用的一方看到以后，又有人操作过它。
+
 .. py:class:: kernel_wait.kernel.Entry
 
    Bases: ``TypedDict``
@@ -485,6 +491,14 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
       :param name: kernel 的名字，也是它的对象身份。
       :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
       :raises NameTakenError: 名字已经被占用（包括 daemon 与 board）。
+
+   .. py:method:: set_recycle_after(minutes: Annotated[Minutes | None, Title('分钟')] = None) -> None
+
+      设定自动回收。
+
+      最后操作超过这么多分钟、又不在跑的 kernel 由守护者收掉；不给（表单里空着）就是关。立即生效：回收器按新的时限重算。
+
+      :param minutes: 时限，单位分钟，不小于 1；不给就是关。
 
 .. py:exception:: kernel_wait.application.NameTakenError
 
