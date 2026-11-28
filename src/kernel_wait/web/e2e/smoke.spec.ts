@@ -24,6 +24,7 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
   await expect(original).toContainText('4000 行')
   await expect(original).toContainText(`3999 ${'x'.repeat(40)}`)
 
+  // 只换 hash 是同一个文档里换页：Agent 视角释放目录、kernel 们在同一次提交里再持有，名单要接着在（Hypermorph#136）。
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: 'kernel build' })
   await expect(card.getByText('In [1]:')).toBeVisible()

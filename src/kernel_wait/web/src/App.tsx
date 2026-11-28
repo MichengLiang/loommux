@@ -3,10 +3,9 @@
  * （reui-poc 的 page-contributions：壳不认识页面，路由也由这里注入 slug 清单）。
  *
  * WatchProvider 包在壳外面：页面之间切换时整页仍是同一条观察流，每一页持有自己看的对象（看板、各个 kernel）；
- * 两页都要的 kernel 名单（目录）在这里持有一次。
+ * kernel 名单（目录）也由要它的页面自己持有。
  */
 import { WatchProvider } from '@/components/live/watching'
-import { KernelNamesProvider } from '@/biz/kernel-names-provider'
 import { FALLBACK_SLUG, PAGES, pageOf } from '@/pages/registry'
 import { SettingsProvider } from '@/settings/provider'
 import { AppShell } from '@/shell/app-shell'
@@ -34,25 +33,23 @@ export default function App() {
     <SettingsProvider>
       {/* 命令的署名：坐在这块屏幕前的是小亮（Hypermorph 的 ui-projection-caller；署名用来区分，不用来担保）。 */}
       <WatchProvider caller="小亮">
-        <KernelNamesProvider>
-          <AppShell
-            brand={BRAND}
-            pageTitle={current.meta.zh}
-            navigation={PAGES.map(({ slug, meta }) => (
-              <ShellNavItem
-                key={slug}
-                label={meta.zh}
-                icon={meta.icon}
-                href={`#/${slug}`}
-                current={current.slug === slug}
-              />
-            ))}
-          >
-            <PageContext.Provider value={current.meta}>
-              <current.Component />
-            </PageContext.Provider>
-          </AppShell>
-        </KernelNamesProvider>
+        <AppShell
+          brand={BRAND}
+          pageTitle={current.meta.zh}
+          navigation={PAGES.map(({ slug, meta }) => (
+            <ShellNavItem
+              key={slug}
+              label={meta.zh}
+              icon={meta.icon}
+              href={`#/${slug}`}
+              current={current.slug === slug}
+            />
+          ))}
+        >
+          <PageContext.Provider value={current.meta}>
+            <current.Component />
+          </PageContext.Provider>
+        </AppShell>
       </WatchProvider>
     </SettingsProvider>
   )

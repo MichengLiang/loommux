@@ -1,13 +1,15 @@
 /*
- * 此刻有哪些 kernel：整页持有一次目录（KernelNamesProvider），各页从这里读。两页都要它，持有放在组合根：切页时目录
- * 不随旧页释放、新页再持有而落回“还没收到”（@hypermorph/state 在最后一位持有者释放时丢掉手里的目录，紧接着再持有时
- * 声明没变，服务端不会再送一份：Hypermorph#136）。那份缺陷修好以后，各页自己持有目录就行。
+ * 此刻有哪些 kernel：用它的页面各自持有目录。切页时旧页释放、新页在同一次提交里再持有，声明没变，服务端不再送一份；
+ * @hypermorph/state 留着的那一份跟着服务端的组，新页接着读它（Hypermorph 的“目录在同一份观察里”）。
  */
-import { createContext, useContext } from 'react'
+import { useMemo } from 'react'
+
+import { useDirectory } from '@/components/live/watching'
+
+import { kernelNames } from './kernel'
 
 /** null：目录还没到；空数组：确实没有 kernel。 */
-export const KernelNames = createContext<readonly string[] | null>(null)
-
 export function useKernelNames(): readonly string[] | null {
-  return useContext(KernelNames)
+  const directory = useDirectory()
+  return useMemo(() => (directory === null ? null : kernelNames(directory)), [directory])
 }
