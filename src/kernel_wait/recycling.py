@@ -21,7 +21,7 @@ from kernel_wait.kernel import KernelStatus, OperatedSinceError, wall_clock
 
 
 class Sight(NamedTuple):
-    """回收器看一行看的那几项：最后操作、在不在跑、状态。读数不在其中，两秒一变不惊动它。"""
+    """回收器从看板一行里取的几项：最后操作、在不在跑、状态。读数不在其中：它两秒一变，不该惊动回收器。"""
 
     touched: datetime
     running: bool

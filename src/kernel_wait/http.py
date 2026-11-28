@@ -139,7 +139,7 @@ async def _unless_gone(request: Request, wait: Callable[[], Awaitable[waiting.Wa
     """运行 ``wait``；读的人先断开时取消它，交回 None。
 
     请求体已经读完，此后 ASGI 的 receive 只在连接断开时交回 ``http.disconnect``：服务器不会因为断开就取消普通路由，
-    所以让等待与它赛跑（第一版 kernel-wait 的 ``unless_gone`` 同一个做法）。格子已经交出去，取消的只是这次等待。
+    所以让等待与它赛跑。格子已经交出去，取消的只是这次等待。
     """
 
     woke: waiting.Wakeup | None = None

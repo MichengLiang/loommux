@@ -37,7 +37,7 @@ just = local["just"].with_cwd(kw)
     # 设计文档约束表与“守护者不在了，这一生自己收掉”：启动中的 kernel 不随父进程退出。修好以后改写那一行与那一段的
     # 引用；守夜人照样留着，它还管 kernel 已经死掉的那一生与派生的进程。
     "https://github.com/ipython/ipykernel/issues/1605",
-    # 我们提的修复（ipykernel#1602 的 display 记号），等评审。改动在 workbench/external/ipykernel 的
+    # 以小亮的账号提的修复（ipykernel#1602 的 display 记号），等评审。改动在 workbench/external/ipykernel 的
     # fix-display-history-count 分支，推到 MichengLiang/ipykernel；合并或关闭以后删掉 external/ipykernel，从名单里拿掉。
     "https://github.com/ipython/ipykernel/pull/1604",
     root=kw,

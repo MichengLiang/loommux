@@ -38,7 +38,7 @@
    :S: ``-``
 
 ``events.py`` [T]
-   :F: 读者交给 kernel 对象的事件。kernel 对象只认这些，不懂 Jupyter 协议（翻译在 :mod:`kernel_wait.reader`）。
+   :F: 读者交给 kernel 对象的事件。kernel 对象只处理这些事件，不接触 Jupyter 协议（翻译在 :mod:`kernel_wait.reader`）。
    :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice
    :R: → ``-``
    :R: ← application.py, history.py, kernel.py, reader.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_recycling.py, test_waiting.py

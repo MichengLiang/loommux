@@ -1,7 +1,7 @@
 # kernel-wait 规格
 
-本文写 kernel-wait 每一处的准确含义：守护者怎样托管，两种活对象的状态与命令，kernel 里的监视与旁路消息，读者怎样
-翻译 Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 :doc:`../explanation/design`。
+kernel-wait 每一处的准确含义：守护者怎样托管，两种活对象的状态与命令，kernel 里的监视与旁路消息，读者怎样翻译
+Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 :doc:`../explanation/design`。
 
 
 ## 托管
@@ -14,11 +14,11 @@
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
-守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
-``kernel_wait.lifeline``）。
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
 ``functools.partial(kernel_wait.daemon, startup=[...])``。
 ``recycle_after`` 是自动回收的初值（分钟；None 是关，见对象 ``daemon`` 的“自动回收”），同样用 ``partial`` 绑定。
+守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
+``kernel_wait.lifeline``）。
 
 在 IPython 里，交给 Workbench 托管，守护者跨格子存活：
 
@@ -252,7 +252,7 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 
 ### 命令
 
-命令都立即返回。不能按时由守卫拒绝，客户端收到 ``CommandUnavailableError``，消息里是下表的原因。
+命令都立即返回。此刻按不了的由守卫拒绝，客户端收到 ``CommandUnavailableError``，消息里是下表的原因。
 命令 docstring 的第一句是按钮上的字：交一格、看一眼、翻这一生的历史、中断正在执行的格子、重启 kernel、回收 kernel。
 
 .. list-table::
@@ -659,7 +659,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    </notice>
 
 * 第一行：原因与 kernel 状态。
-* 这一格一行：票号、格子号、状态、错误（同上一版）；被覆盖、从历史取回时写“``cell-7 · In[3] · 已被 cell-8 覆盖，取自这一生的
+* 这一格一行：票号、格子号、状态、错误；被覆盖、从历史取回时写“``cell-7 · In[3] · 已被 cell-8 覆盖，取自这一生的
   历史``”（输出还没写下时“``输出还没写进历史``”），取不回时写“``cell-7 · 已被 cell-8 覆盖，不在这一生的历史里，取不回``”。
 * 点名的每个监视一行：``watch <名字> · <状态>``，出错时接 `` · <错误>``；这一格没有登记它时写
   ``watch <名字> · 这一格没有登记它``，下面不画输出。一眼的那一页没有这一部分。
@@ -840,8 +840,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - kernel 里：不进历史的执行（看一眼）不改 ``_``（IPython 扩展）
    * - ``src/kernel_wait/history.py``
      - kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它（IPython 扩展）
-  * - ``src/kernel_wait/lifeline.py``
-    - kernel 里：守护者不在了，这一生自己收掉（IPython 扩展；当脚本运行时就是守夜人）
+   * - ``src/kernel_wait/lifeline.py``
+     - kernel 里：守护者不在了，这一生自己收掉（IPython 扩展；当脚本运行时就是守夜人）
    * - ``src/kernel_wait/sideband.py``
      - 旁路消息：kernel 对守护者说的控制话，环境的话（``notify``、``speaker``）；kernel 里给环境的话补上说话的地方（IPython 扩展）
    * - ``src/kernel_wait/header.py``

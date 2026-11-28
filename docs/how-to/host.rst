@@ -35,7 +35,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell`` 与 ``/look`` 替隔着�
 
 ``create`` 立即返回，kernel 这时在启动中；等到空闲再交格子。进程起不来时 kernel 变成“没能启动”，原因在它的 ``error`` 里。
 
-## 重启、回收与收摊
+## 重启、回收与关掉守护者
 
 ``await build.restart()`` 重启：变量与监视随旧进程消失，这一生派生的进程一起收掉，这一生的历史随之删掉。``await build.recycle()``
 回收：进程停下，对象离开目录，等它的人以 ``ended`` 醒来。``await bench.aclose()`` 关掉守护者，收掉它拉起的全部 kernel。

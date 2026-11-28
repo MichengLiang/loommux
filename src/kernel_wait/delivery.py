@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import tiktoken
 
-# 词表与上界与 loommux 相同（projects/loommux 的 execution/record.py）：改名为 loommux 以后，读的人数的是同一种 token。
+# 词表与上界与 loommux 相同（projects/loommux 的 execution/record.py）：同一个 Agent 在两边读到的那一页按同一种 token 计。
 ENCODING = "o200k_base"
 LIMIT = 8_192
 
