@@ -31,7 +31,7 @@
    :placement: sibling
 
 .. include-section:: how-to/kernel-side.rst
-   :target: kernel 里：监视与环境的话
+   :target: kernel 里：监视、环境的话与别的 kernel
    :placement: sibling
 
 ## API
@@ -78,6 +78,10 @@
 
 .. autoclass:: kernel_wait.history.Outputs()
    :members: raw, numbers
+   :member-order: bysource
+
+.. autoclass:: kernel_wait.kernels.Kernels()
+   :members: get, create
    :member-order: bysource
 
 .. autofunction:: kernel_wait.sideband.notify

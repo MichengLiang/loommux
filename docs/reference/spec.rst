@@ -464,6 +464,25 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
 * 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录、空了的守护者临时目录，最后对 cgroup 写 ``cgroup.kill``
   （它自己也在里面）。
 
+以及 ``kernel_wait.kernels``（IPython 扩展）：连回守护者，管别的 kernel。它把 ``Kernels`` 放进用户命名空间（``%who``
+不列它）：
+
+.. code-block:: python
+
+   b = await Kernels.create("b")          # 申请一个 kernel，交回它的句柄
+   build = await Kernels.get("build")     # 守护者目录里任何对象的句柄：kernel、daemon、board
+   Kernels.name                           # 这个 kernel 的名字
+
+* ``name`` 取环境里的 ``KERNEL_WAIT_NAME``，``url`` 取 ``KERNEL_WAIT_URL``（没有时为 None），见“kernel 进程”。
+* 模块顶层只导入标准库。第一次 ``get`` 或 ``create`` 时才导入 Hypermorph，用 ``Workbench.connect(url, caller=name, http=…)``
+  连上，连接池 ``trust_env=False``。只连一次：并发的第一次共用这一次；等它的那一位被取消只是它走开，连接照样建成；没连上
+  （抛异常）时腾空，下一次用时再连。主壳、监视与子壳（看一眼）里都能用，第一次连可以发生在其中任何一处。
+* ``create(name, cwd=None)``：``cwd`` 省略时取这个 kernel 的 ``os.getcwd()``，相对路径按它解析成绝对路径，交给 ``daemon``
+  的 ``create``，再交回 ``get(name)``。名字已被占用时抛 ``NameTakenError``：通用的句柄交来的是 ``RemoteCommandError``，按这个
+  共享的类型还原。
+* ``url`` 为 None 时，``get`` 与 ``create`` 抛 ``RuntimeError``，说清守护者没有交出地址、托管时怎样给。
+* 显示为两行：名字、地址与连没连上，以及怎样用。
+
 环境（开机文件装进 kernel 的代码）对使用者说话用：
 
 .. code-block:: python
@@ -547,6 +566,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
   ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``、``--ext kernel_wait.underscore``、
   ``--ext kernel_wait.history``、``--ext kernel_wait.lifeline``、``--ext kernel_wait.header``、``--ext kernel_wait.sideband``、
+  ``--ext kernel_wait.kernels``、
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。

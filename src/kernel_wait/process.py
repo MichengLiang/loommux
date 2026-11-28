@@ -15,6 +15,8 @@ from jupyter_client.asynchronous.client import AsyncKernelClient
 from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 from jupyter_client.manager import AsyncKernelManager
 
+from kernel_wait.kernels import NAME_VARIABLE, URL_VARIABLE
+
 # 开机文件在这段时间里执行；过了还没就绪，就当作没能启动。
 READY_SECONDS = 30
 
@@ -22,11 +24,6 @@ READY_SECONDS = 30
 # cgroup.kill 就一个不剩（docs/explanation/design.rst 的“一生一个 cgroup”）。--scope 让 systemd-run 把自己放进 scope 再 exec 成 kernel，
 # 进程号不变；--collect 让 scope 空了就被收走，不论里面的进程怎样退出。
 SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect")
-
-# 守护者拉起每一生时交给它的两样事实：kernel 自己猜不出它叫什么、守护者在哪（docs/explanation/design.rst 的
-# “kernel 里的 Kernels”）。环境变量随这一生派生的进程继承下去，kernel 里起的命令行读的是同一份。
-NAME_VARIABLE = "KERNEL_WAIT_NAME"
-URL_VARIABLE = "KERNEL_WAIT_URL"
 
 
 class _OwnInterpreter(KernelSpecManager):
@@ -52,6 +49,8 @@ class _OwnInterpreter(KernelSpecManager):
             *("--ext", "kernel_wait.header"),
             # 环境的话发出之前补上说话的地方：越过上界时凭它指出是谁（docs/explanation/design.rst 的“环境的话：信封、上界与来源”）。
             *("--ext", "kernel_wait.sideband"),
+            # 连回守护者、管别的 kernel；名字与地址在环境里（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
+            *("--ext", "kernel_wait.kernels"),
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生
             # （docs/explanation/design.rst 的“这一生的历史”）。
             f"--HistoryManager.hist_file={self._history}",

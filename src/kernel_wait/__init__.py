@@ -12,7 +12,7 @@
    一个地址上的对象协议、``/inspector`` 的检查器、页面，与两条替隔着网络的读者等、交回醒来那一页的路由。
 kernel 里
    ``watches`` 登记在后台跑的监视，格子登记完就结束；``Outputs[n]`` 读这一生每一格的输出；环境说话用 ``notify`` 与
-   ``speaker``。
+   ``speaker``；``Kernels`` 连回守护者，领别的 kernel、取它们的句柄。
 """
 
 from __future__ import annotations

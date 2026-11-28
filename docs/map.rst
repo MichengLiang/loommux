@@ -27,7 +27,7 @@
    :F: kernel-wait：格子只启动，等待在别处。
    :A: Daemon, Kernel, NameTakenError, OperatedSinceError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, sideband.py, waiting.py
-   :R: ← cli.py, test_cell_watches.py, test_door.py, test_environment.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :R: ← cli.py, test_cell_watches.py, test_door.py, test_environment.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
    :S: ``-``
 
 ``kernel.py`` [L]
@@ -44,6 +44,13 @@
    :R: ← application.py, history.py, kernel.py, reader.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
 
+``application.py`` [L]
+   :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
+   :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, Daemon
+   :R: → board.py, events.py, kernel.py, process.py, reader.py, recycling.py
+   :R: ← kernel_wait/, cli.py, kernels.py, test_board.py, test_reaping.py, test_recycling.py
+   :S: ``-``
+
 ``delivery.py`` [S]
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
@@ -56,13 +63,6 @@
    :A: DEFAULT_SECONDS, Wakeup, format_duration, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
    :R: → delivery.py, header.py
    :R: ← kernel_wait/, cli.py, http.py, test_cli.py, test_door.py, test_waiting.py
-   :S: ``-``
-
-``application.py`` [L]
-   :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
-   :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, Daemon
-   :R: → board.py, events.py, kernel.py, process.py, reader.py, recycling.py
-   :R: ← kernel_wait/, cli.py, test_board.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
 ``header.py`` [M]
@@ -107,10 +107,17 @@
    :R: ← kernel_wait/, cli.py
    :S: ``-``
 
+``kernels.py`` [S]
+   :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
+   :A: NAME_VARIABLE, URL_VARIABLE, Kernels, load_ipython_extension
+   :R: → application.py
+   :R: ← process.py, test_kernels.py
+   :S: ``-``
+
 ``process.py`` [M]
    :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
-   :A: READY_SECONDS, SCOPE, NAME_VARIABLE, URL_VARIABLE, KernelProcess
-   :R: → ``-``
+   :A: READY_SECONDS, SCOPE, KernelProcess
+   :R: → kernels.py
    :R: ← application.py, test_lifeline.py
    :S: ``-``
 
@@ -246,6 +253,13 @@
    :F: kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（docs/reference/spec.rst 的"kernel 对象"）。
    :A: ``-``
    :R: → delivery.py, kernel.py, events.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_kernels.py`` [S]
+   :F: kernel 里的 Kernels（docs/explanation/design.rst 的“kernel 里的 Kernels”）：连回守护者，管别的 kernel。
+   :A: ``-``
+   :R: → kernel_wait/, kernels.py
    :R: ← ``-``
    :S: ``-``
 
