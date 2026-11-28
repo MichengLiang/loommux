@@ -29,7 +29,34 @@ interface Row extends Idleness {
   cpu_percent: number | null
 }
 
-const HEADS = ['kernel', '状态', '最后操作', '最近一格', '在跑的监视', '内存', 'CPU'] as const
+/*
+  列的宽度按内容定，不是让浏览器 auto 分。auto 分的结果是「在跑的监视」拿到 157px 去放一个
+  「0」，而「最后操作」最长要写「2 小时 27 分钟前」。名字列不设宽，吃掉剩下的。
+  内存与 CPU 右对齐并用 tabular-nums：数字在跳（「43 MiB」到「1.2 GiB」位数不同），列不能跟着动。
+*/
+const HEADS = [
+  { label: 'kernel', width: 'w-auto' },
+  { label: '状态', width: 'w-[72px]' },
+  { label: '最后操作', width: 'w-[128px]' },
+  { label: '最近一格', width: 'w-[116px]' },
+  { label: '在跑的监视', width: 'w-[84px]' },
+  { label: '内存', width: 'w-[88px]', align: 'text-right' },
+  { label: 'CPU', width: 'w-[76px]', align: 'text-right' },
+] as const
+
+/** 状态：执行中加点、用前景色；空闲退到次要色；其余（启动中、回收中、已退出）留着前景色。 */
+function Status({ row, shape }: { row: Row; shape: Shape | undefined }) {
+  const text = said(memberOf(shape, 'status'), row.status)
+  if (row.status === 'busy') {
+    return (
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />
+        {text}
+      </span>
+    )
+  }
+  return <span className={row.status === 'idle' ? 'text-muted-foreground' : undefined}>{text}</span>
+}
 
 function cells(row: Row, shape: Shape | undefined): string[] {
   const cell =
@@ -61,14 +88,19 @@ export function BoardTable() {
     <section aria-label={kernels.title ?? '看板'} className="space-y-3">
       <h2 className="text-muted-foreground text-sm">{kernels.title ?? '看板'}</h2>
       <RecycleBar rows={rows} selected={selected} onSelect={setSelected} />
-      <Table>
+      <Table className="table-fixed">
         <TableHeader>
           <TableRow>
             <TableHead className="w-8">
               <span className="sr-only">选中</span>
             </TableHead>
             {HEADS.map((head) => (
-              <TableHead key={head}>{head}</TableHead>
+              <TableHead
+                key={head.label}
+                className={`${head.width} ${'align' in head ? head.align : ''}`}
+              >
+                {head.label}
+              </TableHead>
             ))}
           </TableRow>
         </TableHeader>
@@ -88,12 +120,17 @@ export function BoardTable() {
               >
                 {name}
               </TableCell>
-              <TableCell>{said(memberOf(kernels.shape, 'status'), row.status)}</TableCell>
+              <TableCell>
+                <Status row={row} shape={kernels.shape} />
+              </TableCell>
               <TableCell className="tabular-nums" title={moment(row.touched)}>
                 {ago(row.touched, now)}
               </TableCell>
               {cells(row, kernels.shape).map((text, index) => (
-                <TableCell key={index} className="tabular-nums">
+                <TableCell
+                  key={index}
+                  className={index >= 2 ? 'text-right tabular-nums' : 'tabular-nums'}
+                >
                   {text}
                 </TableCell>
               ))}
