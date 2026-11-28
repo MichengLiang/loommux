@@ -19,10 +19,14 @@ const PYTHON = resolve(PROJECT, '../../.venv/bin/python')
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   rmSync(KERNELS, { recursive: true, force: true })
   mkdirSync(KERNELS, { recursive: true })
-  const server = spawn(PYTHON, ['-m', 'kernel_wait', '--host', '::1', '--port', String(PORT)], {
-    stdio: 'inherit',
-    cwd: KERNELS,
-  })
+  const server = spawn(
+    PYTHON,
+    ['-m', 'kernel_wait', 'serve', '--host', '::1', '--port', String(PORT)],
+    {
+      stdio: 'inherit',
+      cwd: KERNELS,
+    },
+  )
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill('SIGINT'))
   server.on('exit', (code) => process.exit(code ?? 0))
 }

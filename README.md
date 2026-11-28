@@ -10,7 +10,7 @@
 import kernel_wait
 ```
 
-守护进程：
+命令行（守护进程是 `kernel-wait serve`）：
 
 ```bash
 uv run --package kernel-wait kernel-wait --help

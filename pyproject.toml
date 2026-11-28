@@ -15,7 +15,7 @@ requires-python = ">=3.13"
 # 等通用开发工具由根工作区的 dependency group 统一提供。
 dependencies = [
     "anyio>=4.16.0",
-    "hypermorph[http]",
+    "hypermorph[http,typer]",
     "ipykernel>=7.4.0",
     "jupyter-client>=8.10.0",
     "psutil>=7.2.2",
@@ -25,9 +25,9 @@ dependencies = [
 # ========================================
 # CLI 命令入口
 # ========================================
-# 守护进程：python -m kernel_wait 的同一个入口。
+# 命令行：python -m kernel_wait 的同一组命令；kernel-wait serve 起守护进程。
 [project.scripts]
-kernel-wait = "kernel_wait.__main__:main"
+kernel-wait = "kernel_wait.cli:main"
 
 # ========================================
 # 构建系统

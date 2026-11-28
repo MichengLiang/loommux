@@ -588,7 +588,7 @@ async def act_13_closing(bench: Workbench, build: ObjectHandle[Any], remote_buil
 
 async def epilogue_daemon_process() -> None:
     act("尾声 守护进程：同一个守护者托在进程里，隔着门用同样的句柄")
-    command = [sys.executable, "-m", "kernel_wait", "--port", "0", "--announce", "--startup", str(ENVIRONMENT)]
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce", "--startup", str(ENVIRONMENT)]
     # 服务器的日志写进一个临时文件：不搅进旁白，守护进程异常退出时随断言一起交出来。
     with tempfile.TemporaryFile() as log:
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
@@ -596,7 +596,7 @@ async def epilogue_daemon_process() -> None:
             # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听（docs/reference/spec.rst 的“托管”），所以不去探端口。
             with anyio.fail_after(30):
                 address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
-            tell(f"python -m kernel_wait --port 0 --announce：报出地址 {address}")
+            tell(f"kernel-wait serve --port 0 --announce：报出地址 {address}")
             async with (
                 httpx.AsyncClient(trust_env=False) as http,
                 PythonClient.remote(address, client=http) as client,
@@ -615,14 +615,14 @@ async def epilogue_daemon_process() -> None:
     try:
         os.kill(kernel_pid, 0)
     except ProcessLookupError:
-        tell(f"python -m kernel_wait：远程申请 lab、交一格；Ctrl+C 以后进程以 {code} 退出，lab 的进程 {kernel_pid} 随之不在")
+        tell(f"kernel-wait serve：远程申请 lab、交一格；Ctrl+C 以后进程以 {code} 退出，lab 的进程 {kernel_pid} 随之不在")
     else:
         raise AssertionError(f"守护进程退出以后 lab 的进程 {kernel_pid} 还活着")
 
 
 async def epilogue_daemon_killed() -> None:
     act("尾声 守护进程被 SIGKILL：来不及收尾，每一生自己收掉")
-    command = [sys.executable, "-m", "kernel_wait", "--port", "0", "--announce"]
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce"]
     with tempfile.TemporaryFile() as log:
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
             assert server.stdout is not None

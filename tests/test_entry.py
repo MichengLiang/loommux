@@ -1,4 +1,4 @@
-"""守护进程的入口：``--port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（docs/reference/spec.rst 的“托管”）。
+"""守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（spec.rst 的“托管”）。
 
 起真实的守护进程。托管它的一方只读这一行，不去探端口：报出来时已经连得上。
 """
@@ -22,7 +22,7 @@ def anyio_backend() -> str:
 
 
 async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
-    command = [sys.executable, "-m", "kernel_wait", "--port", "0", "--announce"]
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=None) as server:
         assert server.stdout is not None
         try:

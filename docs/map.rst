@@ -27,7 +27,14 @@
    :F: kernel-wait：格子只启动，等待在别处。
    :A: Daemon, Kernel, NameTakenError, OperatedSinceError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, sideband.py, waiting.py
-   :R: ← test_cell_watches.py, test_door.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :R: ← cli.py, test_cell_watches.py, test_door.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :S: ``-``
+
+``kernel.py`` [L]
+   :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
+   :A: wall_clock, OperatedSinceError, Cell, Watch, Entry, Kernel
+   :R: → delivery.py, header.py, events.py
+   :R: ← kernel_wait/, application.py, board.py, cli.py, recycling.py, test_board.py, test_history_command.py, test_kernel.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
 ``events.py`` [T]
@@ -37,13 +44,6 @@
    :R: ← application.py, history.py, kernel.py, reader.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
 
-``kernel.py`` [L]
-   :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
-   :A: wall_clock, OperatedSinceError, Cell, Watch, Entry, Kernel
-   :R: → delivery.py, header.py, events.py
-   :R: ← kernel_wait/, application.py, board.py, recycling.py, test_board.py, test_history_command.py, test_kernel.py, test_recycling.py, test_supervision.py, test_waiting.py
-   :S: ``-``
-
 ``delivery.py`` [S]
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
@@ -51,11 +51,32 @@
    :R: ← history.py, kernel.py, sideband.py, waiting.py, test_delivery.py, test_kernel.py
    :S: ``-``
 
+``waiting.py`` [L]
+   :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
+   :A: DEFAULT_SECONDS, Wakeup, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :R: → delivery.py, header.py
+   :R: ← kernel_wait/, cli.py, http.py, test_cli.py, test_door.py, test_waiting.py
+   :S: ``-``
+
 ``application.py`` [L]
    :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
    :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, Daemon
    :R: → board.py, events.py, kernel.py, process.py, reader.py, recycling.py
-   :R: ← kernel_wait/, __main__.py, test_board.py, test_reaping.py, test_recycling.py
+   :R: ← kernel_wait/, cli.py, test_board.py, test_reaping.py, test_recycling.py
+   :S: ``-``
+
+``header.py`` [M]
+   :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
+   :A: MAGIC, HeaderError, Header, parse, options_help, read, dissolve, HELP, load_ipython_extension
+   :R: → ``-``
+   :R: ← cli.py, kernel.py, waiting.py, test_cli.py, test_header.py
+   :S: ``-``
+
+``board.py`` [S]
+   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
+   :A: Usage, Summary, Row, Machine, Round, Board, summary_of
+   :R: → kernel.py
+   :R: ← application.py, cli.py, test_board.py, test_recycling.py
    :S: ``-``
 
 ``sideband.py`` [M]
@@ -65,27 +86,6 @@
    :R: ← kernel_wait/, reader.py, watches.py, test_reader.py
    :S: ``-``
 
-``waiting.py`` [L]
-   :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
-   :A: DEFAULT_SECONDS, Wakeup, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
-   :R: → delivery.py, header.py
-   :R: ← kernel_wait/, http.py, test_door.py, test_waiting.py
-   :S: ``-``
-
-``board.py`` [S]
-   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
-   :A: Usage, Summary, Row, Machine, Round, Board, summary_of
-   :R: → kernel.py
-   :R: ← application.py, test_board.py, test_recycling.py
-   :S: ``-``
-
-``header.py`` [M]
-   :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
-   :A: MAGIC, HeaderError, Header, parse, options_help, read, dissolve, HELP, load_ipython_extension
-   :R: → ``-``
-   :R: ← kernel.py, waiting.py, test_header.py
-   :S: ``-``
-
 ``reader.py`` [S]
    :F: 读者：读一个 kernel 的 iopub 与 shell 两个通道，把 Jupyter 消息译成 kernel 对象认得的事件。
    :A: Translator
@@ -93,11 +93,18 @@
    :R: ← application.py, history.py, test_reader.py
    :S: ``-``
 
+``cli.py`` [M]
+   :F: 命令行 ``kernel-wait``：起守护进程，按对象的命令，交一格、看一眼、接着等并打出醒来那一页。
+   :A: URL, app, configure, daemon_commands, board_commands, kernel_commands, select_kernel, serve, Name, Source, cell, look, wait, main
+   :R: → kernel_wait/, header.py, waiting.py, application.py, board.py, http.py, kernel.py
+   :R: ← __main__.py, test_cli.py
+   :S: ``-``
+
 ``http.py`` [S]
    :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，与三条交回醒来那一页的路由。
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
    :R: → waiting.py
-   :R: ← kernel_wait/, __main__.py
+   :R: ← kernel_wait/, cli.py
    :S: ``-``
 
 ``process.py`` [M]
@@ -122,9 +129,9 @@
    :S: ``-``
 
 ``__main__.py`` [T]
-   :F: 守护进程：``python -m kernel_wait``，或安装后的 ``kernel-wait`` 命令。
-   :A: main
-   :R: → application.py, http.py
+   :F: ``python -m kernel_wait`` 运行命令行，与 ``kernel-wait`` 是同一组命令。
+   :A: ``-``
+   :R: → cli.py
    :R: ← ``-``
    :S: ``-``
 
@@ -172,6 +179,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``test_cli.py`` [S]
+   :F: 命令行（docs/reference/spec.rst 的“命令行”）：每一样公共能力一条命令。
+   :A: ``-``
+   :R: → header.py, waiting.py, cli.py
+   :R: ← ``-``
+   :S: ``-``
+
 ``test_delivery.py`` [T]
    :F: 交付规则：看得见的字、o200k 的 token 数与上界、提示语（docs/reference/spec.rst 的“醒来那一页”）。
    :A: ``-``
@@ -187,7 +201,7 @@
    :S: ``-``
 
 ``test_entry.py`` [T]
-   :F: 守护进程的入口：``--port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（docs/reference/spec.rst 的“托管”）。
+   :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（spec.rst 的“托管”）。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``

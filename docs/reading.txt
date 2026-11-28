@@ -65,7 +65,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell`` 与 ``/look`` 替隔着�
 
 #### 隔着网络用同一个守护者
 
-守护进程是 ``kernel-wait`` 命令（或 ``python -m kernel_wait``），默认听 ``127.0.0.1:8811``：``--port 0`` 由系统挑端口，
+守护进程是 ``kernel-wait serve``（或 ``python -m kernel_wait serve``），默认听 ``127.0.0.1:8811``：``--port 0`` 由系统挑端口，
 ``--announce`` 在开始听以后往标准输出报一行实际地址，``--startup FILE`` 给开机文件。地址上装的与上面开门时一样。另一个
 Python 程序连进来，句柄的写法相同：
 

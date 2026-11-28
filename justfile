@@ -11,7 +11,7 @@ story:
 
 # 守护进程：http://127.0.0.1:8811/ 是 kernel-wait 的页面，/inspector 是检查器（先构建页面）
 serve *args: web
-    uv run kernel-wait {{args}}
+    uv run kernel-wait serve {{args}}
 
 # 构建页面到 src/kernel_wait/browser（不进 Git）
 web: _web-deps
