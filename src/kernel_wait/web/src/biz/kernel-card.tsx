@@ -2,6 +2,8 @@
  * 一个 kernel 的此刻：状态、按钮、最近一格（In [n]、代码、原文）、监视、最近一眼、环境的话。数据全部来自这个 kernel
  * 的活对象，与检查器看的是同一份状态。
  */
+import { motion } from 'motion/react'
+
 import { useLive } from '@/components/live/use-live'
 
 import { CellBlock } from './cell-block'
@@ -29,8 +31,18 @@ export function KernelCard({
   const pid = at('pid')?.value
   const launch = at('launch')?.value
   const error = at('error')?.value
+  /*
+    `layout` 只解释位置变化：回收一张卡片时，下面那张是被「滑上来的」，不是一帧跳上来的；
+    新建时反过来。内容本身不做淡入——新卡片立即到达，读者不应该等一个进场动画才看见它。
+    时长与曲线不在这里写：ShellMotion 的 MotionConfig 带着 --dur-move 与那条标准曲线，
+    布局动画继承它；在这里再写一遍就成了第三份。
+  */
   return (
-    <article aria-label={`kernel ${name}`} className="bg-card space-y-5 rounded-xl border p-5">
+    <motion.article
+      layout
+      aria-label={`kernel ${name}`}
+      className="bg-card space-y-5 rounded-xl border p-5"
+    >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 className="font-mono text-lg font-semibold">{name}</h2>
@@ -54,6 +66,6 @@ export function KernelCard({
       <WatchList field={at('watches')} />
       <CellBlock slot={at('glance')} output={at('glance_output')} glance />
       <Notices field={at('notices')} />
-    </article>
+    </motion.article>
   )
 }
