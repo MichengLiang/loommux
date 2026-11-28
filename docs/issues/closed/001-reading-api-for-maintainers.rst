@@ -40,5 +40,5 @@ docstring 有两种读者：读源码的维护者（出处对他有用）与读�
 阅读文档 API 一节里给维护者的出处挪进源码注释：Wakeup、cell、look、Kernel.recycle、Watches.start、speaker 的 docstring 不再写
 “docs/explanation/design.rst 的……”“docs/reference/spec.rst 的……”，出处留在函数体或类前的注释里；Outputs 不再指向页外的
 delivery.visible，而是说出看得见的字的规则；cell 不再“见 cell_settled”，三条醒的规则直接写在 docstring 里。daemon 的
-recycle_after 与 set_recycle_after 不再用别名 Minutes，签名里写出 Annotated[int, Ge(1)] | None。签名里 Annotated 的元数据
-是 docparts 拼签名的事，寄成 docparts#039；那一项修好以前，签名照旧带着标注。
+recycle_after 与 set_recycle_after 不再用别名 Minutes，签名里写出 Annotated[int, Ge(1)] | None。签名里的 Annotated 不改：它本身可读、信息完整（类型、约束、标题都在），读这一页的人没有门槛；
+“现象”第三条与“修复要守住的”第三条把它当成噪声，是借来的约束。寄出的 docparts#039 已由寄信人撤回（不做）。
