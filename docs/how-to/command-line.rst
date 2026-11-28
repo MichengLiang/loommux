@@ -43,7 +43,7 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 .. code-block:: sh
 
    kernel-wait cell build --watch test --wait 900 <<'EOF'
-   watches.start("test", run_tests())
+   watches.start("test", run_tests());
    EOF
 
    kernel-wait wait build --watch test --wait 900    # 主壳空着时，这样接着等它

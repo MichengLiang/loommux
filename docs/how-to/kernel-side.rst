@@ -8,9 +8,12 @@ kernel 的命名空间里有 ``watches``：
 
    watches.start("pipeline", pipeline.run())
    watches.start("ready", pipeline.ready.wait())
-   watches.start("test", run_tests(), full_output=True)
+   watches.start("test", run_tests(), full_output=True);
    watches["ready"].cancel()
    watches                                      # 各监视的名字与状态
+
+登记的那一行若是格子的最后一行，末尾写分号：``watches.start`` 交回 ``Watch``，IPython 照常把它显示成这一格的输出，而监视的
+状态在等它的那一页上另有一段。
 
 监视作为 kernel 事件循环上的任务运行：格子登记完它就结束，等它的一方在 kernel 之外等（``cell`` 的 ``watches``、格子头的
 ``--watch``，或 ``wait``）。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开。长时间的同步工作放进线程或

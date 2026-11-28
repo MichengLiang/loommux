@@ -110,7 +110,10 @@ class Watches:
                 except Exception as exception:
                     outcome = "error"
                     error = f"{type(exception).__name__}: {exception}"
-                    traceback.print_exc()
+                    # 回溯从被登记的那段代码起：第一帧是这里的 await，它对读回溯的人不说任何事。
+                    frames = exception.__traceback__
+                    start = frames.tb_next if frames is not None and frames.tb_next is not None else frames
+                    traceback.print_exception(type(exception), exception, start)
             watch.status = outcome
             sideband.send({"event": "done", "name": watch.name, "status": outcome, "error": error})
         finally:

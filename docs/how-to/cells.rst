@@ -10,8 +10,9 @@
 
 ## 读醒来那一页
 
-一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时接着错误
-（``In [3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着 ``还在跑``，静默闹钟先响时还说多久没有新输出
+一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时回溯就在下面的
+输出里，输出太长被换成提示语时，错误才写在这一行（``In [3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着
+``还在跑``，静默闹钟先响时还说多久没有新输出
 （``还在跑，35 s 没有新输出``，多半是卡住了；只是到点的，它可能还在慢慢往前走）。没有执行、丢了、kernel 被回收，也写在这一行。
 后面有输出时这一行以冒号结束，下面就是输出，原样：
 
@@ -41,7 +42,7 @@
 
 .. code-block:: python
 
-   woke = await kernel_wait.cell(build, '%%kernel_wait --watch test --wait 900 --silence 120\nwatches.start("test", run_tests())')
+   woke = await kernel_wait.cell(build, '%%kernel_wait --watch test --wait 900 --silence 120\nwatches.start("test", run_tests());')
 
 这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。这一格出错，或者没有登记它，立刻醒。只认这一格登记的那一个：
 同名的旧监视早已结束，不会让人一提交就醒。

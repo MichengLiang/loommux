@@ -123,8 +123,9 @@ Python 程序连进来，句柄的写法相同：
 
 #### 读醒来那一页
 
-一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时接着错误
-（``In [3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着 ``还在跑``，静默闹钟先响时还说多久没有新输出
+一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时回溯就在下面的
+输出里，输出太长被换成提示语时，错误才写在这一行（``In [3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着
+``还在跑``，静默闹钟先响时还说多久没有新输出
 （``还在跑，35 s 没有新输出``，多半是卡住了；只是到点的，它可能还在慢慢往前走）。没有执行、丢了、kernel 被回收，也写在这一行。
 后面有输出时这一行以冒号结束，下面就是输出，原样：
 
@@ -154,7 +155,7 @@ Python 程序连进来，句柄的写法相同：
 
 .. code-block:: python
 
-   woke = await kernel_wait.cell(build, '%%kernel_wait --watch test --wait 900 --silence 120\nwatches.start("test", run_tests())')
+   woke = await kernel_wait.cell(build, '%%kernel_wait --watch test --wait 900 --silence 120\nwatches.start("test", run_tests());')
 
 这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。这一格出错，或者没有登记它，立刻醒。只认这一格登记的那一个：
 同名的旧监视早已结束，不会让人一提交就醒。
@@ -301,7 +302,7 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 .. code-block:: sh
 
    kernel-wait cell build --watch test --wait 900 <<'EOF'
-   watches.start("test", run_tests())
+   watches.start("test", run_tests());
    EOF
 
    kernel-wait wait build --watch test --wait 900    # 主壳空着时，这样接着等它
@@ -350,9 +351,12 @@ kernel 的命名空间里有 ``watches``：
 
    watches.start("pipeline", pipeline.run())
    watches.start("ready", pipeline.ready.wait())
-   watches.start("test", run_tests(), full_output=True)
+   watches.start("test", run_tests(), full_output=True);
    watches["ready"].cancel()
    watches                                      # 各监视的名字与状态
+
+登记的那一行若是格子的最后一行，末尾写分号：``watches.start`` 交回 ``Watch``，IPython 照常把它显示成这一格的输出，而监视的
+状态在等它的那一页上另有一段。
 
 监视作为 kernel 事件循环上的任务运行：格子登记完它就结束，等它的一方在 kernel 之外等（``cell`` 的 ``watches``、格子头的
 ``--watch``，或 ``wait``）。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开。长时间的同步工作放进线程或

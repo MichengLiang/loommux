@@ -328,7 +328,7 @@ def test_a_finished_cell_over_the_limit_is_delivered_as_a_prompt_while_its_outpu
         "cell": state["cell"] | {"number": 4, "error": "ZeroDivisionError: division by zero"},
     }
     woke = waiting.Wakeup("reached", state)
-    # 错误在第一行，输出换成提示语时它不随着省略。原文不动。
+    # 输出换成提示语时回溯看不见，错误写在第一行，不随着省略。原文不动。
     assert repr(woke).splitlines() == [
         "In [4] · ZeroDivisionError: division by zero:",
         "输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
@@ -337,6 +337,14 @@ def test_a_finished_cell_over_the_limit_is_delivered_as_a_prompt_while_its_outpu
         "要一次读完，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。",
     ]
     assert woke.output == ROWS
+
+
+def test_a_failed_cell_shown_whole_leaves_the_error_to_its_traceback() -> None:
+    state = kernel_state(cell_status="error")
+    traceback = "Traceback (most recent call last)\n  ...\nZeroDivisionError: division by zero\n"
+    state |= {"output": traceback, "cell": state["cell"] | {"number": 4, "error": "ZeroDivisionError: division by zero"}}
+    # 回溯的最后一行就是那句错误，第一行不写第二遍。
+    assert repr(waiting.Wakeup("reached", state)).splitlines() == ["In [4]:", *traceback.splitlines()]
 
 
 def test_a_cell_submitted_with_full_output_is_delivered_whole_over_the_limit() -> None:
@@ -521,7 +529,7 @@ def test_a_watch_section_says_how_it_ended() -> None:
     assert repr(waiting.Wakeup("reached", state, ticket="cell-1", watches=("w", "e"))).splitlines() == [
         "cell-1",
         "watch w · 3.0 s · 被取消",
-        "watch e · RuntimeError: boom:",
+        "watch e:",
         "Traceback",
     ]
 

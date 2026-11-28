@@ -132,8 +132,10 @@ class Wakeup:
                 # 还在跑的没有产出可交：最后几行是进度。
                 return _section(head, _progress(output))
             case "error":
-                # 输出超了上界换成提示语时，错误仍在这一行，不随输出省略。
-                head.append(item["error"] or "出错")
+                # 回溯就在输出里（ipykernel 的每种错误都带回溯，监视的由 watches 打出）：整段交付时它的最后一行就是错误，
+                # 不写第二遍；换成提示语时回溯看不见，错误才写在这一行。
+                if not delivery.deliver(output, full_output=item["full_output"])[1]:
+                    head.append(item["error"] or "出错")
             case "cancelled":
                 head.append("被取消")
             case "lost":

@@ -383,14 +383,15 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
    watches.start("pipeline", pipeline.run())         # 登记一个监视，立即返回 Watch
    watches.start("ready", pipeline.ready.wait())     # 等一个事件
-   watches.start("test", run_tests(), full_output=True)   # 醒来那一页整段交付它的输出
+   watches.start("test", run_tests(), full_output=True);  # 醒来那一页整段交付它的输出；分号让 IPython 不显示交回的 Watch
    watches["ready"].cancel()                         # 取消；它以 cancelled 结束
    watches                                            # 各监视的名字与状态
 
 * 监视是一个有名字的 awaitable，作为 kernel 事件循环上的任务运行。名字在监视运行期间唯一：同名的还在运行时，
   ``start`` 抛 ``ValueError``；结束以后可以用同一个名字再登记，新的覆盖旧的槽。
 * 监视打印、展示的内容，以及不为 None 的返回值，进入它的 ``output``。返回正常为 ``ok``；抛异常为 ``error``，
-  ``error`` 是 ``类型: 消息``，回溯进入 ``output``；被取消为 ``cancelled``。
+  ``error`` 是 ``类型: 消息``，回溯进入 ``output``，从被登记的那段代码起，不含登记处自己 ``await`` 它的那一帧；被取消为
+  ``cancelled``。
 * ``full_output`` 随 ``registered`` 旁路消息交给守护者，记在 ``Watch.full_output`` 上。
 * 长时间的同步工作放进线程或子进程，再以线程安全的方式置位事件：同步阻塞会占住事件循环，所有监视随之停住。
 
@@ -678,7 +679,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      * - ``ok``
        - ``In [3] · 1.2 s:``
      * - ``error``
-       - ``In [3] · 0.8 s · ZeroDivisionError: division by zero:``（错误是 ``Cell.error``；中断时是 ``KeyboardInterrupt`` 或 ``CancelledError``）
+       - ``In [3] · 0.8 s:``，下面是输出，回溯在其中；输出被换成提示语时 ``In [3] · 0.8 s · ZeroDivisionError: division by zero:``
+         （错误是 ``Cell.error``；中断时是 ``KeyboardInterrupt`` 或 ``CancelledError``）
      * - ``running``，因到点醒来
        - ``In [3] · 10.0 s · 还在跑:``，下面是最后几行
      * - ``running``，因静默醒来
@@ -696,7 +698,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 被覆盖、从历史取回的那一格：``In [3]（取自历史；之后 In [4] 已交进来）:``，后来那一格还没有格子号时写它的票号；输出
   还没写下时括号里是“取自历史，输出还没写下”，下面不画输出；取不回时是一行
   ``cell-7 · 已被 <后来那一格> 覆盖，不在这一生的历史里，取不回``。环境的话不画（它们属于后来那一格）。
-* 监视（``cell`` 点名的、``wait`` 点名的）各一段，第一行 ``watch <名字> · <耗时>``，接着按状态：成功不写；出错写错误；
+* 监视（``cell`` 点名的、``wait`` 点名的）各一段，第一行 ``watch <名字> · <耗时>``，接着按状态：成功不写；出错同一格的
+  规则（回溯在它的输出里，输出被换成提示语时才写错误）；
   ``cancelled`` 写 ``被取消``；``running`` 写 ``还在跑``（静默醒来时同上加多久没有新输出），下面是最后几行；``lost`` 写
   ``丢了：<原因>``。``cell`` 点名而这一格没有登记它时写 ``watch <名字> · 这一格没有登记它``；``wait`` 点名而名字下还没有
   监视时写 ``watch <名字> · 还没有登记``；这两种下面不画输出。
