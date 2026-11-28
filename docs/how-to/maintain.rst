@@ -57,12 +57,7 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 kernel-wait 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
 守护者的解释器启动，经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）。只在 Linux（WSL2）上跑过。
 
-## 两个仓库
+## 仓库
 
-kernel-wait 有自己的 git 仓库，提交都在这里。外层的 workbench 仓库也跟踪它的文件，作容灾备份。git 跳过嵌入仓库里的新路径：
-kernel-wait 新加的文件，外层仓库不会自己跟踪（``git add`` 这个目录会记成一个空的子仓库）。每轮收尾，在 workbench 根把新文件
-登记进去再提交；已经跟踪的文件改了，照常提交。
-
-.. code-block:: sh
-
-   git update-index --add -- poc/kernel-wait/<新文件>
+kernel-wait 有自己的 git 仓库，提交、门禁与历史都在这里；在这个项目上干活只管这一个仓库。外层的 workbench 仓库怎样对待
+``poc/`` 不归这个项目管，收尾时不去那里登记或提交。
