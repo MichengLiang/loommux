@@ -7,13 +7,21 @@ import { useLive } from '@/components/live/use-live'
 import { CellBlock } from './cell-block'
 import { Commands } from './commands'
 import { Notices } from './notices'
+import { RecycleButton } from './recycle-button'
 import { fieldOf, said } from './view'
 import { WatchList } from './watch-list'
 
-const BUTTONS = ['interrupt', 'restart', 'recycle'] as const
+// 回收不在这里：它带上卡片上看到的最后操作，有自己的按钮（recycle-button.tsx）。
+const BUTTONS = ['interrupt', 'restart'] as const
 
-/** descendants：这一组里的子 kernel 有几个，回收它时随之回收（docs/explanation/design.rst 的“一组 kernel”）。 */
-export function KernelCard({ name, descendants }: { name: string; descendants: number }) {
+/** descendants：这一组里的子 kernel，回收它时随之回收（docs/explanation/design.rst 的“一组 kernel”）。 */
+export function KernelCard({
+  name,
+  descendants,
+}: {
+  name: string
+  descendants: readonly string[]
+}) {
   const live = useLive(name)
   const view = live.view
   const at = (field: string) => fieldOf(view, field)
@@ -36,13 +44,11 @@ export function KernelCard({ name, descendants }: { name: string; descendants: n
           {typeof error === 'string' ? (
             <p className="text-destructive text-sm wrap-anywhere">{error}</p>
           ) : null}
-          {descendants === 0 ? null : (
-            <p className="text-muted-foreground text-sm">
-              回收会连同 {descendants} 个子 kernel 一起带走
-            </p>
-          )}
         </div>
-        <Commands live={live} names={BUTTONS} />
+        <div className="flex flex-wrap items-start gap-2">
+          <Commands live={live} names={BUTTONS} />
+          <RecycleButton live={live} name={name} descendants={descendants} />
+        </div>
       </header>
       <CellBlock slot={at('cell')} output={at('output')} />
       <WatchList field={at('watches')} />

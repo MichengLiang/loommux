@@ -4,8 +4,7 @@
  *
  * 哪些行合筛选，问看板的 select（selection.py）：页面不自己判，与守护者的自动回收是同一条规则。存成自动回收时，没有时间
  * 的筛选由守护者拒收，这里照原话报出来，也不在页面上另写一遍。回收时每个都带上页面看到的最后操作（seen）：按下之前有人
- * 用过它，kernel 在锁里核对、拒绝，这里照原话报出来。seen 原样传行上收到的字符串：Python 的 ISO 带微秒，经 Date 往返只剩
- * 毫秒，就对不上了。
+ * 用过它，kernel 在锁里核对、拒绝，这里照原话报出来（recycle.ts，与 kernel 卡片的回收同一条路）。
  */
 import { invokeCommand } from '@hypermorph/state'
 import { useState } from 'react'
@@ -29,6 +28,7 @@ import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 import { descendantsOf } from './group'
+import { recycleSeen } from './recycle'
 
 export interface Idleness {
   status: string
@@ -73,12 +73,10 @@ function useRecycle() {
     setBusy(true)
     const done: Result[] = []
     for (const [name, row] of chosen) {
-      try {
-        await invokeCommand(name, 'recycle', { seen: row.touched }, { caller, baseUrl })
-        done.push({ name, text: '收了' })
-      } catch (error) {
-        done.push({ name, text: commandFailure(error).message })
-      }
+      done.push({
+        name,
+        text: (await recycleSeen(name, row.touched, { caller, baseUrl })) ?? '收了',
+      })
     }
     setResults(done)
     setBusy(false)

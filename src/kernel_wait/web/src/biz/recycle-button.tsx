@@ -1,0 +1,150 @@
+/*
+ * kernel 卡片上的回收（docs/explanation/design.rst 的“最后操作与回收”）。人照卡片上写着的最后操作做判断，打开确认的那一刻
+ * 就把它定下来，作为 seen 带上：确认开着时有人用过这个 kernel，卡片上的数跟着变，按下时再取就护不住什么了。
+ *
+ * 不用 SDK 的通用命令控件：它把 recycle 的每个参数画成表单项，seen 就成了一个要人自己抄时间戳的输入框，而这个数页面本来
+ * 就有。不可用的原因（守卫的原话）照通用控件的做法：按钮带 aria-disabled，悬停与读屏都读得到那句话。
+ */
+import { useId, useState } from 'react'
+
+import { commandLabel } from '@/components/live/command-control'
+import type { Live } from '@/components/live/use-live'
+import { useBaseUrl, useCaller } from '@/components/live/watching'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+
+import { moment } from './ago'
+import { recycleSeen } from './recycle'
+import { fieldOf } from './view'
+
+const ENDED = '这个 kernel 已经不在了'
+
+/** 此刻能不能按、为什么不能（守卫的原话，或对象已经结束），以及卡片此刻显示的最后操作。 */
+function availability(live: Live) {
+  const command = live.view?.commands.find((candidate) => candidate.name === 'recycle')
+  const touched = fieldOf(live.view, 'touched')?.value
+  const reason = live.status === 'closed' ? ENDED : (command?.unavailable ?? null)
+  return {
+    command,
+    reason,
+    touched: typeof touched === 'string' ? touched : null,
+    available:
+      command !== undefined && command.available && reason === null && typeof touched === 'string',
+  }
+}
+
+/** 确认：回收谁、带着看到的哪一刻、连同哪些子 kernel。 */
+function Confirm({
+  name,
+  seen,
+  descendants,
+  onRecycle,
+}: {
+  name: string
+  seen: string | null
+  descendants: readonly string[]
+  onRecycle: () => void
+}) {
+  return (
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>
+          回收 <span className="font-mono">{name}</span>？这件事撤不回来
+        </AlertDialogTitle>
+        {seen === null ? null : (
+          <AlertDialogDescription>
+            带着你看到的最后操作（{moment(seen)}）：那以后有人用过它，就不收。
+          </AlertDialogDescription>
+        )}
+        {descendants.length === 0 ? null : (
+          <AlertDialogDescription className="wrap-anywhere">
+            连同 {descendants.length} 个子 kernel：
+            <span className="font-mono">{descendants.join('、')}</span>
+          </AlertDialogDescription>
+        )}
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>再想想</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" onClick={onRecycle}>
+          回收
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  )
+}
+
+/** descendants：这一组里随它回收的子 kernel（docs/explanation/design.rst 的“一组 kernel”）。 */
+export function RecycleButton({
+  live,
+  name,
+  descendants,
+}: {
+  live: Live
+  name: string
+  descendants: readonly string[]
+}) {
+  const caller = useCaller()
+  const baseUrl = useBaseUrl()
+  const reasonId = useId()
+  const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const { command, reason, touched, available } = availability(live)
+  if (command === undefined) return null
+  const label = commandLabel(command)
+  const recycle = () => {
+    setOpen(false)
+    if (seen !== null) void recycleSeen(name, seen, { caller, baseUrl }).then(setFailure)
+  }
+  return (
+    <div className="flex flex-col gap-1" data-command="recycle">
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (next && !available) return
+          if (next) {
+            setSeen(touched)
+            setFailure(null)
+          }
+          setOpen(next)
+        }}
+      >
+        <AlertDialogTrigger
+          render={
+            <Button
+              size="sm"
+              variant="destructive"
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              title={reason ?? label}
+              {...(available ? {} : { 'aria-disabled': true })}
+              {...(reason === null ? {} : { 'aria-describedby': reasonId })}
+            />
+          }
+        >
+          {label}
+        </AlertDialogTrigger>
+        <Confirm name={name} seen={seen} descendants={descendants} onRecycle={recycle} />
+      </AlertDialog>
+      {reason === null ? null : (
+        <span id={reasonId} className="sr-only">
+          {reason}
+        </span>
+      )}
+      {failure === null ? null : (
+        <p role="alert" className="max-w-56 text-sm text-destructive">
+          {failure}
+        </p>
+      )}
+    </div>
+  )
+}

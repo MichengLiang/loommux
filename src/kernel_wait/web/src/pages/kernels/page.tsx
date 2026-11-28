@@ -22,7 +22,7 @@ function Kernels({ names }: { names: readonly string[] | null }) {
       <p className="text-muted-foreground text-sm">还没有 kernel。按“申请一个 kernel”领一个。</p>
     )
   return names.map((name) => (
-    <KernelCard key={name} name={name} descendants={descendantsOf(names, name).length} />
+    <KernelCard key={name} name={name} descendants={descendantsOf(names, name)} />
   ))
 }
 

@@ -93,9 +93,6 @@ test('一组 kernel：孩子缩在父 kernel 下面，回收父 kernel 时确认
   await page.goto('/#/kernels')
   const board = page.getByRole('region', { name: '各 kernel' })
   await expect(board.getByRole('row').filter({ hasText: 'team/helper' })).toBeVisible()
-  await expect(page.getByRole('article', { name: 'kernel team', exact: true })).toContainText(
-    '回收会连同 1 个子 kernel 一起带走',
-  )
 
   await board.getByRole('checkbox', { name: '选中 team', exact: true }).click()
   await board.getByRole('button', { name: '回收选中的（1）' }).click()
@@ -105,4 +102,47 @@ test('一组 kernel：孩子缩在父 kernel 下面，回收父 kernel 时确认
   await expect(board.getByRole('row').filter({ hasText: 'team' })).toHaveCount(0, {
     timeout: 20_000,
   })
+})
+
+test('kernel 卡片的回收不要人填什么：确认里写着名字、看到的最后操作与连同的子 kernel；看到以后有人用过它就不收', async ({
+  page,
+  request,
+}) => {
+  for (const data of [{ name: 'desk' }, { name: 'aide', parent: 'desk' }]) {
+    const created = await request.post('/objects/daemon/commands/create', { data })
+    expect(created.ok()).toBe(true)
+  }
+  for (const name of ['desk', 'desk/aide']) {
+    await expect
+      .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+      .toBe('idle')
+  }
+
+  await page.goto('/#/kernels')
+  const card = page.getByRole('article', { name: 'kernel desk', exact: true })
+  await card.getByRole('button', { name: '回收 kernel' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('回收 desk？这件事撤不回来')
+  await expect(dialog).toContainText('带着你看到的最后操作')
+  await expect(dialog).toContainText('连同 1 个子 kernel：desk/aide')
+  await expect(dialog.getByRole('textbox')).toHaveCount(0)
+
+  // 确认开着时有人看了一眼 desk：它的最后操作变了，带着打开确认时看到的那一刻去收，kernel 拒绝，卡片照原话报出来。
+  const looked = await request.post('/objects/desk/commands/look', { data: { source: '1' } })
+  expect(looked.ok()).toBe(true)
+  await dialog.getByRole('button', { name: '回收', exact: true }).click()
+  await expect(card.getByRole('alert')).toContainText('在你看到以后又被操作过')
+
+  // 再打开确认，带上此刻看到的那一刻：收了，整组一起走。
+  await card.getByRole('button', { name: '回收 kernel' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: '回收', exact: true }).click()
+  await expect(page.getByRole('article', { name: 'kernel desk', exact: true })).toHaveCount(0, {
+    timeout: 20_000,
+  })
+  await expect(page.getByRole('article', { name: 'kernel desk/aide', exact: true })).toHaveCount(
+    0,
+    {
+      timeout: 20_000,
+    },
+  )
 })

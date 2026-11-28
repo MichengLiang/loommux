@@ -353,13 +353,20 @@ class Kernel(LiveObject):
 
     @irreversible
     @modifies("status", "touched", "cell", "glance", "watches")
-    def recycle(self, seen: Annotated[datetime | None, Title("看到的最后操作")] = None) -> None:
+    def recycle(
+        self,
+        seen: Annotated[
+            datetime | None,
+            Title("看到的最后操作"),
+            Description("留空就是无条件回收；填看板或卡片上写着的最后操作，那以后有人用过它就不收"),
+        ] = None,
+    ) -> None:
         """回收 kernel。
 
         停下进程，这个对象随之结束。
 
-        :param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：批量回收与自动回收
-            看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。
+        :param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：页面上的回收（卡片与
+            批量）与自动回收看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。
         :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
         """
 
