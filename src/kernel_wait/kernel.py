@@ -348,7 +348,7 @@ class Kernel(LiveObject):
         self._numbers.clear()
 
     @irreversible
-    @modifies("status", "touched")
+    @modifies("status", "touched", "cell", "glance", "watches")
     def recycle(self, seen: Annotated[datetime | None, Title("看到的最后操作")] = None) -> None:
         """回收 kernel。
 
@@ -363,7 +363,9 @@ class Kernel(LiveObject):
         if seen is not None and seen != self.touched:
             raise OperatedSinceError(f"这个 kernel 在你看到以后又被操作过（最后操作 {self.touched.astimezone():%H:%M:%S}），没有回收")
         self.status = "stopping"
-        self.touched = wall_clock()
+        self.touched = now = wall_clock()
+        # 回收是结束这一生的决定：没跑完的当场记为丢了。等着它们的人立即醒来，对象最后的状态里也不留一格“执行中”。
+        self._lose(now)
 
     @guard(submit)
     def _accepting(self) -> str | None:
@@ -548,9 +550,9 @@ class Kernel(LiveObject):
         self.error = reason
         self.status = "dead"
 
-    def _lose(self) -> None:
-        # 丢了没有消息可取时刻：进程已经不在，记守护者发现它的那一刻。
-        now = wall_clock()
+    def _lose(self, now: datetime | None = None) -> None:
+        # 丢了没有消息可取时刻：进程已经不在，记守护者发现它的那一刻；回收时是按下回收的那一刻。
+        now = wall_clock() if now is None else now
         for cell in (self.cell, self.glance):
             if cell is not None and cell["status"] in _UNFINISHED:
                 cell["status"] = "lost"

@@ -489,12 +489,16 @@ def test_a_lost_cell_says_why() -> None:
     dead = timed("lost") | {"status": "dead", "error": "进程自己退出了，退出码 3"}
     assert repr(waiting.Wakeup("reached", dead)).splitlines() == ["In [3] · 丢了：进程自己退出了，退出码 3:", "a", "b"]
     assert repr(waiting.Wakeup("reached", timed("lost") | {"status": "idle"})).splitlines()[0] == "In [3] · 丢了：kernel 重启了:"
+    recycled = timed("lost") | {"status": "stopping"}
+    assert repr(waiting.Wakeup("reached", recycled)).splitlines()[0] == "In [3] · 丢了：kernel 被回收:"
+    # 等的期间被回收：对象结束了，第一行已经说了回收，不再加一遍。
+    assert repr(waiting.Wakeup("ended", recycled)).splitlines()[0] == "In [3] · 丢了：kernel 被回收:"
 
 
 def test_a_recycled_kernel_is_said_on_the_first_line() -> None:
     shown = repr(waiting.Wakeup("ended", timed("ok", started=0, finished=1) | {"status": "stopping"})).splitlines()
     assert shown[0] == "In [3] · 1.0 s · kernel 已被回收:"
-    assert repr(waiting.Wakeup("ended", {"status": "stopping", "cell": None, "watches": {}})) == "kernel 正在回收 · kernel 已被回收"
+    assert repr(waiting.Wakeup("ended", {"status": "stopping", "cell": None, "watches": {}})) == "kernel 正在回收"
 
 
 def test_a_main_shell_without_a_cell_says_what_the_kernel_is_doing() -> None:

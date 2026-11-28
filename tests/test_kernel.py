@@ -323,6 +323,17 @@ async def test_recycling_is_pressed_once_and_nothing_brings_the_kernel_back() ->
         assert (await state(handle))["status"] == "stopping"
 
 
+async def test_recycling_loses_what_had_not_finished_at_once() -> None:
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("await forever()")
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
+        await runtime.submit(instance._accept, 1, WatchStarted("slow", None, False))
+        await handle.recycle()
+        now = await state(handle)
+        assert (now["status"], now["cell"]["status"], now["watches"]["slow"]["status"]) == ("stopping", "lost", "lost")
+        assert now["cell"]["finished"] is not None
+
+
 async def test_a_kernel_that_could_not_start_says_why() -> None:
     async with kernel(ready=False) as (runtime, instance, handle):
         await runtime.submit(instance._failed, 1, "FileNotFoundError: /nowhere")

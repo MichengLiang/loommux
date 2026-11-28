@@ -165,9 +165,12 @@ class Wakeup:
         return "还在跑"
 
     def _why_lost(self) -> str:
-        # 进程退出时 kernel 的 error 写着退出码；别的时候丢，是重启丢的。
-        if self.state.get("status") in ("dead", "failed") and self.state.get("error"):
+        # 进程退出时 kernel 的 error 写着退出码；回收时丢的，是回收丢的；别的时候丢，是重启丢的。
+        status = self.state.get("status")
+        if status in ("dead", "failed") and self.state.get("error"):
             return str(self.state["error"])
+        if status == "stopping":
+            return "kernel 被回收"
         return "kernel 重启了"
 
     def _kernel(self) -> str:
@@ -231,6 +234,9 @@ def _appended(lines: list[str], item: str) -> list[str]:
     if not lines:
         return [item]
     first = lines[0]
+    # 第一行已经说了回收（丢了的原因、kernel 正在回收），不说第二遍。
+    if "回收" in first:
+        return lines
     if first.endswith(":"):
         return [f"{first[:-1]} · {item}:", *lines[1:]]
     return [f"{first} · {item}", *lines[1:]]
