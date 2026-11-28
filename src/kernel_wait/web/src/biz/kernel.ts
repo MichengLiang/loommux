@@ -4,6 +4,8 @@
  */
 import type { ObjectDescriptor } from '@hypermorph/state'
 
+import { byGroup } from './group'
+
 export interface Cell {
   ticket: string
   /** In[n] 的 n：开始执行时由 IPython 给出；还在排队、或这是一眼时为 null。 */
@@ -22,9 +24,11 @@ export interface Watch {
   full_output: boolean
 }
 
-/** 目录里的 kernel：守护者与看板也住在同一个目录里，按类名认出 kernel。 */
+/** 目录里的 kernel，按组排：守护者与看板也住在同一个目录里，按类名认出 kernel。 */
 export function kernelNames(directory: readonly ObjectDescriptor[]): string[] {
-  return directory.flatMap((entry) =>
-    entry.qualname === 'Kernel' && entry.object_id !== null ? [entry.object_id] : [],
-  )
+  return directory
+    .flatMap((entry) =>
+      entry.qualname === 'Kernel' && entry.object_id !== null ? [entry.object_id] : [],
+    )
+    .sort(byGroup)
 }

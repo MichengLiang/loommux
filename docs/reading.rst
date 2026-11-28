@@ -73,6 +73,12 @@
 .. autoexception:: kernel_wait.application.NameTakenError
    :show-inheritance:
 
+.. autoexception:: kernel_wait.application.SlashInNameError
+   :show-inheritance:
+
+.. autoexception:: kernel_wait.application.NoParentError
+   :show-inheritance:
+
 .. autoexception:: kernel_wait.application.TimelessPolicyError
    :show-inheritance:
 

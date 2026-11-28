@@ -98,9 +98,10 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
 
         return await _page(runtime, request, name, wait)
 
-    app.add_api_route("/kernels/{name}/cell", cell, methods=["POST"], response_class=PlainTextResponse)
-    app.add_api_route("/kernels/{name}/look", look, methods=["POST"], response_class=PlainTextResponse)
-    app.add_api_route("/kernels/{name}/wait", keep_waiting, methods=["POST"], response_class=PlainTextResponse)
+    # 组里的 kernel 身份带 /（a/build）：路径参数照对象协议的 {object_id:path} 收下整段。
+    app.add_api_route("/kernels/{name:path}/cell", cell, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{name:path}/look", look, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{name:path}/wait", keep_waiting, methods=["POST"], response_class=PlainTextResponse)
     if browser.is_dir():
         # 构建以 /assets/ 为基础路径，入口页里的脚本与样式都从这里取。
         app.mount("/assets", StaticFiles(directory=browser), name="kernel-wait-assets")

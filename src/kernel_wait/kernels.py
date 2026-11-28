@@ -67,15 +67,19 @@ class Kernels:
         connection = await self._connected()
         return await connection.client.get(name)
 
-    async def create(self, name: str, cwd: str | os.PathLike[str] | None = None) -> ObjectHandle[Any]:
+    async def create(self, name: str, cwd: str | os.PathLike[str] | None = None, parent: str | None = None) -> ObjectHandle[Any]:
         """申请一个 kernel，交回它的句柄。
 
         立即返回，kernel 这时在启动中：``await kernel_wait.wait(handle)`` 等它启动好，再交格子。
 
-        :param name: kernel 的名字，也是它的对象身份。
+        :param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。
         :param cwd: 它的工作目录；省略时取这个 kernel 此刻的工作目录，相对路径也按它解析。在 kernel 里写下的路径说的是
             这个 kernel 所在的地方，守护者的工作目录对它没有意义。
-        :raises NameTakenError: 名字已经被占用。
+        :param parent: 放进哪个 kernel 的组，身份是 ``parent/name``；放进自己的组写 ``parent=Kernels.name``。那个 kernel
+            被回收时它随之回收。不给就是顶层的，不随这个 kernel 回收。
+        :raises NameTakenError: 身份已经被占用。
+        :raises SlashInNameError: 名字里有 ``/``。
+        :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
         :raises RuntimeError: 守护者没有交出地址。
         """
 
@@ -86,17 +90,17 @@ class Kernels:
         from hypermorph.clients.errors import RemoteCommandError, restore_error
 
         try:
-            await daemon.create(name, cwd=directory)
+            await daemon.create(name, cwd=directory, parent=parent)
         except RemoteCommandError as refused:
             # 通用的句柄把守护者的公开异常交成 RemoteCommandError；照共享的类型还原它，撞名就是 NameTakenError。在这里才
             # 导入守护者一侧的模块：只有被拒的这一刻要它。
-            from kernel_wait.application import NameTakenError
+            from kernel_wait.application import NameTakenError, NoParentError, SlashInNameError
 
-            restored = restore_error(refused, (NameTakenError,))
+            restored = restore_error(refused, (NameTakenError, SlashInNameError, NoParentError))
             if restored is refused:
                 raise
             raise restored from refused
-        return await self.get(name)
+        return await self.get(name if parent is None else f"{parent}/{name}")
 
     async def _connected(self) -> WorkbenchConnection:
         if self.url is None:

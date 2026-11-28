@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import sys
@@ -28,6 +29,7 @@ from annotated_types import MinLen
 from anyio.abc import TaskGroup
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 from hypermorph import (
+    CommandUnavailableError,
     Description,
     DuplicateObjectError,
     LiveObject,
@@ -86,6 +88,14 @@ class NameTakenError(ValueError):
     """这个名字已经有一个对象在用。"""
 
 
+class SlashInNameError(ValueError):
+    """名字里有 ``/``：``/`` 只由组生出来（``a/build`` 是在 a 下面开 build），名字自己不能带。"""
+
+
+class NoParentError(ValueError):
+    """要放进的组不在：没有这个名字的 kernel，或它正在回收。"""
+
+
 class TimelessPolicyError(ValueError):
     """要存成自动回收的筛选没有时间：每个 kernel 一申请就合上它，存下来就是一开就收。"""
 
@@ -101,7 +111,7 @@ def _policy(condition: Filter | None) -> Filter | None:
 class Daemon(LiveObject):
     """守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。"""
 
-    public_errors = (NameTakenError, TimelessPolicyError)
+    public_errors = (NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError)
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
@@ -123,7 +133,7 @@ class Daemon(LiveObject):
         *,
         python: str,
         startup: list[str],
-        open_kernel: Callable[[str, str], None],
+        open_kernel: Callable[[str, str, str | None], None],
         recycle_when: Filter | None = None,
         url: str | None = None,
     ) -> None:
@@ -133,20 +143,31 @@ class Daemon(LiveObject):
         self.url = url
         self._open_kernel = open_kernel
 
-    def create(self, name: Annotated[str, MinLen(1), Title("名字")], cwd: Annotated[str | None, Title("工作目录")] = None) -> None:
+    def create(
+        self,
+        name: Annotated[str, MinLen(1), Title("名字")],
+        cwd: Annotated[str | None, Title("工作目录")] = None,
+        parent: Annotated[str | None, Title("放进哪一组")] = None,
+    ) -> None:
         """申请一个 kernel。
 
         当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成"没能启动"，原因写在它的 error 里。
 
-        :param name: kernel 的名字，也是它的对象身份。
+        :param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。
         :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
-        :raises NameTakenError: 名字已经被占用（包括 daemon 与 board）。
+        :param parent: 放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。
+        :raises NameTakenError: 身份已经被占用（包括 daemon 与 board）。
+        :raises SlashInNameError: 名字里有 ``/``。
+        :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
         """
 
+        if "/" in name:
+            raise SlashInNameError(f"名字 {name} 里有 /：组用 parent 说，身份由守护者拼成 parent/name")
+        identity = name if parent is None else f"{parent}/{name}"
         try:
-            self._open_kernel(name, str(Path(cwd or os.getcwd()).resolve()))
+            self._open_kernel(identity, str(Path(cwd or os.getcwd()).resolve()), parent)
         except DuplicateObjectError:
-            raise NameTakenError(f"名字 {name} 已经在用") from None
+            raise NameTakenError(f"名字 {identity} 已经在用") from None
 
     @modifies("recycle_when")
     def set_recycle_when(self, condition: Annotated[Filter | None, Title("筛选")] = None) -> None:
@@ -191,10 +212,10 @@ async def daemon(
             board = objects.open(BOARD_ID, Board())
             runtime.attach(_rounds(lives), into=board._record)
 
-            def open_kernel(name: str, cwd: str) -> None:
+            def open_kernel(name: str, cwd: str, parent: str | None) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
                 # 守护者在目录里看见这个对象，才为它起监督（docs/explanation/design.rst 的“监督看已经提交的状态”）。
-                objects.open(name, Kernel(cwd=cwd))
+                objects.open(name, Kernel(cwd=cwd, parent=None if parent is None else _parent_life(runtime, objects, parent)))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
 
@@ -211,6 +232,22 @@ async def daemon(
                 tasks.cancel_scope.cancel()
 
 
+def _parent_life(runtime: Runtime, objects: ObjectGroup, parent: str) -> ObjectLife | None:
+    """要放进的那个组此刻是哪一生；不在、不是 kernel、正在回收时拒收。
+
+    读的是另一个对象此刻的样子，不在它的锁里：父 kernel 恰好在这时开始回收，孩子照样开出来，守护者看下一份目录时
+    看见它没有父亲，随之收掉（``_orphans``）。
+    """
+
+    try:
+        holder = objects.get(parent, as_type=Kernel)
+    except (ObjectNotFoundError, TypeError):
+        raise NoParentError(f"没有叫 {parent} 的 kernel，放不进它的组") from None
+    if holder.status == "stopping":
+        raise NoParentError(f"{parent} 正在回收，放不进它的组")
+    return runtime.describe(parent).life
+
+
 async def _spot(
     runtime: Runtime,
     objects: ObjectGroup,
@@ -220,13 +257,19 @@ async def _spot(
     sockets: Path,
     tasks: TaskGroup,
 ) -> None:
-    """看着 Runtime 的目录，为每个新出现的 kernel 对象起一个监督。目录的每一项带着对象的一生：同名再开的是新的那一个。
+    """看着 Runtime 的目录，为每个新出现的 kernel 对象起一个监督，并让父 kernel 那一生已经不在的子 kernel 随之回收。
+    目录的每一项带着对象的一生：同名再开的是新的那一个。
 
     监督经实例的私有入口交回结论，实例向打开它的对象组按名字与这一生要（``ObjectGroup.get``）。目录是最终一致的值，
     读到的那一生可能已经结束、名字已经换成下一生：这一生取不到，就没有要监督的，下一生会在之后的目录里出现。
+
+    连带回收看的是每一份目录，不是父 kernel 被回收的那一下：那一刻之后才开出来的孩子，下一份目录里照样看得见它没有
+    父亲（docs/explanation/design.rst 的“一组 kernel”）。
     """
 
     tended: set[tuple[str, ObjectLife]] = set()
+    # 已经交过连带回收的：回收要等监督停下进程、对象离开目录，这期间的每一份目录里它都还在，不一收再收。
+    followed: set[tuple[str, ObjectLife]] = set()
     async with aclosing(runtime.directory()) as directories:
         async for current in directories:
             present = {
@@ -241,8 +284,49 @@ async def _spot(
                 except ObjectNotFoundError:
                     continue
                 tasks.start_soon(_tend, runtime, objects, lives, kernel, name, files, url, sockets, name=f"kernel {name}")
+            followed = _follow_parents(runtime, objects, present, followed, tasks)
             # 只记此刻开着的：结束了的一生离开目录，也离开这里。
             tended = present
+
+
+def _follow_parents(
+    runtime: Runtime,
+    objects: ObjectGroup,
+    present: set[tuple[str, ObjectLife]],
+    followed: set[tuple[str, ObjectLife]],
+    tasks: TaskGroup,
+) -> set[tuple[str, ObjectLife]]:
+    """让此刻父 kernel 那一生已经不在的子 kernel 随之回收；交回已经交过连带回收、仍在目录里的那些。"""
+
+    for name, life, kernel in _orphans(objects, present):
+        if (name, life) not in followed:
+            followed.add((name, life))
+            tasks.start_soon(_follow_parent, runtime, kernel, name=f"kernel {name} follows its parent")
+    return followed & present
+
+
+def _orphans(objects: ObjectGroup, present: set[tuple[str, ObjectLife]]) -> list[tuple[str, ObjectLife, Kernel]]:
+    """此刻目录里的子 kernel 中，父 kernel 那一生已经不在的。同名的新父 kernel 是另一生，不认旧的孩子。"""
+
+    found: list[tuple[str, ObjectLife, Kernel]] = []
+    for name, life in present:
+        parent = name.rpartition("/")[0]
+        if not parent:
+            continue
+        try:
+            kernel = objects.get(name, as_type=Kernel, life=life)
+        except ObjectNotFoundError:
+            continue
+        if (parent, kernel._parent) not in present:
+            found.append((name, life, kernel))
+    return found
+
+
+async def _follow_parent(runtime: Runtime, kernel: Kernel) -> None:
+    """父 kernel 那一生不在了：这个子 kernel 随之回收，不带 ``seen``。守卫拒收（已经在回收）或它已经不在，就是已经办了。"""
+
+    with contextlib.suppress(CommandUnavailableError, ObjectNotFoundError):
+        await runtime.submit(kernel.recycle)
 
 
 def _plan(state: Mapping[str, Any]) -> _Plan:

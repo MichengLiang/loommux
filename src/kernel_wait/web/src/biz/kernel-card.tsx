@@ -12,7 +12,8 @@ import { WatchList } from './watch-list'
 
 const BUTTONS = ['interrupt', 'restart', 'recycle'] as const
 
-export function KernelCard({ name }: { name: string }) {
+/** descendants：这一组里的子 kernel 有几个，回收它时随之回收（docs/explanation/design.rst 的“一组 kernel”）。 */
+export function KernelCard({ name, descendants }: { name: string; descendants: number }) {
   const live = useLive(name)
   const view = live.view
   const at = (field: string) => fieldOf(view, field)
@@ -35,6 +36,11 @@ export function KernelCard({ name }: { name: string }) {
           {typeof error === 'string' ? (
             <p className="text-destructive text-sm wrap-anywhere">{error}</p>
           ) : null}
+          {descendants === 0 ? null : (
+            <p className="text-muted-foreground text-sm">
+              回收会连同 {descendants} 个子 kernel 一起带走
+            </p>
+          )}
         </div>
         <Commands live={live} names={BUTTONS} />
       </header>

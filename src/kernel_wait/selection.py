@@ -71,16 +71,33 @@ def _apart_from_time(sight: Sight, condition: Filter) -> bool:
             return True
 
 
+def _tree(sights: Mapping[str, Sight], name: str) -> Sight:
+    """收掉这一行带走的子树（它自己，与身份以 ``它/`` 开头的各行）：最后操作取其中最晚的，在跑看其中有没有一个在跑；
+    状态是这一行自己的（docs/explanation/design.rst 的“一组 kernel”）。没有孩子的 kernel，子树就是它自己。
+
+    一组是一个使用者的：碰过孩子的只能是组的主人，那说明他还在用这组资源。子树的数在这里现算，看板不另存一份。
+    """
+
+    prefix = f"{name}/"
+    members = [sight for other, sight in sights.items() if other == name or other.startswith(prefix)]
+    return Sight(max(member.touched for member in members), any(member.running for member in members), sights[name].status)
+
+
 def matching(sights: Mapping[str, Sight], condition: Filter, now: datetime) -> list[Pick]:
-    """此刻合这个筛选的各行，带着它们的最后操作。"""
+    """此刻合这个筛选的各行，带着它们的最后操作。
+
+    一行合不合按它的子树判（:func:`_tree`）；交回的 ``touched`` 是这一行自己的：回收时带上它（``recycle(seen=)``），
+    kernel 对象在锁里只核得了自己的最后操作。
+    """
 
     minutes = condition["idle_minutes"]
     limit = None if minutes is None else timedelta(minutes=minutes)
-    return [
-        Pick(name=name, touched=sight.touched)
-        for name, sight in sights.items()
-        if _apart_from_time(sight, condition) and (limit is None or now - sight.touched >= limit)
-    ]
+    picks: list[Pick] = []
+    for name, sight in sights.items():
+        tree = _tree(sights, name)
+        if _apart_from_time(tree, condition) and (limit is None or now - tree.touched >= limit):
+            picks.append(Pick(name=name, touched=sight.touched))
+    return picks
 
 
 def until_next(sights: Mapping[str, Sight], condition: Filter | None, now: datetime) -> float:
@@ -93,5 +110,6 @@ def until_next(sights: Mapping[str, Sight], condition: Filter | None, now: datet
     if condition is None or (minutes := condition["idle_minutes"]) is None:
         return math.inf
     limit = timedelta(minutes=minutes)
-    ahead = [(sight.touched + limit - now).total_seconds() for sight in sights.values() if _apart_from_time(sight, condition)]
+    trees = [_tree(sights, name) for name in sights]
+    ahead = [(tree.touched + limit - now).total_seconds() for tree in trees if _apart_from_time(tree, condition)]
     return min((seconds for seconds in ahead if seconds > 0), default=math.inf)

@@ -60,6 +60,19 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
 ``create`` 立即返回，kernel 这时在启动中；等到空闲再交格子。进程起不来时 kernel 变成“没能启动”，原因在它的 ``error`` 里。
 
+##### 一组 kernel
+
+一个人手上的几台 kernel 可以放进一组：创建时说放进哪个 kernel 的组，身份就是 ``父/名字``。
+
+.. code-block:: python
+
+   await daemon.create("test", parent="build")
+   test = await bench.client.get("build/test")   # 完整的身份
+
+``build`` 被回收时，它组里的 kernel（连同组里的组）随之回收；它重启、进程自己退出时，组里的照常。名字里不能有 ``/``，
+要放进的那个 kernel 不在或正在回收时，``create`` 拒收并说清楚。看板上组里的行缩在父 kernel 下面；筛选判一行时看它整组
+（下文“回收没人用的 kernel”）。
+
 #### 重启、回收与关掉守护者
 
 ``await build.restart()`` 重启：变量与监视随旧进程消失，这一生派生的进程一起收掉，这一生的历史随之删掉。``await build.recycle()``
@@ -107,6 +120,9 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
 ``seen`` 带上你看到的最后操作：这期间有人用过它，kernel 拒绝回收（``OperatedSinceError``），什么都不改。不给 ``seen`` 就是
 无条件回收。``idle_minutes`` 写 None 是不按时间。页面上的批量回收做的是同一件事，问的是同一条规则。
+
+有组的 kernel 按整组判：收掉它会带走整组，所以它的最后操作取组里最晚的那一次，组里有一个在跑就算在跑。主刀的主 kernel
+闲着、组里的测试 kernel 刚被用过，主 kernel 就不合；组里某一台被忘了，它自己那一行照样合上。
 
 自动回收就是把这个筛选存下来，由守护者一直照着收，默认关。托管时打开：
 ``partial(kernel_wait.daemon, recycle_when={"idle_minutes": 60, "running": "exclude"})``，或守护进程 ``--recycle-after 60``
@@ -413,9 +429,16 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 ``build`` 醒来那一页就是这个监视的输出；交这一格时写 ``%%kernel_wait --watch build``，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
 
-领来的 kernel 是守护者的孩子，与在别处领的一样：名字是全局的，撞了是 ``NameTakenError``；它不随领它的 kernel 回收，用完
-``await build.recycle()``。``Kernels`` 要守护者交出了地址：``kernel-wait serve`` 总会交，IPython 里托管时见“托管守护者，
-领 kernel”。
+领来的 kernel 是守护者的孩子，不在这个 kernel 的 cgroup 里。上面那样不说组，它就是顶层的：名字是全局的，撞了是
+``NameTakenError``，它不随这个 kernel 回收，用完 ``await build.recycle()``。要它归自己，创建时说：
+
+.. code-block:: python
+
+   build = await Kernels.create("build", parent=Kernels.name)   # 身份是 <这个 kernel 的名字>/build
+
+它进了这个 kernel 的组：这个 kernel 被回收时它随之回收，重启时不受影响；别的 kernel 也开一个 ``build`` 不会撞名，因为
+那是另一组。访问它写完整的身份（``await Kernels.get(f"{Kernels.name}/build")``），在命令行上也一样。``Kernels`` 要守护者
+交出了地址：``kernel-wait serve`` 总会交，IPython 里托管时见“托管守护者，领 kernel”。
 
 ## API
 
@@ -636,15 +659,18 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。
 
-   .. py:method:: create(name: Annotated[str, MinLen(1), Title('名字')], cwd: Annotated[str | None, Title('工作目录')] = None) -> None
+   .. py:method:: create(name: Annotated[str, MinLen(1), Title('名字')], cwd: Annotated[str | None, Title('工作目录')] = None, parent: Annotated[str | None, Title('放进哪一组')] = None) -> None
 
       申请一个 kernel。
 
       当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成"没能启动"，原因写在它的 error 里。
 
-      :param name: kernel 的名字，也是它的对象身份。
+      :param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。
       :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
-      :raises NameTakenError: 名字已经被占用（包括 daemon 与 board）。
+      :param parent: 放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。
+      :raises NameTakenError: 身份已经被占用（包括 daemon 与 board）。
+      :raises SlashInNameError: 名字里有 ``/``。
+      :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
 
    .. py:method:: set_recycle_when(condition: Annotated[Filter | None, Title('筛选')] = None) -> None
 
@@ -661,6 +687,18 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    Bases: ``ValueError``
 
    这个名字已经有一个对象在用。
+
+.. py:exception:: kernel_wait.application.SlashInNameError
+
+   Bases: ``ValueError``
+
+   名字里有 ``/``：``/`` 只由组生出来（``a/build`` 是在 a 下面开 build），名字自己不能带。
+
+.. py:exception:: kernel_wait.application.NoParentError
+
+   Bases: ``ValueError``
+
+   要放进的组不在：没有这个名字的 kernel，或它正在回收。
 
 .. py:exception:: kernel_wait.application.TimelessPolicyError
 
@@ -742,17 +780,21 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises ObjectNotFoundError: 没有这个对象。
       :raises RuntimeError: 守护者没有交出地址。
 
-   .. py:method:: create(name: str, cwd: str | os.PathLike[str] | None = None) -> ObjectHandle[Any]
+   .. py:method:: create(name: str, cwd: str | os.PathLike[str] | None = None, parent: str | None = None) -> ObjectHandle[Any]
       :async:
 
       申请一个 kernel，交回它的句柄。
 
       立即返回，kernel 这时在启动中：``await kernel_wait.wait(handle)`` 等它启动好，再交格子。
 
-      :param name: kernel 的名字，也是它的对象身份。
+      :param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。
       :param cwd: 它的工作目录；省略时取这个 kernel 此刻的工作目录，相对路径也按它解析。在 kernel 里写下的路径说的是
           这个 kernel 所在的地方，守护者的工作目录对它没有意义。
-      :raises NameTakenError: 名字已经被占用。
+      :param parent: 放进哪个 kernel 的组，身份是 ``parent/name``；放进自己的组写 ``parent=Kernels.name``。那个 kernel
+          被回收时它随之回收。不给就是顶层的，不随这个 kernel 回收。
+      :raises NameTakenError: 身份已经被占用。
+      :raises SlashInNameError: 名字里有 ``/``。
+      :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
       :raises RuntimeError: 守护者没有交出地址。
 
 .. py:function:: kernel_wait.sideband.notify(text: str) -> None

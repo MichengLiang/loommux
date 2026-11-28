@@ -23,6 +23,7 @@ from hypermorph import (
     Language,
     LiveObject,
     Multiline,
+    ObjectLife,
     Title,
     UpdateMode,
     ValueDescriptions,
@@ -195,8 +196,11 @@ class Kernel(LiveObject):
     ] = state_field(default_factory=list)
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
 
-    def __init__(self, *, cwd: str) -> None:
+    def __init__(self, *, cwd: str, parent: ObjectLife | None = None) -> None:
         self.cwd = cwd
+        # 子 kernel 的父 kernel 是哪一生：名字说出属于哪一组，说不出是哪一次。守护者看目录时，这一生不在了就连带回收它，
+        # 同名再开的新父 kernel 不认旧的孩子（docs/explanation/design.rst 的“一组 kernel”）。不进状态：它是守护者的接线。
+        self._parent = parent
         # 这个对象发出过几格；票号按它编。事务回滚不退回它，最多跳过一个号。
         self._cells = 0
         # 看过几眼；一眼的票号另起一个序列，与格子的分得开。

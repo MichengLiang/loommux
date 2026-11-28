@@ -59,6 +59,13 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 ``build`` 醒来那一页就是这个监视的输出；交这一格时写 ``%%kernel_wait --watch build``，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
 
-领来的 kernel 是守护者的孩子，与在别处领的一样：名字是全局的，撞了是 ``NameTakenError``；它不随领它的 kernel 回收，用完
-``await build.recycle()``。``Kernels`` 要守护者交出了地址：``kernel-wait serve`` 总会交，IPython 里托管时见“托管守护者，
-领 kernel”。
+领来的 kernel 是守护者的孩子，不在这个 kernel 的 cgroup 里。上面那样不说组，它就是顶层的：名字是全局的，撞了是
+``NameTakenError``，它不随这个 kernel 回收，用完 ``await build.recycle()``。要它归自己，创建时说：
+
+.. code-block:: python
+
+   build = await Kernels.create("build", parent=Kernels.name)   # 身份是 <这个 kernel 的名字>/build
+
+它进了这个 kernel 的组：这个 kernel 被回收时它随之回收，重启时不受影响；别的 kernel 也开一个 ``build`` 不会撞名，因为
+那是另一组。访问它写完整的身份（``await Kernels.get(f"{Kernels.name}/build")``），在命令行上也一样。``Kernels`` 要守护者
+交出了地址：``kernel-wait serve`` 总会交，IPython 里托管时见“托管守护者，领 kernel”。

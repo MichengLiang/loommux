@@ -566,27 +566,30 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     tell(f"自动回收存成筛选（60 分钟、在跑的也收），再关掉；没有时间的筛选被拒：{timeless}")
 
 
-# train 里的一格：领一个兄弟 kernel，等它启动好，交一格。用的是 kernel 里的 Kernels 与原来那一套函数。
+# train 里的一格：领一个 kernel 放进自己的组（train/helper），等它启动好，交一格。用的是 kernel 里的 Kernels 与原来那一套函数。
 SIBLING = """%%kernel_wait --wait 60 --silence 60
 import kernel_wait
-helper = await Kernels.create("helper")
+helper = await Kernels.create("helper", parent=Kernels.name)
 await kernel_wait.wait(helper, kernel_wait.is_idle, timeout=30, silence=30)
-print(Kernels.name, (await kernel_wait.cell(helper, "21 * 2")).output, end="")
+print(Kernels.name, helper.descriptor.object_id, (await kernel_wait.cell(helper, "21 * 2")).output, end="")
 """
 
-# 等兄弟登记成监视：这一格马上结束，外面用 --watch 等；helper 醒来那一页是监视的返回值。
+# 等 helper 登记成监视：这一格马上结束，外面用 --watch 等；helper 醒来那一页是监视的返回值。
 SIBLING_WATCH = """%%kernel_wait --watch helper --wait 60 --silence 60
 watches.start("helper", kernel_wait.cell(helper, "import time; time.sleep(1); print('hi from helper')"));
 """
+
+# helper 的组里再开一个：组可以套组，身份是 train/helper/probe。
+NESTED = "probe = await Kernels.create('probe', parent=helper.descriptor.object_id)"
 
 
 async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> None:
     act("第十三幕 kernel 里管别的 kernel：守护者把名字与地址交给每一生，Kernels 连回来")
     woke = await kernel_wait.cell(train, SIBLING)
-    assert woke.state["cell"]["status"] == "ok" and woke.output == "train 42\n", woke
-    helper = await bench.client.get("helper")
+    assert woke.state["cell"]["status"] == "ok" and woke.output == "train train/helper 42\n", woke
+    helper = await bench.client.get("train/helper")
     assert (await snapshot(helper))["cwd"] == (await snapshot(train))["cwd"]
-    tell("train 里 await Kernels.create('helper')：领到一个兄弟，工作目录随 train；Kernels.name 是 train，helper 交回 42")
+    tell("train 里 Kernels.create('helper', parent=Kernels.name)：领到一台放进自己的组，身份 train/helper，工作目录随 train，交回 42")
 
     woke = await kernel_wait.cell(train, SIBLING_WATCH)
     cell, watch = woke.state["cell"], woke.state["watches"]["helper"]
@@ -598,10 +601,17 @@ async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> N
     assert any(line.startswith("watch helper · ") for line in page) and "hi from helper" in page, repr(woke)
     tell("等 helper 登记成监视：这一格马上结束，外面写 --watch helper 等；醒来那一页里套着 helper 醒来的那一页")
 
+    woke = await kernel_wait.cell(train, NESTED)
+    assert woke.state["cell"]["status"] == "ok", woke
+    probe = await bench.client.get("train/helper/probe")
     await kernel_wait.cell(train, "await helper.recycle()")
-    gone = await kernel_wait.wait(await bench.client.get("board"), lambda state: "helper" not in state["kernels"], timeout=10)
-    assert gone.reason == "reached" and "helper" not in await directory(bench.client), gone.state
-    tell("train 里 await helper.recycle()：领来的兄弟由领它的人收，目录与看板上都没有 helper")
+    # 回收 helper 带走它整组：probe 随之回收，不必一台台去收。
+    assert (await kernel_wait.wait(probe, lambda _state: False, timeout=30, silence=30)).reason == "ended"
+    gone = await kernel_wait.wait(
+        await bench.client.get("board"), lambda state: not any(name.startswith("train/") for name in state["kernels"]), timeout=10
+    )
+    assert gone.reason == "reached" and sorted(await directory(bench.client)) == ["board", "build", "daemon", "train"], gone.state
+    tell("helper 的组里再开 train/helper/probe；train 里 await helper.recycle()，probe 随之回收，目录与看板上整组都不在了")
 
 
 async def act_14_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:

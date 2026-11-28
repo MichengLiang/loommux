@@ -100,14 +100,29 @@ kernel 里没有地址。
      - kernel 连回守护者的地址，托管时给的 ``url``（见“托管”）；拉起每一生时写进它的环境。None 时 kernel 里用不了
        ``Kernels``。标题“地址”
 
-``create(name: str, cwd: str | None = None) -> None``
-   申请一个 kernel：当场在 Runtime 里打开身份为 ``name`` 的 kernel 对象，状态 ``starting``，再由监督拉起进程。
+``create(name: str, cwd: str | None = None, parent: str | None = None) -> None``
+   申请一个 kernel：当场在 Runtime 里打开 kernel 对象，状态 ``starting``，再由监督拉起进程。身份是 ``name``；给了
+   ``parent`` 时是 ``parent/name``，它放进 ``parent`` 那个 kernel 的组（见“一组 kernel”）。
    ``cwd`` 是 kernel 的工作目录，省略时取守护者此刻的工作目录；相对路径按守护者的工作目录解析。
-   两个参数的标题是“名字”与“工作目录”。
+   三个参数的标题是“名字”“工作目录”与“放进哪一组”。
 
-   * 名字已被占用（包括 ``daemon`` 与 ``board``）时抛 ``NameTakenError``：``名字 build 已经在用``。
+   * 身份已被占用（包括 ``daemon`` 与 ``board``）时抛 ``NameTakenError``：``名字 build 已经在用``（组里的写完整身份，
+     ``名字 a/build 已经在用``）。
+   * ``name`` 里有 ``/`` 时抛 ``SlashInNameError``：``/`` 只由组生出来。
+   * ``parent`` 不是此刻打开着的 kernel（没有这个名字，或它是 ``daemon``、``board``）时抛 ``NoParentError``：
+     ``没有叫 a 的 kernel，放不进它的组``；它正在回收时同样抛，``a 正在回收，放不进它的组``。
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
+
+### 一组 kernel
+
+* 身份就是组：``a/build`` 在 ``a`` 的组里，``a/build/x`` 在 ``a/build`` 的组里。不另记 ``parent`` 字段。访问一律用完整的
+  身份：句柄（``client.get("a/build")``）、命令行（``kernel a/build interrupt``）、路由（``POST /kernels/a/build/cell``）。
+* 子 kernel 在创建时记下父 kernel 是哪一生（目录项的 ``ObjectLife``），不进状态。守护者每读到一份目录，就对其中父 kernel
+  那一生已经不在的子 kernel 无条件 ``recycle()``（守卫拒收——已经在回收——就放下），一层层收下去。同名再开的父 kernel
+  是另一生，记着旧一生的孩子照样收。
+* 只在父 kernel 对象结束时连带：它重启、进程自己退出（``dead``）、没能启动（``failed``）时，孩子照常。
+* 连带回收不经过筛选与 ``seen``：父 kernel 已经不在，它的组随之结束。
 
 ``set_recycle_when(condition: Filter | None = None) -> None``
    设定自动回收：把 ``recycle_when`` 换成 ``condition``；不给就是关。按钮上的字是“设定自动回收”，参数的标题是“筛选”。
@@ -124,6 +139,9 @@ kernel 里没有地址。
   才合；None 是不按时间筛。
 * ``running``（标题“在跑的”）：``exclude``（不选在跑的）、``include``（也选）、``only``（只选在跑的）。“在跑”是看板那一行的
   ``running``。
+
+一行合不合按它的子树判（它自己，与身份以 ``它/`` 开头的各行，见“一组 kernel”）：时间看子树里最晚的 ``touched``，在跑看子树
+里有没有一行 ``running``；没有孩子的 kernel，子树就是它自己。交出的 ``touched`` 是这一行自己的，回收时以它作 ``seen``。
 
 状态为 ``stopping`` 的行不论筛选怎样写都不合：它已经在回收。判断一行合不合只写在 ``selection.py`` 一处，看板的 ``select``、
 页面与回收器都用它；此刻取墙上时间，与 ``touched`` 同一个钟。
@@ -500,9 +518,10 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
 * 模块顶层只导入标准库。第一次 ``get`` 或 ``create`` 时才导入 Hypermorph，用 ``Workbench.connect(url, caller=name, http=…)``
   连上，连接池 ``trust_env=False``。只连一次：并发的第一次共用这一次；等它的那一位被取消只是它走开，连接照样建成；没连上
   （抛异常）时腾空，下一次用时再连。主壳、监视与子壳（看一眼）里都能用，第一次连可以发生在其中任何一处。
-* ``create(name, cwd=None)``：``cwd`` 省略时取这个 kernel 的 ``os.getcwd()``，相对路径按它解析成绝对路径，交给 ``daemon``
-  的 ``create``，再交回 ``get(name)``。名字已被占用时抛 ``NameTakenError``：通用的句柄交来的是 ``RemoteCommandError``，按这个
-  共享的类型还原。
+* ``create(name, cwd=None, parent=None)``：``cwd`` 省略时取这个 kernel 的 ``os.getcwd()``，相对路径按它解析成绝对路径，连同
+  ``parent`` 交给 ``daemon`` 的 ``create``，再交回完整身份（``name`` 或 ``parent/name``）的句柄。放进自己的组写
+  ``parent=Kernels.name``。守护者拒收时抛同名的公开异常（``NameTakenError``、``SlashInNameError``、``NoParentError``）：通用
+  的句柄交来的是 ``RemoteCommandError``，按这几个共享的类型还原。
 * ``url`` 为 None 时，``get`` 与 ``create`` 抛 ``RuntimeError``，说清守护者没有交出地址、托管时怎样给。
 * 显示为两行：名字、地址与连没连上，以及怎样用。
 
@@ -865,7 +884,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 回答：
 
 * ``200``，``text/plain; charset=utf-8``：醒来那一页，与 IPython 里 ``repr(await kernel_wait.cell(...))`` 逐字相同。
-* ``404``：没有叫这个名字的 kernel。
+* ``404``：没有叫这个名字的 kernel。``{name}`` 收下整段身份，组里的写 ``/kernels/a/build/cell``。
 * ``409``：kernel 此刻不能交（守卫的原因，例如正在执行另一格），正文是原因。
 * ``422``：请求体不对，或格子头的语法不对、同一个说法两处都说了（``ValueError`` 的原话）。这时什么都不交。
 

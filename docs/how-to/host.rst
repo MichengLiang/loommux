@@ -38,6 +38,19 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
 ``create`` 立即返回，kernel 这时在启动中；等到空闲再交格子。进程起不来时 kernel 变成“没能启动”，原因在它的 ``error`` 里。
 
+### 一组 kernel
+
+一个人手上的几台 kernel 可以放进一组：创建时说放进哪个 kernel 的组，身份就是 ``父/名字``。
+
+.. code-block:: python
+
+   await daemon.create("test", parent="build")
+   test = await bench.client.get("build/test")   # 完整的身份
+
+``build`` 被回收时，它组里的 kernel（连同组里的组）随之回收；它重启、进程自己退出时，组里的照常。名字里不能有 ``/``，
+要放进的那个 kernel 不在或正在回收时，``create`` 拒收并说清楚。看板上组里的行缩在父 kernel 下面；筛选判一行时看它整组
+（下文“回收没人用的 kernel”）。
+
 ## 重启、回收与关掉守护者
 
 ``await build.restart()`` 重启：变量与监视随旧进程消失，这一生派生的进程一起收掉，这一生的历史随之删掉。``await build.recycle()``
@@ -85,6 +98,9 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
 ``seen`` 带上你看到的最后操作：这期间有人用过它，kernel 拒绝回收（``OperatedSinceError``），什么都不改。不给 ``seen`` 就是
 无条件回收。``idle_minutes`` 写 None 是不按时间。页面上的批量回收做的是同一件事，问的是同一条规则。
+
+有组的 kernel 按整组判：收掉它会带走整组，所以它的最后操作取组里最晚的那一次，组里有一个在跑就算在跑。主刀的主 kernel
+闲着、组里的测试 kernel 刚被用过，主 kernel 就不合；组里某一台被忘了，它自己那一行照样合上。
 
 自动回收就是把这个筛选存下来，由守护者一直照着收，默认关。托管时打开：
 ``partial(kernel_wait.daemon, recycle_when={"idle_minutes": 60, "running": "exclude"})``，或守护进程 ``--recycle-after 60``

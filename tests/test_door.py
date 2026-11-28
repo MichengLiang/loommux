@@ -137,3 +137,16 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(tmp_pa
             await abandoned.wait()
         woke = await kernel_wait.wait(build, kernel_wait.cell_finished("cell-1"), timeout=10)
         assert woke.reason == "reached" and woke.output == "done\n", woke
+
+
+async def test_a_kernel_in_a_group_is_reached_by_its_whole_identity(tmp_path: Path) -> None:
+    # 组里的 kernel 身份带 /（design.rst 的“一组 kernel”）：三条路由收下整段身份。
+    async with _door(tmp_path) as (http, _build):
+        created = await http.post("/objects/daemon/commands/create", json={"name": "b", "parent": "build"})
+        assert created.status_code == 200, created.text
+        woke = await http.post("/kernels/build/b/wait", json={"timeout": 30, "silence": 30})
+        assert woke.status_code == 200, woke.text
+        answer = await http.post("/kernels/build/b/cell", json={"source": "21 * 2"})
+        assert answer.status_code == 200 and answer.text.splitlines()[1:] == ["42"], answer.text
+        missing = await http.post("/kernels/build/nobody/cell", json={"source": "1"})
+        assert missing.status_code == 404 and "build/nobody" in missing.text, missing.text

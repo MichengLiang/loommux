@@ -24,6 +24,8 @@ _HOMES = {
     "daemon": "kernel_wait.application",
     "Daemon": "kernel_wait.application",
     "NameTakenError": "kernel_wait.application",
+    "NoParentError": "kernel_wait.application",
+    "SlashInNameError": "kernel_wait.application",
     "TimelessPolicyError": "kernel_wait.application",
     "Kernel": "kernel_wait.kernel",
     "OperatedSinceError": "kernel_wait.kernel",
@@ -48,7 +50,9 @@ __all__ = [
     "Daemon",
     "Kernel",
     "NameTakenError",
+    "NoParentError",
     "OperatedSinceError",
+    "SlashInNameError",
     "TimelessPolicyError",
     "Wakeup",
     "cell",
@@ -69,7 +73,7 @@ __all__ = [
 ]
 
 if TYPE_CHECKING:
-    from kernel_wait.application import Daemon, NameTakenError, TimelessPolicyError, daemon
+    from kernel_wait.application import Daemon, NameTakenError, NoParentError, SlashInNameError, TimelessPolicyError, daemon
     from kernel_wait.http import create_app
     from kernel_wait.kernel import Kernel, OperatedSinceError
     from kernel_wait.sideband import notify, speaker

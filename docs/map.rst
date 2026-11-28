@@ -25,9 +25,9 @@
 
 ``kernel_wait/`` [S]
    :F: kernel-wait：格子只启动，等待在别处。
-   :A: Daemon, Kernel, NameTakenError, OperatedSinceError, TimelessPolicyError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
+   :A: Daemon, Kernel, NameTakenError, NoParentError, OperatedSinceError, SlashInNameError, TimelessPolicyError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, sideband.py, waiting.py
-   :R: ← cli.py, test_cell_watches.py, test_door.py, test_environment.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :R: ← cli.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
    :S: ``-``
 
 ``kernel.py`` [L]
@@ -46,9 +46,9 @@
 
 ``application.py`` [L]
    :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
-   :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, TimelessPolicyError, Daemon
+   :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, Daemon
    :R: → board.py, events.py, kernel.py, process.py, reader.py, recycling.py, selection.py
-   :R: ← kernel_wait/, cli.py, kernels.py, test_board.py, test_reaping.py, test_recycling.py
+   :R: ← kernel_wait/, cli.py, kernels.py, test_board.py, test_groups.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
 ``delivery.py`` [S]
@@ -58,7 +58,7 @@
    :R: ← history.py, kernel.py, sideband.py, waiting.py, test_delivery.py, test_kernel.py
    :S: ``-``
 
-``selection.py`` [T]
+``selection.py`` [S]
    :F: 筛选：哪些 kernel 合一个条件。人在页面上挑、回收器照策略收，问的都是这一处。
    :A: Running, Filter, Pick, Sight, sights_of, matching, until_next
    :R: → kernel.py
@@ -225,6 +225,13 @@
    :F: 守护者拉起每一生时交给它的名字与地址（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
    :A: ``-``
    :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_groups.py`` [S]
+   :F: 一组 kernel（docs/explanation/design.rst 的“一组 kernel：名字就是组，回收带走子树”）：名字就是组，回收带走子树。
+   :A: ``-``
+   :R: → kernel_wait/, application.py
    :R: ← ``-``
    :S: ``-``
 

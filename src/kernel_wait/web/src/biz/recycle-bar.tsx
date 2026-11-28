@@ -28,6 +28,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
+import { descendantsOf } from './group'
+
 export interface Idleness {
   status: string
   touched: string
@@ -85,16 +87,24 @@ function useRecycle() {
 }
 
 function Confirm({
+  rows,
   chosen,
   busy,
   onConfirm,
 }: {
+  rows: Chosen
   chosen: Chosen
   busy: boolean
   onConfirm: () => void
 }) {
   // 受控：按下“回收”就关上，结果在表上方报出来（对话框开着时，它后面的页面对读屏与测试都是隐去的）。
   const [open, setOpen] = useState(false)
+  // 回收一个 kernel 带走它整组（docs/explanation/design.rst 的“一组 kernel”）：没选上、却会随之回收的孩子，在这里说出来。
+  const names = rows.map(([name]) => name)
+  const picked = new Set(chosen.map(([name]) => name))
+  const along = [...new Set(chosen.flatMap(([name]) => descendantsOf(names, name)))].filter(
+    (name) => !picked.has(name),
+  )
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger
@@ -108,6 +118,11 @@ function Confirm({
           <AlertDialogDescription className="font-mono wrap-anywhere">
             {chosen.map(([name]) => name).join('、')}
           </AlertDialogDescription>
+          {along.length === 0 ? null : (
+            <AlertDialogDescription className="wrap-anywhere">
+              连同 {along.length} 个子 kernel：<span className="font-mono">{along.join('、')}</span>
+            </AlertDialogDescription>
+          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>再想想</AlertDialogCancel>
@@ -216,6 +231,7 @@ export function RecycleBar({ rows, selected, onSelect }: Props) {
           设为自动回收
         </Button>
         <Confirm
+          rows={rows}
           chosen={chosen}
           busy={busy}
           onConfirm={() => void recycle(chosen).then(() => onSelect(new Set()))}

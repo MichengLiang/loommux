@@ -176,3 +176,22 @@ async def test_without_a_door_kernels_says_why(tmp_path: Path) -> None:
     async with _daemon(tmp_path, door=False) as (_client, a):
         woke = await kernel_wait.cell(a, source)
         assert "没有交出地址" in woke.output and "url=door.address" in woke.output, repr(woke)
+
+
+async def test_a_kernel_puts_what_it_creates_into_its_own_group(tmp_path: Path) -> None:
+    # 组由创建的人主动说：parent=Kernels.name，身份是 a/b，a 被回收时它随之回收（design.rst 的“一组 kernel”）。
+    source = """%%kernel_wait --wait 60 --silence 60
+import kernel_wait
+b = await Kernels.create("b", parent=Kernels.name)
+print(b.descriptor.object_id)
+for parent, name in (("nobody", "x"), (None, "a/x")):
+    try:
+        await Kernels.create(name, parent=parent)
+    except Exception as refused:
+        print(type(refused).__name__)"""
+    async with _daemon(tmp_path) as (client, a):
+        woke = await kernel_wait.cell(a, source)
+        assert woke.output == "a/b\nNoParentError\nSlashInNameError\n", repr(woke)
+        b = await client.get("a/b")
+        await a.recycle()
+        assert (await kernel_wait.wait(b, lambda _state: False, timeout=30, silence=30)).reason == "ended"

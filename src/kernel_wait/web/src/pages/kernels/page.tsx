@@ -7,6 +7,7 @@ import { Commands } from '@/biz/commands'
 import { KernelCard } from '@/biz/kernel-card'
 import { RecyclingPolicy } from '@/biz/recycling-policy'
 import { useKernelNames } from '@/biz/kernel-names'
+import { descendantsOf } from '@/biz/group'
 import { PageBody, PageHeader } from '@/shell/page-chrome'
 
 function Create() {
@@ -20,7 +21,9 @@ function Kernels({ names }: { names: readonly string[] | null }) {
     return (
       <p className="text-muted-foreground text-sm">还没有 kernel。按“申请一个 kernel”领一个。</p>
     )
-  return names.map((name) => <KernelCard key={name} name={name} />)
+  return names.map((name) => (
+    <KernelCard key={name} name={name} descendants={descendantsOf(names, name).length} />
+  ))
 }
 
 export default function Page() {

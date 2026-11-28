@@ -75,3 +75,34 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
     timeout: 20_000,
   })
 })
+
+test('一组 kernel：孩子缩在父 kernel 下面，回收父 kernel 时确认里写着连同几个子 kernel，整组一起走', async ({
+  page,
+  request,
+}) => {
+  for (const data of [{ name: 'team' }, { name: 'helper', parent: 'team' }]) {
+    const created = await request.post('/objects/daemon/commands/create', { data })
+    expect(created.ok()).toBe(true)
+  }
+  for (const name of ['team', 'team/helper']) {
+    await expect
+      .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+      .toBe('idle')
+  }
+
+  await page.goto('/#/kernels')
+  const board = page.getByRole('region', { name: '各 kernel' })
+  await expect(board.getByRole('row').filter({ hasText: 'team/helper' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'kernel team', exact: true })).toContainText(
+    '回收会连同 1 个子 kernel 一起带走',
+  )
+
+  await board.getByRole('checkbox', { name: '选中 team', exact: true }).click()
+  await board.getByRole('button', { name: '回收选中的（1）' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('连同 1 个子 kernel：team/helper')
+  await dialog.getByRole('button', { name: '回收', exact: true }).click()
+  await expect(board.getByRole('row').filter({ hasText: 'team' })).toHaveCount(0, {
+    timeout: 20_000,
+  })
+})

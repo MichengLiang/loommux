@@ -1,6 +1,6 @@
 /*
  * 看板：一行一个 kernel，在干什么、最后一次被操作是什么时候、占多少（内存与 CPU 是这一生的 cgroup 里全部进程的合计）。
- * 每行一个勾选框，批量回收在表上方（recycle-bar.tsx）。
+ * 每行一个勾选框，批量回收在表上方（recycle-bar.tsx）。按组排、按层缩进：孩子紧跟在父 kernel 下面。
  */
 import type { Shape } from '@hypermorph/view'
 import { useState } from 'react'
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/table'
 
 import { ago, moment, useNow } from './ago'
+import { byGroup, depthOf } from './group'
 import { type Idleness, RecycleBar } from './recycle-bar'
 import { fieldOf, memberOf, said } from './view'
 
@@ -46,7 +47,9 @@ export function BoardTable() {
   const now = useNow()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const kernels = fieldOf(live.view, 'kernels')
-  const rows = Object.entries((kernels?.value ?? {}) as unknown as Record<string, Row>)
+  const rows = Object.entries((kernels?.value ?? {}) as unknown as Record<string, Row>).sort(
+    ([left], [right]) => byGroup(left, right),
+  )
   if (kernels === undefined || rows.length === 0) return null
   const toggle = (name: string, on: boolean) => {
     const next = new Set(selected)
@@ -79,7 +82,12 @@ export function BoardTable() {
                   onCheckedChange={(on) => toggle(name, on)}
                 />
               </TableCell>
-              <TableCell className="font-mono">{name}</TableCell>
+              <TableCell
+                className="font-mono"
+                style={{ paddingLeft: `${0.5 + depthOf(name) * 1.25}rem` }}
+              >
+                {name}
+              </TableCell>
               <TableCell>{said(memberOf(kernels.shape, 'status'), row.status)}</TableCell>
               <TableCell className="tabular-nums" title={moment(row.touched)}>
                 {ago(row.touched, now)}
