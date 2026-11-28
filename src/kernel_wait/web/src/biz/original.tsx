@@ -15,7 +15,7 @@ function lineCount(text: string): number {
 function Empty({ slot }: { slot: Cell | null }) {
   return (
     <p className="text-muted-foreground text-sm">
-      {slot ? '这一格没有输出。' : '这个 kernel 还没有交过。'}
+      {slot ? '这一格没有输出。' : '这一格交出去的原文，整段都在这儿；对面是它经过门之后的样子。'}
     </p>
   )
 }
@@ -30,9 +30,12 @@ export function Original({ name, glance }: { name: string; glance: boolean }) {
       <h2 className="text-muted-foreground flex flex-wrap gap-x-3 text-sm">
         <span>原文</span>
         {slot ? <span className="font-mono">{slot.ticket}</span> : null}
-        <span>
-          {lineCount(text)} 行，{text.length} 字
-        </span>
+        {/* 行数与字数只在真的有原文时才有意义：没有内容时报「0 行，0 字」是噪声。 */}
+        {text === '' ? null : (
+          <span>
+            {lineCount(text)} 行，{text.length} 字
+          </span>
+        )}
       </h2>
       {text === '' ? (
         <Empty slot={slot} />

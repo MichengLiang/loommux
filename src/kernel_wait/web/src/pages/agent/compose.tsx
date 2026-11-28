@@ -29,8 +29,9 @@ export function Compose({
   door: Door
 }) {
   const ready = kernel !== null && source.trim() !== '' && door.waiting === null
+  // 组与组 20px，组内 6px：靠近原则管的是「谁和谁是一件事」，不是审美。
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         {/*
           原生 <select> 的弹层由浏览器画，CSS 够不到，所以它一直是系统那副样子；换成 Select 组件之后，
@@ -54,18 +55,26 @@ export function Compose({
           </SelectContent>
         </Select>
       </div>
-      <Label htmlFor="agent-source">代码</Label>
-      <Textarea
-        id="agent-source"
-        className="min-h-40 font-mono text-sm"
-        spellCheck={false}
-        value={source}
-        onChange={(event) => onSource(event.target.value)}
-        aria-describedby="agent-header"
-      />
-      <p id="agent-header" className="text-muted-foreground text-xs">
-        第一行可以写格子头，和 Agent 写的一样：<code className="font-mono">{HEADER}</code>
-      </p>
+      <div className="space-y-1.5">
+        <Label htmlFor="agent-source">代码</Label>
+        <Textarea
+          id="agent-source"
+          className="min-h-[18rem] font-mono text-sm"
+          spellCheck={false}
+          value={source}
+          onChange={(event) => onSource(event.target.value)}
+          aria-describedby="agent-header"
+        />
+        {/*
+          说明与命令分两行：挤在一句里时，中文占了约 300px，剩下的宽度放不下那 60 来个字符，
+          浏览器就在连字符处把 --wait 拆成两半，看起来像打错了。命令自己占一行就是完整的。
+          这段中文是正文，不是注脚：12px 的汉字低于这套界面自己的下限；命令是拉丁，可以小一号。
+        */}
+        <div id="agent-header" className="text-muted-foreground space-y-1 text-sm">
+          <p>第一行可以写格子头，和 Agent 写的一样：</p>
+          <code className="block font-mono text-xs">{HEADER}</code>
+        </div>
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button disabled={!ready} onClick={() => kernel && door.ask(kernel, 'cell', source)}>
           {door.waiting === 'cell' ? '在等这一格…' : '交一格并等'}
