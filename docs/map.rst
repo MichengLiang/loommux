@@ -79,6 +79,13 @@
    :R: ← application.py, cli.py, test_board.py, test_recycling.py
    :S: ``-``
 
+``kernels.py`` [S]
+   :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
+   :A: NAME_VARIABLE, URL_VARIABLE, Kernels, load_ipython_extension
+   :R: → application.py
+   :R: ← cli.py, process.py, test_cli.py, test_kernels.py
+   :S: ``-``
+
 ``sideband.py`` [M]
    :F: 旁路消息：监视对守护者说的控制话（``docs/reference/spec.rst`` 的"旁路消息"），以及环境的话（workbench 的 notice 约定）。
    :A: MIME, NOTICE_MIME, FRAMES, NoticeFields, Registered, Done, send, notify, speaker, here, load_ipython_extension, payload_in, notice_in, notice_fields
@@ -96,7 +103,7 @@
 ``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：起守护进程，按对象的命令，交一格、看一眼、接着等并打出醒来那一页。
    :A: URL, app, configure, daemon_commands, board_commands, kernel_commands, select_kernel, address, reachable, serve, Name, Source, cell, look, wait, main
-   :R: → kernel_wait/, header.py, waiting.py, application.py, board.py, http.py, kernel.py
+   :R: → kernel_wait/, header.py, waiting.py, application.py, board.py, http.py, kernel.py, kernels.py
    :R: ← __main__.py, test_cli.py
    :S: ``-``
 
@@ -105,13 +112,6 @@
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
    :R: → waiting.py
    :R: ← kernel_wait/, cli.py
-   :S: ``-``
-
-``kernels.py`` [S]
-   :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
-   :A: NAME_VARIABLE, URL_VARIABLE, Kernels, load_ipython_extension
-   :R: → application.py
-   :R: ← process.py, test_kernels.py
    :S: ``-``
 
 ``process.py`` [M]
@@ -186,10 +186,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_cli.py`` [S]
+``test_cli.py`` [M]
    :F: 命令行（docs/reference/spec.rst 的“命令行”）：每一样公共能力一条命令。
    :A: ``-``
-   :R: → header.py, waiting.py, cli.py
+   :R: → header.py, waiting.py, cli.py, kernels.py
    :R: ← ``-``
    :S: ``-``
 

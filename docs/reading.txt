@@ -266,6 +266,10 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
 是一个新进程，什么都留不住，所以每次带上 kernel 的名字；守护者不在默认地址时，再带上 ``--url``（写在子命令前面）。能力与
 IPython 里的句柄是同一份，各条命令的参数与说明以 ``kernel-wait <命令> --help`` 为准。
 
+在 kernel-wait 的 kernel 里起的命令行（格子里的 ``!kernel-wait …``，或 kernel 里跑着的一个只有 Bash 的 Agent）不用带
+``--url``：守护者拉起每一生时把自己的地址与这个 kernel 的名字写进了环境（``KERNEL_WAIT_URL``、``KERNEL_WAIT_NAME``），命令行
+默认连的就是托管这个 kernel 的守护者，署的是这个 kernel 的名字。写了 ``--url``、``--caller`` 时以写的为准。
+
 #### 一轮从头到尾
 
 守护者开着（没开就 ``kernel-wait serve``，默认听 ``127.0.0.1:8811``）。领一个 kernel，等它启动好：

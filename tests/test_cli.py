@@ -15,10 +15,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from kernel_wait import header, waiting
 from kernel_wait.cli import app, reachable
+from kernel_wait.kernels import NAME_VARIABLE, URL_VARIABLE
 
 COMMAND = [sys.executable, "-m", "kernel_wait"]
 # 这个地址上没有人听：帮助与用法错若去连它，测试就会挂住（WSL 里连没人听的回环端口要等约 127 秒）。
@@ -50,6 +52,12 @@ def test_the_projected_groups_answer_help_without_connecting(args: list[str]) ->
 def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> None:
     # kernel 与守护者在同一台电脑上：听着通配地址的守护进程，交给 kernel 的是回环地址。
     assert reachable(host, 8811) == url
+
+
+def test_the_address_and_the_signature_default_to_what_the_daemon_wrote_into_the_life() -> None:
+    # 守护者拉起每一生时写的两个变量（design.rst 的“kernel 里的 Kernels”）：在 kernel 里起的命令行照它们连、照它们署名。
+    options = {parameter.name: parameter for parameter in typer.main.get_command(app).params}
+    assert options["url"].envvar == URL_VARIABLE and options["caller"].envvar == NAME_VARIABLE
 
 
 @pytest.mark.parametrize(
@@ -164,6 +172,26 @@ def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str) -> None:
     # 走开的只是观察者：格子照常跑完。
     later = kernel_wait("wait", "walk", "--wait", "30", "--silence", "30", url=daemon_url)
     assert later.returncode == 0 and later.stdout.splitlines()[1:] == ["finished"], later
+
+
+def test_inside_a_kernel_the_command_line_reaches_its_own_daemon(daemon_url: str) -> None:
+    # 格子里起的命令行不带 --url：它读的是守护者写进这一生的地址，看板上就有这个 kernel 自己。
+    _create(daemon_url, "inside")
+    source = (
+        "import subprocess, sys\n"
+        "r = subprocess.run([sys.executable, '-m', 'kernel_wait', 'board', 'snapshot'], capture_output=True, text=True, timeout=60)\n"
+        "print(r.returncode, 'inside' in r.stdout)\n"
+    )
+    result = kernel_wait("cell", "inside", "--wait", "90", "--silence", "90", url=daemon_url, stdin=source)
+    assert result.returncode == 0 and result.stdout.splitlines()[1:] == ["0 True"], result
+
+
+def test_an_explicit_url_wins_over_the_environment(daemon_url: str) -> None:
+    environment = {**os.environ, URL_VARIABLE: NOWHERE}
+    result = subprocess.run(
+        [*COMMAND, "--url", daemon_url, "board", "snapshot"], env=environment, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert result.returncode == 0 and "kernels" in result.stdout, result
 
 
 def test_python_m_runs_the_same_commands() -> None:

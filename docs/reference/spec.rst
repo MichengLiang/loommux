@@ -864,7 +864,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    kernel-wait [--url URL] wait NAME [--watch W]... [--wait S] [--silence S]
 
 * ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。
-* ``--url``：守护者的地址，默认 ``http://127.0.0.1:8811``；``--caller``：连接的署名。
+* ``--url``：守护者的地址，默认取环境里的 ``KERNEL_WAIT_URL``，没有时是 ``http://127.0.0.1:8811``；``--caller``：连接的署名，
+  默认取 ``KERNEL_WAIT_NAME``，没有时不署名。守护者拉起每一生时写这两个变量（见“kernel 进程”），所以在 kernel 里起的
+  命令行连托管它的守护者、署这个 kernel 的名字；命令行上写了的以写的为准。
 * ``daemon``、``board``、``kernel NAME``：Hypermorph 的 ``TyperProjection`` 从 ``Daemon``、看板、``Kernel`` 的描述投出的
   命令组，子命令、参数、帮助、输入写法、stdout（一行 JSON）、诊断与退出码都照 Hypermorph 的“Typer 命令行投影”。
   ``kernel`` 一组的位置参数 ``NAME`` 是 kernel 的名字，对象身份就是它。

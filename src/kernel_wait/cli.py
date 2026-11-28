@@ -32,9 +32,10 @@ from kernel_wait.board import Board
 from kernel_wait.header import HeaderError, Reader
 from kernel_wait.http import create_app
 from kernel_wait.kernel import Kernel
+from kernel_wait.kernels import NAME_VARIABLE, URL_VARIABLE
 
 URL = "http://127.0.0.1:8811"
-"""``--url`` 的默认值：``serve`` 默认听的那个地址。"""
+"""环境里没有 ``KERNEL_WAIT_URL`` 时 ``--url`` 的默认值：``serve`` 默认听的那个地址。"""
 
 app = typer.Typer(
     help=(inspect.getdoc(kernel_wait) or "").splitlines()[0],
@@ -46,8 +47,10 @@ app = typer.Typer(
 @app.callback()
 def configure(
     ctx: typer.Context,
-    url: Annotated[str, typer.Option("--url", help="守护者的地址；serve 不读它。")] = URL,
-    caller: Annotated[str | None, typer.Option("--caller", help="连接的署名；serve 不读它。")] = None,
+    # 在 kernel-wait 的 kernel 里起的命令行，环境里有守护者交给那一生的地址与名字：不带 --url 就连托管它的守护者，
+    # 署这个 kernel 的名字（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
+    url: Annotated[str, typer.Option("--url", envvar=URL_VARIABLE, help="守护者的地址；serve 不读它。")] = URL,
+    caller: Annotated[str | None, typer.Option("--caller", envvar=NAME_VARIABLE, help="连接的署名；serve 不读它。")] = None,
 ) -> None:
     """连一个守护者，按它的命令；或者起一个守护者。"""
 
