@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Literal
 
 import anyio
@@ -38,6 +39,13 @@ class _Closing:
     reply: Literal["ok", "error", "aborted"] | None = None
     idle: bool = False
     error: str | None = None
+    # 两条消息头里的时刻，取较晚的作结束：输出到齐与成败都定了，这一格才算结束。
+    at: datetime | None = None
+
+    def stamp(self, message: Message) -> None:
+        moment = _date(message)
+        if moment is not None and (self.at is None or moment > self.at):
+            self.at = moment
 
 
 class Translator:
@@ -61,7 +69,7 @@ class Translator:
         content = message["content"]
         match message["header"]["msg_type"]:
             case "execute_input" if parent in self._cells:
-                return [CellRunning(self._cells[parent], content["execution_count"])]
+                return [CellRunning(self._cells[parent], content["execution_count"], _date(message))]
             case "stream":
                 return self._output(parent, content["text"])
             case "display_data" | "execute_result":
@@ -80,7 +88,7 @@ class Translator:
                     ]
                 payload = sideband.payload_in(data)
                 if payload is not None:
-                    return self._sideband(parent, payload)
+                    return self._sideband(parent, payload, _date(message))
                 text = data.get("text/plain")
                 return [] if text is None else self._output(parent, text + "\n")
             case "error":
@@ -90,6 +98,7 @@ class Translator:
                 return self._output(parent, "\n".join(content["traceback"]) + "\n")
             case "status" if content["execution_state"] == "idle" and parent in self._closing:
                 self._closing[parent].idle = True
+                self._closing[parent].stamp(message)
                 return self._finish(parent)
             case _:
                 return []
@@ -98,6 +107,7 @@ class Translator:
         parent = message["parent_header"].get("msg_id", "")
         if message["header"]["msg_type"] == "execute_reply" and parent in self._closing:
             self._closing[parent].reply = message["content"]["status"]
+            self._closing[parent].stamp(message)
             return self._finish(parent)
         return []
 
@@ -109,14 +119,14 @@ class Translator:
             return [WatchOutput(name, text)]
         return []
 
-    def _sideband(self, parent: str, payload: sideband.Payload) -> list[Event]:
+    def _sideband(self, parent: str, payload: sideband.Payload, at: datetime | None) -> list[Event]:
         match payload:
             case {"event": "registered", "name": str() as name, "msg_id": str() as msg_id, "full_output": bool() as full_output}:
                 self._watches[msg_id] = name
                 # 登记的旁路消息发在登记它的那一格的父消息头下：对上一格，就是那一格登记的。
-                return [WatchStarted(name, self._cells.get(parent), full_output)]
+                return [WatchStarted(name, self._cells.get(parent), full_output, at)]
             case {"event": "done", "name": str() as name, "status": "ok" | "error" | "cancelled" as status}:
-                return [WatchFinished(name, status, payload.get("error"))]
+                return [WatchFinished(name, status, payload.get("error"), at)]
             case _:
                 return []
 
@@ -126,7 +136,14 @@ class Translator:
             return []
         del self._closing[parent]
         error = None if closing.reply == "ok" else closing.error
-        return [CellFinished(self._cells[parent], closing.reply, error)]
+        return [CellFinished(self._cells[parent], closing.reply, error, closing.at)]
+
+
+def _date(message: Message) -> datetime | None:
+    """消息头里 kernel 打下的时刻；jupyter_client 已经把它解成带时区的 datetime。"""
+
+    moment = message["header"].get("date")
+    return moment if isinstance(moment, datetime) else None
 
 
 async def pump(client: AsyncKernelClient, translator: Translator, events: MemoryObjectSendStream[Event]) -> None:

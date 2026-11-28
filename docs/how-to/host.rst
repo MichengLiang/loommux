@@ -13,8 +13,8 @@ kernel 跑一个阻塞的格子，它照常读消息、照常回答。kernel-wai
    door = await bench.serve(port=8811, app=kernel_wait.create_app)   # 需要时开门
 
 门的地址上装的是 ``kernel_wait.create_app`` 的全部：根地址是 kernel-wait 的页面（先 ``just web`` 构建），``/inspector`` 是
-Hypermorph 的检查器，``POST /kernels/{name}/cell`` 与 ``/look`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent 读到的
-那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
+Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent
+读到的那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
 每个 kernel 开机与重启时都要执行的文件（例如体征），用 ``functools.partial`` 绑给 ``daemon`` 的 ``startup``：
 

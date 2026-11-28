@@ -35,8 +35,8 @@ kernel 跑一个阻塞的格子，它照常读消息、照常回答。kernel-wai
    door = await bench.serve(port=8811, app=kernel_wait.create_app)   # 需要时开门
 
 门的地址上装的是 ``kernel_wait.create_app`` 的全部：根地址是 kernel-wait 的页面（先 ``just web`` 构建），``/inspector`` 是
-Hypermorph 的检查器，``POST /kernels/{name}/cell`` 与 ``/look`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent 读到的
-那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
+Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent
+读到的那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
 每个 kernel 开机与重启时都要执行的文件（例如体征），用 ``functools.partial`` 绑给 ``daemon`` 的 ``startup``：
 
@@ -123,14 +123,17 @@ Python 程序连进来，句柄的写法相同：
 
 #### 读醒来那一页
 
-第一行是醒来的原因与 kernel 的状态（四种原因见 API 里的 ``wait``）。``quiet`` 说等的那几样连续 ``silence`` 秒没有动静，
-多半是卡住了；``timeout`` 只说到点了，它可能还在慢慢往前走。接着是这一格（票号、格子号、状态、错误）与它的输出：
+一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时接着错误
+（``In [3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着 ``还在跑``，静默闹钟先响时还说多久没有新输出
+（``还在跑，35 s 没有新输出``，多半是卡住了；只是到点的，它可能还在慢慢往前走）。没有执行、丢了、kernel 被回收，也写在这一行。
+后面有输出时这一行以冒号结束，下面就是输出，原样：
 
 * 还在跑：最后 5 行，那是进度。
 * 结束了：看得见的字在 8,192 个 token 以内就整段给；超了，这一次换成一段提示语，说清有多少、原文在哪、怎样一次读完。原文
   整段留在 kernel 对象与这一生的历史里，一个字不少。
 
-最后，环境有话说时（例如体征说内存紧），装在 ``<notice>`` 与 ``</notice>`` 之间，不随输出省略。
+点名的监视各一段，第一行是 ``watch <名字> · <耗时>``，同样的规矩。最后，环境有话说时（例如体征说内存紧），装在
+``<notice>`` 与 ``</notice>`` 之间，不随输出省略。
 
 #### 格子头：在格子里说怎样交付、怎样等
 
@@ -283,8 +286,9 @@ IPython 里的句柄是同一份，各条命令的参数与说明以 ``kernel-wa
 格子头的选项也可以写在命令行上：``kernel-wait cell build --wait 260 --silence 35 <<'EOF' …``。两处只写一处，同一个说法两处
 都写了是用法错。一行的代码用 ``--source``：``kernel-wait cell build --source 'print(1)'``。
 
-stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行说为什么醒：``Wakeup(reached)`` 是跑完了；
-``Wakeup(timeout)``、``Wakeup(quiet)`` 是闹钟先响，那一页写这一格还在跑，附最后几行。还在跑就接着等，不用带票号：
+stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行是这一格的全部元信息：``In [1] · 47.3 s:`` 是跑完了，
+下面是它的输出，原样；出错时这一行接着错误；``In [1] · 10.0 s · 还在跑:`` 是闹钟先响，下面是最后几行。还在跑就接着等，
+不用带票号：
 
 .. code-block:: sh
 
@@ -439,21 +443,24 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
 
    :raises ValueError: timeout 或 silence 不是正数；或 until 与 watches 都给了：醒的条件只在一处说。
 
-.. py:class:: kernel_wait.waiting.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = ())
+.. py:class:: kernel_wait.waiting.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-   在 IPython 里显示为醒来的那一页：原因与 kernel 状态，这一格与它的输出（看得见的字 8,192 token 以内整段，超了换成一段
-   提示语），最后是环境的话的信封。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的
-   那一页画的是最近一眼（``slot="glance"``）：这一眼与它的输出；环境的话属于格子，不在这一页上。
+   在 IPython 里显示为醒来的那一页：这一格一段，第一行是它的全部元信息（``In [3] · 1.2 s``，出错时接着错误，还在跑时接着
+   “还在跑”），下面是它的输出，原样（看得见的字 8,192 token 以内整段，超了换成一段提示语）；最后是环境的话的信封。正常的
+   不写：成功不写状态，kernel 空闲不写。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的那一页画的是最近一眼
+   （``slot="glance"``）；环境的话属于格子，不在这一页上。
 
    ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
    那一格（``entry``），照交它时说的 ``full_output`` 交付，取不回时如实说；这时状态里的环境的话属于后来的那一格，不在
    这一页上。
 
-   ``cell`` 点名了监视（``watches``）时，这一格之后为每个点名的监视画一行，照它登记时说的 ``full_output`` 交付；
-   这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait`` 点名的监视不认登记它的格子，
-   名字下的那一个就画它，还没有登记时如实说。
+   ``cell`` 点名了监视（``watches``）时，这一格之后为每个点名的监视画一段，照它登记时说的 ``full_output`` 交付；
+   这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait`` 点名监视时只画监视：它们不认
+   登记它的格子，名字下的那一个就画它，还没有登记时如实说。
+
+   耗时：结束了的是 kernel 打下的结束减开始，还在跑的是醒来那一刻（``at``）减开始，所以这一页画的总是醒来时的样子。
 
    .. py:property:: output
       :type: str

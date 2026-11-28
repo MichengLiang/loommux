@@ -4,6 +4,7 @@
 随之取消，格子照常跑完。
 """
 
+import re
 import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -57,7 +58,7 @@ async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tm
         assert answer.status_code == 200, answer.text
         assert answer.headers["content-type"].startswith("text/plain")
         page = answer.text
-        assert page.splitlines()[:2] == ["Wakeup(reached) · kernel idle", "  cell-1 · In[1] ok"], page
+        assert re.fullmatch(r"In \[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]), page
         assert "输出已省略" in page and "x" * 40 not in page
         # 同一刻在 IPython 里等这一格，显示出来的就是这一页。
         here = await kernel_wait.wait(build, kernel_wait.cell_finished("cell-1"))
@@ -67,31 +68,32 @@ async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tm
 
         whole = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --full-output\nfor i in range(4000): print(i)"})
         assert whole.status_code == 200 and "输出已省略" not in whole.text, whole.text[:300]
-        assert whole.text.splitlines()[-1] == "  │ 3999", whole.text[-300:]
+        assert whole.text.splitlines()[-1] == "3999", whole.text[-300:]
 
 
 async def test_the_look_route_hands_back_the_glance(tmp_path: Path) -> None:
     async with _door(tmp_path) as (http, _build):
         answer = await http.post("/kernels/build/look", json={"source": "1 + 1"})
         assert answer.status_code == 200, answer.text
-        assert answer.text.splitlines()[1:] == ["  look-1 ok", "  │ 2"], answer.text
+        assert re.fullmatch(r"看一眼 · (\d+ ms|\d+\.\d s):", answer.text.splitlines()[0]) and answer.text.splitlines()[1:] == ["2"], (
+            answer.text
+        )
 
 
 async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(tmp_path: Path) -> None:
     async with _door(tmp_path) as (http, _build):
         early = await http.post("/kernels/build/cell", json={"source": "import time\ntime.sleep(1.5)\nprint('done')", "timeout": 0.3})
-        assert early.status_code == 200 and early.text.splitlines()[:2] == ["Wakeup(timeout) · kernel busy", "  cell-1 · In[1] running"], (
-            early.text
-        )
+        assert early.status_code == 200 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", early.text.splitlines()[0]), early.text
         # 交回“还在跑”以后接着等：不带票号，等的是主壳此刻的这一格。
         later = await http.post("/kernels/build/wait", json={"timeout": 30, "silence": 30})
-        assert later.status_code == 200 and later.text.splitlines()[1:] == ["  cell-1 · In[1] ok", "  │ done"], later.text
+        assert later.status_code == 200 and later.text.splitlines()[1:] == ["done"], later.text
 
         source = "import anyio\nasync def run():\n    await anyio.sleep(1)\n    print('3 passed')\nwatches.start('test', run())"
         registered = await http.post("/kernels/build/cell", json={"source": source})
         assert registered.status_code == 200, registered.text
         watched = await http.post("/kernels/build/wait", json={"watches": ["test"], "timeout": 30, "silence": 30})
-        assert watched.status_code == 200 and watched.text.splitlines()[-2:] == ["  watch test · ok", "  │ 3 passed"], watched.text
+        assert watched.status_code == 200 and watched.text.splitlines() == [watched.text.splitlines()[0], "3 passed"], watched.text
+        assert re.fullmatch(r"watch test · (\d+ ms|\d+\.\d s):", watched.text.splitlines()[0]), watched.text
 
         missing = await http.post("/kernels/nobody/wait", json={})
         assert missing.status_code == 404, missing.text

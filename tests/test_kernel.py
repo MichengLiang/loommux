@@ -113,6 +113,8 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
             "status": "error",
             "error": "KeyboardInterrupt: ",
             "full_output": False,
+            "started": None,
+            "finished": None,
         }
         assert "没有正在执行的格子" in await refused(handle.interrupt)
 
@@ -231,6 +233,8 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
             "error": None,
             "ticket": "cell-1",
             "full_output": True,
+            "started": None,
+            "finished": None,
         }
         # 新登记的同名监视换掉旧的：登记它的格子与它的约定都是新的。
         await runtime.submit(instance._accept, 1, WatchStarted("test", None, False))
@@ -240,6 +244,8 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
             "error": None,
             "ticket": None,
             "full_output": False,
+            "started": None,
+            "finished": None,
         }
 
 
@@ -260,6 +266,21 @@ async def test_a_restart_loses_what_had_not_finished() -> None:
             "lost",
             "lost",
         )
+        # 丢了没有消息可取时刻：结束记的是守护者发现的那一刻。
+        assert now["cell"]["finished"] is not None and now["watches"]["slow"]["finished"] is not None
+
+
+async def test_the_slots_keep_the_kernel_stamped_times() -> None:
+    t0, t1, t2 = (datetime(2026, 11, 28, 12, 0, second, tzinfo=UTC) for second in (0, 1, 4))
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("x")
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1, t0))
+        await runtime.submit(instance._accept, 1, WatchStarted("w", "cell-1", False, t0))
+        await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None, t1))
+        await runtime.submit(instance._accept, 1, WatchFinished("w", "ok", None, t2))
+        now = await state(handle)
+        assert (now["cell"]["started"], now["cell"]["finished"]) == (t0, t1)
+        assert (now["watches"]["w"]["started"], now["watches"]["w"]["finished"]) == (t0, t2)
 
 
 async def test_conclusions_and_events_of_an_earlier_launch_are_dropped() -> None:
@@ -428,6 +449,8 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
             "status": "queued",
             "error": None,
             "full_output": False,
+            "started": None,
+            "finished": None,
         }
         assert "正在看 look-1，等它看完再看" in await refused(handle.look, "x")
 

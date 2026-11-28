@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
+
+# 开始、结束这类事件的 at 是 kernel 在那条消息头里打下的时刻（``date``），耗时从它算（docs/explanation/design.rst 的
+# “醒来那一页：一行元信息，下面原样”）；不经过消息的事件（例如测试里直接构造的）没有时刻，为 None。
 
 
 @dataclass(frozen=True)
 class CellRunning:
-    """kernel 开始执行这一格；``number`` 是 ``execute_input`` 带的格子号（``In[n]`` 的 n），由 IPython 在这一生里数。"""
+    """kernel 开始执行这一格；``number`` 是 ``execute_input`` 带的格子号（``In[n]`` 的 n），由 IPython 在这一生里数；
+    ``at`` 是那条消息头里的时刻。"""
 
     ticket: str
     number: int
+    at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -24,20 +30,23 @@ class CellOutput:
 
 @dataclass(frozen=True)
 class CellFinished:
-    """这一格结束了；``status`` 取自 kernel 的回执。"""
+    """这一格结束了；``status`` 取自 kernel 的回执，``at`` 是两条收尾消息头里较晚的那个时刻。"""
 
     ticket: str
     status: Literal["ok", "error", "aborted"]
     error: str | None
+    at: datetime | None = None
 
 
 @dataclass(frozen=True)
 class WatchStarted:
-    """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的。"""
+    """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的，
+    ``at`` 是登记那条旁路消息头里的时刻。"""
 
     name: str
     ticket: str | None
     full_output: bool
+    at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +60,7 @@ class WatchFinished:
     name: str
     status: Literal["ok", "error", "cancelled"]
     error: str | None
+    at: datetime | None = None
 
 
 @dataclass(frozen=True)

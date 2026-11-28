@@ -28,8 +28,9 @@ IPython 里的句柄是同一份，各条命令的参数与说明以 ``kernel-wa
 格子头的选项也可以写在命令行上：``kernel-wait cell build --wait 260 --silence 35 <<'EOF' …``。两处只写一处，同一个说法两处
 都写了是用法错。一行的代码用 ``--source``：``kernel-wait cell build --source 'print(1)'``。
 
-stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行说为什么醒：``Wakeup(reached)`` 是跑完了；
-``Wakeup(timeout)``、``Wakeup(quiet)`` 是闹钟先响，那一页写这一格还在跑，附最后几行。还在跑就接着等，不用带票号：
+stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行是这一格的全部元信息：``In [1] · 47.3 s:`` 是跑完了，
+下面是它的输出，原样；出错时这一行接着错误；``In [1] · 10.0 s · 还在跑:`` 是闹钟先响，下面是最后几行。还在跑就接着等，
+不用带票号：
 
 .. code-block:: sh
 

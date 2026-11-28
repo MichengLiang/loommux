@@ -1,5 +1,6 @@
 """cell 等这一格登记的监视、格子头（docs/explanation/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。"""
 
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -43,13 +44,18 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
             "error": None,
             "ticket": woke.ticket,
             "full_output": False,
+            "started": woke.state["watches"]["test"]["started"],
+            "finished": woke.state["watches"]["test"]["finished"],
         }
-        assert repr(woke).splitlines()[-2:] == ["  watch test · ok", "  │ done"]
+        watch = woke.state["watches"]["test"]
+        assert watch["started"] is not None and watch["finished"] > watch["started"]
+        assert repr(woke).splitlines()[-2][:11] == "watch test ", repr(woke)
+        assert repr(woke).splitlines()[-2].endswith(" s:") and repr(woke).splitlines()[-1] == "done", repr(woke)
 
         # 同一个名字下已经有结束了的那一个：再交一格不登记新的，它不能把人叫醒成“结束了”，只能说没有登记。
         again = await kernel_wait.cell(build, "1", watches=("test",), timeout=10)
         assert again.reason == "reached", again
-        assert repr(again).splitlines()[-1] == "  watch test · 这一格没有登记它"
+        assert repr(again).splitlines()[-1] == "watch test · 这一格没有登记它"
 
 
 async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_the_cell(tmp_path: Path) -> None:
@@ -67,7 +73,8 @@ async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_
         woke = await kernel_wait.cell(build, source)
         assert woke.reason == "reached", woke
         assert woke.state["cell"]["status"] == "ok" and woke.state["watches"]["test"]["status"] == "ok", woke
-        assert repr(woke).splitlines()[-2:] == ["  watch test · ok", "  │ done"]
+        assert re.fullmatch(r"watch test · (\d+ ms|\d+\.\d s):", repr(woke).splitlines()[-2]), repr(woke)
+        assert repr(woke).splitlines()[-1] == "done", repr(woke)
 
         # In[n] 里格子头是一个空行，行号仍按写下的格子数；进历史的原文带着它。
         number = woke.state["cell"]["number"]

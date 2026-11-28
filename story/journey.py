@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -172,8 +173,8 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok" and nap["status"] == "ok", woke
     assert nap["ticket"] == woke.ticket and took >= 1.2, (nap, took)
     page = repr(woke).splitlines()
-    assert "  watch nap · ok" in page and "  │ rested" in page, repr(woke)
-    tell(f"%%kernel_wait --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap · ok")
+    assert any(line.startswith("watch nap · ") for line in page) and "rested" in page, repr(woke)
+    tell(f"%%kernel_wait --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap 与它的输出")
 
 
 async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> None:
@@ -304,7 +305,7 @@ async def act_6_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
     # 输出是终端的原料：程序写的颜色原样留在状态里（检查器照它画），醒来的那一页剥成看得见的字。
     colored = await kernel_wait.cell(train, r'print("\x1b[31mred\x1b[0m and plain")', timeout=10)
     assert "\x1b[31mred\x1b[0m and plain" in colored.output, colored.output
-    assert "  │ red and plain" in repr(colored).splitlines() and "\x1b" not in repr(colored), repr(colored)
+    assert "red and plain" in repr(colored).splitlines() and "\x1b" not in repr(colored), repr(colored)
     tell("交一格打印红字：状态里留着转义码，醒来的那一页是“red and plain”")
 
 
@@ -319,7 +320,7 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok", woke
     assert len(woke.output) == rows * width, len(woke.output)
     assert woke.output.startswith("row 00000 ") and woke.output.endswith("row 11999 " + "." * 40 + "\n"), woke.output[-80:]
-    assert f"  输出已省略：{rows:,} 行" in repr(woke) and "│" not in repr(woke), repr(woke)
+    assert f"输出已省略：{rows:,} 行" in repr(woke) and "│" not in repr(woke), repr(woke)
     tell(f"一格打印 {rows * width:,} 字：整段在状态里，醒来的那一页超了 8,192 token，换成提示语")
     # 原文还在：紧接着在 kernel 里读它（读之前经记录器的收件箱放路标，上一格一定已经写下）。
     number = woke.state["cell"]["number"]
@@ -333,8 +334,8 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     assert whole.state["cell"]["full_output"] and len(whole.output) == rows * width, whole.state["cell"]
     # 只数输出行：一格跑过一秒，旅程的秒表会在信封里说一句。
     page = repr(whole).splitlines()
-    assert sum(line.startswith("  │ row ") for line in page) == rows and "  │ row 11999 " + "." * 40 in page, page[-3:]
-    assert not any(line.startswith("  输出已省略") for line in page), page[:4]
+    assert sum(line.startswith("row ") for line in page) == rows and "row 11999 " + "." * 40 in page, page[-3:]
+    assert not any(line.startswith("输出已省略") for line in page), page[:4]
     tell(f"同一段输出写上 %%kernel_wait --full-output：醒来的那一页整段交付，{rows:,} 行")
 
     # 报错的那一格已经被覆盖：槽位上是后来那一格，它打印的与回溯在这一生的历史里。
@@ -491,7 +492,7 @@ async def act_11_the_door(door: str, build: ObjectHandle[Any]) -> None:
         # 同一刻在 IPython 里等这一格，显示出来的就是门交回的那一页：那一页只由 Python 画一处。
         here = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket))
         assert answer.text == repr(here), (answer.text[:300], repr(here)[:300])
-        assert "  输出已省略：" in answer.text and len(here.output.splitlines()) == rows, answer.text[:300]
+        assert "输出已省略：" in answer.text and len(here.output.splitlines()) == rows, answer.text[:300]
         tell(f"POST /kernels/build/cell：交回 text/plain 的那一页，与 repr(Wakeup) 逐字相同；{rows:,} 行超了上界，换成提示语")
         raw = (await http.get("/objects/build/snapshot")).json()
         assert raw.get("state", raw)["output"] == here.output
@@ -640,13 +641,13 @@ async def only_bash(address: str) -> None:
     code, created = await run("daemon", "create", "--name", "shell")
     assert code == 0 and json.loads(created) == {"value": None}, (code, created)
     code, page = await run("wait", "shell", "--wait", "30", "--silence", "30")
-    assert code == 0 and page.startswith("Wakeup(reached) · kernel idle"), page
+    assert code == 0 and page.startswith("kernel 空闲，这一生还没交过格子"), page
     # 闹钟先响：那一页说还在跑，命令照样以 0 回来；接着等不带票号。
     code, page = await run("cell", "shell", "--wait", "0.5", stdin="import time\ntime.sleep(2)\nprint('done')\n")
-    assert code == 0 and page.splitlines()[:2] == ["Wakeup(timeout) · kernel busy", "  cell-1 · In[1] running"], page
+    assert code == 0 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", page.splitlines()[0]), page
     code, page = await run("wait", "shell", "--wait", "30", "--silence", "30")
     # 这个守护进程装着旅程的开机文件，秒表在那一页末尾的信封里说这一格跑了多久：只比这一格与它的输出。
-    assert code == 0 and page.splitlines()[1:3] == ["  cell-1 · In[1] ok", "  │ done"], page
+    assert code == 0 and re.fullmatch(r"In \[1\] · \d+\.\d s:", page.splitlines()[0]) and page.splitlines()[1] == "done", page
     code, history = await run("kernel", "shell", "history")
     assert code == 0 and json.loads(history)["value"][0]["output"] == "done\n", history
     tell(

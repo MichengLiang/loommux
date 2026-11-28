@@ -18,7 +18,7 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
   await page.getByRole('button', { name: '交一格并等' }).click()
   const read = page.getByLabel('那一页的正文')
   await expect(read).toContainText('输出已省略', { timeout: 20_000 })
-  await expect(read).toContainText('cell-1 · In[1] ok')
+  await expect(read).toContainText(/In \[1\] · (\d+ ms|\d+\.\d s):/)
   // 那一页省略了输出，原文一侧仍是整段：kernel 对象上存的就是原文，上界只在交付那一页上。
   const original = page.getByRole('region', { name: '原文', exact: true })
   await expect(original).toContainText('4000 行')

@@ -6,6 +6,7 @@
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -86,35 +87,44 @@ def _create(url: str, name: str) -> None:
     assert created.returncode == 0 and json.loads(created.stdout) == {"value": None}, created
     # 申请以后接着等：wait 等过启动，醒来就能交格子。
     ready = kernel_wait("wait", name, "--wait", "60", "--silence", "60", url=url)
-    assert ready.returncode == 0 and ready.stdout.splitlines()[0] == "Wakeup(reached) · kernel idle", ready
+    assert ready.returncode == 0 and ready.stdout == "kernel 空闲，这一生还没交过格子\n", ready
+
+
+def took(coordinate: str, *rest: str) -> str:
+    """一段第一行的样子：坐标、kernel 打下的耗时（每次不同），再接 rest；末尾的冒号由调用的一方写。"""
+
+    return " · ".join([re.escape(coordinate), r"(\d+ ms|\d+\.\d s)", *map(re.escape, rest)])
 
 
 def test_a_cell_from_stdin_and_a_glance(daemon_url: str) -> None:
     _create(daemon_url, "stdin")
     result = kernel_wait("cell", "stdin", url=daemon_url, stdin="for i in range(3):\n    print(i * 21)\n")
     assert result.returncode == 0, result
-    assert result.stdout.splitlines() == ["Wakeup(reached) · kernel idle", "  cell-1 · In[1] ok", "  │ 0", "  │ 21", "  │ 42"], (
-        result.stdout
-    )
+    lines = result.stdout.splitlines()
+    assert re.fullmatch(took("In [1]") + ":", lines[0]) and lines[1:] == ["0", "21", "42"], result.stdout
     glance = kernel_wait("look", "stdin", "--source", "40 + 2", url=daemon_url)
-    assert glance.returncode == 0 and glance.stdout.splitlines()[1:] == ["  look-1 ok", "  │ 42"], glance
+    assert glance.returncode == 0 and re.fullmatch(took("看一眼") + ":", glance.stdout.splitlines()[0]), glance
+    assert glance.stdout.splitlines()[1:] == ["42"], glance
 
 
 def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str) -> None:
     _create(daemon_url, "loop")
     early = kernel_wait("cell", "loop", "--wait", "0.5", "--source", "import time\ntime.sleep(2)\nprint('done')", url=daemon_url)
     # 闹钟先响也是一页：以 0 退出，第一行说为什么醒。
-    assert early.returncode == 0 and early.stdout.splitlines()[:2] == ["Wakeup(timeout) · kernel busy", "  cell-1 · In[1] running"], early
+    assert early.returncode == 0 and re.fullmatch(took("In [1]", "还在跑"), early.stdout.splitlines()[0]), early
     busy = kernel_wait("cell", "loop", "--source", "1", url=daemon_url)
     assert busy.returncode == 1 and busy.stdout == "" and "cell-1" in busy.stderr, busy
     later = kernel_wait("wait", "loop", "--wait", "30", "--silence", "30", url=daemon_url)
-    assert later.returncode == 0 and later.stdout.splitlines()[1:] == ["  cell-1 · In[1] ok", "  │ done"], later
+    assert later.returncode == 0 and re.fullmatch(took("In [1]") + ":", later.stdout.splitlines()[0]), later
+    assert later.stdout.splitlines()[1:] == ["done"], later
 
     source = "import anyio\nasync def run():\n    await anyio.sleep(1)\n    print('3 passed')\nwatches.start('test', run())"
     registered = kernel_wait("cell", "loop", "--watch", "test", "--wait", "30", "--silence", "30", "--source", source, url=daemon_url)
-    assert registered.returncode == 0 and registered.stdout.splitlines()[-2:] == ["  watch test · ok", "  │ 3 passed"], registered
+    assert registered.returncode == 0 and re.fullmatch(took("watch test") + ":", registered.stdout.splitlines()[-2]), registered
+    assert registered.stdout.splitlines()[-1] == "3 passed", registered
     again = kernel_wait("wait", "loop", "--watch", "test", url=daemon_url)
-    assert again.returncode == 0 and again.stdout.splitlines()[0] == "Wakeup(reached) · kernel idle", again
+    # 点名监视的 wait 只画监视。
+    assert again.returncode == 0 and re.fullmatch(took("watch test") + ":", again.stdout.splitlines()[0]), again
 
 
 def test_a_kernel_that_is_not_there(daemon_url: str) -> None:
@@ -138,7 +148,7 @@ def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str) -> None:
     assert waiting_process.returncode == 130 and stdout == "", (waiting_process.returncode, stdout)
     # 走开的只是观察者：格子照常跑完。
     later = kernel_wait("wait", "walk", "--wait", "30", "--silence", "30", url=daemon_url)
-    assert later.returncode == 0 and later.stdout.splitlines()[1:] == ["  cell-1 · In[1] ok", "  │ finished"], later
+    assert later.returncode == 0 and later.stdout.splitlines()[1:] == ["finished"], later
 
 
 def test_python_m_runs_the_same_commands() -> None:

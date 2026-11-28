@@ -119,6 +119,9 @@ class Cell(TypedDict):
         Title("完整输出"),
         Description("交的时候说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
     ]
+    # 时刻取自 kernel 打在消息头里的 date，耗时由它们算（docs/explanation/design.rst 的“醒来那一页：一行元信息，下面原样”）。
+    started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻；还没开始、没有执行时为空")]
+    finished: Annotated[datetime | None, Title("结束"), Description("kernel 结束这一格的时刻；丢了时是守护者记下它丢了的那一刻")]
 
 
 class Watch(TypedDict):
@@ -136,6 +139,8 @@ class Watch(TypedDict):
         Title("完整输出"),
         Description("登记时说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
     ]
+    started: Annotated[datetime | None, Title("开始"), Description("登记的时刻")]
+    finished: Annotated[datetime | None, Title("结束"), Description("结束的时刻；还在运行时为空，丢了时是守护者记下它丢了的那一刻")]
 
 
 class Entry(TypedDict):
@@ -229,7 +234,9 @@ class Kernel(LiveObject):
         full_output = full_output or header.read(source).full_output
         self._cells += 1
         ticket = f"cell-{self._cells}"
-        self.cell = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)
+        self.cell = Cell(
+            ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output, started=None, finished=None
+        )
         self.output = ""
         self.notices = []
         self._said = {}
@@ -259,7 +266,9 @@ class Kernel(LiveObject):
         full_output = full_output or header.read(source, "look").full_output
         self._looks += 1
         ticket = f"look-{self._looks}"
-        self.glance = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)
+        self.glance = Cell(
+            ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output, started=None, finished=None
+        )
         self.glance_output = ""
         self.touched = wall_clock()
         return ticket
@@ -450,6 +459,7 @@ class Kernel(LiveObject):
     def _running(self, event: CellRunning) -> None:
         if (cell := self._slot(event.ticket)) is not None and cell["status"] == "queued":
             cell["status"] = "running"
+            cell["started"] = event.at
         # 一眼不进历史：它带的号是下一格的（它不推进计数），不记。
         if (cell := self._current(event.ticket)) is not None:
             cell["number"] = event.number
@@ -460,21 +470,25 @@ class Kernel(LiveObject):
             return
         cell["status"] = event.status
         cell["error"] = event.error
+        cell["finished"] = event.at
         # 一眼看完不动 status：它与前台这一格无关。
         if self._current(event.ticket) is not None and self.status == "busy":
             self.status = "idle"
 
     def _watch_event(self, event: WatchStarted | WatchOutput | WatchFinished) -> None:
         match event:
-            case WatchStarted(name, ticket, full_output):
-                self.watches[name] = Watch(status="running", output="", error=None, ticket=ticket, full_output=full_output)
+            case WatchStarted(name, ticket, full_output, at):
+                self.watches[name] = Watch(
+                    status="running", output="", error=None, ticket=ticket, full_output=full_output, started=at, finished=None
+                )
             case WatchOutput(name, text):
                 if (watch := self.watches.get(name)) is not None:
                     watch["output"] += text
-            case WatchFinished(name, status, error):
+            case WatchFinished(name, status, error, at):
                 if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
                     watch["status"] = status
                     watch["error"] = error
+                    watch["finished"] = at
 
     def _hear(self, notice: Notice) -> None:
         """留下环境的一句话，照它的说话者在这一格的上界（``docs/reference/spec.rst`` 的“环境的话的上界”）。
@@ -535,12 +549,16 @@ class Kernel(LiveObject):
         self.status = "dead"
 
     def _lose(self) -> None:
+        # 丢了没有消息可取时刻：进程已经不在，记守护者发现它的那一刻。
+        now = wall_clock()
         for cell in (self.cell, self.glance):
             if cell is not None and cell["status"] in _UNFINISHED:
                 cell["status"] = "lost"
+                cell["finished"] = now
         for watch in self.watches.values():
             if watch["status"] == "running":
                 watch["status"] = "lost"
+                watch["finished"] = now
 
     def _current(self, ticket: str) -> Cell | None:
         return self.cell if self.cell is not None and self.cell["ticket"] == ticket else None

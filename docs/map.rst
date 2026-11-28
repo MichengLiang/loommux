@@ -53,7 +53,7 @@
 
 ``waiting.py`` [L]
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
-   :A: DEFAULT_SECONDS, Wakeup, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :A: DEFAULT_SECONDS, Wakeup, format_duration, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
    :R: → delivery.py, header.py
    :R: ← kernel_wait/, cli.py, http.py, test_cli.py, test_door.py, test_waiting.py
    :S: ``-``

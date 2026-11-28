@@ -1,5 +1,6 @@
 """读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（docs/reference/spec.rst 的"读者的翻译"）。"""
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -55,6 +56,19 @@ def test_a_cell_finishes_once(translator: Translator) -> None:
     translator.iopub(idle("m1"))
     assert translator.iopub(idle("m1")) == []
     assert translator.shell(reply("m1", "ok")) == []
+
+
+def test_times_come_from_the_kernel_stamped_message_headers(translator: Translator) -> None:
+    # 开始是 execute_input 头里的 date，结束取两条收尾消息里较晚的那个：输出到齐与成败都定了才算结束。
+    t0, t1, t2 = (datetime(2026, 11, 28, 12, 0, second, tzinfo=UTC) for second in (0, 2, 3))
+    started = message("execute_input", "m1", code="x", execution_count=4) | {"header": {"msg_type": "execute_input", "date": t0}}
+    assert translator.iopub(started) == [CellRunning("cell-1", 4, t0)]
+    assert translator.iopub(idle("m1") | {"header": {"msg_type": "status", "date": t2}}) == []
+    assert translator.shell(reply("m1", "ok") | {"header": {"msg_type": "execute_reply", "date": t1}}) == [
+        CellFinished("cell-1", "ok", None, t2)
+    ]
+    registered = side("m1", {"event": "registered", "name": "w", "msg_id": "w9", "full_output": False})
+    assert translator.iopub(registered | {"header": {"msg_type": "display_data", "date": t1}}) == [WatchStarted("w", "cell-1", False, t1)]
 
 
 def test_an_error_puts_its_traceback_as_it_is_in_the_output_and_its_name_in_the_finish(translator: Translator) -> None:

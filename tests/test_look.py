@@ -3,6 +3,7 @@
 一眼走这一生的子壳：前台占着主线程时照样回答，不进 ``In``，``_`` 不变；子壳里先跑的一眼不夺走主线程的唤醒登记。
 """
 
+import re
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -48,7 +49,7 @@ async def test_a_look_answers_while_the_foreground_sleeps_and_leaves_no_trace(tm
         assert time.perf_counter() - began < 2.5, seen
         assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
         assert seen.output == "42\n" and seen.state["status"] == "busy"
-        assert repr(seen).splitlines()[1] == "  look-1 ok"
+        assert re.fullmatch(r"看一眼 · \d+ ms:", repr(seen).splitlines()[0]) and repr(seen).splitlines()[1] == "42", repr(seen)
 
         assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)).reason == "reached"
         after = await kernel_wait.cell(build, "print([line for line in In[1:-1]], repr(_))")
