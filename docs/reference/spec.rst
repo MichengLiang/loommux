@@ -35,9 +35,9 @@
 
 .. code-block:: console
 
-   python -m kernel_wait --port 8811 --startup /path/to/00-env.ipy
+   kernel-wait serve --port 8811 --startup /path/to/00-env.ipy
 
-参数：
+``python -m kernel_wait serve`` 是同一个入口（见“命令行”）。参数：
 
 ``--host``
    监听的地址，默认 ``127.0.0.1``。IPv6 的地址也可以（例如 ``::1``，页面的浏览器冒烟就绑它：WSL 对没人听的 ``::1`` 当场
@@ -553,7 +553,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ## 观察者的等
 
-``wait(handle, until, *, timeout=10, silence=10, on=None) -> Wakeup``
+``wait(handle, until=None, *, watches=(), timeout=10, silence=10, on=None) -> Wakeup``
    观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``，
    这里只给两个闹钟各 10 秒的默认值，并把结果交成 ``Wakeup``：
 
@@ -567,6 +567,17 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    ``on`` 是状态的投影，与 ``until`` 收到同一个只读视图，结果与上一次 ``!=`` 才算变化；它只管什么算动静，
    ``until`` 照旧读整个状态。``timeout`` 与 ``silence`` 必须是正数。离开（取消这次等待）只结束观察，被观察的东西
    照常运行。
+
+   不给 ``until`` 时，``handle`` 是一个 kernel，等的是它：
+
+   * 不点名监视：等主壳此刻的这一格。第一帧上主壳没有在跑的格子（已经结束，或这一生还没交过）时立即 ``reached``；
+     否则记下第一帧上那一格的票号，等它结束（``cell_finished``，槽位被后来的格子占了也算）。``on`` 是 ``cell_part``。
+   * 点名监视（``watches``）：点名的任何一个已经登记、不在运行时 ``reached``；某个名字下还没有监视、主壳上又没有在跑的
+     格子时也 ``reached``，没有可等的。``on`` 是点名的每个 ``watch_part``；交回的 ``Wakeup.watches`` 是这几个名字，那一页
+     为它们各画一行。
+
+   ``until`` 与 ``watches`` 一起给时 ``ValueError``：唤醒条件只在一处说。那一页画槽位上此刻的那一格，照它交的时候说的
+   ``full_output`` 交付；``wait`` 不带这个说法。
 
 ``cell(handle, source, *, full_output=False, watches=(), timeout=None, silence=None) -> Wakeup``
    读 ``source`` 的格子头（见“格子头”），``submit(source, full_output)``，再 ``wait`` 到下面的条件之一：
@@ -624,8 +635,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 * 写在格子的第一行，一格只有一个；``SECONDS`` 是正数；``--watch`` 可以写几次，``NAME`` 是监视的名字。选项不缩写，
   不收位置参数；语法不对时报出哪里不对。
-* 语法只在 ``kernel_wait/header.py`` 一处，三个读者都用它：``submit``、``look`` 读 ``--full-output``；kernel 里的
-  ``kernel_wait.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``。
+* 语法只在 ``kernel_wait/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``；kernel 里的
+  ``kernel_wait.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；命令行的 ``cell``、``look``、
+  ``wait`` 把自己收到的选项交给它（见“命令行”）。每个选项的说明也写在这里的解析器上，命令行的帮助读它。
+* 按读者收选项：``look`` 不认 ``--watch``，命令行的 ``wait`` 不认 ``--full-output``；写了就是语法不对。
 * 原文连同格子头交给 kernel、进这一生的历史（``history`` 的 ``source``、``Outputs`` 对应的那一格的输入都带着它）；
   ``In[n]`` 里它是一个空行。
 
@@ -737,12 +750,15 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 交一格并等，交回醒来那一页
    * - ``POST /kernels/{name}/look``
      - 看一眼并等，交回醒来那一页
+   * - ``POST /kernels/{name}/wait``
+     - 接着等主壳此刻的这一格或点名的监视，交回醒来那一页
 
-两条路由的请求体是 JSON，字段与同名函数的参数一一对应：
+三条路由的请求体是 JSON，字段与同名函数的参数一一对应：
 
 * ``cell``：``source``（必填）、``full_output``（默认 ``false``）、``watches``（名字的列表，默认空）、``timeout``、
   ``silence``（秒，省略时取格子头，格子头也没说时各 10 秒）。
 * ``look``：``source``、``full_output``、``timeout``、``silence``。
+* ``wait``：``watches``（默认空：等主壳）、``timeout``、``silence``（省略时各 10 秒）。
 
 回答：
 
@@ -751,7 +767,35 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``409``：kernel 此刻不能交（守卫的原因，例如正在执行另一格），正文是原因。
 * ``422``：请求体不对，或格子头的语法不对、同一个说法两处都说了（``ValueError`` 的原话）。这时什么都不交。
 
-连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。路由不接着等已有的票（设计文档“边界”）。
+连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。
+
+
+## 命令行
+
+``kernel-wait``（``kernel_wait/cli.py``；``python -m kernel_wait`` 是同一组命令）：
+
+.. code-block:: text
+
+   kernel-wait serve [--host H] [--port P] [--startup FILE]... [--recycle-after MINUTES] [--announce]
+   kernel-wait [--url URL] [--caller NAME] daemon {create,set-recycle-after,snapshot,watch} ...
+   kernel-wait [--url URL] [--caller NAME] board {snapshot,watch} ...
+   kernel-wait [--url URL] [--caller NAME] kernel NAME {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
+   kernel-wait [--url URL] cell NAME [--source TEXT] [--full-output] [--wait S] [--silence S] [--watch W]...
+   kernel-wait [--url URL] look NAME [--source TEXT] [--full-output] [--wait S] [--silence S]
+   kernel-wait [--url URL] wait NAME [--watch W]... [--wait S] [--silence S]
+
+* ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。
+* ``--url``：守护者的地址，默认 ``http://127.0.0.1:8811``；``--caller``：连接的署名。
+* ``daemon``、``board``、``kernel NAME``：Hypermorph 的 ``TyperProjection`` 从 ``Daemon``、看板、``Kernel`` 的描述投出的
+  命令组，子命令、参数、帮助、输入写法、stdout（一行 JSON）、诊断与退出码都照 Hypermorph 的“Typer 命令行投影”。
+  ``kernel`` 一组的位置参数 ``NAME`` 是 kernel 的名字，对象身份就是它。
+* ``cell``、``look``、``wait``：连上 ``--url``，取名字为 ``NAME`` 的 kernel，调用同名的 ``kernel_wait.cell``、``look``、
+  ``wait``，把醒来那一页原样写到 stdout（与 IPython 里显示的 ``Wakeup``、路由交回的正文逐字相同），以 0 退出，不论
+  醒来的原因。``--source`` 不给时从 stdin 读到底。``--source`` 以外的选项不由命令声明，原样交给格子头的解析器（见“格子头”），
+  解析出的说法作为同名函数的参数；源码第一行也写了格子头、同一个说法两处都说了时，照同名函数的规矩报错。
+  帮助是同名函数的 docstring（首行是短帮助），后面接格子头解析器上各选项的说明。
+* 拿不到那一页时，stdout 什么都不写，原因一行写到 stderr：选项或格子头的语法不对、同一个说法两处都说了，退出码 2；
+  没有这个 kernel、守卫拒收（例如正在执行另一格）、连不上，1；Ctrl+C，只结束这次观察，不中断 kernel，130。
 
 
 ## 收束与所有权
@@ -806,13 +850,15 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - ``src/kernel_wait/waiting.py``
      - 观察者的等：``wait``、``cell``、``look``、唤醒条件与醒来那一页
    * - ``src/kernel_wait/http.py``
-     - 门：对象协议、检查器、页面与两条交回那一页的路由装在一个地址上（``create_app``）
+     - 门：对象协议、检查器、页面与三条交回那一页的路由装在一个地址上（``create_app``）
    * - ``src/kernel_wait/web/``
      - 页面工程（React）：kernel 们、Agent 视角；壳与组件按拷贝对齐，账本是 ``vendored.json``
    * - ``src/kernel_wait/browser/``
      - 页面的构建产物，``just web`` 生成，不进 Git
+   * - ``src/kernel_wait/cli.py``
+     - 命令行：``serve``、对象命令的投影、``cell``、``look``、``wait``
    * - ``src/kernel_wait/__main__.py``
-     - 守护进程入口
+     - ``python -m kernel_wait`` 运行命令行
    * - ``story/journey.py``
      - 旅程：用 Workbench 把故事走一遍，每一幕带断言；尾声把守护者托在进程里再走一小段
    * - ``story/environment.ipy``

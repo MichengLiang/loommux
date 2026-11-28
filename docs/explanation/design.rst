@@ -643,7 +643,8 @@ ipykernel 自己也有一个盯着父进程的线程（``ParentPollerUnix``）�
 
 这几行代码是 Hypermorph 的 ``wait(handle, until, timeout=…, silence=…, on=…)``：醒来时交回原因（条件成立
 ``reached``、对象结束 ``ended``、静默 ``quiet``、到点 ``timeout``）与最后看到的状态，等的是任何 Hypermorph 对象，
-规矩只在 SDK 写一处。kernel-wait 自己的 ``wait`` 只是给它两个闹钟各 10 秒的默认值，并把醒来的结果画成下面那一页。``cell(handle, source)`` 是它的一颗糖：提交，再等这一格结束。两个闹钟默认都是 10 秒，所以直接
+规矩只在 SDK 写一处。kernel-wait 自己的 ``wait`` 给它两个闹钟各 10 秒的默认值，并把醒来的结果画成下面那一页；不给
+唤醒条件时，等的是主壳此刻的这一格，或点名的监视（下文“命令行：每一样公共能力一条命令”）。``cell(handle, source)`` 是它的一颗糖：提交，再等这一格结束。两个闹钟默认都是 10 秒，所以直接
 调用 ``cell`` 最多 10 秒就带着原因回来，格子在 kernel 里照常跑，想接着等就再调 ``wait``。等的还可以是这一格登记的
 监视（下文“格子头：提交与等待写在一起”）。
 
@@ -766,11 +767,11 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 于是等待与画页仍是观察者的事，只是这位观察者住在门里，替隔着网络的读者等：
 
 * ``http.py`` 的 ``create_app(runtime)`` 装配同一个地址：Hypermorph 的对象协议；挂在 ``/inspector`` 的检查器；根地址是
-  kernel-wait 自己的页面；两条路由 ``POST /kernels/{name}/cell`` 与 ``POST /kernels/{name}/look``。不另起一个服务：同一个
+  kernel-wait 自己的页面；三条路由 ``POST /kernels/{name}/cell``、``/look`` 与 ``/wait``。不另起一个服务：同一个
   进程、同一个端口多几个地址，台镜与 Hypermorph 的管家示例都这样装。
-* 路由在服务端开一个本地客户端，调用 ``kernel_wait.cell``、``kernel_wait.look``，把醒来那一页原样交回（``text/plain``）。
-  参数与这两个函数一一对应，格子头照样写在 ``source`` 第一行。IPython 里 ``await`` 它、curl 敲路由、将来 MCP 的工具，
-  三扇门调的是同一个函数，交回同一页。
+* 路由在服务端开一个本地客户端，调用 ``kernel_wait.cell``、``look``、``wait``，把醒来那一页原样交回（``text/plain``）。
+  参数与这三个函数一一对应，格子头照样写在 ``source`` 第一行。IPython 里 ``await`` 它、curl 敲路由、命令行（下一节）、
+  将来 MCP 的工具，几扇门调的是同一个函数，交回同一页。
 * 每个请求是一位观察者。连接断了就是走开：服务端的那次等待随之取消，格子照常跑。
 * 协议的路由不变，照样交回原文。原文与那一页都是日常：原文是事实，人看的页面、检查器、Python 程序与这两条路由都从它
   取；那一页是给有预算的读者的读法。人在浏览器里看原文：他自己会滚，不用替他省。
@@ -791,9 +792,73 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 在 IPython 里托管时，开门要挂得上这个应用。Workbench 开门原先只挂 Hypermorph 默认的协议与检查器，这是 Hypermorph
 那一侧的缺口，补在那里；托管的写法见规格的“托管”。
 
-隔着门接着等一张已有的票，这一轮不做。``cell`` 交回“还在跑”那一页以后，HTTP 的读者没有路接着等它：等它的那一半要知道
-交它时说没说要全文，而一格被后来的格子覆盖以后，这件约定只有交它的 ``cell`` 自己记得（``Wakeup.full_output`` 的注释），
-哪里都没有存下。要做，先定这件约定住在哪里。读的人想等得久，交的时候在格子头写 ``--wait``。
+``cell`` 交回“还在跑”那一页以后，接着等用 ``wait``：等主壳此刻的这一格，或点名的监视，用不着票号（下一节）。
+
+### 命令行：每一样公共能力一条命令
+
+读的人还有一种：只有一个 Bash 工具的 Agent，以及终端前的人与脚本。只有 Bash 的 Agent 没有 kernel 可以留住句柄：每次
+调用是一个新进程，手里什么都留不住，所以每次带上地址、kernel 的名字与这一格要说的话。IPython 里句柄留在命名空间，
+写得短一些；能力是同一份。
+
+所以守护者的每一样公共能力都有一条命令。命令行（``kernel_wait/cli.py``，装好以后是 ``kernel-wait``）是这个包里的程序，
+也就是又一位客户端：它连上守护者（``PythonClient.remote(url)``），取到句柄，调用 IPython 里同样的那组函数。来路两种：
+
+* 对象的命令由 Hypermorph 的 ``hypermorph.typer`` 从描述投影（``TyperProjection``）：``daemon`` 的 ``create``、
+  ``set_recycle_after``，看板，每个 kernel 的 ``submit``、``look``、``history``、``interrupt``、``restart``、
+  ``recycle``，外加 SDK 给每个对象的 ``snapshot`` 与 ``watch``。子命令名、参数名、说明、默认值与约束都取自描述，也就是
+  “在声明处说话”写下的注解与 docstring；帮助与补全不连服务。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
+  ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认 ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同），
+  ``--caller`` 署名。
+* 观察者那一侧的 ``cell``、``look``、``wait`` 不是对象的命令（上文“等待属于观察者”），手写：连上、取句柄、调用同名的
+  函数、把醒来那一页打到 stdout。起守护进程的 ``serve`` 也手写：它是宿主，不是客户端。
+
+.. code-block:: text
+
+   kernel-wait serve [--host H] [--port P] [--startup FILE]... [--recycle-after MINUTES] [--announce]
+   kernel-wait [--url URL] [--caller NAME] daemon create --name build
+   kernel-wait [--url URL] kernel build interrupt
+   kernel-wait [--url URL] board watch --timeout 60
+   kernel-wait [--url URL] cell build [--source TEXT] [格子头的选项]      # 不给 --source 时读 stdin
+   kernel-wait [--url URL] look build --source 'progress'
+   kernel-wait [--url URL] wait build [--watch NAME]... [--wait SECONDS] [--silence SECONDS]
+
+**等就是一次工具调用不返回。**站在 Agent 那一侧：命令行这个进程挂在一个观察上，守护者与 kernel 照常跑；几个 Agent
+同时等，就是几个这样的进程各自挂着。等到了，那一页打出来，进程退出。两个闹钟默认各 10 秒，所以命令总会回来，早于
+Bash 工具自己的超时；格子没跑完，那一页写它还在跑，附最后几行，接着等就再调 ``wait``。被 ESC、Ctrl+C 或工具的超时
+结束，是观察者走开：守护者那边没有东西要收拾，格子与监视照常跑；下一次 ``wait`` 的第一帧先查此刻，已经结束的立即
+交回。不想等了与停下这一格是两件事：停下用 ``kernel NAME interrupt``；命令行收到 Ctrl+C 只收好这次观察，以 130 退出，
+不碰 kernel（上文“中断只打前台”，kernel-wait 为什么存在）。
+
+**``wait`` 默认等主壳，点名就等监视，不带票号。**kernel 一次只执行一格、忙时拒收，主壳此刻在跑的只有一格，用不着票号
+来指；票号是 ``cell`` 认出自己那一格的内部记账（被覆盖时凭它去历史里取回）。醒来那一页第一行写着票号与 ``In[n]``，
+读的人看得出画的是哪一格。Python 的 ``wait`` 不给唤醒条件时就是这件事，命令行、路由 ``POST /kernels/{name}/wait`` 与
+IPython 调的是同一个函数：
+
+* 等主壳：第一帧上那一格已经结束、或这一生还没交过格子时，立即醒；否则等它结束，槽位被后来的格子占了也算结束。静默
+  看这一格（``cell_part``）。
+* 点名监视：点名的任何一个不在运行就醒（bash 的 ``wait -n``）；名字下还没有监视、主壳上又没有在跑的格子时也醒，没有
+  可等的。静默看点名的那几个。
+* 要不要一次读完是那一格交的时候说的（上文“交付”），``wait`` 没有这个说法，写了 ``--full-output`` 是用法错。
+
+**输出与退出码。**投影的命令照 Hypermorph 的终端合同：stdout 一行 JSON ``{"value": …}``，诊断在 stderr，退出码
+0、1、2、130、143。手写的三条交回那一页：stdout 原样是它，与 IPython 里显示的 ``Wakeup``、路由交回的 ``text/plain``
+逐字相同；拿到那一页就以 0 退出，不论醒来的原因：原因是那一页的第一行，格子里的错误是那一页的内容，不是命令的失败。
+拿不到那一页时非零，原因一行写在 stderr：格子头的语法不对、同一个说法两处都说了，2（用法错，与终端合同同一个数）；
+没有这个 kernel、守卫拒收、连不上，1；Ctrl+C，130。
+
+**说明与选项只维护一份。**
+
+* 帮助取自函数本身：手写的命令用 ``inspect.getdoc`` 取同名函数的 docstring 作帮助，首行作短帮助。看帮助时导入
+  ``kernel_wait.waiting`` 不连服务，Typer 本来就从 ``__doc__`` 取帮助。投影的命令取自对象描述。
+* ``cell``、``look``、``wait`` 的选项就是格子头的语法：命令不声明它们，把剩下的参数原样交给 ``header.py`` 的解析器，写错、
+  缩写都照格子头的规矩拒。选项的说明写在那个解析器上，命令的帮助读那一处。命令行上写选项与在源码第一行写格子头是同一
+  套语法；两处都说了同一件事，``cell`` 照旧报“只在一处说”。同一个解析器按读者收选项：``look`` 不认 ``--watch``，
+  ``wait`` 不认 ``--full-output``。
+* 命令行自己只多一个 ``--source``：要交的文字，与投影出来的 ``submit``、``look`` 同名。不给时读 stdin：Bash 里用 heredoc
+  写多行，不和引号较劲。
+
+``serve`` 是原来 ``python -m kernel_wait`` 的那个入口，选项不变；``python -m kernel_wait`` 现在与 ``kernel-wait`` 是同一组
+命令，起守护进程写 ``kernel-wait serve``。
 
 
 ## 借了谁的认识
@@ -856,6 +921,9 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
    * - 同一个地址挂协议、检查器与页面；仓库以外的页面工程
      - 台镜（``projects/benchglass``）与 Hypermorph 的管家示例
      - ``http.py`` 的装配；符号链接指向已安装包的 JavaScript；壳与组件按拷贝对齐
+   * - 对象的命令投影成命令行，位置参数挑实例
+     - Hypermorph 的 ``hypermorph.typer``（``docs/reference/typer.rst``）与木棉琴房的 ``room`` 一组
+     - 帮助不连服务，连接与挑实例由应用的上下文交出；终端合同（stdout 一行 JSON、退出码）
    * - 最后操作只记使用者发来的
      - loommux 租约的 ``requested_at``（loommux 的 ``docs/kernel-resource-daemon-design.md`` 第 5 节）
      - 客户端发来的请求才证明它来过；操作完成与 kernel 自己的动静不算
@@ -919,6 +987,24 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 **格子头注册成 cell magic。**跑不了顶层 ``await``（约束表）。
 
 **另造 ``read_output``、``search_output``。**见“在 kernel 里读这一生的输出”。
+
+**命令行像 curl 一样敲 HTTP 路由。**命令行是这个包里的程序，手里就有同一组函数；绕一道路由，只是多一层网络形状的
+转述。路由留给手里没有这个包的读者。
+
+**手写的命令用 Hypermorph 的 ``run_application``，或照投影的合同交 ``{"value": 那一页}``。**那一页是给读的，JSON 把
+换行写成 ``\n``；``run_application`` 交出值以后等停止请求，适合“进入一个应用、等它说走”，不是一次等待。路由交回的也是
+纯文字。
+
+**在 Typer 里为 ``cell``、``look``、``wait`` 声明 ``--wait``、``--silence`` 这些选项。**一个语法两份，迟早对不上，格子头的
+规矩（不缩写、不收位置参数）也得再写一遍。
+
+**用 AST 静态读 docstring 作帮助。**AST 用在不能导入的地方（docparts 就这样读）；看帮助时导入这几个模块不连服务，运行时
+取到的就是同一份。
+
+**命令行的 ``wait`` 带票号。**主壳此刻只有一格，票号是 ``cell`` 内部的记账；无状态的调用方每次带上 kernel 的名字就够。
+
+**``python -m kernel_wait`` 只起守护进程，命令行另起一个名字。**一个程序一组命令，读一遍 ``--help`` 全看得到；起守护进程
+改写 ``kernel-wait serve``，旧写法一次改掉，不留兼容。
 
 **``--watch`` 认名字下的任何一个监视。**旧的同名监视已经结束，一提交就会醒。
 
@@ -1028,8 +1114,7 @@ scope 的守护者确实已经不在。
   在前台那一格名下多存一份（约束表）。这是 IPython 的缺陷（https://github.com/ipython/ipython/issues/15490），kernel-wait 不在本地改它。
 * 一格或一个监视的输出整段留在内存里，没有上界：一个一直在打印的监视会让守护者的内存一直涨，留多少是监视自己的
   代码的事（见“kernel 对象只放此刻”）。
-* 隔着 HTTP 只能交一格、看一眼并等它；接着等一张已有的票还没有路由（见“Agent 那扇门与自己的页面”）。
-* 页面要先构建（``just web``）；没构建时根地址不挂，协议、检查器与两条路由照常。
+* 页面要先构建（``just web``）；没构建时根地址不挂，协议、检查器与三条路由照常。
 * 自动回收按最后操作算，不看人还在不在：一个连着却很久没操作的 Agent、一个刚跑完还没人读的监视，到期都会被收（见
   “最后操作与回收”的“以后的连接”）。
 * 最后操作用墙上时间：电脑睡了一夜，醒来时超过时限的 kernel 在那一刻被收掉。
