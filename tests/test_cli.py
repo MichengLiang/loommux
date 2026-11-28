@@ -84,13 +84,9 @@ def daemon_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 def _create(url: str, name: str) -> None:
     created = kernel_wait("daemon", "create", "--name", name, url=url)
     assert created.returncode == 0 and json.loads(created.stdout) == {"value": None}, created
-    deadline = time.monotonic() + 60
-    while time.monotonic() < deadline:
-        snapshot = json.loads(kernel_wait("kernel", name, "snapshot", url=url).stdout)
-        if snapshot["state"]["status"] == "idle":
-            return
-        time.sleep(0.2)
-    raise AssertionError(f"{name} 没有空闲下来")
+    # 申请以后接着等：wait 等过启动，醒来就能交格子。
+    ready = kernel_wait("wait", name, "--wait", "60", "--silence", "60", url=url)
+    assert ready.returncode == 0 and ready.stdout.splitlines()[0] == "Wakeup(reached) · kernel idle", ready
 
 
 def test_a_cell_from_stdin_and_a_glance(daemon_url: str) -> None:

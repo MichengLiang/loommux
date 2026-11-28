@@ -641,6 +641,49 @@ def test_wait_on_the_main_shell_counts_a_cell_overtaken_as_finished() -> None:
     assert waiting._main_shell_settled()({"status": "idle", "cell": None, "output": "", "watches": {}})
 
 
+def test_wait_on_the_main_shell_waits_out_starting_and_restarting() -> None:
+    for starting in ("starting", "restarting"):
+        settled = waiting._main_shell_settled()
+        assert not settled({"status": starting, "cell": None, "output": "", "watches": {}})
+        assert settled({"status": "idle", "cell": None, "output": "", "watches": {}})
+    # 没能启动、死掉也是离开了启动：没有可等的。
+    assert waiting._main_shell_settled()({"status": "failed", "cell": None, "output": "", "watches": {}})
+
+
+async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:
+    async with (
+        Runtime() as runtime,
+        runtime.object_group() as objects,
+        PythonClient.local(runtime) as client,
+        anyio.create_task_group() as tasks,
+    ):
+        kernel = objects.open("build", Kernel(cwd="/work"))
+        handle = await client.get("build")
+
+        async def ready() -> None:
+            await anyio.sleep(0.3)
+            await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"))
+
+        tasks.start_soon(ready)
+        with anyio.fail_after(5):
+            woke = await waiting.wait(handle, timeout=60, silence=60)
+    assert (woke.reason, woke.state["status"]) == ("reached", "idle")
+
+
+async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_again() -> None:
+    async with _kernel() as (runtime, kernel, handle), anyio.create_task_group() as tasks:
+        await handle.restart()
+
+        async def ready() -> None:
+            await anyio.sleep(0.3)
+            await runtime.submit(kernel._ready, 2, 4343, Path("/nonexistent/history.sqlite"))
+
+        tasks.start_soon(ready)
+        with anyio.fail_after(5):
+            woke = await waiting.wait(handle, timeout=60, silence=60)
+    assert (woke.reason, woke.state["status"], woke.state["pid"]) == ("reached", "idle", 4343)
+
+
 def test_wait_on_named_watches_wakes_on_the_first_to_end_or_when_there_is_nothing_to_wait_for() -> None:
     settled = waiting._watches_settled(("test", "lint"))
     assert not settled(kernel_state(cell_status="ok", watches={"test": watch(ticket="cell-0"), "lint": watch()}))

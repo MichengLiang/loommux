@@ -163,8 +163,10 @@ async def wait(
 
     不给 ``until`` 时等的是一个 kernel：
 
-    - 不点名监视：主壳此刻的这一格。主壳上没有在跑的格子（已经结束，或这一生还没交过）时立即醒；否则等它结束，槽位被
-      后来的格子占了也算结束。不用票号来指：kernel 一次只执行一格，忙时拒收，主壳此刻在跑的只有一格。静默看这一格。
+    - 不点名监视：主壳此刻的这一格。kernel 还在启动或重启时，先等它启动好（空闲，或没能启动、死掉）：申请以后接着等，
+      醒来就能交格子。启动好以后，主壳上没有在跑的格子（已经结束，或这一生还没交过）时立即醒；否则等它结束，槽位被
+      后来的格子占了也算结束。不用票号来指：kernel 一次只执行一格，忙时拒收，主壳此刻在跑的只有一格。静默看这一格与
+      kernel 的状态。
     - 点名监视（``watches``）：点名的任何一个登记了、不在运行就醒（bash 的 ``wait -n``）；某个名字下还没有监视、主壳上
       又没有在跑的格子时也醒，没有可等的。静默看点名的那几个。
 
@@ -197,7 +199,7 @@ async def wait(
     if until is None:
         until = _watches_settled(named) if named else _main_shell_settled()
         if on is None:
-            on = _watch_parts(named) if named else cell_part
+            on = _watch_parts(named) if named else _main_shell_part
     woke = await hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=on)
     return Wakeup(woke.reason, woke.snapshot.to_dict(), watches=named)
 
@@ -206,13 +208,24 @@ def _running(cell: Mapping[str, Any] | None) -> bool:
     return cell is not None and cell["status"] in ("queued", "running")
 
 
-def _main_shell_settled() -> Callable[[State], bool]:
-    """主壳此刻的这一格结束了：第一帧上记下那一格的票号，之后照 ``cell_finished``；第一帧上没有在跑的格子就立即成立。"""
+_STARTING = ("starting", "restarting")
 
-    # Hypermorph 的 wait 先在第一帧上查一次唤醒条件，所以第一次调用看到的就是开始等的那一刻。
+
+def _main_shell_part(state: State) -> object:
+    # kernel 启动好也是主壳的动静：等它启动的人，静默闹钟不该在启动的那几秒里先响。
+    return (state["status"], cell_part(state))
+
+
+def _main_shell_settled() -> Callable[[State], bool]:
+    """主壳此刻的这一格结束了：kernel 启动好以后，第一次看到的那一格的票号记下，之后照 ``cell_finished``；那时没有在跑的
+    格子就立即成立。还在启动或重启时不成立。"""
+
+    # Hypermorph 的 wait 先在第一帧上查一次唤醒条件；kernel 还在启动时不记，等第一次看到它启动好的那一帧。
     first: list[str | None] = []
 
     def settled(state: State) -> bool:
+        if state["status"] in _STARTING:
+            return False
         if not first:
             current = state["cell"]
             first.append(current["ticket"] if _running(current) else None)
