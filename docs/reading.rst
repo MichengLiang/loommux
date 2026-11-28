@@ -67,11 +67,20 @@
 .. autofunction:: kernel_wait.application.daemon
 
 .. autoclass:: kernel_wait.application.Daemon()
-   :members: create, set_recycle_after
+   :members: create, set_recycle_when
    :member-order: bysource
 
 .. autoexception:: kernel_wait.application.NameTakenError
    :show-inheritance:
+
+.. autoexception:: kernel_wait.application.TimelessPolicyError
+   :show-inheritance:
+
+.. autoclass:: kernel_wait.selection.Filter
+   :show-inheritance:
+
+.. autoclass:: kernel_wait.board.Board()
+   :members: select
 
 .. autoclass:: kernel_wait.watches.Watches()
    :members: start

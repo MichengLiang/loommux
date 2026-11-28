@@ -25,7 +25,7 @@
 
 ``kernel_wait/`` [S]
    :F: kernel-wait：格子只启动，等待在别处。
-   :A: Daemon, Kernel, NameTakenError, OperatedSinceError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
+   :A: Daemon, Kernel, NameTakenError, OperatedSinceError, TimelessPolicyError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, sideband.py, waiting.py
    :R: ← cli.py, test_cell_watches.py, test_door.py, test_environment.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
    :S: ``-``
@@ -34,7 +34,7 @@
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: wall_clock, OperatedSinceError, Cell, Watch, Entry, Kernel
    :R: → delivery.py, header.py, events.py
-   :R: ← kernel_wait/, application.py, board.py, cli.py, recycling.py, test_board.py, test_history_command.py, test_kernel.py, test_recycling.py, test_supervision.py, test_waiting.py
+   :R: ← kernel_wait/, application.py, board.py, cli.py, recycling.py, selection.py, test_board.py, test_history_command.py, test_kernel.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
 ``events.py`` [T]
@@ -46,8 +46,8 @@
 
 ``application.py`` [L]
    :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
-   :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, Daemon
-   :R: → board.py, events.py, kernel.py, process.py, reader.py, recycling.py
+   :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, TimelessPolicyError, Daemon
+   :R: → board.py, events.py, kernel.py, process.py, reader.py, recycling.py, selection.py
    :R: ← kernel_wait/, cli.py, kernels.py, test_board.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
@@ -56,6 +56,13 @@
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
    :R: → ``-``
    :R: ← history.py, kernel.py, sideband.py, waiting.py, test_delivery.py, test_kernel.py
+   :S: ``-``
+
+``selection.py`` [T]
+   :F: 筛选：哪些 kernel 合一个条件。人在页面上挑、回收器照策略收，问的都是这一处。
+   :A: Running, Filter, Pick, Sight, sights_of, matching, until_next
+   :R: → kernel.py
+   :R: ← application.py, board.py, cli.py, recycling.py, test_recycling.py, test_selection.py
    :S: ``-``
 
 ``waiting.py`` [L]
@@ -75,7 +82,7 @@
 ``board.py`` [S]
    :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
    :A: Usage, Summary, Row, Machine, Round, Board, summary_of
-   :R: → kernel.py
+   :R: → kernel.py, selection.py
    :R: ← application.py, cli.py, test_board.py, test_recycling.py
    :S: ``-``
 
@@ -103,7 +110,7 @@
 ``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：起守护进程，按对象的命令，交一格、看一眼、接着等并打出醒来那一页。
    :A: URL, NoAddressError, app, configure, daemon_commands, board_commands, kernel_commands, select_kernel, address, reachable, serve, Name, Source, cell, look, wait, main
-   :R: → kernel_wait/, header.py, waiting.py, application.py, board.py, http.py, kernel.py, kernels.py
+   :R: → kernel_wait/, header.py, waiting.py, application.py, board.py, http.py, kernel.py, kernels.py, selection.py
    :R: ← __main__.py, test_cli.py
    :S: ``-``
 
@@ -121,10 +128,10 @@
    :R: ← application.py, test_lifeline.py
    :S: ``-``
 
-``recycling.py`` [S]
-   :F: 自动回收：守护者里的一位客户端，最后操作超过时限、又不在跑的 kernel 照 ``recycle(seen=)`` 收掉。
-   :A: Sight, sights_of, due, until_next
-   :R: → kernel.py
+``recycling.py`` [T]
+   :F: 自动回收：守护者里的一位客户端，照存下来的筛选（``daemon`` 的 ``recycle_when``）用 ``recycle(seen=)`` 收。
+   :A: ``-``
+   :R: → kernel.py, selection.py
    :R: ← application.py, test_recycling.py
    :S: ``-``
 
@@ -327,9 +334,16 @@
    :S: ``-``
 
 ``test_recycling.py`` [S]
-   :F: 自动回收：到期怎样算，回收器怎样照看板与策略收（docs/explanation/design.rst 的“最后操作与回收”）。
+   :F: 自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（docs/explanation/design.rst 的“最后操作与回收”）。
    :A: ``-``
-   :R: → application.py, board.py, events.py, kernel.py, recycling.py
+   :R: → application.py, board.py, events.py, kernel.py, recycling.py, selection.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_selection.py`` [T]
+   :F: 筛选（docs/explanation/design.rst 的“最后操作与回收”）：哪些行合一个条件，下一行什么时候合上。用固定时间测。
+   :A: ``-``
+   :R: → selection.py
    :R: ← ``-``
    :S: ``-``
 

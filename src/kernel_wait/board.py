@@ -1,12 +1,14 @@
 """看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
 
-一行有两个来处，各走一个私有入口，这个对象没有命令：
+一行有两个来处，各走一个私有入口：
 
 * kernel 此刻的样子（状态、进程号、第几次拉起、最近一格、在跑的监视、最后操作、在不在跑）住在 kernel 对象里。守护者
   给每个 kernel 对象接一根 ``Runtime.views``，投影只取这几项标量（``summary_of``），变化时提交给 ``_see``；对象结束时
   投影耗尽，``_gone`` 删行。一行什么时候有、什么时候没，由投影定，看板不另作判断。
 * 读数由守护者从每一生的 cgroup 读来，不经过 kernel 与格子，每一轮交给 ``_record``。每份读数带着它读的是第几次拉起
   的那一生：重启以后，旧一生迟到的读数不落到新一生的行上。
+
+它只有一条只读的命令 ``select``：此刻合一个筛选的各行（``selection.py``），人在页面上挑、回收器照策略收用的都是它。
 
 看板单独一个对象：读数若写进 kernel 对象，每一轮都出一个新版本，观察那个 kernel 的人的静默闹钟会被一次次重拨。
 """
@@ -19,9 +21,10 @@ from datetime import datetime
 from typing import Annotated, Any, TypedDict
 
 from annotated_types import Ge, Le
-from hypermorph import Description, LiveObject, Title, Unit, UpdateMode, state_field
+from hypermorph import Description, LiveObject, Title, Unit, UpdateMode, modifies, state_field
 
-from kernel_wait.kernel import CellStatus, KernelStatus
+from kernel_wait.kernel import CellStatus, KernelStatus, wall_clock
+from kernel_wait.selection import Filter, Pick, matching, sights_of
 
 type KernelName = Annotated[str, Title("kernel")]
 type Memory = Annotated[int, Unit("MiB"), Ge(0)]
@@ -59,7 +62,7 @@ class Row(TypedDict):
     cell_status: Annotated[CellStatus | None, Title("格子")]
     watching: Annotated[int, Title("在跑的监视"), Ge(0)]
     touched: Annotated[datetime, Title("最后操作")]
-    running: Annotated[bool, Title("在跑"), Description("前台一格在执行、最近一眼还没看完，或有运行中的监视；自动回收不收在跑的")]
+    running: Annotated[bool, Title("在跑"), Description("前台一格在执行、最近一眼还没看完，或有运行中的监视")]
     memory_mib: Annotated[Memory | None, Title("内存")]
     cpu_percent: Annotated[Cpu | None, Title("CPU")]
     at: Annotated[datetime | None, Title("读到的时刻")]
@@ -92,6 +95,19 @@ class Board(LiveObject):
         UpdateMode("mapping"),
     ] = state_field(default_factory=dict)
     machine: Annotated[Machine | None, Title("这台机器"), Description("守护者最近一轮读到的主机读数")] = None
+
+    @modifies()
+    def select(self, condition: Annotated[Filter, Title("筛选")]) -> list[Pick]:
+        """挑出合筛选的。
+
+        交回此刻合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人用过它，
+        kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。
+
+        :param condition: 最后操作超过多少分钟（空着是不按时间），在跑的不选、也选或只选。
+        :returns: 合筛选的各行。
+        """
+
+        return matching(sights_of(self.kernels), condition, wall_clock())
 
     def _see(self, name: str, summary: Summary) -> None:
         """投影的入口：换上 kernel 此刻的样子。还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在 cgroup 里）；

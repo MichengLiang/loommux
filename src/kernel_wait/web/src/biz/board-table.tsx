@@ -57,7 +57,7 @@ export function BoardTable() {
   return (
     <section aria-label={kernels.title ?? '看板'} className="space-y-3">
       <h2 className="text-muted-foreground text-sm">{kernels.title ?? '看板'}</h2>
-      <RecycleBar rows={rows} selected={selected} onSelect={setSelected} now={now} />
+      <RecycleBar rows={rows} selected={selected} onSelect={setSelected} />
       <Table>
         <TableHeader>
           <TableRow>

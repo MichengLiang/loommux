@@ -23,7 +23,19 @@ def anyio_backend() -> str:
 
 
 async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce"]
+    command = [
+        sys.executable,
+        "-m",
+        "kernel_wait",
+        "serve",
+        "--port",
+        "0",
+        "--announce",
+        "--recycle-after",
+        "60",
+        "--recycle-running",
+        "include",
+    ]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=None) as server:
         assert server.stdout is not None
         try:
@@ -39,7 +51,10 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
                 # 守护者拉起每一生时交出的地址，就是它报的这一行（design.rst 的“kernel 里的 Kernels”）。
                 async with PythonClient.remote(address, client=http) as client:
                     daemon = await client.get("daemon")
-                    assert (await daemon.snapshot())["url"] == address
+                    state = await daemon.snapshot()
+                    assert state["url"] == address
+                    # 两个选项拼成同一个筛选，与页面上“设为自动回收”存下的是同一种值。
+                    assert state["recycle_when"] == {"idle_minutes": 60, "running": "include"}
         finally:
             # 进程已经自己退出时（例如参数不认得）不再发信号：退出码才是要看的原因。
             if server.returncode is None:

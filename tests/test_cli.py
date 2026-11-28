@@ -32,11 +32,25 @@ def kernel_wait(*args: str, url: str = NOWHERE, stdin: str | None = None, timeou
 
 
 @pytest.mark.parametrize(
-    "args", [["daemon", "--help"], ["board", "--help"], ["kernel", "build", "--help"], ["kernel", "build", "submit", "--help"]]
+    "args",
+    [
+        ["daemon", "--help"],
+        ["daemon", "set-recycle-when", "--help"],
+        ["board", "--help"],
+        ["board", "select", "--help"],
+        ["kernel", "build", "--help"],
+        ["kernel", "build", "submit", "--help"],
+    ],
 )
 def test_the_projected_groups_answer_help_without_connecting(args: list[str]) -> None:
     result = CliRunner().invoke(app, ["--url", NOWHERE, *args])
     assert result.exit_code == 0, result.output
+
+
+def test_serve_needs_a_time_to_say_how_running_ones_are_recycled() -> None:
+    # 没有时间的筛选存不成自动回收：用法错，在绑端口之前就说出来。
+    result = CliRunner().invoke(app, ["serve", "--port", "0", "--recycle-running", "include"])
+    assert result.exit_code == 2 and "--recycle-after" in result.output, result.output
 
 
 @pytest.mark.parametrize(
@@ -111,6 +125,16 @@ def _create(url: str, name: str) -> None:
     # 申请以后接着等：wait 等过启动，醒来就能交格子。
     ready = kernel_wait("wait", name, "--wait", "60", "--silence", "60", url=url)
     assert ready.returncode == 0 and ready.stdout == "kernel 空闲，这一生还没交过格子\n", ready
+
+
+def test_a_bash_agent_selects_with_the_same_filter(daemon_url: str) -> None:
+    # 看板的 select 是投影出来的命令：参数写一段 JSON，就是页面上那个筛选（design.rst 的“最后操作与回收”）。
+    _create(daemon_url, "picked")
+    result = kernel_wait("board", "select", "--condition", '{"idle_minutes": null, "running": "exclude"}', url=daemon_url)
+    assert result.returncode == 0, result
+    assert "picked" in {pick["name"] for pick in json.loads(result.stdout)["value"]}, result.stdout
+    later = kernel_wait("board", "select", "--condition", '{"idle_minutes": 60, "running": "include"}', url=daemon_url)
+    assert later.returncode == 0 and "picked" not in later.stdout, later
 
 
 def took(coordinate: str, *rest: str) -> str:

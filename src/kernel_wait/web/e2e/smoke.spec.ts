@@ -31,7 +31,7 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
   await expect(card.getByText('空闲')).toBeVisible()
 })
 
-test('看板写着最后操作；勾一个、确认，它带着看到的最后操作被回收，行随之消失；自动回收默认关', async ({
+test('看板写着最后操作；照筛选选中、存成自动回收再关掉；勾一个、确认，它带着看到的最后操作被回收，行随之消失', async ({
   page,
   request,
 }) => {
@@ -47,6 +47,25 @@ test('看板写着最后操作；勾一个、确认，它带着看到的最后�
   await expect(board.getByRole('columnheader', { name: '最后操作' })).toBeVisible()
   const row = board.getByRole('row').filter({ hasText: 'stale' })
   await expect(row).toContainText('刚刚')
+
+  // 筛选问看板的 select：不按时间、在跑的不选，刚申请的 stale 合上；只选在跑的，它不合。
+  const minutes = board.getByLabel('最后操作超过（分钟，空着是不按时间）')
+  await minutes.fill('')
+  await board.getByRole('button', { name: '选中合筛选的' }).click()
+  await expect(row.getByRole('checkbox', { name: '选中 stale' })).toBeChecked()
+  await board.getByRole('group', { name: '在跑的' }).getByText('只选').click()
+  await board.getByRole('button', { name: '选中合筛选的' }).click()
+  await expect(row.getByRole('checkbox', { name: '选中 stale' })).not.toBeChecked()
+
+  // 同一个筛选存成自动回收：没有时间，守护者拒收并说出原因；写上时间就存下，页面写着存的是哪一个，再关掉。
+  await board.getByRole('button', { name: '设为自动回收' }).click()
+  await expect(board.getByRole('status')).toContainText('最后操作超过多少分钟')
+  await minutes.fill('60')
+  await board.getByRole('button', { name: '设为自动回收' }).click()
+  const policy = page.getByRole('region', { name: '自动回收' })
+  await expect(policy).toContainText('最后操作超过 60 分钟的 kernel 由守护者收掉，只收在跑的')
+  await policy.getByRole('button', { name: '关掉自动回收' }).click()
+  await expect(policy).toContainText('关')
 
   await row.getByRole('checkbox', { name: '选中 stale' }).click()
   await board.getByRole('button', { name: '回收选中的（1）' }).click()

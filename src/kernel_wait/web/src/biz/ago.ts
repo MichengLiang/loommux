@@ -16,7 +16,7 @@ export function useNow(every = 10_000): number {
   return now
 }
 
-export const minutesSince = (iso: string, now: number): number => (now - Date.parse(iso)) / MINUTE
+const minutesSince = (iso: string, now: number): number => (now - Date.parse(iso)) / MINUTE
 
 export function ago(iso: string, now: number): string {
   const minutes = Math.floor(minutesSince(iso, now))

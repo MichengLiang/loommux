@@ -34,6 +34,7 @@ from kernel_wait.header import HeaderError, Reader
 from kernel_wait.http import create_app
 from kernel_wait.kernel import Kernel
 from kernel_wait.kernels import NAME_VARIABLE, URL_VARIABLE
+from kernel_wait.selection import Filter, Running
 
 URL = "http://127.0.0.1:8811"
 """环境里没有 ``KERNEL_WAIT_URL`` 时 ``--url`` 的默认值：``serve`` 默认听的那个地址。在 kernel 里不退回它。"""
@@ -146,7 +147,11 @@ def serve(
     startup: Annotated[list[str] | None, typer.Option(metavar="FILE", help="开机文件，每个 kernel 开机与重启时执行；可以给多次。")] = None,
     recycle_after: Annotated[
         int | None,
-        typer.Option(min=1, metavar="MINUTES", help="自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；不给时关。"),
+        typer.Option(min=1, metavar="MINUTES", help="自动回收：最后操作超过这么多分钟的 kernel 收掉；不给时关。"),
+    ] = None,
+    recycle_running: Annotated[
+        Running | None,
+        typer.Option(help="自动回收时在跑的怎样对待：exclude 不收（默认）、include 也收、only 只收在跑的；要与 --recycle-after 一起给。"),
     ] = None,
     announce: Annotated[bool, typer.Option(help="开始听以后往标准输出报一行实际地址。")] = False,
 ) -> None:
@@ -155,6 +160,10 @@ def serve(
     地址上装的是 kernel_wait.create_app 的全部：根地址是页面，/inspector 是检查器，三条路由交回醒来那一页。
     """
 
+    # 两个选项拼成同一个筛选（selection.Filter），与页面上“设为自动回收”存下的是同一种值；没有时间的筛选存不成策略。
+    if recycle_running is not None and recycle_after is None:
+        _fail("--recycle-running 要与 --recycle-after 一起给：自动回收的筛选要写最后操作超过多少分钟", 2)
+    recycle_when = None if recycle_after is None else Filter(idle_minutes=recycle_after, running=recycle_running or "exclude")
     # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/explanation/design.rst 的“守护者是一个
     # 宿主持有的应用”）。WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读这一行，不去探端口。
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
@@ -165,7 +174,7 @@ def serve(
         print(address(host, port), flush=True)
     runtime = Runtime()
     # 地址在绑定以后才确定（--port 0），所以在这里交给守护者：它拉起每一生时把它写进那一生的环境。
-    application = partial(daemon, startup=startup or [], recycle_after=recycle_after, url=reachable(host, port))
+    application = partial(daemon, startup=startup or [], recycle_when=recycle_when, url=reachable(host, port))
     server = RuntimeServer(create_app(runtime), runtime, host=host, port=port, application=application)
     # RuntimeServer.run() 在 trio 上运行；jupyter_client 的异步接口建在 asyncio 上（zmq.asyncio、asyncio.wait_for），
     # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。

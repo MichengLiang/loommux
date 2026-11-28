@@ -1,12 +1,12 @@
-"""自动回收：到期怎样算，回收器怎样照看板与策略收（docs/explanation/design.rst 的“最后操作与回收”）。
+"""自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（docs/explanation/design.rst 的“最后操作与回收”）。
 
-到期的规则用固定时间测；回收器在本地 Runtime 里对着几个没有进程的 kernel 对象跑，时钟拨快，不真等那么多分钟。
+合不合筛选的规则在 tests/test_selection.py 用固定时间测；这里在本地 Runtime 里对着几个没有进程的 kernel 对象跑，时钟拨快，
+不真等那么多分钟。
 """
 
-import math
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -15,16 +15,16 @@ import anyio
 import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
-from kernel_wait.application import BOARD_ID, DAEMON_ID, Daemon
+from kernel_wait.application import BOARD_ID, DAEMON_ID, Daemon, TimelessPolicyError
 from kernel_wait.board import Board, summary_of
 from kernel_wait.events import CellRunning, WatchStarted
 from kernel_wait.kernel import Kernel, wall_clock
-from kernel_wait.recycling import Sight, _recycle, due, recycle_idle, until_next
+from kernel_wait.recycling import _recycle, recycle_idle
+from kernel_wait.selection import Filter
 
 pytestmark = pytest.mark.anyio
 
 HISTORY = Path("/nonexistent/history.sqlite")
-NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -32,38 +32,13 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
-def ago(minutes: float) -> datetime:
-    return NOW - timedelta(minutes=minutes)
-
-
-SIGHTS = {
-    "old": Sight(ago(90), running=False, status="idle"),
-    "fresh": Sight(ago(10), running=False, status="idle"),
-    "busy": Sight(ago(120), running=True, status="busy"),
-    "dead": Sight(ago(61), running=False, status="dead"),
-    "leaving": Sight(ago(300), running=False, status="stopping"),
-}
-
-
-def test_due_are_those_past_the_limit_that_are_not_running_or_already_leaving() -> None:
-    assert due(SIGHTS, 60, NOW) == [("old", ago(90)), ("dead", ago(61))]
-    assert due(SIGHTS, None, NOW) == []
-
-
-def test_the_next_deadline_is_the_earliest_one_still_ahead() -> None:
-    # fresh 还差 50 分钟；old 与 dead 已经到期，由 due 交出；在跑的与在回收的不算。
-    assert until_next(SIGHTS, 60, NOW) == 50 * 60
-    assert until_next(SIGHTS, None, NOW) == math.inf
-    assert until_next({"busy": SIGHTS["busy"]}, 60, NOW) == math.inf
-
-
 @asynccontextmanager
-async def keeper(recycle_after: int | None) -> AsyncIterator[tuple[Runtime, dict[str, Kernel], PythonClient]]:
+async def keeper(recycle_when: Filter | None) -> AsyncIterator[tuple[Runtime, dict[str, Kernel], PythonClient]]:
     """看板、daemon 与三个没有进程的 kernel：idle 什么都不跑，busy 在执行一格，watching 有一个运行中的监视。"""
 
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         board = objects.open(BOARD_ID, Board())
-        objects.open(DAEMON_ID, Daemon(python="python", startup=[], open_kernel=lambda name, cwd: None, recycle_after=recycle_after))
+        objects.open(DAEMON_ID, Daemon(python="python", startup=[], open_kernel=lambda name, cwd: None, recycle_when=recycle_when))
         kernels: dict[str, Kernel] = {}
         for name in ("idle", "busy", "watching"):
             kernels[name] = objects.open(name, Kernel(cwd="/work"))
@@ -96,11 +71,20 @@ def later(minutes: float) -> Callable[[], datetime]:
 
 
 async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_running_work() -> None:
-    async with keeper(60) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
+    async with keeper(Filter(idle_minutes=60, running="exclude")) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
         await recycled(client, "idle")
         await anyio.sleep(0.2)
         assert await statuses(client) == {"idle": "stopping", "busy": "busy", "watching": "idle"}
+        tasks.cancel_scope.cancel()
+
+
+async def test_a_policy_that_includes_running_ones_recycles_them_too() -> None:
+    # 一个永不结束的监视、一格死循环，正是最像领了忘了收的；筛选说也收，它们就照收。
+    async with keeper(Filter(idle_minutes=60, running="include")) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
+        tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
+        for name in ("idle", "busy", "watching"):
+            await recycled(client, name)
         tasks.cancel_scope.cancel()
 
 
@@ -111,13 +95,39 @@ async def test_nothing_is_recycled_while_the_policy_is_off_or_the_limit_is_not_r
         assert (await statuses(client))["idle"] == "idle"
 
         daemon = await client.get(DAEMON_ID)
-        await daemon.set_recycle_after(60)
+        await daemon.set_recycle_when(Filter(idle_minutes=60, running="exclude"))
         await anyio.sleep(0.2)
         assert (await statuses(client))["idle"] == "idle", "最后操作才过了 30 分钟"
 
-        await daemon.set_recycle_after(20)
+        await daemon.set_recycle_when(Filter(idle_minutes=20, running="exclude"))
         await recycled(client, "idle")
         tasks.cancel_scope.cancel()
+
+
+async def test_a_policy_without_time_is_refused() -> None:
+    # 没有时间的筛选，每个 kernel 一申请就合上：存成策略就是一开就收。手动挑时可以这样写，存不成策略。
+    async with keeper(None) as (_runtime, _kernels, client):
+        daemon = await client.get(DAEMON_ID)
+        with pytest.raises(TimelessPolicyError):
+            await daemon.set_recycle_when(Filter(idle_minutes=None, running="exclude"))
+        assert (await daemon.snapshot())["recycle_when"] is None
+        await daemon.set_recycle_when(Filter(idle_minutes=5, running="only"))
+        await daemon.set_recycle_when()
+        assert (await daemon.snapshot())["recycle_when"] is None
+    with pytest.raises(TimelessPolicyError):
+        Daemon(python="python", startup=[], open_kernel=lambda name, cwd: None, recycle_when=Filter(idle_minutes=None, running="include"))
+
+
+async def test_the_board_selects_with_the_same_rule() -> None:
+    async with keeper(None) as (_runtime, _kernels, client):
+        board = await client.get(BOARD_ID)
+        picks = await board.select(Filter(idle_minutes=None, running="only"))
+        assert sorted(pick["name"] for pick in picks) == ["busy", "watching"]
+        assert sorted(pick["name"] for pick in await board.select(Filter(idle_minutes=None, running="exclude"))) == ["idle"]
+        # 刚申请：最后操作就是此刻，不到一分钟。
+        assert await board.select(Filter(idle_minutes=1, running="include")) == []
+        snapshot = await board.snapshot()
+        assert all(pick["touched"] == snapshot["kernels"][pick["name"]]["touched"] for pick in picks)
 
 
 async def test_a_refused_recycle_is_dropped() -> None:

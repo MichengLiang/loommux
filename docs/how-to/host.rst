@@ -64,31 +64,31 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
    (await board.snapshot()).to_dict()
 
 一个 kernel 一行：此刻的状态、最后操作、最近一格、几个监视在跑，以及这一生的内存（工作集）与 CPU，守护者每 2 秒读一遍。
-浏览器打开门的地址，“kernel 们”那一页最上面是“自动回收”一块与这张随时刷新的表：每行一个勾选框，“选中最后操作超过 N 分钟的”
-不选在跑的，“回收选中的”确认以后逐个回收、逐个报结果。下面每个 kernel 一块：最近一格写成 ``In [n]:``，代码下面是整段的原文。
+浏览器打开门的地址，“kernel 们”那一页最上面是“自动回收”一块与这张随时刷新的表：每行一个勾选框，表上方是筛选（最后操作超过
+多少分钟，在跑的不选、也选或只选），“选中合筛选的”照它勾上，“回收选中的”确认以后逐个回收、逐个报结果，“设为自动回收”把这个
+筛选交给守护者。下面每个 kernel 一块：最近一格写成 ``In [n]:``，代码下面是整段的原文。
 
 ## 回收没人用的 kernel
 
 每个 kernel 记着最后一次被操作的时刻（``touched``）：申请、交一格、看一眼、中断、重启、回收时写下；观察、翻历史与 kernel
-自己的动静（输出、格子跑完、监视结束）不算。看板每一行带着它，还带着 ``running``：一格、一眼或一个监视在跑。挑出最后操作
-超过 30 分钟、又不在跑的，逐个收掉：
+自己的动静（输出、格子跑完、监视结束）不算。看板每一行带着它，还带着 ``running``：一格、一眼或一个监视在跑。哪些该收写成一个
+筛选，问看板的 ``select``：下面挑出最后操作超过 30 分钟、又不在跑的，逐个收掉：
 
 .. code-block:: python
 
-   from datetime import datetime, timedelta
-
-   limit = datetime.now().astimezone() - timedelta(minutes=30)
-   for name, row in (await board.snapshot()).to_dict()["kernels"].items():
-       if not row["running"] and row["status"] != "stopping" and row["touched"] < limit:
-           try:
-               await (await bench.client.get(name)).recycle(seen=row["touched"])
-           except kernel_wait.OperatedSinceError as refused:
-               print(name, refused)   # 你看到以后又有人用过它
+   idle = {"idle_minutes": 30, "running": "exclude"}     # 在跑的也收写 "include"，只收在跑的写 "only"
+   for pick in await board.select(idle):
+       try:
+           await (await bench.client.get(pick["name"])).recycle(seen=pick["touched"])
+       except kernel_wait.OperatedSinceError as refused:
+           print(pick["name"], refused)   # 你看到以后又有人用过它
 
 ``seen`` 带上你看到的最后操作：这期间有人用过它，kernel 拒绝回收（``OperatedSinceError``），什么都不改。不给 ``seen`` 就是
-无条件回收。页面上的批量回收做的是同一件事。
+无条件回收。``idle_minutes`` 写 None 是不按时间。页面上的批量回收做的是同一件事，问的是同一条规则。
 
-自动回收默认关。托管时打开：``partial(kernel_wait.daemon, recycle_after=60)``，或守护进程 ``--recycle-after 60``；运行中
-``await daemon.set_recycle_after(60)`` 换时限，``await daemon.set_recycle_after()`` 关掉。守护者照同一条规则（最后操作超过时限、
-不在跑）用 ``recycle(seen=)`` 去收。它不看人还在不在：一个连着却很久没操作的 Agent、一个刚跑完还没人读的监视，到期都会
-被收；电脑睡了一夜，醒来时超过时限的在那一刻被收。
+自动回收就是把这个筛选存下来，由守护者一直照着收，默认关。托管时打开：
+``partial(kernel_wait.daemon, recycle_when={"idle_minutes": 60, "running": "exclude"})``，或守护进程 ``--recycle-after 60``
+（``--recycle-running include`` 在跑的也收）；运行中 ``await daemon.set_recycle_when(筛选)`` 换掉它，``await daemon.set_recycle_when()``
+关掉。存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``kernel_wait.TimelessPolicyError``）。守护者
+用 ``recycle(seen=)`` 去收。它不看人还在不在：一个连着却很久没操作的 Agent、一个刚跑完还没人读的监视，到期都会被收；电脑
+睡了一夜，醒来时超过时限的在那一刻被收。

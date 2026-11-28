@@ -10,13 +10,14 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 
 .. code-block:: python
 
-   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_after=None, url=None)
+   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
 ``functools.partial(kernel_wait.daemon, startup=[...])``。
-``recycle_after`` 是自动回收的初值（分钟；None 是关，见对象 ``daemon`` 的“自动回收”），同样用 ``partial`` 绑定。
+``recycle_when`` 是自动回收的初值：一个筛选（见对象 ``daemon`` 的“自动回收”），必须写 ``idle_minutes``，否则抛
+``TimelessPolicyError``；None 是关。同样用 ``partial`` 绑定。
 ``url`` 是 kernel 连回守护者的地址，宿主开的那扇门：守护者拉起每一生时把它写进那一生的环境（见“kernel 进程”），kernel 里的
 ``Kernels`` 连它；None（默认）时没有地址，kernel 里用不了 ``Kernels``。同样用 ``partial`` 绑定。
 守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
@@ -54,7 +55,10 @@ kernel 里没有地址。
 ``--startup FILE``
    开机文件，每个 kernel 开机与重启时执行；可以给多次，按给出的先后执行。
 ``--recycle-after MINUTES``
-   自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；不给时关。运行中用 ``daemon`` 的 ``set_recycle_after`` 改。
+   自动回收：最后操作超过这么多分钟的 kernel 收掉；不给时关。运行中用 ``daemon`` 的 ``set_recycle_when`` 改。
+``--recycle-running {exclude,include,only}``
+   自动回收时在跑的怎样对待：不收（默认）、也收、只收在跑的。与 ``--recycle-after`` 拼成同一个筛选
+   ``{"idle_minutes": MINUTES, "running": …}``；只给它、不给 ``--recycle-after`` 是用法错（退出码 2），在绑端口之前就报。
 ``--announce``
    开始听以后，往标准输出报一行实际地址 ``http://<host>:<port>``，这是标准输出的第一行。托管守护进程的程序用
    ``--port 0 --announce`` 起它、读这一行，不去探端口。
@@ -88,9 +92,9 @@ kernel 里没有地址。
    * - ``startup``
      - ``list[str]``
      - 开机文件的绝对路径，按执行顺序
-   * - ``recycle_after``
-     - ``int | None``
-     - 自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；None 是关（默认）。标题“自动回收”，单位分钟，不小于 1
+   * - ``recycle_when``
+     - ``Filter | None``
+     - 自动回收：存下来的筛选，合它的 kernel 由守护者收掉；None 是关（默认）。标题“自动回收”
    * - ``url``
      - ``str | None``
      - kernel 连回守护者的地址，托管时给的 ``url``（见“托管”）；拉起每一生时写进它的环境。None 时 kernel 里用不了
@@ -105,20 +109,34 @@ kernel 里没有地址。
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
 
-``set_recycle_after(minutes: int | None = None) -> None``
-   设定自动回收：把 ``recycle_after`` 换成 ``minutes``（不小于 1）；不给（页面与检查器的表单里空着）就是关。按钮上的字是
-   “设定自动回收”，参数的标题是“分钟”。立即生效：回收器按新的时限重算。
+``set_recycle_when(condition: Filter | None = None) -> None``
+   设定自动回收：把 ``recycle_when`` 换成 ``condition``；不给就是关。按钮上的字是“设定自动回收”，参数的标题是“筛选”。
+   立即生效：回收器照新的筛选重算。
+
+   * ``condition`` 的 ``idle_minutes`` 为 None 时抛 ``TimelessPolicyError``（``ValueError`` 的子类，公开的错误），
+     ``recycle_when`` 不变：没有时间的筛选，每个 kernel 一申请就合上，存下来就是一开就收。
+
+### 筛选
+
+``Filter``（``kernel_wait/selection.py``）是一个值，两个字段，人在页面上挑与守护者自动回收用的是同一种：
+
+* ``idle_minutes``（标题“最后操作超过（分钟）”）：``int``（不小于 1）或 None。一行的 ``touched`` 早于此刻减去这么多分钟
+  才合；None 是不按时间筛。
+* ``running``（标题“在跑的”）：``exclude``（不选在跑的）、``include``（也选）、``only``（只选在跑的）。“在跑”是看板那一行的
+  ``running``。
+
+状态为 ``stopping`` 的行不论筛选怎样写都不合：它已经在回收。判断一行合不合只写在 ``selection.py`` 一处，看板的 ``select``、
+页面与回收器都用它；此刻取墙上时间，与 ``touched`` 同一个钟。
 
 ### 自动回收
 
 回收器是守护者里的一位普通客户端（``kernel_wait/recycling.py``），与人在页面上做的一样，用 kernel 对象的
 ``recycle(seen=)`` 收：
 
-* ``recycle_after`` 不为 None 时，一个 kernel 到期：它的 ``touched`` 早于此刻减去 ``recycle_after`` 分钟，看板那一行的
-  ``running`` 为假，状态不是 ``stopping``。``dead`` 与 ``failed`` 照同一条算。
-* 到期时调 ``recycle(seen=那一行的 touched)``；被拒（``OperatedSinceError``，或守卫的 ``已经在回收``）就放下。
-* 它看看板的投影（每一行的 ``touched``、``running`` 与 ``status``）与 ``daemon`` 的 ``recycle_after``，睡到最早到期的那一刻；
-  投影或策略变化时重算。读数变化不惊动它，它也不轮询。
+* ``recycle_when`` 不为 None 时，合这个筛选的 kernel 就收（见“筛选”）。``dead`` 与 ``failed`` 照同一条算。
+* 合上时调 ``recycle(seen=那一行的 touched)``；被拒（``OperatedSinceError``，或守卫的 ``已经在回收``）就放下。
+* 它看看板的投影（每一行的 ``touched``、``running`` 与 ``status``）与 ``daemon`` 的 ``recycle_when``，睡到下一行因为时间
+  合上的那一刻（只有时间会让一行自己从不合变成合）；投影或策略变化时重算。读数变化不惊动它，它也不轮询。
 * 时间是墙上时间（与 ``touched`` 同一个钟）：电脑睡眠以后醒来，超过时限的在那一刻被收。
 
 
@@ -344,7 +362,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 ## 对象 ``board``
 
-看板：每个 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``。身份固定为 ``board``，没有命令。
+看板：每个 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``。身份固定为 ``board``，有一条只读的命令 ``select``。
 
 行里有两类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视、最后操作）由守护者对每个 kernel 对象的投影
 （Hypermorph 的 ``Runtime.views``）提交进来，只在这几项变化时变；读数由下面的时钟问来。
@@ -372,7 +390,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 * 取自 kernel 对象：``status``（状态，取值与标题同 kernel 对象）；``pid``（进程号，进程不在时为 None）；
   ``launch``（第几次拉起）；``cell``（最近一格的票号，还没交过格子时为 None）；``cell_status``（格子，取值与标题
   同格子的 ``status``）；``watching``（在跑的监视个数）；``touched``（最后操作）；``running``（在跑：前台一格在执行、
-  最近一眼还没看完，或有运行中的监视。“在跑”只在这里判，回收器与页面都读它）。
+  最近一眼还没看完，或有运行中的监视。“在跑”只在这里判，筛选读它）。
 * 读数：``memory_mib``（内存，单位 MiB：这一生的 cgroup 的工作集，即 ``memory.current`` 减去 ``memory.stat`` 的
   ``inactive_file``；含这一生的守夜人，约 12 MiB）；``cpu_percent``（CPU，单位 %：``cpu.stat`` 的 ``usage_usec`` 两轮之差
   除以两轮之间的时间，多核时
@@ -386,6 +404,11 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 * 每份读数带着它读的是第几次拉起的那一生；与行里的 ``launch`` 不符的放下。重启开始以后、新一生拉起之前，读数为空。
 * 进程自己退出（``dead``）以后照样读：那一生派生的进程还在它的 cgroup 里，直到重启或回收。
 * 主机读数（``Machine``）由守护者用 psutil 读：可用与总内存、全机 CPU 两轮之间的占用。
+
+``select(condition: Filter) -> list[Pick]``
+   只读命令（不改状态，不出版本）：此刻合这个筛选的各行（见对象 ``daemon`` 的“筛选”），每一项是 ``{"name": …, "touched": …}``：
+   名字，与回收时带上的那一刻（``recycle(seen=)``）。按钮上的字是“挑出合筛选的”，参数的标题是“筛选”。页面的
+   “选中合筛选的”、命令行的 ``board select --condition JSON`` 与回收器问的是同一条规则。
 
 
 ## kernel 里
@@ -855,9 +878,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: text
 
-   kernel-wait serve [--host H] [--port P] [--startup FILE]... [--recycle-after MINUTES] [--announce]
-   kernel-wait [--url URL] [--caller NAME] daemon {create,set-recycle-after,snapshot,watch} ...
-   kernel-wait [--url URL] [--caller NAME] board {snapshot,watch} ...
+   kernel-wait serve [--host H] [--port P] [--startup FILE]... [--recycle-after MINUTES] [--recycle-running R] [--announce]
+   kernel-wait [--url URL] [--caller NAME] daemon {create,set-recycle-when,snapshot,watch} ...
+   kernel-wait [--url URL] [--caller NAME] board {select,snapshot,watch} ...
    kernel-wait [--url URL] [--caller NAME] kernel NAME {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
    kernel-wait [--url URL] cell NAME [--source TEXT] [--full-output] [--wait S] [--silence S] [--watch W]...
    kernel-wait [--url URL] look NAME [--source TEXT] [--full-output] [--wait S] [--silence S]
@@ -910,7 +933,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - ``src/kernel_wait/board.py``
      - 看板：各 kernel 此刻在干什么、占多少资源，像 ``top``
    * - ``src/kernel_wait/recycling.py``
-     - 自动回收：守护者里的一位客户端，最后操作超过时限、又不在跑的 kernel 照 ``recycle(seen=)`` 收掉
+     - 自动回收：守护者里的一位客户端，照存下来的筛选用 ``recycle(seen=)`` 收
+   * - ``src/kernel_wait/selection.py``
+     - 筛选：哪些 kernel 合一个条件；看板的 ``select``、页面与回收器都用它
    * - ``src/kernel_wait/events.py``
      - 读者交给 kernel 对象的事件
    * - ``src/kernel_wait/reader.py``

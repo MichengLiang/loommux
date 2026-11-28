@@ -542,17 +542,28 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     assert (await snapshot(stale))["status"] == "idle"
     current = (await snapshot(stale))["touched"]
     await row_until(lambda row: row.get("touched") == current)
-    await stale.recycle(seen=current)
+    # 照页面的“选中合筛选的”：问看板的 select，拿它交回的那一刻去收；与自动回收是同一条规则。
+    picks = await board.select({"idle_minutes": None, "running": "exclude"})
+    pick = next(pick for pick in picks if pick["name"] == "stale")
+    assert pick["touched"] == current, (pick, current)
+    await stale.recycle(seen=pick["touched"])
     gone = await kernel_wait.wait(board, lambda state: "stale" not in state["kernels"], timeout=10)
     assert gone.reason == "reached" and "stale" not in await directory(bench.client), gone.state
-    tell("带着此刻看板上的那一刻回收：收掉了，目录与看板上都没有 stale")
+    tell("照筛选挑出 stale（board.select），带着它交回的那一刻回收：收掉了，目录与看板上都没有 stale")
 
-    await daemon.set_recycle_after(60)
-    assert (await snapshot(daemon))["recycle_after"] == 60
-    await daemon.set_recycle_after()
-    assert (await snapshot(daemon))["recycle_after"] is None
+    policy = {"idle_minutes": 60, "running": "include"}
+    await daemon.set_recycle_when(policy)
+    assert (await snapshot(daemon))["recycle_when"] == policy
+    try:
+        await daemon.set_recycle_when({"idle_minutes": None, "running": "exclude"})
+    except kernel_wait.TimelessPolicyError as refused:
+        timeless = str(refused)
+    else:
+        raise AssertionError("没有时间的筛选存不成自动回收")
+    await daemon.set_recycle_when()
+    assert (await snapshot(daemon))["recycle_when"] is None
     # 最短的时限也是一分钟，旅程不等它真到期：拨快了时钟的回收器在 tests/test_recycling.py 里验。
-    tell("自动回收设成 60 分钟，再关掉；真到期要等至少一分钟，旅程不等，tests/test_recycling.py 用拨快的时钟验")
+    tell(f"自动回收存成筛选（60 分钟、在跑的也收），再关掉；没有时间的筛选被拒：{timeless}")
 
 
 # train 里的一格：领一个兄弟 kernel，等它启动好，交一格。用的是 kernel 里的 Kernels 与原来那一套函数。
