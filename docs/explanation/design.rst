@@ -119,6 +119,12 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
      - kernel 里读一格的输出，先经同一个队列放一个路标，等记录线程处理到它
    * - 展示消息在说话者自己的线程上发布；那一刻的调用栈滤掉 IPython、ipykernel、zmq 这些框架的帧，剩下的就是说话的那段代码（实测：挂在 ``post_run_cell`` 上的钩子，``speaker.py:5 in _say``）
      - 环境的话越过上界时，凭说话处的调用栈指出是谁
+   * - kernel 用守护者的解释器启动，同一个环境里有 Hypermorph 与 kernel-wait。实测在 kernel 里写一格 ``Workbench.connect``，连回守护者就能领 kernel、交格子、等监视、看一眼。kernel 的环境里只有 ``JPY_PARENT_PID``，没有它的名字与守护者的地址
+     - kernel 里管别的 kernel 不缺能力，只缺两样事实；守护者拉起每一生时交给它
+   * - 门由宿主开（``RuntimeServer``、``bench.serve``），宿主持有的应用拿到的只有 Runtime；WSL 里连没人听的回环端口要挂约 127 秒
+     - 地址由宿主交给守护者，kernel 不猜
+   * - kernel 里 import Hypermorph 的客户端（``Workbench`` 与 ``httpx``）要 166 毫秒，kernel-wait 在 kernel 里的扩展 64 毫秒（实测）。``Workbench.connect`` 跨格子持有连接，取消只结束这一次等待
+     - kernel 里的入口开机只放一个名字，第一次用时才导入、才连
 
 
 ## 各归其位
@@ -159,6 +165,9 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
    * - kernel 的此刻
      - 守护者
      - 只有守护者同时读着每个 kernel 的消息
+   * - 守护者的地址、每个 kernel 的名字
+     - 守护者：地址由宿主交给它，名字在 ``create`` 时定下；拉起每一生时写进那一生的环境
+     - kernel 自己猜不出：宿主知道门开在哪，守护者知道每一生叫什么
 
 剩给守护者的事于是很少：按名字拉起与收掉 kernel；把每个 kernel 发出的消息归成"此刻"的样子；摆几个立即返回的
 按钮。它像 Linux 的 ``/proc`` 与 ``top``：读的那一刻给出现在的样子，不记过去。守护者自己不写任何东西：每一生的历史
@@ -178,9 +187,9 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
    守护者（一个 Python 对象；托在进程里就是守护进程）  application.py · kernel.py · board.py · recycling.py · reader.py · process.py
        │  拉起、读消息、归成此刻；每一生一个 cgroup
        ▼
-   kernel（ipykernel 进程）                            watches.py · wakeup.py · underscore.py · history.py · lifeline.py · sideband.py · header.py
+   kernel（ipykernel 进程）                            watches.py · wakeup.py · underscore.py · history.py · lifeline.py · sideband.py · header.py · kernels.py
           格子只启动；监视在事件循环上跑，自己说话；每一格的完整输出记进这一生的历史，Outputs 读它；格子头在这里化掉；
-          环境的话带上说话的地方；守护者不在了，这一生自己收掉
+          环境的话带上说话的地方；守护者不在了，这一生自己收掉；Kernels 连回守护者，管别的 kernel
 
 ### 守护者是一个宿主持有的应用
 
@@ -568,9 +577,10 @@ upsert，``output || excluded.output``）。正在跑的那一格不写：它的
 ### kernel 进程
 
 kernel 用守护者自己的解释器启动（与守护者同一个环境），加载监视登记处、唤醒、``_`` 的复原、历史的记录与
-``Outputs``、守夜人、格子头的转换与环境的话的来源（``--ext kernel_wait.watches``、``kernel_wait.wakeup``、
-``kernel_wait.underscore``、``kernel_wait.history``、``kernel_wait.lifeline``、``kernel_wait.header``、
-``kernel_wait.sideband``）以及守护者的开机文件。进程的通信套接字、连接文件与这一生的历史库放在守护者自己的
+``Outputs``、守夜人、格子头的转换、环境的话的来源与连回守护者的 ``Kernels``（``--ext kernel_wait.watches``、
+``kernel_wait.wakeup``、``kernel_wait.underscore``、``kernel_wait.history``、``kernel_wait.lifeline``、``kernel_wait.header``、
+``kernel_wait.sideband``、``kernel_wait.kernels``）以及守护者的开机文件；环境里多两个变量，这个 kernel 的名字与守护者的
+地址（下文“kernel 里的 Kernels”）。进程的通信套接字、连接文件与这一生的历史库放在守护者自己的
 临时目录里，一个 kernel 一个子目录，不落进谁的当前目录。kernel 进程自己退出时，pidfd 当场让监督知道：kernel 对象变成 ``dead``，正在跑的格子与监视记为 ``lost``，
 观察它的人随之醒来。
 
@@ -835,8 +845,9 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
   ``set_recycle_after``，看板，每个 kernel 的 ``submit``、``look``、``history``、``interrupt``、``restart``、
   ``recycle``，外加 SDK 给每个对象的 ``snapshot`` 与 ``watch``。子命令名、参数名、说明、默认值与约束都取自描述，也就是
   “在声明处说话”写下的注解与 docstring；帮助与补全不连服务。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
-  ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认 ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同），
-  ``--caller`` 署名。
+  ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``KERNEL_WAIT_URL``，没有时是
+  ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同），``--caller`` 署名（默认取 ``KERNEL_WAIT_NAME``）：在 kernel 里
+  起的命令行连的是这个 kernel 的守护者，署的是这个 kernel 的名字（下文“kernel 里的 Kernels”）。
 * 观察者那一侧的 ``cell``、``look``、``wait`` 不是对象的命令（上文“等待属于观察者”），手写：连上、取句柄、调用同名的
   函数、把醒来那一页打到 stdout。起守护进程的 ``serve`` 也手写：它是宿主，不是客户端。
 
@@ -888,6 +899,64 @@ IPython 调的是同一个函数：
 
 ``serve`` 是原来 ``python -m kernel_wait`` 的那个入口，选项不变；``python -m kernel_wait`` 现在与 ``kernel-wait`` 是同一组
 命令，起守护进程写 ``kernel-wait serve``。
+
+### kernel 里的 Kernels：每一生知道自己是谁、守护者在哪
+
+几个 Agent 在 kernel 里干活时，常要从手上的 kernel 再领一个：在旁边跑测试、跑一段长计算，或者去看另一个 Agent 的
+kernel。loommux 的每个 kernel 里都有一个 ``loommux``，为的就是这件事。
+
+这件事要的能力，kernel-wait 早就有了。kernel 用守护者自己的解释器启动，同一个环境里有 Hypermorph 与 kernel-wait（上文
+“kernel 进程”）；守护者的每一样公共能力经 Hypermorph 的句柄交出，在哪里都是同一份（上文“命令行：每一样公共能力一条
+命令”）。实测在 kernel-wait 的一个 kernel 里写一格普通的 Python，``Workbench.connect`` 连回守护者，就能领另一个 kernel、
+交格子、等监视、看一眼，醒来那一页自然套着里面那一页（约束表）。kernel 不过是又一位客户端，与命令行一样。
+
+kernel 缺的是两样它自己不知道的事实：守护者在哪，自己叫什么。kernel 的环境里只有 ``JPY_PARENT_PID``。猜默认的
+``127.0.0.1:8811``，只在守护者恰好开在那里时对，猜错了，WSL 里连一个没人听的回环端口要挂约 127 秒；署名照抄自己的
+名字，写错了也没人知道。两样都诞生在守护者那一侧：名字在 ``create`` 时定下，门开在哪个地址是宿主知道的事。所以要加的
+只有一件事：**守护者拉起每一生时，把这两样交给它**，kernel 里再有一个开机就在、第一次用时才连的入口。
+
+* 地址由宿主交给守护者。门是宿主开的（``RuntimeServer``、``bench.serve``），宿主持有的应用拿到的只有 Runtime，看不见门，
+  所以 ``daemon`` 多一个参数 ``url``：kernel 里连回来的地址。``kernel-wait serve`` 先绑好端口、再造应用，把自己的地址交
+  进去；监听在通配地址（``0.0.0.0``、``::``）上时交对应的回环地址，kernel 与守护者总在同一台电脑上。IPython 里托管时
+  先开门、再进入守护者，把门的地址绑进去（``partial(kernel_wait.daemon, url=door.address)``）；不给就没有地址。地址与
+  解释器、开机文件一样，是守护者此刻的一项常量事实，写在 ``daemon`` 对象上（字段 ``url``）。
+* 守护者拉起与重启时把它们写进 kernel 的环境：``KERNEL_WAIT_NAME`` 是名字，``KERNEL_WAIT_URL`` 是地址。没有地址时，从
+  守护者自己的环境里继承来的 ``KERNEL_WAIT_URL`` 也要去掉：守护者可能就开在另一个守护者的 kernel 里，留着它，孙辈就连到
+  祖辈那里去了（loommux 的 ``launch.py`` 同样先删掉继承来的身份）。环境变量随这一生派生的进程继承下去，kernel 里起的
+  命令行读的是同一份（上文“命令行”）。
+* kernel 里的入口是扩展 ``kernel_wait.kernels``，命名空间里多一个 ``Kernels``：``await Kernels.get("build")`` 取守护者
+  目录里任何对象的句柄（kernel、``daemon``、``board``），``await Kernels.create("build")`` 申请一个 kernel、交回它的
+  句柄，``Kernels.name`` 是自己的名字。句柄与观察者的函数还是原来那一套：``await kernel_wait.cell(build, …)``、
+  ``await build.interrupt()``。``create`` 的工作目录省略时取这个 kernel 此刻的工作目录，相对路径也按它解析：kernel 里
+  写下的路径，说的是这个 kernel 所在的地方，守护者的工作目录对它没有意义。
+* 名字开机就在，连接第一次用时才建。import Hypermorph 的客户端要 166 毫秒，kernel-wait 在 kernel 里的扩展才 64 毫秒
+  （约束表）；开机就连，每个 kernel 都付这笔账、多一个线程，不用它的也一样。``kernel_wait/__init__.py`` 的按需导入
+  守的是同一条：守护者一侧的依赖不进每个 kernel 的开机。第一次 ``get`` 或 ``create`` 时，它用 ``Workbench.connect`` 连上
+  （连接跨格子活着），只连一次，署名是这个 kernel 的名字；连接池不读环境里的代理（``trust_env=False``），回环地址不该
+  绕进代理。没有地址时这两个方法报错，说清守护者没有交出地址、托管时怎样给。
+
+几件事的含义随之确定，都与 loommux 不同：
+
+* **在一格里等另一个 kernel，这个 kernel 就是观察者。**它的主壳在这一格里忙着，与在格子里等任何东西一样。要它空着，
+  就把等待登记成监视：``watches.start("build", kernel_wait.cell(build, source));`` 这一格马上结束，等的人写 ``--watch build``；
+  ``cell`` 交回的那一页是监视的返回值，进了监视的输出。格子只启动，一层套一层也成立。
+* **中断这一格只是走开。**取消一次等待只结束观察（上文“等待属于观察者”），被等的 kernel 照常跑；要停下它，
+  ``await build.interrupt()``。loommux 把中断转发给目标（``ForwardedInterrupt``）；这里不想等了与停下那一格是两件事
+  （上文“命令行”）。
+* **名字是平铺的。**从 kernel 里领的 kernel 与别处领的一样是守护者的孩子：不在领它的那个 kernel 的 cgroup 里，也不随它
+  回收；名字照旧是全局的身份，撞了就是 ``NameTakenError``。loommux 让子 kernel 挂在主 kernel 名下、随租约回收，回答的是
+  “谁在用它”；这里“谁”是连接要回答的（上文“最后操作与回收”）。连接的署名已经是这个 kernel 的名字，以后有了连接，归属
+  从那里长出来。
+* **对自己按按钮，没有另外的规矩。**``restart``、``recycle`` 立即返回，监督随后停下进程，这一格记为 ``lost``；给自己交
+  一格，守卫照实说正在执行哪一格。
+
+它与“考虑过、因何不取”里的“在 kernel 里注入一个 Workbench”方向相反：那是 kernel 把自己的对象推出去给别人看，这里是
+kernel 作为客户端去用守护者。
+
+**以后：没有门的守护者。**IPython 里托管而不开门时，守护者没有地址可交，kernel 里的 ``Kernels`` 用不了。真有这种需要时，
+守护者在自己的临时目录里听一个 Unix 套接字，借同一个 Runtime（``RuntimeServer`` 的 ``runtime_owner="external"``）：实测
+命令一来一回 7 毫秒，门关以后再连 3.4 毫秒就被拒；目录本来就只有本账户进得去，守护者退出或被强杀时随它删掉。守护进程
+与开着门的托管都有地址，所以这一次不做。
 
 
 ## 借了谁的认识
@@ -959,6 +1028,9 @@ IPython 调的是同一个函数：
    * - 自动回收默认关、在跑的不收
      - jupyter_server 的 ``cull_idle_timeout``、``cull_busy``、``cull_connected``
      - 默认 0；忙着的不收；连着看不算用
+   * - 守护者把名字与地址写进 kernel 的环境
+     - loommux 的 ``KernelIdentity``（``identity.py``、``kernel/launch.py``）
+     - 身份与控制地址随环境交给每个 kernel；先去掉继承来的同名变量
 
 
 ## 考虑过、因何不取
@@ -1123,6 +1195,29 @@ scope 的守护者确实已经不在。
 **死掉的 kernel 立刻收（jupyter_server 的做法）。**死掉的那一生留给领它的人看它死前在干什么；最后操作超过时限，同样
 收掉。
 
+**像 loommux 那样注入一个同步的客户端。**同步的请求在格子里阻塞事件循环，所有监视随之停住（约束表第一行）；Hypermorph
+的句柄本来就是异步的，顶层 ``await`` 照常。
+
+**中断等待的那一格时，把中断转发给被等的 kernel（loommux 的 ``ForwardedInterrupt``）。**不想等了与停下那一格是两件事；
+要停下，按它的 ``interrupt``。
+
+**子 kernel 挂在领它的 kernel 名下：名字按它分范围，随它回收。**那回答的是“谁在用”，是连接的事；先另造一套归属，以后
+就和连接的身份成了两个说法。
+
+**开机就连上守护者。**每个 kernel 多 166 毫秒与一个线程，不用它的也付。
+
+**在 kernel 里默认连 ``127.0.0.1:8811``。**只在守护者恰好开在那里时对；猜错了，在 WSL 里白挂约 127 秒。
+
+**入口叫 ``kernel_wait``、``kernels``、``client`` 或 ``daemon``。**叫 ``kernel_wait``，一格 ``import kernel_wait`` 就把它
+换成模块；``kernels``、``client`` 太常见，与不叫 ``outputs`` 同一个理由；``daemon`` 已经是托管守护者的那个应用
+（``kernel_wait.daemon``），同一个词说两样东西。``Kernels`` 与 ``In``、``Out``、``Outputs`` 一族：命名空间给的、大写开头的容器。
+
+**放进开机文件。**开机文件是托管的人给 kernel 挑的环境（体征这样的工具）；``Kernels`` 是 kernel-wait 自己的一部分，与
+监视登记处、``Outputs`` 一样作为扩展加载。
+
+**守护者在 Jupyter 的通道上（旁路消息）回答 kernel 的请求。**那要在 iopub 上再造一套请求、回答与观察；Hypermorph 的协议
+与句柄已经是这一套。
+
 
 ## 边界
 
@@ -1154,3 +1249,5 @@ scope 的守护者确实已经不在。
 * 还在跑的那一格，耗时是等的人醒来时的钟减去 kernel 打下的开始时刻；隔着网络、两台机器的钟不一致时，差多少就偏多少。
   跑完的耗时两头都是 kernel 的钟，不受影响。
 * 只在 Linux（WSL2）上跑过；进程退出的发现依赖 pidfd。
+* kernel 里的 ``Kernels`` 要守护者有地址：守护进程总有；IPython 里托管时先开门，再把门的地址绑给 ``daemon``（见“kernel 里的
+  Kernels”的“以后”）。门比守护者先关（门的局部关闭）时，kernel 里再连那个地址，在 WSL 里要挂约 127 秒才失败。
