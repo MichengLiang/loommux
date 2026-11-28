@@ -10,7 +10,7 @@
 
 .. code-block:: python
 
-   kernel_wait.daemon(runtime, request_stop, *, startup=())
+   kernel_wait.daemon(runtime, request_stop, *, startup=(), reap_after=None)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
@@ -18,6 +18,7 @@
 ``kernel_wait.lifeline``）。
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
 ``functools.partial(kernel_wait.daemon, startup=[...])``。
+``reap_after`` 是自动回收的初值（分钟；None 是关，见对象 ``daemon`` 的“自动回收”），同样用 ``partial`` 绑定。
 
 在 IPython 里，交给 Workbench 托管，守护者跨格子存活：
 
@@ -45,6 +46,8 @@
    端口，默认 ``8811``；``0`` 由系统挑一个空着的。
 ``--startup FILE``
    开机文件，每个 kernel 开机与重启时执行；可以给多次，按给出的先后执行。
+``--reap-after MINUTES``
+   自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；不给时关。运行中用 ``daemon`` 的 ``set_reap_after`` 改。
 ``--announce``
    开始听以后，往标准输出报一行实际地址 ``http://<host>:<port>``，这是标准输出的第一行。托管守护进程的程序用
    ``--port 0 --announce`` 起它、读这一行，不去探端口。
@@ -76,6 +79,9 @@
    * - ``startup``
      - ``list[str]``
      - 开机文件的绝对路径，按执行顺序
+   * - ``reap_after``
+     - ``int | None``
+     - 自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；None 是关（默认）。标题“自动回收”，单位分钟，不小于 1
 
 ``create(name: str, cwd: str | None = None) -> None``
    申请一个 kernel：当场在 Runtime 里打开身份为 ``name`` 的 kernel 对象，状态 ``starting``，再由监督拉起进程。
@@ -85,6 +91,22 @@
    * 名字已被占用（包括 ``daemon`` 与 ``board``）时抛 ``NameTakenError``：``名字 build 已经在用``。
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
+
+``set_reap_after(minutes: int | None) -> None``
+   设定自动回收：把 ``reap_after`` 换成 ``minutes``（不小于 1），None 是关。按钮上的字是“设定自动回收”，参数的标题是
+   “分钟”。立即生效：回收器按新的时限重算。
+
+### 自动回收
+
+回收器是守护者里的一位普通客户端（``kernel_wait/reaping.py``），与人在页面上做的一样，用 kernel 对象的
+``recycle(seen=)`` 收：
+
+* ``reap_after`` 不为 None 时，一个 kernel 到期：它的 ``touched`` 早于此刻减去 ``reap_after`` 分钟，看板那一行的
+  ``running`` 为假，状态不是 ``stopping``。``dead`` 与 ``failed`` 照同一条算。
+* 到期时调 ``recycle(seen=那一行的 touched)``；被拒（``OperatedSinceError``，或守卫的 ``已经在回收``）就放下。
+* 它看看板的投影（每一行的 ``touched``、``running`` 与 ``status``）与 ``daemon`` 的 ``reap_after``，睡到最早到期的那一刻；
+  投影或策略变化时重算。读数变化不惊动它，它也不轮询。
+* 时间是墙上时间（与 ``touched`` 同一个钟）：电脑睡眠以后醒来，超过时限的在那一刻被收。
 
 
 ## kernel 对象
@@ -112,6 +134,10 @@
    * - ``launch``
      - ``int``
      - 第几次拉起：申请时为 1，每次 ``restart`` 加一。重启不归零的票号与它无关
+   * - ``touched``
+     - ``datetime``
+     - 最后操作：带时区的墙上时间。对象打开时写下，此后每次 ``submit``、``look``、``interrupt``、``restart``、
+       ``recycle`` 写成此刻；观察、``history``、看板的读数与 kernel 自己的动静（输出、格子跑完、监视结束）不改它
    * - ``cell``
      - ``Cell | None``
      - 最近一格；还没交过格子时为 None
@@ -136,7 +162,7 @@
      - 进程为什么起不来或为什么不在了
 
 每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、进程号、最近一格、
-第几次拉起、输出、最近一眼、这一眼的输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的
+第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的
 每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 标了文法 ``ansi``
 （终端输出，检查器照程序自己的颜色画）；``Cell`` 的 ``source`` 标了文法 ``python``。
 
@@ -246,14 +272,18 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
      - 翻这一生的历史（见“历史”）。只读，不改状态；结果只交给调用的一方
      - ``kernel 还在启动``；``kernel 正在重启``；``kernel 正在回收``；``kernel 没能启动：restart 或 recycle``
    * - ``interrupt() -> None``
-     - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时什么都不做
+     - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时什么都不做。写下 ``touched``
      - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
    * - ``restart() -> None``
      - 重启进程，重新执行开机文件；kernel 里的变量与监视随旧进程消失，旧一生派生的进程全部收掉
      - ``kernel 还在启动``；``已经在重启``；``kernel 正在回收``
-   * - ``recycle() -> None``
-     - 停下进程，收掉这一生派生的全部进程，结束这个对象
+   * - ``recycle(seen: datetime | None = None) -> None``
+     - 停下进程，收掉这一生派生的全部进程，结束这个对象。给了 ``seen``（调用的一方看到的 ``touched``）而 ``touched`` 已经不是它时，抛 ``OperatedSinceError``，什么都不改：``这个 kernel 在你看到以后又被操作过（最后操作 15:02:03），没有回收``
      - ``已经在回收``
+
+``submit``、``look``、``interrupt``、``restart`` 与 ``recycle`` 被接受时都把 ``touched`` 写成此刻；被守卫拒绝、或
+``recycle`` 因 ``seen`` 对不上而拒绝时不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
+``seen`` 的标题是“看到的最后操作”。
 
 ``submit`` 与 ``look`` 的 ``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``（检查器里用代码编辑器填）。
 它们先读 ``source`` 第一行的格子头（见“格子头”）：语法不对，或 ``look`` 的格子头写了 ``--watch``，``ValueError``，
@@ -300,7 +330,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 看板：每个 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``。身份固定为 ``board``，没有命令。
 
-行里有两类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视）由守护者对每个 kernel 对象的投影
+行里有两类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视、最后操作）由守护者对每个 kernel 对象的投影
 （Hypermorph 的 ``Runtime.views``）提交进来，只在这几项变化时变；读数由下面的时钟问来。
 
 守护者每 2 秒读一遍每一生的 cgroup（见“kernel 进程”），把读数提交进来。读的是文件，不经过 kernel 与格子：kernel 正忙、
@@ -325,7 +355,8 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 * 取自 kernel 对象：``status``（状态，取值与标题同 kernel 对象）；``pid``（进程号，进程不在时为 None）；
   ``launch``（第几次拉起）；``cell``（最近一格的票号，还没交过格子时为 None）；``cell_status``（格子，取值与标题
-  同格子的 ``status``）；``watching``（在跑的监视个数）。
+  同格子的 ``status``）；``watching``（在跑的监视个数）；``touched``（最后操作）；``running``（在跑：前台一格在执行、
+  最近一眼还没看完，或有运行中的监视。“在跑”只在这里判，回收器与页面都读它）。
 * 读数：``memory_mib``（内存，单位 MiB：这一生的 cgroup 的工作集，即 ``memory.current`` 减去 ``memory.stat`` 的
   ``inactive_file``；含这一生的守夜人，约 12 MiB）；``cpu_percent``（CPU，单位 %：``cpu.stat`` 的 ``usage_usec`` 两轮之差
   除以两轮之间的时间，多核时
@@ -748,6 +779,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - kernel 对象：此刻的状态、命令与守卫
    * - ``src/kernel_wait/board.py``
      - 看板：各 kernel 此刻在干什么、占多少资源，像 ``top``
+   * - ``src/kernel_wait/reaping.py``
+     - 自动回收：守护者里的一位客户端，最后操作超过时限、又不在跑的 kernel 照 ``recycle(seen=)`` 收掉
    * - ``src/kernel_wait/events.py``
      - 读者交给 kernel 对象的事件
    * - ``src/kernel_wait/reader.py``
