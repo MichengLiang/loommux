@@ -1,9 +1,9 @@
+import { SectionHeading } from '@/shell/section-heading'
+
 export function Sample() {
   return (
     <section>
-      <h3 className="text-muted-foreground text-sm font-medium tracking-[0.12em] uppercase">
-        示例
-      </h3>
+      <SectionHeading>示例</SectionHeading>
       <p className="text-muted-foreground mt-2 text-sm">
         下面这段就是上面的设置正在起作用的样子。改一项，这里立刻变。
       </p>

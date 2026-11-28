@@ -6,7 +6,7 @@ import { type ObjectLife, type WatchStatus, sameLife } from '@hypermorph/state'
  *
  * 设值器的效果是命令自己陈述的：只改一个字段，新值就是那个参数。所以点下的那一刻就知道该显示什么，记成一项
  * “我发出、还没落定的设定”，视图里那个字段的值取最后一项。什么时候放下看这次提交的版本：回答与回声没有固定的
- * 先后，跟不上的读者直接收到更新的基线、跳过中间版本，别人也可能紧接着改了同一个字段，“等字段变成我点的值”
+ * 先后，追赶更新或替代基线都可能跳过中间版本，别人也可能紧接着改了同一个字段，“等字段变成我点的值”
  * 可能永远等不到。
  */
 
@@ -35,7 +35,7 @@ export interface Observed {
 export function settled(pending: Pending, observed: Observed): boolean {
   if (observed.status === 'closed' || observed.status === 'absent') return true
   if (pending.life !== null && observed.life !== null && !sameLife(pending.life, observed.life)) return true
-  // 是“不小于”：跟不上的读者跳过中间版本，直接拿到更新的基线。
+  // 观察不保证交付这次提交的版本，读者可能直接接到更晚的一版。
   return pending.version !== null && observed.version !== null && observed.version >= pending.version
 }
 

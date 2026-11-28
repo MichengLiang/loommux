@@ -13,14 +13,8 @@ export function Reset() {
 
   return (
     <footer className="flex items-center gap-4 border-t pt-8">
-      {/* data-variant / data-size 让 index.css 认出它是哪种按钮（README「焦点、禁用与小字号」）。 */}
-      <Button
-        variant="outline"
-        data-variant="outline"
-        data-size="default"
-        onClick={reset}
-        disabled={!changed}
-      >
+      {/* 变体与尺寸由 Button 自己输出（index.css 的禁用与字号规则靠它们认按钮）。 */}
+      <Button variant="outline" onClick={reset} disabled={!changed}>
         恢复默认
       </Button>
       <span className="text-muted-foreground text-sm">

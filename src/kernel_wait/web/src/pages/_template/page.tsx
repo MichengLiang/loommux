@@ -19,6 +19,7 @@
  *   - 否定要有本。「没选 X」必须给出它在你这里不成立的具体原因。
  */
 import { PageBody, PageHeader } from '@/shell/page-chrome'
+import { SectionHeading } from '@/shell/section-heading'
 
 export default function Page() {
   return (
@@ -33,9 +34,7 @@ export default function Page() {
         </header>
 
         <section>
-          <h3 className="text-sm font-medium tracking-[0.12em] text-muted-foreground uppercase">
-            小节标题
-          </h3>
+          <SectionHeading>小节标题</SectionHeading>
           <div className="mt-4 rounded-xl border p-4">
             <p className="text-sm">内容。</p>
           </div>

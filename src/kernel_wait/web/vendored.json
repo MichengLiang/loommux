@@ -2,7 +2,7 @@
   "sources": {
     "poc": {
       "path": "../../../../../poc/reui-poc",
-      "commit": "5e6628b8898fb55640734e5d4351994ab0caf14d",
+      "commit": "b86f66f67d9169d2ac38a78872d366c4f7becdf9",
       "take": [
         {
           "from": "src/shell/",
@@ -142,7 +142,7 @@
     {
       "file": "src/app.css",
       "from": "poc/src/index.css",
-      "sha256": "690d4379d4a22d2c66f6aa646bc5d3906238d58f95643e6a2ae87e43235f4d23"
+      "sha256": "df75e15df76ca6e42d07799c15c26ba9a60bab7837c06e9139ab01252af3c610"
     },
     {
       "file": "src/components/live/ansi.tsx",
@@ -192,7 +192,7 @@
     {
       "file": "src/components/live/pending.ts",
       "from": "sdk/live/pending.ts",
-      "sha256": "b348d60f05a15ffd9b22573567c6d47760823ac955610760adaef81a4796061e"
+      "sha256": "2f7e692959ff2eb00762d2f9df73e94c85003d11ba1e75d01afb08d4adcf9ab6"
     },
     {
       "file": "src/components/live/provenance.ts",
@@ -227,7 +227,7 @@
     {
       "file": "src/components/live/watching.tsx",
       "from": "sdk/live/watching.tsx",
-      "sha256": "ad35a81c3ba4e33a8a6c139b2d7ea519d3bef5958e030be44492a74ab29f2c92"
+      "sha256": "7761849a21e9b0c0e2f40b3c588d63af99b17b1df8c182f326df9d134e0adf29"
     },
     {
       "file": "src/components/reui/number-field.tsx",
@@ -237,7 +237,7 @@
     {
       "file": "src/components/ui/button.tsx",
       "from": "poc/src/components/ui/button.tsx",
-      "sha256": "313353436d0fcc8e44ab470adb614b9fd013d28626f624328ea0d66d41a6c81b"
+      "sha256": "c635b418a7ee7d1375f9a4764fa7aa98b3664e7d52905c41441bcd1dfabf4bca"
     },
     {
       "file": "src/components/ui/checkbox.tsx",
@@ -337,7 +337,7 @@
     {
       "file": "src/pages/_template/page.tsx",
       "from": "poc/src/pages/_template/page.tsx",
-      "sha256": "67df082557c010a1b0880babbc2147e5c3b21a567f0d5275e021617d8e7415b7"
+      "sha256": "c96f831cdcd282f5b745dff1a3a6d4e814d7db91ef94d5ccec875e32e731088c"
     },
     {
       "file": "src/pages/registry.ts",
@@ -372,7 +372,7 @@
     {
       "file": "src/pages/settings/reset.tsx",
       "from": "poc/src/pages/settings/reset.tsx",
-      "sha256": "84e431b6c73239a402a5b474c817d6af6e7d7157a262929c85e5ff4779b2a877"
+      "sha256": "64ec79df93977c0d724e5c9e19287a980bb88da7797e340d694d4d3ce7ac1400"
     },
     {
       "file": "src/pages/settings/row.tsx",
@@ -382,12 +382,12 @@
     {
       "file": "src/pages/settings/sample.tsx",
       "from": "poc/src/pages/settings/sample.tsx",
-      "sha256": "eb88ec758d1b5eae457ba2d13b2a9aed3f21cdfa877e04dd012fcb763199e981"
+      "sha256": "15230e4b020772e420cd38dde7bb73460cf66a400fe43ae353120a8dd497e46a"
     },
     {
       "file": "src/pages/settings/section.tsx",
       "from": "poc/src/pages/settings/section.tsx",
-      "sha256": "84db3ab8e909b8ad7f586dd1e90f238e6d618bce7412ec609a8bd89f5d9bdc07"
+      "sha256": "c61c39f11f3b10abbfac1d85fc339cd0d4c5e551ce19e0b7c2f9b01a1bce52c5"
     },
     {
       "file": "src/pages/settings/segmented.tsx",
@@ -477,12 +477,17 @@
     {
       "file": "src/shell/page-chrome.tsx",
       "from": "poc/src/shell/page-chrome.tsx",
-      "sha256": "f245171f823e4c09cffa346b98f8eaaa0c12fb1701c6a408059d5ff3b1035705"
+      "sha256": "0df54714f887673346b3027d446c9ca7c9451ec332fee5f7af59cbcfe67a026f"
     },
     {
       "file": "src/shell/page-context.tsx",
       "from": "poc/src/shell/page-context.tsx",
       "sha256": "daa4c0314ac50cf4ae83f6c7bbeb8ec0b5a5784668721b164fab4ff2f3ed7a49"
+    },
+    {
+      "file": "src/shell/section-heading.tsx",
+      "from": "poc/src/shell/section-heading.tsx",
+      "sha256": "68da345a2c38893a1b08da1531e421c48fdbe5dd3a2fe30a5bf13dc783cb87d8"
     },
     {
       "file": "src/shell/shell-prefs.ts",

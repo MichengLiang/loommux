@@ -39,7 +39,7 @@ const WatchContext = createContext<ObjectWatch | null>(null)
 const DescriptorContext = createContext<DescriptorCache | null>(null)
 const CallerContext = createContext<string | null>(null)
 const BaseUrlContext = createContext('')
-// 页面藏起时这一页的持有都暂停：后台标签页没有人在看，收到的帧只是攒着等被下一份基线盖掉。
+// 后台标签页没有人在看；恢复时服务端从这一页手里的版本接上，近期增量接不上才交基线。
 const PageHiddenContext = createContext(false)
 
 function subscribeVisibility(onChange: () => void) {

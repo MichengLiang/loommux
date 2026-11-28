@@ -43,7 +43,7 @@ export function PageHeader({
     <header
       data-header={kind}
       className={cn(
-        'flex h-14 shrink-0 items-center gap-3 border-b px-4 md:px-8',
+        'h-14 shrink-0 border-b',
         /*
           吸顶时半透明 + 模糊：底下的正文要还能看出「下面有字」，但一个也读不清。
           80% 与 90% 两档都试过，字影会拖成一层灰雾；90% 正好。
@@ -53,26 +53,42 @@ export function PageHeader({
       )}
     >
       {/*
-        窄屏时侧栏是抽屉，页面上没有那块面可点，触发器只能落在这里。
-        对象不在场，才另找门口。
+        背景与分隔线留在 <header> 上，全出血；横向边线在这一层。
+        max-w 与 padding 和 PageBody 逐字相同，页头内容因此与正文落在同一条左右边线上。
+        那条边线不能加到 <header> 自己身上：粘顶的模糊层会跟着缩到 56rem，滚动时右边
+        露出一条没被盖住的正文（见 PageBody 的注释）。
       */}
-      {isMobile && <SidebarTrigger className="-ml-1" aria-label="打开侧栏" />}
+      <div className="mx-auto flex h-full w-full max-w-[max(56rem,calc(var(--app-measure)_+_4rem))] items-center gap-3 px-4 md:px-8">
+        {/*
+          窄屏时侧栏是抽屉，页面上没有那块面可点，触发器只能落在这里。
+          对象不在场，才另找门口。
+        */}
+        {isMobile && <SidebarTrigger className="-ml-1" aria-label="打开侧栏" />}
 
-      {/*
-        tabs 那一类把标题收进 sr-only：页头已经被分面占满，再摆一个大标题
-        会挤掉真正要点的东西。但 h1 不能没有——一页一个 h1 是读屏软件的
-        第一个路标。
-      */}
-      <h1 className={withTabs ? 'sr-only' : 'truncate text-sm font-medium'}>{zh}</h1>
-      {!withTabs && <span className="text-muted-foreground truncate font-mono text-xs">{en}</span>}
-      {/*
-        分面在窄屏要能横向滚，但不能纵向滚：h-full 让它撑满头这条 56px，
-        否则 overflow-x:auto 会把 overflow-y 也算成 auto，边框和焦点环会被裁掉。
-      */}
-      {nav && <div className="flex h-full min-w-0 flex-1 items-center overflow-x-auto">{nav}</div>}
-      <div className="ml-auto flex items-center gap-2">
-        <span className="text-muted-foreground hidden truncate text-sm sm:inline">{blurb}</span>
-        {actions}
+        {/*
+          tabs 那一类把标题收进 sr-only：页头已经被分面占满，再摆一个大标题
+          会挤掉真正要点的东西。但 h1 不能没有——一页一个 h1 是读屏软件的
+          第一个路标。
+        */}
+        <h1 className={withTabs ? 'sr-only' : 'truncate shrink-0 text-sm font-medium'}>{zh}</h1>
+        {!withTabs && (
+          <span className="text-muted-foreground truncate font-mono text-xs">{en}</span>
+        )}
+        {/*
+          分面在窄屏要能横向滚，但不能纵向滚：h-full 让它撑满头这条 56px，
+          否则 overflow-x:auto 会把 overflow-y 也算成 auto，边框和焦点环会被裁掉。
+        */}
+        {nav && (
+          <div className="flex h-full min-w-0 flex-1 items-center overflow-x-auto">{nav}</div>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {/*
+            lg 而不是 sm：768 到 1024 之间侧栏占着整整一列，页头剩下的宽度放不下
+            「标题 + 英文名 + 这句说明 + 页级动作」。说明是帮助语，先让位给标题与动作。
+          */}
+          <span className="text-muted-foreground hidden truncate text-sm lg:inline">{blurb}</span>
+          {actions}
+        </div>
       </div>
     </header>
   )
@@ -81,9 +97,12 @@ export function PageHeader({
 /**
  * 内容列：正文的宽度、行宽与内边距。
  *
- * 它和页头是两件事，所以分成两个组件：页头贴着内容列的边（全出血），
- * 正文才受行宽的约束。合成一个，粘顶的页头就会被 max-w 缩进，右边露出
- * 一条滚动时才会发现的白边。
+ * 它和页头是两个组件，但共用同一组横向边线：PageHeader 的内层容器与这里的
+ * max-w、padding 逐字相同，页头的内容因此和正文落在同一条左右边线上。
+ *
+ * 边线必须在页头内部那一层，不能在 <header> 自己身上：header 还要负责全出血的
+ * 背景与分隔线（粘顶时是那条 backdrop-blur 的模糊层）。把 max-w 加到 header 上，
+ * 模糊层就只有 56rem 宽，滚动时右边露出一条没被盖住的正文。
  *
  * 这一栏不窄于一行：平时 56rem，行宽设得更宽时跟着行宽走，不限（--app-measure 是 100%）时铺满。
  * 加的 4rem 是宽屏两侧的内边距（md:px-8）：这个上限只在内容列宽过 56rem 时起作用，那时已在 md 以上。

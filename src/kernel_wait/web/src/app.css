@@ -151,16 +151,29 @@
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.359 0 0); /* +0.09 */
+  --secondary: oklch(0.214 0 0); /* 与 muted 同值，理由见下 */
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.359 0 0); /* +0.09 */
   /*
-      次要字要在它落到的最亮一层（muted 0.359）上过 APCA |Lc| 60：0.81 在那里
-      是 Lc 60、6.0:1。shadcn 的 0.708 在抬高后的 muted 上只有 Lc 42、4.21:1，
-      在它自己的 0.269 上也只有 Lc 48。深色按 APCA 判，见 scripts/check-contrast.mjs。
+      深色四档与浅色同构：card 0.295 > background 0.235 > muted 0.214 > press 0.195。
+      浅色是 1.0 > 0.991 > 0.97 > 0.952，muted 落在背景之下 0.021、按下之上 0.018；
+      深色照抄这两个距离，所以 muted 也在背景之下。
+
+      为什么不跟着 shadcn 的阶梯往亮走（0.359）：muted 最广的用处是 `hover:bg-muted`，
+      也就是 outline 与 ghost 按钮的悬停底，而按钮就站在 background 上。往亮走，悬停变成「变亮」，
+      与浅色方向相反，也与「暗读作按下」这条约束相反。
+
+      card 里的凹陷因此比浅色深（0.295 − 0.214 = 0.081，浅色是 0.03）：这是 card 被抬高
+      0.06 之后「muted 低于背景」的必然结果，不是另一个选择。要让 card 内的凹陷与浅色同深，
+      该动的是 card 与 background 的间距，不是 muted 的方向。
+    */
+  --muted: oklch(0.214 0 0);
+  /*
+      次要字落在最亮的一层是 card 0.295（不再是 muted）：0.81 在那里是 |Lc| 64.7、7.68:1，
+      在 muted 0.214 上 |Lc| 67.8、9.72:1，两处都过。shadcn 的 0.708 在 card 上只有 |Lc| 42。
+      深色按 APCA 判，见 scripts/check-contrast.mjs。
     */
   --muted-foreground: oklch(0.81 0 0);
-  --accent: oklch(0.359 0 0); /* +0.09 */
+  --accent: oklch(0.214 0 0); /* 与 muted 同值：浮层里的悬停项压到 popover 之下，读作按下 */
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
