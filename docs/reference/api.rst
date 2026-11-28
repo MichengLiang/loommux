@@ -24,6 +24,9 @@
    :members: submit, look, history, interrupt, restart, recycle
    :member-order: bysource
 
+.. autoexception:: kernel_wait.kernel.OperatedSinceError
+   :show-inheritance:
+
 .. autoclass:: kernel_wait.kernel.Cell
    :show-inheritance:
 

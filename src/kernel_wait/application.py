@@ -1,4 +1,4 @@
-"""守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数。
+"""守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
 
 守护者是 Hypermorph 的宿主持有的应用：IPython 里交给 ``Workbench.enter``，进程里交给 ``RuntimeServer`` 的
 ``application``（``__main__``）。它按名字拉起与收掉 kernel，每个 kernel 是 Runtime 里的一个对象；没有任何东西落盘，
@@ -17,7 +17,6 @@ import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime
 from functools import partial
 from os import PathLike
 from pathlib import Path
@@ -25,7 +24,7 @@ from typing import Annotated, Any
 
 import anyio
 import psutil
-from annotated_types import MinLen
+from annotated_types import Ge, MinLen
 from anyio.abc import TaskGroup
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 from hypermorph import (
@@ -38,14 +37,17 @@ from hypermorph import (
     Runtime,
     SourceTask,
     Title,
+    Unit,
+    modifies,
     state_field,
 )
 
 from kernel_wait.board import Board, Machine, Round, Usage, summary_of
 from kernel_wait.events import Event
-from kernel_wait.kernel import CellStatus, Kernel, KernelStatus
+from kernel_wait.kernel import CellStatus, Kernel, KernelStatus, wall_clock
 from kernel_wait.process import KernelProcess
 from kernel_wait.reader import Translator, pump
+from kernel_wait.recycling import recycle_idle
 
 DAEMON_ID = "daemon"
 BOARD_ID = "board"
@@ -84,6 +86,9 @@ class NameTakenError(ValueError):
     """这个名字已经有一个对象在用。"""
 
 
+type Minutes = Annotated[int, Ge(1)]
+
+
 class Daemon(LiveObject):
     """守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。"""
 
@@ -91,10 +96,20 @@ class Daemon(LiveObject):
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
+    # 默认关：回收撤不回来，变量与这一生的历史随之没了（docs/explanation/design.rst 的“最后操作与回收”）。
+    recycle_after: Annotated[
+        Minutes | None,
+        Title("自动回收"),
+        Unit("分钟"),
+        Description("最后操作超过这么多分钟、又不在跑的 kernel 收掉；空着是关"),
+    ] = None
 
-    def __init__(self, *, python: str, startup: list[str], open_kernel: Callable[[str, str], None]) -> None:
+    def __init__(
+        self, *, python: str, startup: list[str], open_kernel: Callable[[str, str], None], recycle_after: int | None = None
+    ) -> None:
         self.python = python
         self.startup = startup
+        self.recycle_after = recycle_after
         self._open_kernel = open_kernel
 
     def create(self, name: Annotated[str, MinLen(1), Title("名字")], cwd: Annotated[str | None, Title("工作目录")] = None) -> None:
@@ -112,16 +127,33 @@ class Daemon(LiveObject):
         except DuplicateObjectError:
             raise NameTakenError(f"名字 {name} 已经在用") from None
 
+    @modifies("recycle_after")
+    def set_recycle_after(self, minutes: Annotated[Minutes | None, Title("分钟")]) -> None:
+        """设定自动回收。
+
+        最后操作超过 minutes 分钟、又不在跑的 kernel 由守护者收掉；空着是关。立即生效：回收器按新的时限重算。
+
+        :param minutes: 时限，单位分钟，不小于 1；None 是关。
+        """
+
+        self.recycle_after = minutes
+
 
 @asynccontextmanager
 async def daemon(
-    runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = ()
+    runtime: Runtime,
+    request_stop: Callable[[], None],
+    *,
+    startup: Sequence[str | PathLike[str]] = (),
+    recycle_after: int | None = None,
 ) -> AsyncIterator[Daemon]:
     """守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
 
     :param runtime: 宿主的 Runtime。
     :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
     :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
+    :param recycle_after: 自动回收的初值：最后操作超过这么多分钟、又不在跑的 kernel 收掉；None 是关。运行中用 daemon
+        对象的 ``set_recycle_after`` 改。
     """
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
@@ -139,8 +171,13 @@ async def daemon(
                 runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
 
             tasks.start_soon(_spot, runtime, objects, lives, files, Path(sockets), tasks, name="kernel-wait directory")
+            keeper = objects.open(
+                DAEMON_ID, Daemon(python=sys.executable, startup=files, open_kernel=open_kernel, recycle_after=recycle_after)
+            )
+            # 回收器看 daemon 对象的策略，所以在它打开以后起。
+            tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID), name="kernel-wait recycling")
             try:
-                yield objects.open(DAEMON_ID, Daemon(python=sys.executable, startup=files, open_kernel=open_kernel))
+                yield keeper
             finally:
                 tasks.cancel_scope.cancel()
 
@@ -364,7 +401,7 @@ async def _rounds(lives: Mapping[str, _Life]) -> AsyncIterator[Round]:
             cpu: float | None = None
             if (last := previous.get(life.cgroup)) is not None and now > last[1]:
                 cpu = round((used - last[0]) / ((now - last[1]) * 1e6) * 100, 1)
-            answers[name] = Usage(launch=life.launch, memory_mib=round(memory / _MIB), cpu_percent=cpu, at=datetime.now().astimezone())
+            answers[name] = Usage(launch=life.launch, memory_mib=round(memory / _MIB), cpu_percent=cpu, at=wall_clock())
         # 只留这一轮读到的：收走了的一生离开这里。
         previous = sampled
         yield Round(answers, None if first else _machine())

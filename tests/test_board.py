@@ -40,8 +40,20 @@ MACHINE = Machine(available_mib=9000, total_mib=16000, cpu_percent=3.0)
 EMPTY = {"memory_mib": None, "cpu_percent": None, "at": None}
 
 
+T0 = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
+
+
 def summary(status: KernelStatus = "idle", pid: int | None = 1, cell: str | None = None, watching: int = 0, launch: int = 1) -> Summary:
-    return Summary(status=status, pid=pid, launch=launch, cell=cell, cell_status=None if cell is None else "running", watching=watching)
+    return Summary(
+        status=status,
+        pid=pid,
+        launch=launch,
+        cell=cell,
+        cell_status=None if cell is None else "running",
+        watching=watching,
+        touched=T0,
+        running=status == "busy" or watching > 0,
+    )
 
 
 def usage(memory_mib: int, at: datetime, launch: int = 1) -> Usage:
@@ -158,15 +170,46 @@ def test_a_summary_takes_only_the_scalars_of_a_kernel() -> None:
         "status": "busy",
         "pid": 7,
         "launch": 2,
+        "touched": T0,
         "cell": {"ticket": "cell-3", "number": 2, "source": "x", "status": "running", "error": None},
+        "glance": None,
         "output": "lots\n" * 100,
         "watches": {"a": {"status": "running", "output": "", "error": None}, "b": {"status": "ok", "output": "", "error": None}},
         "notices": [],
     }
-    assert summary_of(state) == Summary(status="busy", pid=7, launch=2, cell="cell-3", cell_status="running", watching=1)
-    assert summary_of({**state, "cell": None, "watches": {}}) == Summary(
-        status="busy", pid=7, launch=2, cell=None, cell_status=None, watching=0
+    assert summary_of(state) == Summary(
+        status="busy", pid=7, launch=2, cell="cell-3", cell_status="running", watching=1, touched=T0, running=True
     )
+    assert summary_of({**state, "cell": None, "watches": {}}) == Summary(
+        status="busy", pid=7, launch=2, cell=None, cell_status=None, watching=0, touched=T0, running=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "glance", "watch", "running"),
+    [
+        ("idle", None, "ok", False),
+        ("busy", None, "ok", True),
+        ("idle", "queued", "ok", True),
+        ("idle", "running", "ok", True),
+        ("idle", "ok", "ok", False),
+        ("idle", None, "running", True),
+        ("dead", "lost", "lost", False),
+    ],
+)
+def test_running_means_a_cell_a_glance_or_a_watch_is_still_going(status: str, glance: str | None, watch: str, running: bool) -> None:
+    """“在跑”只在投影里判：前台一格在执行、最近一眼还没看完，或有运行中的监视；自动回收不收在跑的。"""
+
+    state = {
+        "status": status,
+        "pid": None,
+        "launch": 1,
+        "touched": T0,
+        "cell": None,
+        "glance": None if glance is None else {"ticket": "look-1", "status": glance},
+        "watches": {"w": {"status": watch}},
+    }
+    assert summary_of(state)["running"] is running
 
 
 async def test_a_life_reads_as_its_working_set_and_cpu_time(tmp_path: Path) -> None:

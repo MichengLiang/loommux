@@ -13,6 +13,7 @@ import os
 import re
 import signal
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 
@@ -88,6 +89,16 @@ type Speaker = tuple[str, str]
 """一个说话者的认法：登记的名字，或说话处的文件与函数。"""
 
 
+def wall_clock() -> datetime:
+    """此刻的墙上时间，带本地时区。最后操作与看板的读数用同一个钟（``docs/explanation/design.rst`` 的“最后操作与回收”）。"""
+
+    return datetime.now().astimezone()
+
+
+class OperatedSinceError(ValueError):
+    """回收时带上的 ``seen`` 已经不是这个 kernel 的最后操作：调用的一方看到以后，又有人操作过它。"""
+
+
 @dataclass
 class _Said:
     """一个说话者在这一格说了多少；越过上界以后，报告照越线的那一句写。"""
@@ -144,12 +155,21 @@ class Entry(TypedDict):
 class Kernel(LiveObject):
     """一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。"""
 
+    public_errors = (OperatedSinceError,)
+
     status: Annotated[KernelStatus, Title("状态")] = "starting"
     cwd: Annotated[str, Title("工作目录")] = ""
     pid: Annotated[int | None, Title("进程号")] = None
     # 监督读的投影不变时不产出：连按两次重启，两次的“重启中”一模一样，带上次数才认得出第二次；结论与事件也凭它认出
     # 自己是不是旧一生的。
     launch: Annotated[int, Title("第几次拉起"), Description("申请时为 1，每次重启加一"), Ge(1)] = 1
+    # 只记使用者主动做的事（loommux 租约的 requested_at 口径）：kernel 自己的输出、格子跑完、监视结束都不算，看也不算；
+    # 回收器按它判到期，回收时带上它核对（docs/explanation/design.rst 的“最后操作与回收”）。
+    touched: Annotated[
+        datetime,
+        Title("最后操作"),
+        Description("申请、交一格、看一眼、中断、重启、回收的时刻，取最近的一次；看、翻历史与 kernel 自己的动静不算"),
+    ] = state_field(default_factory=wall_clock)
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/explanation/design.rst）。这一格没跑完，
     # 它打印的都是此刻，不裁（docs/explanation/design.rst 的“kernel 对象只放此刻”）。
@@ -186,7 +206,7 @@ class Kernel(LiveObject):
         # 这一生的历史库：监督在这一生就绪时交来。路径由监督在事务外建的目录定，所以不在打开对象时给。
         self._history: Path | None = None
 
-    @modifies("cell", "output", "notices", "status")
+    @modifies("cell", "output", "notices", "status", "touched")
     def submit(
         self,
         source: Annotated[str, MinLen(1), Title("代码"), Language("python")],
@@ -215,9 +235,10 @@ class Kernel(LiveObject):
         self._said = {}
         self._speakers = []
         self.status = "busy"
+        self.touched = wall_clock()
         return ticket
 
-    @modifies("glance", "glance_output")
+    @modifies("glance", "glance_output", "touched")
     def look(
         self,
         source: Annotated[str, MinLen(1), Title("代码"), Language("python")],
@@ -240,6 +261,7 @@ class Kernel(LiveObject):
         ticket = f"look-{self._looks}"
         self.glance = Cell(ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output)
         self.glance_output = ""
+        self.touched = wall_clock()
         return ticket
 
     @modifies()
@@ -285,7 +307,7 @@ class Kernel(LiveObject):
             ]
         return sorted(entries, key=lambda entry: entry["number"])
 
-    @modifies()
+    @modifies("touched")
     def interrupt(self) -> None:
         """中断正在执行的格子。
 
@@ -293,9 +315,10 @@ class Kernel(LiveObject):
         什么都不做。
         """
 
-        # 不改状态的命令什么都不提交，没有要回滚的东西：信号就在这里发，不经过监督（docs/explanation/design.rst 的“监督看已经提交的
-        # 状态”）。守卫保证这一格正在执行，进程号就在。
+        # 它只写下最后操作，不改监督看的任何一项，所以信号就在这里发，不经过监督（docs/explanation/design.rst 的“监督看已经
+        # 提交的状态”）。事务若回滚，丢的只是这一条记录，信号本身是真发出去了的。守卫保证这一格正在执行，进程号就在。
         assert self.pid is not None
+        self.touched = wall_clock()
         # 不对进程组发：组里混着监视起的子进程，执行格子期间起的那些收到 SIGINT 就会退出。前台在 kernel 里面才分得清
         # （docs/explanation/design.rst 的“中断只打前台”）。
         # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
@@ -303,7 +326,7 @@ class Kernel(LiveObject):
             os.kill(self.pid, signal.SIGINT)
 
     @irreversible
-    @modifies("status", "launch")
+    @modifies("status", "launch", "touched")
     def restart(self) -> None:
         """重启 kernel。
 
@@ -312,17 +335,26 @@ class Kernel(LiveObject):
 
         self.status = "restarting"
         self.launch += 1
+        self.touched = wall_clock()
         self._numbers.clear()
 
     @irreversible
-    @modifies("status")
-    def recycle(self) -> None:
+    @modifies("status", "touched")
+    def recycle(self, seen: Annotated[datetime | None, Title("看到的最后操作")] = None) -> None:
         """回收 kernel。
 
         停下进程，这个对象随之结束。
+
+        :param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：批量回收与自动回收
+            看到的是片刻之前的样子，这期间有人用过它，就不该收（``docs/explanation/design.rst`` 的“最后操作与回收”）。
+            不给就是无条件回收。
+        :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
         """
 
+        if seen is not None and seen != self.touched:
+            raise OperatedSinceError(f"这个 kernel 在你看到以后又被操作过（最后操作 {self.touched.astimezone():%H:%M:%S}），没有回收")
         self.status = "stopping"
+        self.touched = wall_clock()
 
     @guard(submit)
     def _accepting(self) -> str | None:

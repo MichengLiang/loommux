@@ -417,11 +417,16 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
 
       旧进程里的变量与监视随它消失，还没结束的格子与监视记为 lost；开机文件再执行一遍。
 
-   .. py:method:: recycle() -> None
+   .. py:method:: recycle(seen: Annotated[datetime | None, Title('看到的最后操作')] = None) -> None
 
       回收 kernel。
 
       停下进程，这个对象随之结束。
+
+      :param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：批量回收与自动回收
+          看到的是片刻之前的样子，这期间有人用过它，就不该收（``docs/explanation/design.rst`` 的“最后操作与回收”）。
+          不给就是无条件回收。
+      :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
 
 .. py:class:: kernel_wait.kernel.Entry
 
@@ -429,7 +434,7 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
 
    这一生的历史里的一格。
 
-.. py:function:: kernel_wait.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = ()) -> AsyncIterator[Daemon]
+.. py:function:: kernel_wait.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_after: int | None = None) -> AsyncIterator[Daemon]
    :async:
 
    守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
@@ -437,6 +442,8 @@ token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它�
    :param runtime: 宿主的 Runtime。
    :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
    :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
+   :param recycle_after: 自动回收的初值：最后操作超过这么多分钟、又不在跑的 kernel 收掉；None 是关。运行中用 daemon
+       对象的 ``set_recycle_after`` 改。
 
 .. py:class:: kernel_wait.application.Daemon
 

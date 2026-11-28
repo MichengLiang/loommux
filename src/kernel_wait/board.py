@@ -2,9 +2,9 @@
 
 一行有两个来处，各走一个私有入口，这个对象没有命令：
 
-* kernel 此刻的样子（状态、进程号、第几次拉起、最近一格、在跑的监视）住在 kernel 对象里。守护者给每个 kernel 对象接一根
-  ``Runtime.views``，投影只取这几项标量（``summary_of``），变化时提交给 ``_see``；对象结束时投影耗尽，``_gone`` 删行。
-  看板是观众，行的生死归投影。
+* kernel 此刻的样子（状态、进程号、第几次拉起、最近一格、在跑的监视、最后操作、在不在跑）住在 kernel 对象里。守护者
+  给每个 kernel 对象接一根 ``Runtime.views``，投影只取这几项标量（``summary_of``），变化时提交给 ``_see``；对象结束时
+  投影耗尽，``_gone`` 删行。看板是观众，行的生死归投影。
 * 读数由守护者从每一生的 cgroup 读来，不经过 kernel 与格子，每一轮交给 ``_record``。每份读数带着它读的是第几次拉起
   的那一生：重启以后，旧一生迟到的读数不落到新一生的行上。
 
@@ -47,6 +47,8 @@ class Summary(TypedDict):
     cell: str | None
     cell_status: CellStatus | None
     watching: int
+    touched: datetime
+    running: bool
 
 
 class Row(TypedDict):
@@ -56,6 +58,8 @@ class Row(TypedDict):
     cell: Annotated[str | None, Title("最近一格")]
     cell_status: Annotated[CellStatus | None, Title("格子")]
     watching: Annotated[int, Title("在跑的监视"), Ge(0)]
+    touched: Annotated[datetime, Title("最后操作")]
+    running: Annotated[bool, Title("在跑"), Description("前台一格在执行、最近一眼还没看完，或有运行中的监视；自动回收不收在跑的")]
     memory_mib: Annotated[Memory | None, Title("内存")]
     cpu_percent: Annotated[Cpu | None, Title("CPU")]
     at: Annotated[datetime | None, Title("读到的时刻")]
@@ -103,6 +107,8 @@ class Board(LiveObject):
             cell=summary["cell"],
             cell_status=summary["cell_status"],
             watching=summary["watching"],
+            touched=summary["touched"],
+            running=summary["running"],
             memory_mib=None if last is None else last["memory_mib"],
             cpu_percent=None if last is None else last["cpu_percent"],
             at=None if last is None else last["at"],
@@ -129,14 +135,22 @@ class Board(LiveObject):
 
 
 def summary_of(state: Mapping[str, Any]) -> Summary:
-    """从 kernel 对象的状态取出看板要的几项标量（``Runtime.views`` 的投影）。"""
+    """从 kernel 对象的状态取出看板要的几项标量（``Runtime.views`` 的投影）。
+
+    “在跑”只在这里判：回收器与页面都读行上的 ``running``，不各写一份（``docs/explanation/design.rst`` 的“最后操作与回收”）。
+    """
 
     cell = state["cell"]
+    glance = state["glance"]
+    watching = sum(1 for watch in state["watches"].values() if watch["status"] == "running")
+    looking = glance is not None and glance["status"] in ("queued", "running")
     return Summary(
         status=state["status"],
         pid=state["pid"],
         launch=state["launch"],
         cell=None if cell is None else cell["ticket"],
         cell_status=None if cell is None else cell["status"],
-        watching=sum(1 for watch in state["watches"].values() if watch["status"] == "running"),
+        watching=watching,
+        touched=state["touched"],
+        running=state["status"] == "busy" or looking or watching > 0,
     )

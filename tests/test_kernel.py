@@ -7,6 +7,7 @@ import signal
 import subprocess
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +16,9 @@ import pytest
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime, StateUpdate
 
 from kernel_wait import delivery
+from kernel_wait import kernel as kernel_module
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
-from kernel_wait.kernel import Kernel
+from kernel_wait.kernel import Kernel, OperatedSinceError
 
 pytestmark = pytest.mark.anyio
 
@@ -133,17 +135,77 @@ def group() -> Iterator[tuple[subprocess.Popen[bytes], subprocess.Popen[bytes]]]
 async def test_an_interrupt_signals_the_kernel_without_going_through_the_supervisor(
     group: tuple[subprocess.Popen[bytes], subprocess.Popen[bytes]],
 ) -> None:
-    """中断不改状态，命令里直接发信号，只发给 kernel 进程：同一个进程组里的别的进程收不到它。"""
+    """中断只写下最后操作，命令里直接发信号，只发给 kernel 进程：同一个进程组里的别的进程收不到它。"""
 
     leader, member = group
     async with kernel(pid=leader.pid) as (runtime, instance, handle):
         await handle.submit("while True: pass")
         await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
-        before = (await handle.snapshot()).version
+        before = await state(handle)
         await handle.interrupt()
         assert await anyio.to_thread.run_sync(leader.wait, 5) == -signal.SIGINT
-        assert (await handle.snapshot()).version == before
+        after = await state(handle)
+        assert after["touched"] > before["touched"]
+        assert {key: value for key, value in after.items() if key != "touched"} == {
+            key: value for key, value in before.items() if key != "touched"
+        }
         assert member.poll() is None, "同组的进程也收到了中断"
+
+
+class Ticking:
+    """一个每读一次走一秒的墙上时钟：每次操作写下的时刻都不同，测试照它认出是哪一次写的。"""
+
+    def __init__(self) -> None:
+        self.moment = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        self.moment += timedelta(seconds=1)
+        return self.moment
+
+
+async def test_every_operation_moves_the_last_operation_and_watching_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    """申请、交一格、看一眼、重启、回收写下最后操作；kernel 自己的动静、监视、环境的话与翻历史都不写（中断见上一条）。"""
+
+    clock = Ticking()
+    started = datetime.now().astimezone()
+    async with kernel() as (runtime, instance, handle):
+        assert started <= (await state(handle))["touched"] <= datetime.now().astimezone()
+        monkeypatch.setattr(kernel_module, "wall_clock", clock)
+
+        await handle.submit("print(1)")
+        assert (await state(handle))["touched"] == clock.moment
+        for event in (
+            CellRunning("cell-1", 1),
+            CellOutput("cell-1", "1\n"),
+            WatchStarted("test", "cell-1", False),
+            WatchOutput("test", "ok\n"),
+            Notice("这一格跑了 1.2 秒"),
+            CellFinished("cell-1", "ok", None),
+            WatchFinished("test", "ok", None),
+        ):
+            await runtime.submit(instance._accept, 1, event)
+        assert await handle.history() == []
+        assert (await state(handle))["touched"] == clock.moment
+
+        for operate in (lambda: handle.look("progress"), handle.restart, handle.recycle):
+            await operate()
+            assert (await state(handle))["touched"] == clock.moment
+            await runtime.submit(instance._ready, (await state(handle))["launch"], 4242, HISTORY)
+
+
+async def test_recycling_with_what_the_caller_saw_refuses_once_someone_operated_since() -> None:
+    """回收带上看到的最后操作：那以后又有人操作过就拒绝，什么都不改；对得上才收。"""
+
+    async with kernel() as (runtime, instance, handle):
+        seen = (await state(handle))["touched"]
+        ticket = str(await handle.submit("print(1)"))
+        await runtime.submit(instance._accept, 1, CellFinished(ticket, "ok", None))
+        before = await state(handle)
+        with pytest.raises(OperatedSinceError, match=r"这个 kernel 在你看到以后又被操作过（最后操作 \d\d:\d\d:\d\d），没有回收"):
+            await handle.recycle(seen=seen)
+        assert await state(handle) == before
+        await handle.recycle(seen=before["touched"])
+        assert (await state(handle))["status"] == "stopping"
 
 
 async def test_a_new_cell_clears_the_slot_and_late_words_of_the_old_one_are_dropped() -> None:

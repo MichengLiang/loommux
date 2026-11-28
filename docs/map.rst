@@ -23,9 +23,9 @@
 
 ## src/kernel_wait
 
-``kernel_wait/`` [T]
+``kernel_wait/`` [S]
    :F: kernel-wait：格子只启动，等待在别处。
-   :A: Daemon, Kernel, NameTakenError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
+   :A: Daemon, Kernel, NameTakenError, OperatedSinceError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, sideband.py, waiting.py
    :R: ← test_cell_watches.py, test_door.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
    :S: ``-``
@@ -34,14 +34,14 @@
    :F: 读者交给 kernel 对象的事件。kernel 对象只认这些，不懂 Jupyter 协议（翻译在 :mod:`kernel_wait.reader`）。
    :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice
    :R: → ``-``
-   :R: ← application.py, history.py, kernel.py, reader.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_waiting.py
+   :R: ← application.py, history.py, kernel.py, reader.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
 
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
-   :A: Cell, Watch, Entry, Kernel
+   :A: wall_clock, OperatedSinceError, Cell, Watch, Entry, Kernel
    :R: → delivery.py, header.py, events.py
-   :R: ← kernel_wait/, application.py, board.py, test_board.py, test_history_command.py, test_kernel.py, test_supervision.py, test_waiting.py
+   :R: ← kernel_wait/, application.py, board.py, recycling.py, test_board.py, test_history_command.py, test_kernel.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
 ``delivery.py`` [S]
@@ -52,10 +52,10 @@
    :S: ``-``
 
 ``application.py`` [L]
-   :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数。
+   :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
    :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, Daemon
-   :R: → board.py, events.py, kernel.py, process.py, reader.py
-   :R: ← kernel_wait/, __main__.py, test_board.py, test_reaping.py
+   :R: → board.py, events.py, kernel.py, process.py, reader.py, recycling.py
+   :R: ← kernel_wait/, __main__.py, test_board.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
 ``sideband.py`` [M]
@@ -72,6 +72,13 @@
    :R: ← kernel_wait/, http.py, test_door.py, test_waiting.py
    :S: ``-``
 
+``board.py`` [S]
+   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
+   :A: Usage, Summary, Row, Machine, Round, Board, summary_of
+   :R: → kernel.py
+   :R: ← application.py, test_board.py, test_recycling.py
+   :S: ``-``
+
 ``header.py`` [S]
    :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
    :A: MAGIC, HeaderError, Header, read, read_look, dissolve, HELP, load_ipython_extension
@@ -86,13 +93,6 @@
    :R: ← application.py, history.py, test_reader.py
    :S: ``-``
 
-``board.py`` [S]
-   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
-   :A: Usage, Summary, Row, Machine, Round, Board, summary_of
-   :R: → kernel.py
-   :R: ← application.py, test_board.py
-   :S: ``-``
-
 ``http.py`` [S]
    :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，与两条交回醒来那一页的路由。
    :A: BROWSER, CellRequest, LookRequest, create_app
@@ -105,6 +105,13 @@
    :A: READY_SECONDS, SCOPE, KernelProcess
    :R: → ``-``
    :R: ← application.py, test_lifeline.py
+   :S: ``-``
+
+``recycling.py`` [S]
+   :F: 自动回收：守护者里的一位客户端，最后操作超过时限、又不在跑的 kernel 照 ``recycle(seen=)`` 收掉。
+   :A: Sight, sights_of, due, until_next
+   :R: → kernel.py
+   :R: ← application.py, test_recycling.py
    :S: ``-``
 
 ``underscore.py`` [T]
@@ -151,7 +158,7 @@
 
 ## tests
 
-``test_board.py`` [S]
+``test_board.py`` [M]
    :F: 看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（docs/reference/spec.rst 的"对象 board"）。
    :A: ``-``
    :R: → application.py, board.py, events.py, kernel.py
@@ -217,7 +224,7 @@
 ``test_kernel.py`` [L]
    :F: kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（docs/reference/spec.rst 的"kernel 对象"）。
    :A: ``-``
-   :R: → delivery.py, events.py, kernel.py
+   :R: → delivery.py, kernel.py, events.py
    :R: ← ``-``
    :S: ``-``
 
@@ -281,6 +288,13 @@
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
    :R: → kernel_wait/, application.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_recycling.py`` [S]
+   :F: 自动回收：到期怎样算，回收器怎样照看板与策略收（docs/explanation/design.rst 的“最后操作与回收”）。
+   :A: ``-``
+   :R: → application.py, board.py, events.py, kernel.py, recycling.py
    :R: ← ``-``
    :S: ``-``
 

@@ -24,8 +24,17 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8811, help="端口；0 由系统挑一个空着的")
     parser.add_argument("--startup", action="append", default=[], metavar="FILE", help="开机文件，每个 kernel 开机与重启时执行；可以给多次")
+    parser.add_argument(
+        "--recycle-after",
+        type=int,
+        default=None,
+        metavar="MINUTES",
+        help="自动回收：最后操作超过这么多分钟、又不在跑的 kernel 收掉；不给时关",
+    )
     parser.add_argument("--announce", action="store_true", help="开始听以后往标准输出报一行实际地址")
     options = parser.parse_args()
+    if options.recycle_after is not None and options.recycle_after < 1:
+        parser.error("--recycle-after 至少 1 分钟")
     # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/explanation/design.rst 的“守护者是一个
     # 宿主持有的应用”）。WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读这一行，不去探端口。
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
@@ -36,7 +45,8 @@ def main() -> None:
         print(f"http://{f'[{options.host}]' if ipv6 else options.host}:{port}", flush=True)
     runtime = Runtime()
     app = create_app(runtime)
-    server = RuntimeServer(app, runtime, host=options.host, port=port, application=partial(daemon, startup=options.startup))
+    application = partial(daemon, startup=options.startup, recycle_after=options.recycle_after)
+    server = RuntimeServer(app, runtime, host=options.host, port=port, application=application)
     # RuntimeServer.run() 在 trio 上运行；jupyter_client 的异步接口建在 asyncio 上（zmq.asyncio、asyncio.wait_for），
     # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。
     anyio.run(server.serve_signals, [listener], backend="asyncio")
