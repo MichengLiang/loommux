@@ -30,3 +30,29 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
   await expect(card.getByText('In [1]:')).toBeVisible()
   await expect(card.getByText('空闲')).toBeVisible()
 })
+
+test('看板写着最后操作；勾一个、确认，它带着看到的最后操作被回收，行随之消失；自动回收默认关', async ({
+  page,
+  request,
+}) => {
+  const created = await request.post('/objects/daemon/commands/create', { data: { name: 'stale' } })
+  expect(created.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, 'stale')).status, { timeout: 30_000 })
+    .toBe('idle')
+
+  await page.goto('/#/kernels')
+  await expect(page.getByRole('region', { name: '自动回收' })).toContainText('关')
+  const board = page.getByRole('region', { name: '各 kernel' })
+  await expect(board.getByRole('columnheader', { name: '最后操作' })).toBeVisible()
+  const row = board.getByRole('row').filter({ hasText: 'stale' })
+  await expect(row).toContainText('刚刚')
+
+  await row.getByRole('checkbox', { name: '选中 stale' }).click()
+  await board.getByRole('button', { name: '回收选中的（1）' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: '回收', exact: true }).click()
+  await expect(board.getByRole('list', { name: '回收的结果' })).toContainText('stale：收了')
+  await expect(board.getByRole('row').filter({ hasText: 'stale' })).toHaveCount(0, {
+    timeout: 20_000,
+  })
+})

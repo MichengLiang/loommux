@@ -5,6 +5,7 @@ import { useLive } from '@/components/live/use-live'
 import { BoardTable } from '@/biz/board-table'
 import { Commands } from '@/biz/commands'
 import { KernelCard } from '@/biz/kernel-card'
+import { RecyclingPolicy } from '@/biz/recycling-policy'
 import { useKernelNames } from '@/biz/kernel-names'
 import { PageBody, PageHeader } from '@/shell/page-chrome'
 
@@ -27,6 +28,7 @@ export default function Page() {
     <>
       <PageHeader actions={<Create />} />
       <PageBody className="space-y-8">
+        <RecyclingPolicy />
         <BoardTable />
         <Kernels names={useKernelNames()} />
       </PageBody>

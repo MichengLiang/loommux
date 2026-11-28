@@ -92,9 +92,9 @@
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
 
-``set_recycle_after(minutes: int | None) -> None``
-   设定自动回收：把 ``recycle_after`` 换成 ``minutes``（不小于 1），None 是关。按钮上的字是“设定自动回收”，参数的标题是
-   “分钟”。立即生效：回收器按新的时限重算。
+``set_recycle_after(minutes: int | None = None) -> None``
+   设定自动回收：把 ``recycle_after`` 换成 ``minutes``（不小于 1）；不给（页面与检查器的表单里空着）就是关。按钮上的字是
+   “设定自动回收”，参数的标题是“分钟”。立即生效：回收器按新的时限重算。
 
 ### 自动回收
 

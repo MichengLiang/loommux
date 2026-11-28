@@ -128,12 +128,12 @@ class Daemon(LiveObject):
             raise NameTakenError(f"名字 {name} 已经在用") from None
 
     @modifies("recycle_after")
-    def set_recycle_after(self, minutes: Annotated[Minutes | None, Title("分钟")]) -> None:
+    def set_recycle_after(self, minutes: Annotated[Minutes | None, Title("分钟")] = None) -> None:
         """设定自动回收。
 
-        最后操作超过 minutes 分钟、又不在跑的 kernel 由守护者收掉；空着是关。立即生效：回收器按新的时限重算。
+        最后操作超过这么多分钟、又不在跑的 kernel 由守护者收掉；不给（表单里空着）就是关。立即生效：回收器按新的时限重算。
 
-        :param minutes: 时限，单位分钟，不小于 1；None 是关。
+        :param minutes: 时限，单位分钟，不小于 1；不给就是关。
         """
 
         self.recycle_after = minutes
