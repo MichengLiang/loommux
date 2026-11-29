@@ -99,6 +99,41 @@ function Output({ text, label }: { text: string; label: string }) {
   )
 }
 
+/**
+ * 历史里一格的输出读的地方：从第一行读起，不跟着谁走。
+ *
+ * 为什么不复用 Following：那是给还在长的那一格写的（initial: 'instant'，一挂上就贴底，也就是盯着末尾）；旧的一格是从头
+ * 读的。两种阅读姿态，滚动区就该是两种。里面仍是同一个 Terminal，颜色与折行那一层没有第二份。
+ *
+ * 高度、底色、内边距、aria-label、data-scroll-region、焦点圈都照 SDK 的 Following 抄：同一个页面上的滚动区不该长得不
+ * 一样。那一份改了这里要跟着改，与 duration.ts 那条是同一种债。SDK 用 div 加 role="region"，这里用 section 加 aria-label：
+ * 有名字的 section 本来就是 region，而副本里那份不在页面工程的 lint 范围内，这里得自己说对。
+ *
+ * tabIndex 在这里挨了一句 lint：键盘用户不聚焦这块区域就滚不动（axe 的 scrollable-region-focusable），所以它不是装饰。
+ */
+function Still({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 见上：聚焦是为了让键盘能滚。
+      tabIndex={0}
+      data-scroll-region
+      aria-label={label}
+      className="max-h-96 w-full overflow-y-auto rounded-md bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <div className="p-3">{children}</div>
+    </section>
+  )
+}
+
+function Read({ text, label }: { text: string; label: string }) {
+  if (text === '') return null
+  return (
+    <Still label={label}>
+      <Terminal text={text} framed={false} />
+    </Still>
+  )
+}
+
 /** 槽位上的输出那一栏：原文（追加到一半也可能是空的）与它在声明处的名字。 */
 function outputOf(field: FieldView | undefined): { text: string; label: string } {
   return {
@@ -119,14 +154,14 @@ function EntryOutput({ text }: { text: string }) {
   // 末尾的换行不算一行：读者数的是看得见的行，不是 \n 的个数。
   const lines = text.split('\n')
   if (lines[lines.length - 1] === '') lines.pop()
-  if (whole || lines.length <= TAIL) return <Output text={text} label="输出" />
+  if (whole || lines.length <= TAIL) return <Read text={text} label="输出" />
   const rest = lines.slice(-TAIL).join('\n')
   return (
     <div className="space-y-2">
       <Button variant="ghost" size="sm" onClick={() => setWhole(true)}>
         前面还有 {lines.length - TAIL} 行
       </Button>
-      <Output text={rest} label="输出" />
+      <Read text={rest} label="输出" />
     </div>
   )
 }
@@ -180,7 +215,11 @@ function EntryCell({
       </Head>
       {above}
       <Source text={entry.source} />
-      <EntryOutput text={entry.output ?? ''} />
+      {/*
+        按格子号重新挂载：展开到整段、滚动到哪里，都是读这一格时的状态，换一格该从头收起。留在这一个件上，读者会看到
+        下一格没有折叠按钮、而上一格明明有。
+      */}
+      <EntryOutput key={entry.number} text={entry.output ?? ''} />
     </section>
   )
 }

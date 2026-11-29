@@ -199,3 +199,58 @@ test('卡片量得到一格跑了多久，也把这一生的历史翻得开：�
   await expect(card.getByText("print('second')")).toBeVisible()
   await expect(card.getByRole('region', { name: '输出' })).toContainText('second')
 })
+
+test('历史里的一格从头读、展开只属于它自己；索引里“此刻”那一格点开就是回到此刻', async ({
+  page,
+  request,
+}) => {
+  const name = 'ledger'
+  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+  expect(created.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+    .toBe('idle')
+
+  const submit = async (number: number, source: string) => {
+    const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
+    expect(sent.ok()).toBe(true)
+    await expect
+      .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
+      .toBe(number)
+    await expect
+      .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
+      .toBe('ok')
+  }
+  // 两格各 300 行：一格放不下，读者要能收起、也能从头读到尾。
+  const lines = (mark: string) => `print('\\n'.join(f'${mark} {i}' for i in range(300)))`
+  await submit(1, lines('a'))
+  await submit(2, lines('b'))
+  await submit(3, "print('third')")
+
+  await page.goto('/#/kernels')
+  const card = page.getByRole('article', { name: `kernel ${name}` })
+  await card.getByRole('button', { name: '历史' }).click()
+
+  // 旧的一格从第一行读起：滚动区停在顶部（贴底是给还在长的那一格的）。
+  await card.getByRole('button', { name: '第 1 格（cell-1）' }).click()
+  const output = card.getByRole('region', { name: '输出' })
+  await expect(output).toContainText('a 299')
+  expect(await output.evaluate((box: unknown) => (box as { scrollTop: number }).scrollTop)).toBe(0)
+  // 300 行先只排最后 200 行，前 100 行收在按钮后面。
+  expect((await output.locator('pre').innerText()).split('\n')).toHaveLength(200)
+  await card.getByRole('button', { name: '前面还有 100 行' }).click()
+  await expect(card.getByRole('button', { name: '前面还有 100 行' })).toHaveCount(0)
+  expect((await output.locator('pre').innerText()).split('\n')).toHaveLength(300)
+
+  // 展开是读那一格时的状态，不跟着走到下一格：换到第 2 格，前面那 100 行又收起来了。
+  await card.getByRole('button', { name: '第 2 格（cell-2）' }).click()
+  await expect(card.getByRole('heading', { name: /取自历史/ })).toContainText('cell-2')
+  await expect(card.getByRole('button', { name: '前面还有 100 行' })).toBeVisible()
+  await expect(output).toContainText('b 299')
+
+  // 索引里“此刻”那一格就是槽位里这一格：点它是回到此刻，状态与耗时都还在。
+  await card.getByRole('button', { name: '第 3 格（cell-3）' }).click()
+  await expect(card.getByRole('heading', { name: /In \[3\]:/ })).toContainText('成功')
+  await expect(card.getByRole('heading', { name: /In \[3\]:/ })).toContainText(/\d+ ms|\d+\.\d s/)
+  await expect(card.getByRole('button', { name: '回到此刻' })).toHaveCount(0)
+})

@@ -18,6 +18,10 @@ import type { Cell, Entry } from './kernel'
 /**
  * 说明那一行：格子号只在一条命里唯一（重启以后 IPython 从 In [1] 重数），历史随这一生，重启与回收就删掉。不写这一句，
  * 人会以为这是永久档案，拿着 In [3] 去找一条别的命里的格子。
+ *
+ * 区间是取回来才有的：按下的那一下，前一句与最后一句已经说得出口，就先写出来，区间到了再补上。这一行会长一次，但读者
+ * 按下“历史”的那一刻就知道翻的是谁的哪一生；整行等取回来再出现只是把同一段空白换成另一次跳动，而且取失败时解释那个
+ * 提示也要靠这两句说清是什么语境。
  */
 function Caption({ launch, entries }: { launch: number | null; entries: readonly Entry[] | null }) {
   const first = entries?.[0]
@@ -222,8 +226,17 @@ export function RecentCell({
   const cell = (slot?.value ?? null) as Cell | null
   const entry = history.looking
   if (cell === null && entry === null) return null
+  const current = cell?.number ?? null
   const source: CellSource =
     entry === null ? { kind: 'live', slot, output } : { kind: 'entry', entry }
+  /**
+   * 索引里“此刻”那一格就是槽位里这一格：点它就是回到此刻。当成历史里的另一格画，状态与耗时凭空没了；还在跑的那一格更糟
+   * ——历史库要等它结束才写输出，点开是空的。
+   */
+  const choose = (number: number) => {
+    if (number === current) history.now()
+    else history.choose(number)
+  }
   const above = !history.open ? null : (
     <Panel
       entries={history.entries}
@@ -231,8 +244,8 @@ export function RecentCell({
       failure={history.failure}
       busy={history.busy}
       chosen={history.chosen}
-      current={cell?.number ?? null}
-      onChoose={history.choose}
+      current={current}
+      onChoose={choose}
       onRefresh={history.reload}
     />
   )
