@@ -3,7 +3,7 @@
  * 滚（docs/explanation/design.rst 的“Agent 那扇门与自己的页面”），交付规则只在 Agent 那一页上。
  *
  * 三种来路共用这一份画法：对象槽位里的那一格（随观察更新，带状态，带 kernel 打在消息头里的两个时刻）、这一生历史里的
- * 一格（只有输入与完整输出），以及点了历史里一格却还没有它（还在取、取失败、这一生根本没有）。同一格在两处要长得一样，
+ * 一格（只有输入与完整输出），以及点了历史里一格而它没有东西（没取回来、这一生根本没有）。同一格在两处要长得一样，
  * 否则翻历史就像在看另一件东西；不一样的地方也来自事实本身：历史库不记状态与时刻，那一格的头部就不写状态与耗时，不替
  * 它编一个。
  *
@@ -188,12 +188,14 @@ function LiveCell({
   slot,
   output,
   glance,
+  busy,
   aside,
   above,
 }: {
   slot: FieldView | undefined
   output: FieldView | undefined
   glance: boolean
+  busy: boolean
   aside?: ReactNode
   above?: ReactNode
 }) {
@@ -201,7 +203,7 @@ function LiveCell({
   if (slot === undefined || cell === null) return null
   const shown = outputOf(output)
   return (
-    <section aria-label={slot.title ?? slot.name} className="space-y-2">
+    <section aria-label={slot.title ?? slot.name} aria-busy={busy} className="space-y-2">
       <Head aside={aside}>
         <LiveHead cell={cell} shape={slot.shape} glance={glance} />
       </Head>
@@ -218,15 +220,17 @@ function LiveCell({
 /** 历史里的一格：只有输入与完整输出，所以没有状态、没有错误、没有耗时。 */
 function EntryCell({
   entry,
+  busy,
   aside,
   above,
 }: {
   entry: Entry
+  busy: boolean
   aside?: ReactNode
   above?: ReactNode
 }) {
   return (
-    <section aria-label="取自历史" className="space-y-2">
+    <section aria-label="取自历史" aria-busy={busy} className="space-y-2">
       <Head aside={aside}>
         <EntryHead entry={entry} />
       </Head>
@@ -241,30 +245,34 @@ function EntryCell({
   )
 }
 
-/** 点了历史里一格、那一格却还没有东西：正在取、取失败，或者这一生根本没有它。 */
+/** 屏幕上那一格没有正文：没取回来，或者这一生根本没有它。 */
 function AwayCell({
   number,
   why,
+  busy,
   aside,
   above,
 }: {
   number: number
-  why: 'fetching' | 'failed' | 'absent'
+  why: 'failed' | 'absent'
+  busy: boolean
   aside?: ReactNode
   above?: ReactNode
 }) {
   /*
-    这一块不冒充此刻那一格——点了第 1 格却原地画着第 7 格，比一句“正在取”更让人以为点错了。三句话分别对应三种事实：
-    还在路上；取回来过但失败了（原话留在面板上）；这一生没有这个号。最后一句也解释了为什么没有，因为读者看得见 In[1]
-    却看不见它，最自然会问的就是“是不是坏了”。
+    这一块不冒充此刻那一格——点了第 1 格却原地画着第 7 格，比一句“正在取”更让人以为点错了。但这句话只在**慢**的时候
+    成立：快的时候，那一句“正在取”本身就是闪的来源（卡片 681 → 266 → 681，为了一行字把整块换掉再换回来）。所以现在
+    只有落定的事实才占位：这一生没有这个号，或者那一次没取回来（原话留在面板上）。取数的这一段屏幕不动，点的那一下
+    由索引回答（高亮与 aria-pressed 立刻动），读屏靠这一块上的 aria-busy 知道在取。
+
+    “这一生没有这个号”那一句也解释了为什么没有：读者看得见 In[1] 却看不见它，最自然会问的就是“是不是坏了”。
   */
   const line = {
-    fetching: `正在从历史里取 In[${number}] 这一格…`,
     failed: `In[${number}] 这一格没有取回来：上面是原话。`,
     absent: `这一生没有 In[${number}] 这一格（被中止，或属于上一生）。`,
   }[why]
   return (
-    <section aria-label="取自历史" className="space-y-2">
+    <section aria-label="取自历史" aria-busy={busy} className="space-y-2">
       <Head aside={aside}>
         <span className="text-primary font-semibold">In [{number}]</span>
       </Head>
@@ -275,38 +283,46 @@ function AwayCell({
 }
 
 /**
- * 一块的来路，见文件头。away 描述的是「点了历史里的一格，门那一侧为什么还没交回它」：不是第三种格子，是同一块骨头没
- * 有正文。
+ * 一块的来路，见文件头。away 描述的是「这一块为什么没有正文」：没取回来，或者这一生根本没有它。它不是第三种格子，
+ * 是同一块骨头没有正文。
  */
 export type CellSource =
   | { kind: 'live'; slot: FieldView | undefined; output: FieldView | undefined }
   | { kind: 'entry'; entry: Entry }
-  | { kind: 'away'; number: number; why: 'fetching' | 'failed' | 'absent' }
+  | { kind: 'away'; number: number; why: 'failed' | 'absent' }
 
 /**
  * 一格：标题行、调用方放在标题行与代码之间的那一段（历史的说明与索引）、代码、错误、原文。
  * glance 只影响标题行的写法（一眼没有格子号）；它不进历史，历史里也就没有它的位置。
  * away 没有代码与原文，标题行下面只有一句话；骨架、aside、above 与另外两条来路是同一份。
+ *
+ * busy：正在取这一块要画的那一格。屏幕不动，读屏要知道它在变——所以这一份状态写在 aria-busy 上，不画成一行字。
  */
 export function CellBlock({
   source,
   glance = false,
+  busy = false,
   aside,
   above,
 }: {
   source: CellSource
   glance?: boolean
+  busy?: boolean
   aside?: ReactNode
   above?: ReactNode
 }) {
-  if (source.kind === 'entry') return <EntryCell entry={source.entry} aside={aside} above={above} />
+  if (source.kind === 'entry')
+    return <EntryCell entry={source.entry} busy={busy} aside={aside} above={above} />
   if (source.kind === 'away')
-    return <AwayCell number={source.number} why={source.why} aside={aside} above={above} />
+    return (
+      <AwayCell number={source.number} why={source.why} busy={busy} aside={aside} above={above} />
+    )
   return (
     <LiveCell
       slot={source.slot}
       output={source.output}
       glance={glance}
+      busy={busy}
       aside={aside}
       above={above}
     />

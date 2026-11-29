@@ -206,8 +206,11 @@ function useWindow(latest: number | null, jumpTo: (number: number) => void) {
 }
 
 /**
- * 这一生的历史在这个页面里的状态：翻开、正看着哪一格、窗口退到哪儿、取回来过哪几格。取数一次只取一格（history 的
- * first 与 last 都是那一格），按号缓存在这里；索引由槽位的格子号推出，只问一次“这个号属于这一生吗”。
+ * 这一生的历史在这个页面里的状态：翻开、点了哪一格、屏幕上画着哪一格、窗口退到哪儿、取回来过哪几格。取数一次只取一格
+ * （history 的 first 与 last 都是那一格），按号缓存在这里；索引由槽位的格子号推出，只问一次“这个号属于这一生吗”。
+ *
+ * 点了哪一格与画着哪一格是两件事（见 look.ts）：点的那个立刻由索引回答，这一块等新的那一格到了才整块换掉。取数的这
+ * 一段只报 aria-busy——读屏知道在取，屏幕不动。
  *
  * 它的返回就是这一块要的一切（哪一次拉起也在里面）：说明行与索引拿整份看，不再逐字段抄成 props——抄一遍之后，多一个
  * 字段要改三处，少一个字段也没人敢删。
@@ -216,7 +219,7 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
   const [open, setOpen] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const { here, at, remember } = useLook(launch)
+  const { here, point, at, land, miss, remember } = useLook(launch)
   const command = live.view?.commands.find((candidate) => candidate.name === 'history')
   const { invoke } = live
   const probe = useProbe({ live, launch, slotNumber, open, remember })
@@ -232,24 +235,33 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
     const outcome = await invoke(command, { first: number, last: number })
     setBusy(false)
     if (!outcome.ok) {
+      // 屏幕换到这一格，同时说没取回来：失败是落定的事实，不是“正在取”的过场。
       setFailure(outcome.message)
+      miss(number)
       return
     }
+    // 屏幕与缓存同一次写：先换屏幕、等缓存再来，就是那一帧占位。
+    land(number, (outcome.value as Entry[])[0] ?? null)
     setFailure(null)
-    const entries = outcome.value as Entry[]
-    remember(number, entries[0] ?? null)
   }
 
   const choose = (number: number) => {
     // 槽位里这一格就是此刻：点它就是回到此刻，不能当成历史里的另一格去取——历史库要等它结束才写输出。
     if (number === latest) {
       at(null)
+      setFailure(null)
       return
     }
-    const known = here.byNumber.has(number)
-    at(number)
-    setFailure(null)
-    if (!known) void load(number)
+    // 取回来过：索引与屏幕同一帧一起换，不必再问一次。
+    if (here.byNumber.has(number)) {
+      at(number)
+      setFailure(null)
+      return
+    }
+    // 没取过：索引立刻动（高亮与 aria-pressed 就是点的那一下的回答），屏幕等那一格到了再整块换掉。上一次往返的错话
+    // 跟着它说的那一格留在屏幕上，不在这里收掉——收掉它，屏幕上那一格就没有说法了。
+    point(number)
+    void load(number)
   }
 
   const window = useWindow(latest, choose)
@@ -260,7 +272,7 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
     busy,
     latest,
     chosen: here.chosen,
-    looked: lookedAt(here.chosen, here.byNumber),
+    looked: lookedAt(here.showing, here.byNumber),
     start: window.start,
     end: window.end,
     /** 槽位上这个号没法画成索引的那一句话：还没有号、只属于上一生，或者还没答回来。 */
@@ -301,18 +313,19 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
 type History = ReturnType<typeof useHistory>
 
 /**
- * 这一块现在按哪条来路画：正看着历史里的一格就是它；那个号这一生没有、或者取回来失败了，都是空的一格，只是说法不同；
- * 没有翻历史时是槽位里此刻这一格，槽位上还没有格子就什么都不画。
+ * 这一块现在按哪条来路画：屏幕上那一格是历史里的一格就是它；那个号这一生没有、或者没取回来，都是空的一格，只是说法
+ * 不同；没有翻历史时是槽位里此刻这一格，槽位上还没有格子就什么都不画。
+ *
+ * 看的是 showing（屏幕上画着哪一格），不是 chosen（读者点了哪一格）：点了没取过的那一格以后、它到之前，画的仍是原来
+ * 那一格。那一格到了才整块换成新的，中间不画占位。
  */
 function sourceOf({
   looked,
-  failure,
   slot,
   output,
   cell,
 }: {
   looked: Looked | null
-  failure: string | null
   slot: FieldView | undefined
   output: FieldView | undefined
   cell: Cell | null
@@ -323,16 +336,15 @@ function sourceOf({
   }
   if (looked.kind === 'entry') return { kind: 'entry', entry: looked.entry }
   if (looked.kind === 'missing') return { kind: 'away', number: looked.number, why: 'absent' }
-  return {
-    kind: 'away',
-    number: looked.number,
-    why: failure === null ? 'fetching' : 'failed',
-  }
+  return { kind: 'away', number: looked.number, why: 'failed' }
 }
 
 /**
  * 最近一格与它的历史：标题行右端一个“历史”，翻开以后在代码块上方是这一生的索引与说明；点某一格，这一块换成那一格
  * （代码与原文，头部写取自历史），再点“回到此刻”回到槽位里的那一格。
+ *
+ * 点下去到那一格到之间屏幕不动：点的反馈在索引上（高亮与 aria-pressed 立刻动），这一块等新的整块换掉。快的时候，
+ * 把整块换成一句“正在取”本身就是那一次闪。
  */
 export function RecentCell({
   live,
@@ -360,11 +372,10 @@ export function RecentCell({
   const above = !history.open ? null : <Panel history={history} />
   const source = sourceOf({
     looked: history.looked,
-    failure: history.failure,
     slot,
     output,
     cell,
   })
   if (source === null) return null
-  return <CellBlock source={source} aside={aside} above={above} />
+  return <CellBlock source={source} busy={history.busy} aside={aside} above={above} />
 }

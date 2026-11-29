@@ -358,3 +358,110 @@ test('点开历史不把卡片压扁：只有位置参与动画，尺寸即时�
   expect(seen.ticks).toBeGreaterThan(10)
   expect(seen.scales.filter((scale) => Math.abs(scale - 1) > 0.01)).toEqual([])
 })
+
+/** 逐帧采到的一样东西：卡片高度、下面那张卡的位置、这一块里有没有那句占位、在不在取、索引按着哪一格。 */
+interface Frame {
+  height: number
+  top: number
+  placeholder: boolean
+  busy: boolean
+  pressed: string
+}
+
+test('点一个没取过的号：取数被按住的那一段一帧都不动，取回来了才整块换掉', async ({
+  page,
+  request,
+}) => {
+  /*
+    两张卡片叠在同一列里：wall 是被量的那一张，wall2 排在它下面（卡片按名字排）。上面那一张的高度一变，下面那张的
+    位置就被推着走——量它的 top 就是量「这一块塌没塌」。
+
+    名字排在 build 后面：smoke 里那条 Agent 用例没选 kernel，靠目录里第一个；名字排在它前面就会把它要交的那一格从
+    In[1] 顶成 In[3]（这不是它该被牵连的事）。
+  */
+  const name = 'wall'
+  const under = 'wall2'
+  await Promise.all([kernel(request, name), kernel(request, under)])
+  await submit(request, name, 1, "print('first')")
+  // 第 2 格排满 30 行：占位那一句要是一行一行画出来，整张卡会立刻矮掉几百像素。
+  await submit(request, name, 2, "print('\\n'.join(f'line {i}' for i in range(30)))")
+
+  await page.goto('/#/kernels')
+  const card = page.getByRole('article', { name: `kernel ${name}`, exact: true })
+  const below = page.getByRole('article', { name: `kernel ${under}`, exact: true })
+  await expect(card.getByText('In [2]:')).toBeVisible()
+  await expect(below).toBeVisible()
+
+  // 拦住第 1 格的历史，按住 300ms（等于一台慢一点的守护者）：这一段里屏幕一帧都不许动。
+  await page.route('**/commands', async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as {
+      name?: string
+      values?: Record<string, unknown>
+    }
+    if (body.name === 'history' && body.values?.first === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
+    await route.continue()
+  })
+  await card.getByRole('button', { name: '历史' }).click()
+  await expect(card.getByRole('region', { name: '这一生的历史' })).toContainText('In[1]–In[2]')
+
+  // 翻开面板会让下面那张卡移一段（layout="position" 的位置动画 240ms）：等它站住再开始采。
+  const settled = async () => {
+    const [before, belowBefore] = await Promise.all([card.boundingBox(), below.boundingBox()])
+    await page.waitForTimeout(120)
+    const [after, belowAfter] = await Promise.all([card.boundingBox(), below.boundingBox()])
+    return before?.height === after?.height && belowBefore?.y === belowAfter?.y
+  }
+  await expect.poll(settled).toBe(true)
+
+  // 点下去：索引立刻按着第 1 格，屏幕还画着此刻这一格。从这一帧起每帧记一次。
+  await card.getByRole('button', { name: '第 1 格' }).click()
+  await card.evaluate((node, underName) => {
+    const below = document.querySelector(`article[aria-label="kernel ${underName}"]`)
+    if (below === null) throw new Error(`下面那张卡不在：kernel ${underName}`)
+    const frames: Frame[] = []
+    const sampling = { frames, stop: false }
+    ;(window as unknown as { sampling: typeof sampling }).sampling = sampling
+    const tick = () => {
+      if (sampling.stop) return
+      const pressed = node.querySelector('[aria-pressed="true"]')
+      frames.push({
+        height: Math.round(node.getBoundingClientRect().height),
+        top: Math.round(below.getBoundingClientRect().top),
+        placeholder: node.textContent.includes('正在从历史里取'),
+        busy: node.querySelector('[aria-busy="true"]') !== null,
+        pressed: pressed?.getAttribute('aria-label') ?? '',
+      })
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, under)
+  // 只采到按住这一段的中途：放开以后本来就该换，换的是整块、不是一行字。
+  await page.waitForTimeout(240)
+  const frames = await page.evaluate(() => {
+    const sampling = (window as unknown as { sampling: { frames: Frame[]; stop: boolean } })
+      .sampling
+    sampling.stop = true
+    return sampling.frames
+  })
+
+  /*
+    逐帧看到的（实测：按住的那 300ms 里 15 帧）：卡片高度一直是 681、下面那张卡的 top 一直是 1138，一帧都没变；整张卡里
+    一次都没有出现那句占位；索引每一帧都按在第 1 格上；aria-busy 每一帧都在。点的那一下由索引回答，屏幕等新的那一格
+    到了再整块换掉。修之前（chosen 一变就画占位）这同一条用例在第二帧就红：高度 681 → 266、top 1138 → 723。
+  */
+  expect(frames.length).toBeGreaterThan(8)
+  expect([...new Set(frames.map((frame) => frame.height))]).toHaveLength(1)
+  expect([...new Set(frames.map((frame) => frame.top))]).toHaveLength(1)
+  expect(frames.filter((frame) => frame.placeholder)).toEqual([])
+  expect([...new Set(frames.map((frame) => frame.pressed))]).toEqual(['第 1 格'])
+  // 在取这件事写着 aria-busy 上（读屏知道在取），不是画成一行字。
+  expect(frames.every((frame) => frame.busy)).toBe(true)
+
+  // 放开以后整块换成第 1 格：头写取自历史、票号 cell-1，代码与原文都是那一格的。
+  await expect(card.getByRole('heading', { name: /取自历史/ })).toContainText('cell-1')
+  await expect(card.getByText("print('first')")).toBeVisible()
+  await expect(card.getByRole('region', { name: '输出' })).toContainText('first')
+  await expect(card.getByText('正在从历史里取')).toHaveCount(0)
+})
