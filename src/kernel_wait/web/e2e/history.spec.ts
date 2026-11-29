@@ -173,13 +173,7 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
   expect(asked).toEqual([])
 
   // 别人交了第二格，槽位不再认它：这才凭票号去取，取到的仍是刚才交的那一格。
-  const sent = await request.post(`/objects/${name}/commands/submit`, {
-    data: { source: "print('second')" },
-  })
-  expect(sent.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-    .toBe('ok')
+  await submit(request, name, 2, "print('second')")
   await expect(original).toContainText('first')
   await expect
     .poll(async () => asked.filter((values) => values.ticket === 'cell-1').length, {
@@ -253,13 +247,7 @@ test('历史里一再没有写下的输出：说历史里还没有写下，不�
     }
     await route.continue()
   })
-  const sent = await request.post(`/objects/${name}/commands/submit`, {
-    data: { source: "print('second')" },
-  })
-  expect(sent.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-    .toBe('ok')
+  await submit(request, name, 2, "print('second')")
 
   await expect(original).toContainText('历史里还没有写下这一格的输出', { timeout: 20_000 })
   await expect(original).not.toContainText('它正在跑')
@@ -271,13 +259,7 @@ test('跳到槽位里那一格就是回到此刻：头仍写 In [n] 与成功，
 }) => {
   const name = 'spring'
   await kernel(request, name)
-  const sent = await request.post(`/objects/${name}/commands/submit`, {
-    data: { source: "print('only')" },
-  })
-  expect(sent.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-    .toBe('ok')
+  await submit(request, name, 1, "print('only')")
 
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
@@ -346,13 +328,7 @@ test('跑完却没有输出的格子：原文说没有输出，不是还没有�
 test('点开历史不把卡片压扁：只有位置参与动画，尺寸即时变', async ({ page, request }) => {
   const name = 'molding'
   await kernel(request, name)
-  const sent = await request.post(`/objects/${name}/commands/submit`, {
-    data: { source: "print('grow')" },
-  })
-  expect(sent.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-    .toBe('ok')
+  await submit(request, name, 1, "print('grow')")
 
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })

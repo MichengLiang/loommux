@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { state } from './api.ts'
+import { state, submit } from './api.ts'
 import { PORT } from './serve.ts'
 
 test('Agent 视角原样显示门交回的那一页，原文整段在旁边；kernel 们一页写着 In [1]', async ({
@@ -158,24 +158,14 @@ test('卡片量得到一格跑了多久，也把这一生的历史翻得开：�
     .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
     .toBe('idle')
 
-  const submit = async (number: number, source: string) => {
-    const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
-    expect(sent.ok()).toBe(true)
-    await expect
-      .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-      .toBe(number)
-    await expect
-      .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-      .toBe('ok')
-  }
-  await submit(1, "print('first')")
+  await submit(request, name, 1, "print('first')")
 
   // 一格的时间：kernel 打在消息头里的两个时刻之差，写成人读的毫秒或一位小数的秒。
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
   await expect(card.getByRole('heading', { name: /In \[1\]:/ })).toContainText(/\d+ ms|\d+\.\d s/)
 
-  await submit(2, "print('second')")
+  await submit(request, name, 2, "print('second')")
   await expect(card.getByRole('heading', { name: /In \[2\]:/ })).toBeVisible()
 
   // 历史：索引与说明都在，说明写出这一生是第几次拉起、历史里有哪几格、重启与回收就没了。三样钉在说明行自己那一段上：
@@ -213,21 +203,11 @@ test('历史里的一格从头读、展开只属于它自己；索引里“此�
     .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
     .toBe('idle')
 
-  const submit = async (number: number, source: string) => {
-    const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
-    expect(sent.ok()).toBe(true)
-    await expect
-      .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-      .toBe(number)
-    await expect
-      .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-      .toBe('ok')
-  }
   // 两格各 300 行：一格放不下，读者要能收起、也能从头读到尾。
   const lines = (mark: string) => `print('\\n'.join(f'${mark} {i}' for i in range(300)))`
-  await submit(1, lines('a'))
-  await submit(2, lines('b'))
-  await submit(3, "print('third')")
+  await submit(request, name, 1, lines('a'))
+  await submit(request, name, 2, lines('b'))
+  await submit(request, name, 3, "print('third')")
 
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
@@ -420,16 +400,7 @@ test('原文按票号取：别人交了下一格，右边仍是刚才交的那�
   await expect(original).toContainText('first')
 
   // 别人交了第二格，槽位上的就不是这一格了；原文仍然是对面那一页的那一格。
-  const sent = await request.post(`/objects/${name}/commands/submit`, {
-    data: { source: "print('second')" },
-  })
-  expect(sent.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-    .toBe(2)
-  await expect
-    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-    .toBe('ok')
+  await submit(request, name, 2, "print('second')")
   await expect(original).toContainText('first')
   await expect(original).not.toContainText('second')
 })
