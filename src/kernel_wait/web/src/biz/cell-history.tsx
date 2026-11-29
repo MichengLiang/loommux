@@ -217,9 +217,7 @@ function useWindow(latest: number | null, jumpTo: (number: number) => void) {
  */
 function useHistory(live: Live, launch: number | null, slotNumber: number | null) {
   const [open, setOpen] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const { here, point, at, land, miss, remember } = useLook(launch)
+  const { here, point, at, begin, land, miss, say, remember } = useLook(launch)
   const command = live.view?.commands.find((candidate) => candidate.name === 'history')
   const { invoke } = live
   const probe = useProbe({ live, launch, slotNumber, open, remember })
@@ -228,38 +226,30 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
 
   const load = async (number: number) => {
     if (command === undefined) {
-      setFailure('对象上没有 history 命令，翻不了历史')
+      say('对象上没有 history 命令，翻不了历史')
       return
     }
-    setBusy(true)
+    begin(number)
     const outcome = await invoke(command, { first: number, last: number })
-    setBusy(false)
-    if (!outcome.ok) {
-      // 屏幕换到这一格，同时说没取回来：失败是落定的事实，不是“正在取”的过场。
-      setFailure(outcome.message)
-      miss(number)
-      return
-    }
+    // 落定的这一刻读者可能已经点了别的格：换屏幕、说错话、收起 busy 都只认此刻要的那一格（守卫在 look.ts 的 updater
+    // 里）。慢的请求回来时它只剩一件事可做——把数据放进按号的缓存。
+    if (!outcome.ok) return miss(number, outcome.message)
     // 屏幕与缓存同一次写：先换屏幕、等缓存再来，就是那一帧占位。
     land(number, (outcome.value as Entry[])[0] ?? null)
-    setFailure(null)
   }
 
   const choose = (number: number) => {
     // 槽位里这一格就是此刻：点它就是回到此刻，不能当成历史里的另一格去取——历史库要等它结束才写输出。
     if (number === latest) {
       at(null)
-      setFailure(null)
       return
     }
     // 取回来过：索引与屏幕同一帧一起换，不必再问一次。
     if (here.byNumber.has(number)) {
       at(number)
-      setFailure(null)
       return
     }
-    // 没取过：索引立刻动（高亮与 aria-pressed 就是点的那一下的回答），屏幕等那一格到了再整块换掉。上一次往返的错话
-    // 跟着它说的那一格留在屏幕上，不在这里收掉——收掉它，屏幕上那一格就没有说法了。
+    // 没取过：索引立刻动（高亮与 aria-pressed 就是点的那一下的回答），屏幕等那一格到了再整块换掉。
     point(number)
     void load(number)
   }
@@ -268,8 +258,8 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
   return {
     launch,
     open,
-    failure,
-    busy,
+    failure: here.failure,
+    busy: here.pending !== null,
     latest,
     chosen: here.chosen,
     looked: lookedAt(here.showing, here.byNumber),
@@ -304,7 +294,7 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
         return
       }
       probe.ask()
-      setFailure(null)
+      say(null)
     },
   }
 }

@@ -465,3 +465,60 @@ test('点一个没取过的号：取数被按住的那一段一帧都不动，�
   await expect(card.getByRole('region', { name: '输出' })).toContainText('first')
   await expect(card.getByText('正在从历史里取')).toHaveCount(0)
 })
+
+test('慢的响应不许落到别的格子上：读者已经在看第 5 格，第 3 格的失败回来只进缓存', async ({
+  page,
+  request,
+}) => {
+  /*
+    六格：点第 5 格时它不是“此刻”那一格，那才是一次真的取数（点最新的那一格是回到此刻，不问历史）。
+    名字排在 build 后面，理由见上一条。
+  */
+  const name = 'race'
+  await kernel(request, name)
+  for (let number = 1; number <= 6; number += 1) {
+    await submit(request, name, number, `print(${number})`)
+  }
+
+  // 第 3 格的历史：慢 400ms，再回一个 500。它回来的时候，读者早就在看第 5 格了。
+  await page.route('**/commands', async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as {
+      name?: string
+      values?: Record<string, unknown>
+    }
+    if (body.name === 'history' && body.values?.first === 3) {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      // 服务端的错误信封（protocol/errors.py）：错话在 error.message 里，error.data 必须在。
+      await route.fulfill({
+        status: 500,
+        json: { error: { message: '第 3 格在历史里出了错', data: {} } },
+      })
+      return
+    }
+    await route.continue()
+  })
+
+  await page.goto('/#/kernels')
+  const card = page.getByRole('article', { name: `kernel ${name}`, exact: true })
+  await card.getByRole('button', { name: '历史' }).click()
+  await expect(card.getByRole('region', { name: '这一生的历史' })).toContainText('In[1]–In[6]')
+
+  // 点第 3 格（这一格的取数被按住），立刻点第 5 格（它立刻回来）。
+  await card.getByRole('button', { name: '第 3 格' }).click()
+  await card.getByRole('button', { name: '第 5 格' }).click()
+  await expect(card.getByRole('heading', { name: /取自历史/ })).toContainText('cell-5')
+  await expect(card.getByRole('region', { name: '输出' })).toContainText('5')
+
+  /*
+    第 3 格的失败这时才回来。没有人在等它了：面板上不许冒出属于第 3 格的那句话，这一块也不许被换成第 3 格——
+    慢的请求回来时只把数据放进按号的缓存。
+  */
+  await page.waitForTimeout(700)
+  await expect(card.getByRole('heading', { name: /取自历史/ })).toContainText('cell-5')
+  await expect(card.getByRole('region', { name: '输出' })).toContainText('5')
+  await expect(card.getByRole('alert')).toHaveCount(0)
+  await expect(card).not.toContainText('第 3 格在历史里出了错')
+  await expect(card).not.toContainText('没有取回来')
+  // 也没有谁一直挂着“在取”。
+  await expect(card.locator('[aria-busy="true"]')).toHaveCount(0)
+})
