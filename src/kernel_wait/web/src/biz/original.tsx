@@ -14,7 +14,7 @@ import { Following } from '@/components/live/shape-value'
 import { commandFailure, useLive } from '@/components/live/use-live'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
 
-import type { Slot } from './door'
+import type { Route, Slot } from './door'
 import type { Cell, Entry } from './kernel'
 import { lines } from './lines'
 import { fieldOf } from './view'
@@ -97,6 +97,8 @@ function useEntry(name: string, ticket: string | null): Fetched {
 
 /** 这一页的原文从哪儿来：哪一页、哪一格的票，以及槽位此刻还认不认它。 */
 interface Page {
+  /** 敲的是哪条路；门没有交回一页（slot 是 null）时，读法按它回退。 */
+  route: Route | null
   slot: Slot | null
   /** 这一页是哪一格的票；一眼、接着等那两页没有票，是 null。 */
   ticket: string | null
@@ -144,11 +146,17 @@ function cellOf(view: ObjectView | null, field: string): Cell | null {
   return (fieldOf(view, field)?.value ?? null) as Cell | null
 }
 
-/** 这一页的原文从哪来：有票的那一页按票号，其余读槽位（一眼读 glance，别的读 cell）。 */
+/**
+ * 这一页的原文从哪来：有票的那一页按票号，其余读槽位（一眼读 glance，别的读 cell）。
+ *
+ * 门说了画的是哪一格就听它的；门没说（根本没交回一页，比如一眼被拒）就按敲的那条路读：问的是一眼就看上一眼，问的是
+ * 一格就看槽位。这不是给 slot 编默认值——那是「哪一格」的答案；这是「没有这一页」时的读法。
+ */
 function read(view: ObjectView | null, page: Page, fetched: Fetched): Shown {
-  if (page.slot === 'cell' && page.ticket !== null)
+  const slot = page.slot ?? (page.route === 'look' ? 'look' : 'cell')
+  if (slot === 'cell' && page.ticket !== null)
     return byTicket(fetched, page.held, fieldOf(view, 'output')?.value, page.ticket)
-  const glance = page.slot === 'look'
+  const glance = slot === 'look'
   return bySlot(
     cellOf(view, glance ? 'glance' : 'cell'),
     fieldOf(view, glance ? 'glance_output' : 'output')?.value,
@@ -157,10 +165,12 @@ function read(view: ObjectView | null, page: Page, fetched: Fetched): Shown {
 
 export function Original({
   name,
+  route,
   slot,
   ticket,
 }: {
   name: string
+  route: Route | null
   slot: Slot | null
   ticket: string | null
 }) {
@@ -173,7 +183,7 @@ export function Original({
    */
   const held = slot === 'cell' && cell?.ticket === ticket ? cell : null
   const fetched = useEntry(name, held === null ? ticket : null)
-  const shown = read(live.view, { slot, ticket, held }, fetched)
+  const shown = read(live.view, { route, slot, ticket, held }, fetched)
   return (
     <section aria-label="原文" className="space-y-2">
       <h2 className="text-muted-foreground flex flex-wrap gap-x-3 text-sm">

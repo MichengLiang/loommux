@@ -188,6 +188,36 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
     .toBeGreaterThan(0)
 })
 
+test('一眼被拒时右栏仍是上一眼：没有交回一页，就按敲的那条路读', async ({ page, request }) => {
+  const name = 'squint'
+  await kernel(request, name)
+  // 槽位里先放一格：没有这一页时，按槽位读就会拿它冒充那一眼。
+  await submit(request, name, 1, "print('cell')")
+
+  await page.goto('/#/agent')
+  await page.getByRole('combobox', { name: 'kernel' }).click()
+  await page.getByRole('option').filter({ hasText: name }).click()
+  await page.getByLabel('代码').fill('1 + 2')
+  await page.getByRole('button', { name: '看一眼并等' }).click()
+  const original = page.getByRole('region', { name: '原文', exact: true })
+  await expect(original).toContainText('look-1')
+
+  /*
+    重启之后 kernel 还在起：这一眼被门拒掉（409），没有交回一页，也就没有 X-Kernel-Wait-Slot。
+    那一刻右边读的仍是上一眼——问的是一眼就看上一眼，不是拿槽位里 cell-1 冒充。
+  */
+  await expect
+    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+    .toBe('idle')
+  const restarted = await request.post(`/objects/${name}/commands/restart`, { data: {} })
+  expect(restarted.ok()).toBe(true)
+  await page.getByRole('button', { name: '看一眼并等' }).click()
+  await expect(page.getByRole('heading', { name: /HTTP 409/ })).toBeVisible({ timeout: 20_000 })
+  await expect(original).toContainText('look-1')
+  await expect(original).toContainText('1 行，2 字')
+  await expect(original).not.toContainText('cell-1')
+})
+
 test('历史里一再没有写下的输出：说历史里还没有写下，不拿它正在跑冒充', async ({
   page,
   request,

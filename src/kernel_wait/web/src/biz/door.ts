@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** 请求的三条路：交一格、看一眼、接着等主壳。接着等（wait）的请求体里没有 source，只有它自己的三个说法。 */
-type Route = 'cell' | 'look' | 'wait'
+export type Route = 'cell' | 'look' | 'wait'
 
 /** 一页画的是哪一格：门写在 X-Kernel-Wait-Slot 上。它与三条路由不是同一个概念——接着等交回的仍是 cell 那一页。 */
 export type Slot = 'cell' | 'look'
@@ -20,6 +20,8 @@ export type Slot = 'cell' | 'look'
 type Ask = Exclude<Route, 'wait'>
 
 export interface Answer {
+  /** 往哪条路敲的：交一格、看一眼、接着等。门没有交回一页时，读法按这条路回退（original.tsx 的 read）。 */
+  route: Route
   /** 这一页画的是哪一格，取自响应头；没有交回一页时是 null（404、409、422，或没有收到回答）。 */
   slot: Slot | null
   /** HTTP 状态；0 是没有收到回答（读的人走开了，或连接断了）。 */
@@ -51,6 +53,7 @@ async function knock(
     })
     const claimed = response.headers.get('X-Kernel-Wait-Slot')
     return {
+      route,
       // 门只在真的交回一页时写这个头；认不出就不给它编一个默认值。
       slot: claimed === 'cell' || claimed === 'look' ? claimed : null,
       status: response.status,
@@ -62,7 +65,7 @@ async function knock(
     const text = signal.aborted
       ? LEFT
       : `没有收到回答：${error instanceof Error ? error.message : String(error)}`
-    return { slot: null, status: 0, text, ticket: null, reason: null }
+    return { route, slot: null, status: 0, text, ticket: null, reason: null }
   }
 }
 

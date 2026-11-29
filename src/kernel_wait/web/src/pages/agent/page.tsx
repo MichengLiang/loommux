@@ -124,7 +124,12 @@ export default function Page() {
           </div>
           <div className="min-w-0 [&>*]:h-full">
             {kernel === null ? null : (
-              <Original name={kernel} slot={answer?.slot ?? null} ticket={answer?.ticket ?? null} />
+              <Original
+                name={kernel}
+                route={answer?.route ?? null}
+                slot={answer?.slot ?? null}
+                ticket={answer?.ticket ?? null}
+              />
             )}
           </div>
         </div>
