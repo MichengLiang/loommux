@@ -180,11 +180,13 @@ test('卡片量得到一格跑了多久，也把这一生的历史翻得开：�
   await submit(2, "print('second')")
   await expect(card.getByRole('heading', { name: /In \[2\]:/ })).toBeVisible()
 
-  // 历史：索引与说明都在，说明写出这一生是第几次拉起、历史里有哪几格、重启与回收就没了。
+  // 历史：索引与说明都在，说明写出这一生是第几次拉起、历史里有哪几格、重启与回收就没了。三样钉在说明行自己那一段上：
+  // 卡片头部也写着第几次拉起，钉整张卡的话说明行丢了这句也照样绿。
   await card.getByRole('button', { name: '历史' }).click()
-  await expect(card).toContainText('第 1 次拉起')
-  await expect(card).toContainText('In[1]–In[2]')
-  await expect(card).toContainText('重启或回收时删掉')
+  const caption = card.getByRole('region', { name: '这一生的历史' })
+  await expect(caption).toContainText('第 1 次拉起')
+  await expect(caption).toContainText('In[1]–In[2]')
+  await expect(caption).toContainText('重启或回收时删掉')
 
   // 点第 1 格：上面这一块换成它，头部写取自历史、不写状态（历史库不记状态与耗时）。
   await card.getByRole('button', { name: '第 1 格' }).click()

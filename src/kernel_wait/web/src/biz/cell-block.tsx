@@ -37,8 +37,11 @@ function RunningSince({ started }: { started: number }) {
 }
 
 /**
- * 一格的耗时：两个时刻都是 kernel 打在消息头里的 date（ISO 带时区），所以这是 kernel 里执行的时间，不含排队与守护者的
- * 来回。排着队、还没开始的一格没有这个数。数字用 tabular-nums：它每秒都在变，不该推着同一行的字左右跳。
+ * 一格的耗时。结束的一格两个时刻都来自 kernel 打在消息头里的 date（ISO 带时区），那是 kernel 里执行的时间，不含排队
+ * 与守护者的来回。还在跑的一格不是这样：它的“现在”来自浏览器这台机器的钟（RunningSince → useNow(1000)），而这个守护者
+ * 会绑在局域网上给别的机器读，两台机器的钟可能不同，所以那个数只是这一侧看到的时长。
+ *
+ * 排着队、还没开始的一格没有这个数。数字用 tabular-nums：它每秒都在变，不该推着同一行的字左右跳。
  */
 function LiveDuration({ cell }: { cell: Cell }) {
   const started = instant(cell.started)

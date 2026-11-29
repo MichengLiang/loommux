@@ -11,6 +11,18 @@ import { expect, test, type APIRequestContext } from '@playwright/test'
 const state = async (request: APIRequestContext, name: string) =>
   (await (await request.get(`/objects/${name}/snapshot`)).json()).state
 
+/** 交一格并等它跑完；格子号也等，别让下一格抢到前面去。 */
+async function submit(request: APIRequestContext, name: string, number: number, source: string) {
+  const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
+  expect(sent.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
+    .toBe(number)
+  await expect
+    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
+    .toBe('ok')
+}
+
 test('翻历史按格号取：点哪一格才取哪一格，请求里是那一格的 first 与 last', async ({
   page,
   request,
@@ -22,18 +34,8 @@ test('翻历史按格号取：点哪一格才取哪一格，请求里是那一�
     .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
     .toBe('idle')
 
-  const submit = async (number: number, source: string) => {
-    const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
-    expect(sent.ok()).toBe(true)
-    await expect
-      .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-      .toBe(number)
-    await expect
-      .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-      .toBe('ok')
-  }
-  await submit(1, "print('first')")
-  await submit(2, "print('second')")
+  await submit(request, name, 1, "print('first')")
+  await submit(request, name, 2, "print('second')")
 
   // 翻历史发出去的每一条都留在这里：整条命一次取回时，第一条是 values 为空的。
   const asked: Record<string, unknown>[] = []
@@ -49,10 +51,12 @@ test('翻历史按格号取：点哪一格才取哪一格，请求里是那一�
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
   await card.getByRole('button', { name: '历史' }).click()
-  // 说明行一开始就是全的：格子号从 1 连续到槽位上的 In [2]，不必先取回来。
-  await expect(card).toContainText('第 1 次拉起')
-  await expect(card).toContainText('In[1]–In[2]')
-  await expect(card).toContainText('重启或回收时删掉')
+  // 说明行一开始就是全的：格子号从 1 连续到槽位上的 In [2]，不必先取回来。三样都钉在说明行自己那一段上：
+  // 卡片头部也写着第几次拉起，钉整张卡的话说明行丢了这句也照样绿。
+  const history = card.getByRole('region', { name: '这一生的历史' })
+  await expect(history).toContainText('第 1 次拉起')
+  await expect(history).toContainText('In[1]–In[2]')
+  await expect(history).toContainText('重启或回收时删掉')
 
   // 翻开只探一次槽位上那个号（重启以后它可能不属于这一生），不是整条命。
   await expect.poll(async () => asked.length).toBe(1)
@@ -104,7 +108,7 @@ test('21 格的一生：索引只画最近 20 格，更早往回移、跳到直�
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
   await card.getByRole('button', { name: '历史' }).click()
-  await expect(card).toContainText('In[1]–In[21]')
+  await expect(card.getByRole('region', { name: '这一生的历史' })).toContainText('In[1]–In[21]')
 
   // 最近 20 格：In [2] … In [21]。此刻只标槽位里这一格。
   await expect(card.getByRole('button', { name: '第 2 格' })).toBeVisible()
@@ -145,18 +149,8 @@ test('历史交回空列表：说这一生没有这一格，不拿槽位上那�
     .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
     .toBe('idle')
 
-  const submit = async (number: number, source: string) => {
-    const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
-    expect(sent.ok()).toBe(true)
-    await expect
-      .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-      .toBe(number)
-    await expect
-      .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-      .toBe('ok')
-  }
-  await submit(1, "print('first')")
-  await submit(2, "print('second')")
+  await submit(request, name, 1, "print('first')")
+  await submit(request, name, 2, "print('second')")
 
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
@@ -304,7 +298,10 @@ test('跳到槽位里那一格就是回到此刻：头仍写 In [n] 与成功，
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
   await card.getByRole('button', { name: '历史' }).click()
-  await expect(card).toContainText('In[1]–In[1]')
+  // 只有一格：说明行写 In[1]，不写 In[1]–In[1]（同一个号写两遍）。
+  const history = card.getByRole('region', { name: '这一生的历史' })
+  await expect(history).toContainText('In[1]')
+  await expect(history).not.toContainText('–')
 
   // “跳到”和点索引是同一件事：给的是槽位里这一格，就该回到此刻，不发 history，也不换成历史里的那一格。
   await card.getByRole('textbox', { name: '跳到第几格' }).fill('1')
@@ -325,18 +322,8 @@ test('重启以后面板不报上一生的号：说明行不写上一生的区�
     .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
     .toBe('idle')
 
-  const submit = async (number: number, source: string) => {
-    const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
-    expect(sent.ok()).toBe(true)
-    await expect
-      .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-      .toBe(number)
-    await expect
-      .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-      .toBe('ok')
-  }
-  await submit(1, "print('first')")
-  await submit(2, "print('second')")
+  await submit(request, name, 1, "print('first')")
+  await submit(request, name, 2, "print('second')")
 
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
@@ -352,9 +339,10 @@ test('重启以后面板不报上一生的号：说明行不写上一生的区�
     .toBe('idle')
 
   // 面板问一次“这一生有这个号吗”：没有。说明行与索引都不许再报上一生的号。
+  const history = card.getByRole('region', { name: '这一生的历史' })
   await expect(card).toContainText('槽位上还是上一生的格子', { timeout: 20_000 })
-  await expect(card).toContainText('第 2 次拉起')
-  await expect(card).not.toContainText('In[1]–In[2]')
+  await expect(history).toContainText('第 2 次拉起')
+  await expect(history).not.toContainText('In[1]–In[2]')
   await expect(card.getByRole('button', { name: '第 2 格' })).toHaveCount(0)
 })
 

@@ -31,15 +31,21 @@ const WINDOW = 20
  * 人会以为这是永久档案，拿着 In [3] 去找一条别的命里的格子。
  *
  * 区间一开始就是全的：两头都不必等取数——格子号从 1 到槽位上的 N 是连续的，第几个号就是第几格；N 来自槽位，不是取回来
- * 的历史。
+ * 的历史。只有一格时写 In[1]：In[1]–In[1] 是在同一个号上写两遍。
+ *
+ * 包成有名字的 section（有名字的 section 就是 region）：卡片头部也写着第几次拉起，两处说同一句话，钉在整张卡上的断言
+ * 在说明行丢了这句时照样绿——所以这一段要有自己的名字，断言才钉得住。
  */
 function Caption({ launch, latest }: { launch: number | null; latest: number | null }) {
   return (
-    <p className="text-muted-foreground flex flex-wrap gap-x-2 text-sm">
+    <section
+      aria-label="这一生的历史"
+      className="text-muted-foreground flex flex-wrap gap-x-2 text-sm"
+    >
       {launch === null ? null : <span>第 {launch} 次拉起</span>}
-      {latest === null ? null : <span>In[1]–In[{latest}]</span>}
+      {latest === null ? null : <span>{latest === 1 ? 'In[1]' : `In[1]–In[${latest}]`}</span>}
       <span>重启或回收时删掉</span>
-    </p>
+    </section>
   )
 }
 
