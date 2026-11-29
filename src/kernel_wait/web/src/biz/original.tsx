@@ -16,13 +16,8 @@ import { useBaseUrl, useCaller } from '@/components/live/watching'
 
 import type { Slot } from './door'
 import type { Cell, Entry } from './kernel'
+import { lines } from './lines'
 import { fieldOf } from './view'
-
-/** 行数照 Python 的 splitlines：末尾的换行不多算一行。 */
-function lineCount(text: string): number {
-  if (text === '') return 0
-  return text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
-}
 
 /** 这一栏画什么、没有内容时说什么、头里写哪个票号。 */
 interface Shown {
@@ -187,7 +182,7 @@ export function Original({
         {/* 行数与字数只在真的有原文时才有意义：没有内容时报「0 行，0 字」是噪声。 */}
         {shown.text === '' ? null : (
           <span>
-            {lineCount(shown.text)} 行，{shown.text.length} 字
+            {lines(shown.text).length} 行，{shown.text.length} 字
           </span>
         )}
       </h2>

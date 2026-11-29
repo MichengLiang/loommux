@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { useNow } from './ago'
 import { formatDuration } from './duration'
 import type { Cell, Entry } from './kernel'
+import { lines } from './lines'
 import { memberOf, said } from './view'
 
 /** 一格的提示符：开始执行以前没有格子号，写空白，像 Jupyter 里排着队的格子；一眼不进历史，没有号。 */
@@ -169,15 +170,13 @@ function EntryOutput({ output }: { output: string | null }) {
   if (output === null)
     return <p className="text-muted-foreground text-sm">这一格还没有写下输出。</p>
   if (output === '') return <p className="text-muted-foreground text-sm">这一格没有输出。</p>
-  // 末尾的换行不算一行：读者数的是看得见的行，不是 \n 的个数。
-  const lines = output.split('\n')
-  if (lines[lines.length - 1] === '') lines.pop()
-  if (whole || lines.length <= TAIL) return <Read text={output} label="输出" />
-  const rest = lines.slice(-TAIL).join('\n')
+  const shown = lines(output)
+  if (whole || shown.length <= TAIL) return <Read text={output} label="输出" />
+  const rest = shown.slice(-TAIL).join('\n')
   return (
     <div className="space-y-2">
       <Button variant="ghost" size="sm" onClick={() => setWhole(true)}>
-        前面还有 {lines.length - TAIL} 行
+        前面还有 {shown.length - TAIL} 行
       </Button>
       <Read text={rest} label="输出" />
     </div>
