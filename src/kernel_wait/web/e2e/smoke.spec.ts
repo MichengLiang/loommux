@@ -146,3 +146,56 @@ test('kernel 卡片的回收不要人填什么：确认里写着名字、看到�
     },
   )
 })
+
+test('卡片量得到一格跑了多久，也把这一生的历史翻得开：翻到第 1 格看到它的代码与原文，回到此刻是第 2 格', async ({
+  page,
+  request,
+}) => {
+  const name = 'chronicle'
+  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+  expect(created.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+    .toBe('idle')
+
+  const submit = async (number: number, source: string) => {
+    const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
+    expect(sent.ok()).toBe(true)
+    await expect
+      .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
+      .toBe(number)
+    await expect
+      .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
+      .toBe('ok')
+  }
+  await submit(1, "print('first')")
+
+  // 一格的时间：kernel 打在消息头里的两个时刻之差，写成人读的毫秒或一位小数的秒。
+  await page.goto('/#/kernels')
+  const card = page.getByRole('article', { name: `kernel ${name}` })
+  await expect(card.getByRole('heading', { name: /In \[1\]:/ })).toContainText(/\d+ ms|\d+\.\d s/)
+
+  await submit(2, "print('second')")
+  await expect(card.getByRole('heading', { name: /In \[2\]:/ })).toBeVisible()
+
+  // 历史：索引与说明都在，说明写出这一生是第几次拉起、历史里有哪几格、重启与回收就没了。
+  await card.getByRole('button', { name: '历史' }).click()
+  await expect(card).toContainText('第 1 次拉起')
+  await expect(card).toContainText('In[1]–In[2]')
+  await expect(card).toContainText('重启或回收时删掉')
+
+  // 点第 1 格：上面这一块换成它，头部写取自历史、不写状态（历史库不记状态与耗时）。
+  await card.getByRole('button', { name: '第 1 格（cell-1）' }).click()
+  const recalled = card.getByRole('heading', { name: /取自历史/ })
+  await expect(recalled).toContainText('cell-1')
+  await expect(recalled).not.toContainText('成功')
+  await expect(card.getByText("print('first')")).toBeVisible()
+  await expect(card.getByRole('region', { name: '输出' })).toContainText('first')
+  await expect(card.getByText("print('second')")).toHaveCount(0)
+
+  // 回到此刻：槽位里的那一格又是第 2 格。
+  await card.getByRole('button', { name: '回到此刻' }).click()
+  await expect(card.getByRole('heading', { name: /In \[2\]:/ })).toContainText('成功')
+  await expect(card.getByText("print('second')")).toBeVisible()
+  await expect(card.getByRole('region', { name: '输出' })).toContainText('second')
+})

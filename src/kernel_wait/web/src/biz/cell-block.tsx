@@ -1,13 +1,21 @@
 /*
- * 最近一格（或最近一眼）的样子：像 notebook 那样写 In [n]，下面是代码，再下面是原文。原文整段，不按 8,192 token 交付：
- * 人在浏览器里自己会滚（docs/explanation/design.rst 的“Agent 那扇门与自己的页面”），交付规则只在 Agent 那一页上。
+ * 一格的样子：像 notebook 那样写 In [n]，下面是代码，再下面是原文。原文整段，不按 8,192 token 交付：人在浏览器里自己会
+ * 滚（docs/explanation/design.rst 的“Agent 那扇门与自己的页面”），交付规则只在 Agent 那一页上。
+ *
+ * 两条来路共用这一份画法：对象槽位里的那一格（随观察更新，带状态，带 kernel 打在消息头里的两个时刻），与这一生历史里的
+ * 一格（只有输入与完整输出）。同一格在两处要长得一样，否则翻历史就像在看另一件东西；不一样的地方也来自事实本身：历史库
+ * 不记状态与时刻，那一格的头部就不写状态与耗时，不替它编一个。
  */
 import type { FieldView, Shape } from '@hypermorph/view'
+import { type ReactNode, useState } from 'react'
 
 import { Terminal } from '@/components/live/ansi'
 import { Following } from '@/components/live/shape-value'
+import { Button } from '@/components/ui/button'
 
-import type { Cell } from './kernel'
+import { useNow } from './ago'
+import { formatDuration } from './duration'
+import type { Cell, Entry } from './kernel'
 import { memberOf, said } from './view'
 
 /** 一格的提示符：开始执行以前没有格子号，写空白，像 Jupyter 里排着队的格子；一眼不进历史，没有号。 */
@@ -16,48 +24,195 @@ function prompt(cell: Cell, glance: boolean): string {
   return `In [${cell.number ?? ' '}]:`
 }
 
-function CellHead({ cell, shape, glance }: { cell: Cell; shape: Shape; glance: boolean }) {
+const instant = (iso: string | null): number | null => (iso === null ? null : Date.parse(iso))
+
+function Took({ seconds }: { seconds: number }) {
+  return <span className="text-muted-foreground tabular-nums">{formatDuration(seconds)}</span>
+}
+
+/** 还在跑的一格：每秒把此刻往前挪一次，读的人看着它数。一结束这个件就换成定数，定时器随之消失。 */
+function RunningSince({ started }: { started: number }) {
+  const now = useNow(1000)
+  return <Took seconds={(now - started) / 1000} />
+}
+
+/**
+ * 一格的耗时：两个时刻都是 kernel 打在消息头里的 date（ISO 带时区），所以这是 kernel 里执行的时间，不含排队与守护者的
+ * 来回。排着队、还没开始的一格没有这个数。数字用 tabular-nums：它每秒都在变，不该推着同一行的字左右跳。
+ */
+function LiveDuration({ cell }: { cell: Cell }) {
+  const started = instant(cell.started)
+  if (started === null) return null
+  if (cell.status === 'running') return <RunningSince started={started} />
+  const finished = instant(cell.finished)
+  if (finished === null) return null
+  return <Took seconds={(finished - started) / 1000} />
+}
+
+/** 标题行：左边这一格是谁，右端是这一块的动作用（历史、回到此刻）；动作用的人自己放。 */
+function Head({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <h3 className="flex flex-wrap items-baseline gap-x-3 font-mono text-sm">
-      <span className="text-primary font-semibold">{prompt(cell, glance)}</span>
-      <span className="text-muted-foreground">{cell.ticket}</span>
-      <span>{said(memberOf(shape, 'status'), cell.status)}</span>
-      {cell.full_output ? <span className="text-muted-foreground">完整输出</span> : null}
-    </h3>
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <h3 className="flex flex-wrap items-baseline gap-x-3 font-mono text-sm">{children}</h3>
+      {aside === undefined ? null : <div className="flex flex-wrap items-start gap-1">{aside}</div>}
+    </div>
   )
 }
 
-function Output({ field }: { field: FieldView | undefined }) {
-  const text = typeof field?.value === 'string' ? field.value : ''
+function LiveHead({ cell, shape, glance }: { cell: Cell; shape: Shape; glance: boolean }) {
+  return (
+    <>
+      <span className="text-primary font-semibold">{prompt(cell, glance)}</span>
+      <span className="text-muted-foreground">{cell.ticket}</span>
+      <span>{said(memberOf(shape, 'status'), cell.status)}</span>
+      <LiveDuration cell={cell} />
+      {cell.full_output ? <span className="text-muted-foreground">完整输出</span> : null}
+    </>
+  )
+}
+
+/** 历史里的一格：票号可能认不出（不经过守护者的格子），状态与耗时则根本没有。 */
+function EntryHead({ entry }: { entry: Entry }) {
+  return (
+    <>
+      <span className="text-primary font-semibold">In [{entry.number}]</span>
+      {entry.ticket === null ? null : <span className="text-muted-foreground">{entry.ticket}</span>}
+      <span className="text-muted-foreground">取自历史</span>
+    </>
+  )
+}
+
+function Source({ text }: { text: string }) {
+  return (
+    <pre className="bg-muted/60 w-full rounded-md p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
+      {text}
+    </pre>
+  )
+}
+
+function Output({ text, label }: { text: string; label: string }) {
   if (text === '') return null
   return (
-    <Following label={field?.title ?? '输出'}>
+    <Following label={label}>
       <Terminal text={text} framed={false} />
     </Following>
   )
 }
 
-export function CellBlock({
+/** 槽位上的输出那一栏：原文（追加到一半也可能是空的）与它在声明处的名字。 */
+function outputOf(field: FieldView | undefined): { text: string; label: string } {
+  return {
+    text: typeof field?.value === 'string' ? field.value : '',
+    label: field?.title ?? '输出',
+  }
+}
+
+/*
+ * 历史里一格的输出可以几十万字符：整段排出来，浏览器要为它建几十万个节点，首帧与滚动都卡。默认只画最后 200 行，前面还有
+ * 多少行写成按钮，点开才整段排。这是给人看的这一侧自己的防护，与 Python 那侧 8,192 token 的交付上界无关：那个上界是给读
+ * 那一页的 Agent 的，不是给人的。
+ */
+const TAIL = 200
+
+function EntryOutput({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false)
+  // 末尾的换行不算一行：读者数的是看得见的行，不是 \n 的个数。
+  const lines = text.split('\n')
+  if (lines[lines.length - 1] === '') lines.pop()
+  if (whole || lines.length <= TAIL) return <Output text={text} label="输出" />
+  const rest = lines.slice(-TAIL).join('\n')
+  return (
+    <div className="space-y-2">
+      <Button variant="ghost" size="sm" onClick={() => setWhole(true)}>
+        前面还有 {lines.length - TAIL} 行
+      </Button>
+      <Output text={rest} label="输出" />
+    </div>
+  )
+}
+
+/** 槽位里的那一格：随观察更新。还没有格子时什么都不画，卡片上那一块本来就只在有过格子以后才有。 */
+function LiveCell({
   slot,
   output,
-  glance = false,
+  glance,
+  aside,
+  above,
 }: {
   slot: FieldView | undefined
   output: FieldView | undefined
-  glance?: boolean
+  glance: boolean
+  aside?: ReactNode
+  above?: ReactNode
 }) {
   const cell = (slot?.value ?? null) as Cell | null
   if (slot === undefined || cell === null) return null
+  const shown = outputOf(output)
   return (
     <section aria-label={slot.title ?? slot.name} className="space-y-2">
-      <CellHead cell={cell} shape={slot.shape} glance={glance} />
-      <pre className="bg-muted/60 w-full rounded-md p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
-        {cell.source}
-      </pre>
+      <Head aside={aside}>
+        <LiveHead cell={cell} shape={slot.shape} glance={glance} />
+      </Head>
+      {above}
+      <Source text={cell.source} />
       {cell.error === null ? null : (
         <p className="text-destructive font-mono text-sm wrap-anywhere">{cell.error}</p>
       )}
-      <Output field={output} />
+      <Output text={shown.text} label={shown.label} />
     </section>
+  )
+}
+
+/** 历史里的一格：只有输入与完整输出，所以没有状态、没有错误、没有耗时。 */
+function EntryCell({
+  entry,
+  aside,
+  above,
+}: {
+  entry: Entry
+  aside?: ReactNode
+  above?: ReactNode
+}) {
+  return (
+    <section aria-label="取自历史" className="space-y-2">
+      <Head aside={aside}>
+        <EntryHead entry={entry} />
+      </Head>
+      {above}
+      <Source text={entry.source} />
+      <EntryOutput text={entry.output ?? ''} />
+    </section>
+  )
+}
+
+/** 一块的两条来路，见文件头。 */
+export type CellSource =
+  | { kind: 'live'; slot: FieldView | undefined; output: FieldView | undefined }
+  | { kind: 'entry'; entry: Entry }
+
+/**
+ * 一格：标题行、调用方放在标题行与代码之间的那一段（历史的说明与索引）、代码、错误、原文。
+ * glance 只影响标题行的写法（一眼没有格子号）；它不进历史，历史里也就没有它的位置。
+ */
+export function CellBlock({
+  source,
+  glance = false,
+  aside,
+  above,
+}: {
+  source: CellSource
+  glance?: boolean
+  aside?: ReactNode
+  above?: ReactNode
+}) {
+  if (source.kind === 'entry') return <EntryCell entry={source.entry} aside={aside} above={above} />
+  return (
+    <LiveCell
+      slot={source.slot}
+      output={source.output}
+      glance={glance}
+      aside={aside}
+      above={above}
+    />
   )
 }

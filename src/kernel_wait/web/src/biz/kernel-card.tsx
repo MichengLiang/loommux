@@ -1,12 +1,13 @@
 /*
- * 一个 kernel 的此刻：状态、按钮、最近一格（In [n]、代码、原文）、监视、最近一眼、环境的话。数据全部来自这个 kernel
- * 的活对象，与检查器看的是同一份状态。
+ * 一个 kernel 的此刻：状态、按钮、最近一格（In [n]、代码、原文，还能翻开这一生的历史）、监视、最近一眼、环境的话。
+ * 数据全部来自这个 kernel 的活对象，与检查器看的是同一份状态。
  */
 import { motion } from 'motion/react'
 
 import { useLive } from '@/components/live/use-live'
 
 import { CellBlock } from './cell-block'
+import { RecentCell } from './cell-history'
 import { Commands } from './commands'
 import { Notices } from './notices'
 import { RecycleButton } from './recycle-button'
@@ -62,9 +63,17 @@ export function KernelCard({
           <RecycleButton live={live} name={name} descendants={descendants} />
         </div>
       </header>
-      <CellBlock slot={at('cell')} output={at('output')} />
+      <RecentCell
+        live={live}
+        slot={at('cell')}
+        output={at('output')}
+        launch={typeof launch === 'number' ? launch : null}
+      />
       <WatchList field={at('watches')} />
-      <CellBlock slot={at('glance')} output={at('glance_output')} glance />
+      <CellBlock
+        source={{ kind: 'live', slot: at('glance'), output: at('glance_output') }}
+        glance
+      />
       <Notices field={at('notices')} />
     </motion.article>
   )

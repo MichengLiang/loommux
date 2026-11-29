@@ -14,6 +14,20 @@ export interface Cell {
   status: string
   error: string | null
   full_output: boolean
+  /** kernel 打在消息头里的开始时刻（ISO 带时区）：还没有开始、或这一格没有执行时为空。 */
+  started: string | null
+  /** kernel 打在消息头里的结束时刻（ISO 带时区）；丢了时是守护者记下它丢了的那一刻。 */
+  finished: string | null
+}
+
+/** 这一生的历史里的一格（kernel.py 的 Entry）：只有输入与完整输出，不记状态，也不记时刻。 */
+export interface Entry {
+  number: number
+  /** 这一格的票号；认不出时为空（开机文件这类不经过守护者的格子）。 */
+  ticket: string | null
+  source: string
+  /** 完整输出；这一格还在跑、或进程死在这一格时为空。 */
+  output: string | null
 }
 
 export interface Watch {
