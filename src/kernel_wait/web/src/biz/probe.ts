@@ -7,7 +7,7 @@
  *
  * 答回来的一格顺手进缓存。这一句原先写成“不必再取”，像在说它当刻就能被读到：当刻它正是 latest，点它只是回到此刻，
  * 不读缓存。读得到是后来的事——下一格进槽位，这个号成了可点的“从前的号”，那时点它才少一次往返。那一次预取由
- * e2e/history.spec.ts 的一条用例钉着，删掉它会在那里看见代价。
+ * e2e/probe.spec.ts 的一条用例钉着，删掉它会在那里看见代价。
  *
  * 答案只有三种：还没答回来、答回来而槽位上这个号在这一生、答回来而它只属于上一生。面板要说的每一句话都从这一个三态
  * 读出来，不再各自推一遍——“哪一生、哪个号、在不在”原先是 launch / latest / present 三个字段，同一个身份三种写法。
@@ -60,10 +60,12 @@ export function useProbe({ live, launch, slotNumber, open, remember }: Asked): P
   const version = live.version
 
   const key = slotNumber === null ? null : `${launch}:${slotNumber}`
-  /** 问过这个号，答案还在（刷新以后也算数，直到下一个答案回来）。 */
-  const answered = probe !== null && probe.key === key
+  /** 问这个号的答案：没答回来、或答回来的是别的号时是 null。下面三句都只读这一个值，不再各判一遍。 */
+  const answer = probe !== null && probe.key === key ? probe : null
+  /** 答回来了才好说属于哪一生。 */
+  const fate: Fate = answer === null ? 'unknown' : answer.present ? 'this-life' : 'previous-life'
   /** 这个答案是这一轮的：不是就再问一次。 */
-  const fresh = answered && probe.round === round
+  const fresh = answer !== null && answer.round === round
   useEffect(() => {
     if (!open || slotNumber === null || key === null || command === undefined) return
     if (fresh || asking.current === key) return
@@ -90,8 +92,5 @@ export function useProbe({ live, launch, slotNumber, open, remember }: Asked): P
     remember,
   ])
 
-  /** 答回来了才好说属于哪一生：`probe` 与此刻问的这个号对不上，就还是不知道。 */
-  const fate: Fate =
-    probe === null || probe.key !== key ? 'unknown' : probe.present ? 'this-life' : 'previous-life'
   return { fate, ask: () => setRound((current) => current + 1) }
 }
