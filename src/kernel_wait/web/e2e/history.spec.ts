@@ -232,6 +232,57 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
     .toBeGreaterThan(0)
 })
 
+test('历史里一再没有写下的输出：说历史里还没有写下，不拿它正在跑冒充', async ({
+  page,
+  request,
+}) => {
+  const name = 'tardy'
+  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+  expect(created.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+    .toBe('idle')
+
+  await page.goto('/#/agent')
+  await page.getByRole('combobox', { name: 'kernel' }).click()
+  await page.getByRole('option').filter({ hasText: name }).click()
+  await page.getByLabel('代码').fill("print('first')")
+  await page.getByRole('button', { name: '交一格并等' }).click()
+  await expect(page.getByLabel('那一页的正文')).toContainText('first', { timeout: 20_000 })
+  const original = page.getByRole('region', { name: '原文', exact: true })
+  await expect(original).toContainText('first')
+
+  /*
+    记录线程一直没把输出写进这一格的历史：再交一格把槽位换掉，原文这一栏才会凭票号去问历史，而历史一再交回
+    output: null（useEntry 追 40 次、约 4 秒后放弃）。那一刻说的必须是“历史里还没有写下”，不许再说“它正在跑”：
+    槽位被换掉说明这一格必然已经结束（kernel 一次只执行一格、忙时拒收）。
+  */
+  await page.route('**/commands', async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as {
+      name?: string
+      values?: Record<string, unknown>
+    }
+    if (body.name === 'history' && typeof body.values?.ticket === 'string') {
+      const ticket = body.values.ticket
+      await route.fulfill({
+        json: { value: [{ number: 1, ticket, source: "print('first')", output: null }] },
+      })
+      return
+    }
+    await route.continue()
+  })
+  const sent = await request.post(`/objects/${name}/commands/submit`, {
+    data: { source: "print('second')" },
+  })
+  expect(sent.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
+    .toBe('ok')
+
+  await expect(original).toContainText('历史里还没有写下这一格的输出', { timeout: 20_000 })
+  await expect(original).not.toContainText('它正在跑')
+})
+
 test('跳到槽位里那一格就是回到此刻：头仍写 In [n] 与成功，不冒充取自历史', async ({
   page,
   request,

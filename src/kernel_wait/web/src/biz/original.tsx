@@ -100,28 +100,25 @@ function useEntry(name: string, ticket: string | null): Fetched {
   return got.result
 }
 
-/**
- * 交给 useEntry 的票号：槽位还认这一格时是 null。
- *
- * 槽位上的输出就是这一格的原文，而且是此刻最新的一份（还在跑时更该看它）。只有槽位已经把这一格换掉了（别人交了下一格）
- * 才非等历史不可；记录线程滞后的时候，那最多几秒里其实一直有原文在手，不该被一句“正在取”挡在门口，也不该每 100 毫秒
- * 去问一遍历史。
- */
-function wantedFrom(live: Cell | null, ticket: string | null): string | null {
-  return ticket !== null && live?.ticket !== ticket ? ticket : null
+/** 这一页的原文从哪儿来：哪一页、哪一格的票，以及槽位此刻还认不认它。 */
+interface Page {
+  slot: Slot | null
+  /** 这一页是哪一格的票；一眼、接着等那两页没有票，是 null。 */
+  ticket: string | null
+  /** 槽位还认这一格时，槽位上那一格（原文与空话都看它）；不认、或这一页没有票时是 null。 */
+  held: Cell | null
 }
 
 /**
- * 按票号取的那一份。
+ * 按票号取的那一份。槽位还认这一格（held 不是 null）时原文就在它身上，是此刻最新的一份；其余才走历史那几条。
  *
- * 先看手上就有的：这一格还在槽位上，槽位上的输出就是它的原文。取不回来才说清楚是不在历史里、还没写下来、还是没有
- * 输出，别混成一句。
+ * 先看手上就有的，取不回来才说清楚是不在历史里、还没取回来、取失败，还是历史里还没有写下，别混成一句。
  */
-function byTicket(fetched: Fetched, live: Cell | null, output: unknown, ticket: string): Shown {
-  if (live?.ticket === ticket)
+function byTicket(fetched: Fetched, held: Cell | null, output: unknown, ticket: string): Shown {
+  if (held !== null)
     return {
       text: typeof output === 'string' ? output : '',
-      empty: emptyOf(live),
+      empty: emptyOf(held),
       ticket,
     }
   if (fetched.kind === 'entry' && fetched.entry.output !== null)
@@ -130,11 +127,9 @@ function byTicket(fetched: Fetched, live: Cell | null, output: unknown, ticket: 
   if (fetched.kind === 'missing')
     return { text: '', empty: '这一格不在这一生的历史里（被中止，或属于上一生）。', ticket }
   if (fetched.kind === 'failed') return { text: '', empty: fetched.message, ticket }
-  return {
-    text: '',
-    empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。',
-    ticket,
-  }
+  // 能走到这里，槽位一定已经不认这一格了；kernel 一次只执行一格、忙时拒收，所以槽位被换掉说明它必然已经结束。
+  // 只说历史里还没有写下，不说它正在跑——那句在这里不成立。
+  return { text: '', empty: '历史里还没有写下这一格的输出。', ticket }
 }
 
 /** 回退到槽位：一眼与接着等的那两页没有票可依，读的就是槽位上的那一份。 */
@@ -154,16 +149,11 @@ function cellOf(view: ObjectView | null, field: string): Cell | null {
   return (fieldOf(view, field)?.value ?? null) as Cell | null
 }
 
-/** 这一页的原文从哪来：有票的那一格按票号，其余读槽位（一眼读 glance，别的读 cell）。 */
-function read(
-  view: ObjectView | null,
-  slot: Slot | null,
-  ticket: string | null,
-  fetched: Fetched,
-): Shown {
-  if (slot === 'cell' && ticket !== null)
-    return byTicket(fetched, cellOf(view, 'cell'), fieldOf(view, 'output')?.value, ticket)
-  const glance = slot === 'look'
+/** 这一页的原文从哪来：有票的那一页按票号，其余读槽位（一眼读 glance，别的读 cell）。 */
+function read(view: ObjectView | null, page: Page, fetched: Fetched): Shown {
+  if (page.slot === 'cell' && page.ticket !== null)
+    return byTicket(fetched, page.held, fieldOf(view, 'output')?.value, page.ticket)
+  const glance = page.slot === 'look'
   return bySlot(
     cellOf(view, glance ? 'glance' : 'cell'),
     fieldOf(view, glance ? 'glance_output' : 'output')?.value,
@@ -180,9 +170,15 @@ export function Original({
   ticket: string | null
 }) {
   const live = useLive(name)
-  const byNumber = slot === 'cell' ? ticket : null
-  const fetched = useEntry(name, wantedFrom(cellOf(live.view, 'cell'), byNumber))
-  const shown = read(live.view, slot, ticket, fetched)
+  const cell = cellOf(live.view, 'cell')
+  /*
+   * 「槽位还认这一格吗」只判这一次：held 不是 null 就是认。认的时候原文就在槽位上，而且是此刻最新的一份（还在跑时更该
+   * 看它），不必问历史，也不轮询；不认（别人交了下一格，或这一格属于上一生）才凭票号去取。两处各自推导同一个谓语时，
+   * 正确性还得靠分支顺序替人看着。
+   */
+  const held = slot === 'cell' && cell?.ticket === ticket ? cell : null
+  const fetched = useEntry(name, held === null ? ticket : null)
+  const shown = read(live.view, { slot, ticket, held }, fetched)
   return (
     <section aria-label="原文" className="space-y-2">
       <h2 className="text-muted-foreground flex flex-wrap gap-x-3 text-sm">
