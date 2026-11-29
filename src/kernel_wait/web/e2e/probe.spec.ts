@@ -5,31 +5,9 @@
  * 哪一生、答回来以前说哪句话、答回来的那一格后来谁读到”。分开放是因为 history.spec.ts 已经贴着 .oxlintrc.json 的
  * max-lines 上限（400，跳过空行与注释），再加两条就红。
  */
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-const state = async (request: APIRequestContext, name: string) =>
-  (await (await request.get(`/objects/${name}/snapshot`)).json()).state
-
-/** 起一个 kernel，等它空闲。 */
-async function kernel(request: APIRequestContext, name: string) {
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
-}
-
-/** 交一格并等它跑完；格子号也等，别让下一格抢到前面。 */
-async function submit(request: APIRequestContext, name: string, number: number, source: string) {
-  const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
-  expect(sent.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-    .toBe(number)
-  await expect
-    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-    .toBe('ok')
-}
+import { kernel, state, submit } from './api.ts'
 
 test('重启以后第一次翻开：探测还没答回来之前，说明行不报区间，只说正在认这个号属于哪一生', async ({
   page,

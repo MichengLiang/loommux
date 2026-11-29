@@ -1,0 +1,35 @@
+/*
+ * 三条 e2e 共用的对象接口：一个 kernel 此刻的状态、起一个 kernel、交一格并等它跑完。它们问的都是同一个守护进程的同一组
+ * 路由，各写一份的代价是同一个等待条件在几个文件里慢慢长成几种；超时多久、等哪个字段、失败时说哪句话，改一处就漏两处。
+ */
+import { expect, type APIRequestContext } from '@playwright/test'
+
+/** 一个 kernel 此刻的状态：对象快照里的 state。 */
+export const state = async (request: APIRequestContext, name: string) =>
+  (await (await request.get(`/objects/${name}/snapshot`)).json()).state
+
+/** 起一个 kernel，等它空闲：创建之后它还要把解释器拉起来。 */
+export async function kernel(request: APIRequestContext, name: string) {
+  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+  expect(created.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+    .toBe('idle')
+}
+
+/** 交一格并等它跑完；格子号也等，别让下一格抢到前面去。 */
+export async function submit(
+  request: APIRequestContext,
+  name: string,
+  number: number,
+  source: string,
+) {
+  const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
+  expect(sent.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
+    .toBe(number)
+  await expect
+    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
+    .toBe('ok')
+}

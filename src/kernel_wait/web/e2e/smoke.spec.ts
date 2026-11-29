@@ -1,9 +1,7 @@
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
+import { state } from './api.ts'
 import { PORT } from './serve.ts'
-
-const state = async (request: APIRequestContext, name: string) =>
-  (await (await request.get(`/objects/${name}/snapshot`)).json()).state
 
 test('Agent 视角原样显示门交回的那一页，原文整段在旁边；kernel 们一页写着 In [1]', async ({
   page,

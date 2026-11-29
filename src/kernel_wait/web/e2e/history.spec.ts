@@ -6,33 +6,16 @@
  * 引用 dom 是为了最后那条用例：它在页面里逐帧读 getComputedStyle 与 requestAnimationFrame，而 e2e 的 tsconfig 只有
  * ES2023（跑在 Node 上，页面里的东西本来不在这一侧的类型里）。
  */
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-const state = async (request: APIRequestContext, name: string) =>
-  (await (await request.get(`/objects/${name}/snapshot`)).json()).state
-
-/** 交一格并等它跑完；格子号也等，别让下一格抢到前面去。 */
-async function submit(request: APIRequestContext, name: string, number: number, source: string) {
-  const sent = await request.post(`/objects/${name}/commands/submit`, { data: { source } })
-  expect(sent.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-    .toBe(number)
-  await expect
-    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-    .toBe('ok')
-}
+import { kernel, state, submit } from './api.ts'
 
 test('翻历史按格号取：点哪一格才取哪一格，请求里是那一格的 first 与 last', async ({
   page,
   request,
 }) => {
   const name = 'stair'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
 
   await submit(request, name, 1, "print('first')")
   await submit(request, name, 2, "print('second')")
@@ -86,23 +69,10 @@ test('21 格的一生：索引只画最近 20 格，更早往回移、跳到直�
   request,
 }) => {
   const name = 'shelf'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
 
   for (let number = 1; number <= 21; number += 1) {
-    const sent = await request.post(`/objects/${name}/commands/submit`, {
-      data: { source: `print(${number})` },
-    })
-    expect(sent.ok()).toBe(true)
-    await expect
-      .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
-      .toBe(number)
-    await expect
-      .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
-      .toBe('ok')
+    await submit(request, name, number, `print(${number})`)
   }
 
   await page.goto('/#/kernels')
@@ -143,11 +113,7 @@ test('21 格的一生：索引只画最近 20 格，更早往回移、跳到直�
 
 test('历史交回空列表：说这一生没有这一格，不拿槽位上那一格冒充', async ({ page, request }) => {
   const name = 'mason'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
 
   await submit(request, name, 1, "print('first')")
   await submit(request, name, 2, "print('second')")
@@ -181,11 +147,7 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
   request,
 }) => {
   const name = 'quill'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
 
   const asked: Record<string, unknown>[] = []
   await page.route('**/commands', async (route) => {
@@ -231,11 +193,7 @@ test('历史里一再没有写下的输出：说历史里还没有写下，不�
   request,
 }) => {
   const name = 'tardy'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
@@ -282,11 +240,7 @@ test('跳到槽位里那一格就是回到此刻：头仍写 In [n] 与成功，
   request,
 }) => {
   const name = 'spring'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
   const sent = await request.post(`/objects/${name}/commands/submit`, {
     data: { source: "print('only')" },
   })
@@ -316,11 +270,7 @@ test('重启以后面板不报上一生的号：说明行不写上一生的区�
   request,
 }) => {
   const name = 'rebirth'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
 
   await submit(request, name, 1, "print('first')")
   await submit(request, name, 2, "print('second')")
@@ -348,11 +298,7 @@ test('重启以后面板不报上一生的号：说明行不写上一生的区�
 
 test('跑完却没有输出的格子：原文说没有输出，不是还没有写下', async ({ page, request }) => {
   const name = 'silent'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
@@ -369,11 +315,7 @@ test('跑完却没有输出的格子：原文说没有输出，不是还没有�
 
 test('点开历史不把卡片压扁：只有位置参与动画，尺寸即时变', async ({ page, request }) => {
   const name = 'molding'
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await kernel(request, name)
   const sent = await request.post(`/objects/${name}/commands/submit`, {
     data: { source: "print('grow')" },
   })
