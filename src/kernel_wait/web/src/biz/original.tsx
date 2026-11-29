@@ -1,9 +1,20 @@
-/* 一格或一眼的原文：kernel 对象上整段的那一份，给并排对照醒来那一页省略了什么。 */
+/*
+ * 一格或一眼的原文：给并排对照醒来那一页省略了什么。
+ *
+ * 按票号取。这一页是哪一格的，门写在响应头上；别人后来交了一格，槽位上的就不是这一格了，照槽位读会读成别人的那一格。
+ * 历史里按票号取得回那一格（kernel.py 的 history(ticket=…)）。一眼不进历史、接着等的那一页没有票，这两种回退到槽位。
+ */
+import { invokeCommand } from '@hypermorph/state'
+import type { ObjectView } from '@hypermorph/view'
+import { useEffect, useState } from 'react'
+
 import { Terminal } from '@/components/live/ansi'
 import { Following } from '@/components/live/shape-value'
-import { useLive } from '@/components/live/use-live'
+import { commandFailure, useLive } from '@/components/live/use-live'
+import { useBaseUrl, useCaller } from '@/components/live/watching'
 
-import type { Cell } from './kernel'
+import type { Slot } from './door'
+import type { Cell, Entry } from './kernel'
 import { fieldOf } from './view'
 
 /** 行数照 Python 的 splitlines：末尾的换行不多算一行。 */
@@ -12,36 +23,160 @@ function lineCount(text: string): number {
   return text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
 }
 
-function Empty({ slot }: { slot: Cell | null }) {
-  return (
-    <p className="text-muted-foreground text-sm">
-      {slot ? '这一格没有输出。' : '这一格交出去的原文，整段都在这儿；对面是它经过门之后的样子。'}
-    </p>
+/** 这一栏画什么、没有内容时说什么、头里写哪个票号。 */
+interface Shown {
+  text: string
+  empty: string
+  ticket: string | null
+}
+
+type Fetched =
+  | { kind: 'pending' }
+  | { kind: 'entry'; entry: Entry }
+  | { kind: 'missing' }
+  | { kind: 'failed'; message: string }
+
+/** 这一格还没写下输出时再问几次：记录线程与守护者的读者各自收到收尾消息，两边没有先后。 */
+const RETRIES = 40
+const PAUSE = 100
+
+/** 还在跑的那两种状态：这时历史里本来就没有输出，等它写上是等不到的。 */
+const RUNNING = new Set(['queued', 'running'])
+
+/**
+ * 凭票号从这一生的历史里取回那一格；票号为 null 时不动。
+ *
+ * 为什么要轮询：一格结束以后，把输出写进历史的是 kernel 里的记录线程，而这里读的是守护者；两边各自收到收尾消息，
+ * 没有先后（Python 那一侧的 waiting.py 的 _recall 为同一件事也是短轮询）。但只有这一格**结束了**才值得追：还在跑时
+ * 历史里本来就没有输出，问下去也问不到。没写下的那一格先照实画出来——下面先用槽位上的那一份顶上——槽位随时会被后来
+ * 的格子占掉，所以等它结束再问到底。
+ */
+function useEntry(name: string, ticket: string | null, settled: boolean): Fetched {
+  const caller = useCaller()
+  const baseUrl = useBaseUrl()
+  const [got, setGot] = useState<{ ticket: string; result: Fetched } | null>(null)
+  useEffect(() => {
+    if (ticket === null) return
+    let alive = true
+    void (async () => {
+      for (let attempt = 0; alive; attempt += 1) {
+        try {
+          const { value } = await invokeCommand(name, 'history', { ticket }, { caller, baseUrl })
+          const entries = value as unknown as Entry[]
+          if (!alive) return
+          if (entries.length === 0) {
+            setGot({ ticket, result: { kind: 'missing' } })
+            return
+          }
+          if (entries[0].output !== null || !settled || attempt === RETRIES) {
+            setGot({ ticket, result: { kind: 'entry', entry: entries[0] } })
+            return
+          }
+        } catch (error) {
+          if (alive) {
+            setGot({ ticket, result: { kind: 'failed', message: commandFailure(error).message } })
+          }
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, PAUSE))
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [name, ticket, settled, caller, baseUrl])
+  if (got === null || got.ticket !== ticket) return { kind: 'pending' }
+  return got.result
+}
+
+/**
+ * 按票号取的那一份：历史里写下了就是它；还没写下、而这一格仍在槽位上时用槽位上的（它还在长）。
+ * 取不回来说清楚是不在历史里，还没写下来又是另一种，别混成一句“没有输出”。
+ */
+function byTicket(fetched: Fetched, live: Cell | null, output: unknown, ticket: string): Shown {
+  if (fetched.kind === 'pending') return { text: '', empty: '正在凭票号取这一格的原文…', ticket }
+  if (fetched.kind === 'missing')
+    return { text: '', empty: '这一格不在这一生的历史里（被中止，或属于上一生）。', ticket }
+  if (fetched.kind === 'failed') return { text: '', empty: fetched.message, ticket }
+  const written = fetched.entry.output
+  if (written !== null) return { text: written, empty: '这一格没有输出。', ticket }
+  if (live?.ticket === ticket && typeof output === 'string')
+    return { text: output, empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。', ticket }
+  return {
+    text: '',
+    empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。',
+    ticket,
+  }
+}
+
+/** 回退到槽位：一眼与接着等的那两页没有票可依，读的就是槽位上的那一份。 */
+function bySlot(cell: Cell | null, output: unknown): Shown {
+  return {
+    text: typeof output === 'string' ? output : '',
+    empty:
+      cell === null
+        ? '这一格交出去的原文，整段都在这儿；对面是它经过门之后的样子。'
+        : '这一格没有输出。',
+    ticket: cell?.ticket ?? null,
+  }
+}
+
+/** 槽位里的那一格；视图还没到、或这一生还没有它时是 null。 */
+function cellOf(view: ObjectView | null, field: string): Cell | null {
+  return (fieldOf(view, field)?.value ?? null) as Cell | null
+}
+
+/** 这一页的原文从哪来：有票的那一格按票号，其余读槽位（一眼读 glance，别的读 cell）。 */
+function read(
+  view: ObjectView | null,
+  slot: Slot | null,
+  ticket: string | null,
+  fetched: Fetched,
+): Shown {
+  if (slot === 'cell' && ticket !== null)
+    return byTicket(fetched, cellOf(view, 'cell'), fieldOf(view, 'output')?.value, ticket)
+  const glance = slot === 'look'
+  return bySlot(
+    cellOf(view, glance ? 'glance' : 'cell'),
+    fieldOf(view, glance ? 'glance_output' : 'output')?.value,
   )
 }
 
-export function Original({ name, glance }: { name: string; glance: boolean }) {
+/** 这一格结束了没有：还在槽位上时看它的状态，槽位已经不是它了（被后来的格子占了）时自然早结束了。 */
+function settledOf(live: Cell | null, ticket: string | null): boolean {
+  return live?.ticket !== ticket || !RUNNING.has(live.status)
+}
+
+export function Original({
+  name,
+  slot,
+  ticket,
+}: {
+  name: string
+  slot: Slot | null
+  ticket: string | null
+}) {
   const live = useLive(name)
-  const slot = (fieldOf(live.view, glance ? 'glance' : 'cell')?.value ?? null) as Cell | null
-  const output = fieldOf(live.view, glance ? 'glance_output' : 'output')?.value
-  const text = typeof output === 'string' ? output : ''
+  const byNumber = slot === 'cell' ? ticket : null
+  const fetched = useEntry(name, byNumber, settledOf(cellOf(live.view, 'cell'), byNumber))
+  const shown = read(live.view, slot, ticket, fetched)
   return (
     <section aria-label="原文" className="space-y-2">
       <h2 className="text-muted-foreground flex flex-wrap gap-x-3 text-sm">
         <span>原文</span>
-        {slot ? <span className="font-mono">{slot.ticket}</span> : null}
+        {shown.ticket === null ? null : <span className="font-mono">{shown.ticket}</span>}
         {/* 行数与字数只在真的有原文时才有意义：没有内容时报「0 行，0 字」是噪声。 */}
-        {text === '' ? null : (
+        {shown.text === '' ? null : (
           <span>
-            {lineCount(text)} 行，{text.length} 字
+            {lineCount(shown.text)} 行，{shown.text.length} 字
           </span>
         )}
       </h2>
-      {text === '' ? (
-        <Empty slot={slot} />
+      {shown.text === '' ? (
+        <p className="text-muted-foreground text-sm">{shown.empty}</p>
       ) : (
         <Following label="原文的输出">
-          <Terminal text={text} framed={false} />
+          <Terminal text={shown.text} framed={false} />
         </Following>
       )}
     </section>

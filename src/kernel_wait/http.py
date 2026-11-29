@@ -114,7 +114,11 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
 
 
 async def _page(runtime: Runtime, request: Request, name: str, wait: Callable[[ObjectHandle[Any]], Awaitable[waiting.Wakeup]]) -> Response:
-    """在门里替读的人等：取这个名字的 kernel，等它醒来，交回那一页；读的人走开，这次等待随之取消。"""
+    """在门里替读的人等：取这个名字的 kernel，等它醒来，交回那一页；读的人走开，这次等待随之取消。
+
+    交回的正文是那一页，响应头写着这一页是哪一格的、为什么醒（:func:`_page_headers`）：正文由 Python 画，读的人要
+    对这页做对账的那几样（票号、槽、醒来的原因）只有画它的人知道，不该由读的人从正文里猜。
+    """
 
     async with PythonClient.local(runtime) as client:
         try:
@@ -133,7 +137,21 @@ async def _page(runtime: Runtime, request: Request, name: str, wait: Callable[[O
     if woke is None:
         # 读的人已经走了，这份回答没人收。
         return Response(status_code=499)
-    return PlainTextResponse(repr(woke))
+    return PlainTextResponse(repr(woke), headers=_page_headers(woke))
+
+
+def _page_headers(woke: waiting.Wakeup) -> dict[str, str]:
+    """这一页是什么：哪个槽、哪张票、为什么醒（``docs/reference/spec.rst`` 的“门”）。
+
+    只在真的交回一页时带：404、409、422 交回的是一句原因，没有页。槽只有两种；一眼在 ``Wakeup`` 里叫 ``glance``，
+    门这一侧的名字与三条路由一样（``cell``、``look``）。票号可以没有：接着等主壳的那一页没有票，一眼的那一页也没有
+    （一眼不进历史，``kernel.py`` 的 ``look``）。
+    """
+
+    headers = {"X-Kernel-Wait-Slot": "look" if woke.slot == "glance" else "cell", "X-Kernel-Wait-Reason": woke.reason}
+    if woke.ticket is not None:
+        headers["X-Kernel-Wait-Ticket"] = woke.ticket
+    return headers
 
 
 async def _unless_gone(request: Request, wait: Callable[[], Awaitable[waiting.Wakeup]]) -> waiting.Wakeup | None:

@@ -346,3 +346,69 @@ test('页面底下写着这台机器与这个守护者，卡片上写着 kernel 
   await expect(card.getByText(cwd)).toBeVisible()
   await expect(card.getByTitle(cwd)).toHaveText(cwd)
 })
+
+test('闹钟先响的那一页说在跑、给「接着等」；点它等到这一格跑完', async ({ page, request }) => {
+  const name = 'doorway'
+  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+  expect(created.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+    .toBe('idle')
+
+  await page.goto('/#/agent')
+  // 选择器里每一项写着它此刻的状态（只显示，能不能交由守卫说）。
+  await page.getByRole('combobox', { name: 'kernel' }).click()
+  const option = page.getByRole('option').filter({ hasText: name })
+  await expect(option).toContainText('空闲')
+  await option.click()
+
+  // 格子头里的 --wait 1：门读它，一秒就带着原因回来，代码还在睡。
+  await page
+    .getByLabel('代码')
+    .fill("%%kernel_wait --wait 1 --silence 2\nimport time\ntime.sleep(3)\nprint('done')")
+  await page.getByRole('button', { name: '交一格并等' }).click()
+  const read = page.getByLabel('那一页的正文')
+  await expect(read).toContainText('还在跑', { timeout: 20_000 })
+  // 为什么醒：门写在响应头上，页面照它说，并给一个接着等。
+  const head = page.getByRole('heading', { name: /Agent 读到的那一页/ })
+  await expect(head).toContainText('到点了还没结束')
+  await page.getByRole('button', { name: '接着等' }).click()
+  await expect(read).toContainText('done', { timeout: 20_000 })
+  await expect(page.getByRole('button', { name: '接着等' })).toHaveCount(0)
+})
+
+test('原文按票号取：别人交了下一格，右边仍是刚才交的那一格的原文', async ({ page, request }) => {
+  const name = 'notary'
+  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+  expect(created.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+    .toBe('idle')
+
+  await page.goto('/#/agent')
+  await page.getByRole('combobox', { name: 'kernel' }).click()
+  await page.getByRole('option').filter({ hasText: name }).click()
+  await page.getByLabel('代码').fill("print('first')")
+  await page.getByRole('button', { name: '交一格并等' }).click()
+
+  // 这一页是哪一格的：门把票号写在响应头上，右边的原文按它取。
+  const read = page.getByLabel('那一页的正文')
+  await expect(read).toContainText('first', { timeout: 20_000 })
+  const original = page.getByRole('region', { name: '原文', exact: true })
+  await expect(original).toContainText('cell-1')
+  await expect(original).toContainText('first')
+
+  // 别人交了第二格，槽位上的就不是这一格了；原文仍然是对面那一页的那一格。
+  const sent = await request.post(`/objects/${name}/commands/submit`, {
+    data: { source: "print('second')" },
+  })
+  expect(sent.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).cell.number, { timeout: 30_000 })
+    .toBe(2)
+  await expect
+    .poll(async () => (await state(request, name)).cell.status, { timeout: 30_000 })
+    .toBe('ok')
+  await expect(original).toContainText('first')
+  await expect(original).not.toContainText('second')
+})

@@ -6,7 +6,9 @@
  * 输入占满整行、对照放在它下面：要对照的两样东西必须同一条水平线起、一样高，否则「并排对照」
  * 只是两个框放在同一屏里。输入不参与这个对照——它要的是行宽，832 读代码比 404 舒服得多。
  */
-import { useDoor, type Answer } from '@/biz/door'
+import { Button } from '@/components/ui/button'
+
+import { type Answer, type Door, useDoor } from '@/biz/door'
 import { useKernelNames } from '@/biz/kernel-names'
 import { Original } from '@/biz/original'
 import { PageBody, PageHeader } from '@/shell/page-chrome'
@@ -14,20 +16,65 @@ import { PageBody, PageHeader } from '@/shell/page-chrome'
 import { Compose } from './compose'
 import { KERNEL_DRAFT, SOURCE_DRAFT, useDraft } from './draft'
 
-function WhatAgentReads({ answer }: { answer: Answer | null }) {
+/*
+  为什么醒：门写在响应头上——正文里读不出它，而读的人下一步做什么正取决于它。只有闹钟先响的那两种能接着等：
+  等到了就是这页要的，kernel 被回收了没有可等的东西。
+*/
+const WHY_WOKE: Record<string, string> = {
+  timeout: '到点了还没结束',
+  quiet: '静默了，提前回来',
+  ended: 'kernel 被回收',
+}
+
+/** 能“接着等”的只有闹钟先响的那两种。 */
+const RESUMMABLE = new Set(['timeout', 'quiet'])
+
+interface Keep {
+  busy: boolean
+  run: () => void
+}
+
+/** 头里跟着说的那半句：没收到回答、HTTP 出错，或为什么醒；正常结束时什么都没有。 */
+function noteOf(answer: Answer | null): string {
+  if (answer === null) return ''
+  if (answer.status === 0) return '没有回答'
+  if (answer.status !== 200) return `HTTP ${answer.status}`
+  return WHY_WOKE[answer.reason ?? ''] ?? ''
+}
+
+/** 能接着等的那一页：闹钟先响（timeout、quiet）才有可等的。 */
+function keepOf(answer: Answer | null, kernel: string | null, door: Door): Keep | null {
+  if (kernel === null || answer === null || answer.status !== 200) return null
+  if (!RESUMMABLE.has(answer.reason ?? '')) return null
+  return { busy: door.waiting !== null, run: () => door.resume(kernel) }
+}
+
+/** 选中的那个还在目录里就用它，否则第一个；一个都没有时 null。 */
+function pick(names: readonly string[], chosen: string | null): string | null {
+  return chosen !== null && names.includes(chosen) ? chosen : (names[0] ?? null)
+}
+
+function WhatAgentReads({ answer, keep }: { answer: Answer | null; keep: Keep | null }) {
   /*
     空状态与有内容时是同一个骨架：区域名、标题、正文。左边这栏在两种状态下都叫「Agent 读到的那一页」，
     读者与读屏都念得出它是什么；换成一个裸 <p> 时，它和对面的「原文」不再同构——并排看过去，
     左边第一行是正文、右边第一行是标题，top 与高度对齐了，内部却对不上。
   */
   const failed = answer !== null && answer.status !== 200
-  const why = answer === null ? '' : answer.status === 0 ? '没有回答' : `HTTP ${answer.status}`
+  const note = noteOf(answer)
   return (
     <section aria-label="Agent 读到的那一页" className="space-y-2">
-      <h2 className="text-muted-foreground text-sm">
-        Agent 读到的那一页
-        {failed ? ` · ${why}` : ''}
-      </h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-muted-foreground text-sm">
+          Agent 读到的那一页
+          {note === '' ? '' : ` · ${note}`}
+        </h2>
+        {keep === null ? null : (
+          <Button variant="ghost" size="sm" disabled={keep.busy} onClick={keep.run}>
+            {keep.busy ? '在等它跑完…' : '接着等'}
+          </Button>
+        )}
+      </div>
       {answer === null ? (
         <p className="text-muted-foreground text-sm">
           Agent 原样收到的那一页会出现在这里；和对面那一格的原文对着看，省略了什么一眼能看出来。
@@ -49,7 +96,9 @@ export default function Page() {
   const [chosen, setChosen] = useDraft<string | null>(KERNEL_DRAFT, null)
   const [source, setSource] = useDraft(SOURCE_DRAFT, '')
   const door = useDoor()
-  const kernel = chosen !== null && names.includes(chosen) ? chosen : (names[0] ?? null)
+  const kernel = pick(names, chosen)
+  const answer = door.answer
+  const keep = keepOf(answer, kernel, door)
   return (
     <>
       <PageHeader />
@@ -71,11 +120,11 @@ export default function Page() {
         {/* 两块都撑满这一行的高度，对照才从同一条线起、在同一条线收。 */}
         <div className="grid gap-6 xl:grid-cols-2">
           <div className="min-w-0 [&>*]:h-full">
-            <WhatAgentReads answer={door.answer} />
+            <WhatAgentReads answer={answer} keep={keep} />
           </div>
           <div className="min-w-0 [&>*]:h-full">
             {kernel === null ? null : (
-              <Original name={kernel} glance={door.answer?.slot === 'look'} />
+              <Original name={kernel} slot={answer?.slot ?? null} ticket={answer?.ticket ?? null} />
             )}
           </div>
         </div>
