@@ -81,38 +81,26 @@ function Jump({ onJump }: { onJump: (number: number) => void }) {
  *
  * “此刻”只标槽位里这一格：窗口退到从前时一个都没有；槽位里那一格没有号（还排着队、被中止）时整排都不画，也一个都没有。
  */
-function Index({
-  latest,
-  chosen,
-  start,
-  end,
-  busy,
-  note,
-  refreshable,
-  onChoose,
-  onEarlier,
-  onLater,
-  onJump,
-  onRefresh,
-}: {
-  latest: number | null
-  chosen: number | null
-  start: number
-  end: number
-  busy: boolean
-  note: string
-  refreshable: boolean
-  onChoose: (number: number) => void
-  onEarlier: () => void
-  onLater: () => void
-  onJump: (number: number) => void
-  onRefresh: () => void
-}) {
+function Index({ history }: { history: History }) {
+  const {
+    latest,
+    chosen,
+    start,
+    end,
+    busy,
+    note,
+    refreshable,
+    choose,
+    earlier,
+    later,
+    jump,
+    refresh,
+  } = history
   if (latest === null)
     return (
       <div className="flex flex-wrap items-center gap-1">
         <p className="text-muted-foreground text-sm">{note}</p>
-        <Button variant="ghost" size="sm" disabled={busy || !refreshable} onClick={onRefresh}>
+        <Button variant="ghost" size="sm" disabled={busy || !refreshable} onClick={refresh}>
           刷新
         </Button>
       </div>
@@ -120,7 +108,7 @@ function Index({
   const numbers = Array.from({ length: end - start + 1 }, (_, offset) => start + offset)
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <Button variant="ghost" size="sm" disabled={start === 1} onClick={onEarlier}>
+      <Button variant="ghost" size="sm" disabled={start === 1} onClick={earlier}>
         更早
       </Button>
       {numbers.map((number) => {
@@ -132,18 +120,18 @@ function Index({
             size="sm"
             aria-pressed={looking}
             aria-label={`第 ${number} 格`}
-            onClick={() => onChoose(number)}
+            onClick={() => choose(number)}
           >
             In [{number}]
             {number === latest ? <span className="text-muted-foreground">此刻</span> : null}
           </Button>
         )
       })}
-      <Button variant="ghost" size="sm" disabled={end === latest} onClick={onLater}>
+      <Button variant="ghost" size="sm" disabled={end === latest} onClick={later}>
         更新
       </Button>
-      <Jump onJump={onJump} />
-      <Button variant="ghost" size="sm" disabled={busy || !refreshable} onClick={onRefresh}>
+      <Jump onJump={jump} />
+      <Button variant="ghost" size="sm" disabled={busy || !refreshable} onClick={refresh}>
         刷新
       </Button>
     </div>
@@ -151,59 +139,16 @@ function Index({
 }
 
 /** 翻开以后在代码块上方的那一段：说明、失败的原话、索引。 */
-function Panel({
-  launch,
-  latest,
-  failure,
-  busy,
-  chosen,
-  start,
-  end,
-  note,
-  refreshable,
-  onChoose,
-  onEarlier,
-  onLater,
-  onJump,
-  onRefresh,
-}: {
-  launch: number | null
-  latest: number | null
-  failure: string | null
-  busy: boolean
-  chosen: number | null
-  start: number
-  end: number
-  note: string
-  refreshable: boolean
-  onChoose: (number: number) => void
-  onEarlier: () => void
-  onLater: () => void
-  onJump: (number: number) => void
-  onRefresh: () => void
-}) {
+function Panel({ history }: { history: History }) {
   return (
     <div className="space-y-2">
-      <Caption launch={launch} latest={latest} />
-      {failure === null ? null : (
+      <Caption launch={history.launch} latest={history.latest} />
+      {history.failure === null ? null : (
         <p role="alert" className="text-destructive text-sm">
-          {failure}
+          {history.failure}
         </p>
       )}
-      <Index
-        latest={latest}
-        chosen={chosen}
-        start={start}
-        end={end}
-        busy={busy}
-        note={note}
-        refreshable={refreshable}
-        onChoose={onChoose}
-        onEarlier={onEarlier}
-        onLater={onLater}
-        onJump={onJump}
-        onRefresh={onRefresh}
-      />
+      <Index history={history} />
     </div>
   )
 }
@@ -263,6 +208,9 @@ function useWindow(latest: number | null, jumpTo: (number: number) => void) {
 /**
  * 这一生的历史在这个页面里的状态：翻开、正看着哪一格、窗口退到哪儿、取回来过哪几格。取数一次只取一格（history 的
  * first 与 last 都是那一格），按号缓存在这里；索引由槽位的格子号推出，只问一次“这个号属于这一生吗”。
+ *
+ * 它的返回就是这一块要的一切（哪一次拉起也在里面）：说明行与索引拿整份看，不再逐字段抄成 props——抄一遍之后，多一个
+ * 字段要改三处，少一个字段也没人敢删。
  */
 function useHistory(live: Live, launch: number | null, slotNumber: number | null) {
   const [open, setOpen] = useState(false)
@@ -306,6 +254,7 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
 
   const window = useWindow(latest, choose)
   return {
+    launch,
     open,
     failure,
     busy,
@@ -347,6 +296,9 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
     },
   }
 }
+
+/** 这一块要的一切；形状就是 useHistory 的返回。 */
+type History = ReturnType<typeof useHistory>
 
 /**
  * 这一块现在按哪条来路画：正看着历史里的一格就是它；那个号这一生没有、或者取回来失败了，都是空的一格，只是说法不同；
@@ -405,24 +357,7 @@ export function RecentCell({
       onNow={history.now}
     />
   )
-  const above = !history.open ? null : (
-    <Panel
-      launch={launch}
-      latest={history.latest}
-      failure={history.failure}
-      busy={history.busy}
-      chosen={history.chosen}
-      start={history.start}
-      end={history.end}
-      note={history.note}
-      refreshable={history.refreshable}
-      onChoose={history.choose}
-      onEarlier={history.earlier}
-      onLater={history.later}
-      onJump={history.jump}
-      onRefresh={history.refresh}
-    />
-  )
+  const above = !history.open ? null : <Panel history={history} />
   const source = sourceOf({
     looked: history.looked,
     failure: history.failure,
