@@ -106,3 +106,34 @@ test('原文：槽位被后来的格子换了、历史还在路上时不闪，�
   await expect(original).toContainText('kept once more')
   await expect(header).toContainText('3 行')
 })
+
+test('换了 kernel：上一个 kernel 交出去的那一页与它的原文都不再拿来对照', async ({
+  page,
+  request,
+}) => {
+  /*
+    两个 kernel 都会有一格 cell-1：票号只在一个 kernel 里唯一，光看票号分不出是哪一家的格子。所以拿正文分辨——
+    换过去以后右边画的必须是新 kernel 那一格，不是刚交完的那一份。
+  */
+  const first = 'switcha'
+  const second = 'switchb'
+  await kernel(request, first)
+  await kernel(request, second)
+  await submit(request, second, 1, "print('bbbb')")
+
+  await page.goto('/#/agent')
+  await page.getByRole('combobox', { name: 'kernel' }).click()
+  await page.getByRole('option').filter({ hasText: first }).click()
+  await page.getByLabel('代码').fill("print('aaaa')")
+  await page.getByRole('button', { name: '交一格并等' }).click()
+  await expect(page.getByLabel('那一页的正文')).toContainText('aaaa', { timeout: 20_000 })
+  const original = page.getByRole('region', { name: '原文', exact: true })
+  await expect(original).toContainText('aaaa')
+
+  // 换 kernel：那一页说的是 switcha 的格子，留在左边会让读者以为它是对面这一格的。
+  await page.getByRole('combobox', { name: 'kernel' }).click()
+  await page.getByRole('option').filter({ hasText: second }).click()
+  await expect(page.getByText('Agent 原样收到的那一页会出现在这里')).toBeVisible()
+  await expect(original).toContainText('bbbb')
+  await expect(original).not.toContainText('aaaa')
+})

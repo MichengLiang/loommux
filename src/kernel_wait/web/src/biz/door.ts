@@ -20,6 +20,8 @@ export type Slot = 'cell' | 'look'
 type Ask = Exclude<Route, 'wait'>
 
 export interface Answer {
+  /** 交给哪个 kernel 的：换一个 kernel 以后，这一页说的是别人家的格子，不能拿它给新的那一栏做对照。 */
+  kernel: string
   /** 往哪条路敲的：交一格、看一眼、接着等。门没有交回一页时，读法按这条路回退（original.tsx 的 read）。 */
   route: Route
   /** 这一页画的是哪一格，取自响应头；没有交回一页时是 null（404、409、422，或没有收到回答）。 */
@@ -53,6 +55,7 @@ async function knock(
     })
     const claimed = response.headers.get('X-Kernel-Wait-Slot')
     return {
+      kernel: name,
       route,
       // 门只在真的交回一页时写这个头；认不出就不给它编一个默认值。
       slot: claimed === 'cell' || claimed === 'look' ? claimed : null,
@@ -65,7 +68,7 @@ async function knock(
     const text = signal.aborted
       ? LEFT
       : `没有收到回答：${error instanceof Error ? error.message : String(error)}`
-    return { route, slot: null, status: 0, text, ticket: null, reason: null }
+    return { kernel: name, route, slot: null, status: 0, text, ticket: null, reason: null }
   }
 }
 

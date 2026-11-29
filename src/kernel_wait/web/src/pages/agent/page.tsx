@@ -54,6 +54,15 @@ function pick(names: readonly string[], chosen: string | null): string | null {
   return chosen !== null && names.includes(chosen) ? chosen : (names[0] ?? null)
 }
 
+/*
+  答案属于交给它的那个 kernel。换一个 kernel 以后，左边那一页画的是上一个 kernel 的格子，右边那一栏还会拿新 kernel 的
+  历史去查同一个票号——两个 kernel 都有一格 cell-1，于是拿别人的格子冒充这一格；“接着等”也会拿新 kernel 去等。
+  所以换选择就等于重新开始：左边回到空状态，右边回到此刻那一格。
+*/
+function answerOf(answer: Answer | null, kernel: string | null): Answer | null {
+  return answer !== null && answer.kernel === kernel ? answer : null
+}
+
 function WhatAgentReads({ answer, keep }: { answer: Answer | null; keep: Keep | null }) {
   /*
     空状态与有内容时是同一个骨架：区域名、标题、正文。左边这栏在两种状态下都叫「Agent 读到的那一页」，
@@ -97,7 +106,7 @@ export default function Page() {
   const [source, setSource] = useDraft(SOURCE_DRAFT, '')
   const door = useDoor()
   const kernel = pick(names, chosen)
-  const answer = door.answer
+  const answer = answerOf(door.answer, kernel)
   const keep = keepOf(answer, kernel, door)
   return (
     <>
