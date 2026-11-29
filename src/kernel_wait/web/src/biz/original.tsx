@@ -41,6 +41,19 @@ type Fetched =
 const RETRIES = 40
 const PAUSE = 100
 
+/** 还在跑的那两种状态：这时历史里本来就没有输出，等它写上是等不到的。 */
+const RUNNING = new Set(['queued', 'running'])
+
+/**
+ * 输出为空时说清是哪一种空：还在排队或正在跑（还没有东西可写），还是已经跑完、一个字都没打（真的没有输出）。
+ * 两者写成同一句“还没有写下输出（它正在跑，或进程死在这一格）”，会把跑完的 ``x = 1`` 说成没跑完。
+ */
+function emptyOf(cell: Cell): string {
+  if (RUNNING.has(cell.status)) return '这一格还没有写下输出（它还在排队或正在跑）。'
+  if (cell.status === 'lost') return '这一格没有输出（进程死在这一格）。'
+  return '这一格没有输出。'
+}
+
 /**
  * 凭票号从这一生的历史里取回那一格；票号为 null 时不动。
  *
@@ -108,7 +121,7 @@ function byTicket(fetched: Fetched, live: Cell | null, output: unknown, ticket: 
   if (live?.ticket === ticket)
     return {
       text: typeof output === 'string' ? output : '',
-      empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。',
+      empty: emptyOf(live),
       ticket,
     }
   if (fetched.kind === 'entry' && fetched.entry.output !== null)
@@ -131,7 +144,7 @@ function bySlot(cell: Cell | null, output: unknown): Shown {
     empty:
       cell === null
         ? '这一格交出去的原文，整段都在这儿；对面是它经过门之后的样子。'
-        : '这一格没有输出。',
+        : emptyOf(cell),
     ticket: cell?.ticket ?? null,
   }
 }

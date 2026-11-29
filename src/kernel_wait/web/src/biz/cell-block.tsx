@@ -149,12 +149,19 @@ function outputOf(field: FieldView | undefined): { text: string; label: string }
  */
 const TAIL = 200
 
-function EntryOutput({ text }: { text: string }) {
+function EntryOutput({ output }: { output: string | null }) {
   const [whole, setWhole] = useState(false)
+  /*
+    历史里没有输出有两种，说法不能混：根本没有写下（记录线程没赶上，或进程死在这一格），与写下了空字符串（这一格跑完了，
+    什么都没打）。都不画会让人以为这一块坏了；写成同一句会把跑完的格子说成没跑完。
+  */
+  if (output === null)
+    return <p className="text-muted-foreground text-sm">这一格还没有写下输出。</p>
+  if (output === '') return <p className="text-muted-foreground text-sm">这一格没有输出。</p>
   // 末尾的换行不算一行：读者数的是看得见的行，不是 \n 的个数。
-  const lines = text.split('\n')
+  const lines = output.split('\n')
   if (lines[lines.length - 1] === '') lines.pop()
-  if (whole || lines.length <= TAIL) return <Read text={text} label="输出" />
+  if (whole || lines.length <= TAIL) return <Read text={output} label="输出" />
   const rest = lines.slice(-TAIL).join('\n')
   return (
     <div className="space-y-2">
@@ -219,7 +226,7 @@ function EntryCell({
         按格子号重新挂载：展开到整段、滚动到哪里，都是读这一格时的状态，换一格该从头收起。留在这一个件上，读者会看到
         下一格没有折叠按钮、而上一格明明有。
       */}
-      <EntryOutput key={entry.number} text={entry.output ?? ''} />
+      <EntryOutput key={entry.number} output={entry.output} />
     </section>
   )
 }

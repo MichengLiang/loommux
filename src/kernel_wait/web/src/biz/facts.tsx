@@ -9,7 +9,10 @@ import { useLive } from '@/components/live/use-live'
 
 import { fieldOf } from './view'
 
-/** machine 的取值（board.py 的 Machine）：可用与总内存（MiB）、CPU（%，多核时可以超过 100）。 */
+/**
+ * machine 的取值（board.py 的 Machine）：可用与总内存（MiB）、CPU（%）。这个数是整台的占用，0–100（``Le(100)``）；
+ * 多核时可以超过 100 的是表里每一行的 ``Cpu``，另一个类型，不是这一个。
+ */
 interface Machine {
   available_mib: number
   total_mib: number

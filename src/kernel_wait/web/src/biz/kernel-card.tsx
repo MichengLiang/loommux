@@ -24,9 +24,13 @@ const BUTTONS = ['interrupt', 'restart'] as const
 function Where({ cwd }: { cwd: unknown }) {
   if (typeof cwd !== 'string') return null
   return (
-    <p className="text-muted-foreground truncate font-mono text-sm" title={cwd}>
+    /*
+      不是 <p>：壳的「行宽」那一档（app.css 的 `.measure-text :is(p, dd)`）把正文里的段落卡到 --app-measure
+      （默认 33 字，14px 下实测 462px），一条路径会在半路被截断成悬停提示里的东西。那一条管的是读字的行，不是一行身份。
+    */
+    <div className="text-muted-foreground truncate font-mono text-sm" title={cwd}>
       {cwd}
-    </p>
+    </div>
   )
 }
 
@@ -47,14 +51,16 @@ export function KernelCard({
   const cwd = at('cwd')?.value
   const error = at('error')?.value
   /*
-    `layout` 只解释位置变化：回收一张卡片时，下面那张是被「滑上来的」，不是一帧跳上来的；
-    新建时反过来。内容本身不做淡入——新卡片立即到达，读者不应该等一个进场动画才看见它。
+    `layout="position"`：只解释位置变化，尺寸不参与。回收一张卡片时，下面那张是被「滑上来的」，不是一帧跳上来的；
+    新建时反过来。写成 `layout`（位置与尺寸都动）时，点开「历史」或数据到达让卡片长高，整张卡会被压扁再弹回——
+    实测头几帧 scaleY 0.52（16ms 时 matrix(1,0,0,0.5236,0,-67)，200ms 才回到 1），字跟着变形。内容一出现就该是
+    最终大小。内容本身也不做淡入——新卡片立即到达，读者不应该等一个进场动画才看见它。
     时长与曲线不在这里写：ShellMotion 的 MotionConfig 带着 --dur-move 与那条标准曲线，
     布局动画继承它；在这里再写一遍就成了第三份。
   */
   return (
     <motion.article
-      layout
+      layout="position"
       aria-label={`kernel ${name}`}
       className="bg-card space-y-5 rounded-xl border p-5"
     >
