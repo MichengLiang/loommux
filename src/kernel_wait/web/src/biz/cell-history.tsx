@@ -9,7 +9,7 @@
  *
  * 唯一的例外是打开面板时那一次 history(n, n)：槽位上的号不一定属于这一生。restart 只清票号与格子号的对照，不清槽位
  * （kernel.py 的 restart），所以重启以后槽位上挂着的是上一生的格子，照着它画索引就会把上一生的号写成本次的区间。一次
- * 84 字节的探测换掉这一整类撒谎；答回来的一格顺带就是缓存。
+ * 84 字节的探测换掉这一整类撒谎；答回来的一格顺手进缓存，等它不再是 latest、成了“从前的号”，点它时省一次往返。
  */
 import type { FieldView } from '@hypermorph/view'
 import { type ReactNode, useState } from 'react'
@@ -300,8 +300,8 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
   const command = live.view?.commands.find((candidate) => candidate.name === 'history')
   const { invoke } = live
   const probe = useProbe({ live, launch, slotNumber, open, remember })
-  /** 这一生画得出来的最后一个号；槽位上的号不属于这一生时是 null。 */
-  const latest = probe.stale ? null : slotNumber
+  /** 这一生画得出来的最后一个号：槽位上的号属于这一生时才画得出来。 */
+  const latest = probe.fate === 'this-life' ? slotNumber : null
 
   const load = async (number: number) => {
     if (command === undefined) {
@@ -342,8 +342,13 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
     looked: lookedAt(here.chosen, here.byNumber),
     start: window.start,
     end: window.end,
-    /** 槽位上这个号没法画成索引的那一句话：不属于这一生，或者还没有号。 */
-    note: probe.stale ? '槽位上还是上一生的格子' : '这一格还没有格子号',
+    /** 槽位上这个号没法画成索引的那一句话：还没有号、只属于上一生，或者还没答回来。 */
+    note:
+      slotNumber === null
+        ? '这一格还没有格子号'
+        : probe.fate === 'previous-life'
+          ? '槽位上还是上一生的格子'
+          : '正在认这个号属于哪一生',
     /** 刷新：正看着某一格时重取它；索引画不出来时重探一次。 */
     refreshable: here.chosen !== null || (latest === null && slotNumber !== null),
     toggle: () => {
