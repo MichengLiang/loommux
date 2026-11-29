@@ -7,6 +7,7 @@ import { useState } from 'react'
 
 import { BoardTable } from '@/biz/board-table'
 import { Commands } from '@/biz/commands'
+import { Facts } from '@/biz/facts'
 import { matches } from '@/biz/find'
 import { KernelCard } from '@/biz/kernel-card'
 import { RecyclingPolicy } from '@/biz/recycling-policy'
@@ -66,6 +67,7 @@ export default function Page() {
         <RecyclingPolicy />
         <BoardTable query={query} onQuery={setQuery} />
         <Kernels names={useKernelNames()} query={query} />
+        <Facts />
       </PageBody>
     </>
   )

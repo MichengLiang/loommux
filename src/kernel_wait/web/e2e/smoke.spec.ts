@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
 
+import { PORT } from './serve.ts'
+
 const state = async (request: APIRequestContext, name: string) =>
   (await (await request.get(`/objects/${name}/snapshot`)).json()).state
 
@@ -316,4 +318,31 @@ test('看板能按列排序，也能按名字找：查找同时收窄表与卡�
   await board.getByRole('button', { name: '回收选中的（1）' }).click()
   await expect(page.getByRole('alertdialog')).toContainText('alpha')
   await page.getByRole('alertdialog').getByRole('button', { name: '再想想' }).click()
+})
+
+test('页面底下写着这台机器与这个守护者，卡片上写着 kernel 在哪跑', async ({ page, request }) => {
+  const name = 'harbor'
+  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+  expect(created.ok()).toBe(true)
+  await expect
+    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+    .toBe('idle')
+  const cwd = (await state(request, name)).cwd as string
+  // 机器读数两秒一轮，第一轮来之前那半截不画：先等它到，再断言字。
+  await expect
+    .poll(async () => (await state(request, 'board')).machine, { timeout: 30_000 })
+    .not.toBeNull()
+
+  await page.goto('/#/kernels')
+  // 这台机器：可用与总内存写成 GiB，CPU 一位小数。
+  const facts = page.getByRole('region', { name: '环境事实' })
+  await expect(facts).toContainText(/可用 [\d.]+ GiB \/ [\d.]+ GiB · CPU [\d.]+%/)
+  // 这个守护者：解释器，与 kernel 连回来的地址（端口就是这一轮起的服务）。
+  await expect(facts).toContainText('python')
+  await expect(facts).toContainText(String(PORT))
+
+  // 卡片上写着它在哪跑：路径从快照里取，不写死；截断时全路径在 title 里。
+  const card = page.getByRole('article', { name: `kernel ${name}` })
+  await expect(card.getByText(cwd)).toBeVisible()
+  await expect(card.getByTitle(cwd)).toHaveText(cwd)
 })

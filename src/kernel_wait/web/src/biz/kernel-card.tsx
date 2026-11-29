@@ -17,6 +17,19 @@ import { WatchList } from './watch-list'
 // 回收不在这里：它带上卡片上看到的最后操作，有自己的按钮（recycle-button.tsx）。
 const BUTTONS = ['interrupt', 'restart'] as const
 
+/**
+ * 这个 kernel 在哪跑：名字下面单独一行，长路径截断，悬停给全路径。名字与它在哪跑是同一级身份——两个 kernel 一个在
+ * /tmp、一个在仓库里，只看名字分不出。不塞进下面那一行：那里已经三项，路径又长，挤在一起谁也读不出来。
+ */
+function Where({ cwd }: { cwd: unknown }) {
+  if (typeof cwd !== 'string') return null
+  return (
+    <p className="text-muted-foreground truncate font-mono text-sm" title={cwd}>
+      {cwd}
+    </p>
+  )
+}
+
 /** descendants：这一组里的子 kernel，回收它时随之回收（docs/explanation/design.rst 的“一组 kernel”）。 */
 export function KernelCard({
   name,
@@ -31,6 +44,7 @@ export function KernelCard({
   const status = at('status')
   const pid = at('pid')?.value
   const launch = at('launch')?.value
+  const cwd = at('cwd')?.value
   const error = at('error')?.value
   /*
     `layout` 只解释位置变化：回收一张卡片时，下面那张是被「滑上来的」，不是一帧跳上来的；
@@ -45,8 +59,9 @@ export function KernelCard({
       className="bg-card space-y-5 rounded-xl border p-5"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <h2 className="font-mono text-lg font-semibold">{name}</h2>
+          <Where cwd={cwd} />
           <p className="text-muted-foreground flex flex-wrap gap-x-4 text-sm">
             <span className="text-foreground">
               {status === undefined ? '正在连接' : said(status.shape, status.value)}
