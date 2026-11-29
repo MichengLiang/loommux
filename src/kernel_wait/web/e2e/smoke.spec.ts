@@ -187,7 +187,7 @@ test('卡片量得到一格跑了多久，也把这一生的历史翻得开：�
   await expect(card).toContainText('重启或回收时删掉')
 
   // 点第 1 格：上面这一块换成它，头部写取自历史、不写状态（历史库不记状态与耗时）。
-  await card.getByRole('button', { name: '第 1 格（cell-1）' }).click()
+  await card.getByRole('button', { name: '第 1 格' }).click()
   const recalled = card.getByRole('heading', { name: /取自历史/ })
   await expect(recalled).toContainText('cell-1')
   await expect(recalled).not.toContainText('成功')
@@ -234,7 +234,7 @@ test('历史里的一格从头读、展开只属于它自己；索引里“此�
   await card.getByRole('button', { name: '历史' }).click()
 
   // 旧的一格从第一行读起：滚动区停在顶部（贴底是给还在长的那一格的）。
-  await card.getByRole('button', { name: '第 1 格（cell-1）' }).click()
+  await card.getByRole('button', { name: '第 1 格' }).click()
   const output = card.getByRole('region', { name: '输出' })
   await expect(output).toContainText('a 299')
   expect(await output.evaluate((box: unknown) => (box as { scrollTop: number }).scrollTop)).toBe(0)
@@ -245,13 +245,13 @@ test('历史里的一格从头读、展开只属于它自己；索引里“此�
   expect((await output.locator('pre').innerText()).split('\n')).toHaveLength(300)
 
   // 展开是读那一格时的状态，不跟着走到下一格：换到第 2 格，前面那 100 行又收起来了。
-  await card.getByRole('button', { name: '第 2 格（cell-2）' }).click()
+  await card.getByRole('button', { name: '第 2 格' }).click()
   await expect(card.getByRole('heading', { name: /取自历史/ })).toContainText('cell-2')
   await expect(card.getByRole('button', { name: '前面还有 100 行' })).toBeVisible()
   await expect(output).toContainText('b 299')
 
   // 索引里“此刻”那一格就是槽位里这一格：点它是回到此刻，状态与耗时都还在。
-  await card.getByRole('button', { name: '第 3 格（cell-3）' }).click()
+  await card.getByRole('button', { name: '第 3 格' }).click()
   await expect(card.getByRole('heading', { name: /In \[3\]:/ })).toContainText('成功')
   await expect(card.getByRole('heading', { name: /In \[3\]:/ })).toContainText(/\d+ ms|\d+\.\d s/)
   await expect(card.getByRole('button', { name: '回到此刻' })).toHaveCount(0)

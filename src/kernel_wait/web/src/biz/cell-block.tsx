@@ -50,7 +50,7 @@ function LiveDuration({ cell }: { cell: Cell }) {
 }
 
 /** 标题行：左边这一格是谁，右端是这一块的动作用（历史、回到此刻）；动作用的人自己放。 */
-function Head({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function Head({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-2">
       <h3 className="flex flex-wrap items-baseline gap-x-3 font-mono text-sm">{children}</h3>

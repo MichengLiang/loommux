@@ -3,6 +3,7 @@
  *
  * 按票号取。这一页是哪一格的，门写在响应头上；别人后来交了一格，槽位上的就不是这一格了，照槽位读会读成别人的那一格。
  * 历史里按票号取得回那一格（kernel.py 的 history(ticket=…)）。一眼不进历史、接着等的那一页没有票，这两种回退到槽位。
+ * 槽位还认这一格时原文就在手上：不问历史，也不轮询——历史是给“槽位已经不认它了”准备的。
  */
 import { invokeCommand } from '@hypermorph/state'
 import type { ObjectView } from '@hypermorph/view'
@@ -40,18 +41,15 @@ type Fetched =
 const RETRIES = 40
 const PAUSE = 100
 
-/** 还在跑的那两种状态：这时历史里本来就没有输出，等它写上是等不到的。 */
-const RUNNING = new Set(['queued', 'running'])
-
 /**
  * 凭票号从这一生的历史里取回那一格；票号为 null 时不动。
  *
  * 为什么要轮询：一格结束以后，把输出写进历史的是 kernel 里的记录线程，而这里读的是守护者；两边各自收到收尾消息，
- * 没有先后（Python 那一侧的 waiting.py 的 _recall 为同一件事也是短轮询）。但只有这一格**结束了**才值得追：还在跑时
- * 历史里本来就没有输出，问下去也问不到。没写下的那一格先照实画出来——下面先用槽位上的那一份顶上——槽位随时会被后来
- * 的格子占掉，所以等它结束再问到底。
+ * 没有先后（Python 那一侧的 waiting.py 的 _recall 为同一件事也是短轮询）。但只在这一格**已经结束**时才追：还在槽位上
+ * 时它根本不会被问（Original 不把票号交进来，原文就在槽位上），而槽位已经被后来的格子占了，说明它的收尾消息早已发出，
+ * 记录线程随后就会写下——所以问到写下的那一刻为止。
  */
-function useEntry(name: string, ticket: string | null, settled: boolean): Fetched {
+function useEntry(name: string, ticket: string | null): Fetched {
   const caller = useCaller()
   const baseUrl = useBaseUrl()
   const [got, setGot] = useState<{ ticket: string; result: Fetched } | null>(null)
@@ -68,7 +66,7 @@ function useEntry(name: string, ticket: string | null, settled: boolean): Fetche
             setGot({ ticket, result: { kind: 'missing' } })
             return
           }
-          if (entries[0].output !== null || !settled || attempt === RETRIES) {
+          if (entries[0].output !== null || attempt === RETRIES) {
             setGot({ ticket, result: { kind: 'entry', entry: entries[0] } })
             return
           }
@@ -84,23 +82,37 @@ function useEntry(name: string, ticket: string | null, settled: boolean): Fetche
     return () => {
       alive = false
     }
-  }, [name, ticket, settled, caller, baseUrl])
+  }, [name, ticket, caller, baseUrl])
   if (got === null || got.ticket !== ticket) return { kind: 'pending' }
   return got.result
 }
 
 /**
+ * 交给 useEntry 的票号：槽位还认这一格时是 null。
+ *
+ * 槽位上的输出就是这一格的原文，而且是此刻最新的一份（还在跑时更该看它）。只有槽位已经把这一格换掉了（别人交了下一格）
+ * 才非等历史不可；记录线程滞后的时候，那最多几秒里其实一直有原文在手，不该被一句“正在取”挡在门口，也不该每 100 毫秒
+ * 去问一遍历史。
+ */
+function wantedFrom(live: Cell | null, ticket: string | null): string | null {
+  return ticket !== null && live?.ticket !== ticket ? ticket : null
+}
+
+/**
  * 按票号取的那一份。
  *
- * 先看手上就有的：这一格还在槽位上，槽位上的输出就是它的原文，而且是此刻最新的一份（还在跑时更该看它）。只有槽位已经
- * 把这一格换掉了，才非等历史不可——记录线程滞后的时候，那最多几秒里其实一直有原文在手，不该被一句“正在取”挡在门口。
- * 取不回来才说清楚是不在历史里、还没写下来、还是没有输出，别混成一句。
+ * 先看手上就有的：这一格还在槽位上，槽位上的输出就是它的原文。取不回来才说清楚是不在历史里、还没写下来、还是没有
+ * 输出，别混成一句。
  */
 function byTicket(fetched: Fetched, live: Cell | null, output: unknown, ticket: string): Shown {
+  if (live?.ticket === ticket)
+    return {
+      text: typeof output === 'string' ? output : '',
+      empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。',
+      ticket,
+    }
   if (fetched.kind === 'entry' && fetched.entry.output !== null)
     return { text: fetched.entry.output, empty: '这一格没有输出。', ticket }
-  if (live?.ticket === ticket && typeof output === 'string')
-    return { text: output, empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。', ticket }
   if (fetched.kind === 'pending') return { text: '', empty: '正在凭票号取这一格的原文…', ticket }
   if (fetched.kind === 'missing')
     return { text: '', empty: '这一格不在这一生的历史里（被中止，或属于上一生）。', ticket }
@@ -145,11 +157,6 @@ function read(
   )
 }
 
-/** 这一格结束了没有：还在槽位上时看它的状态，槽位已经不是它了（被后来的格子占了）时自然早结束了。 */
-function settledOf(live: Cell | null, ticket: string | null): boolean {
-  return live?.ticket !== ticket || !RUNNING.has(live.status)
-}
-
 export function Original({
   name,
   slot,
@@ -161,7 +168,7 @@ export function Original({
 }) {
   const live = useLive(name)
   const byNumber = slot === 'cell' ? ticket : null
-  const fetched = useEntry(name, byNumber, settledOf(cellOf(live.view, 'cell'), byNumber))
+  const fetched = useEntry(name, wantedFrom(cellOf(live.view, 'cell'), byNumber))
   const shown = read(live.view, slot, ticket, fetched)
   return (
     <section aria-label="原文" className="space-y-2">
