@@ -2,9 +2,13 @@
  * 一格的样子：像 notebook 那样写 In [n]，下面是代码，再下面是原文。原文整段，不按 8,192 token 交付：人在浏览器里自己会
  * 滚（docs/explanation/design.rst 的“Agent 那扇门与自己的页面”），交付规则只在 Agent 那一页上。
  *
- * 两条来路共用这一份画法：对象槽位里的那一格（随观察更新，带状态，带 kernel 打在消息头里的两个时刻），与这一生历史里的
- * 一格（只有输入与完整输出）。同一格在两处要长得一样，否则翻历史就像在看另一件东西；不一样的地方也来自事实本身：历史库
- * 不记状态与时刻，那一格的头部就不写状态与耗时，不替它编一个。
+ * 三种来路共用这一份画法：对象槽位里的那一格（随观察更新，带状态，带 kernel 打在消息头里的两个时刻）、这一生历史里的
+ * 一格（只有输入与完整输出），以及点了历史里一格却还没有它（还在取、取失败、这一生根本没有）。同一格在两处要长得一样，
+ * 否则翻历史就像在看另一件东西；不一样的地方也来自事实本身：历史库不记状态与时刻，那一格的头部就不写状态与耗时，不替
+ * 它编一个。
+ *
+ * 骨架（section + 标题行 + 标题行与代码之间的那一段）只写在这里：点了空的一格时要画的，是同一块骨头少一段正文，不是另
+ * 一块长得像的。把骨架交给邻居自己拼，就把「一块」这个事实拆成了三处。
  */
 import type { FieldView, Shape } from '@hypermorph/view'
 import { type ReactNode, useState } from 'react'
@@ -52,8 +56,12 @@ function LiveDuration({ cell }: { cell: Cell }) {
   return <Took seconds={(finished - started) / 1000} />
 }
 
-/** 标题行：左边这一格是谁，右端是这一块的动作用（历史、回到此刻）；动作用的人自己放。 */
-export function Head({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+/**
+ * 标题行：左边这一格是谁，右端是这一块的动作用（历史、回到此刻）；动作用的人自己放。
+ *
+ * 不出口：标题行是「一块」的一半，谁拿到它就会自己拼外壳。调用方要的那几样（aside、above）已经由 CellBlock 收下。
+ */
+function Head({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-2">
       <h3 className="flex flex-wrap items-baseline gap-x-3 font-mono text-sm">{children}</h3>
@@ -234,14 +242,52 @@ function EntryCell({
   )
 }
 
-/** 一块的两条来路，见文件头。 */
+/** 点了历史里一格、那一格却还没有东西：正在取、取失败，或者这一生根本没有它。 */
+function AwayCell({
+  number,
+  why,
+  aside,
+  above,
+}: {
+  number: number
+  why: 'fetching' | 'failed' | 'absent'
+  aside?: ReactNode
+  above?: ReactNode
+}) {
+  /*
+    这一块不冒充此刻那一格——点了第 1 格却原地画着第 7 格，比一句“正在取”更让人以为点错了。三句话分别对应三种事实：
+    还在路上；取回来过但失败了（原话留在面板上）；这一生没有这个号。最后一句也解释了为什么没有，因为读者看得见 In[1]
+    却看不见它，最自然会问的就是“是不是坏了”。
+  */
+  const line = {
+    fetching: `正在从历史里取 In[${number}] 这一格…`,
+    failed: `In[${number}] 这一格没有取回来：上面是原话。`,
+    absent: `这一生没有 In[${number}] 这一格（被中止，或属于上一生）。`,
+  }[why]
+  return (
+    <section aria-label="取自历史" className="space-y-2">
+      <Head aside={aside}>
+        <span className="text-primary font-semibold">In [{number}]</span>
+      </Head>
+      {above}
+      <p className="text-muted-foreground text-sm">{line}</p>
+    </section>
+  )
+}
+
+/**
+ * 一块的来路，见文件头。away 描述的是「点了历史里的一格，门那一侧为什么还没交回它」：不是第三种格子，是同一块骨头没
+ * 有正文。
+ */
 export type CellSource =
   | { kind: 'live'; slot: FieldView | undefined; output: FieldView | undefined }
   | { kind: 'entry'; entry: Entry }
+  | { kind: 'away'; number: number; why: 'fetching' | 'failed' | 'absent' }
 
 /**
  * 一格：标题行、调用方放在标题行与代码之间的那一段（历史的说明与索引）、代码、错误、原文。
  * glance 只影响标题行的写法（一眼没有格子号）；它不进历史，历史里也就没有它的位置。
+ * away 没有代码与原文，标题行下面只有一句话；骨架、aside、above 与另外两条来路是同一份。
  */
 export function CellBlock({
   source,
@@ -255,6 +301,8 @@ export function CellBlock({
   above?: ReactNode
 }) {
   if (source.kind === 'entry') return <EntryCell entry={source.entry} aside={aside} above={above} />
+  if (source.kind === 'away')
+    return <AwayCell number={source.number} why={source.why} aside={aside} above={above} />
   return (
     <LiveCell
       slot={source.slot}

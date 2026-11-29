@@ -12,15 +12,15 @@
  * 84 字节的探测换掉这一整类撒谎；答回来的一格顺手进缓存，等它不再是 latest、成了“从前的号”，点它时省一次往返。
  */
 import type { FieldView } from '@hypermorph/view'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 
 import type { Live } from '@/components/live/use-live'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
-import { CellBlock, Head } from './cell-block'
+import { CellBlock, type CellSource } from './cell-block'
 import type { Cell, Entry } from './kernel'
-import { lookedAt, useLook } from './look'
+import { type Looked, lookedAt, useLook } from './look'
 import { useProbe } from './probe'
 
 /** 索引一次画几格：N 上万也不能画 N 个按钮。 */
@@ -234,40 +234,6 @@ function Actions({
   )
 }
 
-/*
- * 点了一格，历史里那一格却还没有东西：还在取，或者这一生根本没有它。这一块不冒充此刻那一格——点了第 1 格却原地画着第 7
- * 格，比一句“正在取”更让人以为点错了。
- */
-function Away({
-  number,
-  waiting,
-  failed,
-  aside,
-  above,
-}: {
-  number: number
-  waiting: boolean
-  failed: boolean
-  aside?: ReactNode
-  above?: ReactNode
-}) {
-  return (
-    <section aria-label="取自历史" className="space-y-2">
-      <Head aside={aside}>
-        <span className="text-primary font-semibold">In [{number}]</span>
-      </Head>
-      {above}
-      <p className="text-muted-foreground text-sm">
-        {!waiting
-          ? `这一生没有 In[${number}] 这一格（被中止，或属于上一生）。`
-          : failed
-            ? `In[${number}] 这一格没有取回来：上面是原话。`
-            : `正在从历史里取 In[${number}] 这一格…`}
-      </p>
-    </section>
-  )
-}
-
 /** 索引的窗口：anchor 是窗口的最后一格，null 是跟着槽位走。 */
 function useWindow(latest: number | null, jumpTo: (number: number) => void) {
   const [anchor, setAnchor] = useState<number | null>(null)
@@ -383,6 +349,36 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
 }
 
 /**
+ * 这一块现在按哪条来路画：正看着历史里的一格就是它；那个号这一生没有、或者取回来失败了，都是空的一格，只是说法不同；
+ * 没有翻历史时是槽位里此刻这一格，槽位上还没有格子就什么都不画。
+ */
+function sourceOf({
+  looked,
+  failure,
+  slot,
+  output,
+  cell,
+}: {
+  looked: Looked | null
+  failure: string | null
+  slot: FieldView | undefined
+  output: FieldView | undefined
+  cell: Cell | null
+}): CellSource | null {
+  if (looked === null) {
+    if (cell === null) return null
+    return { kind: 'live', slot, output }
+  }
+  if (looked.kind === 'entry') return { kind: 'entry', entry: looked.entry }
+  if (looked.kind === 'missing') return { kind: 'away', number: looked.number, why: 'absent' }
+  return {
+    kind: 'away',
+    number: looked.number,
+    why: failure === null ? 'fetching' : 'failed',
+  }
+}
+
+/**
  * 最近一格与它的历史：标题行右端一个“历史”，翻开以后在代码块上方是这一生的索引与说明；点某一格，这一块换成那一格
  * （代码与原文，头部写取自历史），再点“回到此刻”回到槽位里的那一格。
  */
@@ -427,20 +423,13 @@ export function RecentCell({
       onRefresh={history.refresh}
     />
   )
-  const looked = history.looked
-  if (looked === null) {
-    if (cell === null) return null
-    return <CellBlock source={{ kind: 'live', slot, output }} aside={aside} above={above} />
-  }
-  if (looked.kind === 'entry')
-    return <CellBlock source={{ kind: 'entry', entry: looked.entry }} aside={aside} above={above} />
-  return (
-    <Away
-      number={looked.number}
-      waiting={looked.kind === 'waiting'}
-      failed={history.failure !== null}
-      aside={aside}
-      above={above}
-    />
-  )
+  const source = sourceOf({
+    looked: history.looked,
+    failure: history.failure,
+    slot,
+    output,
+    cell,
+  })
+  if (source === null) return null
+  return <CellBlock source={source} aside={aside} above={above} />
 }
