@@ -254,3 +254,66 @@ test('历史里的一格从头读、展开只属于它自己；索引里“此�
   await expect(card.getByRole('heading', { name: /In \[3\]:/ })).toContainText(/\d+ ms|\d+\.\d s/)
   await expect(card.getByRole('button', { name: '回到此刻' })).toHaveCount(0)
 })
+
+test('看板能按列排序，也能按名字找：查找同时收窄表与卡片，屏幕上的筛选与排序不动回收的依据', async ({
+  page,
+  request,
+}) => {
+  for (const name of ['zebra', 'alpha']) {
+    const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+    expect(created.ok()).toBe(true)
+    await expect
+      .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
+      .toBe('idle')
+  }
+
+  await page.goto('/#/kernels')
+  const board = page.getByRole('region', { name: '各 kernel' })
+  const row = (name: string) => board.getByRole('row').filter({ hasText: name })
+  const card = (name: string) => page.getByRole('article', { name: `kernel ${name}` })
+  // 谁在上面：比这两行的上下位置——别的用例留下的 kernel 也在这张表里，不比名次比先后。
+  const above = async (first: string, second: string) => {
+    const [a, b] = await Promise.all([row(first).boundingBox(), row(second).boundingBox()])
+    return a !== null && b !== null && a.y < b.y
+  }
+
+  // 默认按组：alpha 建得比 zebra 晚，仍排在它前面。
+  await expect(row('alpha')).toBeVisible()
+  expect(await above('alpha', 'zebra')).toBe(true)
+
+  // 点「最后操作」：默认方向是“最久没动的在上”，先建的 zebra 在上；再点一次反过来。
+  const touched = board.getByRole('columnheader', { name: '最后操作' })
+  await board.getByRole('button', { name: '最后操作' }).click()
+  await expect(touched).toHaveAttribute('aria-sort', 'ascending')
+  await expect.poll(async () => above('zebra', 'alpha')).toBe(true)
+  await board.getByRole('button', { name: '最后操作' }).click()
+  await expect(touched).toHaveAttribute('aria-sort', 'descending')
+  await expect.poll(async () => above('alpha', 'zebra')).toBe(true)
+
+  // 按名字找：表与卡片一起收窄；找 zebra 要看到的是 zebra 那块，不是它那一行。
+  const search = board.getByRole('textbox', { name: '按名字找' })
+  await search.fill('ebr')
+  await expect(row('zebra')).toBeVisible()
+  await expect(row('alpha')).toHaveCount(0)
+  await expect(card('zebra')).toBeVisible()
+  await expect(card('alpha')).toHaveCount(0)
+  await expect(board.locator('h2')).toContainText(/1 \/ \d+/)
+
+  // 一张不剩时说的是“没有名字里带 zzz 的 kernel”，不是“还没有 kernel”。
+  await search.fill('zzz')
+  await expect(board).toContainText('没有名字里带 zzz 的 kernel')
+  await expect(row('zebra')).toHaveCount(0)
+  await expect(card('zebra')).toHaveCount(0)
+  await expect(page.getByText('还没有 kernel')).toHaveCount(0)
+
+  // 勾选不随查找清空，回收的依据也不随屏幕变：被筛掉的 alpha 仍在“已选”里，确认里还是它。
+  await search.fill('')
+  await board.getByRole('checkbox', { name: '选中 alpha' }).click()
+  await expect(page.getByText('已选 1 个')).toBeVisible()
+  await search.fill('ebr')
+  await expect(row('alpha')).toHaveCount(0)
+  await expect(page.getByText('已选 1 个')).toBeVisible()
+  await board.getByRole('button', { name: '回收选中的（1）' }).click()
+  await expect(page.getByRole('alertdialog')).toContainText('alpha')
+  await page.getByRole('alertdialog').getByRole('button', { name: '再想想' }).click()
+})
