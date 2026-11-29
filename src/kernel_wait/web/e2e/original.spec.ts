@@ -23,10 +23,6 @@ test('原文：槽位被后来的格子换了、历史还在路上时不闪，�
   page,
   request,
 }) => {
-  /*
-    名字排在 build 后面：smoke 里那条 Agent 用例没选 kernel，靠目录里第一个；名字排在它前面就会把它要交的那一格从
-    In[1] 顶成 In[3]（这不是它该被牵连的事）。
-  */
   const name = 'steady'
   await kernel(request, name)
 

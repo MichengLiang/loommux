@@ -14,6 +14,13 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
     .toBe('idle')
 
   await page.goto('/#/agent')
+  /*
+    自己选 kernel：页面在没有草稿时取目录里排第一的那个，别的测试 kernel 排在 build 前面时这一格就交到别人身上
+    （In [1] 被顶成 In [3]，红在一个与这条用例无关的地方）。
+    option 的名字是子串匹配：名字以 build 开头的另一个 kernel 也会命中。目录按名字排序，build 排在它前面，所以取第一个。
+  */
+  await page.getByRole('combobox', { name: 'kernel' }).click()
+  await page.getByRole('option').filter({ hasText: 'build' }).first().click()
   await page.getByLabel('代码').fill("for i in range(4000): print(i, 'x' * 40)")
   await page.getByRole('button', { name: '交一格并等' }).click()
   const read = page.getByLabel('那一页的正文')
