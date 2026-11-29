@@ -90,18 +90,21 @@ function useEntry(name: string, ticket: string | null, settled: boolean): Fetche
 }
 
 /**
- * 按票号取的那一份：历史里写下了就是它；还没写下、而这一格仍在槽位上时用槽位上的（它还在长）。
- * 取不回来说清楚是不在历史里，还没写下来又是另一种，别混成一句“没有输出”。
+ * 按票号取的那一份。
+ *
+ * 先看手上就有的：这一格还在槽位上，槽位上的输出就是它的原文，而且是此刻最新的一份（还在跑时更该看它）。只有槽位已经
+ * 把这一格换掉了，才非等历史不可——记录线程滞后的时候，那最多几秒里其实一直有原文在手，不该被一句“正在取”挡在门口。
+ * 取不回来才说清楚是不在历史里、还没写下来、还是没有输出，别混成一句。
  */
 function byTicket(fetched: Fetched, live: Cell | null, output: unknown, ticket: string): Shown {
+  if (fetched.kind === 'entry' && fetched.entry.output !== null)
+    return { text: fetched.entry.output, empty: '这一格没有输出。', ticket }
+  if (live?.ticket === ticket && typeof output === 'string')
+    return { text: output, empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。', ticket }
   if (fetched.kind === 'pending') return { text: '', empty: '正在凭票号取这一格的原文…', ticket }
   if (fetched.kind === 'missing')
     return { text: '', empty: '这一格不在这一生的历史里（被中止，或属于上一生）。', ticket }
   if (fetched.kind === 'failed') return { text: '', empty: fetched.message, ticket }
-  const written = fetched.entry.output
-  if (written !== null) return { text: written, empty: '这一格没有输出。', ticket }
-  if (live?.ticket === ticket && typeof output === 'string')
-    return { text: output, empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。', ticket }
   return {
     text: '',
     empty: '这一格还没有写下输出（它正在跑，或进程死在这一格）。',

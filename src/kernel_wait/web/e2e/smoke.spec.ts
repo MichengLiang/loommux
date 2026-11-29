@@ -362,13 +362,34 @@ test('闹钟先响的那一页说在跑、给「接着等」；点它等到这�
   await expect(option).toContainText('空闲')
   await option.click()
 
+  /*
+    记录线程写历史会慢一拍（Python 侧 waiting.py 的 _recall 为同一件事短轮询）：把 history 的回答按住一会儿，让那个窗口
+    稳定出现——槽位还认这一格时，原文一直在手上，不该等历史。
+  */
+  await page.route('**/commands', async (route) => {
+    let asked = ''
+    try {
+      asked = (JSON.parse(route.request().postData() ?? '{}') as { name?: string }).name ?? ''
+    } catch {
+      asked = ''
+    }
+    if (asked === 'history') await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
+
   // 格子头里的 --wait 1：门读它，一秒就带着原因回来，代码还在睡。
   await page
     .getByLabel('代码')
-    .fill("%%kernel_wait --wait 1 --silence 2\nimport time\ntime.sleep(3)\nprint('done')")
+    .fill(
+      "%%kernel_wait --wait 1 --silence 2\nimport time\nprint('started', flush=True)\ntime.sleep(3)\nprint('done')",
+    )
   await page.getByRole('button', { name: '交一格并等' }).click()
   const read = page.getByLabel('那一页的正文')
   await expect(read).toContainText('还在跑', { timeout: 20_000 })
+  // 槽位还认这一格的时候，原文一直在手上：答案到的那一刻就该看得到，不是“正在凭票号取”。
+  expect(await page.getByRole('region', { name: '原文', exact: true }).innerText()).toContain(
+    'started',
+  )
   // 为什么醒：门写在响应头上，页面照它说，并给一个接着等。
   const head = page.getByRole('heading', { name: /Agent 读到的那一页/ })
   await expect(head).toContainText('到点了还没结束')
