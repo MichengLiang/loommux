@@ -4,6 +4,8 @@
  * 按票号取。这一页是哪一格的，门写在响应头上；别人后来交了一格，槽位上的就不是这一格了，照槽位读会读成别人的那一格。
  * 历史里按票号取得回那一格（kernel.py 的 history(ticket=…)）。一眼不进历史、接着等的那一页没有票，这两种回退到槽位。
  * 槽位还认这一格时原文就在手上：不问历史，也不轮询——历史是给“槽位已经不认它了”准备的。
+ * 槽位不认它了、历史还在路上时，画的是槽位还认它时的最后那一份：取回来的是同一张票、同一段正文，中间换成一句“正在取”
+ * 只是把读者正在看的东西拿走再放回来（见 byTicket 的 last）。
  */
 import { invokeCommand } from '@hypermorph/state'
 import type { ObjectView } from '@hypermorph/view'
@@ -24,6 +26,16 @@ interface Shown {
   text: string
   empty: string
   ticket: string | null
+}
+
+/** 同一份原文：票号、正文、没有内容时那句话都一样。Shown 每帧都是新对象，只能按值比。 */
+function sameShown(left: Shown | null, right: Shown): boolean {
+  return (
+    left !== null &&
+    left.ticket === right.ticket &&
+    left.text === right.text &&
+    left.empty === right.empty
+  )
 }
 
 type Fetched =
@@ -110,8 +122,23 @@ interface Page {
  * 按票号取的那一份。槽位还认这一格（held 不是 null）时原文就在它身上，是此刻最新的一份；其余才走历史那几条。
  *
  * 先看手上就有的，取不回来才说清楚是不在历史里、还没取回来、取失败，还是历史里还没有写下，别混成一句。
+ *
+ * 还在取的那一段画 last：上一次落定的那一份，同一张票的原文。取回来的是同一段正文，先画“正在取”等于把读者正在看的东西
+ * 拿走再放回来（实测 2 帧、16ms；记录线程滞后时这一段能拖到 4 秒）。手上没有（这一页不是从槽位上过来的）才说正在取。
  */
-function byTicket(fetched: Fetched, held: Cell | null, output: unknown, ticket: string): Shown {
+function byTicket({
+  fetched,
+  held,
+  output,
+  ticket,
+  last,
+}: {
+  fetched: Fetched
+  held: Cell | null
+  output: unknown
+  ticket: string
+  last: Shown | null
+}): Shown {
   if (held !== null)
     return {
       text: typeof output === 'string' ? output : '',
@@ -120,7 +147,10 @@ function byTicket(fetched: Fetched, held: Cell | null, output: unknown, ticket: 
     }
   if (fetched.kind === 'entry' && fetched.entry.output !== null)
     return { text: fetched.entry.output, empty: '这一格没有输出。', ticket }
-  if (fetched.kind === 'pending') return { text: '', empty: '正在凭票号取这一格的原文…', ticket }
+  if (fetched.kind === 'pending')
+    return last !== null && last.ticket === ticket
+      ? last
+      : { text: '', empty: '正在凭票号取这一格的原文…', ticket }
   if (fetched.kind === 'missing')
     return { text: '', empty: '这一格不在这一生的历史里（被中止，或属于上一生）。', ticket }
   if (fetched.kind === 'failed') return { text: '', empty: fetched.message, ticket }
@@ -152,10 +182,16 @@ function cellOf(view: ObjectView | null, field: string): Cell | null {
  * 门说了画的是哪一格就听它的；门没说（根本没交回一页，比如一眼被拒）就按敲的那条路读：问的是一眼就看上一眼，问的是
  * 一格就看槽位。这不是给 slot 编默认值——那是「哪一格」的答案；这是「没有这一页」时的读法。
  */
-function read(view: ObjectView | null, page: Page, fetched: Fetched): Shown {
+function read(view: ObjectView | null, page: Page, fetched: Fetched, last: Shown | null): Shown {
   const slot = page.slot ?? (page.route === 'look' ? 'look' : 'cell')
   if (slot === 'cell' && page.ticket !== null)
-    return byTicket(fetched, page.held, fieldOf(view, 'output')?.value, page.ticket)
+    return byTicket({
+      fetched,
+      held: page.held,
+      output: fieldOf(view, 'output')?.value,
+      ticket: page.ticket,
+      last,
+    })
   const glance = slot === 'look'
   return bySlot(
     cellOf(view, glance ? 'glance' : 'cell'),
@@ -183,7 +219,16 @@ export function Original({
    */
   const held = slot === 'cell' && cell?.ticket === ticket ? cell : null
   const fetched = useEntry(name, held === null ? ticket : null)
-  const shown = read(live.view, { route, slot, ticket, held }, fetched)
+  /*
+   * 上一次落定的那一份，按票号留着：槽位被后来的格子占了以后，历史还在路上的那一段先画它（byTicket 的 last），取回来
+   * 再换成历史里的那一份。
+   * 用 state 不用 ref：它决定画什么，ref 在 React 眼里不是渲染的输入；而且它必须在下一次渲染开始之前就写好——held 变
+   * null 的那一次可能紧跟在一次输出之后，等 effect 去抄，那一帧已经闪过去了。只在槽位还认这一格时记：那一刻手上的原文
+   * 最新、最全（还在跑时更是），也是它滑走前的最后一份。票号对不上就不用它，所以换票号不必另写一个清的动作。
+   */
+  const [kept, setKept] = useState<Shown | null>(null)
+  const shown = read(live.view, { route, slot, ticket, held }, fetched, kept)
+  if (held !== null && !sameShown(kept, shown)) setKept(shown)
   return (
     <section aria-label="原文" className="space-y-2">
       <h2 className="text-muted-foreground flex flex-wrap gap-x-3 text-sm">
