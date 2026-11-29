@@ -59,6 +59,12 @@ const HEADS = [
   { label: 'CPU', width: 'w-[76px]', align: 'text-right', by: 'cpu' },
 ] as const
 
+/**
+ * 表体那四列的列定义（「最近一格」起），与 cells() 给的四项同序。读数的对齐只写在列定义里，表体照着它读：原先表体另写
+ * 一句 index >= 2 把「后两项右对齐」说了第二遍，同一件事两个坑，插一列就断。
+ */
+const READINGS = HEADS.slice(3)
+
 type Sortable = Extract<(typeof HEADS)[number], { by: By }>
 
 /*
@@ -121,6 +127,7 @@ function Status({ row, shape }: { row: Row; shape: Shape | undefined }) {
   return <span className={row.status === 'idle' ? 'text-muted-foreground' : undefined}>{text}</span>
 }
 
+/** 四列的读数，顺序就是 READINGS 的顺序：最近一格、在跑的监视、内存、CPU。 */
 function cells(row: Row, shape: Shape | undefined): string[] {
   const cell =
     row.cell === null ? '—' : `${row.cell} ${said(memberOf(shape, 'cell_status'), row.cell_status)}`
@@ -203,14 +210,17 @@ function Rows({
           <TableCell className="tabular-nums" title={moment(row.touched)}>
             {ago(row.touched, now)}
           </TableCell>
-          {cells(row, shape).map((text, index) => (
-            <TableCell
-              key={index}
-              className={index >= 2 ? 'text-right tabular-nums' : 'tabular-nums'}
-            >
-              {text}
-            </TableCell>
-          ))}
+          {cells(row, shape).map((text, index) => {
+            const head = READINGS[index]
+            return (
+              <TableCell
+                key={head.label}
+                className={`tabular-nums ${'align' in head ? head.align : ''}`}
+              >
+                {text}
+              </TableCell>
+            )
+          })}
         </TableRow>
       ))}
     </TableBody>
