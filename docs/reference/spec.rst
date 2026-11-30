@@ -771,11 +771,14 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: text
 
-   %%kernel_wait [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+   %%kernel_wait [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
 
 * 写在格子的第一行，一格只有一个；``SECONDS`` 是正数；``--watch`` 可以写几次，``NAME`` 是监视的名字。选项不缩写，
   不收位置参数；语法不对时报出哪里不对。
-* 语法只在 ``kernel_wait/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``；kernel 里的
+* ``--kernel NAME`` 说这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``小汤/build``。别处已经指了名（IPython 的句柄、
+  路由的路径、命令行的 ``NAME``、对象命令所在的 kernel）时只核对：是同一台照常，不是就拒，原因是“``--kernel`` 写的是 X，
+  ……是 Y：两处指的不是同一台”。MCP 门照它挑 kernel（见“MCP 门”）。
+* 语法只在 ``kernel_wait/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``；kernel 里的
   ``kernel_wait.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；命令行的 ``cell``、``look``、
   ``wait`` 把自己收到的选项交给它（见“命令行”）。每个选项的说明也写在这里的解析器上，命令行的帮助读它。
 * 按读者收选项：``look`` 不认 ``--watch``，命令行的 ``wait`` 不认 ``--full-output``；写了就是语法不对。
@@ -944,7 +947,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``200``，``text/plain; charset=utf-8``：醒来那一页，与 IPython 里 ``repr(await kernel_wait.cell(...))`` 逐字相同。
 * ``404``：没有叫这个名字的 kernel。``{name}`` 收下整段身份，组里的写 ``/kernels/a/build/cell``。
 * ``409``：kernel 此刻不能交（守卫的原因，例如正在执行另一格），正文是原因。
-* ``422``：请求体不对，或格子头的语法不对、同一个说法两处都说了（``ValueError`` 的原话）。这时什么都不交。
+* ``422``：请求体不对，或格子头的语法不对、同一个说法两处都说了、格子头的 ``--kernel`` 指的不是路径里的这一台（``ValueError``
+  的原话）。这时什么都不交。
 
 交回一页时，响应头还写着这一页是哪一格的、为什么醒（``404``、``409``、``422`` 交回的是一句原因，没有页，也就不带）：
 
@@ -981,9 +985,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    kernel-wait [--url URL] [--caller NAME] board {select,snapshot,watch} ...
    kernel-wait [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
    kernel-wait [--url URL] [--caller NAME] kernel NAME {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
-   kernel-wait [--url URL] cell NAME [--source TEXT] [--full-output] [--wait S] [--silence S] [--watch W]...
-   kernel-wait [--url URL] look NAME [--source TEXT] [--full-output] [--wait S] [--silence S]
-   kernel-wait [--url URL] wait NAME [--watch W]... [--wait S] [--silence S]
+   kernel-wait [--url URL] cell NAME [--source TEXT] [--kernel NAME] [--full-output] [--wait S] [--silence S] [--watch W]...
+   kernel-wait [--url URL] look NAME [--source TEXT] [--kernel NAME] [--full-output] [--wait S] [--silence S]
+   kernel-wait [--url URL] wait NAME [--kernel NAME] [--watch W]... [--wait S] [--silence S]
    kernel-wait [--url URL] attend NAME
 
 * ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。走到它时才导入 ``kernel_wait.serving``，选项与
@@ -1002,9 +1006,11 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``cell``、``look``、``wait``：打门上的 ``POST /kernels/{NAME}/cell``、``/look``、``/wait``（见“门”），请求体是选项解析出的
   说法与 ``--source``（不给时从 stdin 读到底），把门交回的那一页原样写到 stdout（与 IPython 里显示的 ``Wakeup`` 逐字相同），
   以 0 退出，不论醒来的原因。``--source`` 以外的选项不由命令声明，原样交给格子头的解析器（见“格子头”）；源码第一行也写了
-  格子头、同一个说法两处都说了时，门照同名函数的规矩回 422。帮助是同名函数的 docstring（首行是短帮助），后面接格子头
-  解析器上各选项的说明。
-* 拿不到那一页时，stdout 什么都不写：选项的语法不对（本地解析）、源码的格子头不对或同一个说法两处都说了（门回 422），
+  格子头、同一个说法两处都说了时，门照同名函数的规矩回 422。是哪个 kernel 由 ``NAME`` 说，每次说全；选项或源码的格子头
+  写了 ``--kernel``，只核对是不是同一台：选项里的在本地核，格子头里的由门核（422）。帮助是同名函数的 docstring（首行是
+  短帮助），后面接格子头解析器上各选项的说明。
+* 拿不到那一页时，stdout 什么都不写：选项的语法不对或 ``--kernel`` 不是 ``NAME``（本地解析）、源码的格子头不对或同一个
+  说法两处都说了或 ``--kernel`` 指的是另一台（门回 422），
   退出码 2，原因一行写到 stderr；没有这个 kernel（404）、守卫拒收（409，例如正在执行另一格），1，门交回的原因写到 stderr；
   连不上、回答没到，1，Ctrl+C 只结束这次观察、不中断 kernel，130，这两样的诊断照一次性投影的合同写成 stderr 一行 JSON；
   在没有地址的 kernel 里没写 ``--url``，1。

@@ -40,7 +40,7 @@ async def test_a_declaration_ends_with_its_life_and_a_new_life_starts_undeclared
         presence = objects.open(PRESENCE_ID, Presence(life_of=partial(_kernel_life, runtime, objects)))
         runtime.attach(runtime.directory(), into=presence._directory)
         book = await client.get(PRESENCE_ID)
-        objects.open("a", Kernel(cwd="/work"))
+        objects.open("a", Kernel(name="a", cwd="/work"))
         # 刚打开的 kernel 马上认得：不等目录传到在场簿。
         await book.heartbeat("a")
         runtime.send(PRESENCE_ID, Arrived("a", "old"))
@@ -49,7 +49,7 @@ async def test_a_declaration_ends_with_its_life_and_a_new_life_starts_undeclared
         await objects.close("a")
         await until(book, lambda kernels: "a" not in kernels)
 
-        objects.open("a", Kernel(cwd="/work"))
+        objects.open("a", Kernel(name="a", cwd="/work"))
         # 旧一生的连接迟到的“走了”落不到新的一生上；新的一生从没声明过。消息按投递的顺序交，所以“走了”在“来了”之前办完。
         runtime.send(PRESENCE_ID, Left("a", "old"))
         runtime.send(PRESENCE_ID, Arrived("a", "new"))

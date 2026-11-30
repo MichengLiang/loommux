@@ -196,7 +196,10 @@ class Kernel(LiveObject):
     ] = state_field(default_factory=list)
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
 
-    def __init__(self, *, cwd: str, parent: ObjectLife | None = None) -> None:
+    def __init__(self, *, name: str, cwd: str, parent: ObjectLife | None = None) -> None:
+        # 自己在目录里的身份：Hypermorph 的对象不知道自己被打开在哪个 ID 下，守护者申请时交给它。格子头的 --kernel 核对的
+        # 就是它，经过这个对象的每扇门都在这里挡住“写着交给另一台”的一格（docs/explanation/design.rst 的“格子头”）。
+        self._name = name
         self.cwd = cwd
         # 子 kernel 的父 kernel 是哪一生：名字说出属于哪一组，说不出是哪一次。守护者看目录时，这一生不在了就连带回收它，
         # 同名再开的新父 kernel 不认旧的孩子（docs/explanation/design.rst 的“一组 kernel”）。不进状态：它是守护者的接线。
@@ -226,16 +229,18 @@ class Kernel(LiveObject):
         这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。
 
         第一行可以是格子头（``%%kernel_wait``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
-        等待的说法是观察者的，这里不读。
+        ``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。
 
         :param source: 这一格的代码。
         :param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样
             留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。
         :returns: 这一格的票号，例如 ``cell-3``。
-        :raises ValueError: 格子头的语法不对；这一格不交。
+        :raises ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。
         """
 
-        full_output = full_output or header.read(source).full_output
+        said = header.read(source)
+        header.same_kernel(said, self._name, named_by="这一格交到的 kernel ")
+        full_output = full_output or said.full_output
         self._cells += 1
         ticket = f"cell-{self._cells}"
         self.cell = Cell(
@@ -261,13 +266,15 @@ class Kernel(LiveObject):
         这一眼成为最近一眼，它的输出清空。中断打不断它，卡住时只能重启。
 
         :param source: 要看的代码，例如 ``progress`` 或 ``%who``。
-        :param full_output: 要一次读完，同 ``submit``；格子头同样读。
+        :param full_output: 要一次读完，同 ``submit``；格子头同样读，``--kernel`` 同样核对。
         :returns: 这一眼的票号，例如 ``look-2``。
         :raises ValueError: 格子头的语法不对，或写了 ``--watch``：一眼在子壳的线程里执行，监视住在主线程的事件循环上，
-            不从一眼里登记。这一眼不交。
+            不从一眼里登记；或它的 ``--kernel`` 指的是另一台。这一眼不交。
         """
 
-        full_output = full_output or header.read(source, "look").full_output
+        said = header.read(source, "look")
+        header.same_kernel(said, self._name, named_by="这一眼交到的 kernel ")
+        full_output = full_output or said.full_output
         self._looks += 1
         ticket = f"look-{self._looks}"
         self.glance = Cell(

@@ -81,7 +81,7 @@
 
 ``header.py`` [M]
    :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
-   :A: MAGIC, HeaderError, Header, parse, options_help, read, dissolve, HELP, load_ipython_extension
+   :A: MAGIC, HeaderError, Header, parse, same_kernel, options_help, read, dissolve, HELP, load_ipython_extension
    :R: → ``-``
    :R: ← cli.py, kernel.py, waiting.py, test_cli.py, test_header.py
    :S: ``-``
@@ -214,7 +214,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_cli.py`` [M]
+``test_cli.py`` [L]
    :F: 命令行（docs/reference/spec.rst 的“命令行”）：一位信使，每次调用一个请求。
    :A: ``-``
    :R: → cli.py, header.py, serving.py, waiting.py, names.py
@@ -256,7 +256,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_header.py`` [T]
+``test_header.py`` [S]
    :F: 格子头：语法、kernel 里的转换（docs/reference/spec.rst 的“格子头”）。
    :A: ``-``
    :R: → header.py

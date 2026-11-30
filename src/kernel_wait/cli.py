@@ -83,7 +83,8 @@ def _page(reader: Reader, said: argparse.Namespace, *, url: str, caller: str | N
     del caller
     try:
         options = header.parse(said.passed, reader)
-    except header.HeaderError as wrong:
+        header.same_kernel(options, said.name, named_by="NAME ")
+    except ValueError as wrong:
         return _fail(str(wrong), 2)
     body: dict[str, object] = {"timeout": options.wait, "silence": options.silence}
     if reader != "wait":

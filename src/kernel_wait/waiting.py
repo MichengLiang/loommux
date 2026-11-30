@@ -387,12 +387,14 @@ async def cell(
 
     这几样也可以写在 ``source`` 第一行的格子头里（``%%kernel_wait --full-output --wait 900 --silence 120 --watch
     test``）。``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。
+    格子头的 ``--kernel`` 由 kernel 对象核对：``handle`` 已经指了名，写的是另一台时 ``submit`` 拒收。
 
     观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
     取回自己那一格，醒来的那一页画它。
 
     :raises ValueError: 格子头的语法不对；或同一个说法参数与格子头都说了（``timeout`` 与 ``--wait``、``silence`` 与
-        ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个。这时什么都不交。
+        ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个；或格子头的 ``--kernel`` 指的是
+        另一台。这时什么都不交。
     """
 
     # 设计：docs/explanation/design.rst 的“格子头：提交与等待写在一起”（醒的规则，即 cell_settled）与“这一生的历史”（取回）。
@@ -454,7 +456,8 @@ async def look(
     一眼走 kernel 的子壳，不进历史，前台正忙着照样能看。不能看时，守卫的 CommandUnavailableError 原样抛出。
     ``full_output``、闹钟与格子头同 ``cell``。
 
-    :raises ValueError: 格子头的语法不对、写了 ``--watch``，或同一个说法参数与格子头都说了。这时什么都不交。
+    :raises ValueError: 格子头的语法不对、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都说了。
+        这时什么都不交。
     """
 
     # 设计：docs/explanation/design.rst 的“看一眼：不走格子的一扇门”。

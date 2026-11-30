@@ -484,12 +484,14 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    这几样也可以写在 ``source`` 第一行的格子头里（``%%kernel_wait --full-output --wait 900 --silence 120 --watch
    test``）。``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。
+   格子头的 ``--kernel`` 由 kernel 对象核对：``handle`` 已经指了名，写的是另一台时 ``submit`` 拒收。
 
    观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
    取回自己那一格，醒来的那一页画它。
 
    :raises ValueError: 格子头的语法不对；或同一个说法参数与格子头都说了（``timeout`` 与 ``--wait``、``silence`` 与
-       ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个。这时什么都不交。
+       ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个；或格子头的 ``--kernel`` 指的是
+       另一台。这时什么都不交。
 
 .. py:function:: kernel_wait.waiting.look(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float | None = None, silence: float | None = None) -> Wakeup
    :async:
@@ -499,7 +501,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    一眼走 kernel 的子壳，不进历史，前台正忙着照样能看。不能看时，守卫的 CommandUnavailableError 原样抛出。
    ``full_output``、闹钟与格子头同 ``cell``。
 
-   :raises ValueError: 格子头的语法不对、写了 ``--watch``，或同一个说法参数与格子头都说了。这时什么都不交。
+   :raises ValueError: 格子头的语法不对、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都说了。
+       这时什么都不交。
 
 .. py:function:: kernel_wait.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), timeout: float = 10, silence: float = 10, on: Callable[[State], object] | None = None) -> Wakeup
    :async:
@@ -599,13 +602,13 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。
 
       第一行可以是格子头（``%%kernel_wait``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
-      等待的说法是观察者的，这里不读。
+      ``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。
 
       :param source: 这一格的代码。
       :param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样
           留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。
       :returns: 这一格的票号，例如 ``cell-3``。
-      :raises ValueError: 格子头的语法不对；这一格不交。
+      :raises ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。
 
    .. py:method:: look(source: Annotated[str, MinLen(1), Title('代码'), Language('python')], full_output: Annotated[bool, Title('完整输出')] = False) -> str
 
@@ -615,10 +618,10 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       这一眼成为最近一眼，它的输出清空。中断打不断它，卡住时只能重启。
 
       :param source: 要看的代码，例如 ``progress`` 或 ``%who``。
-      :param full_output: 要一次读完，同 ``submit``；格子头同样读。
+      :param full_output: 要一次读完，同 ``submit``；格子头同样读，``--kernel`` 同样核对。
       :returns: 这一眼的票号，例如 ``look-2``。
       :raises ValueError: 格子头的语法不对，或写了 ``--watch``：一眼在子壳的线程里执行，监视住在主线程的事件循环上，
-          不从一眼里登记。这一眼不交。
+          不从一眼里登记；或它的 ``--kernel`` 指的是另一台。这一眼不交。
 
    .. py:method:: history(first: Annotated[int, Ge(1), Title('从第几格')] = 1, last: Annotated[int, Ge(1), Title('到第几格')] | None = None, *, ticket: Annotated[str | None, Title('票号')] = None) -> list[Entry]
 

@@ -241,7 +241,7 @@ async def daemon(
             def open_kernel(name: str, cwd: str, parent: str | None) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
                 # 守护者在目录里看见这个对象，才为它起监督（docs/explanation/design.rst 的“监督看已经提交的状态”）。
-                objects.open(name, Kernel(cwd=cwd, parent=None if parent is None else _parent_life(runtime, objects, parent)))
+                objects.open(name, Kernel(name=name, cwd=cwd, parent=None if parent is None else _parent_life(runtime, objects, parent)))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
 

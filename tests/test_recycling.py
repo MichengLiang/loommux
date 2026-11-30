@@ -45,7 +45,7 @@ async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tupl
         objects.open(DAEMON_ID, Daemon(python="python", startup=[], open_kernel=lambda name, cwd: None, recycle_when=recycle_when))
         kernels: dict[str, Kernel] = {}
         for name in ("idle", "busy", "watching"):
-            kernels[name] = objects.open(name, Kernel(cwd="/work"))
+            kernels[name] = objects.open(name, Kernel(name=name, cwd="/work"))
             runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
             await runtime.submit(kernels[name]._ready, 1, 4242, HISTORY)
         ticket = await runtime.submit(kernels["busy"].submit, "await forever()")

@@ -34,7 +34,7 @@ def anyio_backend() -> str:
 @asynccontextmanager
 async def kernel(*, ready: bool = True, pid: int = 4242) -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        instance = objects.open("build", Kernel(cwd="/work"))
+        instance = objects.open("build", Kernel(name="build", cwd="/work"))
         if ready:
             await runtime.submit(instance._ready, 1, pid, HISTORY)
         yield runtime, instance, await client.get("build")
@@ -90,6 +90,19 @@ async def test_a_header_that_does_not_parse_submits_nothing() -> None:
             await handle.look("%%kernel_wait --watch test\nprogress")
         now = await state(handle)
     assert now["cell"] is None and now["glance"] is None and now["status"] == "idle"
+
+
+async def test_a_header_that_names_another_kernel_submits_nothing() -> None:
+    # 每扇门都经过这个对象：格子头写着交给另一台，这一格不落到这里；写的是自己照常（design.rst 的“格子头”）。
+    async with kernel() as (_, _instance, handle):
+        with pytest.raises(ValueError, match="--kernel 写的是 other，这一格交到的 kernel 是 build"):
+            await handle.submit("%%kernel_wait --kernel other\nprint(1)")
+        with pytest.raises(ValueError, match="--kernel 写的是 build/child，这一眼交到的 kernel 是 build"):
+            await handle.look("%%kernel_wait --kernel build/child\nprogress")
+        now = await state(handle)
+        assert now["cell"] is None and now["glance"] is None
+        assert await handle.submit("%%kernel_wait --kernel build\nprint(1)") == "cell-1"
+        assert await handle.look("%%kernel_wait --kernel build\nprogress") == "look-1"
 
 
 async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_ends() -> None:

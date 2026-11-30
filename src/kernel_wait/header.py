@@ -1,14 +1,16 @@
 """格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
 
-约定是要不要一次读完；等它的说法是等谁、最多多久、多久没动静算卡住。
+约定是交给哪个 kernel、要不要一次读完；等它的说法是等谁、最多多久、多久没动静算卡住。
 
 写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”）。
 语法与每个选项的说明只写在这里一处，几个读者都用它，所以不会对语法各执一词：
 
 * 守护者的 ``submit``、``look`` 读 ``--full-output``，记在槽位上；
+* kernel 对象的 ``submit``、``look`` 用 :func:`same_kernel` 核对 ``--kernel``：别的门都经过它，指名的地方各不相同，核对只在这一处；
 * kernel 里的转换器（本模块作为 IPython 扩展加载，``--ext kernel_wait.header``）化掉它；
 * 观察者的 ``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；
-* 命令行的 ``cell``、``look``、``wait`` 把收到的选项交给 :func:`parse`，帮助里的选项说明取自 :func:`options_help`。
+* 命令行的 ``cell``、``look``、``wait`` 把收到的选项交给 :func:`parse`，帮助里的选项说明取自 :func:`options_help`；
+  选项里的 ``--kernel`` 与位置参数 ``NAME`` 也用 :func:`same_kernel` 核对。
 
 守护者一侧与命令行都导入本模块，所以模块顶层只用标准库：命令行是一次调用一个进程的信使，它的导入闭包就是每次调用的
 启动成本（``docs/explanation/design.rst`` 的“命令行”）。IPython 的输入清理函数在读源码第一行时才导入，魔法在扩展加载时才注册。
@@ -41,6 +43,7 @@ class HeaderError(ValueError):
 class Header:
     """一个格子头说了什么；没说的为 None 或空：没有格子头的一格什么都没说。"""
 
+    kernel: str | None = None
     full_output: bool = False
     wait: float | None = None
     silence: float | None = None
@@ -68,6 +71,10 @@ def _seconds(value: str) -> float:
 # 观察者要分得出“参数与格子头都说了”。
 # help 是每个选项唯一的说明：解析器、格子头的求助（%%kernel_wait?）与命令行的帮助都从这张表取。
 _OPTIONS: dict[str, dict[str, Any]] = {
+    "--kernel": {
+        "metavar": "NAME",
+        "help": "哪个 kernel：写完整的身份，子 kernel 写 小汤/build；别处已经指了名（句柄、路由的路径、命令行的 NAME）时只核对是不是同一台",
+    },
     "--full-output": {"action": "store_true", "help": "醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限"},
     "--wait": {"type": _seconds, "metavar": "SECONDS", "help": "最多等多久（默认 10 秒）"},
     "--silence": {"type": _seconds, "metavar": "SECONDS", "help": "等的那几样连续这么久没有动静就先回来（默认 10 秒）"},
@@ -118,12 +125,28 @@ def parse(arguments: Sequence[str], reader: Reader = "cell") -> Header:
     :raises HeaderError: 语法不对，消息说出哪里不对。
     """
     options = _PARSER.parse_args(list(arguments))
-    said = Header(full_output=options.full_output, wait=options.wait, silence=options.silence, watches=tuple(options.watch))
+    said = Header(
+        kernel=options.kernel, full_output=options.full_output, wait=options.wait, silence=options.silence, watches=tuple(options.watch)
+    )
     given = {"--full-output": said.full_output, "--watch": bool(said.watches)}
     for flag, why in _REFUSED[reader].items():
         if given[flag]:
             raise HeaderError(why)
     return said
+
+
+def same_kernel(said: Header, name: str, *, named_by: str) -> None:
+    """别处已经指了名（``name``，由 ``named_by`` 指出）时核对 ``--kernel``：没写或是同一台照常，指向另一台就拒。
+
+    与 ``--wait`` 两处都写就拒不同：``--wait`` 是这一次调用挑的数，两个数不知道信哪个；``--kernel`` 指的是一台机器，指的是
+    同一台就没有两个说法。MCP 门照格子头挑出 kernel 再交给它，挑的与核的读的是同一行。要挡的是一格写着交给一台、却落到
+    另一台（``docs/explanation/design.rst`` 的“格子头”）。
+
+    :raises ValueError: 两处指的不是同一台，消息写明各指哪一台。
+    """
+
+    if said.kernel is not None and said.kernel != name:
+        raise ValueError(f"--kernel 写的是 {said.kernel}，{named_by}是 {name}：两处指的不是同一台")
 
 
 def options_help(reader: Reader = "cell") -> str:
@@ -191,7 +214,7 @@ def dissolve(lines: list[str]) -> list[str]:
 
 HELP = f"""在格子的第一行说这一格的约定与等它的说法。
 
-    {_PREFIX} [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+    {_PREFIX} [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
 
 {options_help()}
 

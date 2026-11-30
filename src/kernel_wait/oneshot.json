@@ -92,7 +92,7 @@
     "commands": [
       {
         "cli": "submit",
-        "help": "交一格。\n\n这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。\n\n第一行可以是格子头（``%%kernel_wait``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n等待的说法是观察者的，这里不读。\n\n:param source: 这一格的代码。\n:param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样\n    留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。\n:returns: 这一格的票号，例如 ``cell-3``。\n:raises ValueError: 格子头的语法不对；这一格不交。\n\n取值约束：\n    source（代码）: 长度至少 1；用 python 写\n    full_output（完整输出）\n\n这条命令只改动 cell、output、notices、status、touched。",
+        "help": "交一格。\n\n这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。\n\n第一行可以是格子头（``%%kernel_wait``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。\n\n:param source: 这一格的代码。\n:param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样\n    留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。\n:returns: 这一格的票号，例如 ``cell-3``。\n:raises ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n取值约束：\n    source（代码）: 长度至少 1；用 python 写\n    full_output（完整输出）\n\n这条命令只改动 cell、output、notices、status、touched。",
         "name": "submit",
         "parameters": [
           {
@@ -115,7 +115,7 @@
       },
       {
         "cli": "look",
-        "help": "看一眼。\n\n这段代码在这一生的子壳里执行：不进历史，不推进执行计数，``_`` 不变，最后一行的值照常显示；前台正忙着照样能看。\n这一眼成为最近一眼，它的输出清空。中断打不断它，卡住时只能重启。\n\n:param source: 要看的代码，例如 ``progress`` 或 ``%who``。\n:param full_output: 要一次读完，同 ``submit``；格子头同样读。\n:returns: 这一眼的票号，例如 ``look-2``。\n:raises ValueError: 格子头的语法不对，或写了 ``--watch``：一眼在子壳的线程里执行，监视住在主线程的事件循环上，\n    不从一眼里登记。这一眼不交。\n\n取值约束：\n    source（代码）: 长度至少 1；用 python 写\n    full_output（完整输出）\n\n这条命令只改动 glance、glance_output、touched。",
+        "help": "看一眼。\n\n这段代码在这一生的子壳里执行：不进历史，不推进执行计数，``_`` 不变，最后一行的值照常显示；前台正忙着照样能看。\n这一眼成为最近一眼，它的输出清空。中断打不断它，卡住时只能重启。\n\n:param source: 要看的代码，例如 ``progress`` 或 ``%who``。\n:param full_output: 要一次读完，同 ``submit``；格子头同样读，``--kernel`` 同样核对。\n:returns: 这一眼的票号，例如 ``look-2``。\n:raises ValueError: 格子头的语法不对，或写了 ``--watch``：一眼在子壳的线程里执行，监视住在主线程的事件循环上，\n    不从一眼里登记；或它的 ``--kernel`` 指的是另一台。这一眼不交。\n\n取值约束：\n    source（代码）: 长度至少 1；用 python 写\n    full_output（完整输出）\n\n这条命令只改动 glance、glance_output、touched。",
         "name": "look",
         "parameters": [
           {
@@ -127,7 +127,7 @@
             "required": true
           },
           {
-            "help": "完整输出：要一次读完，同 ``submit``；格子头同样读。",
+            "help": "完整输出：要一次读完，同 ``submit``；格子头同样读，``--kernel`` 同样核对。",
             "kind": "positional_or_keyword",
             "mode": "boolean",
             "name": "full_output",

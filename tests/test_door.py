@@ -125,6 +125,8 @@ async def test_refusals_say_why_and_submit_nothing(tmp_path: Path) -> None:
         assert "x-kernel-wait-slot" not in wrong.headers
         twice = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --wait 5\n1", "timeout": 5})
         assert twice.status_code == 422 and "--wait" in twice.text, twice.text
+        elsewhere = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --kernel other\n1"})
+        assert elsewhere.status_code == 422 and "两处指的不是同一台" in elsewhere.text, elsewhere.text
         assert (await build.snapshot()).to_dict()["cell"] is None, "格子头不对时什么都不交"
 
         ticket = str(await build.submit("import time\ntime.sleep(3)"))

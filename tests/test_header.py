@@ -36,7 +36,7 @@ def test_a_header_after_blank_lines_or_indent_is_still_the_first_line() -> None:
         ("%%kernel_wait --silence -1", "正的秒数"),
         ("%%kernel_wait --wait nan", "正的秒数"),
         ("%%kernel_wait full-output", "full-output"),  # 不收位置参数
-        ("%%kernel_wait --kernel build", "--kernel"),
+        ("%%kernel_wait --kernel", "--kernel"),  # 少了名字
         ("%%kernel_wait --watch", "--watch"),
         ("%%kernel_wait --watch 'unclosed", "quotation"),
     ],
@@ -50,6 +50,17 @@ def test_a_look_does_not_take_watch() -> None:
     assert header.read("%%kernel_wait --full-output\nx", "look").full_output is True
     with pytest.raises(HeaderError, match="--watch"):
         header.read("%%kernel_wait --watch test\nx", "look")
+
+
+def test_every_reader_takes_kernel_and_a_name_given_elsewhere_must_be_the_same_one() -> None:
+    for reader in ("cell", "look", "wait"):
+        assert header.parse(["--kernel", "小汤/build"], reader) == Header(kernel="小汤/build")
+    assert header.read("%%kernel_wait --kernel 小汤/build --wait 5\nx") == Header(kernel="小汤/build", wait=5.0)
+    # 指的是同一台，或格子头没说：没有两个说法。
+    header.same_kernel(Header(kernel="小汤/build"), "小汤/build", named_by="NAME ")
+    header.same_kernel(Header(), "小汤/build", named_by="NAME ")
+    with pytest.raises(ValueError, match="--kernel 写的是 小汤，NAME 是 小汤/build：两处指的不是同一台"):
+        header.same_kernel(Header(kernel="小汤"), "小汤/build", named_by="NAME ")
 
 
 def test_the_command_line_hands_its_options_to_the_same_grammar() -> None:
