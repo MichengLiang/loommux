@@ -167,3 +167,65 @@ async def test_a_kernel_in_a_group_is_reached_by_its_whole_identity(tmp_path: Pa
         assert answer.status_code == 200 and answer.text.splitlines()[1:] == ["42"], answer.text
         missing = await http.post("/kernels/build/nobody/cell", json={"source": "1"})
         assert missing.status_code == 404 and "build/nobody" in missing.text, missing.text
+
+
+async def _presence(http: httpx.AsyncClient) -> dict[str, Any]:
+    return (await http.get("/objects/presence/snapshot")).json()["state"]["kernels"]
+
+
+async def _attendees_become(http: httpx.AsyncClient, name: str, count: int) -> dict[str, Any]:
+    """用对象协议的长轮询等在场簿：每次带上见过的游标，等到这一条的按住数变成 count。"""
+
+    query: dict[str, str] = {"timeout": "5"}
+    with anyio.fail_after(5):
+        while True:
+            answer = (await http.get("/objects/presence/wait", params=query)).json()
+            if (entry := answer["snapshot"]["state"]["kernels"].get(name)) is not None and entry["attendees"] == count:
+                return entry
+            query["after"] = answer["cursor"]
+
+
+async def _ended(http: httpx.AsyncClient, name: str) -> None:
+    """等这个对象这一生结束：长轮询说 ended，或者它已经不在（404）。"""
+
+    query: dict[str, str] = {"timeout": "30"}
+    with anyio.fail_after(30):
+        while (answer := await http.get(f"/objects/{name}/wait", params=query)).status_code != 404:
+            if answer.json()["reason"] == "ended":
+                return
+            query["after"] = answer.json()["cursor"]
+
+
+async def test_a_hold_counts_while_its_connection_is_open(tmp_path: Path) -> None:
+    # 按住（design.rst 的“在场”的“按住由门来翻译”）：连接开着算一处，断开就摘掉，不要按住的一方说“松开”。
+    async with _door(tmp_path) as (http, _build):
+        async with http.stream("POST", "/kernels/build/attend") as held:
+            assert held.status_code == 200 and held.headers["content-type"].startswith("text/event-stream"), held.headers
+            assert "content-length" not in held.headers
+            lines = held.aiter_lines()
+            assert await anext(lines) == "event: attending"
+            assert (await anext(lines)).startswith("data: 按住 build")
+            await _attendees_become(http, "build", 1)
+        entry = await _attendees_become(http, "build", 0)
+        assert entry["last_seen"] is not None, "按住过的一家留在有声明的一组"
+
+        for name in ("nobody", "board", "presence"):
+            missing = await http.post(f"/kernels/{name}/attend")
+            assert missing.status_code == 404 and name in missing.text, missing.text
+
+
+async def test_a_recycled_kernel_ends_its_holds_and_a_new_life_starts_undeclared(tmp_path: Path) -> None:
+    async with _door(tmp_path) as (http, build):
+        async with http.stream("POST", "/kernels/build/attend") as held:
+            lines = held.aiter_lines()
+            assert await anext(lines) == "event: attending"
+            await _attendees_become(http, "build", 1)
+            await build.recycle()
+            rest = [line async for line in lines]
+        assert rest[rest.index("event: ended") + 1] == "data: kernel build 被回收了，按住随之结束", rest
+        # 同名再开的是新的一生：旧连接的记号落不到它上面，它从没声明过。在场簿在回收开始时就删掉那一条，对象要等进程收完。
+        await _ended(http, "build")
+        assert "build" not in await _presence(http)
+        created = await http.post("/objects/daemon/commands/create", json={"name": "build"})
+        assert created.status_code == 200, created.text
+        assert "build" not in await _presence(http)

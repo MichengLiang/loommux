@@ -8,6 +8,7 @@ Bash 的 Agent：每次调用是一个新进程，什么都留不住，所以每
   ``oneshot.json``，帮助不连服务；
 * 观察者那一侧的 ``cell``、``look``、``wait`` 打门上的三条路由，交回的那一页原样写到 stdout。帮助是同名函数的 docstring
   （随包的 ``help.json``），选项是格子头的语法（``header.parse``），说明都不在这里另写一份；
+* ``attend`` 按住门上的 ``attend`` 路由：常驻，连接开着就算有人在（在场的另一种踩法，点一下是 ``presence heartbeat``）；
 * ``serve`` 是宿主，走到它时才导入 ``kernel_wait.serving``。
 
 本模块顶层只导入标准库、运行器与格子头的解析器：它的导入闭包就是每次调用的启动成本。两份生成物由
@@ -17,13 +18,14 @@ Bash 的 Agent：每次调用是一个新进程，什么都留不住，所以每
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from hypermorph.oneshot.runner import Exit, OneShotProjection, post
 
@@ -112,12 +114,56 @@ def _serve(said: argparse.Namespace, *, url: str, caller: str | None) -> int:
     return serving.main(said.passed)
 
 
+def _attend(said: argparse.Namespace, *, url: str, caller: str | None) -> int:
+    """按住一个 kernel：连接开着，它所在的一家就算有人在，断开就算走了。
+
+    在场的常驻踩法（点一下是 presence heartbeat）：挂在后台（kernel-wait attend NAME &），或交给 MCP 适配器这样常驻的
+    参与者。在场是给管理员按组回收时看的信号：管理员的策略可以收掉“离开超过多少分钟”的一家，按住着的不靠时间合上。
+    开始按住时 stdout 写一行；一直开着，直到 Ctrl+C（130）、被杀，或 kernel 被回收、守护者断开（原因写 stderr，以 1 退出）。
+    没有这个 kernel 或它正在回收时以 1 退出。
+    """
+
+    del caller
+    parts = urlsplit(url)
+    kind = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+    connection = kind(parts.hostname or "127.0.0.1", parts.port)
+    path = parts.path.rstrip("/") + f"/kernels/{quote(said.name, safe='')}/attend"
+    try:
+        connection.request("POST", path)
+        response = connection.getresponse()
+        if response.status != 200:
+            return _fail(response.read().decode("utf-8").strip(), 1)
+        return _hold(response)
+    except KeyboardInterrupt:
+        # 松开就是断开：门当场投“走了一位”，这里不必再说什么。
+        return 130
+    except (OSError, http.client.HTTPException) as error:
+        return _fail(f"连不上 {url}：{error}", 1)
+    finally:
+        connection.close()
+
+
+def _hold(response: http.client.HTTPResponse) -> int:
+    """读按住的事件流：``attending`` 的话写 stdout，``ended`` 的原因写 stderr 并以 1 退出。"""
+
+    event = ""
+    for raw in response:
+        line = raw.decode("utf-8").rstrip("\r\n")
+        if line.startswith("event: "):
+            event = line.removeprefix("event: ")
+        elif line.startswith("data: ") and event == "attending":
+            print(line.removeprefix("data: "), flush=True)
+        elif line.startswith("data: ") and event == "ended":
+            return _fail(line.removeprefix("data: "), 1)
+    return _fail("守护者断开了连接，按住随之结束", 1)
+
+
 def _kernel_name(said: argparse.Namespace) -> str:
     return said.name
 
 
 def parser() -> argparse.ArgumentParser:
-    """命令行的整棵树：生成物里四个类的投影、观察者的三条、``serve``。"""
+    """命令行的整棵树：生成物里四个类的投影、观察者的三条、``attend``、``serve``。"""
 
     specs = json.loads((_HERE / "oneshot.json").read_text(encoding="utf-8"))
     words = json.loads((_HERE / "help.json").read_text(encoding="utf-8"))
@@ -139,6 +185,9 @@ def parser() -> argparse.ArgumentParser:
         if reader != "wait":
             leaf.add_argument("--source", metavar="TEXT", help="要交的代码；不给时从 stdin 读到底。")
         leaf.set_defaults(run=partial(_page, reader), passes=True)
+    attend = commands.add_parser("attend", help=_summary(_attend.__doc__), description=_attend.__doc__, formatter_class=_RAW)
+    attend.add_argument("name", metavar="NAME", help="kernel 的名字（组里的写完整身份）。")
+    attend.set_defaults(run=_attend)
     for group, kind, identity in (("daemon", "Daemon", DAEMON_ID), ("board", "Board", BOARD_ID), ("presence", "Presence", PRESENCE_ID)):
         OneShotProjection(specs[kind]).add_to(commands.add_parser(group, help=_summary(specs[kind]["help"])), object_id=identity)
     kernel = commands.add_parser("kernel", help=_summary(specs["Kernel"]["help"]))

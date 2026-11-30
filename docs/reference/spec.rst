@@ -929,6 +929,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 看一眼并等，交回醒来那一页
    * - ``POST /kernels/{name}/wait``
      - 接着等主壳此刻的这一格或点名的监视，交回醒来那一页
+   * - ``POST /kernels/{name}/attend``
+     - 按住：连接开着，这个 kernel 所在的一家就算有人在（见“对象 ``presence``”）
 
 三条路由的请求体是 JSON，字段与同名函数的参数一一对应：
 
@@ -954,6 +956,16 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。
 
+``POST /kernels/{name}/attend`` 没有请求体。回答：
+
+* ``404``：没有叫这个名字的 kernel（``daemon``、``board``、``presence`` 也是 404），正文是原因。
+* ``409``：它正在回收，正文是原因。
+* ``200``，``text/event-stream; charset=utf-8``，``Cache-Control: no-cache``，没有 ``Content-Length``：连接开着的整段就是
+  一次按住。回应开始时门给它取一个记号，向在场簿投 ``Arrived(name, 记号)``，然后写一条
+  ``event: attending``（``data:`` 是一句“按住 NAME：……”）。kernel 开始回收或对象结束时写一条 ``event: ended``，``data:``
+  是原因（“kernel NAME 被回收了，按住随之结束”或“kernel NAME 不在了，按住随之结束”），然后结束回应。中间不写心跳。
+* 连接断开、``ended`` 写完、或出错，门都在同一处投 ``Left(name, 记号)``；在场簿已经删了那一条、或守护者正在关时不投。
+
 
 ## 命令行
 
@@ -972,6 +984,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    kernel-wait [--url URL] cell NAME [--source TEXT] [--full-output] [--wait S] [--silence S] [--watch W]...
    kernel-wait [--url URL] look NAME [--source TEXT] [--full-output] [--wait S] [--silence S]
    kernel-wait [--url URL] wait NAME [--watch W]... [--wait S] [--silence S]
+   kernel-wait [--url URL] attend NAME
 
 * ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。走到它时才导入 ``kernel_wait.serving``，选项与
   帮助由那里的解析器给出。
@@ -995,6 +1008,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   退出码 2，原因一行写到 stderr；没有这个 kernel（404）、守卫拒收（409，例如正在执行另一格），1，门交回的原因写到 stderr；
   连不上、回答没到，1，Ctrl+C 只结束这次观察、不中断 kernel，130，这两样的诊断照一次性投影的合同写成 stderr 一行 JSON；
   在没有地址的 kernel 里没写 ``--url``，1。
+* ``attend``：按住门上的 ``POST /kernels/{NAME}/attend``（见“门”），常驻。按住开始时把 ``attending`` 的那一句写到 stdout，
+  之后一直开着：Ctrl+C 以 130 退出，被杀照进程的规矩；kernel 被回收、守护者断开时把原因一行写到 stderr，以 1 退出。没有这个
+  kernel、它正在回收（404、409），门交回的原因写到 stderr，1；连不上，“连不上 URL：原因”一行写到 stderr，1。它用标准库
+  读事件流，不导入完整的客户端；帮助是命令自己的说明，离线可读。
 
 
 ## 收束与所有权

@@ -180,6 +180,9 @@ addopts = [
     "--cov=kernel_wait",          # 覆盖率目标必须对应真实 Python 导入包
     "--cov-report=term-missing",  # 在终端列出尚未覆盖的代码行
 ]
+# 每个测试最多 60 秒（pytest-timeout）：2026-12-01 实测最慢的一条（test_readings 读 cgroup 的几条）约 6 s，留十倍给忙的机器；
+# 一条测试挂住时以超时失败并给出栈，不让门禁无声地一直等（那一次门禁等了 1100 多秒，没能复现）。
+timeout = 60
 
 # 当前模板没有自定义 marker；需要区分慢速或集成测试时在这里统一声明。
 markers = []

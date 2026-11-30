@@ -116,6 +116,10 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 ``away_minutes`` 只对 ``declared`` 一组：对 ``undeclared`` 写了它，守护者拒收（``kernel_wait.AwayUndeclaredError``）。两项时间
 都写是“且”。
 
+常驻的参与者（MCP 适配器、挂在后台的进程）不必定时点：按住门上的 ``POST /kernels/{name}/attend``，连接开着就算有人在，断开的
+那一刻就算走了，不用它说一声“松开”。命令行是 ``kernel-wait attend build &``，curl 是
+``curl -N -X POST http://127.0.0.1:8811/kernels/build/attend``。kernel 被回收时，按住的一方收到一条 ``ended``，连接随之结束。
+
 有组的 kernel 按整组判：收掉它会带走整组，所以它的最后操作取组里最晚的那一次，组里有一个在跑就算在跑。主刀的主 kernel
 闲着、组里的测试 kernel 刚被用过，主 kernel 就不合；组里某一台被忘了，它自己那一行照样合上。
 

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import runpy
+import selectors
 import signal
 import subprocess
 import sys
@@ -64,6 +65,7 @@ def never_connect(monkeypatch: pytest.MonkeyPatch) -> None:
         ["board", "--help"],
         ["board", "select", "--help"],
         ["presence", "heartbeat", "--help"],
+        ["attend", "--help"],
         ["kernel", "build", "--help"],
         ["kernel", "build", "submit", "--help"],
         ["serve", "--help"],
@@ -295,6 +297,54 @@ def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str, run) -> None:
     assert code == 0 and out.splitlines()[1:] == ["finished"], out
 
 
+def _attendees(run, url: str, name: str) -> int | None:
+    code, out, err = run("--url", url, "presence", "snapshot")
+    assert code == 0, err
+    entry = json.loads(out)["state"]["kernels"].get(name)
+    return None if entry is None else entry["attendees"]
+
+
+def _attendees_become(run, url: str, name: str, count: int) -> None:
+    deadline = time.monotonic() + 10
+    while _attendees(run, url, name) != count:
+        assert time.monotonic() < deadline, f"{name} 的按住没有变成 {count}"
+        time.sleep(0.05)
+
+
+def _first_line(process: subprocess.Popen[str], seconds: float = 10) -> str:
+    """读子进程 stdout 的第一行，最多等 ``seconds`` 秒：没等到就杀掉它、以说明失败，不让测试无界地等。"""
+
+    assert process.stdout is not None
+    with selectors.DefaultSelector() as ready:
+        ready.register(process.stdout, selectors.EVENT_READ)
+        if not ready.select(seconds):
+            process.kill()
+            pytest.fail(f"{seconds} 秒内没有读到 {process.args} 的第一行")
+    return process.stdout.readline()
+
+
+def test_attend_holds_until_killed_and_ends_when_the_kernel_is_recycled(daemon_url: str, run) -> None:
+    # 在场的常驻踩法（design.rst 的“在场”）：挂在后台的 attend 被 kill -9，连接随之关闭，门当场摘掉它。
+    _create(run, daemon_url, "held")
+    attend = [*COMMAND, "--url", daemon_url, "attend", "held"]
+    with subprocess.Popen(attend, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as holder:
+        assert _first_line(holder).startswith("按住 held")
+        _attendees_become(run, daemon_url, "held", 1)
+        holder.kill()
+    _attendees_become(run, daemon_url, "held", 0)
+
+    with subprocess.Popen(attend, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as holder:
+        _first_line(holder)
+        _attendees_become(run, daemon_url, "held", 1)
+        code, _, err = run("--url", daemon_url, "kernel", "held", "recycle")
+        assert code == 0, err
+        _, stderr = holder.communicate(timeout=30)
+    assert holder.returncode == 1 and "kernel held 被回收了" in stderr, (holder.returncode, stderr)
+
+    code, out, err = run("--url", daemon_url, "attend", "nobody")
+    assert code == 1 and out == "" and "没有叫 nobody 的 kernel" in err, (code, out, err)
+
+
 def test_inside_a_kernel_the_command_line_reaches_its_own_daemon(daemon_url: str, run) -> None:
     # 格子里起的命令行不带 --url：它读的是守护者写进这一生的地址，看板上就有这个 kernel 自己。
     _create(run, daemon_url, "inside")
@@ -319,7 +369,9 @@ def test_an_explicit_url_wins_over_the_environment(daemon_url: str, run, monkeyp
     assert code == 0 and "kernels" in out, err
 
 
-@pytest.mark.parametrize("args", [["board", "snapshot"], ["kernel", "build", "interrupt"], ["cell", "build", "--source", "1"]])
+@pytest.mark.parametrize(
+    "args", [["board", "snapshot"], ["kernel", "build", "interrupt"], ["cell", "build", "--source", "1"], ["attend", "build"]]
+)
 def test_inside_a_kernel_without_an_address_it_does_not_guess_the_default(
     args: list[str], run, never_connect: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

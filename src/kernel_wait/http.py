@@ -1,14 +1,19 @@
-"""门：一个地址上的对象协议、检查器、kernel-wait 的页面，与三条交回醒来那一页的路由。
+"""门：一个地址上的对象协议、检查器、kernel-wait 的页面，三条交回醒来那一页的路由，与一条按住的路由。
 
 醒来那一页只在观察者那一侧出生（``Wakeup`` 显示的那一刻）；守护者、对象协议与检查器交出的都是状态，状态里是原文。
 手里没有这个 Python 包的读者（curl、浏览器、将来经 MCP 干活的 Agent）要那一页，就由住在门里的观察者替它等：路由在服务端
 调 :func:`kernel_wait.cell`、:func:`kernel_wait.look`、:func:`kernel_wait.wait`，把那一页原样交回（``docs/explanation/design.rst`` 的“Agent 那扇门与
 自己的页面”）。进程入口与 IPython 里的 ``Workbench.serve(app=…)`` 都用 :func:`create_app`。
+
+按住（``POST /kernels/{name}/attend``）是在场的另一种踩法：连接开着就算一处在场。门与守护者同一个进程，连接的开始与断开
+它当场知道，就向在场簿投“来了一位”“走了一位”（``docs/explanation/design.rst`` 的“在场”的“按住由门来翻译”）。
 """
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Awaitable, Callable
+from contextlib import aclosing, suppress
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -16,11 +21,14 @@ import anyio
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError, PythonClient, Runtime
+from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError, PythonClient, Runtime, RuntimeClosedError
 from hypermorph.http.application import create_app as create_runtime_app
 from pydantic import BaseModel, Field
+from starlette.types import Receive, Scope, Send
 
 from kernel_wait import waiting
+from kernel_wait.names import PRESENCE_ID
+from kernel_wait.presence import Arrived, Left
 
 BROWSER = Path(__file__).with_name("browser")
 """页面工程的构建产物（``just web``）；不进 Git，构建以前不存在。"""
@@ -56,7 +64,7 @@ class WaitRequest(BaseModel):
 
 
 def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
-    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，与三条交回醒来那一页的路由。
+    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，三条交回醒来那一页的路由，与按住的路由。
 
     页面还没构建（``browser`` 不存在）时只是不挂 ``/`` 与 ``/assets``：协议、检查器与三条路由不必等页面。
 
@@ -98,10 +106,16 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
 
         return await _page(runtime, request, name, wait)
 
+    async def attend(name: str) -> Response:
+        """按住：连接开着，这个 kernel 所在的一家就算有人在；断开就算走了。kernel 被回收时以 ended 结束。"""
+
+        return await _attendance(runtime, name)
+
     # 组里的 kernel 身份带 /（a/build）：路径参数照对象协议的 {object_id:path} 收下整段。
     app.add_api_route("/kernels/{name:path}/cell", cell, methods=["POST"], response_class=PlainTextResponse)
     app.add_api_route("/kernels/{name:path}/look", look, methods=["POST"], response_class=PlainTextResponse)
     app.add_api_route("/kernels/{name:path}/wait", keep_waiting, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{name:path}/attend", attend, methods=["POST"], response_class=PlainTextResponse)
     if browser.is_dir():
         # 构建以 /assets/ 为基础路径，入口页里的脚本与样式都从这里取。
         app.mount("/assets", StaticFiles(directory=browser), name="kernel-wait-assets")
@@ -180,3 +194,75 @@ async def _unless_gone(request: Request, wait: Callable[[], Awaitable[waiting.Wa
     if failure is not None:
         raise failure
     return woke
+
+
+async def _attendance(runtime: Runtime, name: str) -> Response:
+    """按住的入口：不是 kernel 回 404，正在回收回 409，其余交给 :class:`_Attending` 开着。"""
+
+    async with PythonClient.local(runtime) as client:
+        try:
+            handle = await client.get(name)
+        except ObjectNotFoundError:
+            handle = None
+        if handle is None or handle.descriptor.qualname != "Kernel":
+            return PlainTextResponse(f"没有叫 {name} 的 kernel", status_code=404)
+        if (await handle.snapshot()).to_dict()["status"] == "stopping":
+            return PlainTextResponse(f"kernel {name} 正在回收，按不住", status_code=409)
+    return _Attending(runtime, name)
+
+
+class _Attending(Response):
+    """按住的回应：``text/event-stream``，开头一条 ``attending``；kernel 被回收或不在了时一条 ``ended`` 写明原因，然后结束。
+
+    来了一位与走了一位成对，所以按住的整段都在这一个任务里：先投“来了”，断开、ended 或出错时都在 ``finally`` 里投“走了”。
+    不交给 ``StreamingResponse``：它不关闭正文的迭代器，ASGI 2.4 以上也不听断开，迭代器停在等待里时“走了”要等到它被回收。
+    中间不写心跳：本机上按住的一方退出，连接随之关闭（design.rst 的“在场”的实测）。
+    """
+
+    def __init__(self, runtime: Runtime, name: str) -> None:
+        super().__init__(status_code=200)
+        # 回应开着就是按住，没有长度：Response 按空正文写下的 Content-Length 在这里不成立。
+        self.raw_headers = [(b"content-type", b"text/event-stream; charset=utf-8"), (b"cache-control", b"no-cache")]
+        self._runtime = runtime
+        self._name = name
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        del scope
+        await send({"type": "http.response.start", "status": self.status_code, "headers": self.raw_headers})
+        # 每次按住一个自己的记号：走的时候只摘这一个，同名再开的新一生不受旧连接迟到的“走了”影响。
+        token = uuid.uuid4().hex
+        self._runtime.send(PRESENCE_ID, Arrived(self._name, token))
+        try:
+            async with anyio.create_task_group() as tasks:
+
+                async def leave() -> None:
+                    while (await receive())["type"] != "http.disconnect":
+                        pass
+                    tasks.cancel_scope.cancel()
+
+                tasks.start_soon(leave)
+                await send(_event("attending", f"按住 {self._name}：连接开着就算有人在，断开就算走了"))
+                await send(_event("ended", await _until_gone(self._runtime, self._name)))
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
+                tasks.cancel_scope.cancel()
+        finally:
+            # kernel 已经结束（在场簿删了那一条）或守护者正在关：没有要摘的了。
+            with suppress(ObjectNotFoundError, RuntimeClosedError):
+                self._runtime.send(PRESENCE_ID, Left(self._name, token))
+
+
+def _event(kind: str, data: str) -> dict[str, object]:
+    return {"type": "http.response.body", "body": f"event: {kind}\ndata: {data}\n\n".encode(), "more_body": True}
+
+
+async def _until_gone(runtime: Runtime, name: str) -> str:
+    """等到这个 kernel 开始回收或对象结束，交回 ended 的原因。"""
+
+    try:
+        async with aclosing(runtime.views(name, lambda state: state["status"])) as statuses:
+            async for status in statuses:
+                if status == "stopping":
+                    return f"kernel {name} 被回收了，按住随之结束"
+    except ObjectNotFoundError:
+        pass
+    return f"kernel {name} 不在了，按住随之结束"

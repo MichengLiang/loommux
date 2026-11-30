@@ -55,7 +55,7 @@
    :F: 守护者、kernel 与命令行共用的几个名字：两个环境变量与三个固定的对象身份。
    :A: NAME_VARIABLE, URL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID
    :R: → ``-``
-   :R: ← application.py, cli.py, kernels.py, process.py, test_cli.py, test_presence.py, test_recycling.py
+   :R: ← application.py, cli.py, http.py, kernels.py, process.py, test_cli.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``selection.py`` [M]
@@ -72,18 +72,18 @@
    :R: ← history.py, kernel.py, sideband.py, waiting.py, test_delivery.py, test_kernel.py
    :S: ``-``
 
+``presence.py`` [S]
+   :F: 在场簿：使用者对守护者说“我还在，别收”的地方（``docs/explanation/design.rst`` 的“在场：有人一直踩，就别收”）。
+   :A: Seen, Arrived, Left, NotAKernelError, Presence
+   :R: → kernel.py
+   :R: ← kernel_wait/, application.py, board.py, http.py, test_presence.py, test_recycling.py
+   :S: ``-``
+
 ``header.py`` [M]
    :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
    :A: MAGIC, HeaderError, Header, parse, options_help, read, dissolve, HELP, load_ipython_extension
    :R: → ``-``
    :R: ← cli.py, kernel.py, waiting.py, test_cli.py, test_header.py
-   :S: ``-``
-
-``presence.py`` [S]
-   :F: 在场簿：使用者对守护者说“我还在，别收”的地方（``docs/explanation/design.rst`` 的“在场：有人一直踩，就别收”）。
-   :A: Seen, Arrived, Left, NotAKernelError, Presence
-   :R: → kernel.py
-   :R: ← kernel_wait/, application.py, board.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``waiting.py`` [L]
@@ -121,17 +121,17 @@
    :R: ← application.py, history.py, test_reader.py
    :S: ``-``
 
-``cli.py`` [S]
+``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：一位信使，每次调用一个请求。
    :A: URL, parser, main
    :R: → header.py, names.py, serving.py
    :R: ← __main__.py, test_cli.py
    :S: ``-``
 
-``http.py`` [S]
-   :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，与三条交回醒来那一页的路由。
+``http.py`` [M]
+   :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，三条交回醒来那一页的路由，与一条按住的路由。
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
-   :R: → waiting.py
+   :R: → waiting.py, names.py, presence.py
    :R: ← kernel_wait/, serving.py
    :S: ``-``
 
@@ -228,7 +228,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_door.py`` [S]
+``test_door.py`` [M]
    :F: 门（docs/reference/spec.rst 的“门”）：三条路由替隔着网络的读者等，交回醒来那一页。
    :A: ``-``
    :R: → kernel_wait/, waiting.py
