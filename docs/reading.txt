@@ -279,9 +279,10 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
 
 ### 只有一个 Bash 时：命令行
 
-``kernel-wait`` 是又一位客户端：手里只有一个 Bash 工具的 Agent、终端前的人、脚本，都用它领 kernel、交格子、等结果。每次调用
-是一个新进程，什么都留不住，所以每次带上 kernel 的名字；守护者不在默认地址时，再带上 ``--url``（写在子命令前面）。能力与
-IPython 里的句柄是同一份，各条命令的参数与说明以 ``kernel-wait <命令> --help`` 为准。
+``kernel-wait`` 是一位信使：手里只有一个 Bash 工具的 Agent、终端前的人、脚本，都用它领 kernel、交格子、等结果。每次调用
+是一个新进程、一个请求，什么都留不住，所以每次带上 kernel 的名字；守护者不在默认地址时，再带上 ``--url``（写在子命令前面）。
+等待发生在守护者的门里，命令行只把话递过去、把那一页带回来，一次调用几十毫秒。能力与 IPython 里的句柄是同一份，各条命令的
+参数与说明以 ``kernel-wait <命令> --help`` 为准。
 
 在 kernel-wait 的 kernel 里起的命令行（格子里的 ``!kernel-wait …``，或 kernel 里跑着的一个只有 Bash 的 Agent）不用带
 ``--url``：守护者拉起每一生时把自己的地址与这个 kernel 的名字写进了环境（``KERNEL_WAIT_URL``、``KERNEL_WAIT_NAME``），命令行
@@ -345,7 +346,7 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
    kernel-wait board snapshot                        # 现在有哪些 kernel、各自多忙
 
 ``kernel NAME …``、``daemon …``、``board …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
-（``--cwd '"/tmp"'``），规矩见各自的 ``--help`` 与 Hypermorph 的“Typer 命令行投影”。
+（``daemon set-recycle-when --condition '{"idle_minutes": 60, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help`` 与 Hypermorph 的“一次性的终端投影”。
 
 #### 退出码
 

@@ -1,0 +1,115 @@
+"""``kernel-wait serve``：守护进程的入口。
+
+它是宿主，不是信使：命令行走到 ``serve`` 才导入这里，这里导入守护者、门与服务器的全部（``docs/explanation/design.rst`` 的
+“命令行”）。选项由这里的解析器声明，``serve --help`` 读的也是它。
+"""
+
+from __future__ import annotations
+
+import argparse
+import inspect
+import socket
+from collections.abc import Sequence
+from functools import partial
+from typing import get_args
+
+import anyio
+from hypermorph import Runtime
+from hypermorph.http.server import RuntimeServer
+
+from kernel_wait.application import daemon
+from kernel_wait.http import create_app
+from kernel_wait.selection import Filter, Running
+
+
+def address(host: str, port: int) -> str:
+    """监听在 ``host:port`` 上的 HTTP 地址；IPv6 的地址加方括号。"""
+
+    return f"http://{f'[{host}]' if ':' in host else host}:{port}"
+
+
+def reachable(host: str, port: int) -> str:
+    """kernel 连回这个守护进程的地址：通配地址换成对应的回环地址。
+
+    通配地址听着本机的每一处，而 kernel 与守护者总在同一台电脑上，连回环就到（docs/explanation/design.rst 的
+    “kernel 里的 Kernels”）。
+    """
+
+    return address({"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host), port)
+
+
+def serve(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8811,
+    startup: Sequence[str] = (),
+    recycle_when: Filter | None = None,
+    announce: bool = False,
+) -> int:
+    """守护进程：按名字拉起与收掉 IPython kernel；Ctrl+C 或 SIGTERM 时先收掉全部 kernel，再关网络。
+
+    地址上装的是 kernel_wait.create_app 的全部：根地址是页面，/inspector 是检查器，三条路由交回醒来那一页。
+    """
+
+    # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/explanation/design.rst 的“守护者是一个
+    # 宿主持有的应用”）。WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读这一行，不去探端口。
+    # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
+    listener = socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
+    port = listener.getsockname()[1]
+    if announce:
+        print(address(host, port), flush=True)
+    runtime = Runtime()
+    # 地址在绑定以后才确定（--port 0），所以在这里交给守护者：它拉起每一生时把它写进那一生的环境。
+    application = partial(daemon, startup=list(startup), recycle_when=recycle_when, url=reachable(host, port))
+    server = RuntimeServer(create_app(runtime), runtime, host=host, port=port, application=application)
+    # RuntimeServer.run() 在 trio 上运行；jupyter_client 的异步接口建在 asyncio 上（zmq.asyncio、asyncio.wait_for），
+    # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。
+    try:
+        anyio.run(server.serve_signals, [listener], backend="asyncio")
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+def _minutes(text: str) -> int:
+    minutes = int(text)
+    if minutes < 1:
+        raise argparse.ArgumentTypeError(f"要至少 1 分钟，收到 {text!r}")
+    return minutes
+
+
+def parser() -> argparse.ArgumentParser:
+    """``serve`` 的选项与帮助。"""
+
+    options = argparse.ArgumentParser(
+        prog="kernel-wait serve", description=inspect.getdoc(serve), formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    options.add_argument("--host", default="127.0.0.1", help="监听的地址；IPv6 也可以，例如 ::1。")
+    options.add_argument("--port", type=int, default=8811, help="端口；0 由系统挑一个空着的。")
+    options.add_argument(
+        "--startup", action="append", default=[], metavar="FILE", help="开机文件，每个 kernel 开机与重启时执行；可以给多次。"
+    )
+    options.add_argument(
+        "--recycle-after", type=_minutes, metavar="MINUTES", help="自动回收：最后操作超过这么多分钟的 kernel 收掉；不给时关。"
+    )
+    options.add_argument(
+        "--recycle-running",
+        choices=get_args(Running),
+        help="自动回收时在跑的怎样对待：exclude 不收（默认）、include 也收、only 只收在跑的；要与 --recycle-after 一起给。",
+    )
+    options.add_argument("--announce", action=argparse.BooleanOptionalAction, default=False, help="开始听以后往标准输出报一行实际地址。")
+    return options
+
+
+def main(arguments: Sequence[str]) -> int:
+    """解析 ``serve`` 的选项并运行守护进程，交回退出码；用法错由 argparse 以 2 退出。"""
+
+    options = parser()
+    said = options.parse_args(list(arguments))
+    # 两个选项拼成同一个筛选（selection.Filter），与页面上“设为自动回收”存下的是同一种值；没有时间的筛选存不成策略。
+    if said.recycle_running is not None and said.recycle_after is None:
+        options.error("--recycle-running 要与 --recycle-after 一起给：自动回收的筛选要写最后操作超过多少分钟")
+    recycle_when = (
+        None if said.recycle_after is None else Filter(idle_minutes=said.recycle_after, running=said.recycle_running or "exclude")
+    )
+    return serve(host=said.host, port=said.port, startup=said.startup, recycle_when=recycle_when, announce=said.announce)

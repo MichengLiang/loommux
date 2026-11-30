@@ -43,6 +43,8 @@ build-backend = "uv_build"
 source-include = [
     "tests/**",
     "docs/**",
+    # tests/test_cli.py 用它核对随包的两份生成物与源码一致。
+    "scripts/**",
 ]
 # 页面工程里安装出来的依赖、指向本机 hypermorph 包的链接与 Playwright 失败时的截图都不是源码：依赖由锁文件重建，链接由
 # just web 按当时的环境重建。

@@ -24,6 +24,10 @@ check: _web-deps
     cd {{justfile_directory()}}/../.. && uv run --package kernel-wait docparts check {{justfile_directory()}}
     cd {{web_dir}} && pnpm check
 
+# 改了领域类或 cell、look、wait、serve 的 docstring 以后重写命令行随包的两份生成物（测试核对它们与源码一致）
+terminal:
+    uv run python scripts/export_terminal.py
+
 # 改了源码以后重算地图 docs/map.rst（check 会核对它与源码一致）
 map:
     cd {{justfile_directory()}}/../.. && uv run --package kernel-wait docparts map {{justfile_directory()}}

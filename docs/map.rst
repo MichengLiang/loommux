@@ -27,14 +27,14 @@
    :F: kernel-wait：格子只启动，等待在别处。
    :A: Daemon, Kernel, NameTakenError, NoParentError, OperatedSinceError, SlashInNameError, TimelessPolicyError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, sideband.py, waiting.py
-   :R: ← cli.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :R: ← test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
    :S: ``-``
 
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: wall_clock, OperatedSinceError, Cell, Watch, Entry, Kernel
    :R: → delivery.py, header.py, events.py
-   :R: ← kernel_wait/, application.py, board.py, cli.py, recycling.py, selection.py, test_board.py, test_history_command.py, test_kernel.py, test_recycling.py, test_supervision.py, test_waiting.py
+   :R: ← kernel_wait/, application.py, board.py, recycling.py, selection.py, test_board.py, test_history_command.py, test_kernel.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
 ``events.py`` [T]
@@ -46,9 +46,9 @@
 
 ``application.py`` [L]
    :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
-   :A: DAEMON_ID, BOARD_ID, BOARD_SECONDS, NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, Daemon
-   :R: → board.py, events.py, kernel.py, process.py, reader.py, recycling.py, selection.py
-   :R: ← kernel_wait/, cli.py, kernels.py, test_board.py, test_groups.py, test_reaping.py, test_recycling.py
+   :A: BOARD_SECONDS, NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, Daemon
+   :R: → board.py, events.py, kernel.py, names.py, process.py, reader.py, recycling.py, selection.py
+   :R: ← kernel_wait/, kernels.py, serving.py, test_board.py, test_groups.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
 ``delivery.py`` [S]
@@ -58,18 +58,18 @@
    :R: ← history.py, kernel.py, sideband.py, waiting.py, test_delivery.py, test_kernel.py
    :S: ``-``
 
+``names.py`` [T]
+   :F: 守护者、kernel 与命令行共用的几个名字：两个环境变量与两个固定的对象身份。
+   :A: NAME_VARIABLE, URL_VARIABLE, DAEMON_ID, BOARD_ID
+   :R: → ``-``
+   :R: ← application.py, cli.py, kernels.py, process.py, test_cli.py, test_recycling.py
+   :S: ``-``
+
 ``selection.py`` [S]
    :F: 筛选：哪些 kernel 合一个条件。人在页面上挑、回收器照策略收，问的都是这一处。
    :A: Running, Filter, Pick, Sight, sights_of, matching, until_next
    :R: → kernel.py
-   :R: ← application.py, board.py, cli.py, recycling.py, test_recycling.py, test_selection.py
-   :S: ``-``
-
-``waiting.py`` [L]
-   :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
-   :A: DEFAULT_SECONDS, Wakeup, format_duration, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
-   :R: → delivery.py, header.py
-   :R: ← kernel_wait/, cli.py, http.py, test_cli.py, test_door.py, test_waiting.py
+   :R: ← application.py, board.py, recycling.py, serving.py, test_recycling.py, test_selection.py
    :S: ``-``
 
 ``header.py`` [M]
@@ -79,18 +79,11 @@
    :R: ← cli.py, kernel.py, waiting.py, test_cli.py, test_header.py
    :S: ``-``
 
-``board.py`` [S]
-   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
-   :A: Usage, Summary, Row, Machine, Round, Board, summary_of
-   :R: → kernel.py, selection.py
-   :R: ← application.py, cli.py, test_board.py, test_recycling.py
-   :S: ``-``
-
-``kernels.py`` [S]
-   :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
-   :A: NAME_VARIABLE, URL_VARIABLE, Kernels, load_ipython_extension
-   :R: → application.py
-   :R: ← cli.py, process.py, test_cli.py, test_kernels.py
+``waiting.py`` [L]
+   :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
+   :A: DEFAULT_SECONDS, Wakeup, format_duration, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :R: → delivery.py, header.py
+   :R: ← kernel_wait/, http.py, test_cli.py, test_door.py, test_waiting.py
    :S: ``-``
 
 ``sideband.py`` [M]
@@ -100,10 +93,17 @@
    :R: ← kernel_wait/, reader.py, watches.py, test_reader.py
    :S: ``-``
 
+``board.py`` [S]
+   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
+   :A: Usage, Summary, Row, Machine, Round, Board, summary_of
+   :R: → kernel.py, selection.py
+   :R: ← application.py, test_board.py, test_recycling.py
+   :S: ``-``
+
 ``process.py`` [M]
    :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
    :A: READY_SECONDS, SETTLE_SECONDS, SCOPE, KernelProcess
-   :R: → kernels.py
+   :R: → names.py
    :R: ← application.py, test_lifeline.py, test_reaping.py
    :S: ``-``
 
@@ -114,10 +114,10 @@
    :R: ← application.py, history.py, test_reader.py
    :S: ``-``
 
-``cli.py`` [M]
-   :F: 命令行 ``kernel-wait``：起守护进程，按对象的命令，交一格、看一眼、接着等并打出醒来那一页。
-   :A: URL, NoAddressError, app, configure, daemon_commands, board_commands, kernel_commands, select_kernel, address, reachable, serve, Name, Source, cell, look, wait, main
-   :R: → kernel_wait/, header.py, waiting.py, application.py, board.py, http.py, kernel.py, kernels.py, selection.py
+``cli.py`` [S]
+   :F: 命令行 ``kernel-wait``：一位信使，每次调用一个请求。
+   :A: URL, parser, main
+   :R: → header.py, names.py, serving.py
    :R: ← __main__.py, test_cli.py
    :S: ``-``
 
@@ -125,7 +125,7 @@
    :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，与三条交回醒来那一页的路由。
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
    :R: → waiting.py
-   :R: ← kernel_wait/, cli.py
+   :R: ← kernel_wait/, serving.py
    :S: ``-``
 
 ``recycling.py`` [T]
@@ -133,6 +133,20 @@
    :A: ``-``
    :R: → kernel.py, selection.py
    :R: ← application.py, test_recycling.py
+   :S: ``-``
+
+``serving.py`` [S]
+   :F: ``kernel-wait serve``：守护进程的入口。
+   :A: address, reachable, serve, parser, main
+   :R: → application.py, http.py, selection.py
+   :R: ← cli.py, test_cli.py
+   :S: ``-``
+
+``kernels.py`` [S]
+   :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
+   :A: Kernels, load_ipython_extension
+   :R: → names.py, application.py
+   :R: ← test_kernels.py
    :S: ``-``
 
 ``underscore.py`` [T]
@@ -194,9 +208,9 @@
    :S: ``-``
 
 ``test_cli.py`` [M]
-   :F: 命令行（docs/reference/spec.rst 的“命令行”）：每一样公共能力一条命令。
+   :F: 命令行（docs/reference/spec.rst 的“命令行”）：一位信使，每次调用一个请求。
    :A: ``-``
-   :R: → cli.py, header.py, waiting.py, kernels.py
+   :R: → cli.py, header.py, serving.py, waiting.py, names.py
    :R: ← ``-``
    :S: ``-``
 
@@ -343,7 +357,7 @@
 ``test_recycling.py`` [S]
    :F: 自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（docs/explanation/design.rst 的“最后操作与回收”）。
    :A: ``-``
-   :R: → application.py, board.py, events.py, kernel.py, recycling.py, selection.py
+   :R: → application.py, board.py, events.py, kernel.py, names.py, recycling.py, selection.py
    :R: ← ``-``
    :S: ``-``
 

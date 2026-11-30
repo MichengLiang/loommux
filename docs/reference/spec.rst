@@ -903,7 +903,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ## 命令行
 
-``kernel-wait``（``kernel_wait/cli.py``；``python -m kernel_wait`` 是同一组命令）：
+``kernel-wait``（``kernel_wait/cli.py``；``python -m kernel_wait`` 是同一组命令）是一位信使：每次调用一个请求，打守护者的门，
+交回门的回答。入口模块只导入标准库、Hypermorph 的一次性运行器（``hypermorph.oneshot.runner``）、``kernel_wait.header``
+与 ``kernel_wait.names``；命令树与帮助读随包的两份生成物 ``kernel_wait/oneshot.json``、``kernel_wait/help.json``
+（``scripts/export_terminal.py`` 写出，``just terminal`` 重写，测试核对它们与源码一致）：
 
 .. code-block:: text
 
@@ -915,25 +918,27 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    kernel-wait [--url URL] look NAME [--source TEXT] [--full-output] [--wait S] [--silence S]
    kernel-wait [--url URL] wait NAME [--watch W]... [--wait S] [--silence S]
 
-* ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。
+* ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。走到它时才导入 ``kernel_wait.serving``，选项与
+  帮助由那里的解析器给出。
 * ``--url``：守护者的地址，默认取环境里的 ``KERNEL_WAIT_URL``，没有时是 ``http://127.0.0.1:8811``；``--caller``：连接的署名，
   默认取 ``KERNEL_WAIT_NAME``，没有时不署名。守护者拉起每一生时写这两个变量（见“kernel 进程”），所以在 kernel 里起的
   命令行连托管它的守护者、署这个 kernel 的名字；命令行上写了的以写的为准。
   环境里有 ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``（这个 kernel 的守护者没有交出地址）、命令行上又没写 ``--url`` 时，
-  不退回 ``http://127.0.0.1:8811``：要连的那一刻抛 ``NoAddressError``（``ConnectionError`` 的子类），什么都不连、不交。投影的
-  命令照终端合同在 stderr 写一行 JSON 诊断，以 1 退出；``cell``、``look``、``wait`` 把原因一行写到 stderr，以 1 退出。
-  空的环境变量当作没设。帮助与补全不连，也不判它。
-* ``daemon``、``board``、``kernel NAME``：Hypermorph 的 ``TyperProjection`` 从 ``Daemon``、看板、``Kernel`` 的描述投出的
-  命令组，子命令、参数、帮助、输入写法、stdout（一行 JSON）、诊断与退出码都照 Hypermorph 的“Typer 命令行投影”。
+  不退回 ``http://127.0.0.1:8811``：选好命令以后、连任何地址之前，把原因一行写到 stderr，以 1 退出，什么都不连、不交。
+  空的环境变量当作没设。帮助不连，也不判它。
+* ``daemon``、``board``、``kernel NAME``：Hypermorph 的一次性终端投影（``OneShotProjection``）从 ``Daemon``、看板、``Kernel``
+  的描述投出的命令组，子命令、参数、帮助、输入写法、stdout（一行 JSON）、诊断与退出码都照 Hypermorph 的“一次性的终端投影”：
+  一条命令取一次描述核对契约，再打一次逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。
   ``kernel`` 一组的位置参数 ``NAME`` 是 kernel 的名字，对象身份就是它。
-* ``cell``、``look``、``wait``：连上 ``--url``，取名字为 ``NAME`` 的 kernel，调用同名的 ``kernel_wait.cell``、``look``、
-  ``wait``，把醒来那一页原样写到 stdout（与 IPython 里显示的 ``Wakeup``、路由交回的正文逐字相同），以 0 退出，不论
-  醒来的原因。``--source`` 不给时从 stdin 读到底。``--source`` 以外的选项不由命令声明，原样交给格子头的解析器（见“格子头”），
-  解析出的说法作为同名函数的参数；源码第一行也写了格子头、同一个说法两处都说了时，照同名函数的规矩报错。
-  帮助是同名函数的 docstring（首行是短帮助），后面接格子头解析器上各选项的说明。
-* 拿不到那一页时，stdout 什么都不写，原因一行写到 stderr：选项或格子头的语法不对、同一个说法两处都说了，退出码 2；
-  没有这个 kernel、守卫拒收（例如正在执行另一格）、连不上、在没有地址的 kernel 里没写 ``--url``，1；Ctrl+C，只结束这次
-  观察，不中断 kernel，130。
+* ``cell``、``look``、``wait``：打门上的 ``POST /kernels/{NAME}/cell``、``/look``、``/wait``（见“门”），请求体是选项解析出的
+  说法与 ``--source``（不给时从 stdin 读到底），把门交回的那一页原样写到 stdout（与 IPython 里显示的 ``Wakeup`` 逐字相同），
+  以 0 退出，不论醒来的原因。``--source`` 以外的选项不由命令声明，原样交给格子头的解析器（见“格子头”）；源码第一行也写了
+  格子头、同一个说法两处都说了时，门照同名函数的规矩回 422。帮助是同名函数的 docstring（首行是短帮助），后面接格子头
+  解析器上各选项的说明。
+* 拿不到那一页时，stdout 什么都不写：选项的语法不对（本地解析）、源码的格子头不对或同一个说法两处都说了（门回 422），
+  退出码 2，原因一行写到 stderr；没有这个 kernel（404）、守卫拒收（409，例如正在执行另一格），1，门交回的原因写到 stderr；
+  连不上、回答没到，1，Ctrl+C 只结束这次观察、不中断 kernel，130，这两样的诊断照一次性投影的合同写成 stderr 一行 JSON；
+  在没有地址的 kernel 里没写 ``--url``，1。
 
 
 ## 收束与所有权

@@ -11,7 +11,7 @@ import kernel_wait
 ```
 
 命令行：守护进程是 `kernel-wait serve`；领 kernel、交一格并等、接着等、看一眼也都是命令，只有一个 Bash 的 Agent 照样能用
-（`docs/how-to/command-line.rst`）。
+（`docs/how-to/command-line.rst`）。命令行是一位信使，每次调用一个请求，等待发生在守护者的门里。
 
 ```bash
 uv run --package kernel-wait kernel-wait --help

@@ -15,7 +15,7 @@ from jupyter_client.asynchronous.client import AsyncKernelClient
 from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 from jupyter_client.manager import AsyncKernelManager
 
-from kernel_wait.kernels import NAME_VARIABLE, URL_VARIABLE
+from kernel_wait.names import NAME_VARIABLE, URL_VARIABLE
 
 # 开机文件在这段时间里执行；过了还没就绪，就当作没能启动。
 READY_SECONDS = 30

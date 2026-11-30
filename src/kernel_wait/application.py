@@ -46,13 +46,11 @@ from hypermorph import (
 from kernel_wait.board import Board, Machine, Round, Usage, summary_of
 from kernel_wait.events import Event
 from kernel_wait.kernel import CellStatus, Kernel, KernelStatus, wall_clock
+from kernel_wait.names import BOARD_ID, DAEMON_ID
 from kernel_wait.process import KernelProcess
 from kernel_wait.reader import Translator, pump
 from kernel_wait.recycling import recycle_idle
 from kernel_wait.selection import Filter
-
-DAEMON_ID = "daemon"
-BOARD_ID = "board"
 
 # 看板一轮的间隔：top 的刷新量级。一轮只是每一生读三个 cgroup 文件，很便宜。
 BOARD_SECONDS = 2.0

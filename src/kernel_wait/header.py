@@ -10,7 +10,8 @@
 * 观察者的 ``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；
 * 命令行的 ``cell``、``look``、``wait`` 把收到的选项交给 :func:`parse`，帮助里的选项说明取自 :func:`options_help`。
 
-守护者一侧导入本模块，所以它只依赖标准库与 IPython 的输入清理函数；魔法在扩展加载时才注册。
+守护者一侧与命令行都导入本模块，所以模块顶层只用标准库：命令行是一次调用一个进程的信使，它的导入闭包就是每次调用的
+启动成本（``docs/explanation/design.rst`` 的“命令行”）。IPython 的输入清理函数在读源码第一行时才导入，魔法在扩展加载时才注册。
 """
 
 from __future__ import annotations
@@ -21,8 +22,6 @@ import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NoReturn
-
-from IPython.core.inputtransformer2 import leading_empty_lines, leading_indent
 
 if TYPE_CHECKING:
     from IPython.core.interactiveshell import InteractiveShell
@@ -149,7 +148,9 @@ def _parse(arguments: str, reader: Reader = "cell") -> Header:
 
 def _first_line(lines: Sequence[str]) -> str | None:
     # IPython 认 cell magic 时看的那一行，由它自己的清理函数定：格子头前面有空行或缩进时，对两个读者要么都是格子头，
-    # 要么都不是。
+    # 要么都不是。只有读源码的守护者与 kernel 走到这里，命令行只用解析器，所以在这里才导入 IPython。
+    from IPython.core.inputtransformer2 import leading_empty_lines, leading_indent
+
     cleaned = leading_indent(leading_empty_lines(list(lines)))
     return cleaned[0] if cleaned else None
 

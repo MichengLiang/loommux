@@ -15,10 +15,11 @@ import anyio
 import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
-from kernel_wait.application import BOARD_ID, DAEMON_ID, Daemon, TimelessPolicyError
+from kernel_wait.application import Daemon, TimelessPolicyError
 from kernel_wait.board import Board, summary_of
 from kernel_wait.events import CellRunning, WatchStarted
 from kernel_wait.kernel import Kernel, wall_clock
+from kernel_wait.names import BOARD_ID, DAEMON_ID
 from kernel_wait.recycling import _recycle, recycle_idle
 from kernel_wait.selection import Filter
 

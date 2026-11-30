@@ -16,16 +16,13 @@ import os
 import threading
 from typing import TYPE_CHECKING, Any
 
+from kernel_wait.names import NAME_VARIABLE, URL_VARIABLE
+
 if TYPE_CHECKING:
     from hypermorph import ObjectHandle
     from hypermorph.workbench.host import WorkbenchConnection
     from IPython.core.interactiveshell import InteractiveShell
 
-# 守护者拉起每一生时交给它的两样事实（docs/explanation/design.rst 的“kernel 里的 Kernels”）。环境变量随这一生派生的
-# 进程继承下去，kernel 里起的命令行读的是同一份。守护者一侧与命令行从这里导入，不反过来：这里只用标准库，process.py
-# 带着 jupyter_client。
-NAME_VARIABLE = "KERNEL_WAIT_NAME"
-URL_VARIABLE = "KERNEL_WAIT_URL"
 
 _NO_ADDRESS = (
     "守护者没有交出地址，Kernels 连不回去：IPython 里托管时先开门，再把门的地址交给它"

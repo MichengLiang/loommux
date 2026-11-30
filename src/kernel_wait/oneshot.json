@@ -1,0 +1,185 @@
+{
+  "Board": {
+    "commands": [
+      {
+        "cli": "select",
+        "help": "挑出合筛选的。\n\n交回此刻合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人用过它，\nkernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。\n\n:param condition: 最后操作超过多少分钟（空着是不按时间），在跑的不选、也选或只选。\n:returns: 合筛选的各行。\n\n取值约束：\n    condition（筛选）\n\n这条命令不改动对象的状态。",
+        "name": "select",
+        "parameters": [
+          {
+            "help": "筛选：最后操作超过多少分钟（空着是不按时间），在跑的不选、也选或只选。",
+            "kind": "positional_or_keyword",
+            "mode": "JSON",
+            "name": "condition",
+            "option": "--condition",
+            "required": true
+          }
+        ]
+      }
+    ],
+    "contract": "bd20e4dc672a6f8b0f117c0ca1bcee20e12f3083d88d99f32cdfc834b189f0c9",
+    "help": "看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。"
+  },
+  "Daemon": {
+    "commands": [
+      {
+        "cli": "create",
+        "help": "申请一个 kernel。\n\n当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n:param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。\n:param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。\n:param parent: 放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。\n:raises NameTakenError: 身份已经被占用（包括 daemon 与 board）。\n:raises SlashInNameError: 名字里有 ``/``。\n:raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。\n\n取值约束：\n    name（名字）: 长度至少 1\n    cwd（工作目录）\n    parent（放进哪一组）",
+        "name": "create",
+        "parameters": [
+          {
+            "help": "名字：kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。长度至少 1",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "name",
+            "option": "--name",
+            "required": true
+          },
+          {
+            "help": "工作目录：kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "cwd",
+            "option": "--cwd",
+            "required": false
+          },
+          {
+            "help": "放进哪一组：放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "parent",
+            "option": "--parent",
+            "required": false
+          }
+        ]
+      },
+      {
+        "cli": "set-recycle-when",
+        "help": "设定自动回收。\n\n把这个筛选存下来，合它的 kernel 由守护者收掉，与人在页面上照它挑出来、按下回收是同一件事；不给就是关。立即生效：\n回收器照新的筛选重算。\n\n:param condition: 最后操作超过多少分钟（必须写），在跑的不选、也选或只选；不给就是关。\n:raises TimelessPolicyError: 筛选没有时间：每个 kernel 一申请就合上，存下来就是一开就收。\n\n取值约束：\n    condition（筛选）\n\n这条命令只改动 recycle_when。",
+        "name": "set_recycle_when",
+        "parameters": [
+          {
+            "help": "筛选：最后操作超过多少分钟（必须写），在跑的不选、也选或只选；不给就是关。",
+            "kind": "positional_or_keyword",
+            "mode": "JSON",
+            "name": "condition",
+            "option": "--condition",
+            "required": false
+          }
+        ]
+      }
+    ],
+    "contract": "224e73250528dc157b951c356b3b9947fde81ded70531aa6153be3de7050fb25",
+    "help": "守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。"
+  },
+  "Kernel": {
+    "commands": [
+      {
+        "cli": "submit",
+        "help": "交一格。\n\n这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。\n\n第一行可以是格子头（``%%kernel_wait``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n等待的说法是观察者的，这里不读。\n\n:param source: 这一格的代码。\n:param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样\n    留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。\n:returns: 这一格的票号，例如 ``cell-3``。\n:raises ValueError: 格子头的语法不对；这一格不交。\n\n取值约束：\n    source（代码）: 长度至少 1；用 python 写\n    full_output（完整输出）\n\n这条命令只改动 cell、output、notices、status、touched。",
+        "name": "submit",
+        "parameters": [
+          {
+            "help": "代码：这一格的代码。长度至少 1；用 python 写",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "source",
+            "option": "--source",
+            "required": true
+          },
+          {
+            "help": "完整输出：要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样",
+            "kind": "positional_or_keyword",
+            "mode": "boolean",
+            "name": "full_output",
+            "option": "--full-output",
+            "required": false
+          }
+        ]
+      },
+      {
+        "cli": "look",
+        "help": "看一眼。\n\n这段代码在这一生的子壳里执行：不进历史，不推进执行计数，``_`` 不变，最后一行的值照常显示；前台正忙着照样能看。\n这一眼成为最近一眼，它的输出清空。中断打不断它，卡住时只能重启。\n\n:param source: 要看的代码，例如 ``progress`` 或 ``%who``。\n:param full_output: 要一次读完，同 ``submit``；格子头同样读。\n:returns: 这一眼的票号，例如 ``look-2``。\n:raises ValueError: 格子头的语法不对，或写了 ``--watch``：一眼在子壳的线程里执行，监视住在主线程的事件循环上，\n    不从一眼里登记。这一眼不交。\n\n取值约束：\n    source（代码）: 长度至少 1；用 python 写\n    full_output（完整输出）\n\n这条命令只改动 glance、glance_output、touched。",
+        "name": "look",
+        "parameters": [
+          {
+            "help": "代码：要看的代码，例如 ``progress`` 或 ``%who``。长度至少 1；用 python 写",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "source",
+            "option": "--source",
+            "required": true
+          },
+          {
+            "help": "完整输出：要一次读完，同 ``submit``；格子头同样读。",
+            "kind": "positional_or_keyword",
+            "mode": "boolean",
+            "name": "full_output",
+            "option": "--full-output",
+            "required": false
+          }
+        ]
+      },
+      {
+        "cli": "history",
+        "help": "翻这一生的历史。\n\n按格子号从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）交回每一格的输入与完整输出；给了 ``ticket``\n时只交回那一格，这张票在这一生里没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回空列表。守护者在\nkernel 外面读这一生的历史库，不经过格子：kernel 忙着、卡住、进程已经退出时都照样交回。结果只交给调用的一方。\n\n:param first: 从第几格起。\n:param last: 到第几格止，含这一格。\n:param ticket: 只翻这张票的那一格；给了它就不再给 ``first`` 与 ``last``。\n:returns: 按格子号排的每一格。\n:raises ValueError: 同时给了 ``ticket`` 与 ``first`` 或 ``last``。\n\n取值约束：\n    first（从第几格）: 1 ≤ first\n    last（到第几格）: 1 ≤ last；可以是 None\n    ticket（票号）\n\n这条命令不改动对象的状态。",
+        "name": "history",
+        "parameters": [
+          {
+            "help": "从第几格：从第几格起。1 ≤ first",
+            "kind": "positional_or_keyword",
+            "mode": "integer",
+            "name": "first",
+            "option": "--first",
+            "required": false
+          },
+          {
+            "help": "到第几格：到第几格止，含这一格。1 ≤ last；可以是 None",
+            "kind": "positional_or_keyword",
+            "mode": "integer",
+            "name": "last",
+            "option": "--last",
+            "required": false
+          },
+          {
+            "help": "票号：只翻这张票的那一格；给了它就不再给 ``first`` 与 ``last``。",
+            "kind": "keyword_only",
+            "mode": "string",
+            "name": "ticket",
+            "option": "--ticket",
+            "required": false
+          }
+        ]
+      },
+      {
+        "cli": "interrupt",
+        "help": "中断正在执行的格子。\n\n只对 kernel 进程发 SIGINT，不发给它的进程组：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时\n什么都不做。\n\n这条命令只改动 touched。",
+        "name": "interrupt",
+        "parameters": []
+      },
+      {
+        "cli": "restart",
+        "help": "重启 kernel。\n\n旧进程里的变量与监视随它消失，还没结束的格子与监视记为 lost；开机文件再执行一遍。\n\n这条命令只改动 status、launch、touched。\n\n这条命令撤不回来：执行以前先确认。",
+        "name": "restart",
+        "parameters": []
+      },
+      {
+        "cli": "recycle",
+        "help": "回收 kernel。\n\n停下进程，这个对象随之结束。\n\n:param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：页面上的回收（卡片与\n    批量）与自动回收看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。\n:raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。\n\n取值约束：\n    seen（看到的最后操作）: 留空就是无条件回收；填看板或卡片上写着的最后操作，那以后有人用过它就不收\n\n这条命令只改动 status、touched、cell、glance、watches。\n\n这条命令撤不回来：执行以前先确认。",
+        "name": "recycle",
+        "parameters": [
+          {
+            "help": "看到的最后操作：留空就是无条件回收；填看板或卡片上写着的最后操作，那以后有人用过它就不收",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "seen",
+            "option": "--seen",
+            "required": false
+          }
+        ]
+      }
+    ],
+    "contract": "dbc337a037ebf894e2e82b489b87f901d41aa82f6152c0a00c3b5363ee2a5749",
+    "help": "一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。"
+  }
+}
