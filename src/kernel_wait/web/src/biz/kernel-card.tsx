@@ -6,10 +6,12 @@ import { motion } from 'motion/react'
 
 import { useLive } from '@/components/live/use-live'
 
+import { useNow } from './ago'
 import { CellBlock } from './cell-block'
 import { RecentCell } from './cell-history'
 import { Commands } from './commands'
 import { Notices } from './notices'
+import { type Presence, presenceText } from './presence'
 import { RecycleButton } from './recycle-button'
 import { fieldOf, said } from './view'
 import { WatchList } from './watch-list'
@@ -32,6 +34,20 @@ function Where({ cwd }: { cwd: unknown }) {
       {cwd}
     </div>
   )
+}
+
+/**
+ * 在场：不在 kernel 对象上（它是对守护者的声明，住在在场簿），读看板上这一行，那里已经是这一家的数。没声明过的不画：
+ * 没有信号，就什么都不说。
+ */
+function Here({ name }: { name: string }) {
+  const rows = fieldOf(useLive('board').view, 'kernels')?.value as unknown as
+    | Record<string, Presence>
+    | undefined
+  const now = useNow()
+  const row = rows?.[name]
+  const here = row === undefined ? null : presenceText(row, now)
+  return here === null ? null : <span>在场：{here}</span>
 }
 
 /** descendants：这一组里的子 kernel，回收它时随之回收（docs/explanation/design.rst 的“一组 kernel”）。 */
@@ -74,6 +90,7 @@ export function KernelCard({
             </span>
             {typeof pid === 'number' ? <span>进程 {pid}</span> : null}
             {typeof launch === 'number' ? <span>第 {launch} 次拉起</span> : null}
+            <Here name={name} />
           </p>
           {typeof error === 'string' ? (
             <p className="text-destructive text-sm wrap-anywhere">{error}</p>

@@ -1,13 +1,15 @@
 /*
  * 看板：一行一个 kernel，在干什么、最后一次被操作是什么时候、占多少（内存与 CPU 是这一生的 cgroup 里全部进程的合计）。
- * 每行一个勾选框，批量回收在表上方（recycle-bar.tsx）。默认按组排、按层缩进：孩子紧跟父 kernel；点表头能换一种看法，
+ * 表按有没有人声明过在场分成两段（docs/explanation/design.rst 的“在场”）：有声明的一组多一栏在场，两组各有一条筛选栏；
+ * 每行一个勾选框，选中与回收全页一份（recycle-bar.tsx）。默认按组排、按层缩进：孩子紧跟父 kernel；点表头能换一种看法，
  * 缩进不随排序走（它说的是归属，不是先后）。
  *
  * 排序与查找只是看的方式，不改变回收的依据：回收条拿到的是全部行（不是筛过、排过的这一份），勾选也不随查找清空。
+ * 一行在哪一组、在场写什么，读的是行上这一家的数（看板按一家投影在场簿）：页面不另判。
  */
 import type { Shape } from '@hypermorph/view'
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import { useLive } from '@/components/live/use-live'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -24,16 +26,26 @@ import {
 import { ago, moment, useNow } from './ago'
 import { matches, word } from './find'
 import { byGroup, depthOf } from './group'
-import { type Idleness, RecycleBar } from './recycle-bar'
+import { type Presence, presenceText } from './presence'
+import { ConditionBar, type Group, type Idleness, RecycleSelected } from './recycle-bar'
 import { fieldOf, memberOf, said } from './view'
 
-interface Row extends Idleness {
+interface Row extends Idleness, Presence {
   cell: string | null
   cell_status: string | null
   watching: number
   memory_mib: number | null
   cpu_percent: number | null
 }
+
+// last_seen 为 null：这一家没人声明过在场，这一行在没声明的一组。
+const groupOf = (row: Row): Group => (row.last_seen === null ? 'undeclared' : 'declared')
+
+/** 两组的标题与一句说明：为什么这一组看这个时间。 */
+const GROUPS: readonly (readonly [Group, string, string])[] = [
+  ['declared', '有声明的一组', '使用者在踩“我还在”（按住或点一下）：看离开多久'],
+  ['undeclared', '没声明的一组', '没有在场的信号：看最后操作'],
+]
 
 /** 能点着排的四列：kernel 是默认的按组，其余三列按读数。 */
 type By = 'kernel' | 'touched' | 'memory' | 'cpu'
@@ -64,6 +76,9 @@ const HEADS = [
  * 一句 index >= 2 把「后两项右对齐」说了第二遍，同一件事两个坑，插一列就断。
  */
 const READINGS = HEADS.slice(3)
+
+/** 有声明的一组多的那一栏，排在最后操作后面：两个时间并排看，宽度与最后操作一样（最长同样是「2 小时 27 分钟前」）。 */
+const PRESENCE_HEAD = { label: '在场', width: 'w-[128px]' } as const
 
 type Sortable = Extract<(typeof HEADS)[number], { by: By }>
 
@@ -179,12 +194,14 @@ function Rows({
   shape,
   selected,
   now,
+  present,
   onToggle,
 }: {
   rows: readonly (readonly [string, Row])[]
   shape: Shape | undefined
   selected: ReadonlySet<string>
   now: number
+  present: boolean
   onToggle: (name: string, on: boolean) => void
 }) {
   return (
@@ -199,7 +216,9 @@ function Rows({
             />
           </TableCell>
           <TableCell
-            className="font-mono"
+            // 多一栏在场时名字列更窄：长名字截断、悬停给全名，不压到旁边那一栏上。
+            className="truncate font-mono"
+            title={name}
             style={{ paddingLeft: `${0.5 + depthOf(name) * 1.25}rem` }}
           >
             {name}
@@ -210,6 +229,14 @@ function Rows({
           <TableCell className="tabular-nums" title={moment(row.touched)}>
             {ago(row.touched, now)}
           </TableCell>
+          {present ? (
+            <TableCell
+              className="tabular-nums"
+              title={row.last_seen === null ? undefined : `最后见到 ${moment(row.last_seen)}`}
+            >
+              {presenceText(row, now) ?? '—'}
+            </TableCell>
+          ) : null}
           {cells(row, shape).map((text, index) => {
             const head = READINGS[index]
             return (
@@ -227,15 +254,24 @@ function Rows({
   )
 }
 
-/** 表头：勾选框那一列不参与排序；能点的几列由 SortHead 画，其余是平常的表头。 */
-function HeadRow({ sort, onSort }: { sort: Sort; onSort: (by: By) => void }) {
+/** 表头：勾选框那一列不参与排序；能点的几列由 SortHead 画，其余是平常的表头。present 时最后操作后面多一栏在场。 */
+function HeadRow({
+  sort,
+  onSort,
+  present,
+}: {
+  sort: Sort
+  onSort: (by: By) => void
+  present: boolean
+}) {
+  const heads = present ? [...HEADS.slice(0, 3), PRESENCE_HEAD, ...HEADS.slice(3)] : HEADS
   return (
     <TableHeader>
       <TableRow>
         <TableHead className="w-8">
           <span className="sr-only">选中</span>
         </TableHead>
-        {HEADS.map((head) =>
+        {heads.map((head) =>
           'by' in head ? (
             <SortHead key={head.label} head={head} sort={sort} onSort={onSort} />
           ) : (
@@ -249,6 +285,71 @@ function HeadRow({ sort, onSort }: { sort: Sort; onSort: (by: By) => void }) {
         )}
       </TableRow>
     </TableHeader>
+  )
+}
+
+interface Shared {
+  shape: Shape | undefined
+  sort: Sort
+  onSort: (by: By) => void
+  selected: ReadonlySet<string>
+  onSelect: (names: ReadonlySet<string>) => void
+  now: number
+  needle: string
+}
+
+/** 一组：标题、为什么看这个时间、这一组的筛选栏，与这一组的表。空着时说一句，筛选栏仍在：策略可以先存下。 */
+function GroupSection({
+  group,
+  title,
+  hint,
+  rows,
+  shared,
+}: {
+  group: Group
+  title: string
+  hint: string
+  rows: readonly (readonly [string, Row])[]
+  shared: Shared
+}) {
+  const present = group === 'declared'
+  let body: ReactNode
+  if (rows.length > 0) {
+    body = (
+      <Table className="table-fixed">
+        <HeadRow sort={shared.sort} onSort={shared.onSort} present={present} />
+        <Rows
+          rows={rows}
+          shape={shared.shape}
+          selected={shared.selected}
+          now={shared.now}
+          present={present}
+          onToggle={(name, on) => shared.onSelect(toggled(shared.selected, name, on))}
+        />
+      </Table>
+    )
+  } else if (shared.needle !== '') {
+    body = (
+      <p className="text-muted-foreground text-sm">这一组没有名字里带 {shared.needle} 的 kernel</p>
+    )
+  } else {
+    body = (
+      <p className="text-muted-foreground text-sm">
+        {present
+          ? '还没有 kernel 声明过在场：按住（kernel-wait attend）或点一下（presence heartbeat）以后出现在这里'
+          : '没有'}
+      </p>
+    )
+  }
+  return (
+    <section aria-label={title} className="space-y-2">
+      <h3 className="text-sm font-medium">
+        {title}
+        <span className="text-muted-foreground ml-2 font-normal">{hint}</span>
+      </h3>
+      <ConditionBar group={group} onSelect={shared.onSelect} />
+      {body}
+    </section>
   )
 }
 
@@ -276,6 +377,15 @@ export function BoardTable({
   const rows = all
     .filter(([name]) => matches(name, query))
     .sort((left, right) => compare(left, right, sort))
+  const shared: Shared = {
+    shape: kernels.shape,
+    sort,
+    onSort: (by) => setSort(next(sort, by)),
+    selected,
+    onSelect: setSelected,
+    now,
+    needle,
+  }
   return (
     <section aria-label={kernels.title ?? '看板'} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -299,21 +409,17 @@ export function BoardTable({
         回收条拿到的是全部行，不是屏幕上这一份：收一个 kernel 会带走整组，确认框里要能说出此刻不在屏幕上的孩子；勾选也
         不随查找清空。屏幕上的过滤与排序不改变回收的依据。
       */}
-      <RecycleBar rows={all} selected={selected} onSelect={setSelected} />
-      {rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">没有名字里带 {needle} 的 kernel</p>
-      ) : (
-        <Table className="table-fixed">
-          <HeadRow sort={sort} onSort={(by) => setSort(next(sort, by))} />
-          <Rows
-            rows={rows}
-            shape={kernels.shape}
-            selected={selected}
-            now={now}
-            onToggle={(name, on) => setSelected(toggled(selected, name, on))}
-          />
-        </Table>
-      )}
+      <RecycleSelected rows={all} selected={selected} onSelect={setSelected} />
+      {GROUPS.map(([group, title, hint]) => (
+        <GroupSection
+          key={group}
+          group={group}
+          title={title}
+          hint={hint}
+          rows={rows.filter(([, row]) => groupOf(row) === group)}
+          shared={shared}
+        />
+      ))}
     </section>
   )
 }

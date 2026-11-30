@@ -1,9 +1,11 @@
 /*
- * 批量回收（docs/explanation/design.rst 的“最后操作与回收”）：照一个筛选选中一批，确认以后逐个回收；同一个筛选也能存成
- * 自动回收。
+ * 批量回收（docs/explanation/design.rst 的“最后操作与回收”）：照一组的筛选选中一批，确认以后逐个回收；同一个筛选也能存成
+ * 那一组的自动回收。看板按有没有人声明过在场分两组（同一份设计的“在场”），每组一条筛选栏（ConditionBar）；选中与回收全页
+ * 只有一份（RecycleSelected）：选中的可以来自两组，确认框一并说出来。
  *
  * 哪些行合筛选，问看板的 select（selection.py）：页面不自己判，与守护者的自动回收是同一条规则。存成自动回收时，没有时间
- * 的筛选由守护者拒收，这里照原话报出来，也不在页面上另写一遍。回收时每个都带上页面看到的最后操作（seen）：按下之前有人
+ * 的筛选由守护者拒收，这里照原话报出来，也不在页面上另写一遍。回收时每个都带上页面看到的最后操作（seen；在场只是给管理员
+ * 看的信号，不进核对）：按下之前有人
  * 用过它，kernel 在锁里核对、拒绝，这里照原话报出来（recycle.ts，与 kernel 卡片的回收同一条路）。
  */
 import { invokeCommand } from '@hypermorph/state'
@@ -40,9 +42,13 @@ export interface Idleness {
 
 export type Running = 'exclude' | 'include' | 'only'
 
-/** selection.Filter：最后操作超过多少分钟（null 是不按时间），在跑的怎样对待。 */
+/** selection.Group：这一家有没有人声明过在场。没声明过是没有信号，不是人走了，所以两组看的时间不同。 */
+export type Group = 'declared' | 'undeclared'
+
+/** selection.Filter：三项都写，不按的写 null。离开多久只对有声明的一组；对另一组写它，守护者拒收。 */
 export interface Condition {
   idle_minutes: number | null
+  away_minutes: number | null
   running: Running
 }
 
@@ -215,14 +221,19 @@ function FloatingBar({
   )
 }
 
-/** 筛选的两种用法：照它选中（问看板的 select），或把它存成自动回收（daemon 的 set_recycle_when）。说明一句话报在下面。 */
-function useCondition(onSelect: (names: ReadonlySet<string>) => void) {
+/** 一组筛选的两种用法：照它选中（问看板的 select），或把它存成这一组的自动回收（daemon 的 set_recycle_when）。说明一句话报在下面。 */
+function useCondition(group: Group, onSelect: (names: ReadonlySet<string>) => void) {
   const caller = useCaller()
   const baseUrl = useBaseUrl()
   const [said, setSaid] = useState<string | null>(null)
   const pick = async (condition: Condition) => {
     try {
-      const { value } = await invokeCommand('board', 'select', { condition }, { caller, baseUrl })
+      const { value } = await invokeCommand(
+        'board',
+        'select',
+        { group, condition },
+        { caller, baseUrl },
+      )
       const picks = value as unknown as readonly { name: string }[]
       onSelect(new Set(picks.map((row) => row.name)))
       setSaid(picks.length === 0 ? '没有合这个筛选的' : null)
@@ -232,8 +243,8 @@ function useCondition(onSelect: (names: ReadonlySet<string>) => void) {
   }
   const keep = async (condition: Condition) => {
     try {
-      await invokeCommand('daemon', 'set_recycle_when', { condition }, { caller, baseUrl })
-      setSaid('存成了自动回收')
+      await invokeCommand('daemon', 'set_recycle_when', { group, condition }, { caller, baseUrl })
+      setSaid('存成了这一组的自动回收')
     } catch (error) {
       setSaid(commandFailure(error).message)
     }
@@ -241,36 +252,76 @@ function useCondition(onSelect: (names: ReadonlySet<string>) => void) {
   return { said, pick, keep }
 }
 
-export function RecycleBar({ rows, selected, onSelect }: Props) {
-  const [minutes, setMinutes] = useState('30')
+/** 输入框里的分钟数：空着是不按它（null），其余至少 1。 */
+const minutesOf = (text: string): number | null =>
+  text === '' ? null : Math.max(1, Math.floor(Number(text)) || 1)
+
+/** 一项“超过多少分钟”：标签、数字框与单位。id 带上组名：两组的筛选栏同在一页。 */
+function Minutes({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div className="grid gap-1">
+      <Label htmlFor={id} className="text-muted-foreground text-sm">
+        {label}
+      </Label>
+      <div className="flex items-center gap-1.5">
+        <Input
+          id={id}
+          type="number"
+          min={1}
+          placeholder="不限"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="w-24 tabular-nums"
+        />
+        <span className="text-muted-foreground text-sm">分钟</span>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 一组的筛选栏。有声明的一组先看离开多久（默认 30 分钟），最后操作默认不按；没声明的一组只有最后操作（默认 30 分钟）。
+ * 两组的默认值不同，是因为它们最该看的时间不同；值本身由守护者判。
+ */
+export function ConditionBar({
+  group,
+  onSelect,
+}: {
+  group: Group
+  onSelect: (names: ReadonlySet<string>) => void
+}) {
+  const declared = group === 'declared'
+  const [idle, setIdle] = useState(declared ? '' : '30')
+  const [away, setAway] = useState('30')
   const [running, setRunning] = useState<Running>('exclude')
-  const { busy, results, recycle } = useRecycle()
-  const { said, pick, keep } = useCondition(onSelect)
-  const chosen = rows.filter(([name]) => selected.has(name))
+  const { said, pick, keep } = useCondition(group, onSelect)
   const condition: Condition = {
-    idle_minutes: minutes === '' ? null : Math.max(1, Math.floor(Number(minutes)) || 1),
+    idle_minutes: minutesOf(idle),
+    away_minutes: declared ? minutesOf(away) : null,
     running,
   }
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="grid gap-1">
-          <Label htmlFor="idle-minutes" className="text-muted-foreground text-sm">
-            最后操作超过
-          </Label>
-          <div className="flex items-center gap-1.5">
-            <Input
-              id="idle-minutes"
-              type="number"
-              min={1}
-              placeholder="不限"
-              value={minutes}
-              onChange={(event) => setMinutes(event.target.value)}
-              className="w-24 tabular-nums"
-            />
-            <span className="text-muted-foreground text-sm">分钟</span>
-          </div>
-        </div>
+        {declared ? (
+          <Minutes id={`away-minutes-${group}`} label="离开超过" value={away} onChange={setAway} />
+        ) : null}
+        <Minutes
+          id={`idle-minutes-${group}`}
+          label="最后操作超过"
+          value={idle}
+          onChange={setIdle}
+        />
         <div className="grid gap-1">
           <span className="text-muted-foreground text-sm">在跑的</span>
           <ToggleGroup
@@ -297,6 +348,16 @@ export function RecycleBar({ rows, selected, onSelect }: Props) {
         </Button>
       </div>
       {said === null ? null : <output className="block text-sm">{said}</output>}
+    </div>
+  )
+}
+
+/** 选中的那些：结果报在这里，浮动条在选中时出现。全页一份，选中的可以来自两组。 */
+export function RecycleSelected({ rows, selected, onSelect }: Props) {
+  const { busy, results, recycle } = useRecycle()
+  const chosen = rows.filter(([name]) => selected.has(name))
+  return (
+    <>
       <Results results={results} />
       <FloatingBar
         rows={rows}
@@ -304,6 +365,6 @@ export function RecycleBar({ rows, selected, onSelect }: Props) {
         busy={busy}
         onConfirm={() => void recycle(chosen).then(() => onSelect(new Set()))}
       />
-    </div>
+    </>
   )
 }

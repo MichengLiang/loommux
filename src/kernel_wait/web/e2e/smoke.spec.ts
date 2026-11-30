@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { state, submit } from './api.ts'
+import { kernel, state, submit } from './api.ts'
 import { PORT } from './serve.ts'
 
 test('Agent 视角原样显示门交回的那一页，原文整段在旁边；kernel 们一页写着 In [1]', async ({
@@ -49,30 +49,33 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
     .toBe('idle')
 
   await page.goto('/#/kernels')
-  await expect(page.getByRole('region', { name: '自动回收' })).toContainText('关')
+  await expect(page.getByRole('region', { name: '自动回收' })).toContainText('关：')
   const board = page.getByRole('region', { name: '各 kernel' })
   await expect(board.getByRole('columnheader', { name: '最后操作' })).toBeVisible()
   const row = board.getByRole('row').filter({ hasText: 'stale' })
   await expect(row).toContainText('刚刚')
 
-  // 筛选问看板的 select：不按时间、在跑的不选，刚申请的 stale 合上；只选在跑的，它不合。
-  const minutes = board.getByLabel('最后操作超过')
+  // 没人声明过在场的 stale 在没声明的一组。筛选问看板的 select：不按时间、在跑的不选，刚申请的 stale 合上；只选在跑的，它不合。
+  const undeclared = board.getByRole('region', { name: '没声明的一组' })
+  const minutes = undeclared.getByLabel('最后操作超过')
   await minutes.fill('')
-  await board.getByRole('button', { name: '选中合筛选的' }).click()
+  await undeclared.getByRole('button', { name: '选中合筛选的' }).click()
   await expect(row.getByRole('checkbox', { name: '选中 stale' })).toBeChecked()
-  await board.getByRole('group', { name: '在跑的' }).getByText('只选').click()
-  await board.getByRole('button', { name: '选中合筛选的' }).click()
+  await undeclared.getByRole('group', { name: '在跑的' }).getByText('只选').click()
+  await undeclared.getByRole('button', { name: '选中合筛选的' }).click()
   await expect(row.getByRole('checkbox', { name: '选中 stale' })).not.toBeChecked()
 
   // 同一个筛选存成自动回收：没有时间，守护者拒收并说出原因；写上时间就存下，页面写着存的是哪一个，再关掉。
-  await board.getByRole('button', { name: '设为自动回收' }).click()
-  await expect(board.getByRole('status')).toContainText('最后操作超过多少分钟')
+  await undeclared.getByRole('button', { name: '设为自动回收' }).click()
+  await expect(undeclared.getByRole('status')).toContainText('要写时间')
   await minutes.fill('60')
-  await board.getByRole('button', { name: '设为自动回收' }).click()
+  await undeclared.getByRole('button', { name: '设为自动回收' }).click()
   const policy = page.getByRole('region', { name: '自动回收' })
-  await expect(policy).toContainText('最后操作超过 60 分钟的 kernel 由守护者收掉，只收在跑的')
-  await policy.getByRole('button', { name: '关掉自动回收' }).click()
-  await expect(policy).toContainText('关')
+  await expect(policy).toContainText(
+    '没声明的一组：最后操作超过 60 分钟的 kernel 由守护者收掉，只收在跑的',
+  )
+  await policy.getByRole('button', { name: '关掉没声明的一组的自动回收' }).click()
+  await expect(policy).toContainText('关：')
 
   await row.getByRole('checkbox', { name: '选中 stale' }).click()
   await board.getByRole('button', { name: '回收选中的（1）' }).click()
@@ -81,6 +84,51 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
   await expect(board.getByRole('row').filter({ hasText: 'stale' })).toHaveCount(0, {
     timeout: 20_000,
   })
+})
+
+test('在场：点一下的 kernel 进有声明的一组，看板与卡片写着刚刚在场；这一组按离开多久选中，存成这一组的自动回收再关掉', async ({
+  page,
+  request,
+}) => {
+  await kernel(request, 'present')
+  // 点一下（docs/explanation/design.rst 的“在场”）：在场簿的公开命令，谁都能按。
+  const beat = await request.post('/objects/presence/commands/heartbeat', {
+    data: { name: 'present' },
+  })
+  expect(beat.ok()).toBe(true)
+
+  await page.goto('/#/kernels')
+  const board = page.getByRole('region', { name: '各 kernel' })
+  const declared = board.getByRole('region', { name: '有声明的一组' })
+  const row = declared.getByRole('row').filter({ hasText: 'present' })
+  await expect(row.getByRole('cell').nth(4)).toHaveText('刚刚')
+  await expect(row.getByRole('cell').nth(4)).toHaveAttribute('title', /^最后见到 /)
+  await expect(
+    board
+      .getByRole('region', { name: '没声明的一组' })
+      .getByRole('row')
+      .filter({ hasText: 'present' }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('article', { name: 'kernel present' })).toContainText('在场：刚刚')
+
+  // 离开不限、最后操作不限：此刻没人按住的 present 合上。
+  const away = declared.getByLabel('离开超过')
+  await away.fill('')
+  await declared.getByRole('button', { name: '选中合筛选的' }).click()
+  await expect(row.getByRole('checkbox', { name: '选中 present' })).toBeChecked()
+
+  await away.fill('30')
+  await declared.getByRole('button', { name: '设为自动回收' }).click()
+  const policy = page.getByRole('region', { name: '自动回收' })
+  await expect(policy).toContainText(
+    '有声明的一组：离开超过 30 分钟的 kernel 由守护者收掉，在跑的不收',
+  )
+  await policy.getByRole('button', { name: '关掉有声明的一组的自动回收' }).click()
+  await expect(policy).toContainText('关：')
+
+  // 别的用例数着看板的行：收掉它，不留给后面。
+  const recycled = await request.post('/objects/present/commands/recycle', { data: {} })
+  expect(recycled.ok()).toBe(true)
 })
 
 test('一组 kernel：孩子缩在父 kernel 下面，回收父 kernel 时确认里写着连同几个子 kernel，整组一起走', async ({
