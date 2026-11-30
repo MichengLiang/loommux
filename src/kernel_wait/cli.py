@@ -118,7 +118,7 @@ def _serve(said: argparse.Namespace, *, url: str, caller: str | None) -> int:
 def _attend(said: argparse.Namespace, *, url: str, caller: str | None) -> int:
     """按住一个 kernel：连接开着，它所在的一家就算有人在，断开就算走了。
 
-    在场的常驻踩法（点一下是 presence heartbeat）：挂在后台（kernel-wait attend NAME &），或交给 MCP 适配器这样常驻的
+    在场的常驻踩法（点一下是 presence heartbeat）：挂在后台（kernel-wait attend NAME &），或交给 MCP 门这样常驻的
     参与者。在场是给管理员按组回收时看的信号：管理员的策略可以收掉“离开超过多少分钟”的一家，按住着的不靠时间合上。
     开始按住时 stdout 写一行；一直开着，直到 Ctrl+C（130）、被杀，或 kernel 被回收、守护者断开（原因写 stderr，以 1 退出）。
     没有这个 kernel 或它正在回收时以 1 退出。

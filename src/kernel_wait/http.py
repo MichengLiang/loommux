@@ -1,9 +1,10 @@
 """门：一个地址上的对象协议、检查器、kernel-wait 的页面，三条交回醒来那一页的路由，与一条按住的路由。
 
 醒来那一页只在观察者那一侧出生（``Wakeup`` 显示的那一刻）；守护者、对象协议与检查器交出的都是状态，状态里是原文。
-手里没有这个 Python 包的读者（curl、浏览器、将来经 MCP 干活的 Agent）要那一页，就由住在门里的观察者替它等：路由在服务端
+手里没有这个 Python 包的读者（curl、浏览器、命令行）要那一页，就由住在门里的观察者替它等：路由在服务端
 调 :func:`kernel_wait.cell`、:func:`kernel_wait.look`、:func:`kernel_wait.wait`，把那一页原样交回（``docs/explanation/design.rst`` 的“Agent 那扇门与
-自己的页面”）。进程入口与 IPython 里的 ``Workbench.serve(app=…)`` 都用 :func:`create_app`。
+自己的页面”）。MCP 门（:mod:`kernel_wait.mcp`）调的也是这三个函数。进程入口与 IPython 里的 ``Workbench.serve(app=…)``
+都用 :func:`create_app`。
 
 按住（``POST /kernels/{name}/attend``）是在场的另一种踩法：连接开着就算一处在场。门与守护者同一个进程，连接的开始与断开
 它当场知道，就向在场簿投“来了一位”“走了一位”（``docs/explanation/design.rst`` 的“在场”的“按住由门来翻译”）；成对投递的那一段

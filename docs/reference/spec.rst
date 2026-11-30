@@ -10,7 +10,7 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 
 .. code-block:: python
 
-   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None)
+   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None, mcp=None)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
@@ -21,6 +21,8 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 None 是全关。同样用 ``partial`` 绑定。
 ``url`` 是 kernel 连回守护者的地址，宿主开的那扇门：守护者拉起每一生时把它写进那一生的环境（见“kernel 进程”），kernel 里的
 ``Kernels`` 连它；None（默认）时没有地址，kernel 里用不了 ``Kernels``。同样用 ``partial`` 绑定。
+``mcp`` 是挂在门上的 MCP 门（见“MCP 门”），与交给 ``create_app`` 的是同一个对象：守护者打开自己的对象以后进入它的会话管理，
+收 kernel 之前退出；None（默认）时没有 MCP 门。同样用 ``partial`` 绑定。
 守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
 ``kernel_wait.lifeline``）。
 
@@ -39,6 +41,14 @@ None 是全关。同样用 ``partial`` 绑定。
 
 门可以开在守护者之前：门上的路由与对象协议在请求到来时才去目录里找对象。不开门时写 ``await bench.enter(kernel_wait.daemon)``，
 kernel 里没有地址。
+
+要 MCP 门时，造一个，同一个对象交给门与守护者两边：
+
+.. code-block:: python
+
+   mcp = kernel_wait.McpDoor()
+   door = await bench.serve(port=8811, app=partial(kernel_wait.create_app, mcp=mcp))
+   await bench.enter(partial(kernel_wait.daemon, url=door.address, mcp=mcp))
 
 作为独立的守护进程：
 
@@ -74,7 +84,8 @@ kernel 里没有地址。
 对应的回环地址（``127.0.0.1``、``[::1]``）：kernel 与守护者总在同一台电脑上。
 
 进程入口用 Hypermorph 的 ``RuntimeServer``，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），地址上装的是
-``create_app`` 的全部（下文“门”）；Ctrl+C 或 SIGTERM 先收掉全部 kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
+``create_app`` 的全部，连同 ``/mcp/`` 上的 MCP 门（下文“门”“MCP 门”）；Ctrl+C 或 SIGTERM 先结束 MCP 的会话、收掉全部
+kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 （跨格子）或 ``PythonClient.remote(地址)`` 连进来，句柄的用法与本地相同。
 
 守护者的宿主必须跑 asyncio 事件循环。Workbench 的宿主线程是 asyncio；自己写宿主时（例如测试里的 ``anyio.run``），
@@ -910,7 +921,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: python
 
-   kernel_wait.create_app(runtime, *, browser=BROWSER) -> fastapi.FastAPI
+   kernel_wait.create_app(runtime, *, browser=BROWSER, mcp=None) -> fastapi.FastAPI
 
 装配一个地址（``kernel_wait/http.py``）：
 
@@ -934,6 +945,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 接着等主壳此刻的这一格或点名的监视，交回醒来那一页
    * - ``POST /kernels/{name}/attend``
      - 按住：连接开着，这个 kernel 所在的一家就算有人在（见“对象 ``presence``”）
+   * - ``/mcp/``
+     - MCP 门（给了 ``mcp`` 时才挂；见“MCP 门”）
 
 三条路由的请求体是 JSON，字段与同名函数的参数一一对应：
 
@@ -1020,6 +1033,60 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   读事件流，不导入完整的客户端；帮助是命令自己的说明，离线可读。
 
 
+## MCP 门
+
+.. code-block:: python
+
+   kernel_wait.McpDoor()
+
+宿主只会说 MCP 的 Agent 经它管自己的 kernel（``kernel_wait/mcp.py``）。宿主造一个，同一个对象交给两边：
+``create_app(runtime, mcp=door)`` 把它挂在 ``/mcp``，客户端连 ``http://HOST:PORT/mcp/``；``daemon(…, mcp=door)`` 进入它的
+会话管理（见“托管”）。会话管理进入期间它回答，之外 ``/mcp`` 回 ``503``。``kernel-wait serve`` 总带着它。传输是 MCP 的
+Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工具怎样配合。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - 工具
+     - 做什么，交回什么
+   * - ``use(name=None, create=False, cwd=None, parent=None)``
+     - 不给 ``name``：第一行 ``默认：NAME``（还没有时 ``默认：还没有，先 use 一台``），第二行 ``守护者此刻的 kernel：``，此后每个
+       kernel 一行 ``  名字  状态  工作目录  最后操作 MM-DD HH:MM``（有 ``error`` 时状态写成 ``状态：error``）。给了 ``name``：
+       ``create`` 时照 ``daemon`` 的 ``create(name, cwd, parent)`` 申请，身份是 ``parent/name``；把它（名字与那一生）设为这个会话的
+       默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了NAME（状态，工作目录）。……`` 或 ``设为默认：NAME（……）。……``
+   * - ``cell(source)``、``look(source)``
+     - 交给格子头 ``--kernel`` 指的那一台，不写时交给会话的默认；照 ``kernel_wait.cell``、``look`` 交并等，交回醒来那一页，
+       与 ``POST /kernels/{name}/cell``、``/look`` 交回的逐字相同。说法都写在格子头里（见“格子头”）
+   * - ``wait(kernel=None, watches=[], timeout=None, silence=None)``
+     - 照 ``POST /kernels/{name}/wait`` 接着等，参数同它的请求体，``kernel`` 不写时是会话的默认；交回醒来那一页
+   * - ``interrupt(kernel=None)``、``restart(kernel=None)``、``recycle(kernel=None)``
+     - 按 kernel 对象的同名命令（``recycle`` 不带 ``seen``）；交回 ``中断了 NAME 正在执行的那一格``、``NAME 在重启``、
+       ``NAME 在回收``
+
+``cell``、``look``、``wait`` 在工具的 ``_meta`` 里声明 ``anthropic/maxResultSizeChars: 200000``。
+
+拒绝交回 ``isError``，内容是一句原因，什么都不交：
+
+* 没有这个 kernel：``没有叫 NAME 的 kernel``（与门的 404 同一句）；守卫拒收、格子头不对、同一个说法两处都说了、``--kernel``
+  指的不是交到的那一台：门的 409、422 交回的那一句。
+* 没写 kernel、会话也没有默认：``这个会话还没有默认，格子头也没写 --kernel：先 use``。
+* 默认的那一台已经不是记下的那一生（回收了，或同名又开了一台）：``默认的那一台（NAME）已经不在了，先 use``。
+* ``use`` 设的那一台正在回收：``kernel NAME 正在回收，设不成默认``；没写 ``create`` 却给了 ``cwd`` 或 ``parent``：
+  ``cwd 与 parent 只在申请时说：要新申请写 create=true``；申请被拒：``daemon`` 的 ``create`` 的原话（名字已在用、名字里有
+  ``/``、没有这个父 kernel）。
+
+会话的默认记在 MCP 门里，按请求头 ``Mcp-Session-Id`` 一条，守护者与在场簿都不记它：别的会话、命令行与 IPython 照样用这台
+kernel，几个会话把同一台设成默认也一样。一条在这个会话既没有请求在跑、也没有流开着满 30 分钟（MCP 的会话管理丢掉会话的
+条件）时删掉；MCP 门每次进入都从空开始。
+
+按住：门在 ASGI 那一层看带 ``Mcp-Session-Id`` 的 ``GET``，回应以 ``200`` 与 ``text/event-stream`` 开始算一条流开，回应结束算合。
+这个会话有流开着、又有默认时，MCP 门按住默认的那一台，与 ``POST /kernels/{name}/attend`` 同一个动作（向在场簿投
+``Arrived``、结束时投 ``Left``，见“门”）；换默认时松开旧的、按住新的，流都合上时松开，那一台开始回收或结束时按住随之结束，
+默认记下的那一生已经不在时不按。格子头写 ``--kernel`` 交给别的 kernel 不按住它。守护者收尾时先结束各个会话与它们的流，
+松开全部按住，再收 kernel。
+
+
 ## 收束与所有权
 
 * 守护者拥有它拉起的 kernel 进程、每一生的 cgroup、它们的通信目录与它打开的对象。退出时先收掉全部进程（每一生写
@@ -1053,6 +1120,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 在场簿：使用者声明“我还在，别收”，点一下与门上的按住
    * - ``src/kernel_wait/attendance.py``
      - 按住：成对向在场簿投“来了一位”“走了一位”，等那一台结束；门上的 ``attend`` 与 MCP 门共用
+   * - ``src/kernel_wait/mcp.py``
+     - MCP 门：工具、会话的默认、看会话的 ``GET`` 流按住默认的那一台
    * - ``src/kernel_wait/events.py``
      - 读者交给 kernel 对象的事件
    * - ``src/kernel_wait/reader.py``

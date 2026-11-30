@@ -18,6 +18,15 @@ kernel 跑一个阻塞的格子，它照常读消息、照常回答。kernel-wai
 Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent
 读到的那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
+宿主只会说 MCP 的 Agent 要连 ``/mcp/`` 时，造一个 MCP 门，同一个对象交给门与守护者两边（``kernel-wait serve`` 总带着它；
+怎样连、怎样用见“宿主只会说 MCP 时：MCP 门”）：
+
+.. code-block:: python
+
+   mcp = kernel_wait.McpDoor()
+   door = await bench.serve(port=8811, app=partial(kernel_wait.create_app, mcp=mcp))
+   await bench.enter(partial(kernel_wait.daemon, url=door.address, mcp=mcp))
+
 门先开，它的地址（``door.address``）绑给守护者：守护者拉起每个 kernel 时把地址与 kernel 的名字写进它的环境，kernel 里连回
 守护者、管别的 kernel 就靠它们。不需要门时写 ``await bench.enter(kernel_wait.daemon)``，kernel 里就没有地址。
 
@@ -116,7 +125,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 ``away_minutes`` 只对 ``declared`` 一组：对 ``undeclared`` 写了它，守护者拒收（``kernel_wait.AwayUndeclaredError``）。两项时间
 都写是“且”。
 
-常驻的参与者（MCP 适配器、挂在后台的进程）不必定时点：按住门上的 ``POST /kernels/{name}/attend``，连接开着就算有人在，断开的
+常驻的参与者（MCP 门、挂在后台的进程）不必定时点：按住门上的 ``POST /kernels/{name}/attend``，连接开着就算有人在，断开的
 那一刻就算走了，不用它说一声“松开”。命令行是 ``kernel-wait attend build &``，curl 是
 ``curl -N -X POST http://127.0.0.1:8811/kernels/build/attend``。kernel 被回收时，按住的一方收到一条 ``ended``，连接随之结束。
 

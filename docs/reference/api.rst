@@ -99,10 +99,22 @@
 
 .. autofunction:: kernel_wait.header.options_help
 
+.. autofunction:: kernel_wait.header.option_help
+
+.. autofunction:: kernel_wait.header.same_kernel
+
 .. autodata:: kernel_wait.header.Reader
 
 .. autoexception:: kernel_wait.header.HeaderError
    :show-inheritance:
+
+## MCP 门
+
+``kernel_wait.mcp``：宿主只会说 MCP 的 Agent 经它管自己的 kernel。工具与拒绝的原话见 :doc:`spec` 的“MCP 门”。
+
+.. autoclass:: kernel_wait.mcp.McpDoor
+   :members: app, serving
+   :member-order: bysource
 
 ## kernel 里
 
