@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import anyio
 from fastapi import FastAPI, Request
@@ -28,10 +28,35 @@ from starlette.types import Receive, Scope, Send
 from kernel_wait import waiting
 from kernel_wait.attendance import attending, until_gone
 
+if TYPE_CHECKING:
+    from kernel_wait.mcp import McpDoor
+
 BROWSER = Path(__file__).with_name("browser")
 """页面工程的构建产物（``just web``）；不进 Git，构建以前不存在。"""
 
 type Seconds = Annotated[float | None, Field(gt=0)]
+
+
+class NoKernelError(LookupError):
+    """这个名字下没有 kernel：没有这个对象，或它是守护者、看板、在场簿。路由回 404，MCP 门交回同一句。"""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"没有叫 {name} 的 kernel")
+
+
+async def find_kernel(client: PythonClient, name: str) -> ObjectHandle[Any]:
+    """取这个名字的 kernel 的句柄。
+
+    :raises NoKernelError: 没有这个对象，或它不是 kernel（守护者、看板与在场簿也住在同一个目录里，它们没有格子可交）。
+    """
+
+    try:
+        handle = await client.get(name)
+    except ObjectNotFoundError:
+        raise NoKernelError(name) from None
+    if handle.descriptor.qualname != "Kernel":
+        raise NoKernelError(name)
+    return handle
 
 
 class CellRequest(BaseModel):
@@ -61,17 +86,22 @@ class WaitRequest(BaseModel):
     silence: Seconds = None
 
 
-def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
-    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，三条交回醒来那一页的路由，与按住的路由。
+def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None = None) -> FastAPI:
+    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，三条交回醒来那一页的路由，与按住的路由；
+    给了 MCP 门时它挂在 ``/mcp``。
 
     页面还没构建（``browser`` 不存在）时只是不挂 ``/`` 与 ``/assets``：协议、检查器与三条路由不必等页面。
 
     :param runtime: 守护者托在其中的 Runtime。
     :param browser: 页面构建产物的目录。
+    :param mcp: MCP 门（:class:`kernel_wait.mcp.McpDoor`）。同一个对象也交给 ``daemon(…, mcp=…)``：会话管理由守护者进入，
+        这里只挂它。
     """
 
     app = create_runtime_app(runtime)
     app.mount("/inspector", create_runtime_app(runtime, inspector=True), name="inspector")
+    if mcp is not None:
+        app.mount("/mcp", mcp.app, name="mcp")
 
     async def cell(name: str, body: CellRequest, request: Request) -> Response:
         """交一格并等，交回醒来那一页。"""
@@ -115,14 +145,18 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER) -> FastAPI:
     app.add_api_route("/kernels/{name:path}/wait", keep_waiting, methods=["POST"], response_class=PlainTextResponse)
     app.add_api_route("/kernels/{name:path}/attend", attend, methods=["POST"], response_class=PlainTextResponse)
     if browser.is_dir():
-        # 构建以 /assets/ 为基础路径，入口页里的脚本与样式都从这里取。
-        app.mount("/assets", StaticFiles(directory=browser), name="kernel-wait-assets")
-
-        async def page() -> FileResponse:
-            return FileResponse(browser / "index.html")
-
-        app.add_api_route("/", page, methods=["GET"], include_in_schema=False)
+        _mount_page(app, browser)
     return app
+
+
+def _mount_page(app: FastAPI, browser: Path) -> None:
+    # 构建以 /assets/ 为基础路径，入口页里的脚本与样式都从这里取。
+    app.mount("/assets", StaticFiles(directory=browser), name="kernel-wait-assets")
+
+    async def page() -> FileResponse:
+        return FileResponse(browser / "index.html")
+
+    app.add_api_route("/", page, methods=["GET"], include_in_schema=False)
 
 
 async def _page(runtime: Runtime, request: Request, name: str, wait: Callable[[ObjectHandle[Any]], Awaitable[waiting.Wakeup]]) -> Response:
@@ -134,12 +168,9 @@ async def _page(runtime: Runtime, request: Request, name: str, wait: Callable[[O
 
     async with PythonClient.local(runtime) as client:
         try:
-            handle = await client.get(name)
-        except ObjectNotFoundError:
-            handle = None
-        # 守护者与看板也住在同一个目录里，它们没有格子可交。
-        if handle is None or handle.descriptor.qualname != "Kernel":
-            return PlainTextResponse(f"没有叫 {name} 的 kernel", status_code=404)
+            handle = await find_kernel(client, name)
+        except NoKernelError as missing:
+            return PlainTextResponse(str(missing), status_code=404)
         try:
             woke = await _unless_gone(request, lambda: wait(handle))
         except CommandUnavailableError as refused:
@@ -199,11 +230,9 @@ async def _attendance(runtime: Runtime, name: str) -> Response:
 
     async with PythonClient.local(runtime) as client:
         try:
-            handle = await client.get(name)
-        except ObjectNotFoundError:
-            handle = None
-        if handle is None or handle.descriptor.qualname != "Kernel":
-            return PlainTextResponse(f"没有叫 {name} 的 kernel", status_code=404)
+            handle = await find_kernel(client, name)
+        except NoKernelError as missing:
+            return PlainTextResponse(str(missing), status_code=404)
         if (await handle.snapshot()).to_dict()["status"] == "stopping":
             return PlainTextResponse(f"kernel {name} 正在回收，按不住", status_code=409)
     return _Attending(runtime, name)

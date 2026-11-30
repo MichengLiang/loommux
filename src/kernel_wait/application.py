@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from functools import partial
 from os import PathLike
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import anyio
 import psutil
@@ -54,6 +54,9 @@ from kernel_wait.process import KernelProcess
 from kernel_wait.reader import Translator, pump
 from kernel_wait.recycling import recycle_idle
 from kernel_wait.selection import AwayUndeclaredError, Filter, Group, check
+
+if TYPE_CHECKING:
+    from kernel_wait.mcp import McpDoor
 
 # 看板一轮的间隔：top 的刷新量级。一轮只是每一生读三个 cgroup 文件，很便宜。
 BOARD_SECONDS = 2.0
@@ -212,6 +215,7 @@ async def daemon(
     startup: Sequence[str | PathLike[str]] = (),
     recycle_when: Mapping[Group, Filter] | None = None,
     url: str | None = None,
+    mcp: McpDoor | None = None,
 ) -> AsyncIterator[Daemon]:
     """守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
 
@@ -224,6 +228,8 @@ async def daemon(
     :raises AwayUndeclaredError: 给没声明的一组写了离开多久。
     :param url: kernel 连回守护者的地址，宿主开的那扇门：拉起每一生时写进它的环境，kernel 里的 ``Kernels`` 连它。
         None 时 kernel 里用不了 ``Kernels``。``kernel-wait serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
+    :param mcp: 挂在门上的 MCP 门，与交给 ``create_app`` 的是同一个对象。守护者在打开自己的对象以后进入它的会话管理，
+        收 kernel 之前退出：各个会话先结束，松开它们的按住（``docs/explanation/design.rst`` 的“MCP 那扇门”）。
     """
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
@@ -253,7 +259,8 @@ async def daemon(
             # 回收器看 daemon 对象的策略，所以在它打开以后起。
             tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID), name="kernel-wait recycling")
             try:
-                yield keeper
+                async with contextlib.nullcontext() if mcp is None else mcp.serving(runtime):
+                    yield keeper
             finally:
                 tasks.cancel_scope.cancel()
 

@@ -161,6 +161,12 @@ def options_help(reader: Reader = "cell") -> str:
     return "\n".join(lines)
 
 
+def option_help(flag: str) -> str:
+    """一个选项的说明，例如 ``option_help("--wait")``；MCP 门的 ``wait`` 工具用它说明与这个选项同义的结构化参数。"""
+
+    return _OPTIONS[flag]["help"]
+
+
 def _parse(arguments: str, reader: Reader = "cell") -> Header:
     try:
         tokens = shlex.split(arguments)
