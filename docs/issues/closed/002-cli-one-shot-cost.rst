@@ -235,3 +235,48 @@
 * 帮助与补全不连服务；格子头的语法只在 ``header.py`` 一处，命令行上的选项与源码第一行的格子头是同一套。
 * ``--source`` 不给时读 stdin 到底；一个程序一组命令，``kernel-wait --help`` 全看得到。
 * 常驻的命令（``board watch``、``kernel NAME watch``）照旧是完整客户端。
+
+## 解决
+
+:提交: ``d539bb7``
+
+修复落在设计上：设计 0c55aec 把命令行从“又一位客户端”改成信使，控制模型照它的寿命：一次调用一个请求，用 Hypermorph 的一次性
+终端投影（Hypermorph#151，hypermorph.oneshot）。实现 d539bb7：入口 kernel_wait/cli.py 只导入标准库、Hypermorph 的一次性运行器、
+kernel_wait.header 与 kernel_wait.names；daemon、board、kernel NAME 三组读随包的 oneshot.json 挂上，一条命令取一次描述核对契约、
+再打一次逐命令路由；cell、look、wait 用 post 打门上的三条路由，那一页原样写到 stdout；serve 与 watch 走到时才导入重的部分。
+帮助读随包的 help.json；两份生成物由 scripts/export_terminal.py 写出，测试核对逐字节一致。
+
+改后实测（2026-11-30，kernel-wait d539bb7、Hypermorph 4215f751 之后，本机回环，``--port 0 --announce`` 的真守护进程，
+.pyc 已热，各 7 次中位数；空解释器约 10 ms）：
+
+.. list-table::
+   :header-rows: 1
+
+   * - 命令
+     - 改前命令行
+     - 改后命令行
+     - curl 打路由
+   * - ``cell``（``pass``）
+     - 627 ms
+     - 54 ms
+     - 12 ms
+   * - ``look``
+     - 630 ms
+     - 53 ms
+     - 11 ms
+   * - ``wait``
+     - 624 ms
+     - 47 ms
+     - 6 ms
+   * - ``board snapshot``
+     - 460 ms
+     - 47 ms
+     - 4 ms
+
+改前一列取自本记录“现象与复现”的第一次测量；同一天 IO 压力下的复测在 0.6–0.75 s 之间，量级相同。改后与 curl 之差是解释器
+启动、导入入口（``-X importtime`` 累计约 29 ms，五次 28.5–30.1 ms；常量挪出 ``kernels.py`` 之前带着 ``asyncio`` 约 40 ms）与投影命令多取
+一次描述。
+
+新增的测试（tests/test_cli.py）：导入闭包里没有 httpx、typer、anyio、pydantic、IPython、jupyter_client、tiktoken、fastapi、asyncio；
+随包生成物与源码逐字节一致；帮助不连服务；投影命令拒收的终端合同；格子头两处都说由门判 422→2；board watch 到点退出 0；
+环境里的地址；其余旧测试改为进程内调用。
