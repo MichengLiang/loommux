@@ -7,8 +7,8 @@
 
 ## 现象与复现
 
-守护进程开着、kernel ``perf`` 空闲时，四个进程同时打 ``POST /kernels/perf/look``，每一眼 ``import time; time.sleep(0.3); 1``
-（2026-11-30）：
+守护进程开着、kernel ``perf`` 空闲时，四个进程同时打 ``POST /kernels/perf/look``，请求体
+``{"source": "import time; time.sleep(0.3); 1"}``（2026-11-30）：
 
 .. code-block:: text
 
@@ -16,6 +16,41 @@
    409 look is unavailable: 正在看 look-171，等它看完再看
    200 看一眼 · 303 ms: | 1
    409 look is unavailable: 正在看 look-171，等它看完再看
+
+复现脚本（2026-11-30 晚在 kernel-wait ``07286cc`` 上跑过，结果同上，那一眼的编号是 ``look-1``）：
+
+.. code-block:: python
+
+   """kernel-wait#003 的复现：kernel 空闲时，四位读者同时看一眼同一个 kernel。
+
+   在 workbench 根目录跑：``uv run --package kernel-wait python 003-glances.py``。守护进程与 kernel 跑完收掉。
+   """
+
+   import json
+   import os
+   import shutil
+   import signal
+   import subprocess
+
+   KERNEL_WAIT = shutil.which("kernel-wait")
+
+   # 读 --announce 报的那一行地址，不先探端口（见 kernel-wait#002 的测量脚本）。
+   daemon = subprocess.Popen([KERNEL_WAIT, "serve", "--port", "0", "--announce"], stdout=subprocess.PIPE, text=True)
+   url = daemon.stdout.readline().strip()
+   env = {key: value for key, value in os.environ.items() if key != "KERNEL_WAIT_NAME"} | {"KERNEL_WAIT_URL": url}
+   try:
+       subprocess.run([KERNEL_WAIT, "daemon", "create", "--name", "perf"], env=env, check=True, capture_output=True)
+       subprocess.run([KERNEL_WAIT, "wait", "perf", "--wait", "60", "--silence", "60"], env=env, check=True, capture_output=True)
+       # 每一眼睡 0.3 秒：四个请求几乎同时到，第一眼还没看完，后来的就撞上它。
+       body = json.dumps({"source": "import time; time.sleep(0.3); 1"})
+       look = ["curl", "-s", "-w", r"\n%{http_code}", "-X", "POST", "-H", "content-type: application/json", "-d", body]
+       readers = [subprocess.Popen([*look, f"{url}/kernels/perf/look"], stdout=subprocess.PIPE, text=True) for _ in range(4)]
+       for reader in readers:
+           *page, status = reader.communicate()[0].splitlines()
+           print(status, " | ".join(page))
+   finally:
+       daemon.send_signal(signal.SIGTERM)
+       print("守护进程退出码", daemon.wait(timeout=60))
 
 ## 原因
 

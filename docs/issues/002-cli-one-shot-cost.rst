@@ -43,7 +43,118 @@
 醒来那一页第一行写着 kernel 里的执行只用了 2–3 ms。回环上建一条 TCP 连接 0.35 ms（curl 的 ``time_connect``），复用连接
 也只省这么多；一次 ``cell``/``look`` 请求的首字节约 9.7 ms，几乎都是守护者在等 kernel、等观察、画那一页。并发时差距放大：
 8 个同时发，命令行 ``look`` 约 950 ms、curl 24 ms；32 个同时发，命令行 2.06 s、标准库小客户端 0.16 s（32 核，CPU 被重复的
-导入占满）。
+导入占满）。32 是这台机器的核数，挑它只为看满载时的样子，不是使用场景里的并发数。
+
+复测（2026-11-30 晚，Hypermorph 的导入合同落地以后：Hypermorph ``2556b667``、kernel-wait ``07286cc``）用下面的脚本，
+连跑两轮。命令行与 curl 两条路；后两列是子进程里的猴子补丁，仓库不改：字节先判，以及它再加上推迟 ``serve`` 的导入。
+
+.. code-block:: python
+
+   """kernel-wait#002 的测量：每条调用跑 7 次取中位数，命令行与 curl 两条路，外加两段子进程里的猴子补丁。
+
+   在 workbench 根目录跑：``uv run --package kernel-wait python 002-measure.py``。仓库不改；守护进程与 kernel 跑完收掉。
+   """
+
+   import os
+   import shutil
+   import signal
+   import statistics
+   import subprocess
+   import sys
+   import time
+
+   N = 7
+   KERNEL_WAIT = shutil.which("kernel-wait")
+
+   # --announce 让守护进程开始听以后往标准输出报一行实际地址：读这一行就知道它就绪了。
+   # 不先去探端口：WSL 的 mirrored 网络里连没人监听的 127.0.0.1 端口要挂约 127 秒才超时。
+   daemon = subprocess.Popen([KERNEL_WAIT, "serve", "--port", "0", "--announce"], stdout=subprocess.PIPE, text=True)
+   url = daemon.stdout.readline().strip()
+   env = {key: value for key, value in os.environ.items() if key != "KERNEL_WAIT_NAME"} | {"KERNEL_WAIT_URL": url}
+
+
+   def run(*argv: str) -> str:
+       return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout
+
+
+   def median_ms(*argv: str) -> float:
+       spans = []
+       for _ in range(N):
+           start = time.perf_counter()
+           run(*argv)
+           spans.append((time.perf_counter() - start) * 1000)
+       return statistics.median(spans)
+
+
+   def curl(path: str, body: str | None = None) -> list[str]:
+       method = ["-X", "POST", "-H", "content-type: application/json", "-d", body] if body is not None else []
+       return ["curl", "-sf", *method, f"{url}{path}"]
+
+
+   # 子进程里先装补丁、再导入命令行：字节先判（o200k 是字节级 BPE，token 数不超过 UTF-8 字节数，字节数在上界以内就不必取词表）；
+   # 推迟 serve 的导入（只有 serve 用的两个模块换成空壳，别的命令不碰它们）。
+   BYTES_FIRST = """
+   from kernel_wait import delivery
+   def deliver(raw, *, full_output):
+       text = delivery.visible(raw)
+       return text, full_output or len(text.encode()) <= delivery.LIMIT or delivery.tokens(text) <= delivery.LIMIT
+   delivery.deliver = deliver
+   """
+   SERVE_DEFERRED = """
+   import sys, types
+   sys.modules['hypermorph.http.server'] = types.SimpleNamespace(RuntimeServer=None)
+   sys.modules['kernel_wait.http'] = types.SimpleNamespace(create_app=None)
+   """
+
+
+   def patched(patch: str, *argv: str) -> list[str]:
+       program = patch + f"import sys\nfrom kernel_wait.cli import main\nsys.argv = {['kernel-wait', *argv]!r}\nmain()\n"
+       return [sys.executable, "-c", program]
+
+
+   try:
+       run(KERNEL_WAIT, "daemon", "create", "--name", "perf")
+       run(KERNEL_WAIT, "wait", "perf", "--wait", "60", "--silence", "60")  # 等它启动好
+       calls = {
+           "cell": (["cell", "perf", "--source", "pass"], "/kernels/perf/cell", '{"source": "pass"}'),
+           "look": (["look", "perf", "--source", "1"], "/kernels/perf/look", '{"source": "1"}'),
+           "wait": (["wait", "perf"], "/kernels/perf/wait", "{}"),
+           "board snapshot": (["board", "snapshot"], "/objects/board/snapshot", None),
+       }
+       print(f"{'':16}{'命令行':>10}{'curl':>10}{'字节先判':>10}{'两处合起来':>12}")
+       for name, (argv, path, body) in calls.items():
+           cli = median_ms(KERNEL_WAIT, *argv)
+           http = median_ms(*curl(path, body))
+           bytes_first = median_ms(*patched(BYTES_FIRST, *argv))
+           both = median_ms(*patched(BYTES_FIRST + SERVE_DEFERRED, *argv))
+           print(f"{name:16}{cli:>10.0f}{http:>10.1f}{bytes_first:>10.0f}{both:>12.0f}")
+       bare = median_ms(sys.executable, "-c", "pass")
+       imported = median_ms(sys.executable, "-c", "import kernel_wait.cli")
+       print(f"空解释器 {bare:.0f} ms；import kernel_wait.cli {imported:.0f} ms（含解释器）")
+   finally:
+       # SIGTERM：守护进程先收掉全部 kernel（各自的 cgroup scope 随之结束），再关网络。
+       daemon.send_signal(signal.SIGTERM)
+       print("守护进程退出码", daemon.wait(timeout=60))
+
+.. code-block:: text
+
+                          命令行      curl      字节先判       两处合起来
+   cell                   710      17.6       541         436
+   look                   745      15.0       568         415
+   wait                   715       6.3       580         416
+   board snapshot         566       5.4       555         415
+   空解释器 11 ms；import kernel_wait.cli 453 ms（含解释器）
+
+   cell                   695      14.0       541         422
+   look                   692      13.3       550         420
+   wait                   775       8.0       628         466
+   board snapshot         624       5.5       602         466
+   空解释器 12 ms；import kernel_wait.cli 489 ms（含解释器）
+
+这两轮都比上面那张表慢一成左右：那时机器的 IO 压力时有时无，稍早同一台机器上另一次量 ``import kernel_wait.cli`` 是约 405 ms。同一轮里的
+几列可以互相比，跨轮的数只看量级。量级没有变：命令行约 0.7 s，curl 5–18 ms；两处补丁合起来省约 280 ms，仍是 curl 的
+二三十倍。Hypermorph 的包根变成目录没让命令行变快：命令行在顶层导入 ``PythonClient``、``Runtime``、``describe_type`` 与
+``TyperProjection``，省下的那部分它拿不到。
 
 ## 原因
 
@@ -58,7 +169,11 @@
   * ``cli.py:112-114`` 在模块顶层 ``describe_type(Daemon)``、``describe_type(Kernel)``、``describe_type(Board)``，为的是 Typer 投影
     “帮助不连服务”；领域类住在 ``application.py``、``kernel.py``，于是 jupyter_client（经 ``process.py``，约 75 ms）与整个 IPython
     （``kernel.py:36`` 的 ``HistoryAccessor``，约 50 ms）随之进来；
-  * ``import hypermorph`` 约 120 ms：包根把全部工具立即导入（Hypermorph 的事，见那边的导入合同）。
+  * ``import hypermorph`` 约 120 ms：写下时包根把全部工具立即导入。Hypermorph 的导入合同（那边设计文档的“导入：包根是目录”）落地以后
+    包根只剩一份目录，但命令行顶层要的客户端、运行时、描述与 Typer 投影仍是一份闭包，所以复测没有变小。
+
+  这几块是从 ``-X importtime`` 的累计列读的，累计里含着共同的依赖（pydantic、anyio 这些只导入一次，却记进最先碰到它的
+  那一块），彼此重叠：170、75、50、120 加起来超过 385，不能相加。每一块说的是“单把它推迟能省多少”的量级。
 * 加载 ``o200k_base`` 词表约 150 ms：``delivery.py:73`` 的 ``tokens()`` 不论文字多短都取词表，空输出也付。其中下载早已缓存
   （``/tmp/data-gym-cache/``），Python 解析 20 万条 base64 约 80 ms，Rust 构造 ``CoreBPE`` 约 55–75 ms；后者是进程内存里的结构，
   存不进文件。只看字节数先判一次（o200k 是字节级 BPE，token 数不超过 UTF-8 字节数）可省掉它：实测 617 → 468 ms。
@@ -69,6 +184,13 @@
 
 门上的路由（``http.py:123``）在服务端调同一组函数画同一页，词表在守护进程里只加载一次，所以 curl 13 ms 拿到的页与命令行
 逐字相同。
+
+这是设计的缺陷，不只是实现慢。设计文档“考虑过、因何不取”否掉“命令行像 curl 一样敲 HTTP 路由”，凭的是“命令行手里就有同一组
+函数，绕一道路由只是多一层网络形状的转述”；实测推翻了这个前提：手里那组函数每次要付六百多毫秒，路由十几毫秒。前提错了，
+修复要落在设计上（推翻那一条，重写命令行的控制模型），不是在实现里挤时间。
+
+为什么一次性调用的这份成本要紧：命令行是主要的入口。小亮 2026-11-30：“命令行的场景肯定就是高频的……主流的使用的入口……
+需要精心的调整、设计、适配。”只有 Bash 的 Agent 每一轮都走它。
 
 ## 方向
 
@@ -95,7 +217,7 @@
   这个工作区对“第二份”的答案。
 * **在命令行旁另起一个常驻进程（Mercurial 的 chg、Nailgun 那样）。** 常驻的热进程已经有了，就是守护者与它的门；再起一个是
   第二份热缓存。
-* **只做推迟导入与字节先判。** 能到约 370 ms，仍比打路由慢十倍，且一次性的进程照旧背着观察会话与完整客户端。
+* **只做推迟导入与字节先判。** 能到约 370 ms（导入合同之后那两轮约 420 ms），仍比打路由慢二三十倍，且一次性的进程照旧背着观察会话与完整客户端。
 
 纯 curl 走过一轮（领、等、交多行格子、出错、忙时再交、翻历史、中断、回收）：路由好用，那一页与响应头（slot、ticket、reason）
 都在。磕绊在客户端手感：多行源码要先编成 JSON（借 ``jq -n --arg``）；409 时 curl 仍以 0 退出，加 ``-f`` 又吞掉原因；每次写 URL；
