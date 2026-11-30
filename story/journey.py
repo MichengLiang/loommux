@@ -543,7 +543,7 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     current = (await snapshot(stale))["touched"]
     await row_until(lambda row: row.get("touched") == current)
     # 照页面的“选中合筛选的”：问看板的 select，拿它交回的那一刻去收；与自动回收是同一条规则。
-    picks = await board.select("undeclared", {"idle_minutes": None, "running": "exclude"})
+    picks = await board.select("undeclared", {"idle_minutes": None, "away_minutes": None, "running": "exclude"})
     pick = next(pick for pick in picks if pick["name"] == "stale")
     assert pick["touched"] == current, (pick, current)
     await stale.recycle(seen=pick["touched"])
@@ -551,11 +551,11 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     assert gone.reason == "reached" and "stale" not in await directory(bench.client), gone.state
     tell("照筛选挑出 stale（board.select），带着它交回的那一刻回收：收掉了，目录与看板上都没有 stale")
 
-    policy = {"idle_minutes": 60, "running": "include"}
+    policy = {"idle_minutes": 60, "away_minutes": None, "running": "include"}
     await daemon.set_recycle_when("undeclared", policy)
     assert (await snapshot(daemon))["recycle_when"] == {"undeclared": policy}
     try:
-        await daemon.set_recycle_when("undeclared", {"idle_minutes": None, "running": "exclude"})
+        await daemon.set_recycle_when("undeclared", {"idle_minutes": None, "away_minutes": None, "running": "exclude"})
     except kernel_wait.TimelessPolicyError as refused:
         timeless = str(refused)
     else:

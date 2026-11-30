@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import Annotated, Any, Literal, NamedTuple, NotRequired, TypedDict
+from typing import Annotated, Any, Literal, NamedTuple, TypedDict
 
 from annotated_types import Ge
 from hypermorph import Description, Title
@@ -34,13 +34,10 @@ class Filter(TypedDict):
         Title("最后操作超过（分钟）"),
         Description("最后一次被使用者操作以来过了这么多分钟；空着是不按它筛"),
     ]
-    # 可以不写：没声明过的一组用不上它，老写法照旧成立。
-    away_minutes: NotRequired[
-        Annotated[
-            Annotated[int, Ge(1)] | None,
-            Title("离开超过（分钟）"),
-            Description("此刻这一家没人按住，离最晚一次见到人过了这么多分钟；只对有声明的一组；空着是不按它筛"),
-        ]
+    away_minutes: Annotated[
+        Annotated[int, Ge(1)] | None,
+        Title("离开超过（分钟）"),
+        Description("此刻这一家没人按住，离最晚一次见到人过了这么多分钟；只对有声明的一组；空着是不按它筛"),
     ]
     running: Annotated[
         Running,
@@ -111,7 +108,7 @@ def sights_of(rows: Mapping[str, Mapping[str, Any]]) -> dict[str, Sight]:
 def check(group: Group, condition: Filter) -> None:
     """离开只对有声明的一组有意义：对没声明的一组写了它就拒收。"""
 
-    if group == "undeclared" and condition.get("away_minutes") is not None:
+    if group == "undeclared" and condition["away_minutes"] is not None:
         raise AwayUndeclaredError("没声明过在场的一组没有离开的时刻：离开多久只对有声明的一组写；这一组看最后操作")
 
 
@@ -120,7 +117,7 @@ def _apart_from_time(sight: Sight, condition: Filter) -> bool:
 
     if sight.status == "stopping":
         return False
-    if condition.get("away_minutes") is not None and sight.attendees > 0:
+    if condition["away_minutes"] is not None and sight.attendees > 0:
         return False
     match condition["running"]:
         case "exclude":
@@ -151,7 +148,7 @@ def _due(tree: Sight, condition: Filter) -> datetime | None:
     moments: list[datetime] = []
     if (idle := condition["idle_minutes"]) is not None:
         moments.append(tree.touched + timedelta(minutes=idle))
-    if (away := condition.get("away_minutes")) is not None:
+    if (away := condition["away_minutes"]) is not None:
         # 有声明的一组才写它（check），所以这一家有最后见到。
         assert tree.last_seen is not None
         moments.append(tree.last_seen + timedelta(minutes=away))

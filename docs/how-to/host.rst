@@ -90,7 +90,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
 .. code-block:: python
 
-   idle = {"idle_minutes": 30, "running": "exclude"}     # 在跑的也收写 "include"，只收在跑的写 "only"
+   idle = {"idle_minutes": 30, "away_minutes": None, "running": "exclude"}     # 在跑的也收写 "include"，只收在跑的写 "only"
    for pick in await board.select("undeclared", idle):    # 没人声明过在场的一组；另一组见下文“在场”
        try:
            await (await bench.client.get(pick["name"])).recycle(seen=pick["touched"])
@@ -122,7 +122,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 ### 自动回收
 
 自动回收就是把筛选存下来，每组至多一条，由守护者一直照着收，默认关。托管时打开：
-``partial(kernel_wait.daemon, recycle_when={"undeclared": {"idle_minutes": 180, "running": "exclude"}, "declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}})``，
+``partial(kernel_wait.daemon, recycle_when={"undeclared": {"idle_minutes": 180, "away_minutes": None, "running": "exclude"}, "declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}})``，
 或守护进程 ``--recycle-after 180 --recycle-away 30``（``--recycle-running include`` 两组在跑的都收）；运行中
 ``await daemon.set_recycle_when("declared", 筛选)`` 换掉一组的那一条，``await daemon.set_recycle_when("declared")`` 关掉它。
 存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``kernel_wait.TimelessPolicyError``）。守护者

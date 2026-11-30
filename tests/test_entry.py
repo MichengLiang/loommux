@@ -57,7 +57,7 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
                     assert state["url"] == address
                     # 选项拼成每组一条筛选，与页面上“设为自动回收”存下的是同一种值。
                     assert state["recycle_when"] == {
-                        "undeclared": {"idle_minutes": 60, "running": "include"},
+                        "undeclared": {"idle_minutes": 60, "away_minutes": None, "running": "include"},
                         "declared": {"idle_minutes": None, "away_minutes": 30, "running": "include"},
                     }
         finally:

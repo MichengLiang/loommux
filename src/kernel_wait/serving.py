@@ -121,7 +121,7 @@ def main(arguments: Sequence[str]) -> int:
     running = said.recycle_running or "exclude"
     recycle_when: dict[Group, Filter] = {}
     if said.recycle_after is not None:
-        recycle_when["undeclared"] = Filter(idle_minutes=said.recycle_after, running=running)
+        recycle_when["undeclared"] = Filter(idle_minutes=said.recycle_after, away_minutes=None, running=running)
     if said.recycle_away is not None:
         recycle_when["declared"] = Filter(idle_minutes=None, away_minutes=said.recycle_away, running=running)
     return serve(host=said.host, port=said.port, startup=said.startup, recycle_when=recycle_when, announce=said.announce)

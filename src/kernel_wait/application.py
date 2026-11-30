@@ -109,7 +109,7 @@ def _rule(group: Group, condition: Filter) -> Filter:
     离开只对有声明的一组有意义（``selection.check``）。"""
 
     check(group, condition)
-    if condition["idle_minutes"] is None and condition.get("away_minutes") is None:
+    if condition["idle_minutes"] is None and condition["away_minutes"] is None:
         raise TimelessPolicyError(
             "自动回收的筛选要写时间（最后操作或离开超过多少分钟）：没有时间，每个 kernel 一申请就合上，存下来就是一开就收"
         )

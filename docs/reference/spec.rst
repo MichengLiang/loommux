@@ -62,7 +62,7 @@ kernel 里没有地址。
    自动回收声明过在场的一组：这一家此刻没人按住、离开超过这么多分钟的收掉；不给时这一组不自动收。
 ``--recycle-running {exclude,include,only}``
    自动回收时在跑的怎样对待：不收（默认）、也收、只收在跑的；两组都用。``--recycle-after`` 拼成没声明的一组的
-   ``{"idle_minutes": MINUTES, "running": …}``，``--recycle-away`` 拼成有声明的一组的
+   ``{"idle_minutes": MINUTES, "away_minutes": null, "running": …}``，``--recycle-away`` 拼成有声明的一组的
    ``{"idle_minutes": null, "away_minutes": MINUTES, "running": …}``；只给它、两样时间都不给是用法错（退出码 2），在绑端口
    之前就报。
 ``--announce``
@@ -141,13 +141,13 @@ kernel 里没有地址。
 
 ### 筛选
 
-``Filter``（``kernel_wait/selection.py``）是一个值，人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
+``Filter``（``kernel_wait/selection.py``）是一个值，三个字段都要写（不按的时间写 None），人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
 （``Group``）：``declared`` 是有人声明过在场的一家，``undeclared`` 是没有的（见对象 ``presence``）；一行在哪一组，看它那一行的
 ``last_seen`` 是不是 None。
 
 * ``idle_minutes``（标题“最后操作超过（分钟）”）：``int``（不小于 1）或 None。一行的 ``touched`` 早于此刻减去这么多分钟
   才合；None 是不按时间筛。
-* ``away_minutes``（标题“离开超过（分钟）”，可以不写，不写同 None）：``int``（不小于 1）或 None。一行所在的那一家此刻没人
+* ``away_minutes``（标题“离开超过（分钟）”）：``int``（不小于 1）或 None。一行所在的那一家此刻没人
   按住（``attendees`` 为 0）、且 ``last_seen`` 早于此刻减去这么多分钟才合；None 是不按它筛。只对 ``declared`` 一组：对
   ``undeclared`` 写了它，``select`` 与 ``set_recycle_when`` 抛 ``AwayUndeclaredError``。
 * ``running``（标题“在跑的”）：``exclude``（不选在跑的）、``include``（也选）、``only``（只选在跑的）。“在跑”是看板那一行的

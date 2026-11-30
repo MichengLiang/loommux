@@ -76,7 +76,7 @@ def later(minutes: float) -> Callable[[], datetime]:
 
 async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_running_work() -> None:
     async with (
-        keeper({"undeclared": Filter(idle_minutes=60, running="exclude")}) as (runtime, _kernels, client),
+        keeper({"undeclared": Filter(idle_minutes=60, away_minutes=None, running="exclude")}) as (runtime, _kernels, client),
         anyio.create_task_group() as tasks,
     ):
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
@@ -89,7 +89,7 @@ async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_runn
 async def test_a_policy_that_includes_running_ones_recycles_them_too() -> None:
     # 一个永不结束的监视、一格死循环，正是最像领了忘了收的；筛选说也收，它们就照收。
     async with (
-        keeper({"undeclared": Filter(idle_minutes=60, running="include")}) as (runtime, _kernels, client),
+        keeper({"undeclared": Filter(idle_minutes=60, away_minutes=None, running="include")}) as (runtime, _kernels, client),
         anyio.create_task_group() as tasks,
     ):
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
@@ -105,11 +105,11 @@ async def test_nothing_is_recycled_while_the_policy_is_off_or_the_limit_is_not_r
         assert (await statuses(client))["idle"] == "idle"
 
         daemon = await client.get(DAEMON_ID)
-        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=60, running="exclude"))
+        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"))
         await anyio.sleep(0.2)
         assert (await statuses(client))["idle"] == "idle", "最后操作才过了 30 分钟"
 
-        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=20, running="exclude"))
+        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=20, away_minutes=None, running="exclude"))
         await recycled(client, "idle")
         tasks.cancel_scope.cancel()
 
@@ -119,7 +119,7 @@ async def test_a_policy_without_time_is_refused() -> None:
     async with keeper(None) as (_runtime, _kernels, client):
         daemon = await client.get(DAEMON_ID)
         with pytest.raises(TimelessPolicyError):
-            await daemon.set_recycle_when("undeclared", Filter(idle_minutes=None, running="exclude"))
+            await daemon.set_recycle_when("undeclared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
         with pytest.raises(TimelessPolicyError):
             await daemon.set_recycle_when("declared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
         # 离开只对有声明的一组有意义。
@@ -127,7 +127,7 @@ async def test_a_policy_without_time_is_refused() -> None:
             await daemon.set_recycle_when("undeclared", Filter(idle_minutes=60, away_minutes=30, running="exclude"))
         assert (await daemon.snapshot())["recycle_when"] == {}
         # 每组一条，各设各的、各关各的。
-        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=5, running="only"))
+        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=5, away_minutes=None, running="only"))
         await daemon.set_recycle_when("declared", Filter(idle_minutes=None, away_minutes=30, running="exclude"))
         await daemon.set_recycle_when("undeclared")
         assert (await daemon.snapshot())["recycle_when"] == {"declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}}
@@ -136,19 +136,21 @@ async def test_a_policy_without_time_is_refused() -> None:
             python="python",
             startup=[],
             open_kernel=lambda name, cwd: None,
-            recycle_when={"undeclared": Filter(idle_minutes=None, running="include")},
+            recycle_when={"undeclared": Filter(idle_minutes=None, away_minutes=None, running="include")},
         )
 
 
 async def test_the_board_selects_with_the_same_rule() -> None:
     async with keeper(None) as (_runtime, _kernels, client):
         board = await client.get(BOARD_ID)
-        picks = await board.select("undeclared", Filter(idle_minutes=None, running="only"))
+        picks = await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="only"))
         assert sorted(pick["name"] for pick in picks) == ["busy", "watching"]
-        assert sorted(pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, running="exclude"))) == ["idle"]
+        assert sorted(
+            pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
+        ) == ["idle"]
         # 刚申请：最后操作就是此刻，不到一分钟。
-        assert await board.select("undeclared", Filter(idle_minutes=1, running="include")) == []
-        assert await board.select("declared", Filter(idle_minutes=None, running="include")) == []
+        assert await board.select("undeclared", Filter(idle_minutes=1, away_minutes=None, running="include")) == []
+        assert await board.select("declared", Filter(idle_minutes=None, away_minutes=None, running="include")) == []
         snapshot = await board.snapshot()
         assert all(pick["touched"] == snapshot["kernels"][pick["name"]]["touched"] for pick in picks)
 
@@ -184,8 +186,12 @@ async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:
         row = await board_row(client, "idle", lambda row: row["last_seen"] is not None)
         assert row["attendees"] == 0
         board = await client.get(BOARD_ID)
-        assert [pick["name"] for pick in await board.select("declared", Filter(idle_minutes=None, running="exclude"))] == ["idle"]
-        assert "idle" not in {pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, running="include"))}
+        assert [
+            pick["name"] for pick in await board.select("declared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
+        ] == ["idle"]
+        assert "idle" not in {
+            pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="include"))
+        }
         for wrong in ("nobody", BOARD_ID, PRESENCE_ID):
             with pytest.raises(NotAKernelError):
                 await presence.heartbeat(wrong)

@@ -172,19 +172,40 @@ def test_a_bash_agent_selects_with_the_same_filter(daemon_url: str, run) -> None
     # 看板的 select 是投影出来的命令：参数写一段 JSON，就是页面上那个筛选（design.rst 的“最后操作与回收”）。
     _create(run, daemon_url, "picked")
     code, out, err = run(
-        "--url", daemon_url, "board", "select", "--group", "undeclared", "--condition", '{"idle_minutes": null, "running": "exclude"}'
+        "--url",
+        daemon_url,
+        "board",
+        "select",
+        "--group",
+        "undeclared",
+        "--condition",
+        '{"idle_minutes": null, "away_minutes": null, "running": "exclude"}',
     )
     assert code == 0, err
     assert "picked" in {pick["name"] for pick in json.loads(out)["value"]}, out
     code, out, err = run(
-        "--url", daemon_url, "board", "select", "--group", "undeclared", "--condition", '{"idle_minutes": 60, "running": "include"}'
+        "--url",
+        daemon_url,
+        "board",
+        "select",
+        "--group",
+        "undeclared",
+        "--condition",
+        '{"idle_minutes": 60, "away_minutes": null, "running": "include"}',
     )
     assert code == 0 and "picked" not in out, (out, err)
     # 点一下（在场簿的 heartbeat，design.rst 的“在场”）：它这一家搬进有声明的一组。
     code, out, err = run("--url", daemon_url, "presence", "heartbeat", "--name", "picked")
     assert code == 0, err
     code, out, err = run(
-        "--url", daemon_url, "board", "select", "--group", "declared", "--condition", '{"idle_minutes": null, "running": "exclude"}'
+        "--url",
+        daemon_url,
+        "board",
+        "select",
+        "--group",
+        "declared",
+        "--condition",
+        '{"idle_minutes": null, "away_minutes": null, "running": "exclude"}',
     )
     assert code == 0 and "picked" in {pick["name"] for pick in json.loads(out)["value"]}, (out, err)
     code, _, err = run("--url", daemon_url, "presence", "heartbeat", "--name", "nobody")
