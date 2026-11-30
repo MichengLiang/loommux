@@ -926,21 +926,28 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 调用是一个新进程，手里什么都留不住，所以每次带上地址、kernel 的名字与这一格要说的话。IPython 里句柄留在命名空间，
 写得短一些；能力是同一份。
 
-所以守护者的每一样公共能力都有一条命令。命令行（``kernel_wait/cli.py``，装好以后是 ``kernel-wait``）是这个包里的程序，
-也就是又一位客户端：它连上守护者（``PythonClient.remote(url)``），取到句柄，调用 IPython 里同样的那组函数。来路两种：
+所以守护者的每一样公共能力都有一条命令。命令行（``kernel_wait/cli.py``，装好以后是 ``kernel-wait``）是一位信使：每次
+调用一个新进程，把这一次的话递到守护者的门上，把回答带回来，自己不留也不等。等待与画页住在门里那位观察者身上（上一节）：
+它常驻，模块与词表都是热的，画页调的就是 IPython 里同样的那组函数，规则只有一份。命令行若也在自己的进程里连上守护者、
+等、画页，每次调用都把这一整套从零装一遍（实测一次约 0.7 秒，门交回同一页十几毫秒；复现见 kernel-wait#002）。所以
+命令行的控制模型照它的寿命来：一次调用一个请求，用 Hypermorph 的一次性终端投影（Hypermorph 的
+``docs/explanation/one-shot-terminal.rst``）。入口模块只导入标准库与它的运行器，包根本来就按需导入。来路三种：
 
-* 对象的命令由 Hypermorph 的 ``hypermorph.typer`` 从描述投影（``TyperProjection``）：``daemon`` 的 ``create``、
-  ``set_recycle_when``，看板的 ``select``，每个 kernel 的 ``submit``、``look``、``history``、``interrupt``、``restart``、
-  ``recycle``，外加 SDK 给每个对象的 ``snapshot`` 与 ``watch``。子命令名、参数名、说明、默认值与约束都取自描述，也就是
-  “在声明处说话”写下的注解与 docstring；帮助与补全不连服务。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
+* 对象的命令由 Hypermorph 的 ``hypermorph.oneshot`` 从描述投影：``daemon`` 的 ``create``、``set_recycle_when``，看板的
+  ``select``，每个 kernel 的 ``submit``、``look``、``history``、``interrupt``、``restart``、``recycle``，外加 SDK 给每个对象的
+  ``snapshot`` 与 ``watch``。子命令名、参数名、说明与输入写法取自描述，也就是“在声明处说话”写下的注解与 docstring；
+  它们只在源码改动时变，所以开发时把 ``Daemon``、``Board``、``Kernel`` 三个类的描述写成生成物 ``kernel_wait/oneshot.json``，
+  随包发出，测试核对它与源码一致。运行时读它挂到 argparse 树上，帮助不连服务；一条命令取一次描述核对契约，再打一次
+  逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
   ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``KERNEL_WAIT_URL``，没有时是
   ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同），``--caller`` 署名（默认取 ``KERNEL_WAIT_NAME``）：在 kernel 里
   起的命令行连的是这个 kernel 的守护者，署的是这个 kernel 的名字（下文“kernel 里的 Kernels”）。环境里有
   ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``，说的是“我在一个 kernel 里，它的守护者没有交出地址”：这时不退回
   8811，那里可能是另一个守护者，也可能没人听；没写 ``--url`` 就报错，说清缘故（实测退回时连上的是 8811 上另一个守护者，
   按下的命令落在别人的 kernel 上）。
-* 观察者那一侧的 ``cell``、``look``、``wait`` 不是对象的命令（上文“等待属于观察者”），手写：连上、取句柄、调用同名的
-  函数、把醒来那一页打到 stdout。起守护进程的 ``serve`` 也手写：它是宿主，不是客户端。
+* 观察者那一侧的 ``cell``、``look``、``wait`` 不是对象的命令（上文“等待属于观察者”），手写：打门上的三条路由（上一节），
+  请求体是选项解析出的字段与要交的文字，用一次性投影的 ``post`` 发出，交回的那一页原样打到 stdout。
+* 起守护进程的 ``serve`` 也手写：它是宿主，不是信使；走到它时才导入守护者、门与服务器的全部。
 
 .. code-block:: text
 
@@ -952,10 +959,10 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
    kernel-wait [--url URL] look build --source 'progress'
    kernel-wait [--url URL] wait build [--watch NAME]... [--wait SECONDS] [--silence SECONDS]
 
-**等就是一次工具调用不返回。**站在 Agent 那一侧：命令行这个进程挂在一个观察上，守护者与 kernel 照常跑；几个 Agent
-同时等，就是几个这样的进程各自挂着。等到了，那一页打出来，进程退出。两个闹钟默认各 10 秒，所以命令总会回来，早于
+**等就是一次工具调用不返回。**站在 Agent 那一侧：命令行这个进程挂在一个请求上，门里那位观察者替它等，守护者与 kernel
+照常跑；几个 Agent 同时等，就是几个这样的请求各自挂着。等到了，那一页交回、打出来，进程退出。两个闹钟默认各 10 秒，所以命令总会回来，早于
 Bash 工具自己的超时；格子没跑完，那一页写它还在跑，附最后几行，接着等就再调 ``wait``。被 ESC、Ctrl+C 或工具的超时
-结束，是观察者走开：守护者那边没有东西要收拾，格子与监视照常跑；下一次 ``wait`` 的第一帧先查此刻，已经结束的立即
+结束，连接随之断开，就是观察者走开：门里那次等待随之取消，格子与监视照常跑；下一次 ``wait`` 的第一帧先查此刻，已经结束的立即
 交回。不想等了与停下这一格是两件事：停下用 ``kernel NAME interrupt``；命令行收到 Ctrl+C 只收好这次观察，以 130 退出，
 不碰 kernel（上文“中断只打前台”，kernel-wait 为什么存在）。
 
@@ -974,17 +981,19 @@ IPython 调的是同一个函数：
 **输出与退出码。**投影的命令照 Hypermorph 的终端合同：stdout 一行 JSON ``{"value": …}``，诊断在 stderr，退出码
 0、1、2、130、143。手写的三条交回那一页：stdout 原样是它，与 IPython 里显示的 ``Wakeup``、路由交回的 ``text/plain``
 逐字相同；拿到那一页就以 0 退出，不论醒来的原因：原因是那一页的第一行，格子里的错误是那一页的内容，不是命令的失败。
-拿不到那一页时非零，原因一行写在 stderr：格子头的语法不对、同一个说法两处都说了，2（用法错，与终端合同同一个数）；
-没有这个 kernel、守卫拒收、连不上，1；Ctrl+C，130。
+拿不到那一页时非零：格子头的语法不对、同一个说法两处都说了，2（用法错，与终端合同同一个数；选项在本地就解析，源码里的
+格子头由门判，回 422）；没有这个 kernel、守卫拒收，1，门交回的那句原因写在 stderr；连不上、回答没到，1，Ctrl+C，130，
+诊断照一次性投影的合同由 ``post`` 写。
 
 **说明与选项只维护一份。**
 
-* 帮助取自函数本身：手写的命令用 ``inspect.getdoc`` 取同名函数的 docstring 作帮助，首行作短帮助。看帮助时导入
-  ``kernel_wait.waiting`` 不连服务，Typer 本来就从 ``__doc__`` 取帮助。投影的命令取自对象描述。
+* 帮助取自函数本身：手写的命令以同名函数的 docstring（``inspect.getdoc``）作帮助，首行作短帮助。docstring 与对象描述一样
+  只在源码改动时变，开发时与投影的生成物一起写成 ``kernel_wait/help.json``，测试核对它与源码一致；看帮助时不导入
+  ``kernel_wait.waiting``，也不连服务。投影的命令取自对象描述。
 * ``cell``、``look``、``wait`` 的选项就是格子头的语法：命令不声明它们，把剩下的参数原样交给 ``header.py`` 的解析器，写错、
   缩写都照格子头的规矩拒。选项的说明写在那个解析器上，命令的帮助读那一处。命令行上写选项与在源码第一行写格子头是同一
   套语法；两处都说了同一件事，``cell`` 照旧报“只在一处说”。同一个解析器按读者收选项：``look`` 不认 ``--watch``，
-  ``wait`` 不认 ``--full-output``。
+  ``wait`` 不认 ``--full-output``。解析器只导入标准库：IPython 的输入清理只有 kernel 那一侧化掉格子头时用，在那里才导入。
 * 命令行自己只多一个 ``--source``：要交的文字，与投影出来的 ``submit``、``look`` 同名。不给时读 stdin：Bash 里用 heredoc
   写多行，不和引号较劲。
 
@@ -1110,8 +1119,9 @@ kernel 作为客户端去用守护者。
      - 台镜（``projects/benchglass``）与 Hypermorph 的管家示例
      - ``http.py`` 的装配；符号链接指向已安装包的 JavaScript；壳与组件按拷贝对齐
    * - 对象的命令投影成命令行，位置参数挑实例
-     - Hypermorph 的 ``hypermorph.typer``（``docs/reference/typer.rst``）与木棉琴房的 ``room`` 一组
-     - 帮助不连服务，连接与挑实例由应用的上下文交出；终端合同（stdout 一行 JSON、退出码）
+     - Hypermorph 的一次性终端投影 ``hypermorph.oneshot``（``docs/reference/one-shot-terminal.rst``）与木棉琴房的 ``room`` 一组
+     - 命令行的寿命决定它的控制模型：静态的在开发时生成、运行时一次请求；帮助不连服务，挑实例由应用的树交出；
+       终端合同（stdout 一行 JSON、退出码）
    * - 最后操作只记使用者发来的
      - loommux 租约的 ``requested_at``（loommux 的 ``docs/kernel-resource-daemon-design.md`` 第 5 节）
      - 客户端发来的请求才证明它来过；操作完成与 kernel 自己的动静不算
@@ -1191,18 +1201,20 @@ kernel 作为客户端去用守护者。
 
 **另造 ``read_output``、``search_output``。**见“在 kernel 里读这一生的输出”。
 
-**命令行像 curl 一样敲 HTTP 路由。**命令行是这个包里的程序，手里就有同一组函数；绕一道路由，只是多一层网络形状的
-转述。路由留给手里没有这个包的读者。
+**命令行是又一位客户端：在自己的进程里连上守护者、等、画页。**这一条曾经以“命令行手里就有同一组函数，绕一道路由只是
+多一层网络形状的转述”否掉打路由。手里的这组函数并不便宜：每次调用都要导入 Hypermorph 的客户端、jupyter_client、
+IPython，加载 ``o200k_base`` 词表，建一个 HTTPX 客户端，一次约 0.7 秒；门里那位常驻的观察者交回同一页十几毫秒
+（kernel-wait#002）。规则只有一份这件事，靠的是画页只在一个函数里，不靠每位读者在自己身上重做一遍；门调的就是它。
 
 **手写的命令用 Hypermorph 的 ``run_application``，或照投影的合同交 ``{"value": 那一页}``。**那一页是给读的，JSON 把
 换行写成 ``\n``；``run_application`` 交出值以后等停止请求，适合“进入一个应用、等它说走”，不是一次等待。路由交回的也是
 纯文字。
 
-**在 Typer 里为 ``cell``、``look``、``wait`` 声明 ``--wait``、``--silence`` 这些选项。**一个语法两份，迟早对不上，格子头的
+**在命令行的树上为 ``cell``、``look``、``wait`` 另外声明 ``--wait``、``--silence`` 这些选项。**一个语法两份，迟早对不上，格子头的
 规矩（不缩写、不收位置参数）也得再写一遍。
 
-**用 AST 静态读 docstring 作帮助。**AST 用在不能导入的地方（docparts 就这样读）；看帮助时导入这几个模块不连服务，运行时
-取到的就是同一份。
+**看帮助时导入 ``kernel_wait.waiting`` 取 docstring，或用 AST 现读源码。**导入它要装起整套观察者，看一次帮助付一次全价；
+AST 现读要随包带源码、每次解析。docstring 只在源码改动时变，开发时写进生成物，测试守着它与源码一致。
 
 **命令行的 ``wait`` 带票号。**主壳此刻只有一格，票号是 ``cell`` 内部的记账；无状态的调用方每次带上 kernel 的名字就够。
 
