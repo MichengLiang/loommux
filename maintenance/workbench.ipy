@@ -30,15 +30,23 @@ just = local["just"].with_cwd(kw)
     "https://github.com/ipython/ipykernel/issues/881",
     # 设计文档“边界”：前台的 anyio.run_process 中断不下来；修好就改那一条边界。
     "https://github.com/agronholm/anyio/issues/1518",
+    # 关 anyio#1518 的修复 PR（社区写的）。issue 要等它合并、发版才关，订阅 PR 本身早一步知道；合并以后同上一条。
+    "https://github.com/agronholm/anyio/pull/1522",
     # 设计文档“边界”：一眼与前台一格交错时，IPython 给 %notebook 收输出的那份捕获摘不掉。
     "https://github.com/ipython/ipython/issues/15490",
     # 规格“输出”与设计文档“边界”：子壳里的请求（一眼）改写后台线程输出的退路。
     "https://github.com/ipython/ipykernel/issues/1603",
+    # 关 ipykernel#1603 的修复 PR（社区写的）；合并以后同上一条。
+    "https://github.com/ipython/ipykernel/pull/1609",
     # 设计文档约束表与“守护者不在了，这一生自己收掉”：启动中的 kernel 不随父进程退出。修好以后改写那一行与那一段的
     # 引用；守夜人照样留着，它还管 kernel 已经死掉的那一生与派生的进程。
     "https://github.com/ipython/ipykernel/issues/1605",
+    # 关 ipykernel#1605 的修复 PR（社区写的）；合并以后同上一条。
+    "https://github.com/ipython/ipykernel/pull/1606",
     # 以小亮的账号提的修复（ipykernel#1602 的 display 记号），等评审。改动在 workbench/external/ipykernel 的
     # fix-display-history-count 分支，推到 MichengLiang/ipykernel；合并或关闭以后删掉 external/ipykernel，从名单里拿掉。
+    # CI 的 Test Minimum Versions 跑 IPython 7.23.1（没有 HistoryOutput），新测试照 test_zmq_shell.py 按它跳过（5cd238f）；
+    # enforce-label 要维护者打标签，作者这边过不了。
     "https://github.com/ipython/ipykernel/pull/1604",
     root=kw,
 )
