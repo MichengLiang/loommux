@@ -7,7 +7,11 @@ setsid 双重 fork 以后过继给 init。它们都逃出了 kernel 的进程组
 """
 
 import os
+import shutil
 import signal
+import subprocess
+import tempfile
+import uuid
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -19,6 +23,7 @@ from hypermorph import ObjectHandle, PythonClient, Runtime
 
 import kernel_wait
 from kernel_wait.application import Daemon
+from kernel_wait.process import KernelProcess
 
 pytestmark = pytest.mark.anyio
 
@@ -72,6 +77,18 @@ async def _until(check: Any, *, within: float = 10) -> None:
 
 def _cgroup(pid: int) -> Path:
     return Path("/sys/fs/cgroup" + Path(f"/proc/{pid}/cgroup").read_text().split("::", 1)[1].strip())
+
+
+def _scopes(name: str) -> list[str]:
+    """systemd 用户实例里描述是 ``kernel-wait <名字>`` 的 scope。"""
+
+    listed = subprocess.run(
+        ["systemctl", "--user", "list-units", "--type=scope", "--all", "--no-legend", "--plain"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [line.split()[0] for line in listed.splitlines() if " ".join(line.split()[4:]) == f"kernel-wait {name}"]
 
 
 @asynccontextmanager
@@ -146,6 +163,33 @@ async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(tm
         assert woke.state["status"] == "failed", woke.state
         assert woke.state["error"].startswith("RuntimeError: systemd-run 开不了 scope："), woke.state["error"]
         assert "bus" in woke.state["error"], woke.state["error"]
+
+
+# systemd-run 与 systemd 握手的窗口在 start() 开始后的几毫秒到几十毫秒之间，随机器快慢移动；按 4 毫秒一档扫过去
+# （kernel-wait#004 的复现：窗口里被杀、没有立刻回收的 systemd-run，留下一个永远不收的空 scope）。
+@pytest.mark.parametrize("after", [step * 0.004 for step in range(16)], ids=lambda after: f"{after * 1000:.0f}ms")
+async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> None:
+    name = f"early-{uuid.uuid4().hex[:12]}"
+    # 套接字路径不能超过 108 字节：放在 /tmp 下，不放进 pytest 的长 tmp_path。
+    sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
+    process = KernelProcess(name=name, cwd=str(sockets), startup=(), url=None, sockets=sockets)
+    try:
+        # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（application.py 的 _supervise）。
+        with anyio.move_on_after(after):
+            await process.start()
+        with anyio.CancelScope(shield=True):
+            await process.stop()
+        await _until(lambda: not _scopes(name), within=5)
+    finally:
+        _leave_no_scope(name, sockets)
+
+
+def _leave_no_scope(name: str, sockets: Path) -> None:
+    """测试失败时不把空 scope 与套接字目录留在机器上。"""
+
+    for scope in _scopes(name):
+        subprocess.run(["systemctl", "--user", "stop", scope], check=False)
+    shutil.rmtree(sockets, ignore_errors=True)
 
 
 def _kill_leftovers(marks: Sequence[int]) -> None:

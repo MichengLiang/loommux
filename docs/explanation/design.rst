@@ -91,6 +91,8 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
      - kernel 的每一生占一个 cgroup；这一生结束时对它写 ``cgroup.kill``
    * - 守护者托在 IPython 里时，所在的 cgroup（``/non-systemd``）归 root；systemd 用户实例的委派子树归使用者。``systemd-run --user --scope`` 让 systemd 把命令放进这棵子树里一个新的 scope，再 exec 它，进程号不变；实测启动时间无差
      - kernel 经 ``systemd-run --user --scope`` 启动；守护者要求 systemd 用户实例在运行
+   * - systemd-run 与 systemd 握手的那几毫秒里被 SIGKILL、又没被立刻回收，留下的 scope 是空的却一直“running”，``--collect`` 不起作用（实测 systemd 255.4：杀在启动后 5–20 毫秒、0.3 秒后才回收，每次都留；杀后立刻回收、或 scope 建好以后写 ``cgroup.kill``，几十次一个不留；kernel-wait#004）
+     - 拉起到一半就收时，先等 kernel 进了自己的 scope 再收
    * - 守护者会在来不及收尾时消失：进程被 SIGKILL；托在 IPython 里时，宿主不经 ``bench.aclose()`` 退出（重启宿主 kernel 就是这样），Workbench 收不收它托管的应用看垃圾回收赶不赶得上（实测 5 次收 3 次，``bench`` 被别处引用着就一次不收；Hypermorph#126）。实测这几种情形，每一生派生的进程、它们的 scope 与守护者的临时目录全部留下
      - 每一生要有一条不靠守护者的收尾
    * - ipykernel 的父进程轮询（``ParentPollerUnix``）到 ``IPKernelApp.start()`` 才取父进程号，与 ``JPY_PARENT_PID`` 不符就只认“父进程变成 1 号进程”；systemd 用户实例与 WSL 的 ``/init`` 是 subreaper，孤儿过继给它们，不给 1 号进程。实测守护者死在 kernel 启动期间，这个 kernel 一直活着（https://github.com/ipython/ipykernel/issues/1605）；轮询察觉了，也只让 kernel 自己退出，不收这一生派生的进程
@@ -667,6 +669,13 @@ jupyter_client 关 kernel 时对 kernel 的进程组发 SIGKILL；可开发服�
 所以 kernel 的每一生（每次拉起与重启）占一个 cgroup。守护者用 ``systemd-run --user --scope`` 启动 kernel：systemd 把它
 放进用户实例委派给使用者的子树里一个新的 scope，再 exec 成 kernel，进程号不变。这一生结束时（重启前的旧一生、回收、
 守护者退出），守护者对它写 ``cgroup.kill``，里面的进程全部收到 SIGKILL，scope 随之由 systemd 收走。
+
+拉起到一半就要收时（开机文件超时、拉起被取消、守护者在这时退出），这一生还没记下，守护者先等 systemd-run 把 kernel
+搬进它的 scope，再照常收。不能在握手时杀它：jupyter_client 停 kernel 是对进程号发 SIGKILL，过一会儿才回收，这中间
+systemd-run 是一具僵尸。实测在这个窗口里被杀的 systemd-run 留下一个空的、一直“running”的 scope（kernel-wait#004，
+约束表）；推断是 systemd 把僵尸的进程号照样搬进了新 scope，这个 cgroup 从没有过进程，等的“变空”就永远不来。等它进了
+scope，cgroup 是从有进程变空的，systemd 照常收走。握手只要几毫秒；等待有上界，systemd 卡住时照旧停下进程。看它退没退出
+用 ``waitid`` 的 ``WNOWAIT``：只看不收，收了 jupyter_client 就收不到这个进程。
 
 kernel 进程自己退出（``dead``）时不收：那一生什么时候结束，由领它的人用重启或回收决定；这之间它留下的进程照样
 记在看板上。

@@ -618,7 +618,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 每一生（拉起或重启一次）一个 scope，守护者在 kernel 就绪以后从 ``/proc/<进程号>/cgroup`` 读出它的路径。就绪之前不读：
   systemd-run 刚被 exec 起来时还在守护者自己的 cgroup 里，那时读到的路径若当成这一生，收它就收掉了守护者。读到的
   必须是一个 scope、且不是守护者自己的 cgroup，否则这一生以 ``failed`` 结束。拉起到一半失败、还没记下这一生时，停下之前
-  再从 kernel 进程找一次。这一生结束时（重启前、回收、守护者退出），守护者在停下 kernel 以后对它写 ``cgroup.kill``；
+  从 kernel 进程找：每 2 毫秒看一次，直到它进了自己的 scope、它已经退出（``waitid`` 带 ``WNOWAIT``，看而不收），或等满 5 秒
+  （``SETTLE_SECONDS``）；之后才停下进程。这一生结束时（重启前、回收、守护者退出），守护者在停下 kernel 以后对它写 ``cgroup.kill``；
   scope 已经被 systemd 收走（里面没有进程了）时什么都不做。
 * systemd 用户实例不在（systemd-run 开不了 scope）时，kernel 没回答就退出了；守护者用同样的参数再开一次 scope 接住
   systemd-run 的话，kernel 对象的 ``error`` 是 ``RuntimeError: systemd-run 开不了 scope：<它的原话>``，例如

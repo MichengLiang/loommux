@@ -20,6 +20,9 @@ from kernel_wait.kernels import NAME_VARIABLE, URL_VARIABLE
 # 开机文件在这段时间里执行；过了还没就绪，就当作没能启动。
 READY_SECONDS = 30
 
+# 拉起到一半就要收时，等 systemd-run 把 kernel 搬进它的 scope 的上界。握手只要毫秒；上界只防 systemd 卡住时停不下来。
+SETTLE_SECONDS = 5
+
 # kernel 的每一生放进 systemd 用户实例的一个新 scope：派生的进程换得掉进程组与会话，换不掉 cgroup，这一生结束时对它写
 # cgroup.kill 就一个不剩（docs/explanation/design.rst 的“一生一个 cgroup”）。--scope 让 systemd-run 把自己放进 scope 再 exec 成 kernel，
 # 进程号不变；--collect 让 scope 空了就被收走，不论里面的进程怎样退出。
@@ -195,10 +198,9 @@ class KernelProcess:
         if self._client is not None:
             self._client.stop_channels()
             self._client = None
-        # 拉起到一半失败（例如开机文件超时）时还没记下这一生：进程还在的话，从它找出来一起收。
+        # 拉起到一半就收（开机文件超时、拉起被取消）时还没记下这一生：进程还在的话，等它进了自己的 scope，从它找出来一起收。
         if self._life is None and self._manager.has_kernel:
-            with contextlib.suppress(OSError, RuntimeError):
-                self._life = _own_scope(self.pid)
+            self._life = await _settled_scope(self.pid)
         if self._manager.has_kernel:
             await self._manager.shutdown_kernel(now=True)
         self._end_life()
@@ -242,6 +244,30 @@ def _own_scope(pid: int) -> Path:
     if not life.name.endswith(".scope") or life == _cgroup_of(os.getpid()):
         raise RuntimeError(f"kernel 没有进它自己的 scope：它在 {life}")
     return life
+
+
+async def _settled_scope(pid: int) -> Path | None:
+    """拉起到一半的 kernel 的 scope：等 systemd-run 把它搬进去；它先退出了，或等到上界，就是 None。
+
+    不能在 systemd-run 与 systemd 握手时杀它：被杀、还没被回收的 systemd-run 是僵尸，systemd 照样把它的进程号搬进新 scope，
+    这个 cgroup 从没有过进程，“变空”永远不来，``--collect`` 落空，scope 一直挂着（docs/explanation/design.rst 的
+    “一生一个 cgroup”，kernel-wait#004）。等它进了 scope 再写 ``cgroup.kill``，cgroup 是从有进程变空的，systemd 照常收走。
+    """
+
+    with anyio.move_on_after(SETTLE_SECONDS):
+        # 等的是 /proc 上的外部状态（进程换了 cgroup），没有可以等的事件，只能隔一会儿看一眼。
+        while True:
+            # 看它退没退出而不收它（WNOWAIT）：这里收了，jupyter_client 之后就收不到这个进程。
+            try:
+                exited = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)  # noqa: ASYNC222 - WNOHANG 不阻塞
+            except ChildProcessError:
+                return None
+            if exited is not None:
+                return None
+            with contextlib.suppress(RuntimeError):
+                return _own_scope(pid)
+            await anyio.sleep(0.002)
+    return None
 
 
 def _reap(life: Path | None) -> None:

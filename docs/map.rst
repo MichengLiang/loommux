@@ -100,6 +100,13 @@
    :R: ← kernel_wait/, reader.py, watches.py, test_reader.py
    :S: ``-``
 
+``process.py`` [M]
+   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
+   :A: READY_SECONDS, SETTLE_SECONDS, SCOPE, KernelProcess
+   :R: → kernels.py
+   :R: ← application.py, test_lifeline.py, test_reaping.py
+   :S: ``-``
+
 ``reader.py`` [S]
    :F: 读者：读一个 kernel 的 iopub 与 shell 两个通道，把 Jupyter 消息译成 kernel 对象认得的事件。
    :A: Translator
@@ -119,13 +126,6 @@
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
    :R: → waiting.py
    :R: ← kernel_wait/, cli.py
-   :S: ``-``
-
-``process.py`` [M]
-   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
-   :A: READY_SECONDS, SCOPE, KernelProcess
-   :R: → kernels.py
-   :R: ← application.py, test_lifeline.py
    :S: ``-``
 
 ``recycling.py`` [T]
@@ -333,10 +333,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_reaping.py`` [S]
+``test_reaping.py`` [M]
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
-   :R: → kernel_wait/, application.py
+   :R: → kernel_wait/, application.py, process.py
    :R: ← ``-``
    :S: ``-``
 

@@ -66,3 +66,17 @@ kernel-wait 正好在这个窗口里杀：``KernelProcess.stop()``（``src/kerne
 * 收掉这一生仍然是对它的 cgroup 写 ``cgroup.kill``：逃出进程组的进程一个不留。
 * 绝不把守护者自己的 cgroup 当成这一生（``_own_scope`` 那一层守卫不变）。
 * 正常拉起、重启、回收不多等：只有这一生还没记下时才有额外的一步，且有上界。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/004-scope-left-after-early-stop.rst``）
+
+``KernelProcess.stop()`` 在这一生还没记下、进程还在时，不再当场找 scope、找不到就杀，而是等
+systemd-run 把 kernel 搬进它的 scope（``process.py`` 的 ``_settled_scope``：每 2 毫秒看一次，到进了 scope、进程已退出，
+或等满 ``SETTLE_SECONDS`` 为止），再照常停下进程、写 ``cgroup.kill``。看它退没退出用 ``waitid`` 带 ``WNOWAIT``，只看不收。
+设计“一生一个 cgroup”补了一段并在约束表加一行，规格“kernel 进程”改写拉起到一半时的那一句。
+
+新增 ``tests/test_reaping.py::test_a_life_stopped_while_starting_leaves_no_scope``：名字独特的 kernel，在 ``start()`` 开始后
+0–60 毫秒按 4 毫秒一档取消，再像监督那样屏蔽取消地 ``stop()``，断言没有描述为 ``kernel-wait <名字>`` 的 scope。
+旧的 ``stop()`` 上 16 档里 8 档失败（8–40 毫秒），修好以后连跑三轮 16/16 通过；
+``test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it`` 单独重复 6 次，不再留下 scope（修之前 6 次留 2 个）。
