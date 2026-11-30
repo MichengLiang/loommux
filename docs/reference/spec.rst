@@ -1051,6 +1051,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 筛选：哪些 kernel 合一个条件，一家的在场怎样数；看板的 ``select``、页面与回收器都用它
    * - ``src/kernel_wait/presence.py``
      - 在场簿：使用者声明“我还在，别收”，点一下与门上的按住
+   * - ``src/kernel_wait/attendance.py``
+     - 按住：成对向在场簿投“来了一位”“走了一位”，等那一台结束；门上的 ``attend`` 与 MCP 门共用
    * - ``src/kernel_wait/events.py``
      - 读者交给 kernel 对象的事件
    * - ``src/kernel_wait/reader.py``

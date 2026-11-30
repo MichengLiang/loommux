@@ -205,7 +205,7 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
 
 .. code-block:: text
 
-   观察者（IPython 里的函数、HTTP 请求、MCP、浏览器） waiting.py · delivery.py · header.py · http.py · mcp.py · web/
+   观察者（IPython 里的函数、HTTP 请求、MCP、浏览器） waiting.py · delivery.py · header.py · http.py · attendance.py · mcp.py · web/
        │  观察、按按钮；自己决定等多久；醒来那一页按交付规则交出输出
        ▼
    守护者（一个 Python 对象；托在进程里就是守护进程）  application.py · kernel.py · board.py · recycling.py · reader.py · process.py

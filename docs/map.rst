@@ -55,7 +55,7 @@
    :F: 守护者、kernel 与命令行共用的几个名字：两个环境变量与三个固定的对象身份。
    :A: NAME_VARIABLE, URL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID
    :R: → ``-``
-   :R: ← application.py, cli.py, http.py, kernels.py, process.py, test_cli.py, test_presence.py, test_recycling.py
+   :R: ← application.py, attendance.py, cli.py, kernels.py, process.py, test_cli.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``selection.py`` [M]
@@ -76,7 +76,7 @@
    :F: 在场簿：使用者对守护者说“我还在，别收”的地方（``docs/explanation/design.rst`` 的“在场：有人一直踩，就别收”）。
    :A: Seen, Arrived, Left, NotAKernelError, Presence
    :R: → kernel.py
-   :R: ← kernel_wait/, application.py, board.py, http.py, test_presence.py, test_recycling.py
+   :R: ← kernel_wait/, application.py, attendance.py, board.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``header.py`` [M]
@@ -121,6 +121,13 @@
    :R: ← application.py, history.py, test_reader.py
    :S: ``-``
 
+``attendance.py`` [T]
+   :F: 按住：一位参与者一直在场的那一段，向在场簿成对投“来了一位”“走了一位”。
+   :A: ``-``
+   :R: → names.py, presence.py
+   :R: ← http.py, test_presence.py
+   :S: ``-``
+
 ``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：一位信使，每次调用一个请求。
    :A: URL, parser, main
@@ -131,7 +138,7 @@
 ``http.py`` [M]
    :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，三条交回醒来那一页的路由，与一条按住的路由。
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
-   :R: → waiting.py, names.py, presence.py
+   :R: → waiting.py, attendance.py
    :R: ← kernel_wait/, serving.py
    :S: ``-``
 
@@ -343,7 +350,7 @@
 ``test_presence.py`` [T]
    :F: 在场簿（docs/explanation/design.rst 的“在场”）：结束了的那一生的声明随之删去，同名再开的新一生不继承旧的。
    :A: ``-``
-   :R: → application.py, kernel.py, names.py, presence.py
+   :R: → application.py, attendance.py, kernel.py, names.py, presence.py
    :R: ← ``-``
    :S: ``-``
 
