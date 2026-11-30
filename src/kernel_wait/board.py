@@ -1,14 +1,16 @@
 """看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
 
-一行有两个来处，各走一个私有入口：
+一行有三个来处，各走一个私有入口：
 
 * kernel 此刻的样子（状态、进程号、第几次拉起、最近一格、在跑的监视、最后操作、在不在跑）住在 kernel 对象里。守护者
   给每个 kernel 对象接一根 ``Runtime.views``，投影只取这几项标量（``summary_of``），变化时提交给 ``_see``；对象结束时
   投影耗尽，``_gone`` 删行。一行什么时候有、什么时候没，由投影定，看板不另作判断。
 * 读数由守护者从每一生的 cgroup 读来，不经过 kernel 与格子，每一轮交给 ``_record``。每份读数带着它读的是第几次拉起
   的那一生：重启以后，旧一生迟到的读数不落到新一生的行上。
+* 在场住在在场簿（``presence.py``）里。看板接一根它的 ``Runtime.views``，经 ``_present`` 换上；行上带的是这一行所在的
+  那一家的数（``selection.household``）：声明的是人，一家按一家算。
 
-它只有一条只读的命令 ``select``：此刻合一个筛选的各行（``selection.py``），人在页面上挑、回收器照策略收用的都是它。
+它只有一条只读的命令 ``select``：此刻一组里合一个筛选的各行（``selection.py``），人在页面上挑、回收器照策略收用的都是它。
 
 看板单独一个对象：读数若写进 kernel 对象，每一轮都出一个新版本，观察那个 kernel 的人的静默闹钟会被一次次重拨。
 """
@@ -24,7 +26,8 @@ from annotated_types import Ge, Le
 from hypermorph import Description, LiveObject, Title, Unit, UpdateMode, modifies, state_field
 
 from kernel_wait.kernel import CellStatus, KernelStatus, wall_clock
-from kernel_wait.selection import Filter, Pick, matching, sights_of
+from kernel_wait.presence import Seen
+from kernel_wait.selection import AwayUndeclaredError, Filter, Group, Pick, household, matching, sights_of
 
 type KernelName = Annotated[str, Title("kernel")]
 type Memory = Annotated[int, Unit("MiB"), Ge(0)]
@@ -63,6 +66,12 @@ class Row(TypedDict):
     watching: Annotated[int, Title("在跑的监视"), Ge(0)]
     touched: Annotated[datetime, Title("最后操作")]
     running: Annotated[bool, Title("在跑"), Description("前台一格在执行、最近一眼还没看完，或有运行中的监视")]
+    attendees: Annotated[int, Title("按住"), Description("这一家此刻开着的按住连接数（一家：身份的第一节相同的那些）"), Ge(0)]
+    last_seen: Annotated[
+        datetime | None,
+        Title("最后见到"),
+        Description("这一家最近一次有人声明在场的时刻；空着是这一家没人声明过，在没声明的一组"),
+    ]
     memory_mib: Annotated[Memory | None, Title("内存")]
     cpu_percent: Annotated[Cpu | None, Title("CPU")]
     at: Annotated[datetime | None, Title("读到的时刻")]
@@ -85,6 +94,8 @@ class Round:
 class Board(LiveObject):
     """看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。"""
 
+    public_errors = (AwayUndeclaredError,)
+
     kernels: Annotated[
         dict[KernelName, Row],
         Title("各 kernel"),
@@ -96,18 +107,28 @@ class Board(LiveObject):
     ] = state_field(default_factory=dict)
     machine: Annotated[Machine | None, Title("这台机器"), Description("守护者最近一轮读到的主机读数")] = None
 
+    def __init__(self) -> None:
+        # 在场簿最近的样子：新开的一行要从它补上这一家的在场，所以留一份。
+        self._presence: Mapping[str, Seen] = {}
+
     @modifies()
-    def select(self, condition: Annotated[Filter, Title("筛选")]) -> list[Pick]:
+    def select(
+        self,
+        group: Annotated[Group, Title("哪一组"), Description("declared 是有人声明过在场的一家，undeclared 是没有的")],
+        condition: Annotated[Filter, Title("筛选")],
+    ) -> list[Pick]:
         """挑出合筛选的。
 
-        交回此刻合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人用过它，
-        kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。
+        交回此刻这一组里合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人
+        用过它，kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。
 
-        :param condition: 最后操作超过多少分钟（空着是不按时间），在跑的不选、也选或只选。
+        :param group: 有声明的一组（declared）看离开多久，没声明的一组（undeclared）看最后操作。
+        :param condition: 最后操作超过多少分钟、离开超过多少分钟（只对有声明的一组；空着是不按它），在跑的不选、也选或只选。
         :returns: 合筛选的各行。
+        :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
         """
 
-        return matching(sights_of(self.kernels), condition, wall_clock())
+        return matching(sights_of(self.kernels), group, condition, wall_clock())
 
     def _see(self, name: str, summary: Summary) -> None:
         """投影的入口：换上 kernel 此刻的样子。还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在 cgroup 里）；
@@ -116,6 +137,7 @@ class Board(LiveObject):
         last = self.kernels.get(name)
         if last is not None and last["launch"] != summary["launch"]:
             last = None
+        home = household(self._presence, name)
         self.kernels[name] = Row(
             status=summary["status"],
             pid=summary["pid"],
@@ -125,6 +147,8 @@ class Board(LiveObject):
             watching=summary["watching"],
             touched=summary["touched"],
             running=summary["running"],
+            attendees=home.attendees,
+            last_seen=home.last_seen,
             memory_mib=None if last is None else last["memory_mib"],
             cpu_percent=None if last is None else last["cpu_percent"],
             at=None if last is None else last["at"],
@@ -134,6 +158,15 @@ class Board(LiveObject):
         """投影耗尽：kernel 对象结束了，它的行随之消失。"""
 
         self.kernels.pop(name, None)
+
+    def _present(self, entries: Mapping[str, Seen]) -> None:
+        """在场簿的入口：换上每一行所在那一家的在场。只改变了的行写进去，没变的一家不出新的一行。"""
+
+        self._presence = dict(entries)
+        for name, row in self.kernels.items():
+            home = household(self._presence, name)
+            if (row["attendees"], row["last_seen"]) != home:
+                row["attendees"], row["last_seen"] = home
 
     def _record(self, reading: Round) -> None:
         """读数的入口：这一轮读到的换上新读数，没读到的留着上一次（at 说明多旧）。

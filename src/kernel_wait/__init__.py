@@ -5,6 +5,7 @@
 守护者（``kernel_wait.daemon``）
    托管在 Hypermorph 的 Workbench 里，或作为守护进程（``kernel-wait`` 命令）。每个 kernel 是一个活对象，名字就是它的身份；
    它的命令（交一格、看一眼、翻历史、中断、重启、回收）都立即返回。
+   使用者在在场簿（对象 ``presence``）上声明“我还在，别收”，给管理员按组回收时看。
 观察者（``kernel_wait.cell``、``look``、``wait``）
    交一格或看一眼，再等到结束、静默或到点。醒来那一页上是这一格的输出（看得见的字 8,192 token 以内整段，超了换成提示语）、
    等的监视，以及 ``<notice>`` 信封里环境的话。
@@ -27,6 +28,9 @@ _HOMES = {
     "NoParentError": "kernel_wait.application",
     "SlashInNameError": "kernel_wait.application",
     "TimelessPolicyError": "kernel_wait.application",
+    "AwayUndeclaredError": "kernel_wait.selection",
+    "Presence": "kernel_wait.presence",
+    "NotAKernelError": "kernel_wait.presence",
     "Kernel": "kernel_wait.kernel",
     "OperatedSinceError": "kernel_wait.kernel",
     "wait": "kernel_wait.waiting",
@@ -47,11 +51,14 @@ _HOMES = {
 }
 
 __all__ = [
+    "AwayUndeclaredError",
     "Daemon",
     "Kernel",
     "NameTakenError",
     "NoParentError",
+    "NotAKernelError",
     "OperatedSinceError",
+    "Presence",
     "SlashInNameError",
     "TimelessPolicyError",
     "Wakeup",
@@ -76,6 +83,8 @@ if TYPE_CHECKING:
     from kernel_wait.application import Daemon, NameTakenError, NoParentError, SlashInNameError, TimelessPolicyError, daemon
     from kernel_wait.http import create_app
     from kernel_wait.kernel import Kernel, OperatedSinceError
+    from kernel_wait.presence import NotAKernelError, Presence
+    from kernel_wait.selection import AwayUndeclaredError
     from kernel_wait.sideband import notify, speaker
     from kernel_wait.waiting import (
         Wakeup,

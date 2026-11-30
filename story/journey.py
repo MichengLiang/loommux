@@ -114,7 +114,7 @@ async def act_1_opening(bench: Workbench, door: str) -> ObjectHandle[Any]:
     act("第一幕 开张：守护者托管在 Workbench 里，门开着")
     daemon = await bench.client.get("daemon")
     state = await snapshot(daemon)
-    assert sorted(await directory(bench.client)) == ["board", "daemon"], "开张时目录里只有守护者与看板"
+    assert sorted(await directory(bench.client)) == ["board", "daemon", "presence"], "开张时目录里只有守护者、看板与在场簿"
     assert state["startup"] == [str(VITALS), str(ENVIRONMENT.resolve())]
     # 门先开，它的地址交给守护者：拉起每一生时写进那一生的环境，kernel 里的 Kernels 连它（第十三幕）。
     assert state["url"] == door, state["url"]
@@ -137,7 +137,7 @@ async def act_2_kernels(bench: Workbench, daemon: ObjectHandle[Any], work: str) 
     async with anyio.create_task_group() as tasks:
         for handle in (build, train):
             tasks.start_soon(partial(kernel_wait.wait, handle, kernel_wait.is_idle, timeout=60, silence=60))
-    assert sorted(await directory(bench.client)) == ["board", "build", "daemon", "train"]
+    assert sorted(await directory(bench.client)) == ["board", "build", "daemon", "presence", "train"]
     pids = [(await snapshot(handle))["pid"] for handle in (build, train)]
     tell(f"build 与 train 都空闲了，进程号 {pids}；目录里就是它们")
     for name in ("build", "daemon"):
@@ -543,7 +543,7 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     current = (await snapshot(stale))["touched"]
     await row_until(lambda row: row.get("touched") == current)
     # 照页面的“选中合筛选的”：问看板的 select，拿它交回的那一刻去收；与自动回收是同一条规则。
-    picks = await board.select({"idle_minutes": None, "running": "exclude"})
+    picks = await board.select("undeclared", {"idle_minutes": None, "running": "exclude"})
     pick = next(pick for pick in picks if pick["name"] == "stale")
     assert pick["touched"] == current, (pick, current)
     await stale.recycle(seen=pick["touched"])
@@ -552,16 +552,16 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     tell("照筛选挑出 stale（board.select），带着它交回的那一刻回收：收掉了，目录与看板上都没有 stale")
 
     policy = {"idle_minutes": 60, "running": "include"}
-    await daemon.set_recycle_when(policy)
-    assert (await snapshot(daemon))["recycle_when"] == policy
+    await daemon.set_recycle_when("undeclared", policy)
+    assert (await snapshot(daemon))["recycle_when"] == {"undeclared": policy}
     try:
-        await daemon.set_recycle_when({"idle_minutes": None, "running": "exclude"})
+        await daemon.set_recycle_when("undeclared", {"idle_minutes": None, "running": "exclude"})
     except kernel_wait.TimelessPolicyError as refused:
         timeless = str(refused)
     else:
         raise AssertionError("没有时间的筛选存不成自动回收")
-    await daemon.set_recycle_when()
-    assert (await snapshot(daemon))["recycle_when"] is None
+    await daemon.set_recycle_when("undeclared")
+    assert (await snapshot(daemon))["recycle_when"] == {}
     # 最短的时限也是一分钟，旅程不等它真到期：拨快了时钟的回收器在 tests/test_recycling.py 里验。
     tell(f"自动回收存成筛选（60 分钟、在跑的也收），再关掉；没有时间的筛选被拒：{timeless}")
 
@@ -610,7 +610,9 @@ async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> N
     gone = await kernel_wait.wait(
         await bench.client.get("board"), lambda state: not any(name.startswith("train/") for name in state["kernels"]), timeout=10
     )
-    assert gone.reason == "reached" and sorted(await directory(bench.client)) == ["board", "build", "daemon", "train"], gone.state
+    assert gone.reason == "reached" and sorted(await directory(bench.client)) == ["board", "build", "daemon", "presence", "train"], (
+        gone.state
+    )
     tell("helper 的组里再开 train/helper/probe；train 里 await helper.recycle()，probe 随之回收，目录与看板上整组都不在了")
 
 
@@ -639,7 +641,7 @@ async def act_14_closing(bench: Workbench, build: ObjectHandle[Any], remote_buil
         await watching_now.wait()
         await build.recycle()
     assert woken[0].reason == "ended", woken
-    assert sorted(await directory(bench.client)) == ["board", "daemon", "train"]
+    assert sorted(await directory(bench.client)) == ["board", "daemon", "presence", "train"]
     gone = await kernel_wait.wait(await bench.client.get("board"), lambda state: "build" not in state["kernels"], timeout=10)
     assert gone.reason == "reached", gone.state
     try:
@@ -647,7 +649,7 @@ async def act_14_closing(bench: Workbench, build: ObjectHandle[Any], remote_buil
             await anyio.wait_readable(server_exited)
     finally:
         os.close(server_exited)
-    tell(f"回收 build：隔着门观察它的人以 {woken[0].reason} 醒来；目录里剩 board、daemon 与 train，看板上 build 那一行也没了")
+    tell(f"回收 build：隔着门观察它的人以 {woken[0].reason} 醒来；目录里剩 board、daemon、presence 与 train，看板上 build 那一行也没了")
     tell(f"build 起的开发服务器式进程 {server_pid} 在新会话里，逃出了进程组，也随这一生的 cgroup 收掉了")
     return (await snapshot(await bench.client.get("train")))["pid"]
 

@@ -63,6 +63,7 @@ def never_connect(monkeypatch: pytest.MonkeyPatch) -> None:
         ["daemon", "set-recycle-when", "--help"],
         ["board", "--help"],
         ["board", "select", "--help"],
+        ["presence", "heartbeat", "--help"],
         ["kernel", "build", "--help"],
         ["kernel", "build", "submit", "--help"],
         ["serve", "--help"],
@@ -76,7 +77,7 @@ def test_help_needs_no_service(args: list[str], run, never_connect: None) -> Non
 def test_serve_needs_a_time_to_say_how_running_ones_are_recycled(run) -> None:
     # 没有时间的筛选存不成自动回收：用法错，在绑端口之前就说出来。
     code, _, err = run("serve", "--port", "0", "--recycle-running", "include")
-    assert code == 2 and "--recycle-after" in err, err
+    assert code == 2 and "--recycle-after" in err and "--recycle-away" in err, err
 
 
 @pytest.mark.parametrize(
@@ -170,11 +171,24 @@ def _create(run, url: str, name: str) -> None:
 def test_a_bash_agent_selects_with_the_same_filter(daemon_url: str, run) -> None:
     # 看板的 select 是投影出来的命令：参数写一段 JSON，就是页面上那个筛选（design.rst 的“最后操作与回收”）。
     _create(run, daemon_url, "picked")
-    code, out, err = run("--url", daemon_url, "board", "select", "--condition", '{"idle_minutes": null, "running": "exclude"}')
+    code, out, err = run(
+        "--url", daemon_url, "board", "select", "--group", "undeclared", "--condition", '{"idle_minutes": null, "running": "exclude"}'
+    )
     assert code == 0, err
     assert "picked" in {pick["name"] for pick in json.loads(out)["value"]}, out
-    code, out, err = run("--url", daemon_url, "board", "select", "--condition", '{"idle_minutes": 60, "running": "include"}')
+    code, out, err = run(
+        "--url", daemon_url, "board", "select", "--group", "undeclared", "--condition", '{"idle_minutes": 60, "running": "include"}'
+    )
     assert code == 0 and "picked" not in out, (out, err)
+    # 点一下（在场簿的 heartbeat，design.rst 的“在场”）：它这一家搬进有声明的一组。
+    code, out, err = run("--url", daemon_url, "presence", "heartbeat", "--name", "picked")
+    assert code == 0, err
+    code, out, err = run(
+        "--url", daemon_url, "board", "select", "--group", "declared", "--condition", '{"idle_minutes": null, "running": "exclude"}'
+    )
+    assert code == 0 and "picked" in {pick["name"] for pick in json.loads(out)["value"]}, (out, err)
+    code, _, err = run("--url", daemon_url, "presence", "heartbeat", "--name", "nobody")
+    assert code == 1 and "nobody" in err, err
 
 
 def test_a_refused_projected_command_keeps_the_terminal_contract(daemon_url: str, run) -> None:

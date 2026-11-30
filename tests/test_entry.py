@@ -33,6 +33,8 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
         "--announce",
         "--recycle-after",
         "60",
+        "--recycle-away",
+        "30",
         "--recycle-running",
         "include",
     ]
@@ -53,8 +55,11 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
                     daemon = await client.get("daemon")
                     state = await daemon.snapshot()
                     assert state["url"] == address
-                    # 两个选项拼成同一个筛选，与页面上“设为自动回收”存下的是同一种值。
-                    assert state["recycle_when"] == {"idle_minutes": 60, "running": "include"}
+                    # 选项拼成每组一条筛选，与页面上“设为自动回收”存下的是同一种值。
+                    assert state["recycle_when"] == {
+                        "undeclared": {"idle_minutes": 60, "running": "include"},
+                        "declared": {"idle_minutes": None, "away_minutes": 30, "running": "include"},
+                    }
         finally:
             # 进程已经自己退出时（例如参数不认得）不再发信号：退出码才是要看的原因。
             if server.returncode is None:

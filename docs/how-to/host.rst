@@ -76,7 +76,8 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
    board = await bench.client.get("board")
    (await board.snapshot()).to_dict()
 
-一个 kernel 一行：此刻的状态、最后操作、最近一格、几个监视在跑，以及这一生的内存（工作集）与 CPU，守护者每 2 秒读一遍。
+一个 kernel 一行：此刻的状态、最后操作、最近一格、几个监视在跑、这一家的在场（``attendees``、``last_seen``，见下文“在场”），
+以及这一生的内存（工作集）与 CPU，守护者每 2 秒读一遍。
 浏览器打开门的地址，“kernel 们”那一页最上面是“自动回收”一块与这张随时刷新的表：每行一个勾选框，表上方是筛选（最后操作超过
 多少分钟，在跑的不选、也选或只选），“选中合筛选的”照它勾上，“回收选中的”确认以后逐个回收、逐个报结果，“设为自动回收”把这个
 筛选交给守护者。下面每个 kernel 一块：最近一格写成 ``In [n]:``，代码下面是整段的原文。
@@ -90,7 +91,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 .. code-block:: python
 
    idle = {"idle_minutes": 30, "running": "exclude"}     # 在跑的也收写 "include"，只收在跑的写 "only"
-   for pick in await board.select(idle):
+   for pick in await board.select("undeclared", idle):    # 没人声明过在场的一组；另一组见下文“在场”
        try:
            await (await bench.client.get(pick["name"])).recycle(seen=pick["touched"])
        except kernel_wait.OperatedSinceError as refused:
@@ -99,12 +100,31 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 ``seen`` 带上你看到的最后操作：这期间有人用过它，kernel 拒绝回收（``OperatedSinceError``），什么都不改。不给 ``seen`` 就是
 无条件回收。``idle_minutes`` 写 None 是不按时间。页面上的批量回收做的是同一件事，问的是同一条规则。
 
+### 在场
+
+使用者可以对守护者说“我还在，别收”：在场簿（对象 ``presence``）上点一下 ``heartbeat``。它是给管理员的信号，``seen`` 不核它。于是看板分成两组：有人声明过在场的一家
+（``declared``，行上的 ``last_seen`` 不是 None）与没有的（``undeclared``）。没声明过是没有信号，不是人走了。在场按一家算——
+身份的第一节相同的那些：主刀按住自己的主 kernel，整家都算在。有声明的一组看离开多久：
+
+.. code-block:: python
+
+   presence = await bench.client.get("presence")
+   await presence.heartbeat("build")                     # 点一下；半分钟一次就够
+   away = {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}   # 这一家没人按住、离开超过 30 分钟
+   await board.select("declared", away)
+
+``away_minutes`` 只对 ``declared`` 一组：对 ``undeclared`` 写了它，守护者拒收（``kernel_wait.AwayUndeclaredError``）。两项时间
+都写是“且”。
+
 有组的 kernel 按整组判：收掉它会带走整组，所以它的最后操作取组里最晚的那一次，组里有一个在跑就算在跑。主刀的主 kernel
 闲着、组里的测试 kernel 刚被用过，主 kernel 就不合；组里某一台被忘了，它自己那一行照样合上。
 
-自动回收就是把这个筛选存下来，由守护者一直照着收，默认关。托管时打开：
-``partial(kernel_wait.daemon, recycle_when={"idle_minutes": 60, "running": "exclude"})``，或守护进程 ``--recycle-after 60``
-（``--recycle-running include`` 在跑的也收）；运行中 ``await daemon.set_recycle_when(筛选)`` 换掉它，``await daemon.set_recycle_when()``
-关掉。存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``kernel_wait.TimelessPolicyError``）。守护者
-用 ``recycle(seen=)`` 去收。它不看人还在不在：一个连着却很久没操作的 Agent、一个刚跑完还没人读的监视，到期都会被收；电脑
-睡了一夜，醒来时超过时限的在那一刻被收。
+### 自动回收
+
+自动回收就是把筛选存下来，每组至多一条，由守护者一直照着收，默认关。托管时打开：
+``partial(kernel_wait.daemon, recycle_when={"undeclared": {"idle_minutes": 180, "running": "exclude"}, "declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}})``，
+或守护进程 ``--recycle-after 180 --recycle-away 30``（``--recycle-running include`` 两组在跑的都收）；运行中
+``await daemon.set_recycle_when("declared", 筛选)`` 换掉一组的那一条，``await daemon.set_recycle_when("declared")`` 关掉它。
+存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``kernel_wait.TimelessPolicyError``）。守护者
+用 ``recycle(seen=)`` 去收。没声明的一组只看最后操作：从不踩的 Agent 等人回话时手上的 kernel，到期照收；在场是信号不是
+保证，看到“离开 40 分钟”以后那位 Agent 回来了，照收。电脑睡了一夜，醒来时超过时限的在那一刻被收。

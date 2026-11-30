@@ -15,13 +15,14 @@ import anyio
 import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
-from kernel_wait.application import Daemon, TimelessPolicyError
+from kernel_wait.application import Daemon, TimelessPolicyError, _kernel_life
 from kernel_wait.board import Board, summary_of
 from kernel_wait.events import CellRunning, WatchStarted
 from kernel_wait.kernel import Kernel, wall_clock
-from kernel_wait.names import BOARD_ID, DAEMON_ID
+from kernel_wait.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
+from kernel_wait.presence import Arrived, Left, NotAKernelError, Presence
 from kernel_wait.recycling import _recycle, recycle_idle
-from kernel_wait.selection import Filter
+from kernel_wait.selection import AwayUndeclaredError, Filter, Group
 
 pytestmark = pytest.mark.anyio
 
@@ -34,11 +35,13 @@ def anyio_backend() -> str:
 
 
 @asynccontextmanager
-async def keeper(recycle_when: Filter | None) -> AsyncIterator[tuple[Runtime, dict[str, Kernel], PythonClient]]:
-    """看板、daemon 与三个没有进程的 kernel：idle 什么都不跑，busy 在执行一格，watching 有一个运行中的监视。"""
+async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tuple[Runtime, dict[str, Kernel], PythonClient]]:
+    """看板、daemon、在场簿与三个没有进程的 kernel：idle 什么都不跑，busy 在执行一格，watching 有一个运行中的监视。"""
 
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         board = objects.open(BOARD_ID, Board())
+        presence = objects.open(PRESENCE_ID, Presence(life_of=partial(_kernel_life, runtime, objects)))
+        runtime.attach(runtime.views(PRESENCE_ID, lambda state: state["kernels"]), into=board._present)
         objects.open(DAEMON_ID, Daemon(python="python", startup=[], open_kernel=lambda name, cwd: None, recycle_when=recycle_when))
         kernels: dict[str, Kernel] = {}
         for name in ("idle", "busy", "watching"):
@@ -72,7 +75,10 @@ def later(minutes: float) -> Callable[[], datetime]:
 
 
 async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_running_work() -> None:
-    async with keeper(Filter(idle_minutes=60, running="exclude")) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
+    async with (
+        keeper({"undeclared": Filter(idle_minutes=60, running="exclude")}) as (runtime, _kernels, client),
+        anyio.create_task_group() as tasks,
+    ):
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
         await recycled(client, "idle")
         await anyio.sleep(0.2)
@@ -82,7 +88,10 @@ async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_runn
 
 async def test_a_policy_that_includes_running_ones_recycles_them_too() -> None:
     # 一个永不结束的监视、一格死循环，正是最像领了忘了收的；筛选说也收，它们就照收。
-    async with keeper(Filter(idle_minutes=60, running="include")) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
+    async with (
+        keeper({"undeclared": Filter(idle_minutes=60, running="include")}) as (runtime, _kernels, client),
+        anyio.create_task_group() as tasks,
+    ):
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
         for name in ("idle", "busy", "watching"):
             await recycled(client, name)
@@ -96,11 +105,11 @@ async def test_nothing_is_recycled_while_the_policy_is_off_or_the_limit_is_not_r
         assert (await statuses(client))["idle"] == "idle"
 
         daemon = await client.get(DAEMON_ID)
-        await daemon.set_recycle_when(Filter(idle_minutes=60, running="exclude"))
+        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=60, running="exclude"))
         await anyio.sleep(0.2)
         assert (await statuses(client))["idle"] == "idle", "最后操作才过了 30 分钟"
 
-        await daemon.set_recycle_when(Filter(idle_minutes=20, running="exclude"))
+        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=20, running="exclude"))
         await recycled(client, "idle")
         tasks.cancel_scope.cancel()
 
@@ -110,23 +119,36 @@ async def test_a_policy_without_time_is_refused() -> None:
     async with keeper(None) as (_runtime, _kernels, client):
         daemon = await client.get(DAEMON_ID)
         with pytest.raises(TimelessPolicyError):
-            await daemon.set_recycle_when(Filter(idle_minutes=None, running="exclude"))
-        assert (await daemon.snapshot())["recycle_when"] is None
-        await daemon.set_recycle_when(Filter(idle_minutes=5, running="only"))
-        await daemon.set_recycle_when()
-        assert (await daemon.snapshot())["recycle_when"] is None
+            await daemon.set_recycle_when("undeclared", Filter(idle_minutes=None, running="exclude"))
+        with pytest.raises(TimelessPolicyError):
+            await daemon.set_recycle_when("declared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
+        # 离开只对有声明的一组有意义。
+        with pytest.raises(AwayUndeclaredError):
+            await daemon.set_recycle_when("undeclared", Filter(idle_minutes=60, away_minutes=30, running="exclude"))
+        assert (await daemon.snapshot())["recycle_when"] == {}
+        # 每组一条，各设各的、各关各的。
+        await daemon.set_recycle_when("undeclared", Filter(idle_minutes=5, running="only"))
+        await daemon.set_recycle_when("declared", Filter(idle_minutes=None, away_minutes=30, running="exclude"))
+        await daemon.set_recycle_when("undeclared")
+        assert (await daemon.snapshot())["recycle_when"] == {"declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}}
     with pytest.raises(TimelessPolicyError):
-        Daemon(python="python", startup=[], open_kernel=lambda name, cwd: None, recycle_when=Filter(idle_minutes=None, running="include"))
+        Daemon(
+            python="python",
+            startup=[],
+            open_kernel=lambda name, cwd: None,
+            recycle_when={"undeclared": Filter(idle_minutes=None, running="include")},
+        )
 
 
 async def test_the_board_selects_with_the_same_rule() -> None:
     async with keeper(None) as (_runtime, _kernels, client):
         board = await client.get(BOARD_ID)
-        picks = await board.select(Filter(idle_minutes=None, running="only"))
+        picks = await board.select("undeclared", Filter(idle_minutes=None, running="only"))
         assert sorted(pick["name"] for pick in picks) == ["busy", "watching"]
-        assert sorted(pick["name"] for pick in await board.select(Filter(idle_minutes=None, running="exclude"))) == ["idle"]
+        assert sorted(pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, running="exclude"))) == ["idle"]
         # 刚申请：最后操作就是此刻，不到一分钟。
-        assert await board.select(Filter(idle_minutes=1, running="include")) == []
+        assert await board.select("undeclared", Filter(idle_minutes=1, running="include")) == []
+        assert await board.select("declared", Filter(idle_minutes=None, running="include")) == []
         snapshot = await board.snapshot()
         assert all(pick["touched"] == snapshot["kernels"][pick["name"]]["touched"] for pick in picks)
 
@@ -140,3 +162,58 @@ async def test_a_refused_recycle_is_dropped() -> None:
         await _recycle(client, "idle", seen)
         await _recycle(client, "gone", seen)
         assert (await statuses(client))["idle"] == "idle"
+
+
+async def board_row(client: PythonClient, name: str, predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
+    """等到看板上这一行合 predicate，交回它。"""
+
+    board = await client.get(BOARD_ID)
+    with anyio.fail_after(5):
+        async with board.observe() as states:
+            async for state in states:
+                if (row := state["kernels"].get(name)) is not None and predicate(row):
+                    return row
+    raise AssertionError(name)
+
+
+async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:
+    # 在场（design.rst 的“在场：有人一直踩，就别收”）：点一下以后，这一行的 last_seen 有了，它就在有声明的一组。
+    async with keeper(None) as (_runtime, _kernels, client):
+        presence = await client.get(PRESENCE_ID)
+        await presence.heartbeat("idle")
+        row = await board_row(client, "idle", lambda row: row["last_seen"] is not None)
+        assert row["attendees"] == 0
+        board = await client.get(BOARD_ID)
+        assert [pick["name"] for pick in await board.select("declared", Filter(idle_minutes=None, running="exclude"))] == ["idle"]
+        assert "idle" not in {pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, running="include"))}
+        for wrong in ("nobody", BOARD_ID, PRESENCE_ID):
+            with pytest.raises(NotAKernelError):
+                await presence.heartbeat(wrong)
+
+
+async def test_a_hold_counts_until_it_leaves_and_a_stale_token_is_ignored() -> None:
+    async with keeper(None) as (runtime, _kernels, client):
+        runtime.send(PRESENCE_ID, Arrived("idle", "t1"))
+        runtime.send(PRESENCE_ID, Arrived("idle", "t2"))
+        await board_row(client, "idle", lambda row: row["attendees"] == 2)
+        runtime.send(PRESENCE_ID, Left("idle", "t1"))
+        runtime.send(PRESENCE_ID, Left("idle", "nobody's"))
+        await board_row(client, "idle", lambda row: row["attendees"] == 1)
+        runtime.send(PRESENCE_ID, Left("idle", "t2"))
+        await board_row(client, "idle", lambda row: row["attendees"] == 0 and row["last_seen"] is not None)
+
+
+async def test_the_away_policy_recycles_a_household_that_left_and_spares_one_still_holding() -> None:
+    # idle 一家点过一下就走了；watching 一家按住着：“离开 30 分钟”只收 idle，busy 从没声明过、不在这一组。
+    policy: dict[Group, Filter] = {"declared": Filter(idle_minutes=None, away_minutes=30, running="include")}
+    async with keeper(policy) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
+        presence = await client.get(PRESENCE_ID)
+        await presence.heartbeat("idle")
+        runtime.send(PRESENCE_ID, Arrived("watching", "hold"))
+        await board_row(client, "watching", lambda row: row["attendees"] == 1)
+        await board_row(client, "idle", lambda row: row["last_seen"] is not None)
+        tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(60)))
+        await recycled(client, "idle")
+        await anyio.sleep(0.2)
+        assert await statuses(client) == {"idle": "stopping", "busy": "busy", "watching": "idle"}
+        tasks.cancel_scope.cancel()

@@ -3,7 +3,7 @@
 命令行是一次调用一个进程的信使，看帮助、挂命令树时不导入守护者与观察者（``docs/explanation/design.rst`` 的“命令行”）。它要的
 静态事实只在源码改动时变，所以在这里一次写成：
 
-* ``oneshot.json``：``Daemon``、``Board``、``Kernel`` 三个类的一次性终端投影（Hypermorph 的 ``oneshot_spec``）；
+* ``oneshot.json``：``Daemon``、``Board``、``Presence``、``Kernel`` 四个类的一次性终端投影（Hypermorph 的 ``oneshot_spec``）；
 * ``help.json``：手写命令的帮助，即同名函数的 docstring（``inspect.getdoc``），与程序的一句话说明。
 
 改了领域类或这几个 docstring 以后跑 ``just terminal``；``tests/test_cli.py`` 核对文件与这里写出的逐字节相同。
@@ -24,6 +24,7 @@ from kernel_wait import serving, waiting
 from kernel_wait.application import Daemon
 from kernel_wait.board import Board
 from kernel_wait.kernel import Kernel
+from kernel_wait.presence import Presence
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src/kernel_wait"
 
@@ -39,7 +40,7 @@ def rendered() -> dict[str, str]:
         "serve": inspect.getdoc(serving.serve),
     }
     return {
-        "oneshot.json": oneshot_spec(describe_type(Daemon), describe_type(Board), describe_type(Kernel)),
+        "oneshot.json": oneshot_spec(describe_type(Daemon), describe_type(Board), describe_type(Presence), describe_type(Kernel)),
         # 与 oneshot_spec 同一种序列化：同样的源码写出逐字节相同的文本。
         "help.json": json.dumps(words, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
     }

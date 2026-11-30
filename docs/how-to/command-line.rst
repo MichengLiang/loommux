@@ -65,9 +65,10 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
    kernel-wait kernel build history --first 3        # 这一生的历史：一行 JSON
    kernel-wait kernel build interrupt                # 停下前台这一格
    kernel-wait board snapshot                        # 现在有哪些 kernel、各自多忙
+   kernel-wait presence heartbeat --name build       # 我还在，别收：点一下，在后台循环里半分钟一次
 
-``kernel NAME …``、``daemon …``、``board …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
-（``daemon set-recycle-when --condition '{"idle_minutes": 60, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help`` 与 Hypermorph 的“一次性的终端投影”。
+``kernel NAME …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
+（``daemon set-recycle-when --group undeclared --condition '{"idle_minutes": 60, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help`` 与 Hypermorph 的“一次性的终端投影”。
 
 ## 退出码
 

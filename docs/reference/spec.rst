@@ -16,8 +16,9 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
 ``functools.partial(kernel_wait.daemon, startup=[...])``。
-``recycle_when`` 是自动回收的初值：一个筛选（见对象 ``daemon`` 的“自动回收”），必须写 ``idle_minutes``，否则抛
-``TimelessPolicyError``；None 是关。同样用 ``partial`` 绑定。
+``recycle_when`` 是自动回收的初值：组（``"declared"``、``"undeclared"``）到筛选的映射（见对象 ``daemon`` 的“自动回收”），
+每条必须写时间，否则抛 ``TimelessPolicyError``；给没声明的一组写了离开多久抛 ``AwayUndeclaredError``；没写的组不自动收，
+None 是全关。同样用 ``partial`` 绑定。
 ``url`` 是 kernel 连回守护者的地址，宿主开的那扇门：守护者拉起每一生时把它写进那一生的环境（见“kernel 进程”），kernel 里的
 ``Kernels`` 连它；None（默认）时没有地址，kernel 里用不了 ``Kernels``。同样用 ``partial`` 绑定。
 守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
@@ -55,10 +56,15 @@ kernel 里没有地址。
 ``--startup FILE``
    开机文件，每个 kernel 开机与重启时执行；可以给多次，按给出的先后执行。
 ``--recycle-after MINUTES``
-   自动回收：最后操作超过这么多分钟的 kernel 收掉；不给时关。运行中用 ``daemon`` 的 ``set_recycle_when`` 改。
+   自动回收没声明过在场的一组：最后操作超过这么多分钟的收掉；不给时这一组不自动收。运行中用 ``daemon`` 的
+   ``set_recycle_when`` 改。
+``--recycle-away MINUTES``
+   自动回收声明过在场的一组：这一家此刻没人按住、离开超过这么多分钟的收掉；不给时这一组不自动收。
 ``--recycle-running {exclude,include,only}``
-   自动回收时在跑的怎样对待：不收（默认）、也收、只收在跑的。与 ``--recycle-after`` 拼成同一个筛选
-   ``{"idle_minutes": MINUTES, "running": …}``；只给它、不给 ``--recycle-after`` 是用法错（退出码 2），在绑端口之前就报。
+   自动回收时在跑的怎样对待：不收（默认）、也收、只收在跑的；两组都用。``--recycle-after`` 拼成没声明的一组的
+   ``{"idle_minutes": MINUTES, "running": …}``，``--recycle-away`` 拼成有声明的一组的
+   ``{"idle_minutes": null, "away_minutes": MINUTES, "running": …}``；只给它、两样时间都不给是用法错（退出码 2），在绑端口
+   之前就报。
 ``--announce``
    开始听以后，往标准输出报一行实际地址 ``http://<host>:<port>``，这是标准输出的第一行。托管守护进程的程序用
    ``--port 0 --announce`` 起它、读这一行，不去探端口。
@@ -93,8 +99,9 @@ kernel 里没有地址。
      - ``list[str]``
      - 开机文件的绝对路径，按执行顺序
    * - ``recycle_when``
-     - ``Filter | None``
-     - 自动回收：存下来的筛选，合它的 kernel 由守护者收掉；None 是关（默认）。标题“自动回收”
+     - ``dict[Group, Filter]``
+     - 自动回收：每组至多一条存下来的筛选，那一组里合它的 kernel 由守护者收掉；没写的那一组不自动收，空的是全关
+       （默认）。标题“自动回收”
    * - ``url``
      - ``str | None``
      - kernel 连回守护者的地址，托管时给的 ``url``（见“托管”）；拉起每一生时写进它的环境。None 时 kernel 里用不了
@@ -106,10 +113,10 @@ kernel 里没有地址。
    ``cwd`` 是 kernel 的工作目录，省略时取守护者此刻的工作目录；相对路径按守护者的工作目录解析。
    三个参数的标题是“名字”“工作目录”与“放进哪一组”。
 
-   * 身份已被占用（包括 ``daemon`` 与 ``board``）时抛 ``NameTakenError``：``名字 build 已经在用``（组里的写完整身份，
+   * 身份已被占用（包括 ``daemon``、``board`` 与 ``presence``）时抛 ``NameTakenError``：``名字 build 已经在用``（组里的写完整身份，
      ``名字 a/build 已经在用``）。
    * ``name`` 里有 ``/`` 时抛 ``SlashInNameError``：``/`` 只由组生出来。
-   * ``parent`` 不是此刻打开着的 kernel（没有这个名字，或它是 ``daemon``、``board``）时抛 ``NoParentError``：
+   * ``parent`` 不是此刻打开着的 kernel（没有这个名字，或它是 ``daemon``、``board``、``presence``）时抛 ``NoParentError``：
      ``没有叫 a 的 kernel，放不进它的组``；它正在回收时同样抛，``a 正在回收，放不进它的组``。
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
@@ -124,24 +131,31 @@ kernel 里没有地址。
 * 只在父 kernel 对象结束时连带：它重启、进程自己退出（``dead``）、没能启动（``failed``）时，孩子照常。
 * 连带回收不经过筛选与 ``seen``：父 kernel 已经不在，它的组随之结束。
 
-``set_recycle_when(condition: Filter | None = None) -> None``
-   设定自动回收：把 ``recycle_when`` 换成 ``condition``；不给就是关。按钮上的字是“设定自动回收”，参数的标题是“筛选”。
-   立即生效：回收器照新的筛选重算。
+``set_recycle_when(group: Group, condition: Filter | None = None) -> None``
+   设定自动回收：把 ``recycle_when`` 里 ``group`` 那一条换成 ``condition``；不给就是关掉这一组的，另一组不变。按钮上的字是
+   “设定自动回收”，参数的标题是“哪一组”与“筛选”。立即生效：回收器照新的筛选重算。
 
-   * ``condition`` 的 ``idle_minutes`` 为 None 时抛 ``TimelessPolicyError``（``ValueError`` 的子类，公开的错误），
-     ``recycle_when`` 不变：没有时间的筛选，每个 kernel 一申请就合上，存下来就是一开就收。
+   * ``condition`` 的 ``idle_minutes`` 与 ``away_minutes`` 都为 None 时抛 ``TimelessPolicyError``（``ValueError`` 的子类，
+     公开的错误），``recycle_when`` 不变：没有时间的筛选，每个 kernel 一申请就合上，存下来就是一开就收。
+   * ``group`` 是 ``undeclared`` 而写了 ``away_minutes`` 时抛 ``AwayUndeclaredError``（同上），``recycle_when`` 不变。
 
 ### 筛选
 
-``Filter``（``kernel_wait/selection.py``）是一个值，两个字段，人在页面上挑与守护者自动回收用的是同一种：
+``Filter``（``kernel_wait/selection.py``）是一个值，人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
+（``Group``）：``declared`` 是有人声明过在场的一家，``undeclared`` 是没有的（见对象 ``presence``）；一行在哪一组，看它那一行的
+``last_seen`` 是不是 None。
 
 * ``idle_minutes``（标题“最后操作超过（分钟）”）：``int``（不小于 1）或 None。一行的 ``touched`` 早于此刻减去这么多分钟
   才合；None 是不按时间筛。
+* ``away_minutes``（标题“离开超过（分钟）”，可以不写，不写同 None）：``int``（不小于 1）或 None。一行所在的那一家此刻没人
+  按住（``attendees`` 为 0）、且 ``last_seen`` 早于此刻减去这么多分钟才合；None 是不按它筛。只对 ``declared`` 一组：对
+  ``undeclared`` 写了它，``select`` 与 ``set_recycle_when`` 抛 ``AwayUndeclaredError``。
 * ``running``（标题“在跑的”）：``exclude``（不选在跑的）、``include``（也选）、``only``（只选在跑的）。“在跑”是看板那一行的
   ``running``。
 
 一行合不合按它的子树判（它自己，与身份以 ``它/`` 开头的各行，见“一组 kernel”）：时间看子树里最晚的 ``touched``，在跑看子树
-里有没有一行 ``running``；没有孩子的 kernel，子树就是它自己。交出的 ``touched`` 是这一行自己的，回收时以它作 ``seen``。
+里有没有一行 ``running``；没有孩子的 kernel，子树就是它自己。在场按一家（身份的第一节相同的那些），看板的行上带的已经是这一家
+的数。两项时间都写是“且”。交出的 ``touched`` 是这一行自己的，回收时以它作 ``seen``：在场只是给管理员的信号，``seen`` 不核它。
 
 状态为 ``stopping`` 的行不论筛选怎样写都不合：它已经在回收。判断一行合不合只写在 ``selection.py`` 一处，看板的 ``select``、
 页面与回收器都用它；此刻取墙上时间，与 ``touched`` 同一个钟。
@@ -151,16 +165,17 @@ kernel 里没有地址。
 回收器是守护者里的一位普通客户端（``kernel_wait/recycling.py``），与人在页面上做的一样，用 kernel 对象的
 ``recycle(seen=)`` 收：
 
-* ``recycle_when`` 不为 None 时，合这个筛选的 kernel 就收（见“筛选”）。``dead`` 与 ``failed`` 照同一条算。
+* ``recycle_when`` 里每一组的那一条，这一组里合它的 kernel 就收（见“筛选”）。``dead`` 与 ``failed`` 照同一条算。
 * 合上时调 ``recycle(seen=那一行的 touched)``；被拒（``OperatedSinceError``，或守卫的 ``已经在回收``）就放下。
-* 它看看板的投影（每一行的 ``touched``、``running`` 与 ``status``）与 ``daemon`` 的 ``recycle_when``，睡到下一行因为时间
-  合上的那一刻（只有时间会让一行自己从不合变成合）；投影或策略变化时重算。读数变化不惊动它，它也不轮询。
+* 它看看板的投影（每一行的 ``touched``、``running``、``status``、``attendees`` 与 ``last_seen``）与 ``daemon`` 的
+  ``recycle_when``，睡到下一行因为时间合上的那一刻（只有时间会让一行自己从不合变成合；两项时间都写时取晚的那一刻；这一家
+  有人按住时时间不会让它合上）；投影或策略变化时重算。读数变化不惊动它，它也不轮询。
 * 时间是墙上时间（与 ``touched`` 同一个钟）：电脑睡眠以后醒来，超过时限的在那一刻被收。
 
 
 ## kernel 对象
 
-身份就是 kernel 的名字。全部 kernel 就是 Runtime 目录里除 ``daemon`` 与 ``board`` 以外的对象。
+身份就是 kernel 的名字。全部 kernel 就是 Runtime 目录里除 ``daemon``、``board`` 与 ``presence`` 以外的对象。
 
 ### 状态
 
@@ -383,8 +398,8 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 看板：每个 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``。身份固定为 ``board``，有一条只读的命令 ``select``。
 
-行里有两类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视、最后操作）由守护者对每个 kernel 对象的投影
-（Hypermorph 的 ``Runtime.views``）提交进来，只在这几项变化时变；读数由下面的时钟问来。
+行里有三类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视、最后操作）由守护者对每个 kernel 对象的投影
+（Hypermorph 的 ``Runtime.views``）提交进来，只在这几项变化时变；这一家的在场由对在场簿的投影提交进来；读数由下面的时钟问来。
 
 守护者每 2 秒读一遍每一生的 cgroup（见“kernel 进程”），把读数提交进来。读的是文件，不经过 kernel 与格子：kernel 正忙、
 卡住、正在重启或进程已经退出时照样读得到。
@@ -410,6 +425,9 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   ``launch``（第几次拉起）；``cell``（最近一格的票号，还没交过格子时为 None）；``cell_status``（格子，取值与标题
   同格子的 ``status``）；``watching``（在跑的监视个数）；``touched``（最后操作）；``running``（在跑：前台一格在执行、
   最近一眼还没看完，或有运行中的监视。“在跑”只在这里判，筛选读它）。
+* 取自在场簿，按一家（身份的第一节相同的那些）：``attendees``（按住：这一家此刻开着的按住连接数之和）；``last_seen``
+  （最后见到：这一家在场簿上最晚的 ``last_seen``；这一家没有一条时为 None，这一行在没声明的一组）。新开的一行从在场簿已有的
+  那几条补上。
 * 读数：``memory_mib``（内存，单位 MiB：这一生的 cgroup 的工作集，即 ``memory.current`` 减去 ``memory.stat`` 的
   ``inactive_file``；含这一生的守夜人，约 12 MiB）；``cpu_percent``（CPU，单位 %：``cpu.stat`` 的 ``usage_usec`` 两轮之差
   除以两轮之间的时间，多核时
@@ -424,10 +442,46 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 * 进程自己退出（``dead``）以后照样读：那一生派生的进程还在它的 cgroup 里，直到重启或回收。
 * 主机读数（``Machine``）由守护者用 psutil 读：可用与总内存、全机 CPU 两轮之间的占用。
 
-``select(condition: Filter) -> list[Pick]``
-   只读命令（不改状态，不出版本）：此刻合这个筛选的各行（见对象 ``daemon`` 的“筛选”），每一项是 ``{"name": …, "touched": …}``：
-   名字，与回收时带上的那一刻（``recycle(seen=)``）。按钮上的字是“挑出合筛选的”，参数的标题是“筛选”。页面的
-   “选中合筛选的”、命令行的 ``board select --condition JSON`` 与回收器问的是同一条规则。
+``select(group: Group, condition: Filter) -> list[Pick]``
+   只读命令（不改状态，不出版本）：此刻 ``group`` 这一组里合这个筛选的各行（见对象 ``daemon`` 的“筛选”），每一项是
+   ``{"name": …, "touched": …}``：名字，与回收时带上的那一刻（``recycle(seen=)``）。按钮上的字是“挑出合筛选的”，参数的标题是
+   “哪一组”与“筛选”。页面的“选中合筛选的”、命令行的 ``board select --group G --condition JSON`` 与回收器问的是同一条规则。
+   对 ``undeclared`` 写了 ``away_minutes`` 时抛 ``AwayUndeclaredError``。
+
+
+## 对象 ``presence``
+
+在场簿：使用者对守护者说“我还在，别收”的地方（``kernel_wait/presence.py``）。身份固定为 ``presence``。它是给管理员的信号，
+不是正确性的合同：没有人声明时一切照旧，回收的 ``seen`` 不核它。声明不问是谁、怎么踩，两种：
+
+* 点一下：公开命令 ``heartbeat(name)``；
+* 按住：门上的 ``POST /kernels/{name}/attend``（见“门”），连接开着算一处。门与守护者同一个进程，开始与结束各向在场簿投一条
+  进程内的消息（``Arrived(name, token)``、``Left(name, token)``，``Runtime.send``）；对象协议上没有它们。
+
+.. list-table:: 状态
+   :header-rows: 1
+   :widths: 20 26 54
+
+   * - 字段
+     - 类型
+     - 含义
+   * - ``kernels``
+     - ``dict[str, Seen]``
+     - 每个声明过在场的 kernel 一条：``attendees``（按住：此刻开着的按住连接数）、``last_seen``（最后见到：最近一次点一下、
+       按住开始或结束的墙上时刻）。没有那一条就是没人声明过：没有信号，不是人走了
+
+``heartbeat(name: str) -> None``
+   点一下：把这个 kernel 那一条的 ``last_seen`` 写成此刻（没有那一条时新开一条，``attendees`` 为 0）。按钮上的字是
+   “我还在，别收”，参数的标题是“kernel”。说明建议半分钟一次。
+
+   * ``name`` 不是此刻开着的 kernel（没有这个名字，它是 ``daemon``、``board``、``presence``，或它正在回收）时抛
+     ``NotAKernelError``（``ValueError`` 的子类，公开的错误），什么都不改。
+
+* 认不认得 ``name``，在命令与消息里同步地问守护者：此刻开着、不在回收的那个 kernel 是哪一生（``application._kernel_life``）。
+  刚申请的 kernel 马上认得。一条记着它属于哪一生；同名再开的新一生不继承旧的那一条。
+* 按住的消息：``Arrived`` 对此刻开着的 kernel 记下这个记号、写 ``last_seen``，否则不理；``Left`` 摘掉这个记号、写
+  ``last_seen``，不认识的记号不理（旧一生的连接迟到的“走了”落不到新一生上）。``attendees`` 是记号数。
+* 目录变了时（守护者把 ``Runtime.directory()`` 接到它的私有入口），记着的一生已经不是此刻那一生的，那一条删去。
 
 
 ## kernel 里
@@ -910,9 +964,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: text
 
-   kernel-wait serve [--host H] [--port P] [--startup FILE]... [--recycle-after MINUTES] [--recycle-running R] [--announce]
+   kernel-wait serve [--host H] [--port P] [--startup FILE]... [--recycle-after MINUTES] [--recycle-away MINUTES] [--recycle-running R] [--announce]
    kernel-wait [--url URL] [--caller NAME] daemon {create,set-recycle-when,snapshot,watch} ...
    kernel-wait [--url URL] [--caller NAME] board {select,snapshot,watch} ...
+   kernel-wait [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
    kernel-wait [--url URL] [--caller NAME] kernel NAME {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
    kernel-wait [--url URL] cell NAME [--source TEXT] [--full-output] [--wait S] [--silence S] [--watch W]...
    kernel-wait [--url URL] look NAME [--source TEXT] [--full-output] [--wait S] [--silence S]
@@ -926,7 +981,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   环境里有 ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``（这个 kernel 的守护者没有交出地址）、命令行上又没写 ``--url`` 时，
   不退回 ``http://127.0.0.1:8811``：选好命令以后、连任何地址之前，把原因一行写到 stderr，以 1 退出，什么都不连、不交。
   空的环境变量当作没设。帮助不连，也不判它。
-* ``daemon``、``board``、``kernel NAME``：Hypermorph 的一次性终端投影（``OneShotProjection``）从 ``Daemon``、看板、``Kernel``
+* ``daemon``、``board``、``presence``、``kernel NAME``：Hypermorph 的一次性终端投影（``OneShotProjection``）从 ``Daemon``、看板、
+  在场簿、``Kernel``
   的描述投出的命令组，子命令、参数、帮助、输入写法、stdout（一行 JSON）、诊断与退出码都照 Hypermorph 的“一次性的终端投影”：
   一条命令取一次描述核对契约，再打一次逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。
   ``kernel`` 一组的位置参数 ``NAME`` 是 kernel 的名字，对象身份就是它。
@@ -969,7 +1025,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - ``src/kernel_wait/recycling.py``
      - 自动回收：守护者里的一位客户端，照存下来的筛选用 ``recycle(seen=)`` 收
    * - ``src/kernel_wait/selection.py``
-     - 筛选：哪些 kernel 合一个条件；看板的 ``select``、页面与回收器都用它
+     - 筛选：哪些 kernel 合一个条件，一家的在场怎样数；看板的 ``select``、页面与回收器都用它
+   * - ``src/kernel_wait/presence.py``
+     - 在场簿：使用者声明“我还在，别收”，点一下与门上的按住
    * - ``src/kernel_wait/events.py``
      - 读者交给 kernel 对象的事件
    * - ``src/kernel_wait/reader.py``

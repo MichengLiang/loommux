@@ -1,14 +1,15 @@
-"""自动回收：守护者里的一位客户端，照存下来的筛选（``daemon`` 的 ``recycle_when``）用 ``recycle(seen=)`` 收。
+"""自动回收：守护者里的一位客户端，照存下来的筛选（``daemon`` 的 ``recycle_when``，每组至多一条）用 ``recycle(seen=)`` 收。
 
 它做的事和人在页面上做的一样，依据的规则也是同一份（``selection.py``）：看着看板与 ``daemon`` 的 ``recycle_when``，
-合筛选的用 kernel 对象的 ``recycle`` 去收，带上它看到的最后操作；被拒就放下，那是有人刚用过它，或者它已经在回收。不另走
+每一组里合那一组筛选的用 kernel 对象的 ``recycle`` 去收，带上它看到的最后操作；被拒就放下，那是有人刚用过它，或者它已经在回收。
+在场只是给管理员的信号，``seen`` 仍只核最后操作（``docs/explanation/design.rst`` 的“在场”）。不另走
 一条跳过守卫的路，也不轮询：只有时间会让一行自己合上，那一刻算得出，睡到最早的那一刻，看板的投影或策略一变就重算
 （``docs/explanation/design.rst`` 的“最后操作与回收”）。
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import aclosing
 from datetime import datetime
 
@@ -16,7 +17,7 @@ import anyio
 from hypermorph import CommandUnavailableError, ObjectNotFoundError, PythonClient, Runtime
 
 from kernel_wait.kernel import OperatedSinceError, wall_clock
-from kernel_wait.selection import Filter, Sight, matching, sights_of, until_next
+from kernel_wait.selection import Filter, Group, Sight, due, sights_of, until_next
 
 
 class _Bell:
@@ -40,7 +41,7 @@ async def recycle_idle(runtime: Runtime, *, board: str, daemon: str, now: Callab
     """
 
     sights: dict[str, Sight] = {}
-    condition: Filter | None = None
+    policy: Mapping[Group, Filter] = {}
     bell = _Bell()
     # 交过的（名字, 那一刻的最后操作）：被拒以后看板的投影还没跟上时，不对同一份所见一收再收。
     tried: set[tuple[str, datetime]] = set()
@@ -53,10 +54,10 @@ async def recycle_idle(runtime: Runtime, *, board: str, daemon: str, now: Callab
                 bell.ring()
 
     async def follow_policy() -> None:
-        nonlocal condition
+        nonlocal policy
         async with aclosing(runtime.views(daemon, lambda state: state["recycle_when"])) as views:
             async for current in views:
-                condition = current
+                policy = current
                 bell.ring()
 
     async with PythonClient.local(runtime) as client, anyio.create_task_group() as tasks:
@@ -65,12 +66,12 @@ async def recycle_idle(runtime: Runtime, *, board: str, daemon: str, now: Callab
         while True:
             rung = bell.event
             moment = now()
-            for pick in [] if condition is None else matching(sights, condition, moment):
+            for pick in due(sights, policy, moment):
                 if (pick["name"], pick["touched"]) not in tried:
                     tried.add((pick["name"], pick["touched"]))
                     await _recycle(client, pick["name"], pick["touched"])
             tried &= {(name, sight.touched) for name, sight in sights.items()}
-            with anyio.move_on_after(until_next(sights, condition, moment)):
+            with anyio.move_on_after(until_next(sights, policy, moment)):
                 await rung.wait()
 
 

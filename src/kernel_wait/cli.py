@@ -4,7 +4,7 @@
 Bash 的 Agent：每次调用是一个新进程，什么都留不住，所以每次带上地址与 kernel 的名字。命令行把这一次的话递到守护者的门上、
 把回答带回来，自己不留也不等；等待与画页住在门里那位观察者身上。来路三种：
 
-* 对象的命令（``daemon``、``board``、``kernel NAME``）由 Hypermorph 的一次性终端投影挂上，命令树读随包的生成物
+* 对象的命令（``daemon``、``board``、``presence``、``kernel NAME``）由 Hypermorph 的一次性终端投影挂上，命令树读随包的生成物
   ``oneshot.json``，帮助不连服务；
 * 观察者那一侧的 ``cell``、``look``、``wait`` 打门上的三条路由，交回的那一页原样写到 stdout。帮助是同名函数的 docstring
   （随包的 ``help.json``），选项是格子头的语法（``header.parse``），说明都不在这里另写一份；
@@ -29,7 +29,7 @@ from hypermorph.oneshot.runner import Exit, OneShotProjection, post
 
 from kernel_wait import header
 from kernel_wait.header import Reader
-from kernel_wait.names import BOARD_ID, DAEMON_ID, NAME_VARIABLE, URL_VARIABLE
+from kernel_wait.names import BOARD_ID, DAEMON_ID, NAME_VARIABLE, PRESENCE_ID, URL_VARIABLE
 
 URL = "http://127.0.0.1:8811"
 """环境里没有 ``KERNEL_WAIT_URL`` 时 ``--url`` 的默认值：``serve`` 默认听的那个地址。在 kernel 里不退回它。"""
@@ -117,7 +117,7 @@ def _kernel_name(said: argparse.Namespace) -> str:
 
 
 def parser() -> argparse.ArgumentParser:
-    """命令行的整棵树：生成物里三个类的投影、观察者的三条、``serve``。"""
+    """命令行的整棵树：生成物里四个类的投影、观察者的三条、``serve``。"""
 
     specs = json.loads((_HERE / "oneshot.json").read_text(encoding="utf-8"))
     words = json.loads((_HERE / "help.json").read_text(encoding="utf-8"))
@@ -139,7 +139,7 @@ def parser() -> argparse.ArgumentParser:
         if reader != "wait":
             leaf.add_argument("--source", metavar="TEXT", help="要交的代码；不给时从 stdin 读到底。")
         leaf.set_defaults(run=partial(_page, reader), passes=True)
-    for group, kind, identity in (("daemon", "Daemon", DAEMON_ID), ("board", "Board", BOARD_ID)):
+    for group, kind, identity in (("daemon", "Daemon", DAEMON_ID), ("board", "Board", BOARD_ID), ("presence", "Presence", PRESENCE_ID)):
         OneShotProjection(specs[kind]).add_to(commands.add_parser(group, help=_summary(specs[kind]["help"])), object_id=identity)
     kernel = commands.add_parser("kernel", help=_summary(specs["Kernel"]["help"]))
     kernel.add_argument("name", metavar="NAME", help="kernel 的名字，也就是它的对象身份。")

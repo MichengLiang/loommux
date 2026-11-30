@@ -85,8 +85,17 @@
 .. autoclass:: kernel_wait.selection.Filter
    :show-inheritance:
 
+.. autoexception:: kernel_wait.selection.AwayUndeclaredError
+   :show-inheritance:
+
 .. autoclass:: kernel_wait.board.Board()
    :members: select
+
+.. autoclass:: kernel_wait.presence.Presence()
+   :members: heartbeat
+
+.. autoexception:: kernel_wait.presence.NotAKernelError
+   :show-inheritance:
 
 .. autoclass:: kernel_wait.watches.Watches()
    :members: start

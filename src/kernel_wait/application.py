@@ -1,4 +1,6 @@
-"""守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收在 ``recycling.py``。
+"""守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收、在场簿在别的模块。
+
+自动回收在 ``recycling.py``，在场簿在 ``presence.py``。
 
 守护者是 Hypermorph 的宿主持有的应用：IPython 里交给 ``Workbench.enter``，进程里交给 ``RuntimeServer`` 的
 ``application``（``__main__``）。它按名字拉起与收掉 kernel，每个 kernel 是 Runtime 里的一个对象；没有任何东西落盘，
@@ -46,11 +48,12 @@ from hypermorph import (
 from kernel_wait.board import Board, Machine, Round, Usage, summary_of
 from kernel_wait.events import Event
 from kernel_wait.kernel import CellStatus, Kernel, KernelStatus, wall_clock
-from kernel_wait.names import BOARD_ID, DAEMON_ID
+from kernel_wait.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
+from kernel_wait.presence import Presence
 from kernel_wait.process import KernelProcess
 from kernel_wait.reader import Translator, pump
 from kernel_wait.recycling import recycle_idle
-from kernel_wait.selection import Filter
+from kernel_wait.selection import AwayUndeclaredError, Filter, Group, check
 
 # 看板一轮的间隔：top 的刷新量级。一轮只是每一生读三个 cgroup 文件，很便宜。
 BOARD_SECONDS = 2.0
@@ -98,27 +101,38 @@ class TimelessPolicyError(ValueError):
     """要存成自动回收的筛选没有时间：每个 kernel 一申请就合上它，存下来就是一开就收。"""
 
 
-def _policy(condition: Filter | None) -> Filter | None:
-    """存成自动回收的筛选必须有时间（docs/explanation/design.rst 的“最后操作与回收”）；手动挑时没有这一条，人看着结果才按。"""
+type Policy = dict[Group, Filter]
 
-    if condition is not None and condition["idle_minutes"] is None:
-        raise TimelessPolicyError("自动回收的筛选要写最后操作超过多少分钟：没有时间，每个 kernel 一申请就合上，存下来就是一开就收")
+
+def _rule(group: Group, condition: Filter) -> Filter:
+    """存成自动回收的一条必须有时间（docs/explanation/design.rst 的“最后操作与回收”）；手动挑时没有这一条，人看着结果才按。
+    离开只对有声明的一组有意义（``selection.check``）。"""
+
+    check(group, condition)
+    if condition["idle_minutes"] is None and condition.get("away_minutes") is None:
+        raise TimelessPolicyError(
+            "自动回收的筛选要写时间（最后操作或离开超过多少分钟）：没有时间，每个 kernel 一申请就合上，存下来就是一开就收"
+        )
     return condition
+
+
+def _policy(policy: Mapping[Group, Filter] | None) -> Policy:
+    return {group: _rule(group, condition) for group, condition in (policy or {}).items()}
 
 
 class Daemon(LiveObject):
     """守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。"""
 
-    public_errors = (NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError)
+    public_errors = (NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, AwayUndeclaredError)
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
     # 默认关：回收撤不回来，变量与这一生的历史随之没了（docs/explanation/design.rst 的“最后操作与回收”）。
     recycle_when: Annotated[
-        Filter | None,
+        Policy,
         Title("自动回收"),
-        Description("存下来的筛选：合它的 kernel 由守护者收掉；空着是关"),
-    ] = None
+        Description("每组至多一条存下来的筛选，合它的 kernel 由守护者收掉；没写的那一组不自动收"),
+    ] = state_field(default_factory=dict)
     # 门由宿主开，应用看不见它：地址由宿主交进来（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
     url: Annotated[
         str | None,
@@ -132,7 +146,7 @@ class Daemon(LiveObject):
         python: str,
         startup: list[str],
         open_kernel: Callable[[str, str, str | None], None],
-        recycle_when: Filter | None = None,
+        recycle_when: Mapping[Group, Filter] | None = None,
         url: str | None = None,
     ) -> None:
         self.python = python
@@ -168,17 +182,26 @@ class Daemon(LiveObject):
             raise NameTakenError(f"名字 {identity} 已经在用") from None
 
     @modifies("recycle_when")
-    def set_recycle_when(self, condition: Annotated[Filter | None, Title("筛选")] = None) -> None:
+    def set_recycle_when(
+        self,
+        group: Annotated[Group, Title("哪一组"), Description("declared 是有人声明过在场的一家，undeclared 是没有的")],
+        condition: Annotated[Filter | None, Title("筛选")] = None,
+    ) -> None:
         """设定自动回收。
 
-        把这个筛选存下来，合它的 kernel 由守护者收掉，与人在页面上照它挑出来、按下回收是同一件事；不给就是关。立即生效：
-        回收器照新的筛选重算。
+        把这个筛选存成这一组的自动回收，这一组里合它的 kernel 由守护者收掉，与人在页面上照它挑出来、按下回收是同一件事；
+        不给就是关掉这一组的。另一组的不变。立即生效：回收器照新的筛选重算。
 
-        :param condition: 最后操作超过多少分钟（必须写），在跑的不选、也选或只选；不给就是关。
+        :param group: 有声明的一组（declared）通常写离开多久，没声明的一组（undeclared）写最后操作多久。
+        :param condition: 最后操作或离开超过多少分钟（至少写一项；离开只对有声明的一组），在跑的不选、也选或只选；不给就是关。
         :raises TimelessPolicyError: 筛选没有时间：每个 kernel 一申请就合上，存下来就是一开就收。
+        :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
         """
 
-        self.recycle_when = _policy(condition)
+        policy: Policy = {other: rule for other, rule in self.recycle_when.items() if other != group}
+        if condition is not None:
+            policy[group] = _rule(group, condition)
+        self.recycle_when = policy
 
 
 @asynccontextmanager
@@ -187,7 +210,7 @@ async def daemon(
     request_stop: Callable[[], None],
     *,
     startup: Sequence[str | PathLike[str]] = (),
-    recycle_when: Filter | None = None,
+    recycle_when: Mapping[Group, Filter] | None = None,
     url: str | None = None,
 ) -> AsyncIterator[Daemon]:
     """守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
@@ -195,9 +218,10 @@ async def daemon(
     :param runtime: 宿主的 Runtime。
     :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
     :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
-    :param recycle_when: 自动回收的初值：存下来的筛选（``kernel_wait.selection.Filter``），必须写时间；None 是关。运行中
-        用 daemon 对象的 ``set_recycle_when`` 改。
-    :raises TimelessPolicyError: ``recycle_when`` 没有时间。
+    :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``kernel_wait.selection.Filter``），
+        每条必须写时间；没写的组不自动收，None 是全关。运行中用 daemon 对象的 ``set_recycle_when`` 改。
+    :raises TimelessPolicyError: ``recycle_when`` 里有一条没有时间。
+    :raises AwayUndeclaredError: 给没声明的一组写了离开多久。
     :param url: kernel 连回守护者的地址，宿主开的那扇门：拉起每一生时写进它的环境，kernel 里的 ``Kernels`` 连它。
         None 时 kernel 里用不了 ``Kernels``。``kernel-wait serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
     """
@@ -209,6 +233,10 @@ async def daemon(
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
             board = objects.open(BOARD_ID, Board())
             runtime.attach(_rounds(lives), into=board._record)
+            presence = objects.open(PRESENCE_ID, Presence(life_of=partial(_kernel_life, runtime, objects)))
+            # 目录变了就叫在场簿看一眼：结束了的那一生的声明随之删去。看板投影在场簿，行上带这一家的在场。
+            runtime.attach(runtime.directory(), into=presence._directory)
+            runtime.attach(runtime.views(PRESENCE_ID, lambda state: state["kernels"]), into=board._present)
 
             def open_kernel(name: str, cwd: str, parent: str | None) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
@@ -244,6 +272,17 @@ def _parent_life(runtime: Runtime, objects: ObjectGroup, parent: str) -> ObjectL
     if holder.status == "stopping":
         raise NoParentError(f"{parent} 正在回收，放不进它的组")
     return runtime.describe(parent).life
+
+
+def _kernel_life(runtime: Runtime, objects: ObjectGroup, name: str) -> ObjectLife | None:
+    """此刻开着、不在回收的那个 kernel 是哪一生；不是 kernel 时为 None。在场簿在命令里同步地问它：刚申请的 kernel 马上就
+    认得，不等目录传到。读的是另一个对象此刻的样子，不在它的锁里，与 ``_parent_life`` 一样。"""
+
+    try:
+        kernel = objects.get(name, as_type=Kernel)
+    except (ObjectNotFoundError, TypeError):
+        return None
+    return None if kernel.status == "stopping" else runtime.describe(name).life
 
 
 async def _spot(

@@ -9,6 +9,7 @@ kernel-wait：格子只启动，等待在别处。
 守护者（``kernel_wait.daemon``）
    托管在 Hypermorph 的 Workbench 里，或作为守护进程（``kernel-wait`` 命令）。每个 kernel 是一个活对象，名字就是它的身份；
    它的命令（交一格、看一眼、翻历史、中断、重启、回收）都立即返回。
+   使用者在在场簿（对象 ``presence``）上声明“我还在，别收”，给管理员按组回收时看。
 观察者（``kernel_wait.cell``、``look``、``wait``）
    交一格或看一眼，再等到结束、静默或到点。醒来那一页上是这一格的输出（看得见的字 8,192 token 以内整段，超了换成提示语）、
    等的监视，以及 ``<notice>`` 信封里环境的话。
@@ -98,7 +99,8 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
    board = await bench.client.get("board")
    (await board.snapshot()).to_dict()
 
-一个 kernel 一行：此刻的状态、最后操作、最近一格、几个监视在跑，以及这一生的内存（工作集）与 CPU，守护者每 2 秒读一遍。
+一个 kernel 一行：此刻的状态、最后操作、最近一格、几个监视在跑、这一家的在场（``attendees``、``last_seen``，见下文“在场”），
+以及这一生的内存（工作集）与 CPU，守护者每 2 秒读一遍。
 浏览器打开门的地址，“kernel 们”那一页最上面是“自动回收”一块与这张随时刷新的表：每行一个勾选框，表上方是筛选（最后操作超过
 多少分钟，在跑的不选、也选或只选），“选中合筛选的”照它勾上，“回收选中的”确认以后逐个回收、逐个报结果，“设为自动回收”把这个
 筛选交给守护者。下面每个 kernel 一块：最近一格写成 ``In [n]:``，代码下面是整段的原文。
@@ -112,7 +114,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 .. code-block:: python
 
    idle = {"idle_minutes": 30, "running": "exclude"}     # 在跑的也收写 "include"，只收在跑的写 "only"
-   for pick in await board.select(idle):
+   for pick in await board.select("undeclared", idle):    # 没人声明过在场的一组；另一组见下文“在场”
        try:
            await (await bench.client.get(pick["name"])).recycle(seen=pick["touched"])
        except kernel_wait.OperatedSinceError as refused:
@@ -121,15 +123,34 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 ``seen`` 带上你看到的最后操作：这期间有人用过它，kernel 拒绝回收（``OperatedSinceError``），什么都不改。不给 ``seen`` 就是
 无条件回收。``idle_minutes`` 写 None 是不按时间。页面上的批量回收做的是同一件事，问的是同一条规则。
 
+##### 在场
+
+使用者可以对守护者说“我还在，别收”：在场簿（对象 ``presence``）上点一下 ``heartbeat``。它是给管理员的信号，``seen`` 不核它。于是看板分成两组：有人声明过在场的一家
+（``declared``，行上的 ``last_seen`` 不是 None）与没有的（``undeclared``）。没声明过是没有信号，不是人走了。在场按一家算——
+身份的第一节相同的那些：主刀按住自己的主 kernel，整家都算在。有声明的一组看离开多久：
+
+.. code-block:: python
+
+   presence = await bench.client.get("presence")
+   await presence.heartbeat("build")                     # 点一下；半分钟一次就够
+   away = {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}   # 这一家没人按住、离开超过 30 分钟
+   await board.select("declared", away)
+
+``away_minutes`` 只对 ``declared`` 一组：对 ``undeclared`` 写了它，守护者拒收（``kernel_wait.AwayUndeclaredError``）。两项时间
+都写是“且”。
+
 有组的 kernel 按整组判：收掉它会带走整组，所以它的最后操作取组里最晚的那一次，组里有一个在跑就算在跑。主刀的主 kernel
 闲着、组里的测试 kernel 刚被用过，主 kernel 就不合；组里某一台被忘了，它自己那一行照样合上。
 
-自动回收就是把这个筛选存下来，由守护者一直照着收，默认关。托管时打开：
-``partial(kernel_wait.daemon, recycle_when={"idle_minutes": 60, "running": "exclude"})``，或守护进程 ``--recycle-after 60``
-（``--recycle-running include`` 在跑的也收）；运行中 ``await daemon.set_recycle_when(筛选)`` 换掉它，``await daemon.set_recycle_when()``
-关掉。存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``kernel_wait.TimelessPolicyError``）。守护者
-用 ``recycle(seen=)`` 去收。它不看人还在不在：一个连着却很久没操作的 Agent、一个刚跑完还没人读的监视，到期都会被收；电脑
-睡了一夜，醒来时超过时限的在那一刻被收。
+##### 自动回收
+
+自动回收就是把筛选存下来，每组至多一条，由守护者一直照着收，默认关。托管时打开：
+``partial(kernel_wait.daemon, recycle_when={"undeclared": {"idle_minutes": 180, "running": "exclude"}, "declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}})``，
+或守护进程 ``--recycle-after 180 --recycle-away 30``（``--recycle-running include`` 两组在跑的都收）；运行中
+``await daemon.set_recycle_when("declared", 筛选)`` 换掉一组的那一条，``await daemon.set_recycle_when("declared")`` 关掉它。
+存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``kernel_wait.TimelessPolicyError``）。守护者
+用 ``recycle(seen=)`` 去收。没声明的一组只看最后操作：从不踩的 Agent 等人回话时手上的 kernel，到期照收；在场是信号不是
+保证，看到“离开 40 分钟”以后那位 Agent 回来了，照收。电脑睡了一夜，醒来时超过时限的在那一刻被收。
 
 ### 交一格并等它
 
@@ -344,9 +365,10 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
    kernel-wait kernel build history --first 3        # 这一生的历史：一行 JSON
    kernel-wait kernel build interrupt                # 停下前台这一格
    kernel-wait board snapshot                        # 现在有哪些 kernel、各自多忙
+   kernel-wait presence heartbeat --name build       # 我还在，别收：点一下，在后台循环里半分钟一次
 
-``kernel NAME …``、``daemon …``、``board …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
-（``daemon set-recycle-when --condition '{"idle_minutes": 60, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help`` 与 Hypermorph 的“一次性的终端投影”。
+``kernel NAME …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
+（``daemon set-recycle-when --group undeclared --condition '{"idle_minutes": 60, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help`` 与 Hypermorph 的“一次性的终端投影”。
 
 #### 退出码
 
@@ -642,7 +664,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    这一生的历史里的一格。
 
-.. py:function:: kernel_wait.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Filter | None = None, url: str | None = None) -> AsyncIterator[Daemon]
+.. py:function:: kernel_wait.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None) -> AsyncIterator[Daemon]
    :async:
 
    守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
@@ -650,9 +672,10 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param runtime: 宿主的 Runtime。
    :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
    :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
-   :param recycle_when: 自动回收的初值：存下来的筛选（``kernel_wait.selection.Filter``），必须写时间；None 是关。运行中
-       用 daemon 对象的 ``set_recycle_when`` 改。
-   :raises TimelessPolicyError: ``recycle_when`` 没有时间。
+   :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``kernel_wait.selection.Filter``），
+       每条必须写时间；没写的组不自动收，None 是全关。运行中用 daemon 对象的 ``set_recycle_when`` 改。
+   :raises TimelessPolicyError: ``recycle_when`` 里有一条没有时间。
+   :raises AwayUndeclaredError: 给没声明的一组写了离开多久。
    :param url: kernel 连回守护者的地址，宿主开的那扇门：拉起每一生时写进它的环境，kernel 里的 ``Kernels`` 连它。
        None 时 kernel 里用不了 ``Kernels``。``kernel-wait serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
 
@@ -673,15 +696,17 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises SlashInNameError: 名字里有 ``/``。
       :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
 
-   .. py:method:: set_recycle_when(condition: Annotated[Filter | None, Title('筛选')] = None) -> None
+   .. py:method:: set_recycle_when(group: Annotated[Group, Title('哪一组'), Description('declared 是有人声明过在场的一家，undeclared 是没有的')], condition: Annotated[Filter | None, Title('筛选')] = None) -> None
 
       设定自动回收。
 
-      把这个筛选存下来，合它的 kernel 由守护者收掉，与人在页面上照它挑出来、按下回收是同一件事；不给就是关。立即生效：
-      回收器照新的筛选重算。
+      把这个筛选存成这一组的自动回收，这一组里合它的 kernel 由守护者收掉，与人在页面上照它挑出来、按下回收是同一件事；
+      不给就是关掉这一组的。另一组的不变。立即生效：回收器照新的筛选重算。
 
-      :param condition: 最后操作超过多少分钟（必须写），在跑的不选、也选或只选；不给就是关。
+      :param group: 有声明的一组（declared）通常写离开多久，没声明的一组（undeclared）写最后操作多久。
+      :param condition: 最后操作或离开超过多少分钟（至少写一项；离开只对有声明的一组），在跑的不选、也选或只选；不给就是关。
       :raises TimelessPolicyError: 筛选没有时间：每个 kernel 一申请就合上，存下来就是一开就收。
+      :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
 
 .. py:exception:: kernel_wait.application.NameTakenError
 
@@ -711,21 +736,50 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    Bases: ``TypedDict``
 
-   一个筛选：最后操作超过多少分钟，在跑的怎样对待。正在回收的不论怎样写都不选：它已经在收了。
+   一个筛选：最后操作超过多少分钟，离开超过多少分钟，在跑的怎样对待。正在回收的不论怎样写都不选：它已经在收了。
+
+.. py:exception:: kernel_wait.selection.AwayUndeclaredError
+
+   Bases: ``ValueError``
+
+   筛选对没声明的一组写了离开多久：那一组从没有人声明过在场，没有离开的时刻。
 
 .. py:class:: kernel_wait.board.Board
 
    看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。
 
-   .. py:method:: select(condition: Annotated[Filter, Title('筛选')]) -> list[Pick]
+   .. py:method:: select(group: Annotated[Group, Title('哪一组'), Description('declared 是有人声明过在场的一家，undeclared 是没有的')], condition: Annotated[Filter, Title('筛选')]) -> list[Pick]
 
       挑出合筛选的。
 
-      交回此刻合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人用过它，
-      kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。
+      交回此刻这一组里合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人
+      用过它，kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。
 
-      :param condition: 最后操作超过多少分钟（空着是不按时间），在跑的不选、也选或只选。
+      :param group: 有声明的一组（declared）看离开多久，没声明的一组（undeclared）看最后操作。
+      :param condition: 最后操作超过多少分钟、离开超过多少分钟（只对有声明的一组；空着是不按它），在跑的不选、也选或只选。
       :returns: 合筛选的各行。
+      :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
+
+.. py:class:: kernel_wait.presence.Presence
+
+   在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。
+
+   .. py:method:: heartbeat(name: Annotated[str, MinLen(1), Title('kernel')]) -> None
+
+      我还在，别收。
+
+      点一下：记下此刻见到了人。它是给管理员的信号，回收不因它被拒；不问是谁、怎么踩。从这一刻起这个 kernel 所在的一家
+      属于“有声明的”一组，按离开多久判。常驻的参与者改用门上的按住（kernel-wait attend），断开的那一刻就知道人走了。
+      筛选以分钟计，半分钟点一下就够；点得更勤不出错，只是看板一直在动。
+
+      :param name: kernel 的名字（组里的写完整身份）。
+      :raises NotAKernelError: 不是此刻开着的 kernel，或它正在回收。
+
+.. py:exception:: kernel_wait.presence.NotAKernelError
+
+   Bases: ``ValueError``
+
+   要声明在场的不是此刻开着的 kernel：没有这个名字，它是守护者、看板或在场簿，或它正在回收。
 
 .. py:class:: kernel_wait.watches.Watches
 

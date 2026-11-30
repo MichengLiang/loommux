@@ -19,7 +19,7 @@ from hypermorph.http.server import RuntimeServer
 
 from kernel_wait.application import daemon
 from kernel_wait.http import create_app
-from kernel_wait.selection import Filter, Running
+from kernel_wait.selection import Filter, Group, Running
 
 
 def address(host: str, port: int) -> str:
@@ -43,7 +43,7 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 8811,
     startup: Sequence[str] = (),
-    recycle_when: Filter | None = None,
+    recycle_when: dict[Group, Filter] | None = None,
     announce: bool = False,
 ) -> int:
     """守护进程：按名字拉起与收掉 IPython kernel；Ctrl+C 或 SIGTERM 时先收掉全部 kernel，再关网络。
@@ -90,12 +90,21 @@ def parser() -> argparse.ArgumentParser:
         "--startup", action="append", default=[], metavar="FILE", help="开机文件，每个 kernel 开机与重启时执行；可以给多次。"
     )
     options.add_argument(
-        "--recycle-after", type=_minutes, metavar="MINUTES", help="自动回收：最后操作超过这么多分钟的 kernel 收掉；不给时关。"
+        "--recycle-after",
+        type=_minutes,
+        metavar="MINUTES",
+        help="自动回收没人声明过在场的一组：最后操作超过这么多分钟的收掉；不给时这一组不自动收。",
+    )
+    options.add_argument(
+        "--recycle-away",
+        type=_minutes,
+        metavar="MINUTES",
+        help="自动回收有人声明过在场的一组：这一家没人按住、离开超过这么多分钟的收掉；不给时这一组不自动收。",
     )
     options.add_argument(
         "--recycle-running",
         choices=get_args(Running),
-        help="自动回收时在跑的怎样对待：exclude 不收（默认）、include 也收、only 只收在跑的；要与 --recycle-after 一起给。",
+        help="自动回收时在跑的怎样对待：exclude 不收（默认）、include 也收、only 只收在跑的；两组都用，要与 --recycle-after 或 --recycle-away 一起给。",
     )
     options.add_argument("--announce", action=argparse.BooleanOptionalAction, default=False, help="开始听以后往标准输出报一行实际地址。")
     return options
@@ -106,10 +115,13 @@ def main(arguments: Sequence[str]) -> int:
 
     options = parser()
     said = options.parse_args(list(arguments))
-    # 两个选项拼成同一个筛选（selection.Filter），与页面上“设为自动回收”存下的是同一种值；没有时间的筛选存不成策略。
-    if said.recycle_running is not None and said.recycle_after is None:
-        options.error("--recycle-running 要与 --recycle-after 一起给：自动回收的筛选要写最后操作超过多少分钟")
-    recycle_when = (
-        None if said.recycle_after is None else Filter(idle_minutes=said.recycle_after, running=said.recycle_running or "exclude")
-    )
+    # 选项拼成每组一条筛选（selection.Filter），与页面上“设为自动回收”存下的是同一种值；没有时间的筛选存不成策略。
+    if said.recycle_running is not None and said.recycle_after is None and said.recycle_away is None:
+        options.error("--recycle-running 要与 --recycle-after 或 --recycle-away 一起给：自动回收的筛选要写时间")
+    running = said.recycle_running or "exclude"
+    recycle_when: dict[Group, Filter] = {}
+    if said.recycle_after is not None:
+        recycle_when["undeclared"] = Filter(idle_minutes=said.recycle_after, running=running)
+    if said.recycle_away is not None:
+        recycle_when["declared"] = Filter(idle_minutes=None, away_minutes=said.recycle_away, running=running)
     return serve(host=said.host, port=said.port, startup=said.startup, recycle_when=recycle_when, announce=said.announce)
