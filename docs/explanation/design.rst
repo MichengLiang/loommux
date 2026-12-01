@@ -85,6 +85,8 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
      - kernel 进程自己退出（崩溃、被内核杀掉、``os._exit``）能被当场发现，不必轮询
    * - jupyter_client 的异步接口建在 asyncio 上（``zmq.asyncio``、``asyncio.wait_for``）
      - 守护者的宿主必须跑 asyncio 事件循环：Workbench 的宿主线程本来就是；进程入口把 ``RuntimeServer`` 放到 asyncio 上跑（它的 ``run()`` 默认用 trio）
+  * - jupyter_client 的心跳通道是一条线程：``stop()`` 落在它第一次建 socket 的途中时，线程把 ``_running`` 改回 True、空转重建 socket，撞满 1023 个以线程异常退出（kernel-wait#007，实测）；客户端由 manager 建时，问死活问的是 manager 的进程，不看心跳
+    - 不起心跳通道（``start_channels(hb=False)``）：死活由读者、一生的 cgroup 与守夜人看
    * - IPython 支持开机执行文件（``exec_files``），重启后会再执行一遍；workbench 的体征（``.aktant/vitals_ipython``）就是这样成为每个 kernel 里的环境的
      - 环境由开机文件提供，守护者只负责把文件交给每个 kernel
    * - 环境的话在 workbench 里有一条约定：一条 MIME 类型为 ``application/vnd.workbench.notice`` 的展示消息，内容是一行文字；loommux 与体征都照它说、照它读

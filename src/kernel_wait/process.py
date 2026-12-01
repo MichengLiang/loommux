@@ -114,7 +114,10 @@ class KernelProcess:
     async def start(self) -> None:
         await self._spawn()
         self._client = self._manager.client()
-        self._client.start_channels()
+        # 不起心跳通道：客户端由 manager 建，jupyter_client 问死活问的是 manager 的进程，kernel-wait 没有一处读心跳。心跳线程
+        # 在 stop() 落在它第一次建 socket 途中时会把 _running 改回 True、空转重建 socket，撞满 1023 个以线程异常退出
+        # （kernel-wait#007）；拉起到一半就收正是这个时刻。
+        self._client.start_channels(hb=False)
         await self._ready()
 
     async def _spawn(self) -> None:

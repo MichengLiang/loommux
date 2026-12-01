@@ -115,9 +115,10 @@
 * 残留：测试运行时给环境打一个这次运行的记号，整场结束时还带着它的进程让这次运行失败，并列出清单。回收与守夜人承诺
   收走一生派生的一切，这道守卫让每次运行都核对这个承诺。守夜人的收尾是异步的，所以判之前有界地等一会儿；并行时
   只由主控判，排除测试进程自己与 worker。
-* 线程里没接住的异常：眼下是一条警告。jupyter_client 的心跳线程在“拉起到一半就收”时偶尔报 zmq ``Too many open
-  files``（2026-12-01：单进程全量与旧门禁里见过，单独跑那一组 64 次没复现，没有描述符累积），根因还没找到；找到并修好
-  以后，它升为错误（``error::pytest.PytestUnhandledThreadExceptionWarning``）。在此之前升级，门禁就成了一枚硬币。
+* 线程里没接住的异常让这条测试失败（``error::pytest.PytestUnhandledThreadExceptionWarning``）。pytest 默认只把它记成一条
+  警告：jupyter_client 的心跳线程在“拉起到一半就收”时空转重建 socket、以 zmq ``Too many open files`` 退出，就这样当了一段
+  时间的警告（kernel-wait#007，根在 jupyter_client 的 ``HBChannel``，kernel-wait 不起心跳通道）。根因找到并修好之前不升级：
+  那时它只在某些时序下出现，门禁会成为一枚硬币。
 
 ### 守卫的家
 

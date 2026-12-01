@@ -194,6 +194,9 @@ pythonpath = ["tests/support"]
 # 资源守卫按告警的位置判：落在这两处的 ResourceWarning 是本项目的写法让资源被丢下，一定能修。
 # 不写 tier_programs：kernel-wait 只分单元与集成两层，子进程都算集成（docs/explanation/testing.rst 的“两层”）。
 own_code = ["src/kernel_wait", "tests"]
+# 线程里没接住的异常让那条测试失败：pytest 默认只记一条警告，jupyter_client 心跳线程的空转就这样被当成警告放过了一段时间
+# （kernel-wait#007；docs/explanation/testing.rst 的“守卫”）。
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
 
 
 [tool.complexipy]

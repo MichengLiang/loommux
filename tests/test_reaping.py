@@ -11,6 +11,8 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import threading
+import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager, suppress
@@ -21,6 +23,7 @@ import anyio
 import procfs
 import pytest
 from hypermorph import ObjectHandle, Runtime
+from jupyter_client.channels import HBChannel
 
 import kernel_wait
 from kernel_wait.application import Daemon
@@ -128,6 +131,47 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> No
         with anyio.CancelScope(shield=True):
             await process.stop()
         await procfs.until(lambda: not procfs.scopes([name]), within=5)
+    finally:
+        _leave_no_scope(name, sockets)
+
+
+@pytest.mark.integration
+async def test_stopping_a_life_whose_channels_just_started_leaves_no_spinning_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+    """kernel-wait#007：jupyter_client 的心跳线程在 stop() 落在它第一次建 socket 途中时空转重建 socket，撞满 1023 个以线程异常退出。
+
+    时序用确定的条件造：心跳线程第一次建 socket 慢 0.2 s，就绪一步停住、测试一看到它就取消，stop() 必然落在那 0.2 s 里。
+    线程异常在 pytest 配置里升为错误，所以起了心跳通道就以它失败。
+    """
+
+    created = HBChannel._create_socket
+    first = threading.Event()
+
+    def slow_first(channel: HBChannel) -> None:
+        created(channel)
+        if not first.is_set():
+            first.set()
+            time.sleep(0.2)
+
+    parked = anyio.Event()
+
+    async def park(_process: KernelProcess) -> None:
+        parked.set()
+        await anyio.sleep_forever()
+
+    monkeypatch.setattr(HBChannel, "_create_socket", slow_first)
+    monkeypatch.setattr(KernelProcess, "_ready", park)
+    name = f"early-{uuid.uuid4().hex[:12]}"
+    sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
+    process = KernelProcess(name=name, cwd=str(sockets), startup=(), url=None, sockets=sockets)
+    try:
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(process.start)
+            with anyio.fail_after(30):
+                await parked.wait()
+            tasks.cancel_scope.cancel()
+        with anyio.CancelScope(shield=True):
+            await process.stop()
+        assert not [thread for thread in threading.enumerate() if isinstance(thread, HBChannel)]
     finally:
         _leave_no_scope(name, sockets)
 
