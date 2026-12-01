@@ -4,7 +4,7 @@
 """
 
 import sqlite3
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,30 @@ pytestmark = pytest.mark.anyio
 # 所以照 IPython 自己的算法在这里取。
 _SHARED = Path(get_ipython_dir()) / "profile_default" / "history.sqlite"
 
+# 开机文件：IPython 的保存线程被唤醒以后晚 0.3 s 才往下走，模拟机器忙时它还没轮到 CPU（kernel-wait#005）。换掉的是
+# 唤醒它的那个 Event：已经在跑的线程与重启出来的新线程都换。
+_SLOW_SAVING_THREAD = """
+import threading, time
+from IPython.core import history
+
+class _Slow(threading.Event):
+    def wait(self, timeout=None):
+        woken = super().wait(timeout)
+        time.sleep(0.3)
+        return woken
+
+_manager = get_ipython().history_manager
+if _manager.save_thread is not None:
+    _manager.save_thread.save_flag.__class__ = _Slow
+_init = history.HistorySavingThread.__init__
+
+def _slow_init(self, manager):
+    _init(self, manager)
+    self.save_flag = _Slow()
+
+history.HistorySavingThread.__init__ = _slow_init
+"""
+
 
 @pytest.fixture
 def anyio_backend() -> str:
@@ -33,8 +57,12 @@ def nobody_stops() -> None:
 
 
 @asynccontextmanager
-async def _build(tmp_path: Path) -> AsyncIterator[ObjectHandle[Any]]:
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
+async def _build(tmp_path: Path, startup: Sequence[Path] = ()) -> AsyncIterator[ObjectHandle[Any]]:
+    async with (
+        Runtime() as runtime,
+        kernel_wait.daemon(runtime, nobody_stops, startup=startup) as keeper,
+        PythonClient.local(runtime) as client,
+    ):
         await runtime.submit(keeper.create, "build", str(tmp_path))
         build = await client.get("build")
         assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
@@ -132,3 +160,20 @@ async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(tmp_path: Pa
         await build.recycle()
         assert (await kernel_wait.wait(build, lambda state: False, timeout=30)).reason == "ended"
         assert not path.exists()
+
+
+async def test_a_cell_that_forks_is_in_the_history_when_it_finishes_even_if_the_saving_thread_is_late(tmp_path: Path) -> None:
+    """!cmd 经 fork 起子进程；IPython 在 fork 之前停掉保存线程、不写出缓存，这一格的输入要等下一格才写下（kernel-wait#005）。
+
+    保存线程被唤醒以后晚 0.3 s 才往下走时，没有修复，格子结束的那一刻它的输入行必然还不在库里：这里不等，格子一结束就读。
+    """
+
+    slow = tmp_path / "slow_saving_thread.py"
+    slow.write_text(_SLOW_SAVING_THREAD)
+    async with _build(tmp_path, [slow]) as build:
+        path = await _history_file(build)
+        woke = await kernel_wait.cell(build, "!echo bang_7431", timeout=30)
+        assert woke.state["cell"]["status"] == "ok" and "bang_7431" in woke.output, woke
+        # history 表的 source 是转换后的写法（get_ipython().system(...)），按格子号认。
+        inputs = _inputs(path)
+        assert woke.state["cell"]["number"] in [line for line, _ in inputs], inputs

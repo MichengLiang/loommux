@@ -8,14 +8,19 @@
 
 ``Outputs`` 在 kernel 里读这一生每一格的输出（``docs/explanation/design.rst`` 的“在 kernel 里读这一生的输出”）。它读的是记录器手上
 的东西：写下的在库里，正在跑与迟到还没拼上的在记录线程的手里，所以它与记录器住在一处，读也经记录线程的收件箱。
+
+输入由 IPython 的保存线程写，IPython 在每次 fork 之前停掉它、不写出缓存；这里在 fork 之前先写出（kernel-wait#005，
+``docs/explanation/design.rst`` 的“这一生的历史”）。
 """
 
 from __future__ import annotations
 
+import os
 import queue
 import sqlite3
 import threading
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
@@ -128,8 +133,27 @@ def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
 
     kernel.session.send = _after(kernel.session.send, keep)
     threading.Thread(target=_record, args=(inbox, str(history.hist_file)), name="kernel-wait history", daemon=True).start()
+    # IPython 导入 IPython.core.history 时登记了 fork 之前停保存线程的钩子；before 钩子按登记的逆序调用，这一个登记得晚，
+    # 先跑：输入写下以后，IPython 再停线程。
+    os.register_at_fork(before=_write_inputs(history))
     # %who 不列它：它属于 kernel，不是使用者的东西。
     shell.push({"Outputs": Outputs(inbox, history)}, interactive=False)
+
+
+def _write_inputs(history: HistoryManager) -> Callable[[], None]:
+    """fork 之前把 IPython 还没写下的输入写进库：IPython 接着停掉保存线程，线程醒来见到停止就返回，不写它手上的缓存。"""
+
+    def write() -> None:
+        # 平常的 fork（每一次起子进程）缓存是空的，不碰库。
+        if not history.db_input_cache:
+            return
+        # 不用 history.db：那是主线程建的连接，SQLite 的连接只能在建它的线程里用，fork 却可能发生在子壳、监视或别的线程里。
+        # 与保存线程的写同在 db_input_cache_lock 下，后到的一方见到的缓存已经空了，不会写两遍。写库失败时，Python 把
+        # before 钩子的异常当作 unraisable 报到标准错误，fork 照常进行。
+        with closing(sqlite3.connect(str(history.hist_file), **history.connection_options)) as connection:
+            history.writeout_cache(connection)
+
+    return write
 
 
 def _after[**P](send: Callable[P, Message | None], keep: Callable[[Message], None]) -> Callable[P, Message | None]:

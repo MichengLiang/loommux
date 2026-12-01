@@ -59,6 +59,8 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
      - 前台的 ``await anyio.run_process(...)`` 中断不下来，要等子进程结束；它是这一格自己的进程，由回收兜底
    * - IPython 把输入写进历史库：SQLite，一格一行，主键是（会话, 格子号）；库里还有一张 ``output_history`` 表，``db_log_output`` 为 False（默认）时 IPython 不往里写；``HistoryAccessor`` 在别的进程里也读得到它。不指定 ``hist_file`` 时，库是 ``IPYTHONDIR`` 下默认 profile 的 ``history.sqlite``（通常是 ``~/.ipython/profile_default/``），这个用户的所有 IPython 共用
      - 历史有现成的库：每一生指定自己的文件，完整输出写进 ``output_history``
+  * - IPython 在 fork 之前停掉历史的保存线程（``os.register_at_fork(before=…)``），线程醒来见到停止就返回，不写出缓存：``!cmd`` 那一格的输入行要等下一格才写下，机器忙时常常如此（kernel-wait#005，实测）
+    - kernel 里的扩展在 fork 之前先把输入缓存写进库
    * - 格子号每一生从 1 数起；``In``、``Out`` 随重启清空
      - 历史以格子号为钥匙，它属于这一生
    * - IPython 9 在内存里按格子号收输出（``history_manager.outputs``，``%notebook`` 靠它导出）。实测在 ipykernel 里：异步格子的标准输出收不到（ipykernel 执行它时绕过了包着捕获的 ``run_cell``），display 记到下一格，格子结束以后线程打印的收不到；它靠改写 ``sys.stdout.write`` 收，与子壳里的执行在时间上交错时，改写摘不掉，此后每次打印都多存一份
@@ -660,6 +662,11 @@ kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以�
 启动 kernel 时，用 ``--HistoryManager.hist_file`` 把库指到这个 kernel 自己的目录里：输入由 IPython 照常写，完整输出
 写进 ``output_history``；``db_log_output`` 保持 False，这张表只有一个写的人。不指定时，IPython 写的是 ``IPYTHONDIR``
 下所有 IPython 共用的那一个文件，每个 kernel 的每一格输入都永远留在那里，与“历史随进程结束”相悖。
+
+输入由 IPython 的保存线程异步写，而 IPython 在每次 fork 之前停掉这个线程，停下时缓存里还没写的不写（约束表）。``!cmd`` 经
+fork 起子进程，这一格的输入行于是要等下一格才写下；下一格之前 kernel 退出，它就永远不在这一生的历史里。所以
+``kernel_wait.history`` 也在 fork 之前登记一个钩子，把输入缓存当场写进库。``os.register_at_fork`` 的 ``before`` 钩子按登记的
+逆序调用，扩展比 IPython 晚登记，它的钩子先跑，写出发生在 IPython 停线程之前。
 
 完整输出从哪里来：IPython 9 自己在内存里按格子号收输出（``history_manager.outputs``），可它在 ipykernel 里收不全
 （上文的约束表）。完整的那一份，是前端实际收到的那些消息。kernel 里的 kernel、展示、displayhook、标准输出与标准错误
