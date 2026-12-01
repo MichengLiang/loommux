@@ -3,6 +3,8 @@
 起真实的守护者与 kernel。记录完整输出的扩展另有测试；这里只看库属于哪一生：在哪里、什么时候没了。
 
 见 :ref:`历史`。
+
+证明的规格：:ref:`进程状态 <kernel 对象::进程状态>`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`、:ref:`收束与所有权`。
 """
 
 import sqlite3

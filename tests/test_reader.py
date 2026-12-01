@@ -1,4 +1,7 @@
-"""读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`）。"""
+"""读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`）。
+
+证明的规格：:ref:`状态 <kernel 对象::状态>`、:ref:`旁路消息`。
+"""
 
 from datetime import UTC, datetime
 from typing import Any

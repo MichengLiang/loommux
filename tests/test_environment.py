@@ -1,6 +1,8 @@
 """守护者拉起每一生时交给它的名字与地址（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。
 
 起真实的守护者与 kernel。
+
+证明的规格：:ref:`对象 daemon`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`。
 """
 
 import pytest

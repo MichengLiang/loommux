@@ -4,6 +4,8 @@
 
 起真实的守护者与 kernel。每条测试让 kernel 用三种方式派生进程：新会话里的进程、开发服务器式（新会话里的进程再派生）、
 setsid 双重 fork 以后过继给 init。它们都逃出了 kernel 的进程组，从前回收以后都还活着。
+
+证明的规格：:ref:`进程状态 <kernel 对象::进程状态>`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`、:ref:`收束与所有权`。
 """
 
 import os

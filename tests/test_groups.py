@@ -2,6 +2,8 @@
 
 前几条起真实的守护者与 kernel；最后一条用替身核对连带回收的规则本身：它只看此刻目录里的（名字, 一生）。父 kernel 回收
 开始以后才开出来的孩子、同名再开的新父 kernel，这两个时机在真实的守护者里很难恰好撞上，规则对它们是同一句话。
+
+证明的规格：:ref:`一组 kernel <对象 daemon::一组 kernel>`、:ref:`对象 daemon`。
 """
 
 from collections.abc import AsyncIterator

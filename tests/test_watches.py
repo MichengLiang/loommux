@@ -1,6 +1,8 @@
 """kernel 里的监视（:ref:`kernel-wait 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
 
 这几段原先只有旅程走到（:ref:`门禁`）；旅程是一条长路，失败时指不到合同，所以各有一条。
+
+证明的规格：:ref:`旁路消息`。
 """
 
 import importlib.util

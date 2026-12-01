@@ -1,6 +1,8 @@
 """在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的那一生的声明随之删去，同名再开的新一生不继承旧的。
 
 点一下、按住与看板、回收器怎样用它，在 tests/test_recycling.py。
+
+证明的规格：:ref:`对象 presence`。
 """
 
 from collections.abc import Callable

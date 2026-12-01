@@ -3,6 +3,8 @@
 静态的边交给 import-linter（pyproject 的 [tool.importlinter]），进程实际加载了什么在新进程里看。
 
 见 :ref:`代码住在哪里：按进程分包，合同守着方向::推出的形状`。
+
+证明的规格：:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`。
 """
 
 from __future__ import annotations

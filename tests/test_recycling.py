@@ -7,6 +7,8 @@
 返回时它们都停在等的地方，回收器已经照它看到的看板与策略走完了一轮（:ref:`判据只取决于被测的树`）。
 
 见 :ref:`在场：有人一直踩，就别收`。
+
+证明的规格：:ref:`自动回收 <对象 daemon::自动回收>`、:ref:`对象 presence`。
 """
 
 from collections.abc import AsyncIterator, Callable

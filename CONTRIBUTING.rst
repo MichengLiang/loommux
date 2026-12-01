@@ -190,10 +190,10 @@ kernel-wait 站在几件工作区的工具上。各自的用法只在它们自�
 
 下面这一条是不变量，答案应当是空的；不空时，交回的就是工作单。
 
-spec 的每一节是一份承诺，每一份都有测试指着它，或指着它下面的某一节：
+spec 的每一节是一份承诺，每一份都有测试指着它，或指着它下面的某一节（测试模块的 docstring 末尾写“证明的规格”）。
+指着一节就要真的证明它：写之前读那一节，逐条找到断言它的测试；找不到的是缺口，补测试，不是补引用。
 
 .. doctest::
-   :options: +SKIP
 
    >>> rows("""SELECT ?promise WHERE {
    ...   ?section a rst:Section ; cm:file "docs/reference/spec.rst" ; rdfs:label ?promise .
