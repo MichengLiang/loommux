@@ -45,10 +45,21 @@ class Watch:
         self.result: Any = None
         self._awaitable = awaitable
         self._scope = anyio.CancelScope()
+        # 监视跑在登记它的主壳格子所在的那个事件循环上；取消要送回这个循环。
+        self._loop = asyncio.get_running_loop()
 
     def cancel(self) -> None:
-        """取消这个监视；它以 ``cancelled`` 结束，等它的人随即醒来。"""
-        self._scope.cancel()
+        """取消这个监视；它以 ``cancelled`` 结束，等它的人随即醒来。格子与看一眼里都可以调用。"""
+        try:
+            here = asyncio.get_running_loop()
+        except RuntimeError:
+            here = None
+        if here is self._loop:
+            self._scope.cancel()
+            return
+        # 看一眼在子壳的线程里跑，那里有它自己的事件循环。从别的线程直接取消，回调排进了主循环的队列，主循环却阻塞在
+        # selector 上没人叫醒，要等它因为别的事醒来（kernel-wait#010）；call_soon_threadsafe 排进去并叫醒它。
+        self._loop.call_soon_threadsafe(self._scope.cancel)
 
     def __repr__(self) -> str:
         return f"<Watch {self.name!r} {self.status}>"

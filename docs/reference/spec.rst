@@ -505,7 +505,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
    watches.start("pipeline", pipeline.run())         # 登记一个监视，立即返回 Watch
    watches.start("ready", pipeline.ready.wait())     # 等一个事件
    watches.start("test", run_tests(), full_output=True);  # 醒来那一页整段交付它的输出；分号让 IPython 不显示交回的 Watch
-   watches["ready"].cancel()                         # 取消；它以 cancelled 结束
+   watches["ready"].cancel()                         # 取消；它以 cancelled 结束（格子与看一眼里都可以）
    watches                                            # 各监视的名字与状态
 
 * 监视是一个有名字的 awaitable，作为 kernel 事件循环上的任务运行。名字在监视运行期间唯一：同名的还在运行时，

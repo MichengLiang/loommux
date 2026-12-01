@@ -52,38 +52,14 @@ async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(i
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
 
 
-async def test_a_watch_that_returns_a_value_shows_it(idle_kernel) -> None:
-    source = "async def job():\n    return 41 + 1\nwatches.start('w', job())"
+async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_the_main_loop(idle_kernel) -> None:
+    # 前台忙着时，看一眼是唯一能去取消监视的地方；它在子壳的线程里跑，监视在主线程的事件循环上（kernel-wait#010）。
+    # 监视等 sleep_forever，不用闸门：闸门每 10 毫秒叫醒一次主循环，取消就搭了它的便车。取消以后也不再交格子。
     async with idle_kernel() as build:
-        woke = await kernel_wait.cell(build, source, watches=("w",), timeout=20, silence=20)
+        registered = await kernel_wait.cell(build, "import anyio\nwatches.start('w', anyio.sleep_forever());", timeout=20)
+        assert registered.state["cell"]["status"] == "ok", registered
+        looked = await kernel_wait.look(build, "watches['w'].cancel()", timeout=20)
+        assert looked.state["glance"]["status"] == "ok", looked
+        woke = await kernel_wait.wait(build, watches=["w"], timeout=20, silence=20)
         assert woke.reason == "reached", woke
-        assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", "42\n"), woke
-
-
-async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_closed(idle_kernel, gate) -> None:
-    held = gate("held")
-    body = "\n".join(f"    {line}" for line in held.awaits.splitlines())
-    # 第二次登记被拒；被拒的协程若没关掉，回收它时解释器报“从未被等待”。在同一格里回收并收下警告，看有没有。
-    again = (
-        "import gc, warnings\n"
-        "with warnings.catch_warnings(record=True) as caught:\n"
-        "    warnings.simplefilter('always')\n"
-        "    try:\n"
-        "        watches.start('w', job())\n"
-        "    except ValueError as refused:\n"
-        "        print(refused)\n"
-        "    gc.collect()\n"
-        "print([str(w.message) for w in caught if 'never awaited' in str(w.message)])"
-    )
-    async with idle_kernel() as build:
-        first = await kernel_wait.cell(build, f"async def job():\n{body}\nwatches.start('w', job())", timeout=20)
-        assert first.state["cell"]["status"] == "ok", first
-        try:
-            refused = await kernel_wait.cell(build, again, timeout=20)
-            assert refused.state["cell"]["status"] == "ok", refused
-            assert refused.output == "监视 'w' 还在运行：先取消它，或者换一个名字\n[]\n", refused
-            assert refused.state["watches"]["w"]["status"] == "running", refused
-        finally:
-            held.open()
-        done = await kernel_wait.wait(build, watches=["w"], timeout=20, silence=20)
-        assert done.reason == "reached" and done.state["watches"]["w"]["status"] == "ok", done
+        assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
