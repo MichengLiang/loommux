@@ -299,18 +299,18 @@
    :R: ← application.py, supervision.py, test_board.py
    :S: ``-``
 
+``supervision.py`` [M]
+   :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
+   :A: ``-``
+   :R: → events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
+   :R: ← application.py, test_groups.py, test_recycling.py
+   :S: ``-``
+
 ``recycling.py`` [T]
    :F: 自动回收：守护者里的一位客户端，照存下来的筛选（``daemon`` 的 ``recycle_when``，每组至多一条）用 ``recycle(seen=)`` 收。
    :A: ``-``
    :R: → refusals.py, selection.py, state.py
    :R: ← application.py, test_recycling.py
-   :S: ``-``
-
-``supervision.py`` [M]
-   :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
-   :A: ``-``
-   :R: → events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
-   :R: ← application.py, test_groups.py
    :S: ``-``
 
 ``notices.py`` [T]
@@ -558,7 +558,7 @@
 ``test_recycling.py`` [M]
    :F: 自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（:ref:`最后操作与回收`）。
    :A: ``-``
-   :R: → events.py, names.py, refusals.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, state.py
+   :R: → events.py, names.py, refusals.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, state.py, supervision.py
    :R: ← ``-``
    :S: ``-``
 

@@ -10,13 +10,6 @@
 
 每一条动手之前先复现：没有证据不等于代码错了，补的可能只是一条测试。
 
-## 回收器与连带回收遇到守卫拒收
-
-:设计: ``docs/reference/spec.rst`` ``对象 daemon::自动回收``
-:涉及: ``src/kernel_wait/keeper/recycling.py``、``src/kernel_wait/keeper/application.py``
-
-规格说回收器与连带回收被拒（OperatedSinceError，或守卫“已经在回收”）就放下。测试只走过 OperatedSinceError 与对象已经不在（test_recycling::test_a_refused_recycle_is_dropped）；守卫的 CommandUnavailableError 没有走过。推断：两者都跑在守护者的任务组里，漏接一个异常会带倒整个守护者。
-
 ## 守护者正常退出时的收尾没有证据
 
 :设计: ``docs/reference/spec.rst`` ``收束与所有权``

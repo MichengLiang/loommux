@@ -33,6 +33,7 @@ from kernel_wait.keeper.presence import Arrived, Left, Presence
 from kernel_wait.keeper.recycling import _recycle, recycle_idle
 from kernel_wait.keeper.selection import Filter, Group
 from kernel_wait.keeper.state import wall_clock
+from kernel_wait.keeper.supervision import _follow_parent
 
 HISTORY = Path("/nonexistent/history.sqlite")
 
@@ -181,7 +182,10 @@ async def test_the_board_selects_with_the_same_rule() -> None:
 
 
 async def test_a_refused_recycle_is_dropped() -> None:
-    """回收器看到的是片刻之前的样子：这期间有人操作过，kernel 拒绝，回收器放下，不抛出。"""
+    """回收器看到的是片刻之前的样子：这期间有人操作过、它已经不在、或已经在回收，kernel 拒绝，回收器放下，不抛出。
+
+    连带回收（父 kernel 那一生不在了）遇到“已经在回收”同样放下。两者都跑在守护者的任务组里，漏接一个就带倒整个守护者。
+    """
 
     async with keeper(None) as (runtime, kernels, client):
         seen = (await runtime.snapshot("idle"))["touched"]
@@ -189,6 +193,10 @@ async def test_a_refused_recycle_is_dropped() -> None:
         await _recycle(client, "idle", seen)
         await _recycle(client, "gone", seen)
         assert (await statuses(client))["idle"] == "idle"
+        await runtime.submit(kernels["idle"].recycle)
+        await _recycle(client, "idle", (await runtime.snapshot("idle"))["touched"])
+        await _follow_parent(runtime, kernels["idle"])
+        assert (await statuses(client))["idle"] == "stopping"
 
 
 async def board_row(client: PythonClient, name: str, predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
