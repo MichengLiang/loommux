@@ -48,37 +48,33 @@ async def wait(
     silence: float = 10,
     on: Callable[[State], object] | None = None,
 ) -> Wakeup:
-    """接着等这个 kernel：默认等主壳此刻的这一格结束，点名监视就等监视；给了唤醒条件就等它成立。
+    """接着等：等主壳此刻的这一格结束，或等点名的监视；交回醒来那一页。
 
-    不给 ``until`` 时等的是一个 kernel：
+    闹钟先响、那一格还在跑时，用它接着等，不用带格号：kernel 一次只执行一格，主壳此刻在跑的只有一格。kernel 还在启动
+    或重启时，先等它启动好，醒来就能交格子；主壳上没有在跑的格子时立即醒。点名监视（``--watch test``）时，点名的任何
+    一个结束就醒。
 
-    - 不点名监视：主壳此刻的这一格。kernel 还在启动或重启时，先等它启动好（空闲，或没能启动、死掉）：申请以后接着等，
-      醒来就能交格子。启动好以后，主壳上没有在跑的格子（已经结束，或这一生还没交过）时立即醒；否则等它结束，槽位被
-      后来的格子占了也算结束。不用票号来指：kernel 一次只执行一格，忙时拒收，主壳此刻在跑的只有一格。静默看这一格与
-      kernel 的状态。
-    - 点名监视（``watches``）：点名的任何一个登记了、不在运行就醒（bash 的 ``wait -n``）；某个名字下还没有监视、主壳上
-      又没有在跑的格子时也醒，没有可等的。静默看点名的那几个。
+    两个闹钟同 ``cell``，静默从这次开始等算起。那一页第一行写着从提交到现在跑了多久，对照预期估出剩下的整数秒：交的时候
+    估 260 秒、已经跑了 90 秒，就写 ``--wait 170 --silence 35``（参数写 ``timeout=170, silence=35``）。
 
-    醒来那一页画槽位上此刻的那一格，照它交的时候说的 ``full_output`` 交付：要不要一次读完是交格子时说的，等待只是迟
-    一点去取，所以这里没有这个说法。
+    要不要整段交回，是那一格交的时候说的（``--full-output``）；等待只是迟一点去取，这里没有这一项。不想等了就走开：
+    结束这次等待只结束观察，格子与监视照常跑。
 
-    给了 ``until`` 时，``handle`` 可以是任何 Hypermorph 对象，规矩是 Hypermorph 的 ``wait``，醒来以先到者为准：
+    给了 ``until`` 时，``handle`` 可以是任何 Hypermorph 对象，等的是它成立：醒来的原因是 ``reached``（成立了）、
+    ``ended``（对象结束了，kernel 被回收也是）、``quiet``（静默的闹钟先响）或 ``timeout``（到点）。不给 ``until`` 的等
+    醒来也是这四种。
 
-    - reached：until(state) 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回。
-    - ended：对象结束了，state 是它的最终状态。
-    - quiet：连续 silence 秒里，看的那一部分（on）没有变；省略 on 时是没有新版本。第一帧不算变化，静默从开始等与
-      最近一次变化中较晚的一刻算起。
-    - timeout：从开始等算起过了 timeout 秒。两个闹钟同时到，报告 quiet：它能分清卡住与慢，到点分不清。
-
-    上面四种醒法对不给 ``until`` 的等同样成立（kernel 被回收是 ended）。
-
-    on 是状态的投影（与 until 收到同一个只读视图），结果与上一次 != 才算变化；它只管什么算动静，until 照旧读整个状态。
-    kernel 对象里同住着前台一格、后台的监视与环境的话，等其中一件就交它那一部分（cell_part、watch_part），别的东西
-    说话不重拨静默闹钟。
-
-    取消这次等待只结束观察，被观察的东西照常运行。
-
-    :raises ValueError: timeout 或 silence 不是正数；或 until 与 watches 都给了：醒的条件只在一处说。
+    :param handle: 等哪个 kernel：``Kernels.get``、``Kernels.create`` 交回的句柄。
+    :param until: 唤醒条件，读对象此刻的状态；第一帧先查一次，已经成立的立即返回。现成的有 ``kernel_wait.is_idle``、
+        ``cell_finished``、``watch_finished``；读状态上的输出用 ``kernel_wait.as_text``。给了它就不再按主壳与监视等，
+        与 ``watches`` 只给一个。
+    :param watches: 同 ``--watch``：等这几个名字的监视，任何一个结束就醒。
+    :param timeout: 同 ``--wait``：这一次最多等多久。
+    :param silence: 同 ``--silence``：连续这么久没有动静就先回来。
+    :param on: 什么算动静：状态的一个投影，结果变了才算。不给时等主壳看那一格，等监视看点名的监视，别的监视与环境的话
+        不算。
+    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因。
+    :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
     """
 
     named = tuple(watches)
@@ -101,25 +97,63 @@ async def cell(
     timeout: float | None = None,
     silence: float | None = None,
 ) -> Wakeup:
-    """交一格，再等这一格结束，或等它登记的监视；kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。
+    """交一格，等它结束，交回醒来那一页。
 
-    ``full_output`` 是这一格的约定，随 ``submit`` 记在槽位上：醒来的那一页整段交付它的输出，不受上界。
+    一格就是一格 IPython cell：变量、导入与其他状态留在 kernel 的命名空间里，后面的格子接着用。kernel 一次只执行一格：
+    前台有一格在跑时再交会被拒收，原因写着正在执行哪一格；这时等它（``wait``），或看一眼。
 
-    ``watches`` 点名这一格登记的监视。不点名时，这一格结束就醒；点名时，三种情形醒：这一格以 error、aborted 或 lost
-    结束（监视也许根本没登记上）；点名的、这一格登记的监视里任何一个不在运行了（bash 的 ``wait -n``）；这一格结束了，
-    而某个点名的监视它没有登记，没有可等的。名字下早先别的格子登记的那个不算。静默只看这一格（``cell_part``）与点名的
-    监视（``watch_part``），别的监视、环境说话都不算动静。
+    **格子头。**第一行写 ``%%kernel_wait``，给这一格加选项；选项只管这一格，下一行可以接另一个 cell magic::
 
-    这几样也可以写在 ``source`` 第一行的格子头里（``%%kernel_wait --full-output --wait 900 --silence 120 --watch
-    test``）。``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。
-    格子头的 ``--kernel`` 由 kernel 对象核对：``handle`` 已经指了名，写的是另一台时 ``submit`` 拒收。
+        %%kernel_wait --wait 60 --silence 35
+        %%bash
+        uv run pytest -n 8
 
-    观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
-    取回自己那一格，醒来的那一页画它。
+    两个闹钟，对应 HTTP 客户端的总超时与 read timeout（CI 里是 job timeout 与 no_output_timeout）：
 
-    :raises ValueError: 格子头的语法不对；或同一个说法参数与格子头都说了（``timeout`` 与 ``--wait``、``silence`` 与
-        ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个；或格子头的 ``--kernel`` 指的是
-        另一台。这时什么都不交。
+    * ``--wait SECONDS``：这一次最多等多久；
+    * ``--silence SECONDS``：连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时。只看这一格与它点名的
+      监视，别的监视在打印不算。
+
+    到点只是先回来，这一格照常在跑：那一页写着 ``还在跑`` 与最后几行，接着 ``wait``（同样两个闹钟），或看一眼、中断。
+
+    不写时两个都是 10 秒，几秒内结束的格子不用写。要跑更久，就按这次具体在跑的东西估两个整数秒，不写 30、120、600 这类
+    凑整的数：``--wait`` 是略高于预期、超过就该回来看看的上限；``--silence`` 是健康运行里两行输出之间最长的间隔。上面的
+    测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；训练 12 个 epoch、每个约 280 秒才打一行时，写
+    ``--wait 3500 --silence 320``。只写 ``--wait`` 时静默仍是 10 秒，安静的长任务会在 10 秒处先回来。
+
+    每一页第一行写着这一格跑了多久，如 ``In [7] · 54.3 s:``，还在跑时是从提交到现在；下一次估计照着它修正。
+
+    * ``--full-output``：这一格的输出整段交回，不受 8,192 token 的上限；明确要完整读一份文件、资料时用，免得读两遍。
+    * ``--kernel NAME``：这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``小汤/build``。
+    * ``--watch NAME``：等这一格登记的监视，可以写几个（见下）。
+
+    **什么时候登记监视、开子 kernel 呢？**
+
+    1. 跑测试、构建、训练，又想同时用这台 kernel：登记成监视，格子立即结束，主壳空出来接着交别的::
+
+           %%kernel_wait --watch train --wait 3500 --silence 320
+           watches.start("train", train());
+
+       ``--watch train`` 就是等它：它结束、这一格出错，或这一格结束了却没登记它，都会醒。之后接着等，``wait`` 点名
+       ``train``。外部命令（测试、构建）怎样放进监视、怎样取消，见 ``watches?``。
+    2. 想要干净的命名空间做探索、尝试、测试：开一个子 kernel，在那里做，用完回收::
+
+           build = await Kernels.create("build", parent=Kernels.name)
+
+       等它启动好（``wait`` 点名它），之后格子头写 ``--kernel <这台的名字>/build`` 交给它，用完 ``await build.recycle()``。
+
+    要做的事本身就挡着当前任务，就在这一格里直接跑。
+
+    :param handle: 交给哪台：``Kernels.get``、``Kernels.create`` 交回的句柄。格子头写了 ``--kernel``，只核对是不是同一台，
+        指的是另一台就拒收。
+    :param source: 整格源码，第一行可以是格子头。
+    :param full_output: 同 ``--full-output``；与格子头写在哪一处都算。
+    :param watches: 同 ``--watch``。
+    :param timeout: 同 ``--wait``。
+    :param silence: 同 ``--silence``。这三项与格子头，同一个说法只写一处。
+    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后。
+    :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
+    :raises ValueError: 格子头写错；同一个说法参数与格子头都写了；或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
     """
 
     said = header.read(source)
@@ -175,13 +209,30 @@ async def look(
     timeout: float | None = None,
     silence: float | None = None,
 ) -> Wakeup:
-    """看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
+    """看一眼：在 kernel 的子壳里执行一段，等它看完，交回醒来那一页。
 
-    一眼走 kernel 的子壳，不进历史，前台正忙着照样能看。不能看时，守卫的 CommandUnavailableError 原样抛出。
-    ``full_output``、闹钟与格子头同 ``cell``。
+    前台有一格正在跑时照样能看；看完不进历史，不占格号，也不改 ``_``。查一个变量、读一格的输出、做一次反射、看正在跑的
+    那一格走到哪，都用它::
 
-    :raises ValueError: 格子头的语法不对、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都说了。
-        这时什么都不交。
+        Outputs[12].splitlines()[-40:]                            # 第 12 格输出的最后 40 行
+        [line for line in Outputs[12].splitlines() if "FAILED" in line]
+        progress                                                  # 前台那一格一边跑一边写的变量
+
+    旧格子里的一张图：把 ``Outputs.raw(12)`` 里的那一项作为最后一个表达式，它就再交回一次。要停一个监视，在这里写
+    ``watches["名字"].cancel()``：前台忙着时，看一眼是能去取消它的地方。
+
+    一眼是瞬时的：一次只看一眼，上一眼没看完时再看会被拒收，原因写着正在看哪一眼。要跑得久的，交一格或登记成监视。
+
+    第一行可以是格子头，选项与两个闹钟同 ``cell``；不认 ``--watch``：监视从格子里登记，要等它，交一格或 ``wait``。
+
+    :param handle: 看哪台：``Kernels.get``、``Kernels.create`` 交回的句柄。格子头写了 ``--kernel``，只核对是不是同一台。
+    :param source: 要执行的一段，第一行可以是格子头。
+    :param full_output: 同 ``--full-output``。
+    :param timeout: 同 ``--wait``。
+    :param silence: 同 ``--silence``。
+    :returns: 醒来那一页（``Wakeup``）。
+    :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
+    :raises ValueError: 格子头写错、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都写了。
     """
 
     said = header.read(source, "look")

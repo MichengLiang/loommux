@@ -2,23 +2,45 @@
 
 ## 总览
 
-kernel-wait：格子只启动，等待在别处。
+kernel-wait：IPython 的 Agent 前端。
 
-一个守护者按名字拉起与收掉 IPython kernel。事情分在三个地方，加上守护者对外的门：
+人坐在 IPython 前用它：敲一格，看着它跑，随手查一个变量，往回翻旧输出，图就画在眼前。你经工具调用用它，节奏不同：
+组织好一个意图，交一格，读交回来的那一页，更新你对状态的认识，再行动。kernel 还是那台持久的 IPython kernel，变量、
+导入与活对象都留在命名空间里，后面的格子接着用；拿到活对象、问它、再行动，照旧成立，只是每一问都是一次提交。
+人在屏幕前看得见、摸得着的，在这里换成你经工具拿得到的样子：
 
-守护者（``kernel_wait.daemon``）
-   托管在 Hypermorph 的 Workbench 里，或作为守护进程（``kernel-wait`` 命令）。每个 kernel 是一个活对象，名字就是它的身份；
-   它的命令（交一格、看一眼、翻历史、中断、重启、回收）都立即返回。
-   使用者在在场簿（对象 ``presence``）上声明“我还在，别收”，给管理员按组回收时看。
-观察者（``kernel_wait.cell``、``look``、``wait``）
-   交一格或看一眼，再等到结束、静默或到点。醒来那一页上是这一格的输出（看得见的字 8,192 token 以内整段，超了换成提示语）、
-   等的监视，以及 ``<notice>`` 信封里环境的话。
-门（``kernel_wait.create_app``）
-   一个地址上的对象协议、``/inspector`` 的检查器、页面，与三条替隔着网络的读者等、交回醒来那一页的路由；
-   ``/mcp`` 上是 MCP 门（``kernel_wait.McpDoor``），宿主只会说 MCP 的 Agent 经它管自己的 kernel，会话记得默认。
-kernel 里
-   ``watches`` 登记在后台跑的监视，格子登记完就结束；``Outputs[n]`` 读这一生每一格的输出；环境说话用 ``notify`` 与
-   ``speaker``；``Kernels`` 连回守护者，领别的 kernel、取它们的句柄。
+看着一格跑完
+   交一格（``cell``），读醒来那一页。你看不见它在跑，所以给它定两个闹钟：最多等多久，多久没有新输出算卡住。闹钟先响
+   就先回来，那一格照常在跑，接着等（``wait``）。每页第一行写着跑了多久，下一次照它估。
+跑着的时候瞄一眼
+   看一眼（``look``）：在 kernel 的子壳里执行一段，前台忙着也能看，不进历史。查变量、做反射、读进度都用它。
+往回翻旧输出
+   ``Outputs[n]`` 是这一生第 n 格的输出，切片、搜索都用 Python；``Outputs.raw(n)`` 是原样的一串，图在里面。
+屏幕只放得下这么多
+   看得见的字超过 8,192 token 时，整格换成一段提示语，说清原文在哪、怎样一次读完；要整段，交的时候写 ``--full-output``。
+图画在眼前
+   ``display()`` 即可看图：PNG、JPEG、WebP、单帧 GIF。看哪一块、多大，在 kernel 里裁好、缩好再 ``display``。
+另开一个终端跑长活
+   登记成监视（kernel 里的 ``watches``）：格子只负责启动，立即结束，主壳空出来接着用；等待在 kernel 外面，格子头写
+   ``--watch``，或之后 ``wait`` 点名它。
+Ctrl+C
+   中断（``interrupt``）只停前台这一格，监视照常跑；停监视，在看一眼里 ``watches["名字"].cancel()``。
+另开一本笔记本做实验
+   开一个子 kernel（kernel 里的 ``Kernels``），在那里做，用完回收。
+余光里的动静
+   环境有话说时（例如内存紧），装在 ``<notice>`` 里，跟在那一页最后；kernel 里的代码要对你说话，用 ``kernel_wait.notify``。
+
+**醒来那一页。**一格一段，第一行是它的全部元信息：
+
+* ``In [3] · 1.2 s:``：跑完了，下面是输出，原样；出错时回溯就在里面。
+* ``In [4] · 10.0 s · 还在跑:``：闹钟先响，下面是最后 5 行，那是进度。``还在跑，35 s 没有新输出`` 是静默的闹钟先响，
+  多半卡住了；只是到点的，它可能还在慢慢往前走。
+* 看得见的字超过 8,192 token 时，整格换成一段提示语；原文一字不少地留在这一生的历史里。
+
+点名的监视各一段，第一行是 ``watch <名字> · <耗时>``。
+
+细节在对象上：``watches?``、``Outputs?``、``help(Kernels)``；守护者那一侧的命令，``import kernel_wait`` 以后
+``help(kernel_wait.Kernel)``、``help(kernel_wait.Daemon)``。
 
 ## 操作指南
 
@@ -407,71 +429,122 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 .. py:function:: kernel_wait.observer.waiting.cell(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, watches: Sequence[str] = (), timeout: float | None = None, silence: float | None = None) -> Wakeup
    :async:
 
-   交一格，再等这一格结束，或等它登记的监视；kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。
+   交一格，等它结束，交回醒来那一页。
 
-   ``full_output`` 是这一格的约定，随 ``submit`` 记在槽位上：醒来的那一页整段交付它的输出，不受上界。
+   一格就是一格 IPython cell：变量、导入与其他状态留在 kernel 的命名空间里，后面的格子接着用。kernel 一次只执行一格：
+   前台有一格在跑时再交会被拒收，原因写着正在执行哪一格；这时等它（``wait``），或看一眼。
 
-   ``watches`` 点名这一格登记的监视。不点名时，这一格结束就醒；点名时，三种情形醒：这一格以 error、aborted 或 lost
-   结束（监视也许根本没登记上）；点名的、这一格登记的监视里任何一个不在运行了（bash 的 ``wait -n``）；这一格结束了，
-   而某个点名的监视它没有登记，没有可等的。名字下早先别的格子登记的那个不算。静默只看这一格（``cell_part``）与点名的
-   监视（``watch_part``），别的监视、环境说话都不算动静。
+   **格子头。**第一行写 ``%%kernel_wait``，给这一格加选项；选项只管这一格，下一行可以接另一个 cell magic::
 
-   这几样也可以写在 ``source`` 第一行的格子头里（``%%kernel_wait --full-output --wait 900 --silence 120 --watch
-   test``）。``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。
-   格子头的 ``--kernel`` 由 kernel 对象核对：``handle`` 已经指了名，写的是另一台时 ``submit`` 拒收。
+       %%kernel_wait --wait 60 --silence 35
+       %%bash
+       uv run pytest -n 8
 
-   观察会跳版本：这一格结束、紧接着有人交了下一格时，醒来看到的槽位可能已经是别人的格子。这时凭票号从这一生的历史里
-   取回自己那一格，醒来的那一页画它。
+   两个闹钟，对应 HTTP 客户端的总超时与 read timeout（CI 里是 job timeout 与 no_output_timeout）：
 
-   :raises ValueError: 格子头的语法不对；或同一个说法参数与格子头都说了（``timeout`` 与 ``--wait``、``silence`` 与
-       ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个；或格子头的 ``--kernel`` 指的是
-       另一台。这时什么都不交。
+   * ``--wait SECONDS``：这一次最多等多久；
+   * ``--silence SECONDS``：连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时。只看这一格与它点名的
+     监视，别的监视在打印不算。
+
+   到点只是先回来，这一格照常在跑：那一页写着 ``还在跑`` 与最后几行，接着 ``wait``（同样两个闹钟），或看一眼、中断。
+
+   不写时两个都是 10 秒，几秒内结束的格子不用写。要跑更久，就按这次具体在跑的东西估两个整数秒，不写 30、120、600 这类
+   凑整的数：``--wait`` 是略高于预期、超过就该回来看看的上限；``--silence`` 是健康运行里两行输出之间最长的间隔。上面的
+   测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；训练 12 个 epoch、每个约 280 秒才打一行时，写
+   ``--wait 3500 --silence 320``。只写 ``--wait`` 时静默仍是 10 秒，安静的长任务会在 10 秒处先回来。
+
+   每一页第一行写着这一格跑了多久，如 ``In [7] · 54.3 s:``，还在跑时是从提交到现在；下一次估计照着它修正。
+
+   * ``--full-output``：这一格的输出整段交回，不受 8,192 token 的上限；明确要完整读一份文件、资料时用，免得读两遍。
+   * ``--kernel NAME``：这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``小汤/build``。
+   * ``--watch NAME``：等这一格登记的监视，可以写几个（见下）。
+
+   **什么时候登记监视、开子 kernel 呢？**
+
+   1. 跑测试、构建、训练，又想同时用这台 kernel：登记成监视，格子立即结束，主壳空出来接着交别的::
+
+          %%kernel_wait --watch train --wait 3500 --silence 320
+          watches.start("train", train());
+
+      ``--watch train`` 就是等它：它结束、这一格出错，或这一格结束了却没登记它，都会醒。之后接着等，``wait`` 点名
+      ``train``。外部命令（测试、构建）怎样放进监视、怎样取消，见 ``watches?``。
+   2. 想要干净的命名空间做探索、尝试、测试：开一个子 kernel，在那里做，用完回收::
+
+          build = await Kernels.create("build", parent=Kernels.name)
+
+      等它启动好（``wait`` 点名它），之后格子头写 ``--kernel <这台的名字>/build`` 交给它，用完 ``await build.recycle()``。
+
+   要做的事本身就挡着当前任务，就在这一格里直接跑。
+
+   :param handle: 交给哪台：``Kernels.get``、``Kernels.create`` 交回的句柄。格子头写了 ``--kernel``，只核对是不是同一台，
+       指的是另一台就拒收。
+   :param source: 整格源码，第一行可以是格子头。
+   :param full_output: 同 ``--full-output``；与格子头写在哪一处都算。
+   :param watches: 同 ``--watch``。
+   :param timeout: 同 ``--wait``。
+   :param silence: 同 ``--silence``。这三项与格子头，同一个说法只写一处。
+   :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后。
+   :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
+   :raises ValueError: 格子头写错；同一个说法参数与格子头都写了；或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
 
 .. py:function:: kernel_wait.observer.waiting.look(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float | None = None, silence: float | None = None) -> Wakeup
    :async:
 
-   看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
+   看一眼：在 kernel 的子壳里执行一段，等它看完，交回醒来那一页。
 
-   一眼走 kernel 的子壳，不进历史，前台正忙着照样能看。不能看时，守卫的 CommandUnavailableError 原样抛出。
-   ``full_output``、闹钟与格子头同 ``cell``。
+   前台有一格正在跑时照样能看；看完不进历史，不占格号，也不改 ``_``。查一个变量、读一格的输出、做一次反射、看正在跑的
+   那一格走到哪，都用它::
 
-   :raises ValueError: 格子头的语法不对、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都说了。
-       这时什么都不交。
+       Outputs[12].splitlines()[-40:]                            # 第 12 格输出的最后 40 行
+       [line for line in Outputs[12].splitlines() if "FAILED" in line]
+       progress                                                  # 前台那一格一边跑一边写的变量
+
+   旧格子里的一张图：把 ``Outputs.raw(12)`` 里的那一项作为最后一个表达式，它就再交回一次。要停一个监视，在这里写
+   ``watches["名字"].cancel()``：前台忙着时，看一眼是能去取消它的地方。
+
+   一眼是瞬时的：一次只看一眼，上一眼没看完时再看会被拒收，原因写着正在看哪一眼。要跑得久的，交一格或登记成监视。
+
+   第一行可以是格子头，选项与两个闹钟同 ``cell``；不认 ``--watch``：监视从格子里登记，要等它，交一格或 ``wait``。
+
+   :param handle: 看哪台：``Kernels.get``、``Kernels.create`` 交回的句柄。格子头写了 ``--kernel``，只核对是不是同一台。
+   :param source: 要执行的一段，第一行可以是格子头。
+   :param full_output: 同 ``--full-output``。
+   :param timeout: 同 ``--wait``。
+   :param silence: 同 ``--silence``。
+   :returns: 醒来那一页（``Wakeup``）。
+   :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
+   :raises ValueError: 格子头写错、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都写了。
 
 .. py:function:: kernel_wait.observer.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), timeout: float = 10, silence: float = 10, on: Callable[[State], object] | None = None) -> Wakeup
    :async:
 
-   接着等这个 kernel：默认等主壳此刻的这一格结束，点名监视就等监视；给了唤醒条件就等它成立。
+   接着等：等主壳此刻的这一格结束，或等点名的监视；交回醒来那一页。
 
-   不给 ``until`` 时等的是一个 kernel：
+   闹钟先响、那一格还在跑时，用它接着等，不用带格号：kernel 一次只执行一格，主壳此刻在跑的只有一格。kernel 还在启动
+   或重启时，先等它启动好，醒来就能交格子；主壳上没有在跑的格子时立即醒。点名监视（``--watch test``）时，点名的任何
+   一个结束就醒。
 
-   - 不点名监视：主壳此刻的这一格。kernel 还在启动或重启时，先等它启动好（空闲，或没能启动、死掉）：申请以后接着等，
-     醒来就能交格子。启动好以后，主壳上没有在跑的格子（已经结束，或这一生还没交过）时立即醒；否则等它结束，槽位被
-     后来的格子占了也算结束。不用票号来指：kernel 一次只执行一格，忙时拒收，主壳此刻在跑的只有一格。静默看这一格与
-     kernel 的状态。
-   - 点名监视（``watches``）：点名的任何一个登记了、不在运行就醒（bash 的 ``wait -n``）；某个名字下还没有监视、主壳上
-     又没有在跑的格子时也醒，没有可等的。静默看点名的那几个。
+   两个闹钟同 ``cell``，静默从这次开始等算起。那一页第一行写着从提交到现在跑了多久，对照预期估出剩下的整数秒：交的时候
+   估 260 秒、已经跑了 90 秒，就写 ``--wait 170 --silence 35``（参数写 ``timeout=170, silence=35``）。
 
-   醒来那一页画槽位上此刻的那一格，照它交的时候说的 ``full_output`` 交付：要不要一次读完是交格子时说的，等待只是迟
-   一点去取，所以这里没有这个说法。
+   要不要整段交回，是那一格交的时候说的（``--full-output``）；等待只是迟一点去取，这里没有这一项。不想等了就走开：
+   结束这次等待只结束观察，格子与监视照常跑。
 
-   给了 ``until`` 时，``handle`` 可以是任何 Hypermorph 对象，规矩是 Hypermorph 的 ``wait``，醒来以先到者为准：
+   给了 ``until`` 时，``handle`` 可以是任何 Hypermorph 对象，等的是它成立：醒来的原因是 ``reached``（成立了）、
+   ``ended``（对象结束了，kernel 被回收也是）、``quiet``（静默的闹钟先响）或 ``timeout``（到点）。不给 ``until`` 的等
+   醒来也是这四种。
 
-   - reached：until(state) 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回。
-   - ended：对象结束了，state 是它的最终状态。
-   - quiet：连续 silence 秒里，看的那一部分（on）没有变；省略 on 时是没有新版本。第一帧不算变化，静默从开始等与
-     最近一次变化中较晚的一刻算起。
-   - timeout：从开始等算起过了 timeout 秒。两个闹钟同时到，报告 quiet：它能分清卡住与慢，到点分不清。
-
-   上面四种醒法对不给 ``until`` 的等同样成立（kernel 被回收是 ended）。
-
-   on 是状态的投影（与 until 收到同一个只读视图），结果与上一次 != 才算变化；它只管什么算动静，until 照旧读整个状态。
-   kernel 对象里同住着前台一格、后台的监视与环境的话，等其中一件就交它那一部分（cell_part、watch_part），别的东西
-   说话不重拨静默闹钟。
-
-   取消这次等待只结束观察，被观察的东西照常运行。
-
-   :raises ValueError: timeout 或 silence 不是正数；或 until 与 watches 都给了：醒的条件只在一处说。
+   :param handle: 等哪个 kernel：``Kernels.get``、``Kernels.create`` 交回的句柄。
+   :param until: 唤醒条件，读对象此刻的状态；第一帧先查一次，已经成立的立即返回。现成的有 ``kernel_wait.is_idle``、
+       ``cell_finished``、``watch_finished``；读状态上的输出用 ``kernel_wait.as_text``。给了它就不再按主壳与监视等，
+       与 ``watches`` 只给一个。
+   :param watches: 同 ``--watch``：等这几个名字的监视，任何一个结束就醒。
+   :param timeout: 同 ``--wait``：这一次最多等多久。
+   :param silence: 同 ``--silence``：连续这么久没有动静就先回来。
+   :param on: 什么算动静：状态的一个投影，结果变了才算。不给时等主壳看那一格，等监视看点名的监视，别的监视与环境的话
+       不算。
+   :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因。
+   :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
 
 .. py:class:: kernel_wait.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None)
 
@@ -578,21 +651,19 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       中断正在执行的格子。
 
-      只对 kernel 进程发 SIGINT，不发给它的进程组：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时
-      什么都不做。
+      只停前台这一格：监视与它们起的子进程照常跑；要停一个监视，在看一眼里 ``watches["名字"].cancel()``。
 
    .. py:method:: restart() -> None
 
       重启 kernel。
 
-      旧进程里的变量与监视随它消失，还没结束的格子、一眼与监视当场记为 lost；开机文件再执行一遍。新一生就绪时最近一格与
-      最近一眼清空：这一生还没交过格子。
+      还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。
 
    .. py:method:: recycle(seen: Annotated[datetime | None, Title('看到的最后操作'), Description('留空就是无条件回收；填看板或卡片上写着的最后操作，那以后有人用过它就不收')] = None) -> None
 
       回收 kernel。
 
-      停下进程，这个对象随之结束。
+      停下进程，这个对象随之结束；它组里的子 kernel 一起回收。
 
       :param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：页面上的回收（卡片与
           批量）与自动回收看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。
@@ -733,7 +804,34 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. py:class:: kernel_wait.in_kernel.watches.Watches
 
-   登记处：名字到监视的映射，加上运行它们的任务组。
+   kernel 里的监视：登记在后台跑的活，格子登记完就结束，主壳空出来接着用。
+
+   ::
+
+       watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
+       watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
+       watches                                     # 各监视的名字与状态
+       watches["test"].status, watches["test"].result
+       watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
+
+   等它：交登记它的那一格时写 ``%%kernel_wait --watch test``，或之后 ``wait`` 点名 ``test``；它结束就醒。它打印的、展示的
+   与不为 None 的返回值进它自己的输出，与格子的分开，等它的那一页上它单独一段。
+
+   监视是 kernel 事件循环上的任务。长时间的同步工作（``time.sleep``、一个跑很久的同步函数）会占住事件循环，所有监视随之
+   停住，取消也要等它让出来。外部命令（测试、构建、训练）在事件循环上开子进程，输出随到随打印；监视被取消时，子进程随之
+   收掉::
+
+       import subprocess, anyio
+       from anyio.streams.text import TextReceiveStream
+
+       async def external(*command):
+           async with await anyio.open_process(command, stderr=subprocess.STDOUT) as process:
+               async for chunk in TextReceiveStream(process.stdout):
+                   print(chunk, end="")
+           return process.returncode
+
+   退出码是返回值，在它输出的最后一行。不在线程里跑 ``subprocess.run`` 再打印：起它的那一格结束以后，线程的打印归到最近
+   一次请求（后来的一格，或一眼），不进这个监视。
 
    .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False) -> Watch
 
@@ -746,13 +844,20 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. py:class:: kernel_wait.in_kernel.history.Outputs
 
-   这一生每一格的输出：``Outputs[3]`` 是 ``In[3]`` 那一格看得见的全部输出，``Outputs.raw(3)`` 是原样的一串分段。
+   这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)``
+   是原样的一串分段，图在里面。
 
-   看得见的字与醒来那一页的终端取法同一条规则：图处是它的 ``text/plain`` 占位符，转义与控制字符丢掉，回车之后再写的字盖掉
-   这一行原来的（进度条只留最后一版）。
-   这一格已经结束：它在历史库里的输出，加上
-   结束以后迟到、还没拼上的；正在跑：记录器此刻攒下的。主壳与子壳（看一眼）里都能读。只读这一生：一眼与监视不进
-   历史，不在这里，它们的原文在 kernel 对象上。
+   ::
+
+       Outputs[12].splitlines()[-40:]                                   # 最后 40 行
+       [line for line in Outputs[12].splitlines() if "FAILED" in line]  # 找一个词
+       Outputs.raw(12)[3]                                               # 作为最后一个表达式：那张图再显示一次
+
+   醒来那一页说输出太长、换成了提示语时，就这样读；读出来的照样按交付的规矩交到眼前，要整段就在那一格写 ``--full-output``。
+
+   看得见的字与醒来那一页同一条规则：图处是它的 ``text/plain`` 占位符，转义与控制字符丢掉，回车之后再写的字盖掉这一行
+   原来的（进度条只留最后一版）。正在跑的那一格也读得到，是它此刻攒下的；主壳与看一眼里都能读。只有这一生的格子：一眼
+   与监视不进历史，它们的输出在等它们的那一页上。
 
    .. py:method:: raw(number: int) -> list[str | RichOutput]
 
@@ -773,16 +878,28 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. py:class:: kernel_wait.in_kernel.kernels.Kernels
 
-   这个 kernel 连回守护者的入口：按名字取句柄、申请 kernel。
+   这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄。
 
-   ``await Kernels.get("build")`` 取守护者目录里任何对象的句柄（kernel、``daemon``、``board``），
-   ``await Kernels.create("build")`` 申请一个 kernel、交回它的句柄；等它用 ``kernel_wait.cell``、``look``、``wait``，
-   与在别处一样。``name`` 是这个 kernel 自己的名字。
+   ::
 
-   第一次 ``get`` 或 ``create`` 时连上，只连一次；连接跨格子活着，署名是这个 kernel 的名字。主壳、监视与看一眼里都能用。
-   在一格里等另一个 kernel，这个 kernel 就是观察者：要主壳空着，把等待登记成监视
-   （``watches.start("build", kernel_wait.cell(build, source))``）。中断等待的那一格只是走开，被等的 kernel 照常跑；
-   要停下它，``await build.interrupt()``。
+       import kernel_wait
+       build = await Kernels.create("build", parent=Kernels.name)   # 子 kernel，身份是 <这台的名字>/build
+       await kernel_wait.wait(build)                                  # 等它启动好
+       woke = await kernel_wait.cell(build, "import pytest; pytest.main(['-q'])")
+       await build.recycle()                                          # 用完回收
+       board = await Kernels.get("board")                             # 守护者目录里的对象：kernel、daemon、board
+       Kernels.name                                                   # 这台自己的名字
+
+   子 kernel 进了这台的组：这台被回收时它随之回收，重启时不受影响；别的 kernel 也开一个 ``build`` 不会撞名。访问它写完整的
+   身份，``await Kernels.get(f"{Kernels.name}/build")``，在格子头里写 ``--kernel <这台的名字>/build``。不给 ``parent`` 就是
+   顶层的：名字是全局的，不随这台回收，用完自己回收。
+
+   在一格里等另一个 kernel，这台的主壳就在这一格里忙着。要它空着，把等待登记成监视，再在外面等这个监视::
+
+       watches.start("build", kernel_wait.cell(build, source, timeout=900, silence=120));
+
+   中断等待的那一格只是不等了，被等的 kernel 照常跑；要停下它，``await build.interrupt()``。第一次 ``get`` 或 ``create`` 时
+   连上，连接跨格子活着；主壳、监视与看一眼里都能用。
 
    .. py:method:: get(name: str) -> ObjectHandle[Any]
       :async:

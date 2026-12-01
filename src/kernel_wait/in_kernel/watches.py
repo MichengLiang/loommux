@@ -66,7 +66,35 @@ class Watch:
 
 
 class Watches:
-    """登记处：名字到监视的映射，加上运行它们的任务组。"""
+    """kernel 里的监视：登记在后台跑的活，格子登记完就结束，主壳空出来接着用。
+
+    ::
+
+        watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
+        watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
+        watches                                     # 各监视的名字与状态
+        watches["test"].status, watches["test"].result
+        watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
+
+    等它：交登记它的那一格时写 ``%%kernel_wait --watch test``，或之后 ``wait`` 点名 ``test``；它结束就醒。它打印的、展示的
+    与不为 None 的返回值进它自己的输出，与格子的分开，等它的那一页上它单独一段。
+
+    监视是 kernel 事件循环上的任务。长时间的同步工作（``time.sleep``、一个跑很久的同步函数）会占住事件循环，所有监视随之
+    停住，取消也要等它让出来。外部命令（测试、构建、训练）在事件循环上开子进程，输出随到随打印；监视被取消时，子进程随之
+    收掉::
+
+        import subprocess, anyio
+        from anyio.streams.text import TextReceiveStream
+
+        async def external(*command):
+            async with await anyio.open_process(command, stderr=subprocess.STDOUT) as process:
+                async for chunk in TextReceiveStream(process.stdout):
+                    print(chunk, end="")
+            return process.returncode
+
+    退出码是返回值，在它输出的最后一行。不在线程里跑 ``subprocess.run`` 再打印：起它的那一格结束以后，线程的打印归到最近
+    一次请求（后来的一格，或一眼），不进这个监视。
+    """
 
     def __init__(self, shell: ZMQInteractiveShell) -> None:
         self._shell = shell

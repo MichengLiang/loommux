@@ -24,7 +24,7 @@
 ## src/kernel_wait
 
 ``kernel_wait/`` [T]
-   :F: kernel-wait：格子只启动，等待在别处。
+   :F: kernel-wait：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
    :R: ← keepers.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_organization.py, test_outputs.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py

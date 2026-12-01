@@ -31,16 +31,28 @@ _NO_ADDRESS = (
 
 
 class Kernels:
-    """这个 kernel 连回守护者的入口：按名字取句柄、申请 kernel。
+    """这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄。
 
-    ``await Kernels.get("build")`` 取守护者目录里任何对象的句柄（kernel、``daemon``、``board``），
-    ``await Kernels.create("build")`` 申请一个 kernel、交回它的句柄；等它用 ``kernel_wait.cell``、``look``、``wait``，
-    与在别处一样。``name`` 是这个 kernel 自己的名字。
+    ::
 
-    第一次 ``get`` 或 ``create`` 时连上，只连一次；连接跨格子活着，署名是这个 kernel 的名字。主壳、监视与看一眼里都能用。
-    在一格里等另一个 kernel，这个 kernel 就是观察者：要主壳空着，把等待登记成监视
-    （``watches.start("build", kernel_wait.cell(build, source))``）。中断等待的那一格只是走开，被等的 kernel 照常跑；
-    要停下它，``await build.interrupt()``。
+        import kernel_wait
+        build = await Kernels.create("build", parent=Kernels.name)   # 子 kernel，身份是 <这台的名字>/build
+        await kernel_wait.wait(build)                                  # 等它启动好
+        woke = await kernel_wait.cell(build, "import pytest; pytest.main(['-q'])")
+        await build.recycle()                                          # 用完回收
+        board = await Kernels.get("board")                             # 守护者目录里的对象：kernel、daemon、board
+        Kernels.name                                                   # 这台自己的名字
+
+    子 kernel 进了这台的组：这台被回收时它随之回收，重启时不受影响；别的 kernel 也开一个 ``build`` 不会撞名。访问它写完整的
+    身份，``await Kernels.get(f"{Kernels.name}/build")``，在格子头里写 ``--kernel <这台的名字>/build``。不给 ``parent`` 就是
+    顶层的：名字是全局的，不随这台回收，用完自己回收。
+
+    在一格里等另一个 kernel，这台的主壳就在这一格里忙着。要它空着，把等待登记成监视，再在外面等这个监视::
+
+        watches.start("build", kernel_wait.cell(build, source, timeout=900, silence=120));
+
+    中断等待的那一格只是不等了，被等的 kernel 照常跑；要停下它，``await build.interrupt()``。第一次 ``get`` 或 ``create`` 时
+    连上，连接跨格子活着；主壳、监视与看一眼里都能用。
     """
 
     def __init__(self, name: str, url: str | None) -> None:

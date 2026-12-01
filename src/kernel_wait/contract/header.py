@@ -71,11 +71,11 @@ def _seconds(value: str) -> float:
 _OPTIONS: dict[str, dict[str, Any]] = {
     "--kernel": {
         "metavar": "NAME",
-        "help": "哪个 kernel：写完整的身份，子 kernel 写 小汤/build；别处已经指了名（句柄、路由的路径、命令行的 NAME）时只核对是不是同一台",
+        "help": "这一格交给哪个 kernel：写完整的身份，子 kernel 写 小汤/build",
     },
-    "--full-output": {"action": "store_true", "help": "醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限"},
-    "--wait": {"type": _seconds, "metavar": "SECONDS", "help": "最多等多久（默认 10 秒）"},
-    "--silence": {"type": _seconds, "metavar": "SECONDS", "help": "等的那几样连续这么久没有动静就先回来（默认 10 秒）"},
+    "--full-output": {"action": "store_true", "help": "这一格的输出整段交回，不受 8,192 token 的上限"},
+    "--wait": {"type": _seconds, "metavar": "SECONDS", "help": "这一次最多等多久（默认 10 秒）"},
+    "--silence": {"type": _seconds, "metavar": "SECONDS", "help": "等的那一格或监视连续这么久没有新输出就先回来（默认 10 秒）"},
     "--watch": {
         "action": "append",
         "default": [],
