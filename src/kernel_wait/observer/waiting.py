@@ -189,7 +189,7 @@ async def look(
     silence = _one_of("silence", silence, "--silence", said.silence)
     ticket = str(await handle.look(source, full_output=full_output))
     woke = await wait(handle, glance_finished(ticket), timeout=timeout, silence=silence, on=glance_part)
-    return replace(woke, slot="glance")
+    return replace(woke, slot="glance", ticket=ticket)
 
 
 def _one_of(parameter: str, given: float | None, option: str, said: float | None) -> float:

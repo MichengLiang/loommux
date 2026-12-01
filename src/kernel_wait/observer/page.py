@@ -28,7 +28,7 @@ class Wakeup:
 
     ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
     那一格（``entry``），照交它时说的 ``full_output`` 交付，取不回时如实说；这时状态里的环境的话属于后来的那一格，不在
-    这一页上。
+    这一页上。槽位是空的（重启以后新一生就绪时清空），说它随重启丢了；``look`` 的那一页同样认得自己的票。
 
     ``cell`` 点名了监视（``watches``）时，这一格之后为每个点名的监视画一段，照它登记时说的 ``full_output`` 交付；
     这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait`` 点名监视时只画监视：它们不认
@@ -76,8 +76,7 @@ class Wakeup:
         # 每一样留不留，看它会不会让读的人下一步不同。
         watches_only = self.slot == "cell" and self.ticket is None and bool(self.watches)
         if self.slot == "glance":
-            glance = self.state.get("glance")
-            lines = [] if glance is None else self._section("看一眼", glance, delivery.omitted_glance)
+            lines = self._glance()
         elif watches_only:
             lines = []
         else:
@@ -93,6 +92,14 @@ class Wakeup:
             lines += ["<notice>", *self.notices, "</notice>"]
         return "\n".join(lines)
 
+    def _glance(self) -> list[str]:
+        """看一眼那一段：最近一眼；按票号等的这一眼被重启清掉时，说它丢了。"""
+
+        glance = self.state.get("glance")
+        if glance is None:
+            return [] if self.ticket is None else [_vacated(self.ticket)]
+        return self._section("看一眼", glance, delivery.omitted_glance)
+
     def _main_shell(self) -> list[str]:
         """主壳那一段：最近一格；被后来的格子占了时是取回的那一格；还没交过格子时是 kernel 此刻的样子。"""
 
@@ -100,7 +107,7 @@ class Wakeup:
             return self._recalled(later)
         cell = self.state.get("cell")
         if cell is None:
-            return [self._kernel()]
+            return [self._kernel()] if self.ticket is None else [_vacated(self.ticket)]
         # 坐标是回头读它用的号（Outputs[n]、history(n, n)）；还没有格子号时只有票号可写。
         coordinate = cell["ticket"] if cell["number"] is None else f"In [{cell['number']}]"
         return self._section(coordinate, cell, partial(delivery.omitted_cell, number=cell["number"]))
@@ -198,6 +205,12 @@ class Wakeup:
         omitted = partial(delivery.omitted_cell, number=number)
         body = _delivered(self.entry["output"], full_output=self.full_output, omitted=omitted)
         return _section([f"In [{number}]（取自历史；之后 {after} 已交进来）"], body)
+
+
+def _vacated(ticket: str) -> str:
+    """按票号等的那一格或那一眼不在、槽位是空的：只有重启会清空槽位（新一生就绪时），它随上一生丢了。"""
+
+    return f"{ticket} · 丢了：kernel 重启了"
 
 
 def format_duration(seconds: float) -> str:

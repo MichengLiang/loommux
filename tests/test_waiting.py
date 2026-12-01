@@ -745,12 +745,25 @@ async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() ->
 
 async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_again() -> None:
     async with _kernel() as (runtime, kernel, handle):
+        # 上一生交过一格：重启以后等主壳，等的是新一生，不是上一生留下的那一格（kernel-wait#011）。
+        ticket = str(await handle.submit("x"))
+        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
+        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
         await handle.restart()
         woke = await waits_then(
             lambda: waiting.wait(handle, timeout=60, silence=60),
             lambda: runtime.submit(kernel._ready, 2, 4343, Path("/nonexistent/history.sqlite")),
         )
     assert (woke.reason, woke.state["status"], woke.state["pid"]) == ("reached", "idle", 4343)
+    assert repr(woke) == "kernel 空闲，这一生还没交过格子"
+
+
+def test_a_cell_or_glance_whose_slot_a_restart_emptied_says_it_was_lost() -> None:
+    # 重启按下时没跑完的记为 lost，新一生就绪时槽位清空；读得慢的人可能跳过 lost 那一版，直接读到空槽位。按票号等的那一格
+    # 或那一眼不在、槽位又是空的，只能是重启清掉的。
+    emptied = {"status": "idle", "cell": None, "output": "", "glance": None, "glance_output": "", "watches": {}}
+    assert repr(waiting.Wakeup("reached", emptied, ticket="cell-3")) == "cell-3 · 丢了：kernel 重启了"
+    assert repr(waiting.Wakeup("reached", emptied, slot="glance", ticket="look-2")) == "look-2 · 丢了：kernel 重启了"
 
 
 def test_wait_on_named_watches_wakes_on_the_first_to_end_or_when_there_is_nothing_to_wait_for() -> None:

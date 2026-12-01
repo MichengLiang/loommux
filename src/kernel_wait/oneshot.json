@@ -175,7 +175,7 @@
       },
       {
         "cli": "restart",
-        "help": "重启 kernel。\n\n旧进程里的变量与监视随它消失，还没结束的格子与监视记为 lost；开机文件再执行一遍。\n\n这条命令只改动 status、launch、touched。\n\n这条命令撤不回来：执行以前先确认。",
+        "help": "重启 kernel。\n\n旧进程里的变量与监视随它消失，还没结束的格子、一眼与监视当场记为 lost；开机文件再执行一遍。新一生就绪时最近一格与\n最近一眼清空：这一生还没交过格子。\n\n这条命令只改动 status、launch、touched、cell、glance、watches。\n\n这条命令撤不回来：执行以前先确认。",
         "name": "restart",
         "parameters": []
       },

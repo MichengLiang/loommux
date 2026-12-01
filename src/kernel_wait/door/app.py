@@ -169,11 +169,11 @@ def _page_headers(woke: Wakeup) -> dict[str, str]:
 
     只在真的交回一页时带：404、409、422 交回的是一句原因，没有页。槽只有两种；一眼在 ``Wakeup`` 里叫 ``glance``，
     门这一侧的名字与三条路由一样（``cell``、``look``）。票号可以没有：接着等主壳的那一页没有票，一眼的那一页也没有
-    （一眼不进历史，``keeper/kernel.py`` 的 ``look``）。
+    （一眼不进历史，``keeper/kernel.py`` 的 ``look``；``Wakeup`` 认得一眼的票，只为一眼被重启清掉时那一页说得出是哪一眼）。
     """
 
     headers = {"X-Kernel-Wait-Slot": "look" if woke.slot == "glance" else "cell", "X-Kernel-Wait-Reason": woke.reason}
-    if woke.ticket is not None:
+    if woke.slot == "cell" and woke.ticket is not None:
         headers["X-Kernel-Wait-Ticket"] = woke.ticket
     return headers
 

@@ -225,17 +225,21 @@ class Kernel(LiveObject):
             os.kill(self.pid, signal.SIGINT)
 
     @irreversible
-    @modifies("status", "launch", "touched")
+    @modifies("status", "launch", "touched", "cell", "glance", "watches")
     def restart(self) -> None:
         """重启 kernel。
 
-        旧进程里的变量与监视随它消失，还没结束的格子与监视记为 lost；开机文件再执行一遍。
+        旧进程里的变量与监视随它消失，还没结束的格子、一眼与监视当场记为 lost；开机文件再执行一遍。新一生就绪时最近一格与
+        最近一眼清空：这一生还没交过格子。
         """
 
         self.status = "restarting"
         self.launch += 1
-        self.touched = wall_clock()
+        self.touched = now = wall_clock()
         self._numbers.clear()
+        # 与回收同一个道理：重启是使用者结束这一生的决定，没跑完的随它没了，等它们的人当场醒来，不等新一生起来。launch 已经
+        # 加一，旧一生迟到的事件都会被放下，这些格子不会再变。
+        self._lose(now)
 
     @irreversible
     @modifies("status", "touched", "cell", "glance", "watches")
@@ -403,6 +407,14 @@ class Kernel(LiveObject):
         self.pid = pid
         self._history = history
         self.error = None
+        # 新的一生还没交过格子：上一生留下的最近一格、最近一眼与它们的输出不是此刻（kernel-wait#011）。按票号等它们的人在按下
+        # 重启时已经醒来；读得慢、跳过了那一版的，读到空槽位，那一页照样说它丢了。监视按名字留着：点名等的人读得到它丢了。
+        self.cell = None
+        self.output = ""
+        self.notices = []
+        self._ledger = Ledger()
+        self.glance = None
+        self.glance_output = ""
         if self.status != "stopping":
             self.status = "idle"
 

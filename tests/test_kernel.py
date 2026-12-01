@@ -262,25 +262,34 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
         }
 
 
-async def test_a_restart_loses_what_had_not_finished() -> None:
+async def test_a_restart_loses_what_had_not_finished_at_once_and_the_new_life_starts_with_no_cell() -> None:
+    # 重启与回收一样是使用者结束这一生的决定：按下的那一刻没跑完的就丢了，等它们的人随即醒来。新一生就绪时“最近一格”
+    # 与“最近一眼”清空：这一生还没交过格子（kernel-wait#011）。监视按名字留着，状态是 lost，点名等它的人读得到它丢了。
     async with kernel() as (runtime, instance, handle):
         await handle.submit("await forever()")
         await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
+        await runtime.submit(instance._accept, 1, CellOutput("cell-1", "half\n"))
         await runtime.submit(instance._accept, 1, WatchStarted("slow", None, False))
+        await handle.look("progress")
         await handle.restart()
         now = await state(handle)
         assert (now["status"], now["launch"]) == ("restarting", 2)
+        assert (now["cell"]["status"], now["glance"]["status"], now["watches"]["slow"]["status"]) == ("lost", "lost", "lost")
+        # 丢了没有消息可取时刻：结束记的是按下重启的那一刻。
+        assert now["cell"]["finished"] is not None and now["watches"]["slow"]["finished"] is not None
         assert "已经在重启" in await refused(handle.restart)
         await runtime.submit(instance._ready, 2, 4343, HISTORY)
         now = await state(handle)
-        assert (now["status"], now["pid"], now["cell"]["status"], now["watches"]["slow"]["status"]) == (
+        assert (now["status"], now["pid"], now["cell"], now["output"], now["glance"], now["glance_output"], now["notices"]) == (
             "idle",
             4343,
-            "lost",
-            "lost",
+            None,
+            "",
+            None,
+            "",
+            [],
         )
-        # 丢了没有消息可取时刻：结束记的是守护者发现的那一刻。
-        assert now["cell"]["finished"] is not None and now["watches"]["slow"]["finished"] is not None
+        assert now["watches"]["slow"]["status"] == "lost"
 
 
 async def test_the_slots_keep_the_kernel_stamped_times() -> None:
@@ -534,9 +543,11 @@ async def test_a_restart_loses_a_look_that_had_not_finished() -> None:
         await handle.look("time.sleep(60)")
         await runtime.submit(instance._accept, 1, CellRunning("look-1", 1))
         await handle.restart()
+        assert (await state(handle))["glance"]["status"] == "lost"
         await runtime.submit(instance._ready, 2, 4343, HISTORY)
         now = await state(handle)
-        assert now["glance"]["status"] == "lost" and now["status"] == "idle"
+        assert now["glance"] is None and now["status"] == "idle"
+        # 票号重启不归零。
         assert await handle.look("1") == "look-2"
 
 

@@ -42,3 +42,9 @@
 * 若是后者：重启时清掉槽位（票号照旧不归零），``wait`` 就等过重启，醒来是 ``kernel 空闲，这一生还没交过格子``；上一生的那一格
   只在等它票号的人那里（已有 ``lost`` 与“取自历史”的规则）。
 * 若是前者：那一页要说明它属于上一生，命令行与 MCP 的指南写明重启以后怎么等新一生（例如 ``wait`` 带一个等空闲的说法）。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/011-wait-after-restart-shows-old-life.rst``）
+
+小亮 2026-12-01 定：重启以后就没有格子了。``Kernel.restart`` 按下时把没跑完的格子、一眼与监视当场记为 lost（与回收同一个道理），``_ready`` 在新一生就绪时清空最近一格、最近一眼、它们的输出与环境的话；监视按名字留着（lost）。观察者的那一页：按票号等的那一格或那一眼醒来时槽位是空的，写 ``cell-7 · 丢了：kernel 重启了``（``look`` 交回的 ``Wakeup`` 因此也带上票号；门的响应头照旧只在格子的那一页写票号）。测试：``test_kernel`` 的 ``test_a_restart_loses_what_had_not_finished_at_once_and_the_new_life_starts_with_no_cell``、``test_a_restart_loses_a_look_that_had_not_finished``；``test_waiting`` 的重启后等主壳交回“kernel 空闲，这一生还没交过格子”、空槽位那一页的两条。改代码之前三条按这份记录说的原因失败。
