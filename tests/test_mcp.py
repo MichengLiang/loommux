@@ -1,4 +1,4 @@
-"""MCP 门（docs/explanation/design.rst 的“MCP 那扇门”）：会话记得默认，流开着就替会话按住默认的那一台。
+"""MCP 门（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）：会话记得默认，流开着就替会话按住默认的那一台。
 
 起真实的守护者、kernel 与 HTTP 服务器，用 FastMCP 的客户端连 ``/mcp/``：它与 Claude Code 一样在初始化以后开一条 ``GET`` 流。
 """

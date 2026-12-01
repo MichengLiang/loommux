@@ -1,4 +1,4 @@
-"""看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
+"""看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（:ref:`对象 board`）。
 
 一行有三个来处，各走一个私有入口：
 
@@ -187,7 +187,7 @@ class Board(LiveObject):
 def summary_of(state: Mapping[str, Any]) -> Summary:
     """从 kernel 对象的状态取出看板要的几项标量（``Runtime.views`` 的投影）。
 
-    “在跑”只在这里判：回收器与页面都读行上的 ``running``，不各写一份（``docs/explanation/design.rst`` 的“最后操作与回收”）。
+    “在跑”只在这里判：回收器与页面都读行上的 ``running``，不各写一份（:ref:`最后操作与回收`）。
     """
 
     cell = state["cell"]

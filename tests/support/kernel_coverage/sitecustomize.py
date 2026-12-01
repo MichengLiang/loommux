@@ -1,6 +1,6 @@
 """测试起的 kernel 趁活着把覆盖数据写下：守护者停 kernel 时它最后收到的是 SIGKILL，退出时来不及写。
 
-只在门禁量覆盖率时由 tests/conftest.py 放上 PYTHONPATH（docs/explanation/testing.rst 的“覆盖率”）：coverage 的
+只在门禁量覆盖率时由 tests/conftest.py 放上 PYTHONPATH（:ref:`覆盖率`）：coverage 的
 ``patch = ["subprocess"]`` 让子进程经 site-packages 的 ``a1_coverage.pth`` 开始量，site 先处理 .pth、再导入本模块，所以这里
 已经拿得到那一份 Coverage。
 """

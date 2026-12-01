@@ -41,7 +41,7 @@ kernel-wait：管你自己的 IPython kernel。
 
 def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     """工具表：只投管自己 kernel 的几样。输入的形状跟着写的是什么：写 Python 的只收一段文字，说法在格子头里；不写代码的给
-    结构化参数（design.rst 的“MCP 那扇门”）。"""
+    结构化参数（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
 
     server = FastMCP("kernel-wait", instructions=_INSTRUCTIONS)
 

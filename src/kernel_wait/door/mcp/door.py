@@ -1,4 +1,4 @@
-"""MCP 门：宿主只会说 MCP 的 Agent 管自己手上的 kernel，会话记得默认（``docs/explanation/design.rst`` 的“MCP 那扇门”）。
+"""MCP 门：宿主只会说 MCP 的 Agent 管自己手上的 kernel，会话记得默认（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
 
 与命令行同一个思路：每样操作一个工具，``cell``、``look``、``wait`` 调门上路由调的同一组函数，交回同一页。不同只有两样：只投
 Agent 手上要用的几样；会话记得默认，此后每次调用省掉它。

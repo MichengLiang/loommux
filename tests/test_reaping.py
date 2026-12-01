@@ -1,6 +1,6 @@
 """一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
 
-设计见 docs/explanation/design.rst 的“一生一个 cgroup”。
+设计见 :ref:`一生一个 cgroup`。
 
 起真实的守护者与 kernel。每条测试让 kernel 用三种方式派生进程：新会话里的进程、开发服务器式（新会话里的进程再派生）、
 setsid 双重 fork 以后过继给 init。它们都逃出了 kernel 的进程组，从前回收以后都还活着。

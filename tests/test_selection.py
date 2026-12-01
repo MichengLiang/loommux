@@ -1,4 +1,7 @@
-"""筛选（docs/explanation/design.rst 的“最后操作与回收”与“在场”）：哪些行合一个条件，下一行什么时候合上。用固定时间测。"""
+"""筛选（:ref:`最后操作与回收`与“在场”）：哪些行合一个条件，下一行什么时候合上。用固定时间测。
+
+见 :ref:`一组 kernel：名字就是组，回收带走子树`、:ref:`在场：有人一直踩，就别收`。
+"""
 
 import math
 from datetime import UTC, datetime, timedelta
@@ -69,7 +72,7 @@ def test_sights_come_from_the_board_rows() -> None:
     assert sights_of(rows) == {"a": Sight(ago(1), running=True, status="busy", attendees=1, last_seen=ago(2))}
 
 
-# 一组 kernel（design.rst 的“一组 kernel”）：一行按它的子树判，收掉它带走的就是这些。ab 是 a 的孩子，abc 是 ab 的孩子；
+# 一组 kernel：一行按它的子树判，收掉它带走的就是这些。ab 是 a 的孩子，abc 是 ab 的孩子；
 # “ax” 只是名字以 a 开头，不在 a 的组里。
 GROUP = {
     "a": Sight(ago(180), running=False, status="idle"),
@@ -106,7 +109,7 @@ def test_a_group_comes_due_when_its_latest_member_does() -> None:
     assert until_next(group, {"undeclared": Filter(idle_minutes=60, away_minutes=None, running="exclude")}, NOW) == 55 * 60
 
 
-# 在场（design.rst 的“在场：有人一直踩，就别收”）：行上带的是这一家的在场。m 一家有人声明过：m 的主人此刻按住着；
+# 在场：行上带的是这一家的在场。m 一家有人声明过：m 的主人此刻按住着；
 # n 一家声明过、40 分钟前离开；u 从没声明过。
 def seen(minutes: float, attendees: int = 0) -> dict[str, object]:
     return {"attendees": attendees, "last_seen": ago(minutes)}

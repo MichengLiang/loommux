@@ -1,6 +1,6 @@
 """看板的读数：这一生的 cgroup 的工作集。起真实的守护者与 kernel。
 
-设计见 docs/explanation/design.rst 的“看板：守护者去问，大家来看”。
+设计见 :ref:`看板：守护者去问，大家来看`。
 
 前两条只有 cgroup 这条边界数得到：过继给 init 的进程不在 kernel 的进程树里；kernel 自己退出以后，那一生留下的进程还在
 它的 cgroup 里。第三条钉住口径：写文件留下的页缓存随时可以回收，不算这一份占的。
@@ -33,11 +33,13 @@ time.sleep(600)
 
 @asynccontextmanager
 async def _kernel(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[ObjectHandle[Any], ObjectHandle[Any]]]:
-    """一个空闲的 kernel 与看板。守护者退出时收掉这一生，测试里起的进程随之不在（docs/explanation/design.rst 的“一生一个 cgroup”）。"""
+    """一个空闲的 kernel 与看板。守护者退出时收掉这一生，测试里起的进程随之不在（:ref:`一生一个 cgroup`）。
+
+    见 :ref:`判据只取决于被测的树`。
+    """
 
     (tmp_path / "hog.py").write_text(_HOG)
-    # 看板一轮的间隔给短的：默认的 2 秒是给看的人的节奏，测试等的是“读到了”这个事实，不跟着它走
-    # （docs/explanation/testing.rst 的“判据只取决于被测的树”）。
+    # 看板一轮的间隔给短的：默认的 2 秒是给看的人的节奏，测试等的是“读到了”这个事实，不跟着它走。
     async with daemon(board_seconds=_ROUND_SECONDS) as hosted:
         yield await hosted.kernel(), await hosted.client.get("board")
 

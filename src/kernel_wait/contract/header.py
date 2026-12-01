@@ -2,7 +2,7 @@
 
 约定是交给哪个 kernel、要不要一次读完；等它的说法是等谁、最多多久、多久没动静算卡住。
 
-写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”）。
+写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（:ref:`格子头：提交与等待写在一起`）。
 语法与每个选项的说明只写在这里一处，几个读者都用它，所以不会对语法各执一词：
 
 * 守护者的 ``submit``、``look`` 读 ``--full-output``，记在槽位上；
@@ -13,7 +13,7 @@
   选项里的 ``--kernel`` 与位置参数 ``NAME`` 也用 :func:`same_kernel` 核对。
 
 守护者一侧与命令行都导入本模块，所以模块顶层只用标准库：命令行是一次调用一个进程的信使，它的导入闭包就是每次调用的
-启动成本（``docs/explanation/design.rst`` 的“命令行”）。IPython 的输入清理函数在读源码第一行时才导入。
+启动成本（:ref:`命令行：每一样公共能力一条命令`）。IPython 的输入清理函数在读源码第一行时才导入。
 """
 
 from __future__ import annotations
@@ -138,7 +138,7 @@ def same_kernel(said: Header, name: str, *, named_by: str) -> None:
 
     与 ``--wait`` 两处都写就拒不同：``--wait`` 是这一次调用挑的数，两个数不知道信哪个；``--kernel`` 指的是一台机器，指的是
     同一台就没有两个说法。MCP 门照格子头挑出 kernel 再交给它，挑的与核的读的是同一行。要挡的是一格写着交给一台、却落到
-    另一台（``docs/explanation/design.rst`` 的“格子头”）。
+    另一台。
 
     :raises ValueError: 两处指的不是同一台，消息写明各指哪一台。
     """

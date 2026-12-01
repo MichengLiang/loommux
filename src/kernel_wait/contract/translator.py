@@ -38,7 +38,10 @@ class _Closing:
 
 
 class Translator:
-    """一次进程生命里的翻译：记着哪个父消息号属于哪一格、哪个监视。"""
+    """一次进程生命里的翻译：记着哪个父消息号属于哪一格、哪个监视。
+
+    见 :ref:`读者把 Jupyter 消息译成事件`。
+    """
 
     def __init__(self) -> None:
         self._cells: dict[str, str] = {}
@@ -83,7 +86,7 @@ class Translator:
             case "error":
                 if (closing := self._closing.get(parent)) is not None:
                     closing.error = f"{content['ename']}: {content['evalue']}"
-                # 回溯原样交出，连同 IPython 上的颜色：剥不剥由读的人定（docs/explanation/design.rst 的“读者把 Jupyter 消息译成事件”）。
+                # 回溯原样交出，连同 IPython 上的颜色：剥不剥由读的人定。
                 return self._output(parent, "\n".join(content["traceback"]) + "\n")
             case "status" if content["execution_state"] == "idle" and parent in self._closing:
                 self._closing[parent].idle = True

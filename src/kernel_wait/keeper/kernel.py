@@ -1,9 +1,11 @@
 """kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
 
 对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格与它的输出、最近一眼与它的输出、各个监视、环境说的话；
-历史在这一生的历史库里（``docs/explanation/design.rst`` 的“这一生的历史”）。命令都是短事务：只改状态、立即返回；
+历史在这一生的历史库里（:ref:`这一生的历史`）。命令都是短事务：只改状态、立即返回；
 监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（``docs/explanation/design.rst`` 的
 "监督看已经提交的状态"）。
+
+见 :ref:`最后操作与回收`、:ref:`kernel 对象只放此刻`、:ref:`看一眼：不走格子的一扇门`、:ref:`格子头：提交与等待写在一起`、:ref:`一组 kernel：名字就是组，回收带走子树`、:ref:`中断只打前台`。
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ class Kernel(LiveObject):
     # 自己是不是旧一生的。
     launch: Annotated[int, Title("第几次拉起"), Description("申请时为 1，每次重启加一"), Ge(1)] = 1
     # 只记使用者主动做的事（loommux 租约的 requested_at 口径）：kernel 自己的输出、格子跑完、监视结束都不算，看也不算；
-    # 回收器按它判到期，回收时带上它核对（docs/explanation/design.rst 的“最后操作与回收”）。
+    # 回收器按它判到期，回收时带上它核对。
     touched: Annotated[
         datetime,
         Title("最后操作"),
@@ -60,9 +62,9 @@ class Kernel(LiveObject):
     ] = state_field(default_factory=wall_clock)
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/explanation/design.rst）。这一格没跑完，
-    # 它打印的都是此刻，不裁（docs/explanation/design.rst 的“kernel 对象只放此刻”）。
+    # 它打印的都是此刻，不裁。
     output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")] = ""
-    # 最近一眼：走这一生的子壳、不进历史的一次执行，与最近一格并排，下一眼来了覆盖（docs/explanation/design.rst 的“看一眼”）。
+    # 最近一眼：走这一生的子壳、不进历史的一次执行，与最近一格并排，下一眼来了覆盖。
     glance: Annotated[Cell | None, Title("最近一眼"), Description("看一眼交进来时覆盖")] = None
     glance_output: Annotated[
         str, Title("这一眼的输出"), Description("最近一眼的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")
@@ -80,11 +82,11 @@ class Kernel(LiveObject):
 
     def __init__(self, *, name: str, cwd: str, parent: ObjectLife | None = None) -> None:
         # 自己在目录里的身份：Hypermorph 的对象不知道自己被打开在哪个 ID 下，守护者申请时交给它。格子头的 --kernel 核对的
-        # 就是它，经过这个对象的每扇门都在这里挡住“写着交给另一台”的一格（docs/explanation/design.rst 的“格子头”）。
+        # 就是它，经过这个对象的每扇门都在这里挡住“写着交给另一台”的一格。
         self._name = name
         self.cwd = cwd
         # 子 kernel 的父 kernel 是哪一生：名字说出属于哪一组，说不出是哪一次。守护者看目录时，这一生不在了就连带回收它，
-        # 同名再开的新父 kernel 不认旧的孩子（docs/explanation/design.rst 的“一组 kernel”）。不进状态：它是守护者的接线。
+        # 同名再开的新父 kernel 不认旧的孩子。不进状态：它是守护者的接线。
         self._parent = parent
         # 这个对象发出过几格；票号按它编。事务回滚不退回它，最多跳过一个号。
         self._cells = 0
@@ -93,7 +95,7 @@ class Kernel(LiveObject):
         # 环境的话的账：上界按格计，交新的一格时换一本新的。
         self._ledger = Ledger()
         # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
-        # 碰头（docs/explanation/design.rst 的“这一生的历史”）；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
+        # 碰头；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
         self._numbers: dict[str, int] = {}
         # 这一生的历史库：监督在这一生就绪时交来。路径由监督在事务外建的目录定，所以不在打开对象时给。
         self._history: Path | None = None
@@ -218,8 +220,7 @@ class Kernel(LiveObject):
         # 提交的状态”）。事务若回滚，丢的只是这一条记录，信号本身是真发出去了的。守卫保证这一格正在执行，进程号就在。
         assert self.pid is not None
         self.touched = wall_clock()
-        # 不对进程组发：组里混着监视起的子进程，执行格子期间起的那些收到 SIGINT 就会退出。前台在 kernel 里面才分得清
-        # （docs/explanation/design.rst 的“中断只打前台”）。
+        # 不对进程组发：组里混着监视起的子进程，执行格子期间起的那些收到 SIGINT 就会退出。前台在 kernel 里面才分得清。
         # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
         with contextlib.suppress(ProcessLookupError):
             os.kill(self.pid, signal.SIGINT)
@@ -256,7 +257,7 @@ class Kernel(LiveObject):
         :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
         """
 
-        # 结论带上它看的是哪一份，由领域在锁里核对（Hypermorph#112；docs/explanation/design.rst 的“最后操作与回收”）。
+        # 结论带上它看的是哪一份，由领域在锁里核对（Hypermorph#112）。
         if seen is not None and seen != self.touched:
             raise OperatedSinceError(f"这个 kernel 在你看到以后又被操作过（最后操作 {self.touched.astimezone():%H:%M:%S}），没有回收")
         self.status = "stopping"

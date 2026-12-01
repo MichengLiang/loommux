@@ -3,6 +3,8 @@
 
 运行：``just story``。这里的调用就是 IPython 里会敲的那一组（README 的"手感"），只是每一格换成了一个函数。
 任何一条断言不成立，脚本以非零状态退出。
+
+见 :ref:`判据只取决于被测的树`、:ref:`格子头：提交与等待写在一起`、:ref:`托管`。
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ VITALS = Path("/home/t103o/workbench/.aktant/vitals_ipython/api.py")
 
 
 # 闸门：一格要比闹钟或观察活得久时，在 kernel 里等旅程打开的一扇门（一个文件），而不是睡一个比闹钟长的时长——机器慢时，
-# 睡 2 秒的格子可能在 0.5 秒的闹钟之前就开始等，也可能在旅程看到它之前就睡完了（docs/explanation/testing.rst 的“判据”）。
+# 睡 2 秒的格子可能在 0.5 秒的闹钟之前就开始等，也可能在旅程看到它之前就睡完了。
 # 测试里有同样的一件（tests/support/gates.py）；旅程是一个独立的程序，不导入测试的辅助。
 def held_until(door: Path) -> str:
     """占着线程等门开，像 ``time.sleep``：前台这一格一直占着它的线程。"""
@@ -179,7 +181,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
         ("pipeline", "ready", "halfway"), "running"
     )
     tell(f"{woke.state['cell']['ticket']} 已结束，kernel 空闲；三个监视在跑：{sorted(woke.state['watches'])}")
-    # 格子头：这一格登记完监视就结束，这一次调用等到它登记的监视结束才回来（docs/explanation/design.rst 的“格子头”）。
+    # 格子头：这一格登记完监视就结束，这一次调用等到它登记的监视结束才回来。
     began = time.perf_counter()
     woke = await kernel_wait.cell(
         build,
@@ -697,7 +699,7 @@ async def epilogue_daemon_process() -> None:
             # 收掉守护进程放在 finally：任何一条断言失败都先收掉它再浮出来；否则 Process.aclose 一直等一个没人叫它退出的进程。
             try:
                 assert server.stdout is not None
-                # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听（docs/reference/spec.rst 的“托管”），所以不去探端口。
+                # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听，所以不去探端口。
                 with anyio.fail_after(30):
                     address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
                 tell(f"kernel-wait serve --port 0 --announce：报出地址 {address}")

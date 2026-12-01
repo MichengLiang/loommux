@@ -1,4 +1,4 @@
-"""看一眼（docs/explanation/design.rst 的“看一眼”）：起真实的守护者与 kernel。
+"""看一眼（:ref:`看一眼：不走格子的一扇门`）：起真实的守护者与 kernel。
 
 一眼走这一生的子壳：前台占着主线程时照样回答，不进 ``In``，``_`` 不变；子壳里先跑的一眼不夺走主线程的唤醒登记。
 """
@@ -87,7 +87,10 @@ async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_l
 
 
 async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_thread(idle_kernel) -> None:
-    """唤醒在主线程的第一格之前登记；子壳里先跑的一眼若把它登记在子壳线程上，异步格子的中断就叫不醒事件循环。"""
+    """唤醒在主线程的第一格之前登记；子壳里先跑的一眼若把它登记在子壳线程上，异步格子的中断就叫不醒事件循环。
+
+    见 :ref:`判据只取决于被测的树`。
+    """
 
     async with idle_kernel() as build:
         assert (await kernel_wait.look(build, "1")).output == "1\n"
@@ -96,7 +99,7 @@ async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_th
         assert parked.reason == "reached", parked
         # 让事件循环安静一会儿再中断：没有唤醒时，中断要等循环被别的事叫醒；格子刚打印完，循环还有事在办，中断照样很快
         # 生效，缺陷现不了形（2026-12-01 实测：去掉唤醒扩展，打印完立刻中断 0.15 s 生效，安静 0.5 s 后卡满时限）。这段窗口是
-        # 被测的条件，不是在等别的任务（docs/explanation/testing.rst 的“判据只取决于被测的树”第 4 条）。
+        # 被测的条件，不是在等别的任务。
         await anyio.sleep(0.5)
         await build.interrupt()
         # 格子永远等着：没有唤醒，中断就一直生效不了。时限只防挂住，正确的实现约 0.15 s。

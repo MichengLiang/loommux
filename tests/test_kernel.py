@@ -1,6 +1,8 @@
-"""kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（docs/reference/spec.rst 的"kernel 对象"）。
+"""kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（:ref:`kernel-wait 规格::kernel 对象`）。
 
 在本地 Runtime 里打开一个 Kernel，没有监督：命令只改状态，监督的结论与读者的事件由测试经私有入口提交。
+
+见 :ref:`交付：产出原样，交到读的人眼前那一次有上界`、:ref:`格子头：提交与等待写在一起`、:ref:`环境的话的上界`、:ref:`kernel 对象只放此刻`。
 """
 
 import signal
@@ -54,7 +56,7 @@ async def test_a_starting_kernel_takes_no_cells_until_it_is_ready() -> None:
 
 
 async def test_full_output_is_the_cells_own_contract_kept_on_its_slot() -> None:
-    # 要不要全文是交格子的人说的：记在槽位上，任何人醒来看到这一格都照它交付（docs/explanation/design.rst 的“交付”）。
+    # 要不要全文是交格子的人说的：记在槽位上，任何人醒来看到这一格都照它交付。
     async with kernel() as (_, _instance, handle):
         await handle.submit("print(1)", full_output=True)
         await handle.look("progress", full_output=True)
@@ -88,7 +90,7 @@ async def test_a_header_that_does_not_parse_submits_nothing() -> None:
 
 
 async def test_a_header_that_names_another_kernel_submits_nothing() -> None:
-    # 每扇门都经过这个对象：格子头写着交给另一台，这一格不落到这里；写的是自己照常（design.rst 的“格子头”）。
+    # 每扇门都经过这个对象：格子头写着交给另一台，这一格不落到这里；写的是自己照常。
     async with kernel() as (_, _instance, handle):
         with pytest.raises(ValueError, match="--kernel 写的是 other，这一格交到的 kernel 是 build"):
             await handle.submit("%%kernel_wait --kernel other\nprint(1)")
@@ -351,7 +353,7 @@ async def test_a_kernel_that_could_not_start_says_why() -> None:
         assert "kernel 没能启动：restart 或 recycle" in await refused(handle.submit, "1")
 
 
-# 环境的话的上界（docs/reference/spec.rst 的“环境的话的上界”）。" x" 在 o200k_base 里是一个 token。
+# 环境的话的上界。" x" 在 o200k_base 里是一个 token。
 HOOK = ('File "/env/vitals.py", line 245, in _say', 'File "/env/vitals.py", line 439, in _after_cell')
 
 
@@ -423,7 +425,7 @@ async def test_a_speaker_nobody_can_place_is_reported_as_not_known() -> None:
         assert (await state(handle))["notices"][0].splitlines()[1] == "说话的地方：不知道"
 
 
-# 输出不裁（docs/explanation/design.rst 的“kernel 对象只放此刻”）：一格、一个监视没结束，它打印的都是此刻，整段在状态里；声明了追加，
+# 输出不裁：一格、一个监视没结束，它打印的都是此刻，整段在状态里；声明了追加，
 # 观察者每次只收新长出来的一段。每段六万字，三段越过旧日的十万字上界。
 
 PIECES = [f"{number}" * 60_000 + "\n" for number in range(3)]

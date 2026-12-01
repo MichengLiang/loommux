@@ -1,7 +1,7 @@
 """在测试进程里托管守护者：Runtime、守护者与本地客户端，以及领一台空闲的 kernel。
 
 夹具交回异步上下文的工厂，测试体里写 ``async with``：守护者的任务组在测试体的作用域里，后台任务出错会当场取消这条测试
-（docs/explanation/testing.rst 的“共用的夹具”）。层级声明在夹具上：守护者领 kernel 经 ``systemd-run`` 起子进程。
+（:ref:`共用的夹具`）。层级声明在夹具上：守护者领 kernel 经 ``systemd-run`` 起子进程。
 """
 
 from collections.abc import AsyncIterator, Callable

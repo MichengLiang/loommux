@@ -103,7 +103,7 @@
    :S: ``-``
 
 ``contract/`` [T]
-   :F: 约定：几处照同一份说话的东西，每一样只写在这里一处（``docs/explanation/architecture.rst`` 的“推出的形状”）。
+   :F: 约定：几处照同一份说话的东西，每一样只写在这里一处（:ref:`代码住在哪里：按进程分包，合同守着方向::推出的形状`）。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``
@@ -142,7 +142,7 @@
 ## src/kernel_wait/door/mcp
 
 ``door.py`` [T]
-   :F: MCP 门：宿主只会说 MCP 的 Agent 管自己手上的 kernel，会话记得默认（``docs/explanation/design.rst`` 的“MCP 那扇门”）。
+   :F: MCP 门：宿主只会说 MCP 的 Agent 管自己手上的 kernel，会话记得默认（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
    :A: McpDoor
    :R: → sessions.py, tools.py
    :R: ← app.py, serving.py
@@ -265,14 +265,14 @@
    :S: ``-``
 
 ``presence.py`` [S]
-   :F: 在场簿：使用者对守护者说“我还在，别收”的地方（``docs/explanation/design.rst`` 的“在场：有人一直踩，就别收”）。
+   :F: 在场簿：使用者对守护者说“我还在，别收”的地方（:ref:`在场：有人一直踩，就别收`）。
    :A: Seen, Arrived, Left, Presence
    :R: → refusals.py, state.py
    :R: ← attendance.py, application.py, board.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``board.py`` [M]
-   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（``docs/reference/spec.rst`` 的"对象 board"）。
+   :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（:ref:`对象 board`）。
    :A: Usage, Summary, Row, Machine, Round, Board, summary_of
    :R: → refusals.py, presence.py, selection.py, state.py
    :R: ← application.py, readings.py, test_board.py, test_recycling.py
@@ -374,70 +374,70 @@
    :S: ``-``
 
 ``test_board.py`` [M]
-   :F: 看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（docs/reference/spec.rst 的"对象 board"）。
+   :F: 看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（:ref:`对象 board`）。
    :A: ``-``
    :R: → events.py, board.py, kernel.py, readings.py, state.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_cell_watches.py`` [T]
-   :F: cell 等这一格登记的监视、格子头（docs/explanation/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。
+   :F: cell 等这一格登记的监视、格子头（:ref:`格子头：提交与等待写在一起`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 
 ``test_cli.py`` [L]
-   :F: 命令行（docs/reference/spec.rst 的“命令行”）：一位信使，每次调用一个请求。
+   :F: 命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
    :A: ``-``
    :R: → cli.py, serving.py, contract/header.py, names.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_delivery.py`` [T]
-   :F: 交付规则：看得见的字、o200k 的 token 数与上界、提示语（docs/reference/spec.rst 的“醒来那一页”）。
+   :F: 交付规则：看得见的字、o200k 的 token 数与上界、提示语（:ref:`醒来那一页`）。
    :A: ``-``
    :R: → delivery.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_door.py`` [M]
-   :F: 门（docs/reference/spec.rst 的“门”）：三条路由替隔着网络的读者等，交回醒来那一页。
+   :F: 门（:ref:`门`）：三条路由替隔着网络的读者等，交回醒来那一页。
    :A: ``-``
    :R: → kernel_wait/, waiting.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_entry.py`` [T]
-   :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（spec.rst 的“托管”）。
+   :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 
 ``test_environment.py`` [T]
-   :F: 守护者拉起每一生时交给它的名字与地址（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
+   :F: 守护者拉起每一生时交给它的名字与地址（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 
 ``test_groups.py`` [T]
-   :F: 一组 kernel（docs/explanation/design.rst 的“一组 kernel：名字就是组，回收带走子树”）：名字就是组，回收带走子树。
+   :F: 一组 kernel（:ref:`一组 kernel：名字就是组，回收带走子树`）：名字就是组，回收带走子树。
    :A: ``-``
    :R: → kernel_wait/, refusals.py, daemon_object.py, supervision.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_header.py`` [S]
-   :F: 格子头：语法、kernel 里的转换（docs/reference/spec.rst 的“格子头”）。
+   :F: 格子头：语法、kernel 里的转换（:ref:`kernel-wait 规格::格子头`）。
    :A: ``-``
    :R: → contract/header.py, in_kernel/header.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_history_command.py`` [S]
-   :F: kernel 对象的只读命令 ``history``：翻这一生的历史（docs/reference/spec.rst 的“历史”）。
+   :F: kernel 对象的只读命令 ``history``：翻这一生的历史（:ref:`历史`）。
    :A: ``-``
    :R: → kernel_wait/, events.py, kernel.py
    :R: ← ``-``
@@ -451,28 +451,28 @@
    :S: ``-``
 
 ``test_interrupt.py`` [T]
-   :F: 中断只打前台（docs/explanation/design.rst 的“中断只打前台”）：起真实的守护者与 kernel。
+   :F: 中断只打前台（:ref:`中断只打前台`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 
 ``test_kernel.py`` [L]
-   :F: kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（docs/reference/spec.rst 的"kernel 对象"）。
+   :F: kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（:ref:`kernel-wait 规格::kernel 对象`）。
    :A: ``-``
    :R: → delivery.py, events.py, refusals.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_kernels.py`` [S]
-   :F: kernel 里的 Kernels（docs/explanation/design.rst 的“kernel 里的 Kernels”）：连回守护者，管别的 kernel。
+   :F: kernel 里的 Kernels（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）：连回守护者，管别的 kernel。
    :A: ``-``
    :R: → kernel_wait/, kernels.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_life_history.py`` [S]
-   :F: 每一生一个历史库（docs/explanation/design.rst 的“这一生的历史”）：kernel 的输入写进这一生自己的库，这一生结束时删掉。
+   :F: 每一生一个历史库（:ref:`这一生的历史`）：kernel 的输入写进这一生自己的库，这一生结束时删掉。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``
@@ -486,28 +486,28 @@
    :S: ``-``
 
 ``test_look.py`` [S]
-   :F: 看一眼（docs/explanation/design.rst 的“看一眼”）：起真实的守护者与 kernel。
+   :F: 看一眼（:ref:`看一眼：不走格子的一扇门`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 
 ``test_mcp.py`` [S]
-   :F: MCP 门（docs/explanation/design.rst 的“MCP 那扇门”）：会话记得默认，流开着就替会话按住默认的那一台。
+   :F: MCP 门（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）：会话记得默认，流开着就替会话按住默认的那一台。
    :A: ``-``
    :R: → kernel_wait/, names.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_notices.py`` [T]
-   :F: 环境的话从哪里来（docs/explanation/design.rst 的“环境的话：信封、上界与来源”）：起真实的守护者与 kernel。
+   :F: 环境的话从哪里来（:ref:`环境的话：信封、上界与来源`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 
 ``test_organization.py`` [T]
-   :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（docs/explanation/architecture.rst 的“由什么守着”）。
+   :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
    :A: ``-``
    :R: → process.py, kernel_wait/
    :R: ← ``-``
@@ -528,14 +528,14 @@
    :S: ``-``
 
 ``test_presence.py`` [T]
-   :F: 在场簿（docs/explanation/design.rst 的“在场”）：结束了的那一生的声明随之删去，同名再开的新一生不继承旧的。
+   :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的那一生的声明随之删去，同名再开的新一生不继承旧的。
    :A: ``-``
    :R: → names.py, attendance.py, application.py, kernel.py, presence.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_reader.py`` [S]
-   :F: 读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（docs/reference/spec.rst 的"读者的翻译"）。
+   :F: 读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`）。
    :A: ``-``
    :R: → contract/sideband.py, events.py, translator.py
    :R: ← ``-``
@@ -556,14 +556,14 @@
    :S: ``-``
 
 ``test_recycling.py`` [M]
-   :F: 自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（docs/explanation/design.rst 的“最后操作与回收”）。
+   :F: 自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（:ref:`最后操作与回收`）。
    :A: ``-``
    :R: → events.py, names.py, refusals.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, state.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_selection.py`` [S]
-   :F: 筛选（docs/explanation/design.rst 的“最后操作与回收”与“在场”）：哪些行合一个条件，下一行什么时候合上。用固定时间测。
+   :F: 筛选（:ref:`最后操作与回收`与“在场”）：哪些行合一个条件，下一行什么时候合上。用固定时间测。
    :A: ``-``
    :R: → refusals.py, selection.py
    :R: ← ``-``
@@ -577,28 +577,28 @@
    :S: ``-``
 
 ``test_supervision.py`` [T]
-   :F: 监督看已经提交的状态（docs/explanation/design.rst 的“监督看已经提交的状态”）：起真实的守护者与 kernel。
+   :F: 监督看已经提交的状态（:ref:`监督看已经提交的状态`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/, kernel.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_underscore.py`` [T]
-   :F: kernel 里：不进历史的执行不改 ``_``（design.rst 的“看一眼”）。替身只有命名空间、displayhook 与事件。
+   :F: kernel 里：不进历史的执行不改 ``_``（:ref:`看一眼：不走格子的一扇门`）。替身只有命名空间、displayhook 与事件。
    :A: ``-``
    :R: → underscore.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_waiting.py`` [L]
-   :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/reference/spec.rst 的"观察者的等"）。
+   :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`kernel-wait 规格::观察者的等`）。
    :A: ``-``
    :R: → events.py, kernel.py, conditions.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_watches.py`` [T]
-   :F: kernel 里的监视（docs/reference/spec.rst 的“kernel 里”）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
+   :F: kernel 里的监视（:ref:`kernel-wait 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``

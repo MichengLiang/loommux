@@ -1,4 +1,4 @@
-"""监督看已经提交的状态（docs/explanation/design.rst 的“监督看已经提交的状态”）：起真实的守护者与 kernel。"""
+"""监督看已经提交的状态（:ref:`监督看已经提交的状态`）：起真实的守护者与 kernel。"""
 
 from collections.abc import Callable
 from pathlib import Path

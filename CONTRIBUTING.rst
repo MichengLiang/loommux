@@ -93,7 +93,12 @@
 * 一篇写 ``:doc:``；一个 Python 对象写 py 角色（``:func:``、``:class:``、``:meth:``……），名字写全名或所在模块里的短名。
 * 一份问题记录写 ``名字#编号``：``kernel-wait#004``、``Hypermorph#112``；上游的讨论串写完整链接（工作台的订阅凭它找到引用处）。
 
-不写“design.rst 的‘在场’”这种自由文字：它不受检，标题一改就悄悄断了，图上也看不见它。
+不写“design.rst 的‘在场’”这种自由文字：它不受检，标题一改就悄悄断了，图上也看不见它。写成 reST，门禁就查它：文档里的 ``:ref:`` 与
+``:doc:`` 由文章检查查，docstring 里的由 ``docparts check`` 文档车道的 ``docstrings`` 一步在 quire 的图上查，都要恰好对上一处。
+
+公开对象（拼进 ``docs/reading.txt`` 与 :doc:`/reference/api` 的那些）的 docstring 说给用的人：用的人要知道的那一点直接写出来，不写指向
+设计文档的引用。阅读文档上它是一个打不开的名字，拼装会拒绝它。为什么这样设计，写在实现它的那个模块的 docstring 里，或者私有函数
+的 docstring 里，维护者读源码时在那里看到，图上也连得上。
 
 注释只写这一行、这几行为什么这样，读代码读不出的那一点。一整个函数、一个模块为什么是这个形状，出处写在它的 docstring 里，用
 ``:ref:`` 指到设计文档的那一节：引用的主语是包住它的那个容器，quire 也这样记。读代码读不出、又错不得的约束，照 docparts 的约束
@@ -173,18 +178,7 @@ kernel-wait 站在几件工作区的工具上。各自的用法只在它们自�
    >>> bool(pointing)
    True
 
-下面两条是不变量，答案应当是空的；不空时，交回的就是工作单。
-
-写下的 ``:ref:`` 与 ``:doc:`` 都对得上一节、一篇：
-
-.. doctest::
-
-   >>> rows("""SELECT ?file ?line ?written WHERE {
-   ...   ?occurrence cm:relation ?relation ; cm:file ?file ; cm:startLine ?line ; cm:raw ?written .
-   ...   VALUES ?relation { rst:ref rst:doc }
-   ...   FILTER NOT EXISTS { ?occurrence rdf:reifies ?edge }
-   ... } ORDER BY ?file ?line""")
-   []
+下面这一条是不变量，答案应当是空的；不空时，交回的就是工作单。
 
 spec 的每一节是一份承诺，每一份都有测试指着它，或指着它下面的某一节：
 
@@ -245,7 +239,7 @@ spec 的每一节是一份承诺，每一份都有测试指着它，或指着它
 
 一个工作包完成时确认：
 
-* 源码与说明独立解释得了行为与依据；引用都写成 reST，用图查的两条不变量是空的。
+* 源码与说明独立解释得了行为与依据；引用都写成 reST，公开对象的 docstring 只说给用的人。
 * 回归覆盖触发条件；新写或改过的测试，结论只取决于被测的树（:doc:`/explanation/testing`）。
 * 设计文档与代码一致；补上的差距已从差距报告里删掉。
 * 改过的命令行生成物（``just terminal``）、阅读文档（``just reading``）与地图（``just map``）已经重写。

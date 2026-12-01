@@ -1,4 +1,7 @@
-"""kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。"""
+"""kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。
+
+见 :ref:`在声明处说话`、:ref:`醒来那一页：一行元信息，下面原样`。
+"""
 
 from __future__ import annotations
 
@@ -7,7 +10,7 @@ from typing import Annotated, Literal, TypedDict
 
 from hypermorph import Description, Language, Title, UpdateMode, ValueDescriptions, ValueTitles
 
-# 取值的标题与解释是检查器、help 与远程描述里给人读的话（docs/explanation/design.rst 的"在声明处说话"）；取值本身仍是程序照着
+# 取值的标题与解释是检查器、help 与远程描述里给人读的话；取值本身仍是程序照着
 # 说话的那个词。
 type KernelStatus = Annotated[
     Literal["starting", "idle", "busy", "restarting", "stopping", "dead", "failed"],
@@ -55,7 +58,7 @@ type WatchName = Annotated[str, Title("名字")]
 
 
 def wall_clock() -> datetime:
-    """此刻的墙上时间，带本地时区。最后操作与看板的读数用同一个钟（``docs/explanation/design.rst`` 的“最后操作与回收”）。"""
+    """此刻的墙上时间，带本地时区。最后操作与看板的读数用同一个钟（:ref:`最后操作与回收`）。"""
 
     return datetime.now().astimezone()
 
@@ -71,7 +74,7 @@ class Cell(TypedDict):
         Title("完整输出"),
         Description("交的时候说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
     ]
-    # 时刻取自 kernel 打在消息头里的 date，耗时由它们算（docs/explanation/design.rst 的“醒来那一页：一行元信息，下面原样”）。
+    # 时刻取自 kernel 打在消息头里的 date，耗时由它们算。
     started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻；还没开始、没有执行时为空")]
     finished: Annotated[datetime | None, Title("结束"), Description("kernel 结束这一格的时刻；丢了时是守护者记下它丢了的那一刻")]
 

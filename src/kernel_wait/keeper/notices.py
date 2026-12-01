@@ -1,7 +1,7 @@
 """环境的话的账：一个说话者在一格里说了多少，越过上界时它的话换成一条报告。
 
-规则见 ``docs/reference/spec.rst`` 的“环境的话的上界”。账按格记：kernel 对象交新的一格时换一本新的。账只回答“notices 这一项此刻该是什么样”，写进状态的是 kernel 对象。上界为什么按
-说话者、按格计，见 ``docs/explanation/design.rst`` 的“环境的话：信封、上界与来源”。
+规则见 :ref:`环境的话的上界`。账按格记：kernel 对象交新的一格时换一本新的。账只回答“notices 这一项此刻该是什么样”，写进状态的是 kernel 对象。上界为什么按
+说话者、按格计，见 :ref:`环境的话：信封、上界与来源`。
 """
 
 from __future__ import annotations

@@ -4,7 +4,7 @@
 “最后操作与回收”）。所以条件是一个值（:class:`Filter`），判断“这一行合不合它”只写在这里；看板的 ``select``、页面与
 回收器都用它。
 
-筛选总是对一组说的：有人声明过在场的一家，与没有的（design.rst 的“在场：有人一直踩，就别收”）。“一家”怎样数在场也只写在
+筛选总是对一组说的：有人声明过在场的一家，与没有的（:ref:`在场：有人一直踩，就别收`）。“一家”怎样数在场也只写在
 这里（:func:`household`），看板投影在场簿时用它，行上带的就是这一家的数。
 """
 
@@ -23,7 +23,7 @@ from kernel_wait.keeper.state import KernelStatus
 
 # 普通赋值而不是 type 语句：命令行 serve 的 --recycle-running 拿它当选项的类型，Typer 读注解时不展开 TypeAliasType。
 Running = Literal["exclude", "include", "only"]
-# 有没有人声明过在场：没声明过是没有信号，不是人走了，所以两组看的时间不同（design.rst 的“在场”）。
+# 有没有人声明过在场：没声明过是没有信号，不是人走了，所以两组看的时间不同。
 Group = Literal["declared", "undeclared"]
 
 
@@ -75,7 +75,7 @@ class Household(NamedTuple):
 
 
 def family(name: str) -> str:
-    """一家：身份的第一节。``a``、``a/build``、``a/build/x`` 是一家（design.rst 的“在场”的“按一家算”）。"""
+    """一家：身份的第一节。``a``、``a/build``、``a/build/x`` 是一家（:ref:`在场：有人一直踩，就别收`的“按一家算”）。"""
 
     return name.partition("/")[0]
 
@@ -127,7 +127,7 @@ def _apart_from_time(sight: Sight, condition: Filter) -> bool:
 
 def _tree(sights: Mapping[str, Sight], name: str) -> Sight:
     """收掉这一行带走的子树（它自己，与身份以 ``它/`` 开头的各行）：最后操作取其中最晚的，在跑看其中有没有一个在跑；
-    状态与在场是这一行自己的——在场已经是这一家的数（docs/explanation/design.rst 的“一组 kernel”）。没有孩子的 kernel，
+    状态与在场是这一行自己的——在场已经是这一家的数（:ref:`一组 kernel：名字就是组，回收带走子树`）。没有孩子的 kernel，
     子树就是它自己。
 
     一组是一个使用者的：碰过孩子的只能是组的主人，那说明他还在用这组资源。子树的数在这里现算，看板不另存一份。

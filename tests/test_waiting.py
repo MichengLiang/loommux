@@ -1,4 +1,4 @@
-"""等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/reference/spec.rst 的"观察者的等"）。"""
+"""等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`kernel-wait 规格::观察者的等`）。"""
 
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -670,7 +670,7 @@ def test_an_alarm_is_said_in_one_place_or_defaults_to_ten_seconds() -> None:
     assert waiting._one_of("timeout", None, "--wait", 900) == 900
 
 
-# 不给唤醒条件的 wait：接着等主壳此刻的这一格，或点名的监视（docs/reference/spec.rst 的“观察者的等”）。没有监督：
+# 不给唤醒条件的 wait：接着等主壳此刻的这一格，或点名的监视。没有监督：
 # 读者的事件由测试经私有入口提交。
 @asynccontextmanager
 async def _kernel() -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:

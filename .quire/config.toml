@@ -1,5 +1,5 @@
 # kernel-wait 投影成一张图（quire）：代码、测试与文档在同一张图上互相指着。贡献指南的“用图查交叉信息”一节照它查。
 namespace = "https://example.org/kernel-wait/"
 name = "kernel-wait"
-reread = ["双方括号引用", "Sphinx 的 Python 角色", "字符串里的标注"]
+reread = ["docstring 里的 reST", "字符串里的标注"]
 front_ends = ["python", "rest"]

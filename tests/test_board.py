@@ -1,4 +1,7 @@
-"""看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（docs/reference/spec.rst 的"对象 board"）。"""
+"""看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（:ref:`对象 board`）。
+
+见 :ref:`在场：有人一直踩，就别收`。
+"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -32,7 +35,7 @@ T1 = datetime(2026, 11, 24, 12, 20, 1, tzinfo=UTC)
 T2 = datetime(2026, 11, 24, 12, 20, 3, tzinfo=UTC)
 MACHINE = Machine(available_mib=9000, total_mib=16000, cpu_percent=3.0)
 EMPTY = {"memory_mib": None, "cpu_percent": None, "at": None}
-# 在场簿上没有它这一家：没声明过（design.rst 的“在场”）。
+# 在场簿上没有它这一家：没声明过。
 NOBODY = {"attendees": 0, "last_seen": None}
 
 

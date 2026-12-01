@@ -1,6 +1,9 @@
 """一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
 
-它在自己的 scope 里用守护者的解释器启动，经 ipc 通信。每一生有自己的历史库，这一生结束时删掉。"""
+它在自己的 scope 里用守护者的解释器启动，经 ipc 通信。每一生有自己的历史库，这一生结束时删掉。
+
+见 :ref:`一生一个 cgroup`。
+"""
 
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ READY_SECONDS = 30
 SETTLE_SECONDS = 5
 
 # kernel 的每一生放进 systemd 用户实例的一个新 scope：派生的进程换得掉进程组与会话，换不掉 cgroup，这一生结束时对它写
-# cgroup.kill 就一个不剩（docs/explanation/design.rst 的“一生一个 cgroup”）。--scope 让 systemd-run 把自己放进 scope 再 exec 成 kernel，
+# cgroup.kill 就一个不剩。--scope 让 systemd-run 把自己放进 scope 再 exec 成 kernel，
 # 进程号不变；--collect 让 scope 空了就被收走，不论里面的进程怎样退出。
 SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect")
 
@@ -34,6 +37,8 @@ class _OwnInterpreter(KernelSpecManager):
 
     按名字查 ``python3`` 会先命中用户目录里登记的同名内核，它可能指向别的环境；kernel 必须与守护者在同一个环境，
     才有 ``kernel_wait.in_kernel.watches`` 可加载。
+
+    见 :ref:`守护者不在了，这一生自己收掉`、:ref:`格子头：提交与等待写在一起`、:ref:`环境的话：信封、上界与来源`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`、:ref:`这一生的历史`。
     """
 
     def __init__(self, name: str, startup: Sequence[str], history: Path) -> None:
@@ -53,16 +58,15 @@ class _OwnInterpreter(KernelSpecManager):
                 "kernel_wait.in_kernel.underscore",
             ),
             *("--ext", "kernel_wait.in_kernel.history"),
-            # 守护者来不及收尾就消失时，这一生自己收掉（docs/explanation/design.rst 的“守护者不在了，这一生自己收掉”）。
+            # 守护者来不及收尾就消失时，这一生自己收掉。
             *("--ext", "kernel_wait.in_kernel.lifeline"),
-            # 格子头在输入转换时化掉，正文就是这一格本身（docs/explanation/design.rst 的“格子头：提交与等待写在一起”）。
+            # 格子头在输入转换时化掉，正文就是这一格本身。
             *("--ext", "kernel_wait.in_kernel.header"),
-            # 环境的话发出之前补上说话的地方：越过上界时凭它指出是谁（docs/explanation/design.rst 的“环境的话：信封、上界与来源”）。
+            # 环境的话发出之前补上说话的地方：越过上界时凭它指出是谁。
             *("--ext", "kernel_wait.in_kernel.sideband"),
-            # 连回守护者、管别的 kernel；名字与地址在环境里（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
+            # 连回守护者、管别的 kernel；名字与地址在环境里。
             *("--ext", "kernel_wait.in_kernel.kernels"),
-            # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生
-            # （docs/explanation/design.rst 的“这一生的历史”）。
+            # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生。
             f"--HistoryManager.hist_file={self._history}",
             *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
         ]

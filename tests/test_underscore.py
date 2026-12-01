@@ -1,4 +1,4 @@
-"""kernel 里：不进历史的执行不改 ``_``（design.rst 的“看一眼”）。替身只有命名空间、displayhook 与事件。"""
+"""kernel 里：不进历史的执行不改 ``_``（:ref:`看一眼：不走格子的一扇门`）。替身只有命名空间、displayhook 与事件。"""
 
 import threading
 from types import SimpleNamespace

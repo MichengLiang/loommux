@@ -1,14 +1,16 @@
 """kernel 里说话：监视对守护者说的控制话，以及环境的话。
 
-控制话见 ``docs/reference/spec.rst`` 的"旁路消息"，环境的话照 workbench 的 notice 约定。
+控制话见 :ref:`旁路消息`，环境的话照 workbench 的 notice 约定。
 
 消息的样子在 :mod:`kernel_wait.contract.sideband`，守护者的读者照同一份读；这里是发的一侧。它们是 MIME 类型为
 :data:`kernel_wait.contract.sideband.MIME` 的展示消息。展示消息跟随当前上下文的父消息头，所以监视在自己的任务里说的话落在
 监视名下，读者据此认出是谁在说；Comm 消息的父消息头取自创建任务的那个格子（ipykernel 7.4 实测），监视改不了它，
 所以不用 Comm。
 
-环境的话越过上界时要指出是谁说的（``docs/explanation/design.rst`` 的“环境的话：信封、上界与来源”）：本模块作为 IPython 扩展加载
+环境的话越过上界时要指出是谁说的（:ref:`环境的话：信封、上界与来源`）：本模块作为 IPython 扩展加载
 （``--ext kernel_wait.in_kernel.sideband``）时，给每一句补上说话的地方；``speaker()`` 登记一个说话者，带上名字、上界与登记的地方。
+
+见 :ref:`环境的话的上界`。
 """
 
 from __future__ import annotations
@@ -59,7 +61,6 @@ def speaker(name: str, *, budget: int = delivery.LIMIT) -> Callable[[str], None]
     指出它是谁、在哪里登记、在哪里说的。每一句都带上名字、上界与登记的地方。
     """
 
-    # 上界与报告的准确样子：docs/reference/spec.rst 的“环境的话的上界”。
     if budget <= 0:
         raise ValueError(f"上界要一个正数，收到 {budget}")
     fields = NoticeFields(speaker=name, budget=budget, registered=here())

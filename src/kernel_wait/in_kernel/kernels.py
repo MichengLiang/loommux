@@ -2,7 +2,7 @@
 
 作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.kernels``）。守护者拉起每一生时，把这个 kernel 的名字与自己的地址写进它的
 环境；``Kernels`` 读这两样，第一次用时连回守护者。能力本来就在：kernel 用守护者的解释器启动，句柄与观察者的函数还是
-那一套。为什么是这个样子，见 ``docs/explanation/design.rst`` 的“kernel 里的 Kernels”。
+那一套。为什么是这个样子，见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
 
 模块顶层只导入标准库：每个 kernel 开机都加载这个扩展，而 Hypermorph 的客户端要导入 166 毫秒，不用它的 kernel 不该
 付这笔账。

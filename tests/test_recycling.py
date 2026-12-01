@@ -1,10 +1,12 @@
-"""自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（docs/explanation/design.rst 的“最后操作与回收”）。
+"""自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（:ref:`最后操作与回收`）。
 
 合不合筛选的规则在 tests/test_selection.py 用固定时间测；这里在本地 Runtime 里对着几个没有进程的 kernel 对象跑，时钟拨快，
 不真等那么多分钟。
 
 断言“别的没收”之前，先等“回收器已经判过了”：回收器、看板与策略都是这个进程里的任务，``anyio.wait_all_tasks_blocked()``
-返回时它们都停在等的地方，回收器已经照它看到的看板与策略走完了一轮（docs/explanation/testing.rst 的“判据只取决于被测的树”）。
+返回时它们都停在等的地方，回收器已经照它看到的看板与策略走完了一轮（:ref:`判据只取决于被测的树`）。
+
+见 :ref:`在场：有人一直踩，就别收`。
 """
 
 from collections.abc import AsyncIterator, Callable
@@ -179,7 +181,7 @@ async def board_row(client: PythonClient, name: str, predicate: Callable[[dict[s
 
 
 async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:
-    # 在场（design.rst 的“在场：有人一直踩，就别收”）：点一下以后，这一行的 last_seen 有了，它就在有声明的一组。
+    # 在场：点一下以后，这一行的 last_seen 有了，它就在有声明的一组。
     async with keeper(None) as (_runtime, _kernels, client):
         presence = await client.get(PRESENCE_ID)
         await presence.heartbeat("idle")

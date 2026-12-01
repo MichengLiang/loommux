@@ -1,4 +1,4 @@
-"""读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（docs/reference/spec.rst 的"读者的翻译"）。"""
+"""读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`）。"""
 
 from datetime import UTC, datetime
 from typing import Any

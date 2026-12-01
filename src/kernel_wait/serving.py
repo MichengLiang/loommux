@@ -50,6 +50,8 @@ def serve(
     """守护进程：按名字拉起与收掉 IPython kernel；Ctrl+C 或 SIGTERM 时先收掉全部 kernel，再关网络。
 
     地址上装的是 kernel_wait.create_app 的全部：根地址是页面，/inspector 是检查器，三条路由交回醒来那一页，/mcp/ 是 MCP 门。
+
+    见 :ref:`MCP 那扇门：管自己的 kernel，会话记得默认`。
     """
 
     # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/explanation/design.rst 的“守护者是一个
@@ -60,7 +62,7 @@ def serve(
     if announce:
         print(address(host, port), flush=True)
     runtime = Runtime()
-    # 同一个 MCP 门交给两边：门上挂它，守护者进入它的会话管理（docs/explanation/design.rst 的“MCP 那扇门”）。
+    # 同一个 MCP 门交给两边：门上挂它，守护者进入它的会话管理。
     mcp = McpDoor()
     # 地址在绑定以后才确定（--port 0），所以在这里交给守护者：它拉起每一生时把它写进那一生的环境。
     application = partial(daemon, startup=list(startup), recycle_when=recycle_when, url=reachable(host, port), mcp=mcp)

@@ -1,7 +1,9 @@
-"""命令行（docs/reference/spec.rst 的“命令行”）：一位信使，每次调用一个请求。
+"""命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
 
 帮助与用法错不连服务。其余的起一个真守护进程，像只有 Bash 的 Agent 那样每次带上地址与 kernel 的名字；交回的那一页写在
 stdout。多数在进程内调用 ``cli.main``；Ctrl+C、kernel 里起的命令行、``python -m`` 与导入闭包要真的新进程。
+
+见 :ref:`命令行：每一样公共能力一条命令`、:ref:`最后操作与回收`、:ref:`在场：有人一直踩，就别收`、:ref:`格子头：提交与等待写在一起`。
 """
 
 import io
@@ -113,7 +115,7 @@ def test_the_page_commands_borrow_their_words(command: str, function: object, re
 
 
 def test_the_shipped_terminal_files_are_what_the_source_writes() -> None:
-    # 命令行看帮助、挂命令树时不导入守护者与观察者，读随包的两份生成物（design.rst 的“命令行”）；改了源码忘了重写，这里拦下。
+    # 命令行看帮助、挂命令树时不导入守护者与观察者，读随包的两份生成物；改了源码忘了重写，这里拦下。
     rendered = runpy.run_path(str(ROOT / "scripts/export_terminal.py"))["rendered"]()
     for name, text in rendered.items():
         assert (ROOT / "src/kernel_wait" / name).read_text(encoding="utf-8") == text, f"{name} 过时了：跑 just terminal"
@@ -176,7 +178,7 @@ def _create(run, url: str, name: str) -> None:
 
 
 def test_a_bash_agent_selects_with_the_same_filter(daemon_url: str, run) -> None:
-    # 看板的 select 是投影出来的命令：参数写一段 JSON，就是页面上那个筛选（design.rst 的“最后操作与回收”）。
+    # 看板的 select 是投影出来的命令：参数写一段 JSON，就是页面上那个筛选。
     _create(run, daemon_url, "picked")
     code, out, err = run(
         "--url",
@@ -201,7 +203,7 @@ def test_a_bash_agent_selects_with_the_same_filter(daemon_url: str, run) -> None
         '{"idle_minutes": 60, "away_minutes": null, "running": "include"}',
     )
     assert code == 0 and "picked" not in out, (out, err)
-    # 点一下（在场簿的 heartbeat，design.rst 的“在场”）：它这一家搬进有声明的一组。
+    # 点一下（在场簿的 heartbeat）：它这一家搬进有声明的一组。
     code, out, err = run("--url", daemon_url, "presence", "heartbeat", "--name", "picked")
     assert code == 0, err
     code, out, err = run(
@@ -268,14 +270,14 @@ def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run, ga
 
 
 def test_a_header_said_twice_is_a_usage_error_judged_at_the_door(daemon_url: str, run) -> None:
-    # 选项在本地解析；源码第一行的格子头由门判，两处都说了同一件事回 422，命令行以 2 退出（design.rst 的“命令行”）。
+    # 选项在本地解析；源码第一行的格子头由门判，两处都说了同一件事回 422，命令行以 2 退出。
     _create(run, daemon_url, "twice")
     code, out, err = run("--url", daemon_url, "cell", "twice", "--wait", "3", "--source", "%%kernel_wait --wait 5\n1")
     assert code == 2 and out == "" and "只在一处说" in err, (code, out, err)
 
 
 def test_a_kernel_named_twice_must_be_the_same_one(daemon_url: str, run) -> None:
-    # NAME 与选项、与源码格子头里的 --kernel 指同一台照常；指向另一台是用法错（design.rst 的“格子头”）。
+    # NAME 与选项、与源码格子头里的 --kernel 指同一台照常；指向另一台是用法错。
     _create(run, daemon_url, "named")
     code, out, err = run("--url", daemon_url, "cell", "named", "--kernel", "other", "--source", "1")
     assert code == 2 and out == "" and "--kernel 写的是 other，NAME 是 named" in err, (code, out, err)
@@ -359,7 +361,7 @@ def _first_line(process: subprocess.Popen[str], seconds: float = 10) -> str:
 
 
 def test_attend_holds_until_killed_and_ends_when_the_kernel_is_recycled(daemon_url: str, run) -> None:
-    # 在场的常驻踩法（design.rst 的“在场”）：挂在后台的 attend 被 kill -9，连接随之关闭，门当场摘掉它。
+    # 在场的常驻踩法：挂在后台的 attend 被 kill -9，连接随之关闭，门当场摘掉它。
     _create(run, daemon_url, "held")
     attend = [*COMMAND, "--url", daemon_url, "attend", "held"]
     with subprocess.Popen(attend, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as holder:
@@ -410,7 +412,7 @@ def test_an_explicit_url_wins_over_the_environment(daemon_url: str, run, monkeyp
 def test_inside_a_kernel_without_an_address_it_does_not_guess_the_default(
     args: list[str], run, never_connect: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # 环境里有名字没有地址：守护者没有交出地址。退回 8811 会连上那里的另一个守护者（design.rst 的“命令行”，实测过）；
+    # 环境里有名字没有地址：守护者没有交出地址。退回 8811 会连上那里的另一个守护者（实测过）；
     # 命令行在挑出任何一片叶子去连之前就停下。
     monkeypatch.delenv(URL_VARIABLE, raising=False)
     monkeypatch.setenv(NAME_VARIABLE, "orphan")

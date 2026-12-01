@@ -1,7 +1,9 @@
-"""门（docs/reference/spec.rst 的“门”）：三条路由替隔着网络的读者等，交回醒来那一页。
+"""门（:ref:`门`）：三条路由替隔着网络的读者等，交回醒来那一页。
 
 起真实的守护者、kernel 与 HTTP 服务器：路由交回的那一页与 IPython 里显示的 Wakeup 逐字相同；读的人断开，服务端的等待
 随之取消，格子照常跑完。
+
+见 :ref:`一组 kernel：名字就是组，回收带走子树`、:ref:`在场：有人一直踩，就别收`。
 """
 
 import re
@@ -152,7 +154,7 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
 
 
 async def test_a_kernel_in_a_group_is_reached_by_its_whole_identity(tmp_path: Path, daemon) -> None:
-    # 组里的 kernel 身份带 /（design.rst 的“一组 kernel”）：三条路由收下整段身份。
+    # 组里的 kernel 身份带 /：三条路由收下整段身份。
     async with _door(daemon, tmp_path) as (http, _build):
         created = await http.post("/objects/daemon/commands/create", json={"name": "b", "parent": "build"})
         assert created.status_code == 200, created.text
@@ -192,7 +194,7 @@ async def _ended(http: httpx.AsyncClient, name: str) -> None:
 
 
 async def test_a_hold_counts_while_its_connection_is_open(tmp_path: Path, daemon) -> None:
-    # 按住（design.rst 的“在场”的“按住由门来翻译”）：连接开着算一处，断开就摘掉，不要按住的一方说“松开”。
+    # 按住：连接开着算一处，断开就摘掉，不要按住的一方说“松开”。
     async with _door(daemon, tmp_path) as (http, _build):
         async with http.stream("POST", "/kernels/build/attend") as held:
             assert held.status_code == 200 and held.headers["content-type"].startswith("text/event-stream"), held.headers

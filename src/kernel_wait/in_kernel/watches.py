@@ -9,6 +9,8 @@
     watches["ready"].cancel()
 
 监视打印、展示与返回的内容以监视自己的父消息头发布；登记与结束各用一条旁路消息告知守护者（:mod:`kernel_wait.in_kernel.sideband`）。
+
+见 :ref:`交付：产出原样，交到读的人眼前那一次有上界`。
 """
 
 from __future__ import annotations
@@ -69,7 +71,6 @@ class Watches:
         ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
         有几个人在等，怎样交付跟着产出它的这一方。
         """
-        # 交付跟着产出的一方：docs/explanation/design.rst 的“交付：产出原样，交到读的人眼前那一次有上界”。
         current = self._by_name.get(name)
         if current is not None and current.status == "running":
             if inspect.iscoroutine(awaitable):

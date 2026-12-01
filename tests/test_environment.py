@@ -1,4 +1,4 @@
-"""守护者拉起每一生时交给它的名字与地址（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
+"""守护者拉起每一生时交给它的名字与地址（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。
 
 起真实的守护者与 kernel。
 """

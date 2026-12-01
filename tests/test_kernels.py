@@ -1,6 +1,8 @@
-"""kernel 里的 Kernels（docs/explanation/design.rst 的“kernel 里的 Kernels”）：连回守护者，管别的 kernel。
+"""kernel 里的 Kernels（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）：连回守护者，管别的 kernel。
 
 前几条用一个假的连接核对“只连一次”；后几条起真实的守护者、kernel 与门：守护者带着门的地址，kernel 里的 Kernels 连它。
+
+见 :ref:`一组 kernel：名字就是组，回收带走子树`。
 """
 
 import re
@@ -158,7 +160,7 @@ async def test_without_a_door_kernels_says_why(daemon) -> None:
 
 
 async def test_a_kernel_puts_what_it_creates_into_its_own_group(daemon) -> None:
-    # 组由创建的人主动说：parent=Kernels.name，身份是 a/b，a 被回收时它随之回收（design.rst 的“一组 kernel”）。
+    # 组由创建的人主动说：parent=Kernels.name，身份是 a/b，a 被回收时它随之回收。
     source = """%%kernel_wait --wait 60 --silence 60
 import kernel_wait
 b = await Kernels.create("b", parent=Kernels.name)

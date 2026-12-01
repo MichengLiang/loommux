@@ -1,4 +1,7 @@
-"""``daemon`` 对象：申请 kernel 的地方，与自动回收存下的策略。"""
+"""``daemon`` 对象：申请 kernel 的地方，与自动回收存下的策略。
+
+见 :ref:`最后操作与回收`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
+"""
 
 from __future__ import annotations
 
@@ -17,7 +20,7 @@ type Policy = dict[Group, Filter]
 
 
 def _rule(group: Group, condition: Filter) -> Filter:
-    """存成自动回收的一条必须有时间（docs/explanation/design.rst 的“最后操作与回收”）；手动挑时没有这一条，人看着结果才按。
+    """存成自动回收的一条必须有时间（:ref:`最后操作与回收`）；手动挑时没有这一条，人看着结果才按。
     离开只对有声明的一组有意义（``selection.check``）。"""
 
     check(group, condition)
@@ -39,13 +42,13 @@ class Daemon(LiveObject):
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
-    # 默认关：回收撤不回来，变量与这一生的历史随之没了（docs/explanation/design.rst 的“最后操作与回收”）。
+    # 默认关：回收撤不回来，变量与这一生的历史随之没了。
     recycle_when: Annotated[
         Policy,
         Title("自动回收"),
         Description("每组至多一条存下来的筛选，合它的 kernel 由守护者收掉；没写的那一组不自动收"),
     ] = state_field(default_factory=dict)
-    # 门由宿主开，应用看不见它：地址由宿主交进来（docs/explanation/design.rst 的“kernel 里的 Kernels”）。
+    # 门由宿主开，应用看不见它：地址由宿主交进来。
     url: Annotated[
         str | None,
         Title("地址"),

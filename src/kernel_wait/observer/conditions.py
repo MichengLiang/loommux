@@ -1,4 +1,7 @@
-"""唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。"""
+"""唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
+
+见 :ref:`格子头：提交与等待写在一起`。
+"""
 
 from __future__ import annotations
 
@@ -78,7 +81,7 @@ def cell_finished(ticket: str) -> Callable[[State], bool]:
 
 
 def cell_settled(ticket: str, watches: Sequence[str] = ()) -> Callable[[State], bool]:
-    """``cell`` 等的那件事有了着落：照 ``docs/explanation/design.rst`` 的“格子头：提交与等待写在一起”。
+    """``cell`` 等的那件事有了着落：
 
     - 这一格以 error、aborted、lost 结束：醒。监视也许根本没登记上。
     - 这一格登记的、点名的监视里任何一个不在运行：醒（bash 的 ``wait -n``）。

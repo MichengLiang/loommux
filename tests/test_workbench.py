@@ -1,6 +1,6 @@
 """在 IPython 里托管守护者：Hypermorph 的 Workbench 进入 ``kernel_wait.daemon``（docs/how-to/host.rst）。
 
-README 主打的就是这条路；原先只有旅程走到它（docs/explanation/testing.rst 的“门禁”）。Workbench 在自己的线程里跑事件循环，
+README 主打的就是这条路；原先只有旅程走到它（:ref:`门禁`）。Workbench 在自己的线程里跑事件循环，
 守护者在那里领 kernel（经 systemd-run 起子进程），所以这是集成测试。
 """
 

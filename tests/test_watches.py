@@ -1,6 +1,6 @@
-"""kernel 里的监视（docs/reference/spec.rst 的“kernel 里”）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
+"""kernel 里的监视（:ref:`kernel-wait 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
 
-这几段原先只有旅程走到（docs/explanation/testing.rst 的“门禁”）；旅程是一条长路，失败时指不到合同，所以各有一条。
+这几段原先只有旅程走到（:ref:`门禁`）；旅程是一条长路，失败时指不到合同，所以各有一条。
 """
 
 import importlib.util

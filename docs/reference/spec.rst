@@ -261,7 +261,7 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 
 输出不裁：``output`` 与 ``Watch`` 的 ``output`` 都声明了追加（``UpdateMode("append")``，监视的嵌在 ``watches`` 里），
 每来一段，观察者收到的是一条只带这一段的 ``append``。一格或一个监视没结束，它的输出都在状态里，多长都不裁
-（``docs/explanation/design.rst`` 的“kernel 对象只放此刻”）。
+（:ref:`kernel 对象只放此刻`）。
 监视的 ``status``：``running``（运行中；在 kernel 的事件循环上跑）、``ok``（成功）、``error``（出错）、
 ``cancelled``（已取消；被 ``cancel()`` 取消）、``lost``（丢失；进程重启或退出时还在运行）。
 

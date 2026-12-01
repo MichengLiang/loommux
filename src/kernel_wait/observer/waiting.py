@@ -1,8 +1,10 @@
 """观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
 
-守护者里没有"等"（``docs/explanation/design.rst`` 的"等待属于观察者"）。等本身是 Hypermorph 的 ``wait``：任何对象句柄，本地与远程
+守护者里没有"等"（:ref:`等待属于观察者`）。等本身是 Hypermorph 的 ``wait``：任何对象句柄，本地与远程
 一样，醒来的规矩只在 SDK 写一处。这里给它两个闹钟各 10 秒的默认值，交回醒来时的样子（:class:`kernel_wait.observer.page.Wakeup`，它显示成给 Agent 读的
 那一页）；kernel 自己的几个唤醒条件与静默看的那几部分（``on``）在 ``conditions.py``。
+
+见 :ref:`命令行：每一样公共能力一条命令`、:ref:`格子头：提交与等待写在一起`、:ref:`看一眼：不走格子的一扇门`。
 """
 
 from __future__ import annotations
@@ -79,7 +81,6 @@ async def wait(
     :raises ValueError: timeout 或 silence 不是正数；或 until 与 watches 都给了：醒的条件只在一处说。
     """
 
-    # 设计：docs/explanation/design.rst 的“命令行：每一样公共能力一条命令”（wait 默认等主壳，点名就等监视，不带票号）。
     named = tuple(watches)
     if until is not None and named:
         raise ValueError("until 与 watches 都说了醒的条件：只在一处说")
@@ -121,7 +122,6 @@ async def cell(
         另一台。这时什么都不交。
     """
 
-    # 设计：docs/explanation/design.rst 的“格子头：提交与等待写在一起”（醒的规则，即 cell_settled）与“这一生的历史”（取回）。
     said = header.read(source)
     timeout = _one_of("timeout", timeout, "--wait", said.wait)
     silence = _one_of("silence", silence, "--silence", said.silence)
@@ -184,7 +184,6 @@ async def look(
         这时什么都不交。
     """
 
-    # 设计：docs/explanation/design.rst 的“看一眼：不走格子的一扇门”。
     said = header.read(source, "look")
     timeout = _one_of("timeout", timeout, "--wait", said.wait)
     silence = _one_of("silence", silence, "--silence", said.silence)

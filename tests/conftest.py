@@ -1,6 +1,8 @@
 """全部测试共用的配置：守卫、后端与托管守护者的夹具。
 
 分层、守卫与判据见 docs/explanation/testing.rst。
+
+见 :ref:`覆盖率`。
 """
 
 import os
@@ -18,7 +20,7 @@ _KERNEL_COVERAGE = str(Path(__file__).parent / "support" / "kernel_coverage")
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    # 只在量覆盖率时（门禁的 --cov，docs/explanation/testing.rst 的“覆盖率”）放上 PYTHONPATH：just t、just test 起的 kernel
+    # 只在量覆盖率时（门禁的 --cov）放上 PYTHONPATH：just t、just test 起的 kernel
     # 与守护进程照日常的样子跑。主控先设，pytest-xdist 的 worker 与它们起的子进程都继承；worker 再走到这里时已经在了。
     if not getattr(config.option, "cov_source", None) or getattr(config.option, "no_cov", False):
         return

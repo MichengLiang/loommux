@@ -1,6 +1,6 @@
 """命令行 ``kernel-wait``：一位信使，每次调用一个请求。
 
-守护者的每一样公共能力都有一条命令（``docs/explanation/design.rst`` 的“命令行：每一样公共能力一条命令”）。读的人里有只有
+守护者的每一样公共能力都有一条命令（:ref:`命令行：每一样公共能力一条命令`）。读的人里有只有
 Bash 的 Agent：每次调用是一个新进程，什么都留不住，所以每次带上地址与 kernel 的名字。命令行把这一次的话递到守护者的门上、
 把回答带回来，自己不留也不等；等待与画页住在门里那位观察者身上。来路三种：
 
@@ -58,7 +58,7 @@ def _address(said: argparse.Namespace) -> str | None:
     """守护者的地址；在守护者没有交出地址的 kernel 里为 None。
 
     在 kernel-wait 的 kernel 里起的命令行，环境里有守护者交给那一生的地址与名字：不带 --url 就连托管它的守护者
-    （docs/explanation/design.rst 的“kernel 里的 Kernels”）。环境里有名字没有地址，是“我在一个 kernel 里，它的守护者没有
+    （:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。环境里有名字没有地址，是“我在一个 kernel 里，它的守护者没有
     交出地址”：默认的 8811 上可能是另一个守护者，按下的命令会落在别人的 kernel 上（实测），所以不退回它。空的环境变量
     当作没设。
     """
@@ -164,7 +164,10 @@ def _kernel_name(said: argparse.Namespace) -> str:
 
 
 def parser() -> argparse.ArgumentParser:
-    """命令行的整棵树：生成物里四个类的投影、观察者的三条、``attend``、``serve``。"""
+    """命令行的整棵树：生成物里四个类的投影、观察者的三条、``attend``、``serve``。
+
+    见 :ref:`命令行：每一样公共能力一条命令`。
+    """
 
     specs = json.loads((_HERE / "oneshot.json").read_text(encoding="utf-8"))
     words = json.loads((_HERE / "help.json").read_text(encoding="utf-8"))
@@ -179,7 +182,7 @@ def parser() -> argparse.ArgumentParser:
     serve = commands.add_parser("serve", help=_summary(words["serve"]), add_help=False)
     serve.set_defaults(run=_serve, passes=True, connects=False)
     for reader in ("cell", "look", "wait"):
-        # 选项不由命令声明，原样交给格子头的解析器：一个语法一份（design.rst 的“命令行”，“说明与选项只维护一份”）。
+        # 选项不由命令声明，原样交给格子头的解析器：一个语法一份。
         epilog = "选项与源码第一行的 %%kernel_wait 是同一个语法：\n\n" + header.options_help(reader)
         leaf = commands.add_parser(reader, help=_summary(words[reader]), description=words[reader], epilog=epilog, formatter_class=_RAW)
         leaf.add_argument("name", metavar="NAME", help="kernel 的名字；写在选项前面。")

@@ -1,4 +1,7 @@
-"""醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。"""
+"""醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
+
+见 :ref:`醒来那一页`、:ref:`交付：产出原样，交到读的人眼前那一次有上界`。
+"""
 
 from __future__ import annotations
 
@@ -14,7 +17,6 @@ from kernel_wait.contract import delivery
 from kernel_wait.observer.conditions import State
 
 
-# 醒来那一页的准确样子在 docs/reference/spec.rst 的“醒来那一页”；交付的道理在 docs/explanation/design.rst 的“交付”。
 @dataclass(frozen=True)
 class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
@@ -71,7 +73,7 @@ class Wakeup:
         return current["ticket"]
 
     def __repr__(self) -> str:
-        # 页面的样子在 docs/reference/spec.rst 的“醒来那一页”；每一样留不留，看它会不会让读的人下一步不同。
+        # 每一样留不留，看它会不会让读的人下一步不同。
         watches_only = self.slot == "cell" and self.ticket is None and bool(self.watches)
         if self.slot == "glance":
             glance = self.state.get("glance")

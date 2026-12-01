@@ -19,7 +19,7 @@ SESSION_HEADER = "mcp-session-id"
 
 @dataclass(frozen=True)
 class Default:
-    """会话的默认：名字与那一生。同名重开的新一台不是它（design.rst 的“会话记得默认”）。"""
+    """会话的默认：名字与那一生。同名重开的新一台不是它（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
 
     name: str
     # 打开着的对象总有一生；描述的类型为类与还没提交的打开留着 None。

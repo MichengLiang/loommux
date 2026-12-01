@@ -9,7 +9,9 @@
 退出时收掉它拉起的全部 kernel。
 
 模块不叫 ``daemon``：Python 导入子模块时把它设成父包的同名属性，公开的应用 ``kernel_wait.daemon`` 会被换成模块
-（``docs/explanation/design.rst`` 的“守护者是一个宿主持有的应用”）。
+（:ref:`守护者是一个宿主持有的应用`）。
+
+见 :ref:`MCP 那扇门：管自己的 kernel，会话记得默认`、:ref:`判据只取决于被测的树`、:ref:`监督看已经提交的状态`。
 """
 
 from __future__ import annotations
@@ -68,9 +70,9 @@ async def daemon(
     :param url: kernel 连回守护者的地址，宿主开的那扇门：拉起每一生时写进它的环境，kernel 里的 ``Kernels`` 连它。
         None 时 kernel 里用不了 ``Kernels``。``kernel-wait serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
     :param mcp: 挂在门上的 MCP 门，与交给 ``create_app`` 的是同一个对象。守护者在打开自己的对象以后进入它的会话管理，
-        收 kernel 之前退出：各个会话先结束，松开它们的按住（``docs/explanation/design.rst`` 的“MCP 那扇门”）。
+        收 kernel 之前退出：各个会话先结束，松开它们的按住。
     :param board_seconds: 看板读一轮 cgroup 的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
-        面向人的节奏走（``docs/explanation/testing.rst`` 的“判据只取决于被测的树”）。
+        面向人的节奏走。
     """
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
@@ -87,7 +89,7 @@ async def daemon(
 
             def open_kernel(name: str, cwd: str, parent: str | None) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
-                # 守护者在目录里看见这个对象，才为它起监督（docs/explanation/design.rst 的“监督看已经提交的状态”）。
+                # 守护者在目录里看见这个对象，才为它起监督。
                 objects.open(name, Kernel(name=name, cwd=cwd, parent=None if parent is None else _parent_life(runtime, objects, parent)))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))

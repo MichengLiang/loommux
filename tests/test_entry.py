@@ -1,6 +1,8 @@
-"""守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（spec.rst 的“托管”）。
+"""守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
 
 起真实的守护进程。托管它的一方只读这一行，不去探端口：报出来时已经连得上。
+
+见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
 """
 
 import re
@@ -44,7 +46,7 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
             async with httpx.AsyncClient(trust_env=False) as http:
                 response = await http.get(f"{address}/inspector/")
                 assert response.status_code == 200, response
-                # 守护者拉起每一生时交出的地址，就是它报的这一行（design.rst 的“kernel 里的 Kernels”）。
+                # 守护者拉起每一生时交出的地址，就是它报的这一行。
                 async with PythonClient.remote(address, client=http) as client:
                     daemon = await client.get("daemon")
                     state = await daemon.snapshot()

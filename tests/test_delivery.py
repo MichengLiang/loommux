@@ -1,4 +1,4 @@
-"""交付规则：看得见的字、o200k 的 token 数与上界、提示语（docs/reference/spec.rst 的“醒来那一页”）。"""
+"""交付规则：看得见的字、o200k 的 token 数与上界、提示语（:ref:`醒来那一页`）。"""
 
 from kernel_wait.contract import delivery
 

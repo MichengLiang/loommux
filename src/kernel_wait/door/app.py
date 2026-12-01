@@ -7,7 +7,7 @@
 都用 :func:`create_app`。
 
 按住（``POST /kernels/{name}/attend``）是在场的另一种踩法：连接开着就算一处在场。门与守护者同一个进程，连接的开始与断开
-它当场知道，就向在场簿投“来了一位”“走了一位”（``docs/explanation/design.rst`` 的“在场”的“按住由门来翻译”）；成对投递的那一段
+它当场知道，就向在场簿投“来了一位”“走了一位”（:ref:`在场：有人一直踩，就别收`的“按住由门来翻译”）；成对投递的那一段
 在 :mod:`kernel_wait.door.attendance`，与 MCP 门共用。
 """
 
@@ -165,7 +165,7 @@ async def _page(runtime: Runtime, request: Request, name: str, wait: Callable[[O
 
 
 def _page_headers(woke: Wakeup) -> dict[str, str]:
-    """这一页是什么：哪个槽、哪张票、为什么醒（``docs/reference/spec.rst`` 的“门”）。
+    """这一页是什么：哪个槽、哪张票、为什么醒（:ref:`门`）。
 
     只在真的交回一页时带：404、409、422 交回的是一句原因，没有页。槽只有两种；一眼在 ``Wakeup`` 里叫 ``glance``，
     门这一侧的名字与三条路由一样（``cell``、``look``）。票号可以没有：接着等主壳的那一页没有票，一眼的那一页也没有
@@ -224,7 +224,7 @@ class _Attending(Response):
 
     来了一位与走了一位成对，所以按住的整段都在这一个任务里、在 :func:`attending` 之内：断开、ended 或出错都投“走了”。
     不交给 ``StreamingResponse``：它不关闭正文的迭代器，ASGI 2.4 以上也不听断开，迭代器停在等待里时“走了”要等到它被回收。
-    中间不写心跳：本机上按住的一方退出，连接随之关闭（design.rst 的“在场”的实测）。
+    中间不写心跳：本机上按住的一方退出，连接随之关闭（:ref:`在场：有人一直踩，就别收`的实测）。
     """
 
     def __init__(self, runtime: Runtime, name: str) -> None:

@@ -1,6 +1,6 @@
 """把一个 ASGI 应用挂在本机端口上。
 
-入口自己绑好端口、开始听，再把监听套接字交给 ``RuntimeServer``（docs/explanation/design.rst 的“守护进程的地址”）。
+入口自己绑好端口、开始听，再把监听套接字交给 ``RuntimeServer``（:ref:`守护者是一个宿主持有的应用`）。
 """
 
 import socket
