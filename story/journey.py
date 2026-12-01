@@ -31,6 +31,20 @@ ENVIRONMENT = Path(__file__).with_name("environment.ipy")
 # 体征：workbench 里每个 kernel 的环境（.aktant/vitals_ipython），越线时经 notice 说话，每 every 个格子报一次平安。
 VITALS = Path("/home/t103o/workbench/.aktant/vitals_ipython/api.py")
 
+
+# 闸门：一格要比闹钟或观察活得久时，在 kernel 里等旅程打开的一扇门（一个文件），而不是睡一个比闹钟长的时长——机器慢时，
+# 睡 2 秒的格子可能在 0.5 秒的闹钟之前就开始等，也可能在旅程看到它之前就睡完了（docs/explanation/testing.rst 的“判据”）。
+# 测试里有同样的一件（tests/support/gates.py）；旅程是一个独立的程序，不导入测试的辅助。
+def held_until(door: Path) -> str:
+    """占着线程等门开，像 ``time.sleep``：前台这一格一直占着它的线程。"""
+    return f"import os as _os, time as _time\nwhile not _os.path.exists({str(door)!r}):\n    _time.sleep(0.01)\n"
+
+
+def awaited_until(door: Path) -> str:
+    """在事件循环上等门开，像 ``await anyio.sleep``：让出循环，监视照跑。"""
+    return f"import os as _os, anyio as _anyio\nwhile not _os.path.exists({str(door)!r}):\n    await _anyio.sleep(0.01)\n"
+
+
 # 故事里被等待的东西：一条分阶段的后台管线。它留下可以被等待的原语：保持置位的 Event（先发生、后来等也不会漏），
 # 以及"状态加谓词"的 Condition。
 PIPELINE = """
@@ -182,7 +196,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
     tell(f"%%kernel_wait --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap 与它的输出")
 
 
-async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> None:
+async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any], work: str) -> None:
     act("第四幕 各等各的：两个本地函数、一个隔着门的观察者，另一个 kernel 照常干活")
     woken: dict[str, kernel_wait.Wakeup] = {}
     began = time.perf_counter()
@@ -199,20 +213,26 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
         woken[label] = await kernel_wait.wait(handle, until, on=on, **alarms)
         at[label] = time.perf_counter() - began
 
+    async def remote() -> None:
+        # 隔着门的观察者先等到管线停在等批准，再用 1.5 秒的静默闹钟等它结束：管线这时一声不吭，静默必然先响。直接从头等，
+        # 处理途中两次打印的间隔（0.25～0.6 秒）在慢机器上可能拉过 1.5 秒，闹钟就在它停下之前响了。
+        stalled = await kernel_wait.wait(
+            remote_build, lambda state: "waiting for approval" in state["watches"]["pipeline"]["output"], timeout=30, silence=30
+        )
+        assert stalled.reason == "reached", stalled
+        await waiter(
+            "远程 pipeline",
+            remote_build,
+            kernel_wait.watch_finished("pipeline"),
+            timeout=30,
+            silence=1.5,
+            on=kernel_wait.watch_part("pipeline"),
+        )
+
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(partial(waiter, "ready", build, kernel_wait.watch_finished("ready"), timeout=30, silence=30))
         tasks.start_soon(partial(waiter, "halfway", build, kernel_wait.watch_finished("halfway"), timeout=30, silence=30))
-        tasks.start_soon(
-            partial(
-                waiter,
-                "远程 pipeline",
-                remote_build,
-                kernel_wait.watch_finished("pipeline"),
-                timeout=30,
-                silence=1.5,
-                on=kernel_wait.watch_part("pipeline"),
-            )
-        )
+        tasks.start_soon(remote)
         woken["train"] = await kernel_wait.cell(train, "sum(range(10**6))")
         at["train"] = time.perf_counter() - began
 
@@ -232,20 +252,26 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
     assert "{'processed': 8}" in woke.state["watches"]["pipeline"]["output"]
     tell("批准以后 pipeline 结束，返回值 {'processed': 8}")
 
-    # 静默是等的那件事的动静：一个监视每 0.25 秒说一句，前台一格一声不吭；等这一格的人照样在静默闹钟处醒来。
-    # 到点给得远（20 秒），断言原因与用时上界，慢机器上也不翻转。
+    # 静默是等的那件事的动静：一个监视每 0.25 秒说一句，前台一格一声不吭；等这一格的人照样在静默闹钟处醒来。监视与前台
+    # 这一格都停在旅程打开的门上：静默响的时候它们一定都还在，用时只说给看的人，不断言。
+    chatting, hushed = Path(work) / "gate-chatter", Path(work) / "gate-hushed"
     await kernel_wait.cell(
         build,
-        "async def chatter():\n    for line in range(16):\n        print('chatter', line)\n        await anyio.sleep(0.25)\n"
+        "import os\nasync def chatter():\n    line = 0\n"
+        f"    while not os.path.exists({str(chatting)!r}):\n        print('chatter', line)\n        line += 1\n        await anyio.sleep(0.25)\n"
         "watches.start('chatter', chatter())",
     )
+    talked = await kernel_wait.wait(build, lambda state: state["watches"]["chatter"]["output"].count("\n") >= 2, timeout=10)
+    assert talked.reason == "reached", talked.state["watches"]
     began = time.perf_counter()
-    woke = await kernel_wait.cell(build, "await anyio.sleep(3)", timeout=20, silence=1)
+    woke = await kernel_wait.cell(build, awaited_until(hushed), timeout=20, silence=1)
     quiet_after = time.perf_counter() - began
-    assert woke.reason == "quiet" and quiet_after < 2.5, (woke, quiet_after)
+    assert woke.reason == "quiet", woke
     chatter = woke.state["watches"]["chatter"]
     assert chatter["status"] == "running" and chatter["output"].count("\n") >= 2, chatter
     tell(f"监视 chatter 在说话，前台一格不出声：{quiet_after:.2f} s 报 quiet（静默只看这一格）")
+    hushed.touch()
+    chatting.touch()
     assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=10)).reason == "reached"
     woke = await kernel_wait.wait(build, kernel_wait.watch_finished("chatter"), timeout=10, on=kernel_wait.watch_part("chatter"))
     assert woke.reason == "reached", woke
@@ -363,22 +389,23 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     )
 
 
-# 前台一个同步的训练循环，每 0.6 秒更新一次 progress 并打印：它占着主线程，交一格会被拒。
-TRAINING = """import time
-for epoch in range(1, 6):
-    time.sleep(0.6)
-    progress = f"epoch {epoch}/5"
-    print(progress)
-"""
+def training(done: Path) -> str:
+    """前台一个同步的训练循环，每 0.6 秒更新一次 progress 并打印：它占着主线程，交一格会被拒。练完以后停在旅程打开的门上：
+    看那几眼的时候它一定还在跑。"""
+
+    return (
+        "import time\nfor epoch in range(1, 6):\n    time.sleep(0.6)\n    progress = f'epoch {epoch}/5'\n    print(progress)\n"
+        + held_until(done)
+    )
 
 
-async def act_8_a_look(train: ObjectHandle[Any]) -> None:
+async def act_8_a_look(train: ObjectHandle[Any], work: str) -> None:
     act("第八幕 看一眼：走子壳，前台忙着照样看，不进历史")
+    trained, looked = Path(work) / "gate-trained", Path(work) / "gate-looked"
     await kernel_wait.cell(train, "progress = 'epoch 0/5'\n'before the looks'")
-    ticket = str(await train.submit(TRAINING))
-    running = await kernel_wait.wait(train, lambda state: state["cell"]["status"] == "running", timeout=10)
+    ticket = str(await train.submit(training(trained)))
+    running = await kernel_wait.wait(train, lambda state: "epoch 1/5" in state["output"], timeout=10)
     assert running.reason == "reached", running
-    await anyio.sleep(0.8)
     began = time.perf_counter()
     seen = await kernel_wait.look(train, "progress", timeout=5)
     took = time.perf_counter() - began
@@ -397,16 +424,18 @@ async def act_8_a_look(train: ObjectHandle[Any]) -> None:
     names = await kernel_wait.look(train, "%who str", timeout=5)
     assert "progress" in names.output, names
     tell(f"再看一眼命名空间（%who str）：{names.output.strip()}")
-    # 一眼卡住时槽位停在“正在看”，再看被拒；中断只落在主线程，管不到它。等它自己看完。
-    slow = str(await train.look("import time\ntime.sleep(2)\n'looked'"))
+    # 一眼卡住时槽位停在“正在看”，再看被拒；中断只落在主线程，管不到它。等它自己看完：它停在旅程打开的门上。
+    slow = str(await train.look(held_until(looked) + "'looked'"))
     try:
         await train.look("progress")
     except CommandUnavailableError as refused:
-        tell(f"{slow} 还在看（它睡 2 秒），再看被拒：{refused}")
+        tell(f"{slow} 还在看（它停在一扇门上），再看被拒：{refused}")
     else:
         raise AssertionError("上一眼没看完，下一眼却交进来了")
+    looked.touch()
     woke = await kernel_wait.wait(train, kernel_wait.glance_finished(slow), timeout=10, on=kernel_wait.glance_part)
     assert woke.reason == "reached" and woke.state["glance"]["status"] == "ok", woke
+    trained.touch()
     assert (await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=15)).reason == "reached"
     traces = await kernel_wait.cell(train, "print(repr(_), [line for line in In if line in ('progress', '%who str')])")
     assert traces.output == "'before the looks' []\n", traces
@@ -418,9 +447,11 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     act("第九幕 环境的话：开机文件装进的环境（旅程的秒表、体征）经 notice 说话，不混进输出")
     woke = await kernel_wait.cell(build, "import time\ntime.sleep(1.2)\nprint('slept')")
     assert woke.output == "slept\n", woke
-    # 体征越线时随时会开口，所以按说话人认，不数条数。
+    # 体征越线时随时会开口，所以按说话人认，不数条数。秒表说的是下界：这一格至少睡了 1.2 秒，机器慢只会更长。
     stopwatch = [notice for notice in woke.state["notices"] if notice.startswith("这一格跑了")]
-    assert len(stopwatch) == 1 and stopwatch[0].startswith("这一格跑了 1."), woke.state["notices"]
+    assert len(stopwatch) == 1, woke.state["notices"]
+    said = re.fullmatch(r"这一格跑了 (\d+\.\d) 秒", stopwatch[0])
+    assert said is not None and float(said[1]) >= 1.2, stopwatch
     tell(f"输出 {woke.output.strip()!r}；秒表说：{stopwatch[0]}")
     await kernel_wait.cell(build, "vitals.every = 1")
     woke = await kernel_wait.cell(build, "1 + 1")
@@ -523,9 +554,12 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     # 观察与 kernel 自己的动静（拉起、就绪）不算操作：最后操作仍是申请的那一刻。
     await row_until(lambda row: row.get("touched") == opened and row.get("status") == "idle")
     tell(f"申请 stale 以后它一直空闲、只被观察：最后操作仍是申请的那一刻 {opened:%H:%M:%S}")
-    ticket = str(await stale.submit("import anyio\nawait anyio.sleep(1)"))
+    # 这一格停在旅程打开的门上：看板一定看得到它在跑，跑完由旅程决定。
+    ran = Path(work) / "gate-stale"
+    ticket = str(await stale.submit(awaited_until(ran)))
     running = await row_until(lambda row: row.get("running") is True)
     assert running["touched"] > opened and running["cell"] == ticket, running
+    ran.touch()
     finished = await kernel_wait.wait(stale, kernel_wait.cell_finished(ticket), timeout=10)
     seen = (await row_until(lambda row: row.get("running") is False))["touched"]
     assert seen == finished.state["touched"] == running["touched"], (seen, finished.state["touched"])
@@ -708,12 +742,15 @@ async def only_bash(address: str) -> None:
     assert code == 0 and json.loads(created) == {"value": None}, (code, created)
     code, page = await run("wait", "shell", "--wait", "30", "--silence", "30")
     assert code == 0 and page.startswith("kernel 空闲，这一生还没交过格子"), page
-    # 闹钟先响：那一页说还在跑，命令照样以 0 回来；接着等不带票号。
-    code, page = await run("cell", "shell", "--wait", "0.5", stdin="import time\ntime.sleep(2)\nprint('done')\n")
-    assert code == 0 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", page.splitlines()[0]), page
-    code, page = await run("wait", "shell", "--wait", "30", "--silence", "30")
-    # 这个守护进程装着旅程的开机文件，秒表在那一页末尾的信封里说这一格跑了多久：只比这一格与它的输出。
-    assert code == 0 and re.fullmatch(r"In \[1\] · \d+\.\d s:", page.splitlines()[0]) and page.splitlines()[1] == "done", page
+    # 闹钟先响：那一页说还在跑，命令照样以 0 回来；接着等不带票号。这一格停在旅程打开的门上，闹钟一定先响。
+    with tempfile.TemporaryDirectory(prefix="kernel-wait-story-gate-") as gates:
+        door = Path(gates) / "done"
+        code, page = await run("cell", "shell", "--wait", "0.5", stdin=held_until(door) + "print('done')\n")
+        assert code == 0 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", page.splitlines()[0]), page
+        door.touch()
+        code, page = await run("wait", "shell", "--wait", "30", "--silence", "30")
+    # 这个守护进程装着旅程的开机文件，秒表可能在那一页末尾的信封里说这一格跑了多久：只比这一格与它的输出。用时看门什么时候开。
+    assert code == 0 and re.fullmatch(r"In \[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]) and page.splitlines()[1] == "done", page
     code, history = await run("kernel", "shell", "history")
     assert code == 0 and json.loads(history)["value"][0]["output"] == "done\n", history
     tell(
@@ -773,11 +810,11 @@ async def main() -> None:
                 build, train = await act_2_kernels(bench, daemon, work)
                 remote_build = await connection.client.get("build")
                 await act_3_cells_only_start(build)
-                await act_4_each_waits_alone(build, train, remote_build)
+                await act_4_each_waits_alone(build, train, remote_build, work)
                 await act_5_board(bench, train)
                 await act_6_busy_and_interrupt(train)
                 await act_7_slot_and_history(build)
-                await act_8_a_look(train)
+                await act_8_a_look(train, work)
                 await act_9_environment_speaks(build)
                 await act_10_surprises(build, train)
                 await act_11_the_door(door, build)

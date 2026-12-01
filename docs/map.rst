@@ -410,6 +410,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``test_story.py`` [T]
+   :F: 旅程进门禁：子进程跑 story/journey.py（与 just story 同一个入口），每一幕带断言，非零退出就把它说的交出来。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ``test_supervision.py`` [T]
    :F: 监督看已经提交的状态（docs/explanation/design.rst 的“监督看已经提交的状态”）：起真实的守护者与 kernel。
    :A: ``-``

@@ -210,3 +210,6 @@ check-script = false
 # 门禁专用的 pytest 参数，只有 docparts check 的测试车道读（docs/explanation/testing.rst 的“门禁”）：8 个 worker 跑全量，
 # 覆盖率只量 kernel_wait。平时的 pytest 不背它们：只跑一个文件不必并行，也不必量覆盖率。
 pytest = ["-n", "8", "--dist", "worksteal", "--cov=kernel_wait", "--cov-report=term-missing"]
+# 门禁的指纹要算上的项目外目录：旅程（tests/test_story.py 跑它）把体征当开机文件装进每个 kernel，体征改了，同一棵树的
+# 旅程也可能变（docs/explanation/testing.rst 的“门禁”）。
+inputs = ["../../.aktant/vitals_ipython"]
