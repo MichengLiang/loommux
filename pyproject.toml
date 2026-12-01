@@ -199,6 +199,13 @@ own_code = ["src/kernel_wait", "tests"]
 filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
 
 
+[tool.coverage.run]
+# 写路径，不写模块名：kernel 处理 .pth、开始量的时候，可编辑安装的路径还没加上 sys.path，按模块名量不到 kernel 里的代码
+# （docs/explanation/testing.rst 的“覆盖率”）。配置交给子进程时路径已经解析成绝对的，kernel 在测试的 tmp_path 里也量得到。
+source = ["src/kernel_wait"]
+# 子进程也量：kernel、守护进程、命令行、旅程。kernel 最后收到的是 SIGKILL，还要 tests/support/kernel_coverage 的钩子趁它活着写下。
+patch = ["subprocess"]
+
 [tool.complexipy]
 paths = ["src"]
 max-complexity-allowed = 15
@@ -211,8 +218,9 @@ check-script = false
 # ========================================
 [tool.docparts]
 # 门禁专用的 pytest 参数，只有 docparts check 的测试车道读（docs/explanation/testing.rst 的“门禁”）：8 个 worker 跑全量，
-# 覆盖率只量 kernel_wait。平时的 pytest 不背它们：只跑一个文件不必并行，也不必量覆盖率。
-pytest = ["-n", "8", "--dist", "worksteal", "--cov=kernel_wait", "--cov-report=term-missing"]
+# 覆盖率照 [tool.coverage.run] 量（含 kernel 里的代码），门槛 94：2026-12-01 实测 95.5%～96.2%，SIGKILL 前最后一段
+# 写不下的那几行会浮动，留一个多点。平时的 pytest 不背它们：只跑一个文件不必并行，也不必量覆盖率。
+pytest = ["-n", "8", "--dist", "worksteal", "--cov", "--cov-report=term-missing", "--cov-fail-under=94"]
 # 门禁的指纹要算上的项目外目录：旅程（tests/test_story.py 跑它）把体征当开机文件装进每个 kernel，体征改了，同一棵树的
 # 旅程也可能变（docs/explanation/testing.rst 的“门禁”）。
 inputs = ["../../.aktant/vitals_ipython"]

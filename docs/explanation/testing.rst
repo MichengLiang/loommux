@@ -205,22 +205,30 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 
 ## 覆盖率
 
-覆盖率只统计 ``src/kernel_wait``，提供缺失路径的线索；门槛只防它悄悄往下掉。
+覆盖率只统计 ``src/kernel_wait``，提供缺失路径的线索；门槛只防它悄悄往下掉。它只在门禁里量（``[tool.docparts] pytest`` 的
+``--cov``），平时的 ``just t``、``just test`` 不量。
 
 kernel 里的代码（监视、``Outputs``、唤醒、开机文件）在 kernel 进程里跑，测试进程看不见。coverage 的
-``patch = ["subprocess"]`` 让子进程也量，但 kernel 最后收到的是 SIGKILL，数据来不及写下；所以测试给 kernel 装一个只给测试
-用的钩子（``tests/support`` 里的 ``sitecustomize``，经环境变量只在测试起的 kernel 里生效）：kernel 里开一个线程，每隔一小段
-取一次覆盖数据。2026-12-01 原型：合计 95.1%～95.3%，三次最多差 7 行（SIGKILL 前最后一段会丢）。
+``patch = ["subprocess"]`` 让子进程也量（经 site-packages 里的 ``a1_coverage.pth``），但 kernel 最后收到的是 SIGKILL，数据来不及
+写下；所以测试给 kernel 装一个只给测试用的钩子：``tests/support/kernel_coverage/sitecustomize.py``。量覆盖率时根 conftest 把那个
+目录放上 ``PYTHONPATH``，site 处理完 ``.pth`` 再导入它，它在 kernel 里开一个线程，每 0.1 秒把采集器手上的数据写进数据库。
+它只认 ``.pth`` 启动的那一份、只在 ipykernel 进程里起：pytest 的 worker、守护进程、命令行都正常退出、自己写下数据，worker 里
+还有 pytest-cov 自己的那一份，别的线程去碰它会出错（第一版原型碰了，打出一串“No data was collected”）。不装钩子时，监视、历史、
+唤醒三个模块是 0%，合计 85%。
+
+2026-12-01 门禁条件下（8 个 worker、``--cov``）连跑三次：合计 95.54%～95.79%，最多差 7 行，差在 ``history.py`` 与 ``kernels.py``
+（SIGKILL 前最后一段写不下）；只给两个核时 96.16%（kernel 活得久，写下的多）。
 
 三处要守住，原型都踩到过：
 
 * ``source`` 写路径（``src/kernel_wait``），不写模块名：kernel 启动处理 ``.pth`` 时，可编辑安装的路径还没加上，按模块名
-  量不到。
+  量不到。配置交给子进程时路径已经解析成绝对的，kernel 的工作目录在测试的 ``tmp_path`` 里也量得到（实测）。门禁的参数因此写
+  不带值的 ``--cov``，照配置量，不写 ``--cov=kernel_wait``。
 * 钩子里不调 ``save()``：coverage 7.16 第一次写数据文件时把当时内容的哈希钉进文件名，合并按它去重，之后写进去的被悄悄
   丢掉（实测“Combined 19 files, skipped 85”）。
-* 守夜人以 ``python -I -S`` 运行，不处理 ``.pth``，量不到它（约 66% 来自测试进程里直接调它的部分）。
+* 守夜人以 ``python -I -S`` 运行，不处理 ``.pth``，量不到它（``lifeline.py`` 的 66% 来自测试进程里直接调它的部分）。
 
-门槛 94：比实测的低一个点多，留给 SIGKILL 前丢的那几行。
+门槛 94：比实测的最低一次低一个半点，留给 SIGKILL 前丢的那几行。去掉钩子时合计 84.64%，门禁以覆盖率不足失败（实测）。
 
 
 ## 考虑过、因何不取

@@ -481,3 +481,12 @@
    :R: → ``-``
    :R: ← ``-``
    :S: ``-``
+
+## tests/support/kernel_coverage
+
+``sitecustomize.py`` [T]
+   :F: 测试起的 kernel 趁活着把覆盖数据写下：守护者停 kernel 时它最后收到的是 SIGKILL，退出时来不及写。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
