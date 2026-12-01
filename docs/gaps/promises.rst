@@ -10,13 +10,6 @@
 
 每一条动手之前先复现：没有证据不等于代码错了，补的可能只是一条测试。
 
-## 守护者正常退出时的收尾没有证据
-
-:设计: ``docs/reference/spec.rst`` ``收束与所有权``
-:涉及: ``src/kernel_wait/keeper/process.py``、``src/kernel_wait/keeper/application.py``
-
-规格说守护者退出时先收进程、再结束对象、最后删通信目录与这一生的历史库，观察者读到最终状态后正常结束。测试只证明了进程被收（test_reaping::test_the_daemon_leaving_reaps_every_kernel_life）；删目录、删历史库、观察者读到 ended 与这个次序都没有测试。SIGKILL 那条由守夜人删目录有测试。
-
 ## kernel-wait serve 总带 MCP 门没有证据
 
 :设计: ``docs/reference/spec.rst`` ``kernel-wait 规格::MCP 门``

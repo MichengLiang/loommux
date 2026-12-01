@@ -24,8 +24,9 @@ from typing import Any
 import anyio
 import procfs
 import pytest
-from hypermorph import ObjectHandle, Runtime
+from hypermorph import ObjectHandle, PythonClient, Runtime
 from jupyter_client.channels import HBChannel
+from keepers import nobody_stops
 
 import kernel_wait
 from kernel_wait.keeper.daemon_object import Daemon
@@ -99,6 +100,35 @@ async def test_the_daemon_leaving_reaps_every_kernel_life(daemon) -> None:
         await procfs.until(lambda: not life.exists())
     finally:
         _kill_leftovers(marks)
+
+
+@pytest.mark.integration
+async def test_the_daemon_leaving_ends_whoever_waits_and_removes_its_directory(tmp_path: Path) -> None:
+    """守护者正常退出：收掉进程、结束对象，删掉通信目录连同这一生的历史库；在等的人读到最终状态，以 ended 醒来。
+
+    客户端与 Runtime 放在守护者外面：夹具 daemon() 先关客户端再关守护者，在等的人会先因为客户端关了而结束，看不到这一步。
+    """
+
+    woke: list[kernel_wait.Wakeup] = []
+    async with Runtime() as runtime, PythonClient.local(runtime) as client:
+        async with anyio.create_task_group() as tasks:
+            async with kernel_wait.daemon(runtime, nobody_stops) as keeper:
+                await runtime.submit(keeper.create, "build", str(tmp_path))
+                build = await client.get("build")
+                assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+                said = await kernel_wait.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
+                history = anyio.Path(said.output.strip())
+                directory = history.parent.parent
+                assert await history.exists() and directory.name.startswith("kernel-wait")
+
+                async def watch() -> None:
+                    woke.append(await kernel_wait.wait(build, lambda state: False, timeout=60, silence=60))
+
+                tasks.start_soon(watch)
+                await anyio.wait_all_tasks_blocked()
+        assert [wakeup.reason for wakeup in woke] == ["ended"]
+    assert not await history.exists()
+    assert not await directory.exists()
 
 
 async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
