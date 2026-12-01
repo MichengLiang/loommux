@@ -8,6 +8,7 @@ from typing import Annotated, Any, cast
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError, PythonClient, Runtime
+from mcp.types import ContentBlock, ImageContent, TextContent
 from pydantic import Field
 
 from kernel_wait.contract import header
@@ -34,6 +35,7 @@ kernel-wait：管你自己的 IPython kernel。
 格子头不写 --kernel 时都交给默认的那一台；往子 kernel 交一格，在格子头写 --kernel 小汤/build。
 
 交回的是醒来那一页：第一行写着是哪一格、用了多久、为什么醒。闹钟先响时那一格照常在跑，用 wait 接着等。
+display 出来的图作为图片块，与字按先后交回；看哪一块、多大，在 kernel 里裁好、缩好再 display。
 查状态、读旧输出都是看一眼：look 一段 Outputs[12].splitlines()[-40:]、一次反射、一行列表推导。
 
 会话连着时，默认的那一台算有人在用。只看一眼别人的 kernel，写 --kernel，不设默认。"""
@@ -69,7 +71,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     @server.tool(meta=_PAGE_META)
     async def cell(
         source: Annotated[str, Field(min_length=1, description="整格源码；交给谁、等多久都写在第一行的格子头里")],
-    ) -> str:
+    ) -> list[ContentBlock]:
         """交一格，再等它结束，交回醒来那一页。
 
         第一行可以是格子头，说这一格的约定与等它的说法：
@@ -77,6 +79,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             %%kernel_wait [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
 
         不写 --kernel 时交给会话的默认。闹钟先响时这一格照常在跑，用 wait 接着等。kernel 正忙时拒收，原因写着正在执行哪一格。
+        这一格 display 出来的图作为图片块，与字按先后交回；看哪一块、多大，在 kernel 里裁好、缩好再 display。
         """
 
         said = _header(source, "cell")
@@ -85,10 +88,11 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     @server.tool(meta=_PAGE_META)
     async def look(
         source: Annotated[str, Field(min_length=1, description="要看的代码；第一行可以是格子头")],
-    ) -> str:
+    ) -> list[ContentBlock]:
         """看一眼：在 kernel 的子壳里执行一段，不进历史，前台正忙着照样能看；交回醒来那一页。
 
-        查状态、读旧输出都用它，例如 Outputs[12].splitlines()[-40:]。第一行可以是格子头（不认 --watch）：
+        查状态、读旧输出都用它，例如 Outputs[12].splitlines()[-40:]；旧格子里的一张图，把 Outputs.raw(12) 里的那一项作为最后一个
+        表达式，它就作为图片块再交回一次。第一行可以是格子头（不认 --watch）：
 
             %%kernel_wait [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS]
         """
@@ -103,7 +107,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
         # 名字随门上 wait 路由的请求体；它是观察者的闹钟，到点交回一页，不是取消（observer/waiting.py 同一个理由）。
         timeout: Annotated[float | None, Field(gt=0, description=header.option_help("--wait"))] = None,  # noqa: ASYNC109
         silence: Annotated[float | None, Field(gt=0, description=header.option_help("--silence"))] = None,
-    ) -> str:
+    ) -> list[ContentBlock]:
         """接着等：默认等主壳此刻的这一格结束，点名监视就等监视；交回醒来那一页。"""
 
         return await _page(
@@ -158,15 +162,25 @@ async def _target(sessions: Sessions, client: PythonClient, kernel: str | None) 
     return handle
 
 
-async def _page(sessions: Sessions, runtime: Runtime, kernel: str | None, wait: Callable[[ObjectHandle[Any]], Awaitable[Wakeup]]) -> str:
-    """交给那一台、等它醒来，交回那一页；拒绝交回门交回的那句原因。"""
+async def _page(
+    sessions: Sessions, runtime: Runtime, kernel: str | None, wait: Callable[[ObjectHandle[Any]], Awaitable[Wakeup]]
+) -> list[ContentBlock]:
+    """交给那一台、等它醒来，交回按块的那一页（:ref:`取：各扇门各取所需`）；拒绝交回门交回的那句原因。
+
+    字是文字块，图是图片块，bundle 里的 base64 原样、MIME 类型照抄，不缩不压。没有图时只有一个文字块，与路由交回的那一页逐字
+    相同。注解写内容块的列表，FastMCP 就不另生成一份 ``structuredContent``：图的 base64 不交两遍。
+    """
 
     async with PythonClient.local(runtime) as client:
         handle = await _target(sessions, client, kernel)
         try:
-            return repr(await wait(handle))
+            woke = await wait(handle)
         except (CommandUnavailableError, ValueError) as refused:
             raise ToolError(str(refused)) from None
+    return [
+        TextContent(type="text", text=block) if isinstance(block, str) else ImageContent(type="image", data=block.data, mimeType=block.mime)
+        for block in woke.blocks()
+    ]
 
 
 async def _press(sessions: Sessions, runtime: Runtime, kernel: str | None, command: str, done: str) -> str:

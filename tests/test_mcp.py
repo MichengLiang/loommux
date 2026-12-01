@@ -47,6 +47,21 @@ async def _call(session: Client[StreamableHttpTransport], tool: str, **arguments
     return result.is_error, "".join(getattr(part, "text", "") for part in result.content)
 
 
+async def _blocks(session: Client[StreamableHttpTransport], tool: str, **arguments: Any) -> list[Any]:
+    """调一个交回那一页的工具，交回它的内容块。"""
+
+    result = await session.call_tool(tool, arguments)
+    return list(result.content)
+
+
+# 先打印、再 display 一张 PNG、再打印：图在两段字中间。
+_PICTURE = (
+    "import base64, io\nfrom PIL import Image\nfrom IPython.display import display\n"
+    "b = io.BytesIO(); Image.new('RGB', (4, 4), 'red').save(b, 'PNG')\npng = base64.b64encode(b.getvalue()).decode()\n"
+    "print('before')\ndisplay({'image/png': png, 'text/plain': '<red>'}, raw=True)\nprint('after')"
+)
+
+
 async def _attendees(client: PythonClient, predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     """等到在场簿的 kernels 合 predicate，交回它。"""
 
@@ -87,6 +102,20 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert not refused and page.splitlines()[-1] == "2", page
         refused, page = await _call(session, "wait", timeout=5)
         assert not refused and page.splitlines()[1:] == ["1"], page
+
+        # 没有图的那一页只有一个文字块；图在字中间时照块交出：字、图（base64 原样）、字（:ref:`取：各扇门各取所需`）。
+        assert [block.type for block in await _blocks(session, "cell", source="print(2)")] == ["text"]
+        text, picture, after = await _blocks(session, "cell", source=_PICTURE)
+        assert text.type == "text" and text.text.splitlines()[1:] == ["before"], text
+        assert picture.type == "image" and picture.mimeType == "image/png" and picture.data.startswith("iVBOR"), picture
+        assert after.type == "text" and after.text == "after", after
+        # 超了上界：整格换成提示语，图也在被换掉的那一格里，只剩一个文字块。
+        (notice,) = await _blocks(session, "cell", source=_PICTURE + "\nprint('row\\n' * 9000)")
+        assert notice.type == "text" and "1 张图" in notice.text, notice
+        # 看一眼把旧格子里的那张图作为最后一个表达式，它作为图片块再交回一次。
+        number = int(re.match(r"In \[(\d+)\]", text.text)[1])  # pyright: ignore[reportOptionalSubscript]
+        blocks = await _blocks(session, "look", source=f"Outputs.raw({number})[1]")
+        assert [block.type for block in blocks] == ["text", "image"] and blocks[1].data == picture.data, blocks
 
         # 申请一个孩子，默认随之换到孩子；往主 kernel 交一格写 --kernel，不换默认。
         refused, said = await _call(session, "use", name="kid", create=True, parent="main")
