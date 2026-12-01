@@ -35,7 +35,7 @@
 
 每个提交都跑门禁，不像 Hypermorph 那样分出“包检查”。Hypermorph 分它，是因为门禁约两分钟、一张桌面十几个提交，
 它有自己的门禁脚本可以长出第二种模式；kernel-wait 的门禁是 docparts check 加页面工程的检查，测试并行、浏览器各起
-守护者以后约一分钟，一张桌面四到八个提交。门禁回到两分钟的量级时重议。
+守护者以后约一分钟出头（下文“门禁”的实测），一张桌面四到八个提交。门禁回到两分钟的量级时重议。
 
 
 ## 已有的约束
@@ -61,7 +61,7 @@
      - kernel 里的覆盖率要趁它活着取出（下文“覆盖率”）
    * - 回收收走这一生派生的全部进程；守护者被杀时由守夜人收
      - :doc:`design` 的“一生一个 cgroup”“守夜人”
-     - 测试跑完，机器上不留这次运行起的进程，这件事每次运行都核对（下文“残留”）
+     - 测试跑完，机器上不留这次运行起的进程，这件事每次运行都核对（下文“守卫”的残留守卫）
    * - 测试的层级要能被机械认出，否则标签靠写的人自觉、会悄悄失真
      - Hypermorph ``testing.rst`` 的“一条轴”“守卫”
      - 层的边界是开端口、起子进程这样能拦下来的动作
@@ -105,8 +105,8 @@
 ## 守卫
 
 守卫核对“标签与实际动作一致”：单元测试开了 TCP 端口或起了子进程，当场抛出并记下，这条测试在 teardown 判失败，
-失败信息写明该标哪一层；吞掉异常的测试（``pytest.raises(ExceptionGroup)``）也逃不掉。机制与它的取舍照 Hypermorph
-``testing.rst`` 的“守卫”，代码住在工作区共用的 ``testguards`` 包里（下文“守卫的家”）。
+失败信息写明该标哪一层；吞掉异常的测试（``pytest.raises(ExceptionGroup)``）也逃不掉。机制与它的取舍住在工作区共用的
+``testguards`` 包里（它的 ``docs/explanation/design.rst``；下文“守卫的家”）。
 
 另外三道：
 
@@ -184,23 +184,30 @@ test_…`` 就够），``-p no:asyncio`` 关掉共享环境里的 pytest-asyncio
 
 门禁专用的 pytest 参数写在 ``[tool.docparts] pytest``，只有 docparts 的测试车道读它：8 个 worker（``-n 8 --dist
 worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参数每一次 pytest 都读，只跑一个文件也会因为覆盖率不够而
-失败，单条调试也被分进 worker、``-s`` 看不到输出。``addopts`` 只放每次都该有的：守卫、``strict_markers``、``--tb=short``。
+失败，单条调试也被分进 worker、``-s`` 看不到输出。``addopts`` 只放每次都该有的（``--tb=short``、``-p no:asyncio``）；守卫由
+根 conftest 加载，``strict_markers`` 与线程异常的过滤写在 pytest 配置里。
 
-旅程 ``story/journey.py`` 走一遍要 33 s，带断言，今天能过，却不在门禁里。它进门禁，成为一条集成测试（子进程跑它）：
-``tests`` 里没有一条用 ``Workbench`` 托管守护者，README 主打的 IPython 托管只有旅程在验；监视抛异常的那一段（``watches.py``
-110–123）也只有旅程走到。它读项目外的 ``.aktant/vitals_ipython``，这个目录写进 ``[tool.docparts] inputs``，门禁的指纹才
-算上它。旅程同样照上面的规则判：要比闹钟或观察活得久的格子停在旅程打开的门上（与测试的闸门同一个办法），远程观察者
+旅程 ``story/journey.py`` 走一遍约 30 s，带断言，原先不在门禁里，坏了没人知道。它进门禁，成为一条集成测试
+（``tests/test_story.py`` 子进程跑它）：README 主打的 IPython 托管、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
+它走的就是这条路。它是一条长路，失败时指不到合同，所以原先只有它走到的几段另有自己的测试（监视出错与取消在
+``tests/test_watches.py``，``Workbench`` 托管在 ``tests/test_workbench.py``）。它读项目外的 ``.aktant/vitals_ipython``，这个目录
+写进 ``[tool.docparts] inputs``，门禁的指纹才算上它。旅程同样照上面的规则判：要比闹钟或观察活得久的格子停在旅程打开的门上（与测试的闸门同一个办法），远程观察者
 先等到管线停下再起静默闹钟；耗时只说给看的人，只有“至少睡了多久”这样的下界进断言。它在自己的临时目录里走：它最后
 断言当前目录里没有多出文件，项目根有覆盖率与别的测试在写。
 
-浏览器测试每条起自己的守护者（``kernel-wait serve --port 0 --announce``），由测试的夹具交出地址，多个 worker 并行。
+浏览器测试每条起自己的守护者（``kernel-wait serve --port 0 --announce``，``e2e/fixtures.ts``），由测试的夹具交出地址，8 个 worker 并行。
 它们原先共用一个守护者，看板的筛选、自动回收的策略、目录里排第一的 kernel 都是全局的，一条测试的结论取决于别的测试做过
-什么（``smoke.spec.ts`` 里有一条因此绕开的注释）。不取“每个 worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
+什么（``smoke.spec.ts`` 里有一条因此绕开的注释）；拆开以后翻出了一个被别的测试盖住的页面缺陷（kernel-wait#006）。不取“每个
+worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
 
 不取“``just check`` 里 docparts check 与页面检查同时跑”：页面检查的 ``vite build`` 写 ``src/kernel_wait/browser``，源码包
 车道正读 ``src``。
 
-单条时限 60 s，不变：2026-12-01 最慢的一条约 6 s。
+单条时限 60 s，不变：2026-12-01 除旅程以外最慢的一条约 6 s。旅程那一条自己给 270 s（它的子进程 240 s），只防挂住：8 个
+worker 争用或只给两个核时它也要走完。
+
+2026-12-01 实测：整个 ``just check`` 从约 207 s（单进程 pytest 127 s、浏览器 1 个 worker 72 s，两段先后）降到 74 s（docparts
+check 46 s，其中测试车道带覆盖率；浏览器 27 条 22 s）。``just t`` 单元层 222 条约 5 s；``just test`` 全量约 30～45 s。
 
 
 ## 覆盖率
