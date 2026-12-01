@@ -347,6 +347,16 @@ async def test_recycling_loses_what_had_not_finished_at_once() -> None:
         assert now["cell"]["finished"] is not None
 
 
+async def test_a_process_that_exits_while_the_kernel_is_recycled_leaves_it_recycling() -> None:
+    # 回收已经提交、监督还没撤下退出的监听时，进程恰好自己退出：它仍在回收，不退回 dead 让守卫重新放行。
+    async with kernel() as (runtime, instance, handle):
+        await handle.recycle()
+        await runtime.submit(instance._died, 1, "进程退出了，退出码 0")
+        now = await state(handle)
+        assert (now["status"], now["pid"]) == ("stopping", None)
+        assert "已经在回收" in await refused(handle.recycle)
+
+
 async def test_a_kernel_that_could_not_start_says_why() -> None:
     async with kernel(ready=False) as (runtime, instance, handle):
         await runtime.submit(instance._failed, 1, "FileNotFoundError: /nowhere")

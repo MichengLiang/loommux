@@ -10,13 +10,6 @@
 
 每一条动手之前先复现：没有证据不等于代码错了，补的可能只是一条测试。
 
-## _died 不避让正在回收
-
-:设计: ``docs/reference/spec.rst`` ``kernel 对象::进程状态``
-:涉及: ``src/kernel_wait/keeper/kernel.py:420-428``
-
-规格说 stopping 时什么都不能按，回收收完进程以后对象结束。``_ready`` 与 ``_failed`` 在 stopping 时不改状态，``_died`` 无条件改成 dead（读代码）。推断：回收已经提交、监督还没撤下退出的监听时进程恰好自己退出，状态从 stopping 退回 dead，回收的守卫重新放行，监督读到的也不再是 stopping。没有复现过。
-
 ## 自动回收的分钟数不小于 1 没有证据
 
 :设计: ``docs/reference/spec.rst`` ``筛选``

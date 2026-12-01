@@ -418,14 +418,19 @@ class Kernel(LiveObject):
             self.status = "failed"
 
     def _died(self, launch: int, reason: str) -> None:
-        """进程自己退出了：崩溃、被杀、``os._exit``。"""
+        """进程自己退出了：崩溃、被杀、``os._exit``。
+
+        正在回收时只记下来，不改状态：回收已经提交、监督还没撤下退出的监听时进程恰好退出，退回 dead 会让守卫重新放行，
+        监督也读不到 stopping，就不去收它了。
+        """
 
         if launch != self.launch:
             return
         self._lose()
         self.pid = None
         self.error = reason
-        self.status = "dead"
+        if self.status != "stopping":
+            self.status = "dead"
 
     def _lose(self, now: datetime | None = None) -> None:
         # 丢了没有消息可取时刻：进程已经不在，记守护者发现它的那一刻；回收时是按下回收的那一刻。
