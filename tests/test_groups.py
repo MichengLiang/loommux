@@ -16,22 +16,11 @@ from hypermorph import ObjectHandle, PythonClient, Runtime
 import kernel_wait
 from kernel_wait.application import Daemon, NoParentError, SlashInNameError, _orphans
 
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
 
 @asynccontextmanager
-async def _daemon() -> AsyncIterator[tuple[Runtime, Daemon, PythonClient]]:
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        yield runtime, keeper, client
+async def _daemon(daemon: Any) -> AsyncIterator[tuple[Runtime, Daemon, PythonClient]]:
+    async with daemon() as hosted:
+        yield hosted.runtime, hosted.keeper, hosted.client
 
 
 async def _ready(client: PythonClient, name: str) -> ObjectHandle[Any]:
@@ -44,8 +33,8 @@ async def _ends(handle: ObjectHandle[Any]) -> bool:
     return (await kernel_wait.wait(handle, lambda _state: False, timeout=30, silence=30)).reason == "ended"
 
 
-async def test_the_name_is_the_group_and_recycling_takes_the_subtree(tmp_path: Path) -> None:
-    async with _daemon() as (runtime, keeper, client):
+async def test_the_name_is_the_group_and_recycling_takes_the_subtree(tmp_path: Path, daemon) -> None:
+    async with _daemon(daemon) as (runtime, keeper, client):
         await runtime.submit(keeper.create, "a", str(tmp_path))
         a = await _ready(client, "a")
         await runtime.submit(keeper.create, "b", str(tmp_path), "a")
@@ -68,8 +57,8 @@ async def test_the_name_is_the_group_and_recycling_takes_the_subtree(tmp_path: P
         assert (await solo.snapshot())["status"] == "idle"
 
 
-async def test_a_group_is_asked_for_by_its_parent_and_the_name_has_no_slash(tmp_path: Path) -> None:
-    async with _daemon() as (runtime, keeper, client):
+async def test_a_group_is_asked_for_by_its_parent_and_the_name_has_no_slash(tmp_path: Path, daemon) -> None:
+    async with _daemon(daemon) as (runtime, keeper, client):
         with pytest.raises(SlashInNameError):
             await runtime.submit(keeper.create, "a/b", str(tmp_path))
         with pytest.raises(NoParentError, match="没有叫 nobody 的 kernel"):

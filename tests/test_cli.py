@@ -18,6 +18,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from testguards.tiers import tier
 
 from kernel_wait import cli, header, serving, waiting
 from kernel_wait.names import NAME_VARIABLE, URL_VARIABLE
@@ -116,6 +117,7 @@ def test_the_shipped_terminal_files_are_what_the_source_writes() -> None:
         assert (ROOT / "src/kernel_wait" / name).read_text(encoding="utf-8") == text, f"{name} 过时了：跑 just terminal"
 
 
+@pytest.mark.integration
 def test_one_call_loads_no_daemon_or_observer() -> None:
     # 命令行的导入闭包就是每次调用的启动成本：标准库、Hypermorph 的一次性运行器与几个轻模块。
     program = """
@@ -145,6 +147,7 @@ def test_usage_errors_exit_2_before_connecting(args: list[str], stdin: str | Non
 
 
 @pytest.fixture(scope="module")
+@tier("integration")
 def daemon_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     with subprocess.Popen(
         [*COMMAND, "serve", "--port", "0", "--announce"],
@@ -402,6 +405,7 @@ def test_inside_a_kernel_without_an_address_an_explicit_url_still_counts(daemon_
     assert code == 0 and "kernels" in out, err
 
 
+@pytest.mark.integration
 def test_python_m_runs_the_same_commands() -> None:
     result = subprocess.run(
         [*COMMAND, "--help"], capture_output=True, text=True, timeout=30, check=False, env={**os.environ, "COLUMNS": "200"}

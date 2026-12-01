@@ -19,13 +19,6 @@ from kernel_wait.kernel import Kernel, KernelStatus
 # 监督在就绪时交来这一生的历史库；看板不翻历史，一个不存在的路径就够。
 HISTORY = Path("/nonexistent/history.sqlite")
 
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
 
 @asynccontextmanager
 async def board() -> AsyncIterator[tuple[Runtime, Board, ObjectHandle[Any]]]:

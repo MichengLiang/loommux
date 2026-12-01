@@ -3,36 +3,9 @@
 ``kernel_wait.sideband`` 在 kernel 里给每一句补上说话的地方；越过上界时，报告凭它指到说话的那段代码。
 """
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
-
-import pytest
-from hypermorph import ObjectHandle, PythonClient, Runtime
 
 import kernel_wait
-
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
-
-@asynccontextmanager
-async def _kernel(tmp_path: Path) -> AsyncIterator[ObjectHandle[Any]]:
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        await runtime.submit(keeper.create, "build", str(tmp_path))
-        build = await client.get("build")
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
-        yield build
-
 
 # 一个环境工具：挂在 post_run_cell 上的钩子，照约定直接发消息（像体征那样，不导入 kernel-wait）。
 TOOL = """\
@@ -47,9 +20,9 @@ def install():
 """
 
 
-async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_place_it_spoke(tmp_path: Path) -> None:
+async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_place_it_spoke(tmp_path: Path, idle_kernel) -> None:
     (tmp_path / "noisy_tool.py").write_text(TOOL)
-    async with _kernel(tmp_path) as build:
+    async with idle_kernel() as build:
         await kernel_wait.cell(build, f"import sys; sys.path.insert(0, {str(tmp_path)!r})\nimport noisy_tool", timeout=30)
         woke = await kernel_wait.cell(build, "noisy_tool.install()\nprint('hi')", timeout=30)
         assert woke.output == "hi\n", woke
@@ -63,8 +36,8 @@ async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_plac
         assert page[page.index("<notice>") + 1] == lines[0], repr(woke)
 
 
-async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(tmp_path: Path) -> None:
-    async with _kernel(tmp_path) as build:
+async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(idle_kernel) -> None:
+    async with idle_kernel() as build:
         source = 'from kernel_wait import speaker\nsay = speaker("训练进度", budget=100)\nsay(" x" * 60)\nsay(" y" * 60)'
         woke = await kernel_wait.cell(build, source, timeout=30)
         (report,) = woke.notices

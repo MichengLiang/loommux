@@ -174,18 +174,26 @@ docstring-code-format = false
 testpaths = ["tests"]
 python_files = "test_*.py"
 python_functions = "test_*"
+# 这里的参数每一次 pytest 都读：只放每次都该有的。并行、覆盖率与门槛只属于门禁，写在下面的 [tool.docparts] pytest
+# （docs/explanation/testing.rst 的“门禁”）。
 addopts = [
     "-v",                         # 显示每个测试用例
     "--tb=short",                 # 保留有效调用栈，同时避免输出过度膨胀
-    "--cov=kernel_wait",          # 覆盖率目标必须对应真实 Python 导入包
-    "--cov-report=term-missing",  # 在终端列出尚未覆盖的代码行
+    # 异步测试只由 AnyIO 插件跑；共享环境装着 pytest-asyncio，不关掉它会自动加载，漏改的 @pytest.mark.asyncio 被它悄悄执行。
+    "-p", "no:asyncio",
 ]
 # 每个测试最多 60 秒（pytest-timeout）：2026-12-01 实测最慢的一条（test_readings 读 cgroup 的几条）约 6 s，留十倍给忙的机器；
 # 一条测试挂住时以超时失败并给出栈，不让门禁无声地一直等（那一次门禁等了 1100 多秒，没能复现）。
 timeout = 60
-
-# 当前模板没有自定义 marker；需要区分慢速或集成测试时在这里统一声明。
-markers = []
+# 写错或没登记的标记在收集时就报错，而不是悄悄成为一个谁也不选的新标记。integration 由 testguards 登记。
+strict_markers = true
+# 每个 async def 测试都由 AnyIO 插件跑，后端由 tests/conftest.py 的 anyio_backend 决定（只 asyncio）。
+anyio_mode = "auto"
+# 共用的夹具与辅助住在 tests/support（keepers、doors、procfs），测试文件与 conftest 按名字导入它们。
+pythonpath = ["tests/support"]
+# 资源守卫按告警的位置判：落在这两处的 ResourceWarning 是本项目的写法让资源被丢下，一定能修。
+# 不写 tier_programs：kernel-wait 只分单元与集成两层，子进程都算集成（docs/explanation/testing.rst 的“两层”）。
+own_code = ["src/kernel_wait", "tests"]
 
 
 [tool.complexipy]
@@ -194,3 +202,11 @@ max-complexity-allowed = 15
 failed = true
 sort = "desc"
 check-script = false
+
+# ========================================
+# docparts - 门禁
+# ========================================
+[tool.docparts]
+# 门禁专用的 pytest 参数，只有 docparts check 的测试车道读（docs/explanation/testing.rst 的“门禁”）：8 个 worker 跑全量，
+# 覆盖率只量 kernel_wait。平时的 pytest 不背它们：只跑一个文件不必并行，也不必量覆盖率。
+pytest = ["-n", "8", "--dist", "worksteal", "--cov=kernel_wait", "--cov-report=term-missing"]

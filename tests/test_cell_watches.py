@@ -1,39 +1,12 @@
 """cell 等这一格登记的监视、格子头（docs/explanation/design.rst 的“格子头：提交与等待写在一起”）：起真实的守护者与 kernel。"""
 
 import re
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from pathlib import Path
-from typing import Any
-
-import pytest
-from hypermorph import ObjectHandle, PythonClient, Runtime
 
 import kernel_wait
 
-pytestmark = pytest.mark.anyio
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
-
-@asynccontextmanager
-async def _kernel(tmp_path: Path) -> AsyncIterator[ObjectHandle[Any]]:
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        await runtime.submit(keeper.create, "build", str(tmp_path))
-        build = await client.get("build")
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
-        yield build
-
-
-async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for_the_watch(tmp_path: Path) -> None:
-    async with _kernel(tmp_path) as build:
+async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for_the_watch(idle_kernel) -> None:
+    async with idle_kernel() as build:
         source = "import anyio\nasync def job():\n    await anyio.sleep(1.5)\n    print('done')\nwatches.start('test', job())"
         woke = await kernel_wait.cell(build, source, watches=("test",), timeout=20, silence=10)
         assert woke.reason == "reached", woke
@@ -58,8 +31,8 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
         assert repr(again).splitlines()[-1] == "watch test · 这一格没有登记它"
 
 
-async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_the_cell(tmp_path: Path) -> None:
-    async with _kernel(tmp_path) as build:
+async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_the_cell(idle_kernel) -> None:
+    async with idle_kernel() as build:
         # 格子头不交给 IPython 解释：正文就是这一格本身，顶层 await 照常。
         source = (
             "%%kernel_wait --watch test --wait 20\n"

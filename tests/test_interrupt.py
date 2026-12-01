@@ -2,36 +2,13 @@
 
 import os
 import signal
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
-from pathlib import Path
+from contextlib import suppress
 from typing import Any
 
 import anyio
-import pytest
-from hypermorph import ObjectHandle, PythonClient, Runtime
+from hypermorph import ObjectHandle
 
 import kernel_wait
-
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
-
-@asynccontextmanager
-async def _kernel(tmp_path: Path) -> AsyncIterator[ObjectHandle[Any]]:
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        await runtime.submit(keeper.create, "build", str(tmp_path))
-        build = await client.get("build")
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
-        yield build
 
 
 async def _running(build: ObjectHandle[Any], source: str) -> str:
@@ -55,10 +32,10 @@ watches.start('helper', helper())
 """
 
 
-async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_started(tmp_path: Path) -> None:
+async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_started(idle_kernel) -> None:
     child: int | None = None
     try:
-        async with _kernel(tmp_path) as build:
+        async with idle_kernel() as build:
             assert (await kernel_wait.cell(build, _WATCH_SPAWNS_DURING_THE_CELL)).state["cell"]["status"] == "ok"
             ticket = await _running(
                 build,
@@ -79,10 +56,10 @@ async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_sta
                 os.kill(child, signal.SIGKILL)
 
 
-async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_loop(tmp_path: Path) -> None:
+async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_loop(idle_kernel) -> None:
     """kernel 里没有任何别的动静：没有登记唤醒时，中断要等这 30 秒睡完。"""
 
-    async with _kernel(tmp_path) as build:
+    async with idle_kernel() as build:
         ticket = await _running(build, "import anyio\nawait anyio.sleep(30)")
         await anyio.sleep(0.5)
         await build.interrupt()

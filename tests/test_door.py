@@ -5,55 +5,35 @@
 """
 
 import re
-import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import anyio
+import doors
 import httpx
 import pytest
-from hypermorph import ObjectHandle, PythonClient, Runtime
-from hypermorph.http.server import RuntimeServer
+from hypermorph import ObjectHandle
 
 import kernel_wait
 from kernel_wait import waiting
 
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
 
 @asynccontextmanager
-async def _door(tmp_path: Path) -> AsyncIterator[tuple[httpx.AsyncClient, ObjectHandle[Any]]]:
+async def _door(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[httpx.AsyncClient, ObjectHandle[Any]]]:
     """守护者、一个空闲的 kernel ``build``，与挂着 create_app 的服务器；交回连着它的 HTTP 客户端与 build 的本地句柄。"""
 
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        await runtime.submit(keeper.create, "build", str(tmp_path))
-        build = await client.get("build")
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
-        listener = socket.create_server(("127.0.0.1", 0))
-        listener.setblocking(False)
-        port = listener.getsockname()[1]
-        server = RuntimeServer(kernel_wait.create_app(runtime, browser=tmp_path / "unbuilt"), runtime, port=port, runtime_owner="external")
-        async with anyio.create_task_group() as tasks:
-            await tasks.start(server.serve, [listener])
-            # 回环地址直连：不读环境里的代理设置。
-            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=30) as http:
-                yield http, build
-            await server.shutdown()
+    async with daemon() as hosted:
+        build = await hosted.kernel()
+        app = kernel_wait.create_app(hosted.runtime, browser=tmp_path / "unbuilt")
+        # 回环地址直连：不读环境里的代理设置。
+        async with doors.serving(hosted.runtime, app) as url, httpx.AsyncClient(base_url=url, trust_env=False, timeout=30) as http:
+            yield http, build
 
 
-async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tmp_path: Path) -> None:
-    async with _door(tmp_path) as (http, build):
+async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tmp_path: Path, daemon) -> None:
+    async with _door(daemon, tmp_path) as (http, build):
         answer = await http.post("/kernels/build/cell", json={"source": "for i in range(4000): print(i, 'x' * 40)"})
         assert answer.status_code == 200, answer.text
         assert answer.headers["content-type"].startswith("text/plain")
@@ -75,8 +55,8 @@ async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tm
         assert whole.text.splitlines()[-1] == "3999", whole.text[-300:]
 
 
-async def test_the_look_route_hands_back_the_glance(tmp_path: Path) -> None:
-    async with _door(tmp_path) as (http, _build):
+async def test_the_look_route_hands_back_the_glance(tmp_path: Path, daemon) -> None:
+    async with _door(daemon, tmp_path) as (http, _build):
         answer = await http.post("/kernels/build/look", json={"source": "1 + 1"})
         assert answer.status_code == 200, answer.text
         # 一眼的那一页：槽是 look，没有票（一眼不进历史）。
@@ -88,8 +68,8 @@ async def test_the_look_route_hands_back_the_glance(tmp_path: Path) -> None:
         )
 
 
-async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(tmp_path: Path) -> None:
-    async with _door(tmp_path) as (http, _build):
+async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(tmp_path: Path, daemon) -> None:
+    async with _door(daemon, tmp_path) as (http, _build):
         early = await http.post("/kernels/build/cell", json={"source": "import time\ntime.sleep(1.5)\nprint('done')", "timeout": 0.3})
         assert early.status_code == 200 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
@@ -112,8 +92,8 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(t
         assert missing.status_code == 404, missing.text
 
 
-async def test_refusals_say_why_and_submit_nothing(tmp_path: Path) -> None:
-    async with _door(tmp_path) as (http, build):
+async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon) -> None:
+    async with _door(daemon, tmp_path) as (http, build):
         for name in ("nobody", "board", "daemon"):
             missing = await http.post(f"/kernels/{name}/cell", json={"source": "1"})
             assert missing.status_code == 404 and name in missing.text, missing.text
@@ -136,7 +116,7 @@ async def test_refusals_say_why_and_submit_nothing(tmp_path: Path) -> None:
         assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)).reason == "reached"
 
 
-async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon) -> None:
     abandoned = anyio.Event()
     original = waiting.cell
 
@@ -148,7 +128,7 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(tmp_pa
             raise
 
     monkeypatch.setattr(waiting, "cell", watched)
-    async with _door(tmp_path) as (http, build):
+    async with _door(daemon, tmp_path) as (http, build):
         source = "import time\ntime.sleep(3)\nprint('done')"
         with pytest.raises(httpx.ReadTimeout):
             await http.post("/kernels/build/cell", json={"source": source, "timeout": 30, "silence": 30}, timeout=1)
@@ -158,9 +138,9 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(tmp_pa
         assert woke.reason == "reached" and woke.output == "done\n", woke
 
 
-async def test_a_kernel_in_a_group_is_reached_by_its_whole_identity(tmp_path: Path) -> None:
+async def test_a_kernel_in_a_group_is_reached_by_its_whole_identity(tmp_path: Path, daemon) -> None:
     # 组里的 kernel 身份带 /（design.rst 的“一组 kernel”）：三条路由收下整段身份。
-    async with _door(tmp_path) as (http, _build):
+    async with _door(daemon, tmp_path) as (http, _build):
         created = await http.post("/objects/daemon/commands/create", json={"name": "b", "parent": "build"})
         assert created.status_code == 200, created.text
         woke = await http.post("/kernels/build/b/wait", json={"timeout": 30, "silence": 30})
@@ -198,9 +178,9 @@ async def _ended(http: httpx.AsyncClient, name: str) -> None:
             query["after"] = answer.json()["cursor"]
 
 
-async def test_a_hold_counts_while_its_connection_is_open(tmp_path: Path) -> None:
+async def test_a_hold_counts_while_its_connection_is_open(tmp_path: Path, daemon) -> None:
     # 按住（design.rst 的“在场”的“按住由门来翻译”）：连接开着算一处，断开就摘掉，不要按住的一方说“松开”。
-    async with _door(tmp_path) as (http, _build):
+    async with _door(daemon, tmp_path) as (http, _build):
         async with http.stream("POST", "/kernels/build/attend") as held:
             assert held.status_code == 200 and held.headers["content-type"].startswith("text/event-stream"), held.headers
             assert "content-length" not in held.headers
@@ -216,8 +196,8 @@ async def test_a_hold_counts_while_its_connection_is_open(tmp_path: Path) -> Non
             assert missing.status_code == 404 and name in missing.text, missing.text
 
 
-async def test_a_recycled_kernel_ends_its_holds_and_a_new_life_starts_undeclared(tmp_path: Path) -> None:
-    async with _door(tmp_path) as (http, build):
+async def test_a_recycled_kernel_ends_its_holds_and_a_new_life_starts_undeclared(tmp_path: Path, daemon) -> None:
+    async with _door(daemon, tmp_path) as (http, build):
         async with http.stream("POST", "/kernels/build/attend") as held:
             lines = held.aiter_lines()
             assert await anext(lines) == "event: attending"

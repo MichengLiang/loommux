@@ -5,39 +5,12 @@
 
 import re
 import time
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from pathlib import Path
-from typing import Any
-
-import pytest
-from hypermorph import ObjectHandle, PythonClient, Runtime
 
 import kernel_wait
 
-pytestmark = pytest.mark.anyio
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
-
-@asynccontextmanager
-async def _kernel(tmp_path: Path) -> AsyncIterator[ObjectHandle[Any]]:
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        await runtime.submit(keeper.create, "build", str(tmp_path))
-        build = await client.get("build")
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
-        yield build
-
-
-async def test_a_look_answers_while_the_foreground_sleeps_and_leaves_no_trace(tmp_path: Path) -> None:
-    async with _kernel(tmp_path) as build:
+async def test_a_look_answers_while_the_foreground_sleeps_and_leaves_no_trace(idle_kernel) -> None:
+    async with idle_kernel() as build:
         assert (await kernel_wait.cell(build, "x = 41\nx")).output == "41\n"
         ticket = str(await build.submit("import time\ntime.sleep(5)"))
         running = await kernel_wait.wait(build, lambda state: state["cell"]["status"] == "running", timeout=10)
@@ -56,10 +29,10 @@ async def test_a_look_answers_while_the_foreground_sleeps_and_leaves_no_trace(tm
         assert after.output == "['x = 41\\nx', 'import time\\ntime.sleep(5)'] 41\n", after
 
 
-async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_thread(tmp_path: Path) -> None:
+async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_thread(idle_kernel) -> None:
     """唤醒在主线程的第一格之前登记；子壳里先跑的一眼若把它登记在子壳线程上，异步格子的中断就要等 30 秒睡完。"""
 
-    async with _kernel(tmp_path) as build:
+    async with idle_kernel() as build:
         assert (await kernel_wait.look(build, "1")).output == "1\n"
         ticket = str(await build.submit("import anyio\nawait anyio.sleep(30)"))
         running = await kernel_wait.wait(build, lambda state: state["cell"]["status"] == "running", timeout=10)

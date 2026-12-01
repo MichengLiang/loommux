@@ -5,30 +5,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypermorph import PythonClient, Runtime
 
 import kernel_wait
 from kernel_wait.kernel import Kernel
 
-pytestmark = pytest.mark.anyio
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
-
-async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon) -> None:
     """Hypermorph#112 的同一种造法：submit 照常改状态，再给一个字段非法值，物化失败，整个事务回滚；监督读不到这一格。"""
 
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        await runtime.submit(keeper.create, "build", str(tmp_path))
-        build = await client.get("build")
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+    async with daemon() as hosted:
+        runtime = hosted.runtime
+        build = await hosted.kernel()
         before = await runtime.snapshot("build")
 
         submit: Callable[..., Any] = Kernel.submit

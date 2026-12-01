@@ -1,0 +1,53 @@
+"""从 /proc、cgroup 与 systemd 用户实例看测试起的进程与 scope：回收、守夜人这些测试要看的外部状态。"""
+
+import subprocess
+from collections.abc import Callable, Collection, Sequence
+from pathlib import Path
+
+import anyio
+
+
+def marked(marks: Sequence[int]) -> dict[int, int]:
+    """此刻还活着的、命令行是 ``sleep <记号>`` 的进程：记号到进程号。僵尸不算：它已经死了，只等父进程收尸。"""
+
+    alive: dict[int, int] = {}
+    wanted = {str(mark): mark for mark in marks}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = (entry / "cmdline").read_bytes().split(b"\0")[:-1]
+            state = (entry / "stat").read_text().rsplit(")", 1)[1].split()[0]
+        except OSError:
+            continue
+        if len(argv) == 2 and argv[0] == b"sleep" and state != "Z" and (mark := wanted.get(argv[1].decode())) is not None:
+            alive[mark] = int(entry.name)
+    return alive
+
+
+def cgroup(pid: int) -> Path:
+    """进程所在的 cgroup 目录。"""
+
+    return Path("/sys/fs/cgroup" + Path(f"/proc/{pid}/cgroup").read_text().split("::", 1)[1].strip())
+
+
+def scopes(names: Collection[str]) -> list[str]:
+    """systemd 用户实例里描述是 ``kernel-wait <名字>`` 的 scope。"""
+
+    listed = subprocess.run(
+        ["systemctl", "--user", "list-units", "--type=scope", "--all", "--no-legend", "--plain"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    wanted = {f"kernel-wait {name}" for name in names}
+    return [line.split()[0] for line in listed.splitlines() if " ".join(line.split()[4:]) in wanted]
+
+
+async def until(check: Callable[[], object], *, within: float = 10) -> None:
+    """等 ``check`` 成立，最多 ``within`` 秒。"""
+
+    with anyio.fail_after(within):
+        # 等的是 /proc、/sys/fs/cgroup 与 systemd 上的外部状态（进程出现或退出、scope 被收走），没有可以等的事件，只能隔一会儿看一眼。
+        while not check():  # noqa: ASYNC110
+            await anyio.sleep(0.05)

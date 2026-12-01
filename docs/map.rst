@@ -27,7 +27,7 @@
    :F: kernel-wait：格子只启动，等待在别处。
    :A: AwayUndeclaredError, Daemon, Kernel, McpDoor, NameTakenError, NoParentError, NotAKernelError, OperatedSinceError, Presence, SlashInNameError, TimelessPolicyError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, mcp.py, presence.py, selection.py, sideband.py, waiting.py
-   :R: ← test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :R: ← keepers.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
    :S: ``-``
 
 ``kernel.py`` [L]
@@ -55,7 +55,7 @@
    :F: 守护者：托管它的应用 :func:`daemon`、``daemon`` 对象、每个 kernel 的监督与看板的读数；自动回收、在场簿在别的模块。
    :A: BOARD_SECONDS, NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, Daemon
    :R: → board.py, events.py, kernel.py, names.py, presence.py, process.py, reader.py, recycling.py, selection.py, mcp.py
-   :R: ← kernel_wait/, kernels.py, serving.py, test_board.py, test_groups.py, test_presence.py, test_reaping.py, test_recycling.py
+   :R: ← kernel_wait/, kernels.py, serving.py, keepers.py, test_board.py, test_groups.py, test_presence.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
 ``selection.py`` [M]
@@ -214,6 +214,13 @@
 
 ## tests
 
+``conftest.py`` [T]
+   :F: 全部测试共用的配置：守卫、后端与托管守护者的夹具。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ``test_board.py`` [M]
    :F: 看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（docs/reference/spec.rst 的"对象 board"）。
    :A: ``-``
@@ -263,7 +270,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_groups.py`` [S]
+``test_groups.py`` [T]
    :F: 一组 kernel（docs/explanation/design.rst 的“一组 kernel：名字就是组，回收带走子树”）：名字就是组，回收带走子树。
    :A: ``-``
    :R: → kernel_wait/, application.py
@@ -319,7 +326,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_lifeline.py`` [M]
+``test_lifeline.py`` [S]
    :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
    :A: ``-``
    :R: → kernel_wait/, process.py
@@ -375,14 +382,14 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_readings.py`` [S]
+``test_readings.py`` [T]
    :F: 看板的读数：这一生的 cgroup 的工作集。起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 
-``test_reaping.py`` [M]
+``test_reaping.py`` [S]
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
    :R: → kernel_wait/, application.py, process.py
@@ -421,5 +428,28 @@
    :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/reference/spec.rst 的"观察者的等"）。
    :A: ``-``
    :R: → waiting.py, events.py, kernel.py
+   :R: ← ``-``
+   :S: ``-``
+
+## tests/support
+
+``doors.py`` [T]
+   :F: 把一个 ASGI 应用挂在本机端口上。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``keepers.py`` [T]
+   :F: 在测试进程里托管守护者：Runtime、守护者与本地客户端，以及领一台空闲的 kernel。
+   :A: ``-``
+   :R: → kernel_wait/, application.py
+   :R: ← ``-``
+   :S: ``-``
+
+``procfs.py`` [T]
+   :F: 从 /proc、cgroup 与 systemd 用户实例看测试起的进程与 scope：回收、守夜人这些测试要看的外部状态。
+   :A: ``-``
+   :R: → ``-``
    :R: ← ``-``
    :S: ``-``

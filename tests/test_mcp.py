@@ -4,53 +4,30 @@
 """
 
 import re
-import socket
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import anyio
-import pytest
+import doors
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
-from hypermorph import ObjectHandle, PythonClient, Runtime
-from hypermorph.http.server import RuntimeServer
+from hypermorph import ObjectHandle, PythonClient
 
 import kernel_wait
 from kernel_wait.names import DAEMON_ID, PRESENCE_ID
 
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
 
 @asynccontextmanager
-async def _door(tmp_path: Path) -> AsyncIterator[tuple[str, PythonClient]]:
+async def _door(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[str, PythonClient]]:
     """守护者与挂着 MCP 门的服务器；交回 MCP 的地址与一个本地客户端。"""
 
     door = kernel_wait.McpDoor()
-    async with (
-        Runtime() as runtime,
-        kernel_wait.daemon(runtime, nobody_stops, mcp=door),
-        PythonClient.local(runtime) as client,
-    ):
-        listener = socket.create_server(("127.0.0.1", 0))
-        listener.setblocking(False)
-        port = listener.getsockname()[1]
-        app = kernel_wait.create_app(runtime, browser=tmp_path / "unbuilt", mcp=door)
-        server = RuntimeServer(app, runtime, port=port, runtime_owner="external")
-        async with anyio.create_task_group() as tasks:
-            await tasks.start(server.serve, [listener])
-            yield f"http://127.0.0.1:{port}/mcp/", client
-            await server.shutdown()
+    async with daemon(mcp=door) as hosted:
+        app = kernel_wait.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
+        async with doors.serving(hosted.runtime, app) as url:
+            yield f"{url}/mcp/", hosted.client
 
 
 def _session(url: str) -> Client[StreamableHttpTransport]:
@@ -81,8 +58,8 @@ def _held(kernels: dict[str, Any], name: str) -> int:
     return kernels.get(name, {}).get("attendees", 0)
 
 
-async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_another(tmp_path: Path) -> None:
-    async with _door(tmp_path) as (url, client), _session(url) as session:
+async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_another(tmp_path: Path, daemon) -> None:
+    async with _door(daemon, tmp_path) as (url, client), _session(url) as session:
         tools = {tool.name: tool for tool in await session.list_tools()}
         assert set(tools) == {"use", "cell", "look", "wait", "interrupt", "restart", "recycle"}
         # 交回那一页的工具声明宿主的结果上限；cell、look 只收一段文字。
@@ -136,8 +113,8 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert not refused and page.splitlines()[1:] == ["again"], page
 
 
-async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path: Path) -> None:
-    async with _door(tmp_path) as (url, client):
+async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path: Path, daemon) -> None:
+    async with _door(daemon, tmp_path) as (url, client):
         async with _session(url) as first, _session(url) as second:
             assert not (await _call(first, "use", name="a", create=True, cwd=str(tmp_path)))[0]
             assert not (await _call(first, "use", name="b", create=True, cwd=str(tmp_path)))[0]
@@ -156,12 +133,12 @@ async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path:
         assert set(kernels) >= {"a", "b"}
 
 
-async def test_the_daemon_ends_sessions_and_lets_go_before_it_closes_kernels(tmp_path: Path) -> None:
+async def test_the_daemon_ends_sessions_and_lets_go_before_it_closes_kernels(tmp_path: Path, daemon) -> None:
     # 守护者收尾时会话还连着：会话管理先结束各条流、松开按住，再收 kernel；不挂住，也不在收掉的 kernel 上投“走了”。
     # 客户端在外层：门先关，它后结束（发 DELETE 连不上，只记一条日志）。
     async with AsyncExitStack() as outside:
         with anyio.fail_after(30):
-            async with _door(tmp_path) as (url, client):
+            async with _door(daemon, tmp_path) as (url, client):
                 session = await outside.enter_async_context(_session(url))
                 assert not (await _call(session, "use", name="a", create=True, cwd=str(tmp_path)))[0]
                 await _attendees(client, lambda kernels: _held(kernels, "a") == 1)

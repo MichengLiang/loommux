@@ -24,14 +24,7 @@ from kernel_wait.presence import Arrived, Left, NotAKernelError, Presence
 from kernel_wait.recycling import _recycle, recycle_idle
 from kernel_wait.selection import AwayUndeclaredError, Filter, Group
 
-pytestmark = pytest.mark.anyio
-
 HISTORY = Path("/nonexistent/history.sqlite")
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @asynccontextmanager

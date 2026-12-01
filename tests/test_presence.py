@@ -8,7 +8,6 @@ from functools import partial
 from typing import Any
 
 import anyio
-import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
 from kernel_wait.application import _kernel_life
@@ -16,13 +15,6 @@ from kernel_wait.attendance import attending, until_gone
 from kernel_wait.kernel import Kernel
 from kernel_wait.names import PRESENCE_ID
 from kernel_wait.presence import Arrived, Left, Presence
-
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 async def until(handle: ObjectHandle[Any], predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:

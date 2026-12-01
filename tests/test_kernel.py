@@ -14,21 +14,15 @@ from typing import Any
 import anyio
 import pytest
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime, StateUpdate
+from testguards.tiers import tier
 
 from kernel_wait import delivery
 from kernel_wait import kernel as kernel_module
 from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
 from kernel_wait.kernel import Kernel, OperatedSinceError
 
-pytestmark = pytest.mark.anyio
-
 # 监督在就绪时交来这一生的历史库；这些测试不翻历史，一个不存在的路径就够。
 HISTORY = Path("/nonexistent/history.sqlite")
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @asynccontextmanager
@@ -133,6 +127,7 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
 
 
 @pytest.fixture
+@tier("integration")
 def group() -> Iterator[tuple[subprocess.Popen[bytes], subprocess.Popen[bytes]]]:
     """一个自成一组的 sleep 当“kernel 进程”，同组里另一个 sleep 代表监视起的子进程。
 

@@ -18,13 +18,6 @@ import kernel_wait
 from kernel_wait.events import CellFinished, CellRunning
 from kernel_wait.kernel import Kernel
 
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
 
 def _library(path: Path, rows: list[tuple[int, str, str | None]]) -> Path:
     """照 IPython 的表写一个只有一个会话的历史库：每行（格子号, 输入, 输出）；输出为 None 时不写那一行。"""
@@ -127,15 +120,8 @@ async def test_history_is_refused_while_there_is_no_life_to_read(tmp_path: Path)
         assert "kernel 正在回收" in await refused(handle)
 
 
-def nobody_stops() -> None:
-    pass
-
-
-async def test_the_daemon_reads_the_life_it_runs(tmp_path: Path) -> None:
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        await runtime.submit(keeper.create, "build", str(tmp_path))
-        build = await client.get("build")
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+async def test_the_daemon_reads_the_life_it_runs(idle_kernel) -> None:
+    async with idle_kernel() as build:
         tickets = []
         for source in ("a = 41", 'print("a is", a)', "a + 1"):
             woke = await kernel_wait.cell(build, source, timeout=30)

@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 import sys
 
+import pytest
+
 # 子进程：包按需导入公开的名字，这条测试要看的是一个从未导入过子模块的解释器。
 _SAME_APPLICATION_EVERY_TIME = """
 import importlib
@@ -19,6 +21,7 @@ assert callable(first) and first.__name__ == "daemon", first
 """
 
 
+@pytest.mark.integration
 def test_the_hosted_application_is_the_same_function_however_often_it_is_read() -> None:
     """Python 导入子模块时把它设成父包的同名属性；模块与公开的应用同名时，第二次取到的是模块。"""
 

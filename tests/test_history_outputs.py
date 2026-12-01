@@ -11,30 +11,15 @@ from pathlib import Path
 from typing import Any
 
 import anyio
-import pytest
-from hypermorph import ObjectHandle, PythonClient, Runtime
+from hypermorph import ObjectHandle
 from IPython.core.history import HistoryAccessor
 
 import kernel_wait
 
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def nobody_stops() -> None:
-    pass
-
 
 @asynccontextmanager
-async def _build(tmp_path: Path) -> AsyncIterator[tuple[ObjectHandle[Any], Path]]:
-    async with Runtime() as runtime, kernel_wait.daemon(runtime, nobody_stops) as keeper, PythonClient.local(runtime) as client:
-        await runtime.submit(keeper.create, "build", str(tmp_path))
-        build = await client.get("build")
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+async def _build(idle_kernel: Any) -> AsyncIterator[tuple[ObjectHandle[Any], Path]]:
+    async with idle_kernel() as build:
         woke = await kernel_wait.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
         yield build, Path(woke.output.strip())
 
@@ -58,7 +43,7 @@ async def _stored(path: Path, mark: str, *, until: str | None = None) -> str | N
             await anyio.sleep(0.05)
 
 
-async def test_each_cell_keeps_the_same_output_as_the_kernel_object(tmp_path: Path) -> None:
+async def test_each_cell_keeps_the_same_output_as_the_kernel_object(idle_kernel) -> None:
     cells = [
         'import sys\nprint("out_1"); print("err_1", file=sys.stderr)',
         'import asyncio\nawait asyncio.sleep(0)\nprint("async_2")',
@@ -67,7 +52,7 @@ async def test_each_cell_keeps_the_same_output_as_the_kernel_object(tmp_path: Pa
         "!echo bang_5",
         "%%bash\necho bash_6; echo bash_err_6 >&2",
     ]
-    async with _build(tmp_path) as (build, path):
+    async with _build(idle_kernel) as (build, path):
         for number, source in enumerate(cells, start=1):
             woke = await kernel_wait.cell(build, source, timeout=30)
             assert woke.state["cell"]["status"] in ("ok", "error"), woke
@@ -76,8 +61,8 @@ async def test_each_cell_keeps_the_same_output_as_the_kernel_object(tmp_path: Pa
             assert await _stored(path, mark, until=woke.output[-8:]) == woke.output, number
 
 
-async def test_looks_watches_and_the_environment_stay_out_of_the_history(tmp_path: Path) -> None:
-    async with _build(tmp_path) as (build, path):
+async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_kernel) -> None:
+    async with _build(idle_kernel) as (build, path):
         assert (await kernel_wait.look(build, 'print("look_out"); 7', timeout=30)).state["glance"]["status"] == "ok"
         source = (
             "from kernel_wait import notify\n"
@@ -96,17 +81,17 @@ async def test_looks_watches_and_the_environment_stay_out_of_the_history(tmp_pat
         assert not any("watch_says" in (output or "") for _, _, output in rows), rows
 
 
-async def test_output_arriving_after_the_cell_finished_is_appended(tmp_path: Path) -> None:
+async def test_output_arriving_after_the_cell_finished_is_appended(idle_kernel) -> None:
     source = 'import threading, time\nthreading.Thread(target=lambda: (time.sleep(0.5), print("late_7"))).start()\nprint("early_7")'
-    async with _build(tmp_path) as (build, path):
+    async with _build(idle_kernel) as (build, path):
         woke = await kernel_wait.cell(build, source, timeout=30)
         assert woke.output == "early_7\n", woke
         # 之后不交新的请求：线程的打印归到最近一次请求，也就是这一格。
         assert await _stored(path, "early_7", until="late_7") == "early_7\nlate_7\n"
 
 
-async def test_a_running_cell_is_written_only_when_it_finishes(tmp_path: Path) -> None:
-    async with _build(tmp_path) as (build, path):
+async def test_a_running_cell_is_written_only_when_it_finishes(idle_kernel) -> None:
+    async with _build(idle_kernel) as (build, path):
         ticket = str(await build.submit('import time\nprint("started_8", flush=True)\ntime.sleep(2)\nprint("ended_8")'))
         woke = await kernel_wait.wait(build, lambda state: "started_8" in state["output"], timeout=30)
         assert woke.reason == "reached", woke
@@ -115,7 +100,7 @@ async def test_a_running_cell_is_written_only_when_it_finishes(tmp_path: Path) -
         assert await _stored(path, "started_8", until="ended_8") == "started_8\nended_8\n"
 
 
-async def test_a_cell_that_prints_nothing_keeps_an_empty_output(tmp_path: Path) -> None:
-    async with _build(tmp_path) as (build, path):
+async def test_a_cell_that_prints_nothing_keeps_an_empty_output(idle_kernel) -> None:
+    async with _build(idle_kernel) as (build, path):
         await kernel_wait.cell(build, "quiet_9 = 1", timeout=30)
         assert await _stored(path, "quiet_9", until="") == ""

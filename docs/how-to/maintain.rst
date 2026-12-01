@@ -26,13 +26,20 @@
 
 .. code-block:: sh
 
-   just check     # docparts check：代码、测试、地图、文章、文章里的例子、源码包；输入没变时只报一行
+   just t         # 改代码中：单元层，串行，几秒；just t tests/test_look.py 跑这些路径里的全部测试，8 个 worker
+   just test      # 全部测试，8 个 worker，不量覆盖率；参数原样交给 pytest
+   just stress    # 偶发时、改了并发与收尾的代码时：只给两个核跑全量
+   just check     # 门禁：docparts check（代码、测试、地图、文章、文章里的例子、源码包；输入没变时只报一行）
                   # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、副本的离线核对、起真守护进程的浏览器冒烟
    just map       # 改了源码以后重算 docs/map.rst
    just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
    just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
    just web       # 构建页面到 src/kernel_wait/browser（不进 Git）
    just serve     # 先构建页面，再起守护进程：http://127.0.0.1:8811/ 是页面，/inspector 是检查器
+
+测试分几层、写新测试用哪个夹具、怎样等、什么时候跑什么，见 :doc:`../explanation/testing`。门禁专用的 pytest 参数（并行与覆盖率）
+写在 ``pyproject.toml`` 的 ``[tool.docparts] pytest``，平时的 pytest 不背它们。
+
 
 ## 页面工程
 

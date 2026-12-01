@@ -5,6 +5,26 @@ default:
 python := justfile_directory() / "../../.venv/bin/python"
 web_dir := justfile_directory() / "src/kernel_wait/web"
 
+# 上次失败的先跑；不量覆盖率（docs/explanation/testing.rst 的时刻表）。
+# 改代码中：不给路径跑单元层，串行，几秒；给路径跑这些路径里的全部测试，8 个 worker。
+t *paths:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -z "{{ paths }}" ]; then
+        # 单元层一共几秒，起 worker 的时间比测试本身还长，所以串行。
+        exec {{ python }} -m pytest --basetemp=tmp/pytest-t -m "not integration" --ff tests
+    else
+        exec {{ python }} -m pytest --basetemp=tmp/pytest-t -n 8 --dist worksteal --ff {{ paths }}
+    fi
+
+# 想看全部测试、不要覆盖率时；参数原样交给 pytest，例如 just test -k reaping。
+test *args:
+    {{ python }} -m pytest --basetemp=tmp/pytest-test -n 8 --dist worksteal tests {{ args }}
+
+# 偶发时、改了并发与收尾的代码时：只给两个核跑全量，让“机器慢”这个条件常常出现（docs/explanation/testing.rst 的“判据只取决于被测的树”）。
+stress *args:
+    taskset -c 0,1 {{ python }} -m pytest --basetemp=tmp/pytest-stress -n 8 --dist worksteal tests {{ args }}
+
 # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
 story:
     uv run python story/journey.py
@@ -17,8 +37,9 @@ serve *args: web
 web: _web-deps
     cd {{web_dir}} && pnpm build
 
-# 门禁：docparts check 分车道同时跑代码（ruff、格式、basedpyright、complexipy）、测试、地图与文章、文章里的例子、
-# 源码包，并核对地图与阅读文档仍与源一致；输入没变时只报一行、不重跑。它从 workbench 根运行，用的是工作区共享的环境。
+# 门禁（提交一包、收桌前）：docparts check 分车道同时跑代码（ruff、格式、basedpyright、complexipy）、测试（8 个 worker 与覆盖率，
+# 参数在 pyproject 的 [tool.docparts] pytest）、地图与文章、文章里的例子、源码包，并核对地图与阅读文档仍与源一致；输入没变时只报
+# 一行、不重跑。它从 workbench 根运行，用的是工作区共享的环境。
 # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、壳与组件副本的离线核对，与起真守护进程的浏览器冒烟。
 check: _web-deps
     cd {{justfile_directory()}}/../.. && uv run --package kernel-wait docparts check {{justfile_directory()}}

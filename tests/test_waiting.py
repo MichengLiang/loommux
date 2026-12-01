@@ -16,13 +16,6 @@ from kernel_wait import waiting
 from kernel_wait.events import CellFinished, CellRunning, WatchFinished, WatchOutput, WatchStarted
 from kernel_wait.kernel import Kernel
 
-pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
 
 class Lamp(LiveObject):
     level: int = 0

@@ -14,14 +14,8 @@ import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
 from hypermorph import PythonClient
 
-pytestmark = pytest.mark.anyio
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
+@pytest.mark.integration
 async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
     command = [
         sys.executable,
