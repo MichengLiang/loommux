@@ -121,3 +121,31 @@ async def test_a_looks_semicolon_is_its_own_not_the_last_cells(idle_kernel) -> N
         # 前台格子照旧：以分号结尾不显示；魔法命令转换以后才是 Python，分词不出错。
         assert (await kernel_wait.cell(build, "3;")).output == ""
         assert (await kernel_wait.look(build, "%pwd")).output.endswith("'\n")
+
+
+async def test_a_look_leaves_the_foregrounds_figures_to_the_foreground(idle_kernel, gate) -> None:
+    """前台画了图、还没结束时看一眼：图不进这一眼，前台的图也不被关掉，前台结束时由它冲出；一眼里 ``display(fig)`` 照常出图
+    （kernel-wait#013）。"""
+
+    held = gate("foreground")
+    async with idle_kernel() as build:
+        assert (await kernel_wait.cell(build, "import matplotlib.pyplot as plt", timeout=30)).state["cell"]["status"] == "ok"
+        # 画完图再报一声，测试等到这一声才看：一眼开始时前台一定已经画了图，判据不靠前台跑得快慢。
+        drawing = "fig = plt.figure(); plt.plot([1, 2, 3])\nprint('drawn', flush=True)\n" + held.holds + "print('open', plt.get_fignums())"
+        ticket = str(await build.submit(drawing))
+        drawn = await kernel_wait.wait(build, lambda state: "drawn" in kernel_wait.as_text(state["output"]), timeout=20)
+        assert drawn.reason == "reached", drawn
+        try:
+            seen = await kernel_wait.look(build, "1 + 1", timeout=20, silence=20)
+            assert seen.parts == ["2\n"], seen
+            shown = await kernel_wait.look(build, "display(fig)", timeout=20, silence=20)
+            (picture,) = [part for part in shown.parts if not isinstance(part, str)]
+            assert picture["data"]["image/png"].startswith("iVBOR"), shown
+        finally:
+            held.open()
+        done = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=20, silence=20)
+        assert done.reason == "reached", done
+        # 前台的图还开着，前台这一格结束时由主线程冲出，进它自己的输出。
+        words, figure = done.parts
+        assert words == "drawn\nopen [1]\n" and not isinstance(figure, str), done
+        assert figure["data"]["image/png"].startswith("iVBOR"), done

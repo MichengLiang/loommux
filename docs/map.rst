@@ -213,6 +213,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``figures.py`` [T]
+   :F: kernel 里：前台画的图不归看一眼，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.figures``）。
+   :A: load_ipython_extension
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ``history.py`` [M]
    :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
    :A: READ_SECONDS, Outputs, load_ipython_extension

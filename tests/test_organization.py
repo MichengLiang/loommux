@@ -75,7 +75,11 @@ _BOUNDARIES = {
         ("serving", "observer", "keeper", "door", "in_kernel"),
         ("anyio", "pydantic", "IPython", "jupyter_client", "fastapi"),
     ),
-    ",".join(_extensions()): (("cli", "serving", "observer", "keeper", "door"), ("hypermorph", "fastapi", "fastmcp", "psutil", "pydantic")),
+    ",".join(_extensions()): (
+        ("cli", "serving", "observer", "keeper", "door"),
+        # matplotlib：figures 认 inline 后端的回调只看模块名，开机不为它导入（:ref:`看一眼：不走格子的一扇门`）。
+        ("hypermorph", "fastapi", "fastmcp", "psutil", "pydantic", "matplotlib"),
+    ),
     "kernel_wait.observer.waiting": (
         ("keeper", "door", "in_kernel", "serving"),
         ("jupyter_client", "fastapi", "fastmcp", "psutil", "IPython"),

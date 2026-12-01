@@ -43,3 +43,19 @@ matplotlib 的 inline 后端把 ``flush_figures`` 挂在 IPython 的 ``post_exec
 * 看一眼之后，前台开着的图仍开着，前台这一格结束时照常冲出来，进前台这一格的输出。
 * 一眼里显式 ``display(fig)`` 的图照常进这一眼的输出。
 * kernel 开机不为此导入 matplotlib（:ref:`约束 <代码住在哪里：按进程分包，合同守着方向::约束>` 的开机预算）。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/013-glance-steals-figures.rst``）
+
+在触发 ``post_execute`` 的那一刻按线程分：新扩展 ``src/kernel_wait/in_kernel/figures.py`` 包住 shell 实例上的
+``events.trigger``，``post_execute`` 在主线程以外触发时，照 IPython 的 ``EventManager.trigger`` 依次调一份回调表的拷贝，跳过
+``matplotlib_inline.backend_inline`` 的回调（按模块认），别的回调照常，异常照它的规矩接住报出；主线程上与别的事件原样。不临时换掉
+共用的回调表：主线程可能同时触发 ``post_execute``。不去换掉挂上的 ``flush_figures``：它挂得可能晚于开机，``%matplotlib inline``
+再执行又会挂回原版（设计在 ``docs/explanation/glance.rst``，约束表与“考虑过、因何不取”）。扩展登记在 ``keeper/process.py`` 的
+``--ext`` 清单，开机不导入 matplotlib（``tests/test_organization.py`` 的开机边界把 ``matplotlib`` 加进了不许出现的第三方包）。
+
+测试：``tests/test_look.py::test_a_look_leaves_the_foregrounds_figures_to_the_foreground``，真 kernel，前台画完图报一声 ``drawn``
+再停在闸门上（判据不靠快慢）：看一眼 ``1 + 1`` 的分段只有 ``["2\n"]``；一眼里 ``display(fig)`` 出一段带 PNG 的图；放行以后前台
+这一格的输出是 ``["drawn\nopen [1]\n", 图]``，图还开着、由主线程冲出。反向：从 ``--ext`` 清单拿掉 figures，这条测试失败，一眼的
+分段里多出前台那张 ``<Figure size 640x480 with 1 Axes>``。
