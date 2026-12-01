@@ -27,7 +27,8 @@ import { ago, moment, useNow } from './ago'
 import { matches, word } from './find'
 import { byGroup, depthOf } from './group'
 import { type Presence, presenceText } from './presence'
-import { ConditionBar, type Group, type Idleness, RecycleSelected } from './recycle-bar'
+import { ConditionBar, type Group, type Idleness, RecycleSelected, Results } from './recycle-bar'
+import { useRecycle } from './recycle'
 import { fieldOf, memberOf, said } from './view'
 
 interface Row extends Idleness, Presence {
@@ -364,11 +365,19 @@ export function BoardTable({
   const now = useNow()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [sort, setSort] = useState<Sort>({ by: 'kernel', desc: false })
+  const recycling = useRecycle()
   const kernels = fieldOf(live.view, 'kernels')
   const all = Object.entries((kernels?.value ?? {}) as unknown as Record<string, Row>).sort(
     ([left], [right]) => byGroup(left, right),
   )
-  if (kernels === undefined || all.length === 0) return null
+  if (kernels === undefined) return null
+  // 一行都没有时不画表；刚收掉的是最后一台时，这一次回收的结果仍要看得见。
+  if (all.length === 0)
+    return recycling.results.length === 0 ? null : (
+      <section aria-label={kernels.title ?? '看板'}>
+        <Results results={recycling.results} />
+      </section>
+    )
   const needle = word(query)
   /*
     排序只作用于这张表：表是拿来看的读数，顺序就是意思。卡片不跟着排——一张卡片是一块“此刻”的块，谁上谁下不表达优先级，
@@ -409,7 +418,12 @@ export function BoardTable({
         回收条拿到的是全部行，不是屏幕上这一份：收一个 kernel 会带走整组，确认框里要能说出此刻不在屏幕上的孩子；勾选也
         不随查找清空。屏幕上的过滤与排序不改变回收的依据。
       */}
-      <RecycleSelected rows={all} selected={selected} onSelect={setSelected} />
+      <RecycleSelected
+        rows={all}
+        selected={selected}
+        onSelect={setSelected}
+        recycling={recycling}
+      />
       {GROUPS.map(([group, title, hint]) => (
         <GroupSection
           key={group}

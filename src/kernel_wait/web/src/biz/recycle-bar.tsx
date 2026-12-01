@@ -32,7 +32,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useIsMobile } from '@/hooks/use-mobile'
 
 import { descendantsOf } from './group'
-import { recycleSeen } from './recycle'
+import type { Recycling, Result } from './recycle'
 
 export interface Idleness {
   status: string
@@ -58,38 +58,13 @@ const RUNNING: readonly (readonly [Running, string])[] = [
   ['only', '只选'],
 ]
 
-interface Result {
-  name: string
-  text: string
-}
-
 type Chosen = readonly (readonly [string, Idleness])[]
 
 interface Props {
   rows: Chosen
   selected: ReadonlySet<string>
   onSelect: (names: ReadonlySet<string>) => void
-}
-
-/** 逐个回收选中的：各自的结果各自报，一个被拒不拦着下一个。 */
-function useRecycle() {
-  const caller = useCaller()
-  const baseUrl = useBaseUrl()
-  const [busy, setBusy] = useState(false)
-  const [results, setResults] = useState<readonly Result[]>([])
-  const recycle = async (chosen: Chosen) => {
-    setBusy(true)
-    const done: Result[] = []
-    for (const [name, row] of chosen) {
-      done.push({
-        name,
-        text: (await recycleSeen(name, row.touched, { caller, baseUrl })) ?? '收了',
-      })
-    }
-    setResults(done)
-    setBusy(false)
-  }
-  return { busy, results, recycle }
+  recycling: Recycling
 }
 
 function Confirm({
@@ -158,7 +133,7 @@ function Confirm({
   )
 }
 
-function Results({ results }: { results: readonly Result[] }) {
+export function Results({ results }: { results: readonly Result[] }) {
   if (results.length === 0) return null
   return (
     <ul aria-label="回收的结果" className="text-sm">
@@ -353,8 +328,8 @@ export function ConditionBar({
 }
 
 /** 选中的那些：结果报在这里，浮动条在选中时出现。全页一份，选中的可以来自两组。 */
-export function RecycleSelected({ rows, selected, onSelect }: Props) {
-  const { busy, results, recycle } = useRecycle()
+export function RecycleSelected({ rows, selected, onSelect, recycling }: Props) {
+  const { busy, results, recycle } = recycling
   const chosen = rows.filter(([name]) => selected.has(name))
   return (
     <>

@@ -33,15 +33,12 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
   await expect(card.getByText('空闲')).toBeVisible()
 })
 
-test('看板写着最后操作；照筛选选中、存成自动回收再关掉；勾一个、确认，它带着看到的最后操作被回收，行随之消失', async ({
+test('看板写着最后操作；照筛选选中、存成自动回收再关掉；勾一个、确认，它带着看到的最后操作被回收，行随之消失，回收的结果留着', async ({
   page,
   request,
 }) => {
-  /*
-    看板里另留一台 keep：回收最后一台时，整块看板换成“还没有 kernel”，回收的结果随之不在，机器慢时一眼都看不到。这条用例
-    测的是回收的结果，所以不让 stale 成为最后一台。
-  */
-  await Promise.all([kernel(request, 'stale'), kernel(request, 'keep')])
+  // stale 是这个守护者唯一的一台：收掉它，看板没有行了，这一次回收的结果仍要在。
+  await kernel(request, 'stale')
 
   await page.goto('/#/kernels')
   await expect(page.getByRole('region', { name: '自动回收' })).toContainText('关：')
@@ -82,6 +79,8 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
   await expect(board.getByRole('row').filter({ hasText: 'stale' })).toHaveCount(0, {
     timeout: 20_000,
   })
+  // 行没了、看板空了以后，结果还在：说的是这一次回收，留到下一次回收或离开这一页。
+  await expect(board.getByRole('list', { name: '回收的结果' })).toContainText('stale：收了')
 })
 
 test('在场：点一下的 kernel 进有声明的一组，看板与卡片写着刚刚在场；这一组按离开多久选中，存成这一组的自动回收再关掉', async ({
