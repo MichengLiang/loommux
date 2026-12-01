@@ -157,10 +157,10 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 （``Group``）：``declared`` 是有人声明过在场的一家，``undeclared`` 是没有的（见对象 ``presence``）；一行在哪一组，看它那一行的
 ``last_seen`` 是不是 None。
 
-* ``idle_minutes``（标题“最后操作超过（分钟）”）：``int``（不小于 1）或 None。一行的 ``touched`` 早于此刻减去这么多分钟
+* ``idle_minutes``（标题“最后操作超过（分钟）”）：``int``（不小于 1）或 None。一行的 ``touched`` 不晚于此刻减去这么多分钟
   才合；None 是不按时间筛。
 * ``away_minutes``（标题“离开超过（分钟）”）：``int``（不小于 1）或 None。一行所在的那一家此刻没人
-  按住（``attendees`` 为 0）、且 ``last_seen`` 早于此刻减去这么多分钟才合；None 是不按它筛。只对 ``declared`` 一组：对
+  按住（``attendees`` 为 0）、且 ``last_seen`` 不晚于此刻减去这么多分钟才合；None 是不按它筛。只对 ``declared`` 一组：对
   ``undeclared`` 写了它，``select`` 与 ``set_recycle_when`` 抛 ``AwayUndeclaredError``。
 * ``running``（标题“在跑的”）：``exclude``（不选在跑的）、``include``（也选）、``only``（只选在跑的）。“在跑”是看板那一行的
   ``running``。
@@ -206,7 +206,7 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
      - 工作目录（绝对路径）
    * - ``pid``
      - ``int | None``
-     - kernel 进程号；进程不在时为 None
+     - kernel 进程号；进程不在时为 None。重启中仍是旧一生的，新一生就绪时换成新的
    * - ``launch``
      - ``int``
      - 第几次拉起：申请时为 1，每次 ``restart`` 加一。重启不归零的票号与它无关
@@ -305,11 +305,11 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
      - 无
    * - ``dead``
      - 进程已退出
-     - 进程自己退出了（崩溃、被杀、``os._exit``）
+     - 进程自己退出了：崩溃、被杀或 os._exit
      - ``history``、``restart``、``recycle``
    * - ``failed``
      - 没能启动
-     - 进程没能启动
+     - 进程没能启动，原因在“进程的问题”
      - ``restart``、``recycle``
 
 “含义”一列就是取值的解释，检查器悬停时显示。
@@ -319,7 +319,8 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 * 拉起成功 ``starting → idle``；失败 ``→ failed``。
 * ``submit`` 使 ``idle → busy``；这一格结束（不论成败）使 ``busy → idle``。
 * ``restart`` 使状态变成 ``restarting``、``launch`` 加一；旧一生派生的全部进程随之收掉，旧一生的历史随之删掉。重启
-  完成 ``→ idle``，这时还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``；重启时进程起不来 ``→ failed``。
+  完成 ``→ idle``，这时还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``；重启时进程起不来 ``→ failed``，
+  它们同样记为 ``lost``。
 * 进程自己退出 ``→ dead``，还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``，``error`` 写明退出码。
   这一生派生的进程不收，留到 ``restart`` 或 ``recycle``。
 * ``look`` 不改 ``status``：一眼走子壳，与前台这一格无关。
@@ -1056,7 +1057,8 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
      - 做什么，交回什么
    * - ``use(name=None, create=False, cwd=None, parent=None)``
      - 不给 ``name``：第一行 ``默认：NAME``（还没有时 ``默认：还没有，先 use 一台``），第二行 ``守护者此刻的 kernel：``，此后每个
-       kernel 一行 ``  名字  状态  工作目录  最后操作 MM-DD HH:MM``（有 ``error`` 时状态写成 ``状态：error``）。给了 ``name``：
+       kernel 一行 ``  名字  状态  工作目录  最后操作 MM-DD HH:MM``（有 ``error`` 时状态写成 ``状态：error``），一个都没有时一行
+       ``  （没有）``。给了 ``name``：
        ``create`` 时照 ``daemon`` 的 ``create(name, cwd, parent)`` 申请，身份是 ``parent/name``；把它（名字与那一生）设为这个会话的
        默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了NAME（状态，工作目录）。……`` 或 ``设为默认：NAME（……）。……``
    * - ``cell(source)``、``look(source)``
@@ -1072,8 +1074,9 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
 
 拒绝交回 ``isError``，内容是一句原因，什么都不交：
 
-* 没有这个 kernel：``没有叫 NAME 的 kernel``（与门的 404 同一句）；守卫拒收、格子头不对、同一个说法两处都说了、``--kernel``
-  指的不是交到的那一台：门的 409、422 交回的那一句。
+* 没有这个 kernel：``没有叫 NAME 的 kernel``（与门的 404 同一句）；守卫拒收、格子头不对：门的 409、422 交回的那一句。
+  ``cell``、``look`` 只收一段源码、交给 ``--kernel`` 指的那一台，所以门上“同一个说法两处都说了”“``--kernel`` 指的不是交到的
+  那一台”这两种拒绝从这里到不了。
 * 没写 kernel、会话也没有默认：``这个会话还没有默认，格子头也没写 --kernel：先 use``。
 * 默认的那一台已经不是记下的那一生（回收了，或同名又开了一台）：``默认的那一台（NAME）已经不在了，先 use``。
 * ``use`` 设的那一台正在回收：``kernel NAME 正在回收，设不成默认``；没写 ``create`` 却给了 ``cwd`` 或 ``parent``：
@@ -1094,7 +1097,8 @@ kernel，几个会话把同一台设成默认也一样。一条在这个会话�
 ## 收束与所有权
 
 * 守护者拥有它拉起的 kernel 进程、每一生的 cgroup、它们的通信目录与它打开的对象。退出时先收掉全部进程（每一生写
-  ``cgroup.kill``），再结束对象，最后删除通信目录；观察者读到最终状态后正常结束。
+  ``cgroup.kill``），再结束对象，最后删除通信目录；观察者读到最终状态后正常结束。给了 MCP 门时，收进程之前先结束它的各个
+  会话与流，松开全部按住（见“MCP 门”）。
 * 守护者来不及收尾就消失时，每一生的守夜人收掉这一生：删掉它的目录，写 ``cgroup.kill``。
 * 观察者拥有自己的观察与等待；取消它们不影响守护者与 kernel。
 * kernel 里的变量与环境属于 kernel，随进程结束。这一生的历史属于这一生：重启、回收、守护者退出时删掉；进程自己退出时

@@ -93,7 +93,7 @@ class Daemon(LiveObject):
         :param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。
         :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
         :param parent: 放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。
-        :raises NameTakenError: 身份已经被占用（包括 daemon 与 board）。
+        :raises NameTakenError: 身份已经被占用（包括 daemon、board 与 presence）。
         :raises SlashInNameError: 名字里有 ``/``。
         :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
         """

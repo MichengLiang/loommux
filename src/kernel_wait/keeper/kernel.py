@@ -58,7 +58,7 @@ class Kernel(LiveObject):
     touched: Annotated[
         datetime,
         Title("最后操作"),
-        Description("申请、交一格、看一眼、中断、重启、回收的时刻，取最近的一次；看、翻历史与 kernel 自己的动静不算"),
+        Description("申请、交一格、看一眼、中断、重启、回收的时刻，取最近的一次；观察、翻历史与 kernel 自己的动静不算"),
     ] = state_field(default_factory=wall_clock)
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     # 这一格没跑完，它打印的都是此刻，不裁。

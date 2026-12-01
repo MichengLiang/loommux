@@ -32,7 +32,7 @@
     "commands": [
       {
         "cli": "create",
-        "help": "申请一个 kernel。\n\n当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n:param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。\n:param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。\n:param parent: 放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。\n:raises NameTakenError: 身份已经被占用（包括 daemon 与 board）。\n:raises SlashInNameError: 名字里有 ``/``。\n:raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。\n\n取值约束：\n    name（名字）: 长度至少 1\n    cwd（工作目录）\n    parent（放进哪一组）",
+        "help": "申请一个 kernel。\n\n当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n:param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。\n:param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。\n:param parent: 放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。\n:raises NameTakenError: 身份已经被占用（包括 daemon、board 与 presence）。\n:raises SlashInNameError: 名字里有 ``/``。\n:raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。\n\n取值约束：\n    name（名字）: 长度至少 1\n    cwd（工作目录）\n    parent（放进哪一组）",
         "name": "create",
         "parameters": [
           {
