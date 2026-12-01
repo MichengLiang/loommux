@@ -1,6 +1,7 @@
 # kernel-wait
 
-格子只启动，等待在别处：按名字拉起与收掉 IPython kernel 的守护者，建在 Hypermorph 上。
+IPython 的 Agent 前端：人在 IPython 前看得见、摸得着的，经工具调用干活的 Agent 也拿得到。一个守护者按名字拉起与收掉
+IPython kernel，Agent 经 MCP、命令行或 Python 句柄交格子、看一眼、接着等；建在 Hypermorph 上。
 
 这是一个已经注册到当前 uv workspace 的 Python 包，有自己的 git 仓库。
 

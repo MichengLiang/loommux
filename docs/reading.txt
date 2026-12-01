@@ -244,7 +244,7 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
 格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。
 
-#### 格子只启动，等待在别处
+#### 长任务登记成监视，再等它
 
 要跑很久的事登记成监视，这一格马上结束，kernel 随即空闲：
 
@@ -604,7 +604,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. py:class:: kernel_wait.keeper.kernel.Kernel
 
-   一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。
+   一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``kernel_wait`` 的
+   ``cell``、``look``、``wait``。
 
    .. py:method:: submit(source: Annotated[str, MinLen(1), Title('代码'), Language('python')], full_output: Annotated[bool, Title('完整输出')] = False) -> str
 

@@ -45,7 +45,8 @@ _UNFINISHED = ("queued", "running")
 
 
 class Kernel(LiveObject):
-    """一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。"""
+    """一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``kernel_wait`` 的
+    ``cell``、``look``、``wait``。"""
 
     public_errors = (OperatedSinceError,)
 

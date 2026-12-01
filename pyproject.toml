@@ -4,7 +4,7 @@
 [project]
 name = "kernel-wait"
 version = "0.1.0"
-description = "格子只启动，等待在别处：按名字拉起与收掉 IPython kernel 的守护者，建在 Hypermorph 上"
+description = "IPython 的 Agent 前端：人在 IPython 前看得见、摸得着的，经工具调用干活的 Agent 也拿得到；建在 Hypermorph 上"
 readme = "README.md"
 authors = [
     { name = "弥澄亮", email = "t103ooooo@stu.mju.edu.cn" }
