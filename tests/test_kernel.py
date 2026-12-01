@@ -538,3 +538,87 @@ async def test_a_restart_loses_a_look_that_had_not_finished() -> None:
         now = await state(handle)
         assert now["glance"]["status"] == "lost" and now["status"] == "idle"
         assert await handle.look("1") == "look-2"
+
+
+@asynccontextmanager
+async def kernel_in(status: str) -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:
+    """一个停在 status 的 kernel：没有监督，结论由测试经私有入口提交。"""
+
+    async with kernel(ready=status not in ("starting", "failed")) as (runtime, instance, handle):
+        match status:
+            case "restarting":
+                await handle.restart()
+            case "stopping":
+                await handle.recycle()
+            case "dead":
+                await runtime.submit(instance._died, 1, "进程退出了，退出码 3")
+            case "failed":
+                await runtime.submit(instance._failed, 1, "FileNotFoundError: /nowhere")
+        assert (await state(handle))["status"] == status
+        yield runtime, instance, handle
+
+
+# 规格“进程状态”那张表的最后一列（history 另有测试），与“命令”一节里守卫的原话。
+PRESSABLE = {
+    "starting": {"recycle"},
+    "restarting": {"recycle"},
+    "stopping": set(),
+    "dead": {"restart", "recycle"},
+    "failed": {"restart", "recycle"},
+}
+UNREACHABLE = {
+    "starting": "kernel 还在启动",
+    "restarting": "kernel 正在重启",
+    "stopping": "kernel 正在回收",
+    "dead": "kernel 的进程已经退出：restart 或 recycle",
+    "failed": "kernel 没能启动：restart 或 recycle",
+}
+REFUSALS = {
+    "submit": UNREACHABLE,
+    "look": UNREACHABLE,
+    "restart": {"starting": "kernel 还在启动", "restarting": "已经在重启", "stopping": "kernel 正在回收"},
+    "recycle": {"stopping": "已经在回收"},
+    "interrupt": dict.fromkeys(UNREACHABLE, "没有正在执行的格子"),
+}
+
+
+@pytest.mark.parametrize("command", list(REFUSALS))
+@pytest.mark.parametrize("status", list(PRESSABLE))
+async def test_each_state_takes_only_the_commands_the_spec_lists(status: str, command: str) -> None:
+    """按得了的照常生效；按不了的以守卫的原话拒绝，最后操作不变（自动回收与 seen 的核对都靠它准）。"""
+
+    arguments = ("1",) if command in ("submit", "look") else ()
+    async with kernel_in(status) as (_runtime, _instance, handle):
+        before = (await state(handle))["touched"]
+        if command in PRESSABLE[status]:
+            await getattr(handle, command)(*arguments)
+        else:
+            assert REFUSALS[command][status] in await refused(getattr(handle, command), *arguments)
+            assert (await state(handle))["touched"] == before
+
+
+async def test_a_restart_whose_process_cannot_start_fails_and_can_be_restarted_again() -> None:
+    async with kernel() as (runtime, instance, handle):
+        await handle.restart()
+        await runtime.submit(instance._failed, 2, "RuntimeError: systemd-run 开不了 scope")
+        now = await state(handle)
+        assert (now["status"], now["launch"], now["error"]) == ("failed", 2, "RuntimeError: systemd-run 开不了 scope")
+        await handle.restart()
+        now = await state(handle)
+        assert (now["status"], now["launch"]) == ("restarting", 3)
+
+
+def _no_such_pid() -> int:
+    return int(Path("/proc/sys/kernel/pid_max").read_text()) + 1
+
+
+async def test_an_interrupt_after_the_process_is_gone_does_nothing() -> None:
+    # 进程恰好已经退出、退出的结论还没交回：信号没有人收，命令照常写下最后操作，不报错。进程号取比 pid_max 还大的，
+    # 一定不存在；不用“起一个进程再等它退出”：那个号可能马上被别的进程复用，SIGINT 就落到它身上。
+    async with kernel(pid=_no_such_pid()) as (runtime, instance, handle):
+        await handle.submit("while True: pass")
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
+        before = (await state(handle))["touched"]
+        await handle.interrupt()
+        now = await state(handle)
+        assert (now["status"], now["touched"] > before) == ("busy", True)

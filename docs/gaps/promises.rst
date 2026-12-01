@@ -31,27 +31,6 @@
 
 规格说默认的那一台被回收或结束时按住随之结束，默认记下的那一生已经不在时不按，守护者收尾时先结束会话、松开按住再收 kernel。门上的 attend 有对应测试（test_door::test_a_recycled_kernel_ends_its_holds…），MCP 走自己的一段，没有测试；test_mcp 的收尾那条只断言不挂住。
 
-## 重启时进程起不来、failed 以后自救
-
-:设计: ``docs/reference/spec.rst`` ``kernel 对象::进程状态``
-:涉及: ``src/kernel_wait/keeper/kernel.py``
-
-规格说重启时进程起不来变成 failed，failed 时可以 restart 与 recycle。没有测试走过重启失败，也没有测试在 failed 上按 restart 或 recycle（审计）。
-
-## 各状态的守卫与被拒不写最后操作
-
-:设计: ``docs/reference/spec.rst`` ``kernel 对象::命令``
-:涉及: ``src/kernel_wait/keeper/kernel.py``
-
-规格列出每个状态能按哪些命令、拒绝的原话，并说被守卫拒绝时不写 touched。restarting、stopping 时 submit 与 look 被拒，starting 时 restart 被拒，正在重启、正在回收两句原话，被拒不写 touched，都没有测试（审计；history 一侧测过）。
-
-## interrupt 时进程已经不在
-
-:设计: ``docs/reference/spec.rst`` ``kernel 对象::命令``
-:涉及: ``src/kernel_wait/keeper/kernel.py``
-
-规格说进程恰好已经不在时 interrupt 什么都不做。只靠一行 suppress(ProcessLookupError)，没有测试。
-
 ## cgroup 守卫在就绪路径上的 failed 分支
 
 :设计: ``docs/reference/spec.rst`` ``kernel-wait 规格::kernel 进程``
