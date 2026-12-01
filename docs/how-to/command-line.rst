@@ -74,11 +74,21 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
    kernel-wait kernel build interrupt                # 停下前台这一格
    kernel-wait board snapshot                        # 现在有哪些 kernel、各自多忙
    kernel-wait presence heartbeat --name build       # 我还在，别收：点一下，在后台循环里半分钟一次
-   kernel-wait attend build &                        # 我还在，别收：按住，断开就算走了；kernel 被回收时它以 1 退出
+   kernel-wait attend build &                        # 我还在，别收：按住，断开就算走了；kernel 被回收时它以 1 退出（Agent 见下）
 
 ``kernel NAME …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
 （``daemon set-recycle-when --group undeclared --condition '{"idle_minutes": 60, "away_minutes": null, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help``。
 它们的退出码与下表同一套：被守卫拒绝或没有这个对象是 ``1``（原因在 stderr），用法错与守护者拒收的输入是 ``2``，被 SIGTERM 结束是 ``143``。
+
+Agent 在 Bash 工具里按住，要让按住随自己的会话结束。实测 Claude Code 2.1.333：一次 Bash 调用里挂到后台的
+``kernel-wait attend build &`` 活过这次调用，也活过会话结束，一直按着（``nohup setsid`` 也一样）；工具自带的后台运行则让
+``claude -p`` 一直等它、不退出。Bash 工具每次调用起一个 ``bash -c``，它的 ``$PPID`` 就是宿主进程，把按住绑在它上面：
+
+.. code-block:: sh
+
+   ( kernel-wait attend build & a=$!; while kill -0 $PPID 2>/dev/null; do sleep 5; done; kill $a ) >/dev/null 2>&1 &
+
+宿主退出以后至多 5 秒松开。中途要松开，结束那个 ``kernel-wait attend`` 进程。
 
 ## 退出码
 
