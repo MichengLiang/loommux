@@ -10,13 +10,6 @@
 
 每一条动手之前先复现：没有证据不等于代码错了，补的可能只是一条测试。
 
-## 自动回收的分钟数不小于 1 没有证据
-
-:设计: ``docs/reference/spec.rst`` ``筛选``
-:涉及: ``src/kernel_wait/keeper/selection.py``
-
-规格说 idle_minutes、away_minutes 取不小于 1 的整数。没有测试走过 0 或负数（审计）。0 存成策略就是一开就收，正是 TimelessPolicyError 要挡的事；挡不挡全看 Hypermorph 是否校验 Filter 上的约束，没有测过。
-
 ## 回收器与连带回收遇到守卫拒收
 
 :设计: ``docs/reference/spec.rst`` ``对象 daemon::自动回收``

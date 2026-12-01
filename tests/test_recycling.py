@@ -20,7 +20,7 @@ from typing import Any
 
 import anyio
 import pytest
-from hypermorph import ObjectHandle, PythonClient, Runtime
+from hypermorph import ObjectHandle, PublicValueError, PythonClient, Runtime
 
 from kernel_wait.contract.events import CellRunning, WatchStarted
 from kernel_wait.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
@@ -141,6 +141,27 @@ async def test_a_policy_without_time_is_refused() -> None:
             startup=[],
             open_kernel=lambda name, cwd: None,
             recycle_when={"undeclared": Filter(idle_minutes=None, away_minutes=None, running="include")},
+        )
+
+
+async def test_minutes_below_one_are_refused_on_every_path() -> None:
+    # 0 分钟写了时间，“要写时间”那一条拦不住它，存成策略同样是一开就收。经客户端的照 Filter 的声明拒，托管时直接构造的也拒。
+    async with keeper(None) as (_runtime, _kernels, client):
+        daemon = await client.get(DAEMON_ID)
+        board = await client.get(BOARD_ID)
+        with pytest.raises(PublicValueError):
+            await daemon.set_recycle_when("undeclared", Filter(idle_minutes=0, away_minutes=None, running="exclude"))
+        with pytest.raises(PublicValueError):
+            await daemon.set_recycle_when("declared", Filter(idle_minutes=None, away_minutes=-5, running="exclude"))
+        with pytest.raises(PublicValueError):
+            await board.select("undeclared", Filter(idle_minutes=0, away_minutes=None, running="exclude"))
+        assert (await daemon.snapshot())["recycle_when"] == {}
+    with pytest.raises(ValueError, match="greater than or equal to 1"):
+        Daemon(
+            python="python",
+            startup=[],
+            open_kernel=lambda name, cwd: None,
+            recycle_when={"undeclared": Filter(idle_minutes=0, away_minutes=None, running="exclude")},
         )
 
 

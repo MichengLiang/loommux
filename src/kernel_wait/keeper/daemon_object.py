@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import functools
 import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -12,6 +13,7 @@ from typing import Annotated
 
 from annotated_types import MinLen
 from hypermorph import Description, DuplicateObjectError, LiveObject, Title, modifies, state_field
+from pydantic import TypeAdapter
 
 from kernel_wait.contract.refusals import AwayUndeclaredError, NameTakenError, NoParentError, SlashInNameError, TimelessPolicyError
 from kernel_wait.keeper.selection import Filter, Group, check
@@ -32,7 +34,15 @@ def _rule(group: Group, condition: Filter) -> Filter:
 
 
 def checked_policy(policy: Mapping[Group, Filter] | None) -> Policy:
-    return {group: _rule(group, condition) for group, condition in (policy or {}).items()}
+    """托管时交进来的策略。经客户端设定时 Runtime 照 ``Filter`` 的声明校验（分钟数不小于 1）；直接构造 ``Daemon`` 不经过
+    Runtime，这里照同一份声明再校验一次：0 分钟写了时间，“要写时间”那一条拦不住它，存下来同样是一开就收。"""
+
+    return {group: _rule(group, _filter().validate_python(condition)) for group, condition in (policy or {}).items()}
+
+
+@functools.cache
+def _filter() -> TypeAdapter[Filter]:
+    return TypeAdapter(Filter)
 
 
 class Daemon(LiveObject):
