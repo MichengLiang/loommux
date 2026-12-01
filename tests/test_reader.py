@@ -1,4 +1,4 @@
-"""读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`）。
+"""读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`、:ref:`存：一串分段`）。
 
 证明的规格：:ref:`状态 <kernel 对象::状态>`、:ref:`旁路消息`。
 """
@@ -10,6 +10,7 @@ import pytest
 
 from kernel_wait.contract import sideband
 from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
+from kernel_wait.contract.segments import Display
 from kernel_wait.contract.translator import Translator
 
 
@@ -130,5 +131,31 @@ def test_messages_of_unknown_parents_are_dropped(translator: Translator) -> None
     assert translator.shell(message("kernel_info_reply", "kernel-info", status="ok")) == []
 
 
-def test_a_display_without_text_says_nothing(translator: Translator) -> None:
-    assert translator.iopub(message("display_data", "m1", data={"image/png": "iVBOR"}, metadata={})) == []
+def test_a_display_with_a_bitmap_is_a_picture_carrying_its_whole_bundle(translator: Translator) -> None:
+    # plt 的图：PNG 加 text/plain；PIL 的图同时给 PNG 与 JPEG。挑哪一种是读的那一方的事，这里整个留下，metadata 不留。
+    figure = {"image/png": "iVBOR", "text/plain": "<Figure size 640x480 with 1 Axes>"}
+    assert translator.iopub(message("display_data", "m1", data=figure, metadata={"detail": "low"})) == [
+        CellOutput("cell-1", Display(data=figure))
+    ]
+    pil = {"image/png": "iVBOR", "image/jpeg": "/9j/", "text/plain": "<PIL.Image.Image image mode=RGB size=8x8>"}
+    assert translator.iopub(message("execute_result", "m1", data=pil, metadata={}, execution_count=1)) == [
+        CellOutput("cell-1", Display(data=pil))
+    ]
+
+
+def test_a_bitmap_without_text_is_still_a_picture(translator: Translator) -> None:
+    # display({"image/png": …}, raw=True) 没有 text/plain：图照样成段，占位符由读的那一方写。
+    assert translator.iopub(message("display_data", "m1", data={"image/png": "iVBOR"}, metadata={})) == [
+        CellOutput("cell-1", Display(data={"image/png": "iVBOR"}))
+    ]
+
+
+def test_a_display_without_a_bitmap_is_its_text(translator: Translator) -> None:
+    # rich 的日志、DataFrame、SVG：带着 HTML 或 XML，没有位图，与原来一样只取 text/plain；没有 text/plain 的什么都不留。
+    rich = {"text/html": "<pre>line 0</pre>", "text/plain": "line 0"}
+    assert translator.iopub(message("display_data", "m1", data=rich, metadata={})) == [CellOutput("cell-1", "line 0\n")]
+    svg = {"image/svg+xml": "<svg/>", "text/plain": "<Figure size 640x480 with 1 Axes>"}
+    assert translator.iopub(message("display_data", "m1", data=svg, metadata={})) == [
+        CellOutput("cell-1", "<Figure size 640x480 with 1 Axes>\n")
+    ]
+    assert translator.iopub(message("display_data", "m1", data={"text/html": "<img src='x'>"}, metadata={})) == []

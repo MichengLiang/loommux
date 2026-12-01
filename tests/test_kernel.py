@@ -23,6 +23,7 @@ from testguards.tiers import tier
 from kernel_wait.contract import delivery
 from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
 from kernel_wait.contract.refusals import OperatedSinceError
+from kernel_wait.contract.segments import Display
 from kernel_wait.keeper import kernel as kernel_module
 from kernel_wait.keeper.kernel import Kernel
 
@@ -117,7 +118,7 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
         await runtime.submit(instance._accept, 1, CellOutput("cell-1", "1\n"))
         await runtime.submit(instance._accept, 1, CellFinished("cell-1", "error", "KeyboardInterrupt: "))
         now = await state(handle)
-        assert now["status"] == "idle" and now["output"] == "1\n"
+        assert now["status"] == "idle" and now["output"] == ["1\n"]
         assert now["cell"] == {
             "ticket": "cell-1",
             "number": 1,
@@ -232,7 +233,7 @@ async def test_a_new_cell_clears_the_slot_and_late_words_of_the_old_one_are_drop
         await handle.submit("b")
         await runtime.submit(instance._accept, 1, CellOutput("cell-1", "late\n"))
         now = await state(handle)
-        assert (now["cell"]["ticket"], now["output"], now["notices"]) == ("cell-2", "", [])
+        assert (now["cell"]["ticket"], now["output"], now["notices"]) == ("cell-2", [], [])
 
 
 async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old() -> None:
@@ -242,7 +243,7 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
         await runtime.submit(instance._accept, 1, WatchFinished("test", "ok", None))
         assert (await state(handle))["watches"]["test"] == {
             "status": "ok",
-            "output": "1 passed\n2 passed\n",
+            "output": ["1 passed\n2 passed\n"],
             "error": None,
             "ticket": "cell-1",
             "full_output": True,
@@ -253,7 +254,7 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
         await runtime.submit(instance._accept, 1, WatchStarted("test", None, False))
         assert (await state(handle))["watches"]["test"] == {
             "status": "running",
-            "output": "",
+            "output": [],
             "error": None,
             "ticket": None,
             "full_output": False,
@@ -284,9 +285,9 @@ async def test_a_restart_loses_what_had_not_finished_at_once_and_the_new_life_st
             "idle",
             4343,
             None,
-            "",
+            [],
             None,
-            "",
+            [],
             [],
         )
         assert now["watches"]["slow"]["status"] == "lost"
@@ -315,7 +316,7 @@ async def test_conclusions_and_events_of_an_earlier_launch_are_dropped() -> None
         await runtime.submit(instance._died, 1, "旧进程退出了")
         await runtime.submit(instance._accept, 1, CellOutput("cell-1", "old\n"))
         now = await state(handle)
-        assert (now["status"], now["launch"], now["pid"], now["output"], now["error"]) == ("restarting", 2, 4242, "", None)
+        assert (now["status"], now["launch"], now["pid"], now["output"], now["error"]) == ("restarting", 2, 4242, [], None)
 
         await runtime.submit(instance._ready, 2, 2222, HISTORY)
         await handle.restart()
@@ -447,9 +448,13 @@ async def test_a_speaker_nobody_can_place_is_reported_as_not_known() -> None:
 
 
 # 输出不裁：一格、一个监视没结束，它打印的都是此刻，整段在状态里；声明了追加，
-# 观察者每次只收新长出来的一段。每段六万字，三段越过旧日的十万字上界。
+# 观察者每次只收新长出来的一截：第一截新起一段，之后接在那一段末尾。每截六万字，三截越过旧日的十万字上界。
 
 PIECES = [f"{number}" * 60_000 + "\n" for number in range(3)]
+
+
+def _appends(path: tuple[str, ...]) -> list[tuple[str, tuple[str, ...], str]]:
+    return [("append", path if index == 0 else (*path, "0"), piece) for index, piece in enumerate(PIECES)]
 
 
 async def test_a_long_cell_output_stays_whole_and_each_piece_is_one_append() -> None:
@@ -458,12 +463,12 @@ async def test_a_long_cell_output_stays_whole_and_each_piece_is_one_append() -> 
         await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
         async with handle.observe_frames() as frames:
             await anext(frames)
-            for piece in PIECES:
+            for piece, expected in zip(PIECES, _appends(("output",)), strict=True):
                 await runtime.submit(instance._accept, 1, CellOutput("cell-1", piece))
                 frame = await anext(frames)
                 assert isinstance(frame, StateUpdate)
-                assert [(op.kind, op.path, op.value) for op in frame.operations] == [("append", ("output",), piece)]
-        assert (await state(handle))["output"] == "".join(PIECES)
+                assert [(op.kind, op.path, op.value) for op in frame.operations] == [expected]
+        assert (await state(handle))["output"] == ["".join(PIECES)]
 
 
 async def test_a_long_watch_output_stays_whole_and_each_piece_is_one_append() -> None:
@@ -471,12 +476,30 @@ async def test_a_long_watch_output_stays_whole_and_each_piece_is_one_append() ->
         await runtime.submit(instance._accept, 1, WatchStarted("train", None, False))
         async with handle.observe_frames() as frames:
             await anext(frames)
-            for piece in PIECES:
+            for piece, expected in zip(PIECES, _appends(("watches", "train", "output")), strict=True):
                 await runtime.submit(instance._accept, 1, WatchOutput("train", piece))
                 frame = await anext(frames)
                 assert isinstance(frame, StateUpdate)
-                assert [(op.kind, op.path, op.value) for op in frame.operations] == [("append", ("watches", "train", "output"), piece)]
-        assert (await state(handle))["watches"]["train"]["output"] == "".join(PIECES)
+                assert [(op.kind, op.path, op.value) for op in frame.operations] == [expected]
+        assert (await state(handle))["watches"]["train"]["output"] == ["".join(PIECES)]
+
+
+async def test_a_picture_is_its_own_segment_and_the_words_after_it_start_the_next() -> None:
+    # 一串分段：字接在末段上，一张图新起一段，图后的字又新起一段（:ref:`存：一串分段`）。
+    figure = Display(data={"image/png": "iVBOR", "text/plain": "<Figure size 640x480 with 1 Axes>"})
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("x")
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
+        async with handle.observe_frames() as frames:
+            await anext(frames)
+            operations = []
+            for piece in ("epoch 1\n", figure, "done", "\n"):
+                await runtime.submit(instance._accept, 1, CellOutput("cell-1", piece))
+                frame = await anext(frames)
+                assert isinstance(frame, StateUpdate)
+                operations += [(op.kind, op.path) for op in frame.operations]
+        assert operations == [("append", ("output",)), ("append", ("output",)), ("append", ("output",)), ("append", ("output", "2"))]
+        assert (await state(handle))["output"] == ["epoch 1\n", figure, "done\n"]
 
 
 async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> None:
@@ -502,17 +525,17 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
         await runtime.submit(instance._accept, 1, CellOutput("cell-1", "loss 0.4\n"))
         await runtime.submit(instance._accept, 1, CellFinished("look-1", "ok", None))
         now = await state(handle)
-        assert now["glance"]["status"] == "ok" and now["glance_output"] == "'epoch 3/10'\n"
-        assert now["output"] == "loss 0.4\n"
+        assert now["glance"]["status"] == "ok" and now["glance_output"] == ["'epoch 3/10'\n"]
+        assert now["output"] == ["loss 0.4\n"]
         # 一眼看完不动 status：前台这一格还在执行。
         assert now["status"] == "busy" and now["cell"]["status"] == "queued"
 
         assert await handle.look("x") == "look-2"
         now = await state(handle)
-        assert now["glance"]["ticket"] == "look-2" and now["glance_output"] == ""
+        assert now["glance"]["ticket"] == "look-2" and now["glance_output"] == []
         # 被覆盖的那一眼迟到的话放下。
         await runtime.submit(instance._accept, 1, CellOutput("look-1", "late\n"))
-        assert (await state(handle))["glance_output"] == ""
+        assert (await state(handle))["glance_output"] == []
 
 
 async def test_a_look_is_refused_for_the_same_reasons_a_cell_is_when_the_process_cannot_take_code() -> None:

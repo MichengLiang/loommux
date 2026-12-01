@@ -97,7 +97,7 @@ async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_th
     async with idle_kernel() as build:
         assert (await kernel_wait.look(build, "1")).output == "1\n"
         ticket = str(await build.submit("import anyio\nprint('parked', flush=True)\nawait anyio.sleep_forever()"))
-        parked = await kernel_wait.wait(build, lambda state: "parked" in state["output"], timeout=10)
+        parked = await kernel_wait.wait(build, lambda state: "parked" in kernel_wait.as_text(state["output"]), timeout=10)
         assert parked.reason == "reached", parked
         # 让事件循环安静一会儿再中断：没有唤醒时，中断要等循环被别的事叫醒；格子刚打印完，循环还有事在办，中断照样很快
         # 生效，缺陷现不了形（2026-12-01 实测：去掉唤醒扩展，打印完立刻中断 0.15 s 生效，安静 0.5 s 后卡满时限）。这段窗口是

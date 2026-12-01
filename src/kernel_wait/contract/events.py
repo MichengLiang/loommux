@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from kernel_wait.contract.segments import Segment
+
 # at 是 kernel 在那条消息头里打下的时刻（``date``）；不经过消息的事件（例如测试里直接构造的）没有时刻，为 None。
 
 
@@ -26,10 +28,11 @@ class CellRunning:
 
 @dataclass(frozen=True)
 class CellOutput:
-    """这一格的一段输出：标准输出与标准错误、结果与展示内容的文本、出错时的回溯。"""
+    """这一格的一段输出（:ref:`存：一串分段`）：字是标准输出与标准错误、不带位图的结果与展示的 ``text/plain``、出错时的回溯；
+    图是带着位图的展示的整个 bundle。"""
 
     ticket: str
-    text: str
+    piece: Segment
 
 
 @dataclass(frozen=True)
@@ -55,8 +58,10 @@ class WatchStarted:
 
 @dataclass(frozen=True)
 class WatchOutput:
+    """一个监视的一段输出，分法同 :class:`CellOutput`。"""
+
     name: str
-    text: str
+    piece: Segment
 
 
 @dataclass(frozen=True)

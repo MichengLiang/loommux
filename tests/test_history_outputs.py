@@ -1,10 +1,11 @@
-"""kernel 里的记录器（``kernel_wait.in_kernel.history``）：每一格的完整输出写进这一生的历史库。
+"""kernel 里的记录器（``kernel_wait.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
 
-设计见 :ref:`这一生的历史`。
+设计见 :ref:`这一生的历史`、:ref:`回看：Outputs`。
 
 起真实的守护者与 kernel；库用 IPython 的 ``HistoryAccessor`` 从外面读，与守护者以后读它的办法一样。
 """
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -24,20 +25,21 @@ async def _build(idle_kernel: Any) -> AsyncIterator[tuple[ObjectHandle[Any], Pat
         yield build, Path(woke.output.strip())
 
 
-def _rows(path: Path) -> list[tuple[int, str, str | None]]:
+def _rows(path: Path) -> list[tuple[int, str, list[Any] | None]]:
     with HistoryAccessor(hist_file=str(path)) as history:
         session = history.get_last_session_id()
         assert session is not None
-        return [(line, source, output) for _, line, (source, output) in history.get_range(session, 1, None, output=True)]
+        rows = history.get_range(session, 1, None, output=True)
+        return [(line, source, None if output is None else json.loads(output)) for _, line, (source, output) in rows]
 
 
-async def _stored(path: Path, mark: str, *, until: str | None = None) -> str | None:
+async def _stored(path: Path, mark: str, *, until: str | None = None) -> list[Any] | None:
     """输入里带着 ``mark`` 的那一格存下的输出；给了 ``until`` 时等到它出现在输出里（``until=""``：等到这一格写下）。"""
 
     with anyio.fail_after(10):
         while True:
             found = [output for _, source, output in _rows(path) if mark in source]
-            if found and (until is None or (found[0] is not None and until in found[0])):
+            if found and (until is None or (found[0] is not None and until in kernel_wait.as_text(found[0]))):
                 return found[0]
             # 等的是 kernel 里另一个线程写下的文件，没有可以等的事件。
             await anyio.sleep(0.05)
@@ -58,7 +60,7 @@ async def test_each_cell_keeps_the_same_output_as_the_kernel_object(idle_kernel)
             assert woke.state["cell"]["status"] in ("ok", "error"), woke
             assert woke.output, woke
             mark = source.splitlines()[-1]
-            assert await _stored(path, mark, until=woke.output[-8:]) == woke.output, number
+            assert await _stored(path, mark, until=woke.output[-8:]) == woke.parts, number
 
 
 async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_kernel) -> None:
@@ -75,10 +77,10 @@ async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_ke
         woke = await kernel_wait.cell(build, source, timeout=30)
         assert woke.notices == ["env_says"], woke
         assert (await kernel_wait.wait(build, kernel_wait.watch_finished("w"), timeout=30)).reason == "reached"
-        assert await _stored(path, "cell_says", until="cell_says") == "cell_says\n"
+        assert await _stored(path, "cell_says", until="cell_says") == ["cell_says\n"]
         rows = _rows(path)
-        assert not any("look_out" in f"{source}{output}" for _, source, output in rows), rows
-        assert not any("watch_says" in (output or "") for _, _, output in rows), rows
+        assert not any("look_out" in f"{source}{kernel_wait.as_text(output or [])}" for _, source, output in rows), rows
+        assert not any("watch_says" in kernel_wait.as_text(output or []) for _, _, output in rows), rows
 
 
 async def test_output_arriving_after_the_cell_finished_is_appended(idle_kernel, gate) -> None:
@@ -90,8 +92,8 @@ async def test_output_arriving_after_the_cell_finished_is_appended(idle_kernel, 
         woke = await kernel_wait.cell(build, source, timeout=30)
         assert woke.output == "early_7\n", woke
         late.open()
-        # 之后不交新的请求：线程的打印归到最近一次请求，也就是这一格。
-        assert await _stored(path, "early_7", until="late_7") == "early_7\nlate_7\n"
+        # 之后不交新的请求：线程的打印归到最近一次请求，也就是这一格。迟到的接在末段的字上，不出两段相邻的字。
+        assert await _stored(path, "early_7", until="late_7") == ["early_7\nlate_7\n"]
 
 
 async def test_a_running_cell_is_written_only_when_it_finishes(idle_kernel, gate) -> None:
@@ -99,17 +101,35 @@ async def test_a_running_cell_is_written_only_when_it_finishes(idle_kernel, gate
     held = gate("running")
     async with _build(idle_kernel) as (build, path):
         ticket = str(await build.submit('print("started_8", flush=True)\n' + held.holds + 'print("ended_8")'))
-        woke = await kernel_wait.wait(build, lambda state: "started_8" in state["output"], timeout=30)
+        woke = await kernel_wait.wait(build, lambda state: "started_8" in kernel_wait.as_text(state["output"]), timeout=30)
         assert woke.reason == "reached", woke
         try:
             assert await _stored(path, "started_8") is None
         finally:
             held.open()
         assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=30)).reason == "reached"
-        assert await _stored(path, "started_8", until="ended_8") == "started_8\nended_8\n"
+        assert await _stored(path, "started_8", until="ended_8") == ["started_8\nended_8\n"]
 
 
 async def test_a_cell_that_prints_nothing_keeps_an_empty_output(idle_kernel) -> None:
     async with _build(idle_kernel) as (build, path):
         await kernel_wait.cell(build, "quiet_9 = 1", timeout=30)
-        assert await _stored(path, "quiet_9", until="") == ""
+        assert await _stored(path, "quiet_9", until="") == []
+
+
+async def test_a_picture_is_stored_in_its_place_among_the_words(idle_kernel) -> None:
+    # 图与前后的字按先后成一串；迟到的字接在图后面的那一段上。
+    source = (
+        "import base64, io\nfrom PIL import Image\nfrom IPython.display import display\n"
+        "b = io.BytesIO(); Image.new('RGB', (4, 4), 'red').save(b, 'PNG')\n"
+        "print('before_10')\ndisplay({'image/png': base64.b64encode(b.getvalue()).decode(), 'text/plain': '<red>'}, raw=True)\n"
+        "print('after_10')"
+    )
+    async with _build(idle_kernel) as (build, path):
+        woke = await kernel_wait.cell(build, source, timeout=30)
+        stored = await _stored(path, "after_10", until="after_10")
+        assert stored == woke.parts, woke
+        assert stored is not None and len(stored) == 3
+        before, picture, after = stored
+        assert (before, after) == ("before_10\n", "after_10\n")
+        assert picture["data"]["text/plain"] == "<red>" and picture["data"]["image/png"].startswith("iVBOR")

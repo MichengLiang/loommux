@@ -5,6 +5,7 @@
 证明的规格：:ref:`命令 <kernel 对象::命令>`。
 """
 
+import json
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
@@ -21,8 +22,9 @@ from kernel_wait.contract.events import CellFinished, CellRunning
 from kernel_wait.keeper.kernel import Kernel
 
 
-def _library(path: Path, rows: list[tuple[int, str, str | None]]) -> Path:
-    """照 IPython 的表写一个只有一个会话的历史库：每行（格子号, 输入, 输出）；输出为 None 时不写那一行。"""
+def _library(path: Path, rows: list[tuple[int, str, list[Any] | None]]) -> Path:
+    """照 IPython 的表写一个只有一个会话的历史库：每行（格子号, 输入, 输出）；输出是一串分段，照记录器写成 JSON；为 None 时
+    不写那一行。"""
 
     with HistoryAccessor(hist_file=str(path)):
         pass  # 建出 IPython 的三张表
@@ -31,7 +33,7 @@ def _library(path: Path, rows: list[tuple[int, str, str | None]]) -> Path:
         for number, source, output in rows:
             connection.execute("INSERT INTO history VALUES (1, ?, ?, ?)", (number, source, source))
             if output is not None:
-                connection.execute("INSERT INTO output_history VALUES (1, ?, ?)", (number, output))
+                connection.execute("INSERT INTO output_history VALUES (1, ?, ?)", (number, json.dumps(output)))
     return path
 
 
@@ -58,12 +60,13 @@ async def _ran(runtime: Runtime, instance: Kernel, handle: ObjectHandle[Any], nu
 
 
 async def test_it_reads_a_range_of_cells_with_their_tickets(tmp_path: Path) -> None:
-    library = _library(tmp_path / "history.sqlite", [(1, "a = 1", ""), (2, "print(a)", "1\n"), (3, "1/0", None)])
+    picture = {"data": {"image/png": "iVBOR", "text/plain": "<Figure>"}}
+    library = _library(tmp_path / "history.sqlite", [(1, "a = 1", []), (2, "print(a)", ["1\n", picture]), (3, "1/0", None)])
     async with _kernel(library) as (runtime, instance, handle):
         first = await _ran(runtime, instance, handle, 1)
         assert await _history(handle) == [
-            {"number": 1, "ticket": first, "source": "a = 1", "output": ""},
-            {"number": 2, "ticket": None, "source": "print(a)", "output": "1\n"},
+            {"number": 1, "ticket": first, "source": "a = 1", "output": []},
+            {"number": 2, "ticket": None, "source": "print(a)", "output": ["1\n", picture]},
             {"number": 3, "ticket": None, "source": "1/0", "output": None},
         ]
         assert [entry["number"] for entry in await _history(handle, 2, 3)] == [2, 3]
@@ -72,11 +75,11 @@ async def test_it_reads_a_range_of_cells_with_their_tickets(tmp_path: Path) -> N
 
 
 async def test_a_ticket_names_one_cell_of_this_life(tmp_path: Path) -> None:
-    library = _library(tmp_path / "history.sqlite", [(1, "a = 1", ""), (2, "print(a)", "1\n")])
+    library = _library(tmp_path / "history.sqlite", [(1, "a = 1", []), (2, "print(a)", ["1\n"])])
     async with _kernel(library) as (runtime, instance, handle):
         await _ran(runtime, instance, handle, 1)
         second = await _ran(runtime, instance, handle, 2)
-        assert await _history(handle, ticket=second) == [{"number": 2, "ticket": second, "source": "print(a)", "output": "1\n"}]
+        assert await _history(handle, ticket=second) == [{"number": 2, "ticket": second, "source": "print(a)", "output": ["1\n"]}]
         assert await _history(handle, ticket="cell-99") == []
         # 一眼不进历史，它的票认不出。
         assert await _history(handle, ticket=str(await handle.look("x"))) == []
@@ -102,7 +105,7 @@ async def test_a_missing_library_is_an_empty_history_and_is_not_created(tmp_path
 
 
 async def test_history_is_refused_while_there_is_no_life_to_read(tmp_path: Path) -> None:
-    library = _library(tmp_path / "history.sqlite", [(1, "a = 1", "")])
+    library = _library(tmp_path / "history.sqlite", [(1, "a = 1", [])])
 
     async def refused(handle: ObjectHandle[Any]) -> str:
         with pytest.raises(CommandUnavailableError) as raised:
@@ -141,11 +144,13 @@ async def test_the_daemon_reads_the_life_it_runs(idle_kernel) -> None:
             (2, tickets[1], 'print("a is", a)'),
             (3, tickets[2], "a + 1"),
         ]
-        assert [entry["output"] for entry in entries] == ["", "a is 41\n", "42\n"]
+        assert [entry["output"] for entry in entries] == [[], ["a is 41\n"], ["42\n"]]
 
         # 正在跑的一格还没写进历史；kernel 忙着照样能翻。
         running = str(await build.submit('import time\nprint("started", flush=True)\ntime.sleep(30)'))
-        assert (await kernel_wait.wait(build, lambda state: "started" in state["output"], timeout=30)).reason == "reached"
+        assert (
+            await kernel_wait.wait(build, lambda state: "started" in kernel_wait.as_text(state["output"]), timeout=30)
+        ).reason == "reached"
         (entry,) = await _history(build, ticket=running)
         assert entry["number"] == 4 and entry["output"] is None
 

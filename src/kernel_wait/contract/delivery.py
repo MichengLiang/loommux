@@ -83,9 +83,10 @@ def deliver(raw: str, *, full_output: bool) -> tuple[str, bool]:
     return text, full_output or tokens(text) <= LIMIT
 
 
-def _summary(text: str) -> str:
+def _summary(text: str, pictures: int) -> str:
     lines = len(text.splitlines())
-    return f"输出已省略：{lines:,} 行，{len(text):,} 字，{_size(len(text.encode()))}；超过 {LIMIT:,} token 的上限。"
+    images = f"，{pictures:,} 张图" if pictures else ""
+    return f"输出已省略：{lines:,} 行，{len(text):,} 字，{_size(len(text.encode()))}{images}；超过 {LIMIT:,} token 的上限。"
 
 
 def _size(count: int) -> str:
@@ -101,8 +102,15 @@ def _size(count: int) -> str:
     return f"{f'{value:.2f}'.rstrip('0').rstrip('.')} {units[unit]}"
 
 
-def omitted_cell(text: str, number: int | None) -> str:
-    """一格的输出超了上界时交出的提示语；``text`` 是看得见的字，``number`` 是它的格子号。"""
+def _both(pictures: int) -> str:
+    return "（连字带图）" if pictures else ""
+
+
+def omitted_cell(text: str, number: int | None, pictures: int = 0) -> str:
+    """一格的输出超了上界时交出的提示语；``text`` 是看得见的字，``number`` 是它的格子号，``pictures`` 是它有几张图。
+
+    整格换成提示语，图也在被换掉的那一格里（:ref:`交付：一格整段去留`）；有图时指向取回它们的地方。
+    """
 
     if number is None:
         # 没有格子号的一格没开始执行过，不在这一生的历史里；原文只在槽位上。
@@ -112,28 +120,38 @@ def omitted_cell(text: str, number: int | None) -> str:
             f"原文在这一生的历史里：kernel 里读 Outputs[{number}]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、"
             f"不进历史），kernel 外面 history({number}, {number})。"
         )
-    return "\n".join((_summary(text), where, "要一次读完，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。"))
+    lines = [_summary(text, pictures), where]
+    if pictures and number is not None:
+        lines.append(f"图在 Outputs.raw({number}) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。")
+    elif pictures:
+        lines.append("图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。")
+    lines.append(f"要一次读完{_both(pictures)}，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。")
+    return "\n".join(lines)
 
 
-def omitted_glance(text: str) -> str:
+def omitted_glance(text: str, pictures: int = 0) -> str:
     """一眼的输出超了上界时交出的提示语。"""
 
+    where = "这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。"
+    if pictures:
+        where = "这一眼不进历史：原文连同图在 kernel 对象的 glance_output 上（Wakeup.parts），下一眼会覆盖它。"
     return "\n".join(
         (
-            _summary(text),
-            "这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。",
-            "要一次读完，看的时候第一行写 %%kernel_wait --full-output（程序里 full_output=True）。",
+            _summary(text, pictures),
+            where,
+            f"要一次读完{_both(pictures)}，看的时候第一行写 %%kernel_wait --full-output（程序里 full_output=True）。",
         )
     )
 
 
-def omitted_watch(text: str, name: str) -> str:
+def omitted_watch(text: str, name: str, pictures: int = 0) -> str:
     """一个监视的输出超了上界时交出的提示语。"""
 
+    what = "原文连同图" if pictures else "原文"
     return "\n".join(
         (
-            _summary(text),
-            f'原文在 kernel 对象的 watches["{name}"]["output"] 上，同名的新监视登记时覆盖它。',
-            f'要一次读完，登记时写 watches.start("{name}", …, full_output=True)。',
+            _summary(text, pictures),
+            f'{what}在 kernel 对象的 watches["{name}"]["output"] 上，同名的新监视登记时覆盖它。',
+            f'要一次读完{_both(pictures)}，登记时写 watches.start("{name}", …, full_output=True)。',
         )
     )

@@ -1,5 +1,6 @@
 """等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`kernel-wait 规格::观察者的等`）。"""
 
+import json
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, closing
@@ -166,7 +167,7 @@ def kernel_state(
             "error": None,
             "full_output": full_output,
         },
-        "output": "a\nb\n",
+        "output": ["a\nb\n"],
         "watches": watches or {},
     }
 
@@ -188,12 +189,12 @@ def test_cell_finished_when_it_ends_or_a_later_cell_took_the_slot() -> None:
 def test_watch_finished_once_registered_and_no_longer_running() -> None:
     finished = conditions.watch_finished("test")
     assert not finished(kernel_state())
-    assert not finished(kernel_state(watches={"test": {"status": "running", "output": "", "error": None}}))
-    assert finished(kernel_state(watches={"test": {"status": "cancelled", "output": "", "error": None}}))
+    assert not finished(kernel_state(watches={"test": {"status": "running", "output": [], "error": None}}))
+    assert finished(kernel_state(watches={"test": {"status": "cancelled", "output": [], "error": None}}))
 
 
 def watch(status: str = "running", *, ticket: str | None = "cell-1", output: str = "", full_output: bool = False) -> dict[str, Any]:
-    return {"status": status, "output": output, "error": None, "ticket": ticket, "full_output": full_output}
+    return {"status": status, "output": [output] if output else [], "error": None, "ticket": ticket, "full_output": full_output}
 
 
 def test_cell_settled_without_watches_is_cell_finished() -> None:
@@ -238,7 +239,7 @@ def test_cell_settled_after_being_overtaken_looks_at_the_watches() -> None:
 
 
 def test_a_page_draws_each_named_watch_after_the_cell() -> None:
-    state = kernel_state(cell_status="ok") | {"output": "registered\n"}
+    state = kernel_state(cell_status="ok") | {"output": ["registered\n"]}
     state["watches"] = {
         "test": watch("ok", output="3 passed\n"),
         "train": watch(output="".join(f"epoch {i}\n" for i in range(9))),
@@ -258,7 +259,7 @@ def test_a_page_draws_each_named_watch_after_the_cell() -> None:
 
 
 def test_a_watch_over_the_limit_is_delivered_as_its_prompt_unless_it_was_registered_for_full_output() -> None:
-    state = kernel_state(cell_status="ok") | {"output": ""}
+    state = kernel_state(cell_status="ok") | {"output": []}
     state["watches"] = {"test": watch("error", output=ROWS) | {"error": "RuntimeError: boom"}}
     lines = repr(waiting.Wakeup("reached", state, ticket="cell-1", watches=("test",))).splitlines()
     assert lines == [
@@ -277,19 +278,19 @@ def test_the_cell_part_is_the_slot_and_its_output_without_the_notices() -> None:
     state = kernel_state()
     talking = state | {
         "notices": ["⚠ 体征｜可用内存跌破 2G"],
-        "watches": {"w": {"status": "running", "output": "x", "error": None}},
+        "watches": {"w": {"status": "running", "output": ["x"], "error": None}},
     }
     assert waiting.cell_part(talking) == waiting.cell_part(state)
-    assert waiting.cell_part(state | {"output": "a\nb\nc\n"}) != waiting.cell_part(state)
+    assert waiting.cell_part(state | {"output": ["a\nb\nc\n"]}) != waiting.cell_part(state)
     assert waiting.cell_part(kernel_state(cell_status="ok")) != waiting.cell_part(state)
 
 
 def test_the_watch_part_is_that_watch_alone() -> None:
     part = waiting.watch_part("test")
-    running = {"status": "running", "output": "", "error": None}
+    running = {"status": "running", "output": [], "error": None}
     assert part(kernel_state()) is None
     assert part(kernel_state(watches={"test": running})) == running
-    other = kernel_state(watches={"test": running, "other": running | {"output": "chatter"}})
+    other = kernel_state(watches={"test": running, "other": running | {"output": ["chatter"]}})
     assert part(other) == part(kernel_state(watches={"test": running}))
 
 
@@ -308,7 +309,7 @@ def test_a_wakeup_shows_the_cell_number_once_the_kernel_gave_one() -> None:
 def test_a_wakeup_puts_every_notice_in_an_envelope_after_the_output() -> None:
     # 还在跑的一格只给尾巴；环境的话不跟着它截，装在信封里放在最后。
     state = kernel_state() | {
-        "output": "".join(f"line {number}\n" for number in range(20)),
+        "output": ["".join(f"line {number}\n" for number in range(20))],
         "notices": ["⚠ 体征｜可用内存跌破 2G", "两行的\n一句话"],
     }
     shown = repr(waiting.Wakeup("quiet", state)).splitlines()
@@ -327,14 +328,14 @@ ROWS = "row 1\n" * 3000  # 12,000 个 o200k token：3,000 行、18,000 字
 
 def test_a_finished_cell_within_the_limit_is_delivered_whole() -> None:
     # 结束了的一格不再只给尾巴：8,192 token 以内整段交出。
-    state = kernel_state(cell_status="ok") | {"output": "".join(f"line {number}\n" for number in range(20))}
+    state = kernel_state(cell_status="ok") | {"output": ["".join(f"line {number}\n" for number in range(20))]}
     assert repr(waiting.Wakeup("reached", state)).splitlines() == ["cell-1:", *(f"line {number}" for number in range(20))]
 
 
 def test_a_finished_cell_over_the_limit_is_delivered_as_a_prompt_while_its_output_stays() -> None:
     state = kernel_state(cell_status="error")
     state |= {
-        "output": ROWS,
+        "output": [ROWS],
         "cell": state["cell"] | {"number": 4, "error": "ZeroDivisionError: division by zero"},
     }
     woke = waiting.Wakeup("reached", state)
@@ -352,26 +353,26 @@ def test_a_finished_cell_over_the_limit_is_delivered_as_a_prompt_while_its_outpu
 def test_a_failed_cell_shown_whole_leaves_the_error_to_its_traceback() -> None:
     state = kernel_state(cell_status="error")
     traceback = "Traceback (most recent call last)\n  ...\nZeroDivisionError: division by zero\n"
-    state |= {"output": traceback, "cell": state["cell"] | {"number": 4, "error": "ZeroDivisionError: division by zero"}}
+    state |= {"output": [traceback], "cell": state["cell"] | {"number": 4, "error": "ZeroDivisionError: division by zero"}}
     # 回溯的最后一行就是那句错误，第一行不写第二遍。
     assert repr(waiting.Wakeup("reached", state)).splitlines() == ["In [4]:", *traceback.splitlines()]
 
 
 def test_a_cell_submitted_with_full_output_is_delivered_whole_over_the_limit() -> None:
-    state = kernel_state(cell_status="ok", full_output=True) | {"output": ROWS}
+    state = kernel_state(cell_status="ok", full_output=True) | {"output": [ROWS]}
     assert repr(waiting.Wakeup("reached", state)).splitlines()[1:] == ["row 1"] * 3000
 
 
 def test_a_running_cell_over_the_limit_still_shows_its_last_lines() -> None:
     # 还在跑的那一格没有产出可交：最后几行是进度，不换成提示语。
-    state = kernel_state() | {"output": ROWS}
+    state = kernel_state() | {"output": [ROWS]}
     assert repr(waiting.Wakeup("timeout", state)).splitlines()[1:] == ["row 1"] * 5
 
 
 def test_the_limit_counts_the_letters_a_reader_sees() -> None:
     # 进度条一遍遍重写同一行：原样远超上界，看得见的只有最后一行。
     bar = "".join(f"\r\x1b[32m训练 {i:4d}/2000 |{'█' * (i // 100)}| loss {1 / (i + 1):.4f}\x1b[0m" for i in range(2000))
-    state = kernel_state(cell_status="ok") | {"output": bar + "\n"}
+    state = kernel_state(cell_status="ok") | {"output": [bar + "\n"]}
     assert repr(waiting.Wakeup("reached", state)).splitlines()[1:] == ["训练 1999/2000 |███████████████████| loss 0.0005"]
 
 
@@ -386,7 +387,7 @@ def test_a_wakeup_shows_the_output_as_the_letters_a_reader_sees() -> None:
         "\x1b[1m\x1b[31mFAILED\x1b[0m test_shelf.py::test_water\n"
         "\x1b[3"
     )
-    woke = waiting.Wakeup("reached", kernel_state() | {"output": output})
+    woke = waiting.Wakeup("reached", kernel_state() | {"output": [output]})
     assert repr(woke).splitlines()[1:] == [
         "collected 3 items",
         "E   assert 200 == 150",
@@ -408,16 +409,16 @@ def test_glance_finished_once_the_look_is_done_or_replaced() -> None:
 def test_the_glance_part_is_the_look_and_its_output() -> None:
     state = kernel_state() | {
         "glance": {"ticket": "look-1", "number": None, "source": "x", "status": "running", "error": None, "full_output": False},
-        "glance_output": "",
+        "glance_output": [],
     }
-    assert waiting.glance_part(state | {"output": "more\n", "notices": ["n"]}) == waiting.glance_part(state)
-    assert waiting.glance_part(state | {"glance_output": "42\n"}) != waiting.glance_part(state)
+    assert waiting.glance_part(state | {"output": ["more\n"], "notices": ["n"]}) == waiting.glance_part(state)
+    assert waiting.glance_part(state | {"glance_output": ["42\n"]}) != waiting.glance_part(state)
 
 
 def test_a_look_page_shows_the_look_and_its_output_without_the_notices() -> None:
     state = kernel_state() | {
         "glance": {"ticket": "look-1", "number": None, "source": "x", "status": "ok", "error": None, "full_output": False},
-        "glance_output": "'epoch 3/10'\n",
+        "glance_output": ["'epoch 3/10'\n"],
         "notices": ["⚠ 体征｜可用内存跌破 2G"],
     }
     woke = waiting.Wakeup("reached", state, slot="glance")
@@ -428,7 +429,7 @@ def test_a_look_page_shows_the_look_and_its_output_without_the_notices() -> None
 def test_a_look_over_the_limit_points_at_its_own_output() -> None:
     state = kernel_state() | {
         "glance": {"ticket": "look-1", "number": None, "source": "x", "status": "ok", "error": None, "full_output": False},
-        "glance_output": ROWS,
+        "glance_output": [ROWS],
     }
     assert repr(waiting.Wakeup("reached", state, slot="glance")).splitlines()[1:] == [
         "输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
@@ -439,7 +440,7 @@ def test_a_look_over_the_limit_points_at_its_own_output() -> None:
 
 def test_a_page_overtaken_by_a_later_cell_draws_its_own_cell_from_the_history() -> None:
     state = kernel_state(ticket="cell-8") | {"notices": ["属于 cell-8 的话"]}
-    entry = {"number": 3, "ticket": "cell-7", "source": "x", "output": "mine\n"}
+    entry = {"number": 3, "ticket": "cell-7", "source": "x", "output": ["mine\n"]}
     woke = waiting.Wakeup("reached", state, ticket="cell-7", entry=entry)
     assert woke.output == "mine\n"
     # 历史库不按格记时间：这一段不写耗时；环境的话属于后来那一格，不画。
@@ -451,7 +452,7 @@ def test_a_page_overtaken_by_a_later_cell_draws_its_own_cell_from_the_history() 
 def test_a_recalled_cell_is_delivered_as_its_submitter_said() -> None:
     # 槽位上的 full_output 是后来那一格的；取回的那一格照 cell() 交它时说的交付。
     state = kernel_state(ticket="cell-8", full_output=True)
-    entry = {"number": 3, "ticket": "cell-7", "source": "x", "output": ROWS}
+    entry = {"number": 3, "ticket": "cell-7", "source": "x", "output": [ROWS]}
     limited = repr(waiting.Wakeup("reached", state, ticket="cell-7", entry=entry)).splitlines()
     assert limited[1].startswith("输出已省略：3,000 行") and "Outputs[3]" in limited[2]
     whole = repr(waiting.Wakeup("reached", state, ticket="cell-7", full_output=True, entry=entry)).splitlines()
@@ -531,7 +532,7 @@ def test_a_main_shell_without_a_cell_says_what_the_kernel_is_doing() -> None:
 
 
 def test_a_watch_section_says_how_it_ended() -> None:
-    state = kernel_state(cell_status="ok") | {"output": ""}
+    state = kernel_state(cell_status="ok") | {"output": []}
     state["watches"] = {
         "w": watch("cancelled") | {"started": T0, "finished": T0 + timedelta(seconds=3)},
         "e": watch("error", output="Traceback\n") | {"error": "RuntimeError: boom"},
@@ -544,8 +545,9 @@ def test_a_watch_section_says_how_it_ended() -> None:
     ]
 
 
-def _library(path: Path, rows: list[tuple[int, str, str | None]]) -> Path:
-    """照 IPython 的表写一个只有一个会话的历史库：每行（格子号, 输入, 输出）；输出为 None 时不写那一行。"""
+def _library(path: Path, rows: list[tuple[int, str, list[Any] | None]]) -> Path:
+    """照 IPython 的表写一个只有一个会话的历史库：每行（格子号, 输入, 输出）；输出是一串分段，照记录器写成 JSON；为 None 时
+    不写那一行。"""
 
     with HistoryAccessor(hist_file=str(path)):
         pass
@@ -554,7 +556,7 @@ def _library(path: Path, rows: list[tuple[int, str, str | None]]) -> Path:
         for number, source, output in rows:
             connection.execute("INSERT INTO history VALUES (1, ?, ?, ?)", (number, source, source))
             if output is not None:
-                connection.execute("INSERT INTO output_history VALUES (1, ?, ?)", (number, output))
+                connection.execute("INSERT INTO output_history VALUES (1, ?, ?)", (number, json.dumps(output)))
     return path
 
 
@@ -596,12 +598,12 @@ async def _overtaken(library: Path, *, restart: bool = False) -> AsyncIterator[O
 
 
 async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path: Path) -> None:
-    library = _library(tmp_path / "history.sqlite", [(1, "mine", "mine\n")])
+    library = _library(tmp_path / "history.sqlite", [(1, "mine", ["mine\n"])])
     async with _overtaken(library) as handle:
         with anyio.fail_after(5):
             woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
     assert (woke.reason, woke.ticket, woke.overtaken_by) == ("reached", "cell-1", "cell-2")
-    assert woke.entry == {"number": 1, "ticket": "cell-1", "source": "mine", "output": "mine\n"}
+    assert woke.entry == {"number": 1, "ticket": "cell-1", "source": "mine", "output": ["mine\n"]}
     assert woke.output == "mine\n"
 
 
@@ -612,10 +614,10 @@ async def test_cell_polls_until_the_recorder_writes_its_output(tmp_path: Path) -
         async def write() -> None:
             # 等的一方已经读过一次、没读到，正睡在两次读之间。
             with closing(sqlite3.connect(library)) as connection, connection:
-                connection.execute("INSERT INTO output_history VALUES (1, 1, 'written\n')")
+                connection.execute("INSERT INTO output_history VALUES (1, 1, ?)", (json.dumps(["written\n"]),))
 
         woke = await waits_then(lambda: waiting.cell(handle, "mine", timeout=60, silence=60), write)
-        assert woke.entry is not None and woke.entry["output"] == "written\n"
+        assert woke.entry is not None and woke.entry["output"] == ["written\n"]
 
 
 async def test_cell_gives_up_polling_when_its_time_is_up(tmp_path: Path) -> None:
@@ -720,16 +722,16 @@ def test_wait_on_the_main_shell_counts_a_cell_overtaken_as_finished() -> None:
     # 记下的是第一帧上的那一格：槽位被后来的格子占了，它必然已经结束。
     assert settled(kernel_state(ticket="cell-2", cell_status="running"))
     assert waiting.main_shell_settled()(kernel_state(cell_status="ok"))
-    assert waiting.main_shell_settled()({"status": "idle", "cell": None, "output": "", "watches": {}})
+    assert waiting.main_shell_settled()({"status": "idle", "cell": None, "output": [], "watches": {}})
 
 
 def test_wait_on_the_main_shell_waits_out_starting_and_restarting() -> None:
     for starting in ("starting", "restarting"):
         settled = waiting.main_shell_settled()
-        assert not settled({"status": starting, "cell": None, "output": "", "watches": {}})
-        assert settled({"status": "idle", "cell": None, "output": "", "watches": {}})
+        assert not settled({"status": starting, "cell": None, "output": [], "watches": {}})
+        assert settled({"status": "idle", "cell": None, "output": [], "watches": {}})
     # 没能启动、死掉也是离开了启动：没有可等的。
-    assert waiting.main_shell_settled()({"status": "failed", "cell": None, "output": "", "watches": {}})
+    assert waiting.main_shell_settled()({"status": "failed", "cell": None, "output": [], "watches": {}})
 
 
 async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:
@@ -761,7 +763,7 @@ async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_agai
 def test_a_cell_or_glance_whose_slot_a_restart_emptied_says_it_was_lost() -> None:
     # 重启按下时没跑完的记为 lost，新一生就绪时槽位清空；读得慢的人可能跳过 lost 那一版，直接读到空槽位。按票号等的那一格
     # 或那一眼不在、槽位又是空的，只能是重启清掉的。
-    emptied = {"status": "idle", "cell": None, "output": "", "glance": None, "glance_output": "", "watches": {}}
+    emptied = {"status": "idle", "cell": None, "output": [], "glance": None, "glance_output": [], "watches": {}}
     assert repr(waiting.Wakeup("reached", emptied, ticket="cell-3")) == "cell-3 · 丢了：kernel 重启了"
     assert repr(waiting.Wakeup("reached", emptied, slot="glance", ticket="look-2")) == "look-2 · 丢了：kernel 重启了"
 

@@ -140,7 +140,7 @@ watches.start("b", kernel_wait.cell(b, "import time; time.sleep(1); print('hi fr
         assert cell["status"] == "ok" and watch["status"] == "ok", repr(woke)
         # 这一格在 b 跑完之前就结束了；b 醒来那一页是监视的返回值，进了监视的输出。
         assert cell["finished"] < watch["finished"], repr(woke)
-        assert re.match(r"In \[1\] · \d+(\.\d)? m?s:\nhi from b", watch["output"]), watch["output"]
+        assert re.match(r"In \[1\] · \d+(\.\d)? m?s:\nhi from b", kernel_wait.as_text(watch["output"])), watch["output"]
 
 
 async def test_a_look_uses_kernels_and_the_shell_reuses_the_connection(daemon) -> None:

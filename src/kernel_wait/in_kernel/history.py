@@ -4,7 +4,7 @@
 
 历史库是 IPython 自己的那一个（守护者用 ``--HistoryManager.hist_file`` 把它指到这个 kernel 的目录里）：输入由 IPython
 写进 ``history`` 表，这里把输出写进 ``output_history`` 表。``db_log_output`` 保持 False，IPython 不碰这张表，它只有这里
-一个写的人。为什么是这个样子，见 :ref:`这一生的历史`。
+一个写的人。一格的输出是一串分段，写成 JSON（:ref:`回看：Outputs`）。为什么是这个样子，见 :ref:`这一生的历史`。
 
 ``Outputs`` 在 kernel 里读这一生每一格的输出（:ref:`在 kernel 里读这一生的输出`）。它读的是记录器手上
 的东西：写下的在库里，正在跑与迟到还没拼上的在记录线程的手里，所以它与记录器住在一处，读也经记录线程的收件箱。
@@ -15,6 +15,7 @@ https://github.com/ipython/ipython/issues/15495，:ref:`这一生的历史`）�
 
 from __future__ import annotations
 
+import json
 import os
 import queue
 import sqlite3
@@ -24,13 +25,14 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
-from kernel_wait.contract import delivery
+from kernel_wait.contract import delivery, segments
 from kernel_wait.contract.events import CellFinished, CellOutput
 from kernel_wait.contract.translator import Message, Translator
 
 if TYPE_CHECKING:
     from ipykernel.zmqshell import ZMQInteractiveShell
     from IPython.core.history import HistoryManager
+    from IPython.utils.capture import RichOutput
 
 type Key = tuple[int, int]
 """历史库里一格的钥匙：（会话, 格子号）。"""
@@ -61,9 +63,10 @@ class _Read:
 
 
 class Outputs:
-    """这一生每一格的输出：``Outputs[3]`` 是 ``In[3]`` 那一格看得见的全部输出，``Outputs.raw(3)`` 是原样。
+    """这一生每一格的输出：``Outputs[3]`` 是 ``In[3]`` 那一格看得见的全部输出，``Outputs.raw(3)`` 是原样的一串分段。
 
-    看得见的字与醒来那一页同一条规则：转义与控制字符丢掉，回车之后再写的字盖掉这一行原来的（进度条只留最后一版）。
+    看得见的字与醒来那一页的终端取法同一条规则：图处是它的 ``text/plain`` 占位符，转义与控制字符丢掉，回车之后再写的字盖掉
+    这一行原来的（进度条只留最后一版）。
     这一格已经结束：它在历史库里的输出，加上
     结束以后迟到、还没拼上的；正在跑：记录器此刻攒下的。主壳与子壳（看一眼）里都能读。只读这一生：一眼与监视不进
     历史，不在这里，它们的原文在 kernel 对象上。
@@ -74,18 +77,29 @@ class Outputs:
         self._history = history
 
     def __getitem__(self, number: int) -> str:
-        return delivery.visible(self.raw(number))
+        return delivery.visible(segments.terminal(self._parts(number)))
 
-    def raw(self, number: int) -> str:
-        """``In[number]`` 那一格的原样输出，带着程序写的转义码。
+    def raw(self, number: int) -> list[str | RichOutput]:
+        """``In[number]`` 那一格原样的一串分段，照先后：字是 ``str``，带着程序写的转义码；图是 IPython 的 ``RichOutput``，
+        带着展示交来的 bundle（``.data``），会显示自己：一眼里把它作为最后一个表达式，那张图就再显示一次。
+
+        整格照先后再放一遍::
+
+            for p in Outputs.raw(12):
+                print(p, end="") if isinstance(p, str) else p.display()
 
         :raises KeyError: 这一生没有这一格进过历史（一眼、还没开始执行、属于上一生）。
         :raises TimeoutError: 记录线程 5 秒没有回音。
         """
+        from IPython.utils.capture import RichOutput
+
+        return [piece if isinstance(piece, str) else RichOutput(piece["data"], {}) for piece in self._parts(number)]
+
+    def _parts(self, number: int) -> list[segments.Segment]:
         # bool 是 int 的子类；Outputs[True] 多半是写错了，不当成第 1 格。
         if isinstance(number, bool) or not isinstance(number, int):
             raise TypeError(f"格子号是一个 int，收到 {type(number).__name__}")
-        return cast("str", self._ask((self._history.session_number, number)))
+        return cast("list[segments.Segment]", self._ask((self._history.session_number, number)))
 
     def numbers(self) -> list[int]:
         """这一生进了历史、此刻读得到的格子号，从小到大。"""
@@ -107,7 +121,8 @@ class Outputs:
         have = "还没有格子" if not numbers else f"有 {len(numbers)} 格：In[{numbers[0]}] 到 In[{numbers[-1]}]"
         return (
             f"Outputs：这一生每一格的输出，{have}。\n"
-            "Outputs[n] 是 In[n] 看得见的全部输出，Outputs.raw(n) 是原样（带转义码）；切片、搜索用 Python。"
+            "Outputs[n] 是 In[n] 看得见的全部输出（图处是占位符），Outputs.raw(n) 是原样的一串分段（字带转义码，图是 RichOutput）；"
+            "切片、搜索用 Python。"
         )
 
 
@@ -187,7 +202,7 @@ class _Recorder:
         self._translator = Translator()
         self._keys: dict[str, Key] = {}
         self._seen: set[Key] = set()
-        self._pending: dict[Key, list[str]] = {}
+        self._pending: dict[Key, list[segments.Segment]] = {}
         self._finished: set[Key] = set()
         self._late: set[Key] = set()
         self._connection = sqlite3.connect(path, timeout=30)
@@ -217,9 +232,9 @@ class _Recorder:
     def _translate(self, message: Message) -> None:
         for event in self._translator.iopub(message) + self._translator.shell(message):
             match event:
-                case CellOutput(ticket, text):
+                case CellOutput(ticket, piece):
                     key = self._keys[ticket]
-                    self._pending.setdefault(key, []).append(text)
+                    segments.append(self._pending.setdefault(key, []), piece)
                     if key in self._finished:
                         self._late.add(key)
                 case CellFinished(ticket):
@@ -230,7 +245,7 @@ class _Recorder:
                     pass
 
 
-def _answer(request: _Read, connection: sqlite3.Connection, seen: set[Key], pending: dict[Key, list[str]]) -> None:
+def _answer(request: _Read, connection: sqlite3.Connection, seen: set[Key], pending: dict[Key, list[segments.Segment]]) -> None:
     """回一次读请求：库里写下的，接上手里还没写下的（正在跑的那一格全在手里，迟到的也在）。"""
 
     try:
@@ -238,25 +253,34 @@ def _answer(request: _Read, connection: sqlite3.Connection, seen: set[Key], pend
             # 一生一个库，会话只有一个：seen 里的都是这一生的。
             request.answer = sorted(line for _, line in seen)
         else:
-            row = connection.execute("SELECT output FROM output_history WHERE session = ? AND line = ?", request.key).fetchone()
-            if row is None and request.key not in seen:
+            written = _written(connection, request.key)
+            if written is None and request.key not in seen:
                 raise KeyError(f"这一生没有 In[{request.key[1]}] 进过历史：一眼不进历史，也可能还没开始执行")
-            request.answer = ("" if row is None else row[0]) + "".join(pending.get(request.key, []))
+            # 接缝处的字接上，图的 bundle 拷一份：交出去的不与记录线程手上的共享。
+            request.answer = segments.joined(written or [], pending.get(request.key, []))
     except Exception as error:  # 交回读的那一方；记录线程自己接着干活
         request.error = error
     finally:
         request.done.set()
 
 
-def _write(connection: sqlite3.Connection, pending: dict[Key, list[str]], keys: set[Key]) -> None:
-    """把这几格攒下的输出拼到它们那一行的末尾（没有那一行就新写一行），交出去的从 ``pending`` 里拿掉。
+def _written(connection: sqlite3.Connection, key: Key) -> list[segments.Segment] | None:
+    """库里这一格写下的一串；还没有那一行时为 None。"""
+
+    row = connection.execute("SELECT output FROM output_history WHERE session = ? AND line = ?", key).fetchone()
+    return None if row is None else json.loads(row[0])
+
+
+def _write(connection: sqlite3.Connection, pending: dict[Key, list[segments.Segment]], keys: set[Key]) -> None:
+    """把这几格攒下的输出接到它们那一行的末尾（没有那一行就新写一行），交出去的从 ``pending`` 里拿掉。
 
     一格结束时即使什么都没打印也写下一行空输出：库里没有这一行，说的是它还没写进历史（正在跑，或进程死在这一格）。
+    迟到的读回那一行、用同一个并进接上再整行写回：这张表只有记录线程一个写者，读与写之间没有别人。
     """
 
-    rows = [(*key, "".join(pending.pop(key, []))) for key in keys]
+    rows = [(*key, json.dumps(segments.joined(_written(connection, key) or [], pending.pop(key, [])))) for key in keys]
     with connection:
         connection.executemany(
-            "INSERT INTO output_history VALUES (?, ?, ?) ON CONFLICT (session, line) DO UPDATE SET output = output || excluded.output",
+            "INSERT INTO output_history VALUES (?, ?, ?) ON CONFLICT (session, line) DO UPDATE SET output = excluded.output",
             rows,
         )

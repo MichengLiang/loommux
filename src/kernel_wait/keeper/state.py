@@ -10,6 +10,8 @@ from typing import Annotated, Literal, TypedDict
 
 from hypermorph import Description, Language, Title, UpdateMode, ValueDescriptions, ValueTitles
 
+from kernel_wait.contract.segments import Display, Segment
+
 # 取值的标题与解释是检查器、help 与远程描述里给人读的话；取值本身仍是程序照着
 # 说话的那个词。
 type KernelStatus = Annotated[
@@ -56,6 +58,10 @@ type WatchStatus = Annotated[
 
 type WatchName = Annotated[str, Title("名字")]
 
+# 一格的输出：一串分段，字与图按先后（:ref:`存：一串分段`）。追加声明挂在字那一支上：末段是字时接着长推导成那一段的追加，
+# 新一段推导成列表的追加，观察者都只收新长出来的一截。contract 不认识 Hypermorph，注解在这里包上。
+type Output = Annotated[list[Annotated[str, UpdateMode("append"), Language("ansi")] | Display], UpdateMode("append")]
+
 
 def wall_clock() -> datetime:
     """此刻的墙上时间，带本地时区。最后操作与看板的读数用同一个钟（:ref:`最后操作与回收`）。"""
@@ -82,7 +88,7 @@ class Cell(TypedDict):
 class Watch(TypedDict):
     status: Annotated[WatchStatus, Title("状态")]
     # 监视的输出与最近一格的一样只在末尾长：声明追加，嵌在 watches 里也只交新长出来的一段。
-    output: Annotated[str, Title("输出"), UpdateMode("append"), Language("ansi")]
+    output: Annotated[Output, Title("输出")]
     error: Annotated[str | None, Title("错误")]
     ticket: Annotated[
         str | None,
@@ -105,8 +111,7 @@ class Entry(TypedDict):
     ticket: Annotated[str | None, Title("票号"), Description("这一格的票号；认不出时为空")]
     source: Annotated[str, Title("代码"), Language("python")]
     output: Annotated[
-        str | None,
+        list[Segment] | None,
         Title("输出"),
-        Description("完整输出；还没写进历史时为空：这一格正在跑，或进程死在这一格"),
-        Language("ansi"),
+        Description("完整输出，一串分段；还没写进历史时为空：这一格正在跑，或进程死在这一格"),
     ]

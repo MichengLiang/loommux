@@ -1,11 +1,14 @@
 """醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
 
-见 :ref:`醒来那一页`、:ref:`交付：产出原样，交到读的人眼前那一次有上界`。
+一页有两种取法，从同一份画法派生：终端的那一页（``repr``，门上的路由与命令行交回它），图处是占位符；按块的那一页（``blocks``，
+MCP 门与 IPython 的显示用它），字与图按先后分块（:ref:`取：各扇门各取所需`）。
+
+见 :ref:`醒来那一页`、:ref:`交付：产出原样，交到读的人眼前那一次有上界`、:ref:`交付：一格整段去留`。
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -13,8 +16,12 @@ from typing import Any, Literal
 
 from hypermorph import WaitReason
 
-from kernel_wait.contract import delivery
+from kernel_wait.contract import delivery, segments
+from kernel_wait.contract.segments import Picture, Segment
 from kernel_wait.observer.conditions import State
+
+# 画法里的一项：一行字，或一张图。终端那一页只有行。
+type Item = str | Picture
 
 
 @dataclass(frozen=True)
@@ -35,6 +42,9 @@ class Wakeup:
     登记它的格子，名字下的那一个就画它，还没有登记时如实说。
 
     耗时：结束了的是 kernel 打下的结束减开始，还在跑的是醒来那一刻（``at``）减开始，所以这一页画的总是醒来时的样子。
+
+    有图时，终端那一页（``repr``）图处是它的 ``text/plain`` 占位符；``blocks()`` 交回按块的那一页，MCP 门照它交出文字块与
+    图片块，IPython 里显示时照它依次发出字与图。整格去留：看得见的字超了上界，这一格连字带图换成提示语。
     """
 
     reason: WaitReason
@@ -51,13 +61,18 @@ class Wakeup:
 
     @property
     def output(self) -> str:
-        """这一页画的那一格的输出，原样，带着程序写的转义码：最近一格或最近一眼。
+        """这一页画的那一格在终端里的原文：最近一格或最近一眼，带着程序写的转义码，图处是占位符。
 
         槽位已经被后来的格子占了时，是从历史里取回的那一格的（还没写下、或取不回时为空）：状态里的输出属于后来那一格。
         """
+        return segments.terminal(self.parts)
+
+    @property
+    def parts(self) -> list[Segment]:
+        """这一页画的那一格原样的一串分段（:ref:`存：一串分段`）：字带着转义码，图是展示交来的 bundle。取法同 ``output``。"""
         if self.overtaken_by is not None:
-            return "" if self.entry is None else self.entry["output"] or ""
-        return self.state.get("output" if self.slot == "cell" else "glance_output", "")
+            return [] if self.entry is None else list(self.entry["output"] or [])
+        return list(self.state.get("output" if self.slot == "cell" else "glance_output") or [])
 
     @property
     def notices(self) -> list[str]:
@@ -73,46 +88,78 @@ class Wakeup:
         return current["ticket"]
 
     def __repr__(self) -> str:
+        return "\n".join(item for item in self._items(pictures=False) if isinstance(item, str))
+
+    def blocks(self) -> list[str | Picture]:
+        """按块的那一页：连续的字合成一个文字块，每张图自成一块；第一行的元信息并进第一个文字块，环境的话的信封并进最后一个，
+        前后是图时它们自成一块。不出空的文字块。没有图时只有一块，就是终端那一页。"""
+
+        result: list[str | Picture] = []
+        lines: list[str] = []
+        for item in self._items(pictures=True):
+            if isinstance(item, str):
+                lines.append(item)
+                continue
+            if lines:
+                result.append("\n".join(lines))
+                lines = []
+            result.append(item)
+        if lines:
+            result.append("\n".join(lines))
+        return result
+
+    def _ipython_display_(self) -> None:
+        """在 IPython 里照块依次发出字与图：托管它的 kernel 再经 MCP 交出去时，图一路到达读的人眼前。"""
+
+        from IPython.display import display
+
+        for block in self.blocks():
+            if isinstance(block, str):
+                display({"text/plain": block}, raw=True)
+            else:
+                display({block.mime: block.data, "text/plain": block.alt}, raw=True)
+
+    def _items(self, *, pictures: bool) -> list[Item]:
         # 每一样留不留，看它会不会让读的人下一步不同。
         watches_only = self.slot == "cell" and self.ticket is None and bool(self.watches)
         if self.slot == "glance":
-            lines = self._glance()
+            lines = self._glance(pictures)
         elif watches_only:
             lines = []
         else:
-            lines = self._main_shell()
+            lines = self._main_shell(pictures)
         if self.slot == "cell":
             for name in self.watches:
-                lines += self._watch(name)
+                lines += self._watch(name, pictures)
         if self.reason == "ended":
             lines = _appended(lines, "kernel 已被回收")
         # 环境的话不随输出省略：输出换成提示语时，越线的那一句往往正属于那一格（loommux 为同一个原因给 notice 单独一条
         # 通道）。信封放在最后，读的人分得清哪些是这一格打的、哪些是环境说的；它的上界由 kernel 对象守着。
         if self.slot == "cell" and not watches_only and self.overtaken_by is None and self.notices:
             lines += ["<notice>", *self.notices, "</notice>"]
-        return "\n".join(lines)
+        return lines
 
-    def _glance(self) -> list[str]:
+    def _glance(self, pictures: bool) -> list[Item]:
         """看一眼那一段：最近一眼；按票号等的这一眼被重启清掉时，说它丢了。"""
 
         glance = self.state.get("glance")
         if glance is None:
             return [] if self.ticket is None else [_vacated(self.ticket)]
-        return self._section("看一眼", glance, delivery.omitted_glance)
+        return self._section("看一眼", glance, delivery.omitted_glance, pictures)
 
-    def _main_shell(self) -> list[str]:
+    def _main_shell(self, pictures: bool) -> list[Item]:
         """主壳那一段：最近一格；被后来的格子占了时是取回的那一格；还没交过格子时是 kernel 此刻的样子。"""
 
         if (later := self.overtaken_by) is not None:
-            return self._recalled(later)
+            return self._recalled(later, pictures)
         cell = self.state.get("cell")
         if cell is None:
             return [self._kernel()] if self.ticket is None else [_vacated(self.ticket)]
         # 坐标是回头读它用的号（Outputs[n]、history(n, n)）；还没有格子号时只有票号可写。
         coordinate = cell["ticket"] if cell["number"] is None else f"In [{cell['number']}]"
-        return self._section(coordinate, cell, partial(delivery.omitted_cell, number=cell["number"]))
+        return self._section(coordinate, cell, partial(delivery.omitted_cell, number=cell["number"]), pictures)
 
-    def _section(self, coordinate: str, item: Mapping[str, Any], omitted: Callable[[str], str]) -> list[str]:
+    def _section(self, coordinate: str, item: Mapping[str, Any], omitted: Omitted, pictures: bool) -> list[Item]:
         """一格、一眼或一个监视的一段：第一行是它的全部元信息，下面是它的输出。"""
 
         status = item["status"]
@@ -123,7 +170,8 @@ class Wakeup:
         head = [coordinate]
         if (took := self._took(item)) is not None:
             head.append(took)
-        output = item["output"] if "output" in item else self.output
+        parts: Sequence[Segment] = item["output"] if "output" in item else self.parts
+        output = segments.terminal(parts)
         match status:
             case "running":
                 head.append(self._running())
@@ -140,15 +188,15 @@ class Wakeup:
                 head.append(f"丢了：{self._why_lost()}")
             case _:
                 pass
-        return _section(head, _delivered(output, full_output=item["full_output"], omitted=omitted))
+        return _section(head, _delivered(parts, full_output=item["full_output"], omitted=omitted, pictures=pictures))
 
-    def _watch(self, name: str) -> list[str]:
+    def _watch(self, name: str, pictures: bool) -> list[Item]:
         watch = self.state["watches"].get(name)
         if watch is None and self.ticket is None:
             return [f"watch {name} · 还没有登记"]
         if watch is None or (self.ticket is not None and watch["ticket"] != self.ticket):
             return [f"watch {name} · 这一格没有登记它"]
-        return self._section(f"watch {name}", watch, partial(delivery.omitted_watch, name=name))
+        return self._section(f"watch {name}", watch, partial(delivery.omitted_watch, name=name), pictures)
 
     def _took(self, item: Mapping[str, Any]) -> str | None:
         """它跑了多久：结束了的用 kernel 打下的两个时刻，还在跑的用醒来那一刻；没有开始时刻时为 None。"""
@@ -191,7 +239,7 @@ class Wakeup:
             case _:
                 return "kernel 空闲，这一生还没交过格子"
 
-    def _recalled(self, later: str) -> list[str]:
+    def _recalled(self, later: str, pictures: bool) -> list[Item]:
         """被后来的格子占了槽位时，从这一生的历史里取回的那一格；历史库不按格记时间，这一段不写耗时。"""
 
         current = self.state["cell"]
@@ -203,8 +251,12 @@ class Wakeup:
         if self.entry["output"] is None:
             return [f"In [{number}]（取自历史，输出还没写下；之后 {after} 已交进来）"]
         omitted = partial(delivery.omitted_cell, number=number)
-        body = _delivered(self.entry["output"], full_output=self.full_output, omitted=omitted)
+        body = _delivered(self.entry["output"], full_output=self.full_output, omitted=omitted, pictures=pictures)
         return _section([f"In [{number}]（取自历史；之后 {after} 已交进来）"], body)
+
+
+# 超了上界时的提示语：看得见的字与有几张图。
+type Omitted = Callable[..., str]
 
 
 def _vacated(ticket: str) -> str:
@@ -227,19 +279,21 @@ def _moment(value: object) -> datetime | None:
     return datetime.fromisoformat(value) if isinstance(value, str) else None
 
 
-def _section(head: list[str], body: list[str]) -> list[str]:
+def _section(head: list[str], body: Sequence[Item]) -> list[Item]:
     """元信息以 `` · `` 连成一行；下面有输出时以冒号结束，紧接着输出。"""
 
     line = " · ".join(head)
     return [f"{line}:", *body] if body else [line]
 
 
-def _appended(lines: list[str], item: str) -> list[str]:
+def _appended(lines: list[Item], item: str) -> list[Item]:
     """在这一页第一行的元信息末尾加一项（冒号仍在最后）；这一页还是空的时，它就是这一页。"""
 
     if not lines:
         return [item]
     first = lines[0]
+    # 第一项总是一段的元信息那一行：每一段从它开始。
+    assert isinstance(first, str)
     # 第一行已经说了回收（丢了的原因、kernel 正在回收），不说第二遍。
     if "回收" in first:
         return lines
@@ -248,11 +302,21 @@ def _appended(lines: list[str], item: str) -> list[str]:
     return [f"{first} · {item}", *lines[1:]]
 
 
-def _delivered(raw: str, *, full_output: bool, omitted: Callable[[str], str]) -> list[str]:
-    """一段结束了的输出画在那一页上的几行：整段时原样；超了上界时是提示语。"""
+def _delivered(parts: Sequence[Segment], *, full_output: bool, omitted: Omitted, pictures: bool) -> list[Item]:
+    """一段结束了的输出画在那一页上的几项：整段时原样；超了上界时整段换成提示语，图也在其中（:ref:`交付：一格整段去留`）。
 
-    text, whole = delivery.deliver(raw, full_output=full_output)
-    return text.splitlines() if whole else omitted(text).splitlines()
+    上界数终端那一页看得见的字（占位符也算）。终端那一页从派生的整串剥一次；按块时每个文字块各自剥，图原样。
+    """
+
+    text, whole = delivery.deliver(segments.terminal(parts), full_output=full_output)
+    if not whole:
+        return list(omitted(text, pictures=segments.pictures(parts)).splitlines())
+    if not pictures:
+        return list(text.splitlines())
+    items: list[Item] = []
+    for block in segments.blocks(parts):
+        items += delivery.visible(block).splitlines() if isinstance(block, str) else [block]
+    return items
 
 
 def _progress(raw: str) -> list[str]:

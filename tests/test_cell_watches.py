@@ -16,7 +16,7 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
         assert woke.state["cell"]["status"] == "ok"
         assert woke.state["watches"]["test"] == {
             "status": "ok",
-            "output": "done\n",
+            "output": ["done\n"],
             "error": None,
             "ticket": woke.ticket,
             "full_output": False,

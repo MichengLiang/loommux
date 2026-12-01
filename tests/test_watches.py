@@ -25,8 +25,9 @@ async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the
         watch = woke.state["watches"]["w"]
         assert (watch["status"], watch["error"]) == ("error", "RuntimeError: boom 7"), watch
         # 回溯从被登记的那段代码起：监视自己的 await 那一帧不说任何事，不在里面。
-        assert "in job" in watch["output"] and "RuntimeError: boom 7" in watch["output"], watch["output"]
-        assert WATCHES not in watch["output"], watch["output"]
+        text = kernel_wait.as_text(watch["output"])
+        assert "in job" in text and "RuntimeError: boom 7" in text, text
+        assert WATCHES not in text, text
 
 
 async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(idle_kernel, gate) -> None:
@@ -70,7 +71,7 @@ async def test_a_watch_that_returns_a_value_shows_it(idle_kernel) -> None:
     async with idle_kernel() as build:
         woke = await kernel_wait.cell(build, source, watches=("w",), timeout=20, silence=20)
         assert woke.reason == "reached", woke
-        assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", "42\n"), woke
+        assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", ["42\n"]), woke
 
 
 async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_closed(idle_kernel, gate) -> None:

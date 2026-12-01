@@ -5,10 +5,25 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
+from kernel_wait.contract import segments
+
 type State = Mapping[str, Any]
+
+
+def as_text(output: Iterable[segments.Segment]) -> str:
+    """状态上的一串输出在终端里的原文：字原样（带转义码），图换成它的 ``text/plain`` 占位符；与 ``Wakeup.output`` 同一条规则。
+
+    唤醒条件里读 kernel 对象状态上的输出（``output``、``glance_output``、监视的 ``output``）用它：它们是一串分段，不是字符串，
+    直接写 ``"done" in state["output"]`` 永远不成立（:ref:`取：各扇门各取所需`）。
+
+    >>> as_text(["epoch 1\\n", {"data": {"image/png": "iVBOR", "text/plain": "<Figure>"}}, "done\\n"])
+    'epoch 1\\n<Figure>\\ndone\\n'
+    """
+
+    return segments.terminal(output)
 
 
 def _running(cell: Mapping[str, Any] | None) -> bool:

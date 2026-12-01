@@ -172,8 +172,8 @@ def test_a_summary_takes_only_the_scalars_of_a_kernel() -> None:
         "touched": T0,
         "cell": {"ticket": "cell-3", "number": 2, "source": "x", "status": "running", "error": None},
         "glance": None,
-        "output": "lots\n" * 100,
-        "watches": {"a": {"status": "running", "output": "", "error": None}, "b": {"status": "ok", "output": "", "error": None}},
+        "output": ["lots\n" * 100],
+        "watches": {"a": {"status": "running", "output": [], "error": None}, "b": {"status": "ok", "output": [], "error": None}},
         "notices": [],
     }
     assert summary_of(state) == Summary(

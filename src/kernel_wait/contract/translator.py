@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from kernel_wait.contract import sideband
+from kernel_wait.contract import segments, sideband
 from kernel_wait.contract.events import (
     CellFinished,
     CellOutput,
@@ -81,6 +81,9 @@ class Translator:
                 payload = sideband.payload_in(data)
                 if payload is not None:
                     return self._sideband(parent, payload, _date(message))
+                if segments.has_bitmap(data):
+                    # 带位图的展示是一张图，存它交来的整个 bundle：挑哪一种表示是读的那一方的事（:ref:`存：一串分段`）。
+                    return self._output(parent, segments.Display(data=dict(data)))
                 text = data.get("text/plain")
                 return [] if text is None else self._output(parent, text + "\n")
             case "error":
@@ -103,12 +106,12 @@ class Translator:
             return self._finish(parent)
         return []
 
-    def _output(self, parent: str, text: str) -> list[Event]:
+    def _output(self, parent: str, piece: segments.Segment) -> list[Event]:
         # 格子起的后台任务与线程在这一格结束以后打印的内容，父消息号仍是这一格的，所以仍归它。
         if (ticket := self._cells.get(parent)) is not None:
-            return [CellOutput(ticket, text)]
+            return [CellOutput(ticket, piece)]
         if (name := self._watches.get(parent)) is not None:
-            return [WatchOutput(name, text)]
+            return [WatchOutput(name, piece)]
         return []
 
     def _sideband(self, parent: str, payload: sideband.Payload, at: datetime | None) -> list[Event]:

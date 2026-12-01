@@ -3,7 +3,8 @@
 对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格与它的输出、最近一眼与它的输出、各个监视、环境说的话；
 历史在这一生的历史库里（:ref:`这一生的历史`）。命令都是短事务：只改状态、立即返回；
 监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（:ref:`监督看已经提交的状态`）。
-输出原样留着程序自己写的颜色，检查器照它画，``Wakeup`` 的显示剥成看得见的字（:ref:`读者把 Jupyter 消息译成事件`）。
+输出是一串分段，字原样留着程序自己写的颜色，图是展示交来的整个 bundle；``Wakeup`` 的显示剥成看得见的字（:ref:`读者把 Jupyter 消息译成事件`、
+:ref:`存：一串分段`）。
 
 见 :ref:`最后操作与回收`、:ref:`kernel 对象只放此刻`、:ref:`看一眼：不走格子的一扇门`、:ref:`格子头：提交与等待写在一起`、:ref:`一组 kernel：名字就是组，回收带走子树`、:ref:`中断只打前台`。
 """
@@ -11,6 +12,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import signal
 from datetime import datetime
@@ -33,11 +35,11 @@ from hypermorph import (
 )
 from IPython.core.history import HistoryAccessor
 
-from kernel_wait.contract import header
+from kernel_wait.contract import header, segments
 from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
 from kernel_wait.contract.refusals import OperatedSinceError
 from kernel_wait.keeper.notices import Ledger
-from kernel_wait.keeper.state import Cell, Entry, KernelStatus, Watch, WatchName, wall_clock
+from kernel_wait.keeper.state import Cell, Entry, KernelStatus, Output, Watch, WatchName, wall_clock
 
 _UNFINISHED = ("queued", "running")
 
@@ -62,12 +64,12 @@ class Kernel(LiveObject):
     ] = state_field(default_factory=wall_clock)
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     # 这一格没跑完，它打印的都是此刻，不裁。
-    output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")] = ""
+    output: Annotated[Output, Title("输出"), Description("最近一格的输出，一串分段，按到达顺序，整段")] = state_field(default_factory=list)
     # 最近一眼：走这一生的子壳、不进历史的一次执行，与最近一格并排，下一眼来了覆盖。
     glance: Annotated[Cell | None, Title("最近一眼"), Description("看一眼交进来时覆盖")] = None
-    glance_output: Annotated[
-        str, Title("这一眼的输出"), Description("最近一眼的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")
-    ] = ""
+    glance_output: Annotated[Output, Title("这一眼的输出"), Description("最近一眼的输出，一串分段，按到达顺序，整段")] = state_field(
+        default_factory=list
+    )
     watches: Annotated[
         dict[WatchName, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
     ] = state_field(default_factory=dict)
@@ -127,7 +129,7 @@ class Kernel(LiveObject):
         self.cell = Cell(
             ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output, started=None, finished=None
         )
-        self.output = ""
+        self.output = []
         self.notices = []
         self._ledger = Ledger()
         self.status = "busy"
@@ -160,7 +162,7 @@ class Kernel(LiveObject):
         self.glance = Cell(
             ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output, started=None, finished=None
         )
-        self.glance_output = ""
+        self.glance_output = []
         self.touched = wall_clock()
         return ticket
 
@@ -202,7 +204,8 @@ class Kernel(LiveObject):
                 return []
             rows = accessor.get_range(session, first, None if last is None else last + 1, raw=True, output=True)
             entries = [
-                Entry(number=line, ticket=tickets.get(line), source=source, output=output)
+                # 记录器把一串分段写成 JSON（:ref:`回看：Outputs`）；NULL 说这一格还没写下。
+                Entry(number=line, ticket=tickets.get(line), source=source, output=None if output is None else json.loads(output))
                 for _, line, (source, output) in rows  # pyright: ignore[reportGeneralTypeIssues] -- output=True 时是三元组
             ]
         return sorted(entries, key=lambda entry: entry["number"])
@@ -347,11 +350,11 @@ class Kernel(LiveObject):
         match event:
             case CellRunning():
                 self._running(event)
-            case CellOutput(ticket, text):
+            case CellOutput(ticket, piece):
                 if self._current(ticket) is not None:
-                    self.output += text
+                    segments.append(self.output, piece)
                 elif self._glancing(ticket) is not None:
-                    self.glance_output += text
+                    segments.append(self.glance_output, piece)
             case CellFinished():
                 self._finished(event)
             case WatchStarted() | WatchOutput() | WatchFinished():
@@ -382,11 +385,11 @@ class Kernel(LiveObject):
         match event:
             case WatchStarted(name, ticket, full_output, at):
                 self.watches[name] = Watch(
-                    status="running", output="", error=None, ticket=ticket, full_output=full_output, started=at, finished=None
+                    status="running", output=[], error=None, ticket=ticket, full_output=full_output, started=at, finished=None
                 )
-            case WatchOutput(name, text):
+            case WatchOutput(name, piece):
                 if (watch := self.watches.get(name)) is not None:
-                    watch["output"] += text
+                    segments.append(watch["output"], piece)
             case WatchFinished(name, status, error, at):
                 if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
                     watch["status"] = status
@@ -410,11 +413,11 @@ class Kernel(LiveObject):
         # 新的一生还没交过格子：上一生留下的最近一格、最近一眼与它们的输出不是此刻（kernel-wait#011）。按票号等它们的人在按下
         # 重启时已经醒来；读得慢、跳过了那一版的，读到空槽位，那一页照样说它丢了。监视按名字留着：点名等的人读得到它丢了。
         self.cell = None
-        self.output = ""
+        self.output = []
         self.notices = []
         self._ledger = Ledger()
         self.glance = None
-        self.glance_output = ""
+        self.glance_output = []
         if self.status != "stopping":
             self.status = "idle"
 

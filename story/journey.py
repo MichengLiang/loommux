@@ -219,7 +219,10 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
         # 隔着门的观察者先等到管线停在等批准，再用 1.5 秒的静默闹钟等它结束：管线这时一声不吭，静默必然先响。直接从头等，
         # 处理途中两次打印的间隔（0.25～0.6 秒）在慢机器上可能拉过 1.5 秒，闹钟就在它停下之前响了。
         stalled = await kernel_wait.wait(
-            remote_build, lambda state: "waiting for approval" in state["watches"]["pipeline"]["output"], timeout=30, silence=30
+            remote_build,
+            lambda state: "waiting for approval" in kernel_wait.as_text(state["watches"]["pipeline"]["output"]),
+            timeout=30,
+            silence=30,
         )
         assert stalled.reason == "reached", stalled
         await waiter(
@@ -240,10 +243,10 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
 
     assert woken["train"].reason == "reached" and woken["train"].output == "499999500000\n", woken["train"]
     assert woken["ready"].reason == "reached" and woken["halfway"].reason == "reached"
-    assert "4 items processed" in woken["halfway"].state["watches"]["halfway"]["output"]
+    assert "4 items processed" in kernel_wait.as_text(woken["halfway"].state["watches"]["halfway"]["output"])
     remote = woken["远程 pipeline"]
     assert remote.reason == "quiet", remote
-    assert remote.state["watches"]["pipeline"]["output"].splitlines()[-1] == "waiting for approval to publish"
+    assert kernel_wait.as_text(remote.state["watches"]["pipeline"]["output"]).splitlines()[-1] == "waiting for approval to publish"
     for label in ("train", "ready", "halfway", "远程 pipeline"):
         tell(f"{label}：{at[label]:.2f} s 醒来，{woken[label].reason}")
     tell("隔着门的观察者看到管线停在：waiting for approval to publish")
@@ -251,7 +254,7 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
     await kernel_wait.cell(build, "pipeline.approval.set()")
     woke = await kernel_wait.wait(build, kernel_wait.watch_finished("pipeline"), timeout=10)
     assert woke.reason == "reached" and woke.state["watches"]["pipeline"]["status"] == "ok"
-    assert "{'processed': 8}" in woke.state["watches"]["pipeline"]["output"]
+    assert "{'processed': 8}" in kernel_wait.as_text(woke.state["watches"]["pipeline"]["output"])
     tell("批准以后 pipeline 结束，返回值 {'processed': 8}")
 
     # 静默是等的那件事的动静：一个监视每 0.25 秒说一句，前台一格一声不吭；等这一格的人照样在静默闹钟处醒来。监视与前台
@@ -263,14 +266,16 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
         f"    while not os.path.exists({str(chatting)!r}):\n        print('chatter', line)\n        line += 1\n        await anyio.sleep(0.25)\n"
         "watches.start('chatter', chatter())",
     )
-    talked = await kernel_wait.wait(build, lambda state: state["watches"]["chatter"]["output"].count("\n") >= 2, timeout=10)
+    talked = await kernel_wait.wait(
+        build, lambda state: kernel_wait.as_text(state["watches"]["chatter"]["output"]).count("\n") >= 2, timeout=10
+    )
     assert talked.reason == "reached", talked.state["watches"]
     began = time.perf_counter()
     woke = await kernel_wait.cell(build, awaited_until(hushed), timeout=20, silence=1)
     quiet_after = time.perf_counter() - began
     assert woke.reason == "quiet", woke
     chatter = woke.state["watches"]["chatter"]
-    assert chatter["status"] == "running" and chatter["output"].count("\n") >= 2, chatter
+    assert chatter["status"] == "running" and kernel_wait.as_text(chatter["output"]).count("\n") >= 2, chatter
     tell(f"监视 chatter 在说话，前台一格不出声：{quiet_after:.2f} s 报 quiet（静默只看这一格）")
     hushed.touch()
     chatting.touch()
@@ -374,13 +379,14 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     # 报错的那一格已经被覆盖：槽位上是后来那一格，它打印的与回溯在这一生的历史里。
     entry = await written(build, failed_ticket)
     assert entry["number"] == failed_number and entry["source"] == "print('before the error')\n1/0", entry
-    assert entry["output"].startswith("before the error\n") and "ZeroDivisionError" in entry["output"], entry["output"][-200:]
+    printed = kernel_wait.as_text(entry["output"])
+    assert printed.startswith("before the error\n") and "ZeroDivisionError" in printed, printed[-200:]
     tell(
         f"被覆盖的 {failed_ticket} 是 In[{failed_number}]：history(ticket=…) 翻回它打印的一行与回溯，"
         f"槽位上已是 {woke.state['cell']['ticket']}"
     )
     long = await written(build, woke.state["cell"]["ticket"])
-    assert long["output"] == woke.output
+    assert long["output"] == woke.parts
     entries = await browse(build)
     assert [entry["number"] for entry in entries] == list(range(1, len(entries) + 1)), entries
     assert "Pipeline" in entries[0]["source"] and entries[-1]["number"] == whole.state["cell"]["number"], entries[0]
@@ -406,7 +412,7 @@ async def act_8_a_look(train: ObjectHandle[Any], work: str) -> None:
     trained, looked = Path(work) / "gate-trained", Path(work) / "gate-looked"
     await kernel_wait.cell(train, "progress = 'epoch 0/5'\n'before the looks'")
     ticket = str(await train.submit(training(trained)))
-    running = await kernel_wait.wait(train, lambda state: "epoch 1/5" in state["output"], timeout=10)
+    running = await kernel_wait.wait(train, lambda state: "epoch 1/5" in kernel_wait.as_text(state["output"]), timeout=10)
     assert running.reason == "reached", running
     began = time.perf_counter()
     seen = await kernel_wait.look(train, "progress", timeout=5)
@@ -421,7 +427,7 @@ async def act_8_a_look(train: ObjectHandle[Any], work: str) -> None:
     tell(f"看一眼读正在跑的 In[{number}]：Outputs[{number}] 的最后一行是 {printed.output.strip()}")
     entries = await browse(train)
     assert (entries[-1]["ticket"], entries[-1]["output"]) == (ticket, None), entries[-1]
-    assert entries[-2]["output"] == "'before the looks'\n", entries[-2]
+    assert entries[-2]["output"] == ["'before the looks'\n"], entries[-2]
     tell(f"kernel 忙着照样翻历史：正在跑的 {ticket} 是 In[{entries[-1]['number']}]，输出还没写进历史，在槽位上；前一格的输出在")
     names = await kernel_wait.look(train, "%who str", timeout=5)
     assert "progress" in names.output, names
@@ -479,7 +485,7 @@ async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -
     woke = await kernel_wait.wait(build, kernel_wait.watch_finished("broken"), timeout=10)
     broken = woke.state["watches"]["broken"]
     assert (broken["status"], broken["error"]) == ("error", "RuntimeError: item 2 is malformed")
-    assert "Traceback" in broken["output"]
+    assert "Traceback" in kernel_wait.as_text(broken["output"])
     tell(f"监视自己抛异常：{broken['status']}，{broken['error']!r}，回溯在它的输出里")
 
     await kernel_wait.cell(build, "watches.start('forever', anyio.sleep_forever())")
@@ -533,7 +539,7 @@ async def act_11_the_door(door: str, build: ObjectHandle[Any]) -> None:
         assert "输出已省略：" in answer.text and len(here.output.splitlines()) == rows, answer.text[:300]
         tell(f"POST /kernels/build/cell：交回 text/plain 的那一页，与 repr(Wakeup) 逐字相同；{rows:,} 行超了上界，换成提示语")
         raw = (await http.get("/objects/build/snapshot")).json()
-        assert raw.get("state", raw)["output"] == here.output
+        assert raw.get("state", raw)["output"] == here.parts
         tell(f"对象协议的快照照旧交回原文：{len(here.output):,} 字整段")
         refused = await http.post("/kernels/board/cell", json={"source": "1"})
         assert refused.status_code == 404, refused.text
@@ -632,7 +638,7 @@ async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> N
     assert cell["status"] == "ok" and watch["status"] == "ok", woke
     # 这一格在 helper 跑完之前就结束了，train 的主壳随即空着；helper 那一页进了监视的输出。
     assert cell["finished"] < watch["finished"], (cell, watch)
-    assert re.match(r"In \[\d+\] · \d+(\.\d)? m?s:\nhi from helper\n", watch["output"]), watch["output"]
+    assert re.match(r"In \[\d+\] · \d+(\.\d)? m?s:\nhi from helper\n", kernel_wait.as_text(watch["output"])), watch["output"]
     page = repr(woke).splitlines()
     assert any(line.startswith("watch helper · ") for line in page) and "hi from helper" in page, repr(woke)
     tell("等 helper 登记成监视：这一格马上结束，外面写 --watch helper 等；醒来那一页里套着 helper 醒来的那一页")
@@ -754,7 +760,7 @@ async def only_bash(address: str) -> None:
     # 这个守护进程装着旅程的开机文件，秒表可能在那一页末尾的信封里说这一格跑了多久：只比这一格与它的输出。用时看门什么时候开。
     assert code == 0 and re.fullmatch(r"In \[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]) and page.splitlines()[1] == "done", page
     code, history = await run("kernel", "shell", "history")
-    assert code == 0 and json.loads(history)["value"][0]["output"] == "done\n", history
+    assert code == 0 and json.loads(history)["value"][0]["output"] == ["done\n"], history
     tell(
         "只有 Bash：daemon create、wait 等它启动好、cell 0.5 秒交回“还在跑”、wait 等到 done、kernel shell history 读出这一格；每一步一个新进程"
     )

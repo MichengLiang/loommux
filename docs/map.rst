@@ -27,7 +27,7 @@
    :F: kernel-wait：格子只启动，等待在别处。
    :A: ``-``
    :R: → ``-``
-   :R: ← keepers.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_organization.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
+   :R: ← keepers.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_organization.py, test_outputs.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``cli.py`` [M]
@@ -56,7 +56,7 @@
 ``events.py`` [T]
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
    :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice
-   :R: → ``-``
+   :R: → segments.py
    :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
 
@@ -74,6 +74,20 @@
    :R: ← cli.py, attendance.py, tools.py, kernels.py, application.py, process.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py
    :S: ``-``
 
+``segments.py`` [S]
+   :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
+   :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
+   :R: → ``-``
+   :R: ← events.py, translator.py, history.py, kernel.py, state.py, conditions.py, page.py, test_kernel.py, test_pictures.py, test_reader.py
+   :S: ``-``
+
+``delivery.py`` [S]
+   :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
+   :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
+   :R: → ``-``
+   :R: ← history.py, in_kernel/sideband.py, notices.py, page.py, test_delivery.py, test_kernel.py, test_pictures.py
+   :S: ``-``
+
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, Header, arguments_of, parse, same_kernel, options_help, option_help, parse_text, read, HELP
@@ -81,17 +95,10 @@
    :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py
    :S: ``-``
 
-``delivery.py`` [S]
-   :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
-   :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
-   :R: → ``-``
-   :R: ← history.py, in_kernel/sideband.py, notices.py, page.py, test_delivery.py, test_kernel.py
-   :S: ``-``
-
 ``translator.py`` [S]
    :F: 把 Jupyter 消息译成事件：守护者的读者与 kernel 里的记录器用同一份翻译，两边的输出因此是同一份。
    :A: Translator
-   :R: → contract/sideband.py, events.py
+   :R: → segments.py, contract/sideband.py, events.py
    :R: ← history.py, reader.py, supervision.py, test_reader.py
    :S: ``-``
 
@@ -209,7 +216,7 @@
 ``history.py`` [M]
    :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
    :A: READ_SECONDS, Outputs, load_ipython_extension
-   :R: → delivery.py, events.py, translator.py
+   :R: → delivery.py, segments.py, events.py, translator.py
    :R: ← ``-``
    :S: ``-``
 
@@ -246,14 +253,14 @@
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
-   :R: → contract/header.py, events.py, refusals.py, notices.py, state.py
+   :R: → contract/header.py, segments.py, events.py, refusals.py, notices.py, state.py
    :R: ← application.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
 ``state.py`` [S]
    :F: kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。
    :A: wall_clock, Cell, Watch, Entry
-   :R: → ``-``
+   :R: → segments.py
    :R: ← board.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
    :S: ``-``
 
@@ -350,18 +357,18 @@
    :R: ← app.py, tools.py, test_cli.py, test_door.py, test_waiting.py
    :S: ``-``
 
-``conditions.py`` [S]
-   :F: 唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
-   :A: main_shell_part, main_shell_settled, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
-   :R: → ``-``
-   :R: ← page.py, waiting.py, test_waiting.py
-   :S: ``-``
-
 ``page.py`` [M]
    :F: 醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
    :A: Wakeup, format_duration
-   :R: → delivery.py, conditions.py
-   :R: ← app.py, tools.py, waiting.py
+   :R: → delivery.py, segments.py, conditions.py
+   :R: ← app.py, tools.py, waiting.py, test_pictures.py
+   :S: ``-``
+
+``conditions.py`` [S]
+   :F: 唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
+   :A: as_text, main_shell_part, main_shell_settled, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :R: → segments.py
+   :R: ← page.py, waiting.py, test_waiting.py
    :S: ``-``
 
 ``observer/`` [T]
@@ -451,7 +458,7 @@
    :S: ``-``
 
 ``test_history_outputs.py`` [S]
-   :F: kernel 里的记录器（``kernel_wait.in_kernel.history``）：每一格的完整输出写进这一生的历史库。
+   :F: kernel 里的记录器（``kernel_wait.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``
@@ -467,7 +474,7 @@
 ``test_kernel.py`` [L]
    :F: kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（:ref:`kernel-wait 规格::kernel 对象`）。
    :A: ``-``
-   :R: → delivery.py, events.py, refusals.py, kernel.py
+   :R: → delivery.py, events.py, refusals.py, segments.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 
@@ -534,6 +541,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``test_pictures.py`` [S]
+   :F: 一格的输出是一串分段：并进的规则、终端与按块的两种取法、醒来那一页的两种样子。
+   :A: ``-``
+   :R: → kernel_wait/, delivery.py, segments.py, page.py
+   :R: ← ``-``
+   :S: ``-``
+
 ``test_presence.py`` [T]
    :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的那一生的声明随之删去，同名再开的新一生不继承旧的。
    :A: ``-``
@@ -542,9 +556,9 @@
    :S: ``-``
 
 ``test_reader.py`` [S]
-   :F: 读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`）。
+   :F: 读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`、:ref:`存：一串分段`）。
    :A: ``-``
-   :R: → contract/sideband.py, events.py, translator.py
+   :R: → contract/sideband.py, events.py, segments.py, translator.py
    :R: ← ``-``
    :S: ``-``
 

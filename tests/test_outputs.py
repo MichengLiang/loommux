@@ -1,6 +1,6 @@
 """``Outputs``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
 
-设计见 :ref:`在 kernel 里读这一生的输出`。"""
+设计见 :ref:`在 kernel 里读这一生的输出`、:ref:`回看：Outputs`。"""
 
 import kernel_wait
 
@@ -25,7 +25,7 @@ async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel, gate) 
     )
     async with idle_kernel() as build:
         ticket = str(await build.submit(source))
-        running = await kernel_wait.wait(build, lambda state: "second 3" in state["output"], timeout=30)
+        running = await kernel_wait.wait(build, lambda state: "second 3" in kernel_wait.as_text(state["output"]), timeout=30)
         assert running.reason == "reached", running
         number = running.state["cell"]["number"]
         try:
@@ -45,7 +45,30 @@ async def test_raw_keeps_the_escapes_and_the_index_shows_what_a_reader_sees(idle
         colored = await kernel_wait.cell(build, r"print('\x1b[31mred\x1b[0m')", timeout=30)
         number = colored.state["cell"]["number"]
         read = await kernel_wait.cell(build, f"print(repr(Outputs.raw({number})), repr(Outputs[{number}]))", timeout=30)
-        assert read.output == "'\\x1b[31mred\\x1b[0m\\n' 'red\\n'\n", read
+        assert read.output == "['\\x1b[31mred\\x1b[0m\\n'] 'red\\n'\n", read
+
+
+_PICTURE = (
+    "import base64, io\nfrom PIL import Image\nfrom IPython.display import display\n"
+    "b = io.BytesIO(); Image.new('RGB', (4, 4), 'red').save(b, 'PNG')\n"
+    "print('before')\ndisplay({'image/png': base64.b64encode(b.getvalue()).decode(), 'text/plain': '<red>'}, raw=True)\nprint('after')"
+)
+
+
+async def test_raw_hands_back_the_pictures_in_their_place_and_they_show_themselves(idle_kernel) -> None:
+    # Outputs[n] 是终端那一页：图处是它的 text/plain；raw 交回一串，图是会显示自己的 RichOutput（:ref:`回看：Outputs`）。
+    async with idle_kernel() as build:
+        drawn = await kernel_wait.cell(build, _PICTURE, timeout=30)
+        number = drawn.state["cell"]["number"]
+        assert drawn.output == "before\n<red>\nafter\n", drawn
+        read = await kernel_wait.cell(
+            build, f"print(repr(Outputs[{number}]))\nprint([type(p).__name__ for p in Outputs.raw({number})])", timeout=30
+        )
+        assert read.output == "'before\\n<red>\\nafter\\n'\n['str', 'RichOutput', 'str']\n", read
+        # 在一眼里把那一张作为最后一个表达式，它就再显示一次：一眼的输出里又是那一张图。
+        again = await kernel_wait.look(build, f"Outputs.raw({number})[1]", timeout=10)
+        (picture,) = [part for part in again.parts if not isinstance(part, str)]
+        assert picture["data"]["text/plain"] == "<red>" and picture["data"]["image/png"].startswith("iVBOR"), again
 
 
 async def test_a_look_or_a_number_never_run_is_a_key_error(idle_kernel) -> None:
