@@ -70,12 +70,12 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 下面是它的输出，原样，出错时回溯就在里面；``In [1] · 10.0 s · 还在跑:`` 是闹钟先响，下面是最后几行。还在跑就接着等，
 不用带票号：
 
-一格 ``display`` 的图在这一页上是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的一行）：终端只读得到字。要看图，
-开 kernel-wait 的页面，或经 MCP 门。
-
 .. code-block:: sh
 
    kernel-wait wait build --wait 600 --silence 60   # 等主壳此刻的这一格
+
+一格 ``display`` 的图在这一页上是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的一行）：终端只读得到字。要看图，
+开 kernel-wait 的页面，或经 MCP 门。
 
 #### 等监视
 
