@@ -64,7 +64,7 @@ kernel-wait kernel NAME interrupt 这样的命令。
 用法见各自的 --help。""",
     "cell": """\
 当前是终端：NAME 是这一格交给的那台，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码从
-stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（kernel-wait cell build --wait 60 --silence 35 <<'EOF'），
+stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（kernel-wait cell build --wait 52 --silence 35 <<'EOF'），
 同一个说法两处只写一处。上面 Python 的参数在这里换成 NAME 与选项。""",
     "look": """\
 当前是终端：NAME 是看哪台，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码写 --source，

@@ -817,7 +817,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 * 写在格子的第一行，一格只有一个；``SECONDS`` 是正数；``--watch`` 可以写几次，``NAME`` 是监视的名字。选项不缩写，
   不收位置参数；语法不对时报出哪里不对。
-* ``--kernel NAME`` 说这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``小汤/build``。别处已经指了名（IPython 的句柄、
+* ``--kernel NAME`` 说这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``<父 kernel 的名字>/build``。别处已经指了名（IPython 的句柄、
   路由的路径、命令行的 ``NAME``、对象命令所在的 kernel）时只核对：是同一台照常，不是就拒，原因是“``--kernel`` 写的是 X，
   ……是 Y：两处指的不是同一台”。MCP 门照它挑 kernel（见“MCP 门”）。
 * 语法只在 ``kernel_wait/contract/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``；kernel 里的

@@ -71,7 +71,7 @@ def _seconds(value: str) -> float:
 _OPTIONS: dict[str, dict[str, Any]] = {
     "--kernel": {
         "metavar": "NAME",
-        "help": "这一格交给哪个 kernel：写完整的身份，子 kernel 写 小汤/build",
+        "help": "这一格交给哪个 kernel：写完整的身份，子 kernel 写 <父 kernel 的名字>/build",
     },
     "--full-output": {"action": "store_true", "help": "这一格的输出整段交回，不受 8,192 token 的上限"},
     "--wait": {"type": _seconds, "metavar": "SECONDS", "help": "这一次最多等多久（默认 10 秒）"},
@@ -80,7 +80,7 @@ _OPTIONS: dict[str, dict[str, Any]] = {
         "action": "append",
         "default": [],
         "metavar": "NAME",
-        "help": "等这个名字的监视（交一格时是这一格登记的那一个）；可以写几个，任何一个结束就醒",
+        "help": "等这个名字的监视；可以写几个，任何一个结束就醒",
     },
 }
 

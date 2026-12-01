@@ -52,7 +52,7 @@ async def wait(
 
     闹钟先响、那一格还在跑时，用它接着等，不用带格号：kernel 一次只执行一格，主壳此刻在跑的只有一格。kernel 还在启动
     或重启时，先等它启动好，醒来就能交格子；主壳上没有在跑的格子时立即醒。点名监视（``--watch test``）时，点名的任何
-    一个结束就醒。
+    一个结束就醒；已经结束了的，立即醒。
 
     两个闹钟同 ``cell``，静默从这次开始等算起。那一页第一行写着从提交到现在跑了多久，对照预期估出剩下的整数秒：交的时候
     估 260 秒、已经跑了 90 秒，就写 ``--wait 170 --silence 35``（参数写 ``timeout=170, silence=35``）。
@@ -104,7 +104,7 @@ async def cell(
 
     **格子头。**第一行写 ``%%kernel_wait``，给这一格加选项；选项只管这一格，下一行可以接另一个 cell magic::
 
-        %%kernel_wait --wait 60 --silence 35
+        %%kernel_wait --wait 52 --silence 35
         %%bash
         uv run pytest -n 8
 
@@ -121,32 +121,40 @@ async def cell(
     测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；训练 12 个 epoch、每个约 280 秒才打一行时，写
     ``--wait 3500 --silence 320``。只写 ``--wait`` 时静默仍是 10 秒，安静的长任务会在 10 秒处先回来。
 
+    想在它跑的时候插进来做点别的，就把 ``--wait`` 写短，先拿回控制权：一个脚本上次跑了 42 秒、每 7 秒打一行，写
+    ``--wait 9 --silence 12``，回来以后看一眼查想查的，再 ``wait``（``--wait 47 --silence 12``）等它跑完。
+
     每一页第一行写着这一格跑了多久，如 ``In [7] · 54.3 s:``，还在跑时是从提交到现在；下一次估计照着它修正。
 
     * ``--full-output``：这一格的输出整段交回，不受 8,192 token 的上限；明确要完整读一份文件、资料时用，免得读两遍。
-    * ``--kernel NAME``：这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``小汤/build``。
-    * ``--watch NAME``：等这一格登记的监视，可以写几个（见下）。
+    * ``--kernel NAME``：这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``<父 kernel 的名字>/build``。
+    * ``--watch NAME``：交了这一格，接着等它登记的这个监视，可以写几个（见下）。
 
     **什么时候登记监视、开子 kernel 呢？**
 
-    1. 跑测试、构建、训练，又想同时用这台 kernel：登记成监视，格子立即结束，主壳空出来接着交别的::
+    1. 跑测试、构建、训练，又想同时用这台 kernel：登记成监视，格子立即结束，主壳空出来接着交别的。登记的那一格不写
+       ``--watch``::
 
-           %%kernel_wait --watch train --wait 3500 --silence 320
-           watches.start("train", train());
+           watches.start("train", train());   # 分号：不显示交回的 Watch
 
-       ``--watch train`` 就是等它：它结束、这一格出错，或这一格结束了却没登记它，都会醒。之后接着等，``wait`` 点名
-       ``train``。外部命令（测试、构建）怎样放进监视、怎样取消，见 ``watches?``。
+       接着交分析的格子；想看它，``wait`` 点名 ``train``（已经结束的立即醒），闹钟照它剩下的时间估。它的返回值在等它的那一页上
+       它那一段里，也在 ``watches["train"].result``。带 ``--watch train`` 交登记的那一格，这一次调用要等它结束或闹钟响才回来：
+       只想等结果、中间不交别的时才这样写。
+
+       监视与前台的格子共用 kernel 的事件循环：前台一格同步地跑很久，监视停住等它。外部命令（测试、构建）怎样放进监视、
+       怎样取消，见 ``watches?``。
     2. 想要干净的命名空间做探索、尝试、测试：开一个子 kernel，在那里做，用完回收::
 
+           import kernel_wait
            build = await Kernels.create("build", parent=Kernels.name)
+           await kernel_wait.wait(build)   # 等它启动好
 
-       等它启动好（``await kernel_wait.wait(build)``），之后格子头写 ``--kernel <这台的名字>/build`` 交给它，用完
-       ``await build.recycle()``。
+       之后格子头写 ``--kernel <这台的名字>/build`` 交给它，用完 ``await build.recycle()``。
 
     要做的事本身就挡着当前任务，就在这一格里直接跑。
 
-    :param handle: 交给哪台：``Kernels.get``、``Kernels.create`` 交回的句柄。格子头写了 ``--kernel``，只核对是不是同一台，
-        指的是另一台就拒收。
+    :param handle: 交给哪台：``Kernels.get``、``Kernels.create`` 交回的句柄。格子头也写了 ``--kernel`` 时，两处要指同一台，
+        不一样就拒收。
     :param source: 整格源码，第一行可以是格子头。
     :param full_output: 同 ``--full-output``；与格子头写在哪一处都算。
     :param watches: 同 ``--watch``。
@@ -220,13 +228,20 @@ async def look(
         progress                                                  # 前台那一格一边跑一边写的变量
 
     旧格子里的一张图：把 ``Outputs.raw(12)`` 里的那一项作为最后一个表达式，它就再交回一次。要停一个监视，在这里写
-    ``watches["名字"].cancel()``：前台忙着时，看一眼是能去取消它的地方。
+    ``watches["名字"].cancel()``：前台忙着时，看一眼是能去取消它的地方。``Outputs.raw(12)`` 是那一格按先后的一串，字是 ``str``，
+    图是会显示自己的对象；先找出图在第几项，再取那一项::
+
+        [i for i, part in enumerate(Outputs.raw(12)) if not isinstance(part, str)]   # 例如 [1, 3]：第二张图是第 3 项
+        Outputs.raw(12)[3]
+
+    正在跑的那一格，``Outputs[n]`` 读到的是它此刻攒下的输出。``obj?``、``help(obj)`` 照常反射。
 
     一眼是瞬时的：一次只看一眼，上一眼没看完时再看会被拒收，原因写着正在看哪一眼。要跑得久的，交一格或登记成监视。
 
     第一行可以是格子头，选项与两个闹钟同 ``cell``；不认 ``--watch``：监视从格子里登记，要等它，交一格或 ``wait``。
 
-    :param handle: 看哪台：``Kernels.get``、``Kernels.create`` 交回的句柄。格子头写了 ``--kernel``，只核对是不是同一台。
+    :param handle: 看哪台：``Kernels.get``、``Kernels.create`` 交回的句柄。格子头也写了 ``--kernel`` 时，两处要指同一台，
+        不一样就拒收。
     :param source: 要执行的一段，第一行可以是格子头。
     :param full_output: 同 ``--full-output``。
     :param timeout: 同 ``--wait``。

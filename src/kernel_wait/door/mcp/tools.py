@@ -33,7 +33,7 @@ _PAGE_META = {"anthropic/maxResultSizeChars": 200_000}
 _START_SECONDS = 60
 
 # interrupt、restart、recycle 共用的参数。在模块层：工具的注解由 pydantic 按模块的名字求值，函数里的局部名字它看不见。
-_Which = Annotated[str | None, Field(description="kernel 的完整身份；不给时是会话的默认")]
+_Which = Annotated[str | None, Field(description="kernel 的完整身份；不给时是会话的默认，要动子 kernel 一定写它")]
 
 # MCP 门自己的那几句，接在正文后面：正文是 IPython 的样子（句柄与参数），这里说经 MCP 时有什么不同。
 _OVERVIEW = """\
@@ -42,24 +42,30 @@ _OVERVIEW = """\
 压缩以后它也还在。新申请的名字用描述这次任务的一个短语。
 
 上面的 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 在这里各是一个工具。往别的 kernel 交一格、看一眼，
-在格子头写 ``--kernel 小汤/build``（完整的身份）：只管这一格，不改默认。回看旧格子、查状态、问守护者，都是 ``look``
-一段 Python。"""
+在格子头写 ``--kernel <父 kernel 的名字>/build``（完整的身份）：只管这一格，不改默认。回看旧格子、查状态、问守护者，都是
+``look`` 一段 Python。
+
+开子 kernel 有两条路：``use(name="build", create=true, parent=<默认那台的名字>)`` 一次办成，默认随之换到它；在默认那台的
+格子里 ``await Kernels.create("build", parent=Kernels.name)``，默认不动。"""
 
 _CELL = """\
 **经 MCP。**这里只收一个参数 ``source``，说法都写在格子头里；不写 ``--kernel`` 时交给会话的默认（``use`` 设的那台）。
-上面 Python 的 ``handle`` 与参数在这里用不上。"""
+``--kernel`` 写哪台就交给哪台。上面 Python 的 ``handle`` 与参数在这里用不上。"""
 
 _LOOK = """\
 **经 MCP。**这里只收一个参数 ``source``，说法都写在格子头里；不写 ``--kernel`` 时看会话的默认（``use`` 设的那台）。
-上面 Python 的 ``handle`` 与参数在这里用不上。"""
+``--kernel`` 写哪台就看哪台。上面 Python 的 ``handle`` 与参数在这里用不上。"""
 
 _WAIT = """\
 **经 MCP。**``watches``、``timeout``、``silence`` 与格子头的 ``--watch``、``--wait``、``--silence`` 同义；``kernel`` 不写时
 等会话的默认。上面 Python 的 ``handle``、``until``、``on`` 在这里用不上。"""
 
-_PRESS = "**经 MCP。**``kernel`` 写完整的身份，不写时是会话的默认。"
+_PRESS = "**经 MCP。**``kernel`` 写完整的身份，不写时是会话的默认。要动子 kernel，一定写它的完整身份。"
 
-_RECYCLE = _PRESS + "这里不收 ``seen``，回收是无条件的。回收的是默认的那一台时，之后要先 ``use`` 一台别的。"
+_RECYCLE = (
+    "**经 MCP。**``kernel`` 写完整的身份；不写时收的是会话的默认那台，连同它组里的子 kernel。要收子 kernel，一定写它的完整身份。"
+    "这里不收 ``seen``，回收是无条件的。回收的是默认的那一台时，之后要先 ``use`` 一台别的。"
+)
 
 
 def _told(body: object, door: str) -> str:
@@ -79,7 +85,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
         name: Annotated[
             str | None,
             Field(
-                description="kernel 的完整身份，子 kernel 写 小汤/build；新申请时用描述这次任务的一个短语；"
+                description="kernel 的完整身份，子 kernel 写 <父 kernel 的名字>/build；新申请时用描述这次任务的一个短语；"
                 "不给时交回此刻的默认与守护者有哪些 kernel"
             ),
         ] = None,
@@ -117,7 +123,9 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.wait, _WAIT))
     async def wait(
-        kernel: Annotated[str | None, Field(description="等哪个 kernel：写完整的身份，子 kernel 写 小汤/build；不写时等会话的默认")] = None,
+        kernel: Annotated[
+            str | None, Field(description="等哪个 kernel：写完整的身份，子 kernel 写 <父 kernel 的名字>/build；不写时等会话的默认")
+        ] = None,
         watches: Annotated[list[str], Field(description=header.option_help("--watch"))] = [],  # noqa: B006 - 工具参数的默认值，FastMCP 不改它
         # 名字随门上 wait 路由的请求体；它是观察者的闹钟，到点交回一页，不是取消（observer/waiting.py 同一个理由）。
         timeout: Annotated[float | None, Field(gt=0, description=header.option_help("--wait"))] = None,  # noqa: ASYNC109
