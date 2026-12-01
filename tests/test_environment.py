@@ -41,6 +41,8 @@ async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: 
     # 静默闹钟看得见它的进度。
     (tmp_path / "sub").mkdir()
     monkeypatch.chdir(tmp_path)
+    # 跑测试的进程自己常带着它（kernel 里的 Python 就是这样），继承下去就分不出是不是守护者设的。
+    monkeypatch.delenv("PYTHONUNBUFFERED", raising=False)
     async with daemon() as hosted:
         for name, cwd, expected in (("plain", None, tmp_path), ("nested", "sub", tmp_path / "sub")):
             await hosted.runtime.submit(hosted.keeper.create, name, *(() if cwd is None else (cwd,)))
