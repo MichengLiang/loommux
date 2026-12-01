@@ -57,7 +57,7 @@
      - docparts ``build.py`` 的车道；它的 ``build-and-check.rst``
      - 门禁专用的参数要有一个只有门禁读的地方（下文“门禁”）
    * - 守护者停 kernel 用 ``shutdown_kernel(now=True)``，最后收到的是 SIGKILL
-     - ``process.py`` 的 ``stop``；2026-12-01 实测
+     - ``keeper/process.py`` 的 ``stop``；2026-12-01 实测
      - kernel 里的覆盖率要趁它活着取出（下文“覆盖率”）
    * - 回收收走这一生派生的全部进程；守护者被杀时由守夜人收
      - :doc:`design` 的“一生一个 cgroup”“守夜人”
@@ -223,7 +223,7 @@ kernel 里的代码（监视、``Outputs``、唤醒、开机文件）在 kernel 
 还有 pytest-cov 自己的那一份，别的线程去碰它会出错（第一版原型碰了，打出一串“No data was collected”）。不装钩子时，监视、历史、
 唤醒三个模块是 0%，合计 85%。
 
-2026-12-01 门禁条件下（8 个 worker、``--cov``）连跑三次：合计 95.54%～95.79%，最多差 7 行，差在 ``history.py`` 与 ``kernels.py``
+2026-12-01 门禁条件下（8 个 worker、``--cov``）连跑三次：合计 95.54%～95.79%，最多差 7 行，差在 ``in_kernel/history.py`` 与 ``in_kernel/kernels.py``
 （SIGKILL 前最后一段写不下）；只给两个核时 96.16%（kernel 活得久，写下的多）。
 
 三处要守住，原型都踩到过：
@@ -233,7 +233,7 @@ kernel 里的代码（监视、``Outputs``、唤醒、开机文件）在 kernel 
   不带值的 ``--cov``，照配置量，不写 ``--cov=kernel_wait``。
 * 钩子里不调 ``save()``：coverage 7.16 第一次写数据文件时把当时内容的哈希钉进文件名，合并按它去重，之后写进去的被悄悄
   丢掉（实测“Combined 19 files, skipped 85”）。
-* 守夜人以 ``python -I -S`` 运行，不处理 ``.pth``，量不到它（``lifeline.py`` 的 66% 来自测试进程里直接调它的部分）。
+* 守夜人以 ``python -I -S`` 运行，不处理 ``.pth``，量不到它（``in_kernel/lifeline.py`` 的 66% 来自测试进程里直接调它的部分）。
 
 门槛 94：比实测的最低一次低一个半点，留给 SIGKILL 前丢的那几行。去掉钩子时合计 84.64%，门禁以覆盖率不足失败（实测）。
 

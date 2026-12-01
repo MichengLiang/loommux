@@ -2,8 +2,9 @@
 
 import pytest
 
-from kernel_wait import header
-from kernel_wait.header import Header, HeaderError
+from kernel_wait.contract import header
+from kernel_wait.contract.header import Header, HeaderError
+from kernel_wait.in_kernel import header as kernel_header
 
 
 def test_a_cell_without_a_header_says_nothing() -> None:
@@ -86,14 +87,14 @@ def test_each_reader_is_told_the_options_it_takes() -> None:
 def test_the_kernel_dissolves_the_header_into_a_blank_line() -> None:
     lines = ["%%kernel_wait --watch test\n", "await job()\n"]
     # 换成空行：回溯的行号仍按写下的格子数。
-    assert header.dissolve(lines) == ["\n", "await job()\n"]
+    assert kernel_header.dissolve(lines) == ["\n", "await job()\n"]
     # IPython 可能把同一格转换不止一次：再转换一遍不变。
-    assert header.dissolve(header.dissolve(lines)) == ["\n", "await job()\n"]
+    assert kernel_header.dissolve(kernel_header.dissolve(lines)) == ["\n", "await job()\n"]
 
 
 def test_a_cell_magic_after_the_header_starts_the_cell() -> None:
     # %%bash 要在第一行才认得。
-    assert header.dissolve(["%%kernel_wait --wait 60\n", "%%bash\n", "echo hi\n"]) == ["%%bash\n", "echo hi\n"]
+    assert kernel_header.dissolve(["%%kernel_wait --wait 60\n", "%%bash\n", "echo hi\n"]) == ["%%bash\n", "echo hi\n"]
 
 
 @pytest.mark.parametrize(
@@ -107,4 +108,4 @@ def test_a_cell_magic_after_the_header_starts_the_cell() -> None:
     ],
 )
 def test_anything_else_is_left_as_it_is(lines: list[str]) -> None:
-    assert header.dissolve(lines) == lines
+    assert kernel_header.dissolve(lines) == lines

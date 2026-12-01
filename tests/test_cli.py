@@ -20,8 +20,10 @@ from pathlib import Path
 import pytest
 from testguards.tiers import tier
 
-from kernel_wait import cli, header, serving, waiting
-from kernel_wait.names import NAME_VARIABLE, URL_VARIABLE
+from kernel_wait import cli, serving
+from kernel_wait.contract import header
+from kernel_wait.contract.names import NAME_VARIABLE, URL_VARIABLE
+from kernel_wait.observer import waiting
 
 COMMAND = [sys.executable, "-m", "kernel_wait"]
 # 这个地址上没有人听：帮助与用法错若去连它，测试就会挂住（WSL 里连没人听的回环端口要等约 127 秒）。

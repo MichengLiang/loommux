@@ -1,0 +1,133 @@
+"""kernel 里的监视登记处，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.watches``）。
+
+监视是一个有名字的 awaitable：格子登记它，它作为 kernel 事件循环上的任务运行，格子登记完就结束。加载后用户命名空间
+里有登记处 ``watches``::
+
+    watches.start("pipeline", pipeline.run())        # 活儿本身可以是监视
+    watches.start("ready", pipeline.ready.wait())    # 一个条件也可以是监视
+    watches.start("test", run_tests(), full_output=True)   # 醒来那一页整段交付它的输出
+    watches["ready"].cancel()
+
+监视打印、展示与返回的内容以监视自己的父消息头发布；登记与结束各用一条旁路消息告知守护者（:mod:`kernel_wait.in_kernel.sideband`）。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import math
+import traceback
+import uuid
+from collections.abc import Awaitable, Iterator
+from typing import TYPE_CHECKING, Any, Literal
+
+import anyio
+from IPython.display import display
+
+from kernel_wait.in_kernel import sideband
+
+if TYPE_CHECKING:
+    from ipykernel.zmqshell import ZMQInteractiveShell
+
+type WatchStatus = Literal["running", "ok", "error", "cancelled"]
+
+
+class Watch:
+    """一个已登记的监视。``status`` 与 ``result`` 在它结束时写入。"""
+
+    def __init__(self, name: str, awaitable: Awaitable[Any], *, full_output: bool) -> None:
+        self.name = name
+        self.msg_id = f"watch-{uuid.uuid4().hex}"
+        self.full_output = full_output
+        self.status: WatchStatus = "running"
+        self.result: Any = None
+        self._awaitable = awaitable
+        self._scope = anyio.CancelScope()
+
+    def cancel(self) -> None:
+        """取消这个监视；它以 ``cancelled`` 结束，等它的人随即醒来。"""
+        self._scope.cancel()
+
+    def __repr__(self) -> str:
+        return f"<Watch {self.name!r} {self.status}>"
+
+
+class Watches:
+    """登记处：名字到监视的映射，加上运行它们的任务组。"""
+
+    def __init__(self, shell: ZMQInteractiveShell) -> None:
+        self._shell = shell
+        self._by_name: dict[str, Watch] = {}
+        self._send, self._receive = anyio.create_memory_object_stream[Watch](math.inf)
+        self._root: asyncio.Task[None] | None = None
+
+    def start(self, name: str, awaitable: Awaitable[Any], *, full_output: bool = False) -> Watch:
+        """登记并启动一个监视，立即返回。在主壳的格子里调用。
+
+        名字在监视运行期间唯一；结束以后同名可以再登记，新的取代旧的。
+
+        ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
+        有几个人在等，怎样交付跟着产出它的这一方。
+        """
+        # 交付跟着产出的一方：docs/explanation/design.rst 的“交付：产出原样，交到读的人眼前那一次有上界”。
+        current = self._by_name.get(name)
+        if current is not None and current.status == "running":
+            if inspect.iscoroutine(awaitable):
+                awaitable.close()  # 不会再有人等它；不关掉，解释器会报"协程从未被等待"
+            raise ValueError(f"监视 {name!r} 还在运行：先取消它，或者换一个名字")
+        watch = Watch(name, awaitable, full_output=full_output)
+        self._by_name[name] = watch
+        # 发在登记它的那一格的父消息头下：读者凭它认出是哪一格登记的（格子头的 --watch 只认这一格登记的那一个）。
+        sideband.send({"event": "registered", "name": name, "msg_id": watch.msg_id, "full_output": full_output})
+        if self._root is None:
+            # anyio 的任务组只能在任务里进入，而 ipykernel 的事件循环早已在运行，
+            # 所以根任务直接挂到这个循环上；它以内的一切都是 anyio。
+            self._root = asyncio.get_running_loop().create_task(self._serve(), name="kernel-wait watches")
+        self._send.send_nowait(watch)
+        return watch
+
+    async def _serve(self) -> None:
+        async with anyio.create_task_group() as tasks, self._receive:
+            async for watch in self._receive:
+                tasks.start_soon(self._run, watch, name=f"watch {watch.name}")
+
+    async def _run(self, watch: Watch) -> None:
+        parent = self._shell.kernel.session.msg("kernel_wait_watch", {})
+        parent["header"]["msg_id"] = watch.msg_id
+        # 只改本任务上下文里的父消息头：set_parent 还会改全局回落值，
+        # 没有自己父消息头的线程的输出会被一起带到监视名下。
+        tokens = self._shell.set_thread_parent(parent)
+        error: str | None = None
+        # 被取消时 await 不会回来，结局停在初值。
+        outcome: Literal["ok", "error", "cancelled"] = "cancelled"
+        try:
+            with watch._scope:
+                try:
+                    watch.result = await watch._awaitable
+                    outcome = "ok"
+                    if watch.result is not None:
+                        display(watch.result)
+                except Exception as exception:
+                    outcome = "error"
+                    error = f"{type(exception).__name__}: {exception}"
+                    # 回溯从被登记的那段代码起：第一帧是这里的 await，它对读回溯的人不说任何事。
+                    frames = exception.__traceback__
+                    start = frames.tb_next if frames is not None and frames.tb_next is not None else frames
+                    traceback.print_exception(type(exception), exception, start)
+            watch.status = outcome
+            sideband.send({"event": "done", "name": watch.name, "status": outcome, "error": error})
+        finally:
+            self._shell.reset_thread_parent(tokens)
+
+    def __getitem__(self, name: str) -> Watch:
+        return self._by_name[name]
+
+    def __iter__(self) -> Iterator[Watch]:
+        return iter(self._by_name.values())
+
+    def __repr__(self) -> str:
+        return "Watches(" + ", ".join(f"{watch.name}={watch.status}" for watch in self) + ")"
+
+
+def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
+    shell.push({"watches": Watches(shell)})

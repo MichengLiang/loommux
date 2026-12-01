@@ -13,7 +13,7 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
    kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None, mcp=None, board_seconds=2.0)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
-结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
+结束。应用函数住在 ``kernel_wait/keeper/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
 ``functools.partial(kernel_wait.daemon, startup=[...])``。
 ``recycle_when`` 是自动回收的初值：组（``"declared"``、``"undeclared"``）到筛选的映射（见对象 ``daemon`` 的“自动回收”），
@@ -25,7 +25,7 @@ None 是全关。同样用 ``partial`` 绑定。
 收 kernel 之前退出；None（默认）时没有 MCP 门。同样用 ``partial`` 绑定。
 ``board_seconds`` 是看板读一轮的间隔（见对象 ``board``）。默认 2 秒是给看的人的节奏；测试等读数时给短的。
 守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
-``kernel_wait.lifeline``）。
+``kernel_wait.in_kernel.lifeline``）。
 
 在 IPython 里，交给 Workbench 托管，守护者跨格子存活：
 
@@ -153,7 +153,7 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 
 ### 筛选
 
-``Filter``（``kernel_wait/selection.py``）是一个值，三个字段都要写（不按的时间写 None），人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
+``Filter``（``kernel_wait/keeper/selection.py``）是一个值，三个字段都要写（不按的时间写 None），人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
 （``Group``）：``declared`` 是有人声明过在场的一家，``undeclared`` 是没有的（见对象 ``presence``）；一行在哪一组，看它那一行的
 ``last_seen`` 是不是 None。
 
@@ -169,12 +169,12 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 里有没有一行 ``running``；没有孩子的 kernel，子树就是它自己。在场按一家（身份的第一节相同的那些），看板的行上带的已经是这一家
 的数。两项时间都写是“且”。交出的 ``touched`` 是这一行自己的，回收时以它作 ``seen``：在场只是给管理员的信号，``seen`` 不核它。
 
-状态为 ``stopping`` 的行不论筛选怎样写都不合：它已经在回收。判断一行合不合只写在 ``selection.py`` 一处，看板的 ``select``、
+状态为 ``stopping`` 的行不论筛选怎样写都不合：它已经在回收。判断一行合不合只写在 ``keeper/selection.py`` 一处，看板的 ``select``、
 页面与回收器都用它；此刻取墙上时间，与 ``touched`` 同一个钟。
 
 ### 自动回收
 
-回收器是守护者里的一位普通客户端（``kernel_wait/recycling.py``），与人在页面上做的一样，用 kernel 对象的
+回收器是守护者里的一位普通客户端（``kernel_wait/keeper/recycling.py``），与人在页面上做的一样，用 kernel 对象的
 ``recycle(seen=)`` 收：
 
 * ``recycle_when`` 里每一组的那一条，这一组里合它的 kernel 就收（见“筛选”）。``dead`` 与 ``failed`` 照同一条算。
@@ -377,7 +377,7 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ### 历史
 
 每一生一个历史库：IPython 的历史库（SQLite），放在这个 kernel 在守护者临时目录里的子目录下，名为
-``history.sqlite``。输入由 IPython 写进 ``history`` 表；每一格的完整输出由 kernel 里的 ``kernel_wait.history`` 写进
+``history.sqlite``。输入由 IPython 写进 ``history`` 表；每一格的完整输出由 kernel 里的 ``kernel_wait.in_kernel.history`` 写进
 ``output_history`` 表（见“kernel 里”）。一生一个文件，会话总是一个。
 
 * 只记进历史的格子（``store_history`` 为真，经 ``submit`` 交的都是）；一眼不进历史。
@@ -463,7 +463,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 ## 对象 ``presence``
 
-在场簿：使用者对守护者说“我还在，别收”的地方（``kernel_wait/presence.py``）。身份固定为 ``presence``。它是给管理员的信号，
+在场簿：使用者对守护者说“我还在，别收”的地方（``kernel_wait/keeper/presence.py``）。身份固定为 ``presence``。它是给管理员的信号，
 不是正确性的合同：没有人声明时一切照旧，回收的 ``seen`` 不核它。声明不问是谁、怎么踩，两种：
 
 * 点一下：公开命令 ``heartbeat(name)``；
@@ -498,7 +498,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 ## kernel 里
 
-每个 kernel 开机时加载监视登记处（IPython 扩展 ``kernel_wait.watches``），用户命名空间里有 ``watches``：
+每个 kernel 开机时加载监视登记处（IPython 扩展 ``kernel_wait.in_kernel.watches``），用户命名空间里有 ``watches``：
 
 .. code-block:: python
 
@@ -516,16 +516,16 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 * ``full_output`` 随 ``registered`` 旁路消息交给守护者，记在 ``Watch.full_output`` 上。
 * 长时间的同步工作放进线程或子进程，再以线程安全的方式置位事件：同步阻塞会占住事件循环，所有监视随之停住。
 
-每个 kernel 开机时还加载 ``kernel_wait.wakeup``（IPython 扩展），它在主线程上的第一格执行之前（``pre_run_cell``）登记
+每个 kernel 开机时还加载 ``kernel_wait.in_kernel.wakeup``（IPython 扩展），它在主线程上的第一格执行之前（``pre_run_cell``）登记
 一次：一对 socket，一端以 ``signal.set_wakeup_fd`` 登记，另一端挂在主线程的事件循环上读走。子壳线程里触发的
 ``pre_run_cell`` 不登记，也不摘掉钩子。没有它，异步格子被中断时，处理函数要等事件循环因为别的事醒来才运行。它不改
 任何信号的处理方式。
 
-以及 ``kernel_wait.underscore``（IPython 扩展）：不进历史的执行（``info.store_history`` 为 False，例如看一眼）结束时，
+以及 ``kernel_wait.in_kernel.underscore``（IPython 扩展）：不进历史的执行（``info.store_history`` 为 False，例如看一眼）结束时，
 若 ``_`` 正是这次执行的结果，把 ``_``、``__``、``___`` 换回执行之前的值；``_`` 已经被别处（例如恰好结束的前台格子）
 换掉时不动。
 
-以及 ``kernel_wait.history``（IPython 扩展）：把每一格的完整输出写进这一生的历史库。
+以及 ``kernel_wait.in_kernel.history``（IPython 扩展）：把每一格的完整输出写进这一生的历史库。
 
 * 加载时包住 kernel 的 ``session.send``（kernel、展示、displayhook、标准输出与标准错误共用这一个 session）：交出
   原来的结果之前，把这条消息放进一个队列，此外什么都不做。
@@ -546,7 +546,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   该写的都已经写下。``n`` 不是这一生进了历史的格子（一眼、还没开始执行、属于上一生）时 ``KeyError``。主壳与子壳里
   都能读。
 
-以及 ``kernel_wait.header``（IPython 扩展）：在 IPython 的输入转换（``input_transformers_cleanup``）里化掉第一行的
+以及 ``kernel_wait.in_kernel.header``（IPython 扩展）：在 IPython 的输入转换（``input_transformers_cleanup``）里化掉第一行的
 格子头（见“格子头”）。
 
 * 第一行是语法正确的格子头、第二行不是另一个格子头时，第一行换成一个空行，回溯的行号仍按写下的格子数；第二行以
@@ -555,24 +555,24 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   同名的魔法，它只报 ``UsageError``，说清格子头要怎样写。
 * 它是纯函数：IPython 可能对同一格转换不止一次。
 
-以及 ``kernel_wait.sideband``（IPython 扩展）：环境的话带上说话的地方。它包住 ``shell.display_pub.publish``：数据里有
+以及 ``kernel_wait.in_kernel.sideband``（IPython 扩展）：环境的话带上说话的地方。它包住 ``shell.display_pub.publish``：数据里有
 notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈，滤掉框架的帧（见“环境的话的上界”），写进
 ``metadata[NOTICE_MIME]["spoke"]``，其余原样交出。
 
-以及 ``kernel_wait.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。
+以及 ``kernel_wait.in_kernel.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。
 
 * 它在 ipykernel 的 ``initialize()`` 里加载，那时父进程轮询还没启动。守护者的进程号取 ``IPKernelApp.parent_handle``
   （jupyter_client 交的 ``JPY_PARENT_PID``）；为 0 时什么都不做。这一生的 cgroup 取 ``/proc/self/cgroup``；它不是一个
   scope，或与守护者的 cgroup 相同时，什么都不做。这一生的目录是连接文件所在的目录（套接字、连接文件、历史库）。
 * ``os.pidfd_open`` 守护者，再核对 ``os.getppid()`` 仍是守护者。打不开（进程已经不在）或核对不成立：删掉这一生的目录，
   守护者的临时目录空了也删掉，再对 cgroup 写 ``cgroup.kill``。
-* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``kernel_wait/lifeline.py`` 这个文件，参数是 pidfd、
+* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``kernel_wait/in_kernel/lifeline.py`` 这个文件，参数是 pidfd、
   cgroup 目录与这一生的目录；pidfd 经 ``pass_fds`` 交给它，标准输入输出接 ``/dev/null``。kernel 随即关掉自己那份 pidfd。
   拉起以后才把 ``app.poller`` 设为 None：ipykernel 自己的父进程轮询不再启动。没拉起来时什么都不改。
 * 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录、空了的守护者临时目录，最后对 cgroup 写 ``cgroup.kill``
   （它自己也在里面）。
 
-以及 ``kernel_wait.kernels``（IPython 扩展）：连回守护者，管别的 kernel。它把 ``Kernels`` 放进用户命名空间（``%who``
+以及 ``kernel_wait.in_kernel.kernels``（IPython 扩展）：连回守护者，管别的 kernel。它把 ``Kernels`` 放进用户命名空间（``%who``
 不列它）：
 
 .. code-block:: python
@@ -611,7 +611,7 @@ notice 的前端照样显示这一行。
 约定的 metadata（都可以省略）：``metadata["application/vnd.workbench.notice"]`` 是一个字典，``speaker``（名字）、
 ``budget``（这个说话者每格至多说多少 token，省略时 8,192）、``registered`` 与 ``spoke``（登记的地方、说话的地方：
 traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面的在最后）。``speaker()`` 交回的函数每句都带上
-前三样；``spoke`` 由 ``kernel_wait.sideband`` 补上。
+前三样；``spoke`` 由 ``kernel_wait.in_kernel.sideband`` 补上。
 开机文件执行时说的话发生在守护者开始听这个 kernel 之前（就绪探测会读掉这段时间的消息），读不到；环境要说的话，
 从开机以后的格子开始说（例如挂在 IPython 的 ``post_run_cell`` 事件上）。
 
@@ -673,9 +673,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 ## kernel 进程
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
-  ``ipykernel_launcher``，参数 ``--ext kernel_wait.watches``、``--ext kernel_wait.wakeup``、``--ext kernel_wait.underscore``、
-  ``--ext kernel_wait.history``、``--ext kernel_wait.lifeline``、``--ext kernel_wait.header``、``--ext kernel_wait.sideband``、
-  ``--ext kernel_wait.kernels``、
+  ``ipykernel_launcher``，参数 ``--ext kernel_wait.in_kernel.watches``、``--ext kernel_wait.in_kernel.wakeup``、``--ext kernel_wait.in_kernel.underscore``、
+  ``--ext kernel_wait.in_kernel.history``、``--ext kernel_wait.in_kernel.lifeline``、``--ext kernel_wait.in_kernel.header``、``--ext kernel_wait.in_kernel.sideband``、
+  ``--ext kernel_wait.in_kernel.kernels``、
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。
@@ -790,8 +790,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``--kernel NAME`` 说这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``小汤/build``。别处已经指了名（IPython 的句柄、
   路由的路径、命令行的 ``NAME``、对象命令所在的 kernel）时只核对：是同一台照常，不是就拒，原因是“``--kernel`` 写的是 X，
   ……是 Y：两处指的不是同一台”。MCP 门照它挑 kernel（见“MCP 门”）。
-* 语法只在 ``kernel_wait/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``；kernel 里的
-  ``kernel_wait.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；命令行的 ``cell``、``look``、
+* 语法只在 ``kernel_wait/contract/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``；kernel 里的
+  ``kernel_wait.in_kernel.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；命令行的 ``cell``、``look``、
   ``wait`` 把自己收到的选项交给它（见“命令行”）。每个选项的说明也写在这里的解析器上，命令行的帮助读它。
 * 按读者收选项：``look`` 不认 ``--watch``，命令行的 ``wait`` 不认 ``--full-output``；写了就是语法不对。
 * 原文连同格子头交给 kernel、进这一生的历史（``history`` 的 ``source``、``Outputs`` 对应的那一格的输入都带着它）；
@@ -912,7 +912,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        File "/home/t103o/work/train.py", line 12, in <module>
 
   没登记的写“没有登记的说话者”、上界后写“（默认）”，没有“登记的地方”一段；``spoke`` 为空时“说话的地方”写“不知道”。
-* 说话的地方取自 ``kernel_wait.sideband`` 补上的调用栈：去掉文件在 IPython、ipykernel、traitlets、zmq、tornado、
+* 说话的地方取自 ``kernel_wait.in_kernel.sideband`` 补上的调用栈：去掉文件在 IPython、ipykernel、traitlets、zmq、tornado、
   jupyter_client、asyncio、threading 与 kernel_wait 包里的帧，以及 ``<frozen …>`` 与 ``ipykernel_launcher.py`` 的帧，留
   最里面的至多 6 帧。``speaker()`` 记登记的地方用同一条规则。
 * 数 token 的规则同醒来那一页：看得见的字、``o200k_base``。
@@ -924,7 +924,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
    kernel_wait.create_app(runtime, *, browser=BROWSER, mcp=None) -> fastapi.FastAPI
 
-装配一个地址（``kernel_wait/http.py``）：
+装配一个地址（``kernel_wait/door/app.py``）：
 
 .. list-table::
    :header-rows: 1
@@ -988,8 +988,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 ## 命令行
 
 ``kernel-wait``（``kernel_wait/cli.py``；``python -m kernel_wait`` 是同一组命令）是一位信使：每次调用一个请求，打守护者的门，
-交回门的回答。入口模块只导入标准库、Hypermorph 的一次性运行器（``hypermorph.oneshot.runner``）、``kernel_wait.header``
-与 ``kernel_wait.names``；命令树与帮助读随包的两份生成物 ``kernel_wait/oneshot.json``、``kernel_wait/help.json``
+交回门的回答。入口模块只导入标准库、Hypermorph 的一次性运行器（``hypermorph.oneshot.runner``）、``kernel_wait.contract.header``
+与 ``kernel_wait.contract.names``；命令树与帮助读随包的两份生成物 ``kernel_wait/oneshot.json``、``kernel_wait/help.json``
 （``scripts/export_terminal.py`` 写出，``just terminal`` 重写，测试核对它们与源码一致）：
 
 .. code-block:: text
@@ -1040,7 +1040,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
    kernel_wait.McpDoor()
 
-宿主只会说 MCP 的 Agent 经它管自己的 kernel（``kernel_wait/mcp.py``）。宿主造一个，同一个对象交给两边：
+宿主只会说 MCP 的 Agent 经它管自己的 kernel（``kernel_wait/door/mcp/``）。宿主造一个，同一个对象交给两边：
 ``create_app(runtime, mcp=door)`` 把它挂在 ``/mcp``，客户端连 ``http://HOST:PORT/mcp/``；``daemon(…, mcp=door)`` 进入它的
 会话管理（见“托管”）。会话管理进入期间它回答，之外 ``/mcp`` 回 ``503``。``kernel-wait serve`` 总带着它。传输是 MCP 的
 Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工具怎样配合。
@@ -1097,70 +1097,3 @@ kernel，几个会话把同一台设成默认也一样。一条在这个会话�
 * kernel 里的变量与环境属于 kernel，随进程结束。这一生的历史属于这一生：重启、回收、守护者退出时删掉；进程自己退出时
   留到重启或回收。要留下，在那之前自己导出。
 * 格子与监视起的子进程，中断时由起它的一方收；它们都在这一生的 cgroup 里，这一生结束时一起收掉。
-
-
-## 文件
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - 路径
-     - 内容
-   * - ``src/kernel_wait/application.py``
-     - 守护者：托管它的应用 ``daemon()``、``daemon`` 对象、每个 kernel 的监督与看板的读数
-   * - ``src/kernel_wait/kernel.py``
-     - kernel 对象：此刻的状态、命令与守卫
-   * - ``src/kernel_wait/board.py``
-     - 看板：各 kernel 此刻在干什么、占多少资源，像 ``top``
-   * - ``src/kernel_wait/recycling.py``
-     - 自动回收：守护者里的一位客户端，照存下来的筛选用 ``recycle(seen=)`` 收
-   * - ``src/kernel_wait/selection.py``
-     - 筛选：哪些 kernel 合一个条件，一家的在场怎样数；看板的 ``select``、页面与回收器都用它
-   * - ``src/kernel_wait/presence.py``
-     - 在场簿：使用者声明“我还在，别收”，点一下与门上的按住
-   * - ``src/kernel_wait/attendance.py``
-     - 按住：成对向在场簿投“来了一位”“走了一位”，等那一台结束；门上的 ``attend`` 与 MCP 门共用
-   * - ``src/kernel_wait/mcp.py``
-     - MCP 门：工具、会话的默认、看会话的 ``GET`` 流按住默认的那一台
-   * - ``src/kernel_wait/events.py``
-     - 读者交给 kernel 对象的事件
-   * - ``src/kernel_wait/reader.py``
-     - 读者：把 Jupyter 消息译成事件
-   * - ``src/kernel_wait/process.py``
-     - 一个 kernel 进程：在自己的 scope 里启动、执行、重启、停下并收掉这一生、等它退出、读这一生的 cgroup
-   * - ``src/kernel_wait/watches.py``
-     - kernel 里的监视登记处（IPython 扩展）
-   * - ``src/kernel_wait/wakeup.py``
-     - kernel 里：让 SIGINT 叫醒事件循环（IPython 扩展）
-   * - ``src/kernel_wait/underscore.py``
-     - kernel 里：不进历史的执行（看一眼）不改 ``_``（IPython 扩展）
-   * - ``src/kernel_wait/history.py``
-     - kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它（IPython 扩展）
-   * - ``src/kernel_wait/lifeline.py``
-     - kernel 里：守护者不在了，这一生自己收掉（IPython 扩展；当脚本运行时就是守夜人）
-   * - ``src/kernel_wait/sideband.py``
-     - 旁路消息：kernel 对守护者说的控制话，环境的话（``notify``、``speaker``）；kernel 里给环境的话补上说话的地方（IPython 扩展）
-   * - ``src/kernel_wait/header.py``
-     - 格子头：语法；kernel 里化掉它（IPython 扩展）
-   * - ``src/kernel_wait/delivery.py``
-     - 交付：看得见的字、``o200k_base`` 的 token 数、提示语
-   * - ``src/kernel_wait/waiting.py``
-     - 观察者的等：``wait``、``cell``、``look``、唤醒条件与醒来那一页
-   * - ``src/kernel_wait/http.py``
-     - 门：对象协议、检查器、页面与三条交回那一页的路由装在一个地址上（``create_app``）
-   * - ``src/kernel_wait/web/``
-     - 页面工程（React）：kernel 们、Agent 视角；壳与组件按拷贝对齐，账本是 ``vendored.json``
-   * - ``src/kernel_wait/browser/``
-     - 页面的构建产物，``just web`` 生成，不进 Git
-   * - ``src/kernel_wait/cli.py``
-     - 命令行：``serve``、对象命令的投影、``cell``、``look``、``wait``
-   * - ``src/kernel_wait/__main__.py``
-     - ``python -m kernel_wait`` 运行命令行
-   * - ``story/journey.py``
-     - 旅程：用 Workbench 把故事走一遍，每一幕带断言；尾声把守护者托在进程里再走一小段
-   * - ``story/environment.ipy``
-     - 旅程用的环境：开机文件，格子跑久了就经旁路说一句
-   * - ``tests/``
-     - 包的公开名字、读者的翻译、kernel 对象的守卫与状态、看板、等待的四种醒法；起真 kernel 的：监督看已经提交的状态、
-       一生一个 cgroup 的回收、中断只打前台、看板的读数

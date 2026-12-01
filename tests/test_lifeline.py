@@ -22,7 +22,7 @@ from anyio.streams.buffered import BufferedByteReceiveStream
 from hypermorph import PythonClient
 
 import kernel_wait
-from kernel_wait.process import SCOPE
+from kernel_wait.keeper.process import SCOPE
 
 # 秒数就是记号：每个进程睡一个不会与别人撞上的时长，测试按命令行认出它们（与 test_reaping 的三种派生相同）。
 _ESCAPE = """
@@ -117,7 +117,7 @@ async def test_a_kernel_whose_daemon_is_already_gone_reaps_its_life_at_once(tmp_
     command = [
         *SCOPE,
         f"--description=kernel-wait {name}",
-        *(sys.executable, "-m", "ipykernel_launcher", "-f", str(home / "kernel.json"), "--ext", "kernel_wait.lifeline"),
+        *(sys.executable, "-m", "ipykernel_launcher", "-f", str(home / "kernel.json"), "--ext", "kernel_wait.in_kernel.lifeline"),
     ]
     try:
         # 守护者是 JPY_PARENT_PID 说的那个进程；kernel 真正的父进程是这个测试。

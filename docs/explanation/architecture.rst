@@ -61,7 +61,7 @@
 
 ``keeper``
    守护者。公开的应用叫 ``kernel_wait.daemon``，它打开的对象叫 ``Daemon``，包若也叫 ``daemon`` 就会盖掉那个应用；代码里本来就管
-   守护者叫 keeper（``application.py`` 里打开 daemon 对象的那个变量、测试里托管守护者的 ``keepers.py``）。
+   守护者叫 keeper（``keeper/application.py`` 里打开 daemon 对象的那个变量、测试里托管守护者的 ``keepers.py``）。
 ``in_kernel``
    这些模块的说明本来就以“kernel 里：”开头。
 ``contract``

@@ -29,9 +29,9 @@ from urllib.parse import quote, urlsplit
 
 from hypermorph.oneshot.runner import Exit, OneShotProjection, post
 
-from kernel_wait import header
-from kernel_wait.header import Reader
-from kernel_wait.names import BOARD_ID, DAEMON_ID, NAME_VARIABLE, PRESENCE_ID, URL_VARIABLE
+from kernel_wait.contract import header
+from kernel_wait.contract.header import Reader
+from kernel_wait.contract.names import BOARD_ID, DAEMON_ID, NAME_VARIABLE, PRESENCE_ID, URL_VARIABLE
 
 URL = "http://127.0.0.1:8811"
 """环境里没有 ``KERNEL_WAIT_URL`` 时 ``--url`` 的默认值：``serve`` 默认听的那个地址。在 kernel 里不退回它。"""

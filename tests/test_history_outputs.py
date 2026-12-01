@@ -1,4 +1,4 @@
-"""kernel 里的记录器（``kernel_wait.history``）：每一格的完整输出写进这一生的历史库。
+"""kernel 里的记录器（``kernel_wait.in_kernel.history``）：每一格的完整输出写进这一生的历史库。
 
 设计见 docs/explanation/design.rst 的“这一生的历史”。
 

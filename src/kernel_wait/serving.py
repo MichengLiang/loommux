@@ -17,10 +17,10 @@ import anyio
 from hypermorph import Runtime
 from hypermorph.http.server import RuntimeServer
 
-from kernel_wait.application import daemon
-from kernel_wait.http import create_app
-from kernel_wait.mcp import McpDoor
-from kernel_wait.selection import Filter, Group, Running
+from kernel_wait.door.app import create_app
+from kernel_wait.door.mcp.door import McpDoor
+from kernel_wait.keeper.application import daemon
+from kernel_wait.keeper.selection import Filter, Group, Running
 
 
 def address(host: str, port: int) -> str:

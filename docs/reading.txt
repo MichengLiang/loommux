@@ -480,7 +480,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 ## API
 
-.. py:function:: kernel_wait.waiting.cell(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, watches: Sequence[str] = (), timeout: float | None = None, silence: float | None = None) -> Wakeup
+.. py:function:: kernel_wait.observer.waiting.cell(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, watches: Sequence[str] = (), timeout: float | None = None, silence: float | None = None) -> Wakeup
    :async:
 
    交一格，再等这一格结束，或等它登记的监视；kernel 不能交格子时，守卫的 CommandUnavailableError 原样抛出。
@@ -503,7 +503,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        ``--silence``、``watches`` 与 ``--watch``）：一件事两个来源，不知道该信哪一个；或格子头的 ``--kernel`` 指的是
        另一台。这时什么都不交。
 
-.. py:function:: kernel_wait.waiting.look(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float | None = None, silence: float | None = None) -> Wakeup
+.. py:function:: kernel_wait.observer.waiting.look(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float | None = None, silence: float | None = None) -> Wakeup
    :async:
 
    看一眼，再等这一眼看完；静默只看这一眼（glance_part），醒来的那一页画的是它。
@@ -514,7 +514,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :raises ValueError: 格子头的语法不对、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都说了。
        这时什么都不交。
 
-.. py:function:: kernel_wait.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), timeout: float = 10, silence: float = 10, on: Callable[[State], object] | None = None) -> Wakeup
+.. py:function:: kernel_wait.observer.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), timeout: float = 10, silence: float = 10, on: Callable[[State], object] | None = None) -> Wakeup
    :async:
 
    接着等这个 kernel：默认等主壳此刻的这一格结束，点名监视就等监视；给了唤醒条件就等它成立。
@@ -549,7 +549,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    :raises ValueError: timeout 或 silence 不是正数；或 until 与 watches 都给了：醒的条件只在一处说。
 
-.. py:class:: kernel_wait.waiting.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None)
+.. py:class:: kernel_wait.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
@@ -585,23 +585,23 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       醒来时占着槽位的后来那一格的票号；自己那一格还在槽位上，或不知道自己等的是哪张票时为 None。
 
-.. py:function:: kernel_wait.waiting.is_idle(state: State) -> bool
+.. py:function:: kernel_wait.observer.conditions.is_idle(state: State) -> bool
 
    kernel 空闲。
 
-.. py:function:: kernel_wait.waiting.watch_finished(name: str) -> Callable[[State], bool]
+.. py:function:: kernel_wait.observer.conditions.watch_finished(name: str) -> Callable[[State], bool]
 
    这个名字的监视已经登记过，而且不在运行。
 
-.. py:function:: kernel_wait.waiting.watch_part(name: str) -> Callable[[State], object]
+.. py:function:: kernel_wait.observer.conditions.watch_part(name: str) -> Callable[[State], object]
 
    这个名字的监视（状态、输出、错误）；还没登记时为 None。
 
-.. py:function:: kernel_wait.waiting.cell_part(state: State) -> object
+.. py:function:: kernel_wait.observer.conditions.cell_part(state: State) -> object
 
    最近一格：槽位（票号、状态、错误）与它的输出。环境的话不算：体征说内存越线，不说明这一格在往前走。
 
-.. py:class:: kernel_wait.kernel.Kernel
+.. py:class:: kernel_wait.keeper.kernel.Kernel
 
    一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。
 
@@ -670,19 +670,19 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
           批量）与自动回收看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。
       :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
 
-.. py:exception:: kernel_wait.kernel.OperatedSinceError
+.. py:exception:: kernel_wait.contract.refusals.OperatedSinceError
 
    Bases: ``ValueError``
 
    回收时带上的 ``seen`` 已经不是这个 kernel 的最后操作：调用的一方看到以后，又有人操作过它。
 
-.. py:class:: kernel_wait.kernel.Entry
+.. py:class:: kernel_wait.keeper.state.Entry
 
    Bases: ``TypedDict``
 
    这一生的历史里的一格。
 
-.. py:function:: kernel_wait.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None, mcp: McpDoor | None = None, board_seconds: float = BOARD_SECONDS) -> AsyncIterator[Daemon]
+.. py:function:: kernel_wait.keeper.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None, mcp: Serving | None = None, board_seconds: float = BOARD_SECONDS) -> AsyncIterator[Daemon]
    :async:
 
    守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
@@ -690,7 +690,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param runtime: 宿主的 Runtime。
    :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
    :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
-   :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``kernel_wait.selection.Filter``），
+   :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``kernel_wait.keeper.selection.Filter``），
        每条必须写时间；没写的组不自动收，None 是全关。运行中用 daemon 对象的 ``set_recycle_when`` 改。
    :raises TimelessPolicyError: ``recycle_when`` 里有一条没有时间。
    :raises AwayUndeclaredError: 给没声明的一组写了离开多久。
@@ -701,7 +701,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param board_seconds: 看板读一轮 cgroup 的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
        面向人的节奏走（``docs/explanation/testing.rst`` 的“判据只取决于被测的树”）。
 
-.. py:class:: kernel_wait.application.Daemon
+.. py:class:: kernel_wait.keeper.daemon_object.Daemon
 
    守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。
 
@@ -730,43 +730,43 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises TimelessPolicyError: 筛选没有时间：每个 kernel 一申请就合上，存下来就是一开就收。
       :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
 
-.. py:exception:: kernel_wait.application.NameTakenError
+.. py:exception:: kernel_wait.contract.refusals.NameTakenError
 
    Bases: ``ValueError``
 
    这个名字已经有一个对象在用。
 
-.. py:exception:: kernel_wait.application.SlashInNameError
+.. py:exception:: kernel_wait.contract.refusals.SlashInNameError
 
    Bases: ``ValueError``
 
    名字里有 ``/``：``/`` 只由组生出来（``a/build`` 是在 a 下面开 build），名字自己不能带。
 
-.. py:exception:: kernel_wait.application.NoParentError
+.. py:exception:: kernel_wait.contract.refusals.NoParentError
 
    Bases: ``ValueError``
 
    要放进的组不在：没有这个名字的 kernel，或它正在回收。
 
-.. py:exception:: kernel_wait.application.TimelessPolicyError
+.. py:exception:: kernel_wait.contract.refusals.TimelessPolicyError
 
    Bases: ``ValueError``
 
    要存成自动回收的筛选没有时间：每个 kernel 一申请就合上它，存下来就是一开就收。
 
-.. py:class:: kernel_wait.selection.Filter
+.. py:class:: kernel_wait.keeper.selection.Filter
 
    Bases: ``TypedDict``
 
    一个筛选：最后操作超过多少分钟，离开超过多少分钟，在跑的怎样对待。正在回收的不论怎样写都不选：它已经在收了。
 
-.. py:exception:: kernel_wait.selection.AwayUndeclaredError
+.. py:exception:: kernel_wait.contract.refusals.AwayUndeclaredError
 
    Bases: ``ValueError``
 
    筛选对没声明的一组写了离开多久：那一组从没有人声明过在场，没有离开的时刻。
 
-.. py:class:: kernel_wait.board.Board
+.. py:class:: kernel_wait.keeper.board.Board
 
    看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。
 
@@ -782,7 +782,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :returns: 合筛选的各行。
       :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
 
-.. py:class:: kernel_wait.presence.Presence
+.. py:class:: kernel_wait.keeper.presence.Presence
 
    在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。
 
@@ -797,13 +797,13 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :param name: kernel 的名字（组里的写完整身份）。
       :raises NotAKernelError: 不是此刻开着的 kernel，或它正在回收。
 
-.. py:exception:: kernel_wait.presence.NotAKernelError
+.. py:exception:: kernel_wait.contract.refusals.NotAKernelError
 
    Bases: ``ValueError``
 
    要声明在场的不是此刻开着的 kernel：没有这个名字，它是守护者、看板或在场簿，或它正在回收。
 
-.. py:class:: kernel_wait.watches.Watches
+.. py:class:: kernel_wait.in_kernel.watches.Watches
 
    登记处：名字到监视的映射，加上运行它们的任务组。
 
@@ -816,7 +816,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
       有几个人在等，怎样交付跟着产出它的这一方。
 
-.. py:class:: kernel_wait.history.Outputs
+.. py:class:: kernel_wait.in_kernel.history.Outputs
 
    这一生每一格的输出：``Outputs[3]`` 是 ``In[3]`` 那一格看得见的全部输出，``Outputs.raw(3)`` 是原样。
 
@@ -836,7 +836,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       这一生进了历史、此刻读得到的格子号，从小到大。
 
-.. py:class:: kernel_wait.kernels.Kernels
+.. py:class:: kernel_wait.in_kernel.kernels.Kernels
 
    这个 kernel 连回守护者的入口：按名字取句柄、申请 kernel。
 
@@ -874,14 +874,14 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
       :raises RuntimeError: 守护者没有交出地址。
 
-.. py:function:: kernel_wait.sideband.notify(text: str) -> None
+.. py:function:: kernel_wait.in_kernel.sideband.notify(text: str) -> None
 
    环境对使用者说一句话：它进入 kernel 对象的 ``notices``，不混进格子的输出。在 kernel 里调用。
 
    发的是 workbench 的 notice 约定，附着同一行 ``text/plain``；不在 IPython 里时只能 print。没有登记：越过上界时按
    说话的地方认出它，上界 8,192 token；要说长话，用 :func:`speaker` 登记。
 
-.. py:function:: kernel_wait.sideband.speaker(name: str, *, budget: int = delivery.LIMIT) -> Callable[[str], None]
+.. py:function:: kernel_wait.in_kernel.sideband.speaker(name: str, *, budget: int = delivery.LIMIT) -> Callable[[str], None]
 
    登记一个说话者，交回它说话的函数。在 kernel 里调用。
 

@@ -3,9 +3,16 @@
 这几段原先只有旅程走到（docs/explanation/testing.rst 的“门禁”）；旅程是一条长路，失败时指不到合同，所以各有一条。
 """
 
+import importlib.util
+
 import anyio
 
 import kernel_wait
+
+# 监视模块的源文件：回溯里不该有它的帧。按模块找，不写字面的路径：文件挪了位置，写死的路径会让断言永远成立。
+_SPEC = importlib.util.find_spec("kernel_wait.in_kernel.watches")
+assert _SPEC is not None and _SPEC.origin is not None
+WATCHES = _SPEC.origin
 
 
 async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the_registered_code(idle_kernel) -> None:
@@ -17,7 +24,7 @@ async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the
         assert (watch["status"], watch["error"]) == ("error", "RuntimeError: boom 7"), watch
         # 回溯从被登记的那段代码起：监视自己的 await 那一帧不说任何事，不在里面。
         assert "in job" in watch["output"] and "RuntimeError: boom 7" in watch["output"], watch["output"]
-        assert "kernel_wait/watches.py" not in watch["output"], watch["output"]
+        assert WATCHES not in watch["output"], watch["output"]
 
 
 async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(idle_kernel, gate) -> None:

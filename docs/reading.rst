@@ -36,78 +36,78 @@
 
 ## API
 
-.. autofunction:: kernel_wait.waiting.cell
+.. autofunction:: kernel_wait.observer.waiting.cell
 
-.. autofunction:: kernel_wait.waiting.look
+.. autofunction:: kernel_wait.observer.waiting.look
 
-.. autofunction:: kernel_wait.waiting.wait
+.. autofunction:: kernel_wait.observer.waiting.wait
 
-.. autoclass:: kernel_wait.waiting.Wakeup
+.. autoclass:: kernel_wait.observer.page.Wakeup
    :members: output, notices, overtaken_by
    :member-order: bysource
 
-.. autofunction:: kernel_wait.waiting.is_idle
+.. autofunction:: kernel_wait.observer.conditions.is_idle
 
-.. autofunction:: kernel_wait.waiting.watch_finished
+.. autofunction:: kernel_wait.observer.conditions.watch_finished
 
-.. autofunction:: kernel_wait.waiting.watch_part
+.. autofunction:: kernel_wait.observer.conditions.watch_part
 
-.. autofunction:: kernel_wait.waiting.cell_part
+.. autofunction:: kernel_wait.observer.conditions.cell_part
 
-.. autoclass:: kernel_wait.kernel.Kernel()
+.. autoclass:: kernel_wait.keeper.kernel.Kernel()
    :members: submit, look, history, interrupt, restart, recycle
    :member-order: bysource
 
-.. autoexception:: kernel_wait.kernel.OperatedSinceError
+.. autoexception:: kernel_wait.contract.refusals.OperatedSinceError
    :show-inheritance:
 
-.. autoclass:: kernel_wait.kernel.Entry
+.. autoclass:: kernel_wait.keeper.state.Entry
    :show-inheritance:
 
-.. autofunction:: kernel_wait.application.daemon
+.. autofunction:: kernel_wait.keeper.application.daemon
 
-.. autoclass:: kernel_wait.application.Daemon()
+.. autoclass:: kernel_wait.keeper.daemon_object.Daemon()
    :members: create, set_recycle_when
    :member-order: bysource
 
-.. autoexception:: kernel_wait.application.NameTakenError
+.. autoexception:: kernel_wait.contract.refusals.NameTakenError
    :show-inheritance:
 
-.. autoexception:: kernel_wait.application.SlashInNameError
+.. autoexception:: kernel_wait.contract.refusals.SlashInNameError
    :show-inheritance:
 
-.. autoexception:: kernel_wait.application.NoParentError
+.. autoexception:: kernel_wait.contract.refusals.NoParentError
    :show-inheritance:
 
-.. autoexception:: kernel_wait.application.TimelessPolicyError
+.. autoexception:: kernel_wait.contract.refusals.TimelessPolicyError
    :show-inheritance:
 
-.. autoclass:: kernel_wait.selection.Filter
+.. autoclass:: kernel_wait.keeper.selection.Filter
    :show-inheritance:
 
-.. autoexception:: kernel_wait.selection.AwayUndeclaredError
+.. autoexception:: kernel_wait.contract.refusals.AwayUndeclaredError
    :show-inheritance:
 
-.. autoclass:: kernel_wait.board.Board()
+.. autoclass:: kernel_wait.keeper.board.Board()
    :members: select
 
-.. autoclass:: kernel_wait.presence.Presence()
+.. autoclass:: kernel_wait.keeper.presence.Presence()
    :members: heartbeat
 
-.. autoexception:: kernel_wait.presence.NotAKernelError
+.. autoexception:: kernel_wait.contract.refusals.NotAKernelError
    :show-inheritance:
 
-.. autoclass:: kernel_wait.watches.Watches()
+.. autoclass:: kernel_wait.in_kernel.watches.Watches()
    :members: start
 
-.. autoclass:: kernel_wait.history.Outputs()
+.. autoclass:: kernel_wait.in_kernel.history.Outputs()
    :members: raw, numbers
    :member-order: bysource
 
-.. autoclass:: kernel_wait.kernels.Kernels()
+.. autoclass:: kernel_wait.in_kernel.kernels.Kernels()
    :members: get, create
    :member-order: bysource
 
-.. autofunction:: kernel_wait.sideband.notify
+.. autofunction:: kernel_wait.in_kernel.sideband.notify
 
-.. autofunction:: kernel_wait.sideband.speaker
+.. autofunction:: kernel_wait.in_kernel.sideband.speaker

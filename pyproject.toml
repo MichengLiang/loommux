@@ -18,6 +18,7 @@ dependencies = [
     "hypermorph[http,typer,mcp]",
     "ipykernel>=7.4.0",
     "jupyter-client>=8.10.0",
+    "lazy-loader>=0.5",
     "psutil>=7.2.2",
     "tiktoken>=0.14.0",
 ]
@@ -159,7 +160,7 @@ max-complexity = 10
     "C901",   # McCabe 圈复杂度
 ]
 # wait 与 cell 的 timeout 是观察者的闹钟，到点是一种结果（理由写在 waiting.py 的 wait 上方）。
-"src/kernel_wait/waiting.py" = ["ASYNC109"]
+"src/kernel_wait/observer/waiting.py" = ["ASYNC109"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -226,3 +227,61 @@ pytest = ["-n", "8", "--dist", "worksteal", "--cov", "--cov-report=term-missing"
 inputs = ["../../.aktant/vitals_ipython"]
 # docs/ 以外的文章：贡献指南在项目根（与 Hypermorph 一样），照样受文章检查、进名表、跑例子（它的图查询就是例子）。
 articles = ["CONTRIBUTING.rst"]
+
+# ========================================
+# import-linter - 包之间的方向
+# ========================================
+# 方向的设计在 docs/explanation/architecture.rst 的“由什么守着”；tests/test_organization.py 跑 lint-imports，所以它在门禁里。
+[tool.importlinter]
+root_package = "kernel_wait"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "分层：入口 > 门 > 守护者 · kernel 里 · 观察者（互不相识） > 约定"
+type = "layers"
+containers = ["kernel_wait"]
+layers = ["__main__", "cli", "serving", "door", "keeper | in_kernel | observer", "contract"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "门不进 kernel：kernel 里的代码只经 --ext 与公开名字被用到"
+type = "forbidden"
+source_modules = ["kernel_wait.cli", "kernel_wait.serving", "kernel_wait.door"]
+forbidden_modules = ["kernel_wait.in_kernel"]
+
+[[tool.importlinter.contracts]]
+name = "命令行是信使：除了走到 serve 的那一条，导入链上没有守护者、观察者与门"
+type = "forbidden"
+source_modules = ["kernel_wait.cli"]
+forbidden_modules = ["kernel_wait.door", "kernel_wait.keeper", "kernel_wait.observer", "kernel_wait.in_kernel"]
+ignore_imports = ["kernel_wait.cli -> kernel_wait.serving"]
+
+[[tool.importlinter.contracts]]
+name = "约定只靠标准库与惰性的轻依赖"
+type = "forbidden"
+source_modules = ["kernel_wait.contract"]
+forbidden_modules = ["anyio", "hypermorph", "jupyter_client", "ipykernel", "fastapi", "fastmcp", "starlette", "psutil", "pydantic"]
+
+[[tool.importlinter.contracts]]
+name = "观察者只经对象句柄说话：不认得 kernel 协议、网络框架与主机读数"
+type = "forbidden"
+source_modules = ["kernel_wait.observer"]
+forbidden_modules = ["jupyter_client", "ipykernel", "fastapi", "fastmcp", "starlette", "psutil"]
+
+[[tool.importlinter.contracts]]
+name = "守护者看不见门：网络框架只在门里"
+type = "forbidden"
+source_modules = ["kernel_wait.keeper"]
+forbidden_modules = ["fastapi", "fastmcp", "starlette", "mcp"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "kernel 里不带守护者与门的依赖"
+type = "forbidden"
+source_modules = ["kernel_wait.in_kernel"]
+forbidden_modules = ["fastapi", "fastmcp", "starlette", "psutil"]
+
+[[tool.importlinter.contracts]]
+name = "每一层里没有环"
+type = "acyclic_siblings"
+ancestors = ["kernel_wait"]

@@ -1,0 +1,246 @@
+"""醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from functools import partial
+from typing import Any, Literal
+
+from hypermorph import WaitReason
+
+from kernel_wait.contract import delivery
+from kernel_wait.observer.conditions import State
+
+
+# 醒来那一页的准确样子在 docs/reference/spec.rst 的“醒来那一页”；交付的道理在 docs/explanation/design.rst 的“交付”。
+@dataclass(frozen=True)
+class Wakeup:
+    """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
+
+    在 IPython 里显示为醒来的那一页：这一格一段，第一行是它的全部元信息（``In [3] · 1.2 s``，出错时接着错误，还在跑时接着
+    “还在跑”），下面是它的输出，原样（看得见的字 8,192 token 以内整段，超了换成一段提示语）；最后是环境的话的信封。正常的
+    不写：成功不写状态，kernel 空闲不写。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的那一页画的是最近一眼
+    （``slot="glance"``）；环境的话属于格子，不在这一页上。
+
+    ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
+    那一格（``entry``），照交它时说的 ``full_output`` 交付，取不回时如实说；这时状态里的环境的话属于后来的那一格，不在
+    这一页上。
+
+    ``cell`` 点名了监视（``watches``）时，这一格之后为每个点名的监视画一段，照它登记时说的 ``full_output`` 交付；
+    这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait`` 点名监视时只画监视：它们不认
+    登记它的格子，名字下的那一个就画它，还没有登记时如实说。
+
+    耗时：结束了的是 kernel 打下的结束减开始，还在跑的是醒来那一刻（``at``）减开始，所以这一页画的总是醒来时的样子。
+    """
+
+    reason: WaitReason
+    state: State
+    slot: Literal["cell", "glance"] = "cell"
+    ticket: str | None = None
+    # 取回的那一格已经不在槽位上，槽位上的 full_output 是后来那一格的；交它的人说过的，只有 cell() 自己记得。
+    full_output: bool = False
+    entry: Mapping[str, Any] | None = None
+    watches: tuple[str, ...] = ()
+    # 这次等待的静默闹钟：静默醒来时那一页说“多久没有新输出”。
+    silence: float | None = None
+    at: datetime | None = None
+
+    @property
+    def output(self) -> str:
+        """这一页画的那一格的输出，原样，带着程序写的转义码：最近一格或最近一眼。
+
+        槽位已经被后来的格子占了时，是从历史里取回的那一格的（还没写下、或取不回时为空）：状态里的输出属于后来那一格。
+        """
+        if self.overtaken_by is not None:
+            return "" if self.entry is None else self.entry["output"] or ""
+        return self.state.get("output" if self.slot == "cell" else "glance_output", "")
+
+    @property
+    def notices(self) -> list[str]:
+        """环境在最近一格说的话。"""
+        return list(self.state.get("notices") or ())
+
+    @property
+    def overtaken_by(self) -> str | None:
+        """醒来时占着槽位的后来那一格的票号；自己那一格还在槽位上，或不知道自己等的是哪张票时为 None。"""
+        current = self.state.get("cell")
+        if self.slot != "cell" or self.ticket is None or current is None or current["ticket"] == self.ticket:
+            return None
+        return current["ticket"]
+
+    def __repr__(self) -> str:
+        # 页面的样子在 docs/reference/spec.rst 的“醒来那一页”；每一样留不留，看它会不会让读的人下一步不同。
+        watches_only = self.slot == "cell" and self.ticket is None and bool(self.watches)
+        if self.slot == "glance":
+            glance = self.state.get("glance")
+            lines = [] if glance is None else self._section("看一眼", glance, delivery.omitted_glance)
+        elif watches_only:
+            lines = []
+        else:
+            lines = self._main_shell()
+        if self.slot == "cell":
+            for name in self.watches:
+                lines += self._watch(name)
+        if self.reason == "ended":
+            lines = _appended(lines, "kernel 已被回收")
+        # 环境的话不随输出省略：输出换成提示语时，越线的那一句往往正属于那一格（loommux 为同一个原因给 notice 单独一条
+        # 通道）。信封放在最后，读的人分得清哪些是这一格打的、哪些是环境说的；它的上界由 kernel 对象守着。
+        if self.slot == "cell" and not watches_only and self.overtaken_by is None and self.notices:
+            lines += ["<notice>", *self.notices, "</notice>"]
+        return "\n".join(lines)
+
+    def _main_shell(self) -> list[str]:
+        """主壳那一段：最近一格；被后来的格子占了时是取回的那一格；还没交过格子时是 kernel 此刻的样子。"""
+
+        if (later := self.overtaken_by) is not None:
+            return self._recalled(later)
+        cell = self.state.get("cell")
+        if cell is None:
+            return [self._kernel()]
+        # 坐标是回头读它用的号（Outputs[n]、history(n, n)）；还没有格子号时只有票号可写。
+        coordinate = cell["ticket"] if cell["number"] is None else f"In [{cell['number']}]"
+        return self._section(coordinate, cell, partial(delivery.omitted_cell, number=cell["number"]))
+
+    def _section(self, coordinate: str, item: Mapping[str, Any], omitted: Callable[[str], str]) -> list[str]:
+        """一格、一眼或一个监视的一段：第一行是它的全部元信息，下面是它的输出。"""
+
+        status = item["status"]
+        if status == "queued":
+            return [f"{coordinate} · 排队，还没开始执行"]
+        if status == "aborted":
+            return [f"{coordinate} · 没有执行，kernel 中止了它"]
+        head = [coordinate]
+        if (took := self._took(item)) is not None:
+            head.append(took)
+        output = item["output"] if "output" in item else self.output
+        match status:
+            case "running":
+                head.append(self._running())
+                # 还在跑的没有产出可交：最后几行是进度。
+                return _section(head, _progress(output))
+            case "error":
+                # 回溯就在输出里（ipykernel 的每种错误都带回溯，监视的由 watches 打出）：整段交付时它的最后一行就是错误，
+                # 不写第二遍；换成提示语时回溯看不见，错误才写在这一行。
+                if not delivery.deliver(output, full_output=item["full_output"])[1]:
+                    head.append(item["error"] or "出错")
+            case "cancelled":
+                head.append("被取消")
+            case "lost":
+                head.append(f"丢了：{self._why_lost()}")
+            case _:
+                pass
+        return _section(head, _delivered(output, full_output=item["full_output"], omitted=omitted))
+
+    def _watch(self, name: str) -> list[str]:
+        watch = self.state["watches"].get(name)
+        if watch is None and self.ticket is None:
+            return [f"watch {name} · 还没有登记"]
+        if watch is None or (self.ticket is not None and watch["ticket"] != self.ticket):
+            return [f"watch {name} · 这一格没有登记它"]
+        return self._section(f"watch {name}", watch, partial(delivery.omitted_watch, name=name))
+
+    def _took(self, item: Mapping[str, Any]) -> str | None:
+        """它跑了多久：结束了的用 kernel 打下的两个时刻，还在跑的用醒来那一刻；没有开始时刻时为 None。"""
+
+        started = _moment(item.get("started"))
+        end = self.at if item["status"] == "running" else _moment(item.get("finished"))
+        if started is None or end is None:
+            return None
+        return format_duration(max((end - started).total_seconds(), 0.0))
+
+    def _running(self) -> str:
+        if self.reason == "quiet" and self.silence is not None:
+            return f"还在跑，{self.silence:g} s 没有新输出"
+        return "还在跑"
+
+    def _why_lost(self) -> str:
+        # 进程退出时 kernel 的 error 写着退出码；回收时丢的，是回收丢的；别的时候丢，是重启丢的。
+        status = self.state.get("status")
+        if status in ("dead", "failed") and self.state.get("error"):
+            return str(self.state["error"])
+        if status == "stopping":
+            return "kernel 被回收"
+        return "kernel 重启了"
+
+    def _kernel(self) -> str:
+        """主壳上没有格子时，kernel 此刻的样子：读的人据此知道能不能交格子。"""
+
+        error = self.state.get("error")
+        match self.state.get("status"):
+            case "starting":
+                return "kernel 还在启动"
+            case "restarting":
+                return "kernel 还在重启"
+            case "stopping":
+                return "kernel 正在回收"
+            case "failed":
+                return f"kernel 没能启动：{error}"
+            case "dead":
+                return f"kernel 进程已退出：{error}"
+            case _:
+                return "kernel 空闲，这一生还没交过格子"
+
+    def _recalled(self, later: str) -> list[str]:
+        """被后来的格子占了槽位时，从这一生的历史里取回的那一格；历史库不按格记时间，这一段不写耗时。"""
+
+        current = self.state["cell"]
+        after = later if current["number"] is None else f"In [{current['number']}]"
+        if self.entry is None:
+            # 取不回的有两种：这一生已经结束（重启、回收），或这一格没有执行（被中止）；两种都不在这一生的历史里。
+            return [f"{self.ticket} · 已被 {after} 覆盖，不在这一生的历史里，取不回"]
+        number = self.entry["number"]
+        if self.entry["output"] is None:
+            return [f"In [{number}]（取自历史，输出还没写下；之后 {after} 已交进来）"]
+        omitted = partial(delivery.omitted_cell, number=number)
+        body = _delivered(self.entry["output"], full_output=self.full_output, omitted=omitted)
+        return _section([f"In [{number}]（取自历史；之后 {after} 已交进来）"], body)
+
+
+def format_duration(seconds: float) -> str:
+    """耗时的写法，同 loommux：不到一秒写整数毫秒，一秒以上写一位小数的秒，不换算成分钟，好与闹钟的秒数直接比。"""
+
+    milliseconds = round(seconds * 1000)
+    return f"{milliseconds} ms" if milliseconds < 1000 else f"{seconds:.1f} s"
+
+
+def _moment(value: object) -> datetime | None:
+    # 本地句柄交来 datetime；隔着 HTTP 的快照里时刻是 ISO 8601 的文字。
+    if isinstance(value, datetime):
+        return value
+    return datetime.fromisoformat(value) if isinstance(value, str) else None
+
+
+def _section(head: list[str], body: list[str]) -> list[str]:
+    """元信息以 `` · `` 连成一行；下面有输出时以冒号结束，紧接着输出。"""
+
+    line = " · ".join(head)
+    return [f"{line}:", *body] if body else [line]
+
+
+def _appended(lines: list[str], item: str) -> list[str]:
+    """在这一页第一行的元信息末尾加一项（冒号仍在最后）；这一页还是空的时，它就是这一页。"""
+
+    if not lines:
+        return [item]
+    first = lines[0]
+    # 第一行已经说了回收（丢了的原因、kernel 正在回收），不说第二遍。
+    if "回收" in first:
+        return lines
+    if first.endswith(":"):
+        return [f"{first[:-1]} · {item}:", *lines[1:]]
+    return [f"{first} · {item}", *lines[1:]]
+
+
+def _delivered(raw: str, *, full_output: bool, omitted: Callable[[str], str]) -> list[str]:
+    """一段结束了的输出画在那一页上的几行：整段时原样；超了上界时是提示语。"""
+
+    text, whole = delivery.deliver(raw, full_output=full_output)
+    return text.splitlines() if whole else omitted(text).splitlines()
+
+
+def _progress(raw: str) -> list[str]:
+    """还在跑的东西没有产出可交：最后 5 行，每行至多 200 字，那是进度。"""
+
+    return [line[:200] for line in delivery.visible(raw).splitlines()[-5:]]

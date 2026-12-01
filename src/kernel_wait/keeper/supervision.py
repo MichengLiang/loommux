@@ -1,0 +1,281 @@
+"""监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。"""
+
+from __future__ import annotations
+
+import contextlib
+import math
+import tempfile
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import aclosing
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+import anyio
+from anyio.abc import TaskGroup
+from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
+from hypermorph import CommandUnavailableError, ObjectGroup, ObjectLife, ObjectNotFoundError, Runtime, SourceTask
+
+from kernel_wait.contract.events import Event
+from kernel_wait.contract.translator import Translator
+from kernel_wait.keeper.kernel import Kernel
+from kernel_wait.keeper.process import KernelProcess
+from kernel_wait.keeper.reader import pump
+from kernel_wait.keeper.readings import Life, Lives
+from kernel_wait.keeper.state import CellStatus, KernelStatus
+
+
+@dataclass(frozen=True)
+class _Plan:
+    """监督看的那几项：第几次拉起、进程的状态，以及最近一格、最近一眼各自的票号、状态与代码。"""
+
+    launch: int
+    status: KernelStatus
+    cell: tuple[str, CellStatus, str] | None
+    glance: tuple[str, CellStatus, str] | None
+
+
+async def spot(
+    runtime: Runtime,
+    objects: ObjectGroup,
+    lives: Lives,
+    files: Sequence[str],
+    url: str | None,
+    sockets: Path,
+    tasks: TaskGroup,
+) -> None:
+    """看着 Runtime 的目录，为每个新出现的 kernel 对象起一个监督，并让父 kernel 那一生已经不在的子 kernel 随之回收。
+    目录的每一项带着对象的一生：同名再开的是新的那一个。
+
+    监督经实例的私有入口交回结论，实例向打开它的对象组按名字与这一生要（``ObjectGroup.get``）。目录是最终一致的值，
+    读到的那一生可能已经结束、名字已经换成下一生：这一生取不到，就没有要监督的，下一生会在之后的目录里出现。
+
+    连带回收看的是每一份目录，不是父 kernel 被回收的那一下：那一刻之后才开出来的孩子，下一份目录里照样看得见它没有
+    父亲（docs/explanation/design.rst 的“一组 kernel”）。
+    """
+
+    tended: set[tuple[str, ObjectLife]] = set()
+    # 已经交过连带回收的：回收要等监督停下进程、对象离开目录，这期间的每一份目录里它都还在，不一收再收。
+    followed: set[tuple[str, ObjectLife]] = set()
+    async with aclosing(runtime.directory()) as directories:
+        async for current in directories:
+            present = {
+                (item.object_id, item.life)
+                for item in current
+                if item.module == Kernel.__module__ and item.qualname == Kernel.__qualname__
+                if item.object_id is not None and item.life is not None
+            }
+            for name, life in present - tended:
+                try:
+                    kernel = objects.get(name, as_type=Kernel, life=life)
+                except ObjectNotFoundError:
+                    continue
+                tasks.start_soon(_tend, runtime, objects, lives, kernel, name, files, url, sockets, name=f"kernel {name}")
+            followed = _follow_parents(runtime, objects, present, followed, tasks)
+            # 只记此刻开着的：结束了的一生离开目录，也离开这里。
+            tended = present
+
+
+def _follow_parents(
+    runtime: Runtime,
+    objects: ObjectGroup,
+    present: set[tuple[str, ObjectLife]],
+    followed: set[tuple[str, ObjectLife]],
+    tasks: TaskGroup,
+) -> set[tuple[str, ObjectLife]]:
+    """让此刻父 kernel 那一生已经不在的子 kernel 随之回收；交回已经交过连带回收、仍在目录里的那些。"""
+
+    for name, life, kernel in _orphans(objects, present):
+        if (name, life) not in followed:
+            followed.add((name, life))
+            tasks.start_soon(_follow_parent, runtime, kernel, name=f"kernel {name} follows its parent")
+    return followed & present
+
+
+def _orphans(objects: ObjectGroup, present: set[tuple[str, ObjectLife]]) -> list[tuple[str, ObjectLife, Kernel]]:
+    """此刻目录里的子 kernel 中，父 kernel 那一生已经不在的。同名的新父 kernel 是另一生，不认旧的孩子。"""
+
+    found: list[tuple[str, ObjectLife, Kernel]] = []
+    for name, life in present:
+        parent = name.rpartition("/")[0]
+        if not parent:
+            continue
+        try:
+            kernel = objects.get(name, as_type=Kernel, life=life)
+        except ObjectNotFoundError:
+            continue
+        if (parent, kernel._parent) not in present:
+            found.append((name, life, kernel))
+    return found
+
+
+async def _follow_parent(runtime: Runtime, kernel: Kernel) -> None:
+    """父 kernel 那一生不在了：这个子 kernel 随之回收，不带 ``seen``。守卫拒收（已经在回收）或它已经不在，就是已经办了。"""
+
+    with contextlib.suppress(CommandUnavailableError, ObjectNotFoundError):
+        await runtime.submit(kernel.recycle)
+
+
+def _plan(state: Mapping[str, Any]) -> _Plan:
+    def slot(cell: Mapping[str, Any] | None) -> tuple[str, CellStatus, str] | None:
+        return None if cell is None else (cell["ticket"], cell["status"], cell["source"])
+
+    return _Plan(state["launch"], state["status"], slot(state["cell"]), slot(state["glance"]))
+
+
+def _unsent(slot: tuple[str, CellStatus, str] | None, sent: str | None) -> tuple[str, str] | None:
+    """一个槽位里排着、还没发出去的那一格或一眼：（票号，代码）。"""
+
+    if slot is None or slot[1] != "queued" or slot[0] == sent:
+        return None
+    return slot[0], slot[2]
+
+
+async def _tend(
+    runtime: Runtime,
+    objects: ObjectGroup,
+    lives: Lives,
+    kernel: Kernel,
+    name: str,
+    files: Sequence[str],
+    url: str | None,
+    sockets: Path,
+) -> None:
+    """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收；守护者退出时停下进程。
+
+    交回以后读到的版本不早于这次交回（Hypermorph 的“提交返回以后读到的版本”），所以只记“办到第几次拉起”“发出过
+    哪张票”，不另记表。格子发进主壳，一眼发进这一生的子壳（``docs/explanation/design.rst`` 的“看一眼”）。它在 lives 里记下此刻
+    的那一生，结束时摘掉自己记的那一项。
+    """
+
+    cwd = str((await runtime.snapshot(name))["cwd"])
+    process = KernelProcess(name=name, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)))
+    tending = _Tending(runtime, lives, kernel, name, process)
+    try:
+        async with anyio.create_task_group() as tasks, aclosing(runtime.views(name, _plan)) as plans:
+            async for plan in plans:
+                if plan.status == "stopping":
+                    await tending.retire()
+                    await objects.close(name)
+                    return
+                await tending.follow(plan, tasks)
+    finally:
+        tending.forget()
+        with anyio.CancelScope(shield=True):
+            await process.stop()
+
+
+class _Tending:
+    """一个 kernel 的监督手上记着的：办到第几次拉起、发出过哪张票与哪一眼、此刻在听的那一生。"""
+
+    def __init__(self, runtime: Runtime, lives: Lives, kernel: Kernel, name: str, process: KernelProcess) -> None:
+        self._runtime = runtime
+        self._lives = lives
+        self._kernel = kernel
+        self._name = name
+        self._process = process
+        self._launched = 0
+        self._sent: str | None = None
+        self._looked: str | None = None
+        self._life: Life | None = None
+        self._listening: _Listening | None = None
+
+    def forget(self) -> None:
+        """从 lives 里摘掉自己记的那一生。"""
+        # 同名的新一生可能已经记下：只摘自己记的那一项。
+        if self._life is not None and self._lives.get(self._name) is self._life:
+            del self._lives[self._name]
+
+    async def retire(self) -> None:
+        """回收：不再听，停下进程，收掉这一生。"""
+        self.forget()
+        if self._listening is not None:
+            await self._listening.stop()
+        await self._process.stop()
+
+    async def follow(self, plan: _Plan, tasks: TaskGroup) -> None:
+        """照一份已经提交的状态办事：该拉起就拉起，有排着、还没发出去的格子或一眼就发。"""
+        if plan.status in ("starting", "restarting") and plan.launch != self._launched:
+            await self._relaunch(plan.launch, tasks)
+            return
+        if self._listening is None:
+            return
+        # 父消息号在下一个 await 之前交给读者：读者在这之前读不到这一格、这一眼的回音。
+        if plan.status == "busy" and (cell := _unsent(plan.cell, self._sent)) is not None:
+            self._sent, source = cell
+            self._listening.translator.expect(self._process.execute(source), self._sent)
+        if plan.status in ("idle", "busy") and (glance := _unsent(plan.glance, self._looked)) is not None:
+            self._looked, source = glance
+            self._listening.translator.expect(self._process.look(source), self._looked)
+
+    async def _relaunch(self, launch: int, tasks: TaskGroup) -> None:
+        self._launched = launch
+        self.forget()
+        if self._listening is not None:
+            await self._listening.stop()
+        process = self._process
+        start = process.restart if process.started else process.start
+        self._listening = await _launch(self._runtime, self._kernel, launch, process, tasks, start)
+        if self._listening is not None and process.life is not None:
+            self._life = self._lives[self._name] = Life(launch, process.life)
+            # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
+            await self._runtime.submit(self._kernel._ready, launch, process.pid, process.history)
+
+
+async def _launch(
+    runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess, tasks: TaskGroup, start: Callable[[], Awaitable[None]]
+) -> _Listening | None:
+    """启动或重启进程，作为第 launch 次拉起；成功时开始听它（就绪由监督记下这一生以后再交）。起不来时停下残余，把原因提交给它。"""
+
+    try:
+        await start()
+    except Exception as error:
+        with anyio.CancelScope(shield=True):
+            await process.stop()
+        await runtime.submit(kernel._failed, launch, f"{type(error).__name__}: {error}")
+        return None
+    return _Listening(runtime, kernel, launch, process, tasks)
+
+
+class _Listening:
+    """一次进程生命里的读者与退出监听，交出的事件与结论都绑着这次拉起。重启与回收之前撤下，重启之后重新建立。"""
+
+    def __init__(self, runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess, tasks: TaskGroup) -> None:
+        self.translator = Translator()
+        events, delivered = anyio.create_memory_object_stream[Event](math.inf)
+        self._source: SourceTask = runtime.attach(_drain(delivered), into=partial(kernel._accept, launch))
+        self._scope = anyio.CancelScope()
+        self._done = anyio.Event()
+        tasks.start_soon(self._run, runtime, kernel, launch, process, events)
+
+    async def _run(
+        self, runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess, events: MemoryObjectSendStream[Event]
+    ) -> None:
+        try:
+            with self._scope, events:
+                async with anyio.create_task_group() as tasks:
+                    tasks.start_soon(pump, process.client, self.translator, events)
+                    tasks.start_soon(self._watch_exit, runtime, kernel, launch, process)
+        finally:
+            self._done.set()
+
+    @staticmethod
+    async def _watch_exit(runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess) -> None:
+        code = await process.exited()
+        await runtime.submit(kernel._died, launch, f"进程自己退出了，退出码 {code}")
+
+    async def stop(self) -> None:
+        """不再听：读者与退出监听停下，已经译出的事件交付完。之后监督主动停下或重启进程，不会被当成进程自己退出。"""
+
+        self._scope.cancel()
+        await self._done.wait()
+        await self._source.wait()
+
+
+async def _drain(delivered: MemoryObjectReceiveStream[Event]) -> AsyncIterator[Event]:
+    """来源：读者译出的事件。送的一端关闭，缓冲里的事件交付完就结束；不论怎样结束，接收端随之关闭。"""
+
+    with delivered:
+        async for event in delivered:
+            yield event

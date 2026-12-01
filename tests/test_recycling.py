@@ -18,14 +18,17 @@ import anyio
 import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
-from kernel_wait.application import Daemon, TimelessPolicyError, _kernel_life
-from kernel_wait.board import Board, summary_of
-from kernel_wait.events import CellRunning, WatchStarted
-from kernel_wait.kernel import Kernel, wall_clock
-from kernel_wait.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
-from kernel_wait.presence import Arrived, Left, NotAKernelError, Presence
-from kernel_wait.recycling import _recycle, recycle_idle
-from kernel_wait.selection import AwayUndeclaredError, Filter, Group
+from kernel_wait.contract.events import CellRunning, WatchStarted
+from kernel_wait.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
+from kernel_wait.contract.refusals import AwayUndeclaredError, NotAKernelError, TimelessPolicyError
+from kernel_wait.keeper.application import _kernel_life
+from kernel_wait.keeper.board import Board, summary_of
+from kernel_wait.keeper.daemon_object import Daemon
+from kernel_wait.keeper.kernel import Kernel
+from kernel_wait.keeper.presence import Arrived, Left, Presence
+from kernel_wait.keeper.recycling import _recycle, recycle_idle
+from kernel_wait.keeper.selection import Filter, Group
+from kernel_wait.keeper.state import wall_clock
 
 HISTORY = Path("/nonexistent/history.sqlite")
 

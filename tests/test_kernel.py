@@ -16,10 +16,11 @@ import pytest
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime, StateUpdate
 from testguards.tiers import tier
 
-from kernel_wait import delivery
-from kernel_wait import kernel as kernel_module
-from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
-from kernel_wait.kernel import Kernel, OperatedSinceError
+from kernel_wait.contract import delivery
+from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
+from kernel_wait.contract.refusals import OperatedSinceError
+from kernel_wait.keeper import kernel as kernel_module
+from kernel_wait.keeper.kernel import Kernel
 
 # 监督在就绪时交来这一生的历史库；这些测试不翻历史，一个不存在的路径就够。
 HISTORY = Path("/nonexistent/history.sqlite")

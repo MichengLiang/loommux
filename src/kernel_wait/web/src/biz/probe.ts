@@ -1,7 +1,7 @@
 /*
  * 槽位上那个格子号属于这一生吗。
  *
- * 为什么非要问：restart 只清票号与格子号的对照，不清槽位（kernel.py 的 restart 改 status 与 launch，cell 留着），所以重启
+ * 为什么非要问：restart 只清票号与格子号的对照，不清槽位（keeper/kernel.py 的 restart 改 status 与 launch，cell 留着），所以重启
  * 以后槽位上挂着的是上一生的格子。历史面板的索引由槽位上的号推出，照着画就会把上一生的 In[3] 写成本次的 In[1]–In[3]，
  * 点开才一格一格地说“这一生没有”。问一次 history(n, n)（一格，实测几十字节）就把这一整类撒谎换掉。
  *

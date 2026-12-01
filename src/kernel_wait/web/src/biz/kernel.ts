@@ -1,5 +1,5 @@
 /*
- * kernel 对象此刻的样子（kernel_wait/kernel.py 的 Kernel 与 Cell、Watch；字段的准确含义见 docs/reference/spec.rst 的
+ * kernel 对象此刻的样子（kernel_wait/keeper/kernel.py 的 Kernel，与 keeper/state.py 的 Cell、Watch；字段的准确含义见 docs/reference/spec.rst 的
  * “kernel 对象”）。这里只写页面读到的那几样。
  */
 import type { ObjectDescriptor } from '@hypermorph/state'
@@ -20,7 +20,7 @@ export interface Cell {
   finished: string | null
 }
 
-/** 这一生的历史里的一格（kernel.py 的 Entry）：只有输入与完整输出，不记状态，也不记时刻。 */
+/** 这一生的历史里的一格（keeper/state.py 的 Entry）：只有输入与完整输出，不记状态，也不记时刻。 */
 export interface Entry {
   number: number
   /** 这一格的票号；认不出时为空（开机文件这类不经过守护者的格子）。 */

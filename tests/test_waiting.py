@@ -12,9 +12,9 @@ import pytest
 from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runtime, modifies
 from IPython.core.history import HistoryAccessor
 
-from kernel_wait import waiting
-from kernel_wait.events import CellFinished, CellRunning, WatchFinished, WatchOutput, WatchStarted
-from kernel_wait.kernel import Kernel
+from kernel_wait.contract.events import CellFinished, CellRunning, WatchFinished, WatchOutput, WatchStarted
+from kernel_wait.keeper.kernel import Kernel
+from kernel_wait.observer import conditions, waiting
 
 
 class Lamp(LiveObject):
@@ -172,12 +172,12 @@ def kernel_state(
 
 
 def test_is_idle() -> None:
-    assert waiting.is_idle(kernel_state(status="idle"))
-    assert not waiting.is_idle(kernel_state(status="busy"))
+    assert conditions.is_idle(kernel_state(status="idle"))
+    assert not conditions.is_idle(kernel_state(status="busy"))
 
 
 def test_cell_finished_when_it_ends_or_a_later_cell_took_the_slot() -> None:
-    finished = waiting.cell_finished("cell-1")
+    finished = conditions.cell_finished("cell-1")
     assert not finished(kernel_state(cell_status="queued"))
     assert not finished(kernel_state(cell_status="running"))
     assert finished(kernel_state(cell_status="error"))
@@ -186,7 +186,7 @@ def test_cell_finished_when_it_ends_or_a_later_cell_took_the_slot() -> None:
 
 
 def test_watch_finished_once_registered_and_no_longer_running() -> None:
-    finished = waiting.watch_finished("test")
+    finished = conditions.watch_finished("test")
     assert not finished(kernel_state())
     assert not finished(kernel_state(watches={"test": {"status": "running", "output": "", "error": None}}))
     assert finished(kernel_state(watches={"test": {"status": "cancelled", "output": "", "error": None}}))
@@ -715,21 +715,21 @@ async def test_wait_on_a_kernel_still_running_comes_back_with_the_alarm() -> Non
 
 
 def test_wait_on_the_main_shell_counts_a_cell_overtaken_as_finished() -> None:
-    settled = waiting._main_shell_settled()
+    settled = waiting.main_shell_settled()
     assert not settled(kernel_state(cell_status="running"))
     # 记下的是第一帧上的那一格：槽位被后来的格子占了，它必然已经结束。
     assert settled(kernel_state(ticket="cell-2", cell_status="running"))
-    assert waiting._main_shell_settled()(kernel_state(cell_status="ok"))
-    assert waiting._main_shell_settled()({"status": "idle", "cell": None, "output": "", "watches": {}})
+    assert waiting.main_shell_settled()(kernel_state(cell_status="ok"))
+    assert waiting.main_shell_settled()({"status": "idle", "cell": None, "output": "", "watches": {}})
 
 
 def test_wait_on_the_main_shell_waits_out_starting_and_restarting() -> None:
     for starting in ("starting", "restarting"):
-        settled = waiting._main_shell_settled()
+        settled = waiting.main_shell_settled()
         assert not settled({"status": starting, "cell": None, "output": "", "watches": {}})
         assert settled({"status": "idle", "cell": None, "output": "", "watches": {}})
     # 没能启动、死掉也是离开了启动：没有可等的。
-    assert waiting._main_shell_settled()({"status": "failed", "cell": None, "output": "", "watches": {}})
+    assert waiting.main_shell_settled()({"status": "failed", "cell": None, "output": "", "watches": {}})
 
 
 async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:
@@ -754,7 +754,7 @@ async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_agai
 
 
 def test_wait_on_named_watches_wakes_on_the_first_to_end_or_when_there_is_nothing_to_wait_for() -> None:
-    settled = waiting._watches_settled(("test", "lint"))
+    settled = waiting.watches_settled(("test", "lint"))
     assert not settled(kernel_state(cell_status="ok", watches={"test": watch(ticket="cell-0"), "lint": watch()}))
     # 不认登记它的格子：名字下的那一个结束就醒。
     assert settled(kernel_state(cell_status="ok", watches={"test": watch("ok", ticket="cell-0"), "lint": watch()}))

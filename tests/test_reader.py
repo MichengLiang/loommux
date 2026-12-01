@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from kernel_wait import sideband
-from kernel_wait.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
-from kernel_wait.reader import Translator
+from kernel_wait.contract import sideband
+from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
+from kernel_wait.contract.translator import Translator
 
 
 def message(msg_type: str, parent: str | None, **content: Any) -> dict[str, Any]:

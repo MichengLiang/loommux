@@ -26,8 +26,8 @@ from hypermorph import ObjectHandle, Runtime
 from jupyter_client.channels import HBChannel
 
 import kernel_wait
-from kernel_wait.application import Daemon
-from kernel_wait.process import KernelProcess
+from kernel_wait.keeper.daemon_object import Daemon
+from kernel_wait.keeper.process import KernelProcess
 
 # 秒数就是记号：三个进程各睡一个不会与别人撞上的时长，测试按命令行认出它们。
 _ESCAPE = """
@@ -125,7 +125,7 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> No
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
     process = KernelProcess(name=name, cwd=str(sockets), startup=(), url=None, sockets=sockets)
     try:
-        # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（application.py 的 _supervise）。
+        # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（keeper/supervision.py 的 _tend）。
         with anyio.move_on_after(after):
             await process.start()
         with anyio.CancelScope(shield=True):

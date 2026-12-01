@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 import kernel_wait
-from kernel_wait.kernel import Kernel
+from kernel_wait.keeper.kernel import Kernel
 
 
 async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon) -> None:

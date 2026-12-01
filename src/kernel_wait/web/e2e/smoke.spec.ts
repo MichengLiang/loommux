@@ -396,7 +396,7 @@ test('闹钟先响的那一页说在跑、给「接着等」；点它等到这�
   await option.click()
 
   /*
-    记录线程写历史会慢一拍（Python 侧 waiting.py 的 _recall 为同一件事短轮询）：把 history 的回答按住一会儿，让那个窗口
+    记录线程写历史会慢一拍（Python 侧 observer/waiting.py 的 _recall 为同一件事短轮询）：把 history 的回答按住一会儿，让那个窗口
     稳定出现——槽位还认这一格时，原文一直在手上，不该等历史。
   */
   await page.route('**/commands', async (route) => {

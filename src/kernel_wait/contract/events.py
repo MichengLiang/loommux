@@ -1,0 +1,83 @@
+"""读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
+
+翻译在 :mod:`kernel_wait.contract.translator`。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+# 开始、结束这类事件的 at 是 kernel 在那条消息头里打下的时刻（``date``），耗时从它算（docs/explanation/design.rst 的
+# “醒来那一页：一行元信息，下面原样”）；不经过消息的事件（例如测试里直接构造的）没有时刻，为 None。
+
+
+@dataclass(frozen=True)
+class CellRunning:
+    """kernel 开始执行这一格；``number`` 是 ``execute_input`` 带的格子号（``In[n]`` 的 n），由 IPython 在这一生里数；
+    ``at`` 是那条消息头里的时刻。"""
+
+    ticket: str
+    number: int
+    at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class CellOutput:
+    """这一格的一段输出：标准输出与标准错误、结果与展示内容的文本、出错时的回溯。"""
+
+    ticket: str
+    text: str
+
+
+@dataclass(frozen=True)
+class CellFinished:
+    """这一格结束了；``status`` 取自 kernel 的回执，``at`` 是两条收尾消息头里较晚的那个时刻。"""
+
+    ticket: str
+    status: Literal["ok", "error", "aborted"]
+    error: str | None
+    at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class WatchStarted:
+    """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的，
+    ``at`` 是登记那条旁路消息头里的时刻。"""
+
+    name: str
+    ticket: str | None
+    full_output: bool
+    at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class WatchOutput:
+    name: str
+    text: str
+
+
+@dataclass(frozen=True)
+class WatchFinished:
+    name: str
+    status: Literal["ok", "error", "cancelled"]
+    error: str | None
+    at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Notice:
+    """环境的一句话，连同约定的 metadata：谁说的、它的上界、登记的地方与说话的地方（traceback 样式的行，最里面的在最后）。
+
+    后四样说话的一方都可以不给：没登记的没有名字与上界，不经 ``kernel_wait.in_kernel.sideband`` 的没有说话的地方。
+    """
+
+    text: str
+    speaker: str | None = None
+    budget: int | None = None
+    registered: tuple[str, ...] = ()
+    spoke: tuple[str, ...] = ()
+
+
+type Event = CellRunning | CellOutput | CellFinished | WatchStarted | WatchOutput | WatchFinished | Notice

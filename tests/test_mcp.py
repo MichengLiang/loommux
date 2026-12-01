@@ -16,7 +16,7 @@ from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import ObjectHandle, PythonClient
 
 import kernel_wait
-from kernel_wait.names import DAEMON_ID, PRESENCE_ID
+from kernel_wait.contract.names import DAEMON_ID, PRESENCE_ID
 
 
 @asynccontextmanager

@@ -15,8 +15,8 @@ from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runt
 from IPython.core.history import HistoryAccessor
 
 import kernel_wait
-from kernel_wait.events import CellFinished, CellRunning
-from kernel_wait.kernel import Kernel
+from kernel_wait.contract.events import CellFinished, CellRunning
+from kernel_wait.keeper.kernel import Kernel
 
 
 def _library(path: Path, rows: list[tuple[int, str, str | None]]) -> Path:

@@ -17,7 +17,7 @@ from hypermorph import ObjectHandle, PythonClient, Runtime
 from testguards.tiers import tier
 
 import kernel_wait
-from kernel_wait.application import Daemon
+from kernel_wait.keeper.daemon_object import Daemon
 
 
 def nobody_stops() -> None:

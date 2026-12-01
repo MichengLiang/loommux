@@ -17,7 +17,7 @@ import pytest
 from hypermorph import ObjectHandle
 
 import kernel_wait
-from kernel_wait import waiting
+from kernel_wait.observer import waiting
 
 
 @asynccontextmanager

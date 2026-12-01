@@ -181,7 +181,7 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
      - kernel 对象
      - 只有它的命令知道使用者什么时候来过
    * - 哪些 kernel 合一个筛选
-     - ``selection.py``，一处
+     - ``keeper/selection.py``，一处
      - 人在页面上挑、回收器照策略收，问的都是它；两处各写一份，迟早对不上
    * - 等待、闹钟、什么算感兴趣
      - 观察者
@@ -231,8 +231,8 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
   IPython 跑一个阻塞的格子，守护者照常读消息、照常响应。
 * 独立进程里交给 ``RuntimeServer`` 的 ``application``，这时它就是守护进程。
 
-应用函数叫 ``daemon``，它与 ``daemon`` 对象、每个 kernel 的监督住在 ``application.py``，与 Hypermorph 的示例把宿主持有的
-应用放在 ``application.py`` 一样。模块不能也叫 ``daemon``：Python 导入子模块时把它设成父包的同名属性，``kernel_wait.daemon``
+应用函数叫 ``daemon``，住在 ``keeper/application.py``，与 Hypermorph 的示例把宿主持有的应用放在 ``application.py`` 一样；
+它打开的 ``daemon`` 对象与每个 kernel 的监督各住一个文件（:doc:`architecture`）。模块不能也叫 ``daemon``：Python 导入子模块时把它设成父包的同名属性，``kernel_wait.daemon``
 第一次取是函数，导入过子模块以后就成了模块（实测），README 里的 ``bench.enter(kernel_wait.daemon)`` 第二次就会失败。
 
 开门（HTTP）也是 Hypermorph 的事：``bench.serve()`` 或 ``RuntimeServer`` 把同一个 Runtime 投到网络上，附带检查器
@@ -342,7 +342,7 @@ kernel 连回来的地址；每张卡片上写着那个 kernel 的工作目录�
 
 **一个筛选，两种触发。**管理员喝着咖啡打开看板，挑出没人用的，一批收掉；不想天天来，就把挑的那个条件交给守护者，让它
 一直照着收。两件事挑的是同一种东西，只差谁来按回收：人自己按，或者守护者在有一行合条件时替他按。所以条件只定义一次，
-叫筛选（``selection.py`` 的 ``Filter``），是一个值：
+叫筛选（``keeper/selection.py`` 的 ``Filter``），是一个值：
 
 * ``idle_minutes``：最后操作超过多少分钟；None 是不按时间筛。
 * ``away_minutes``：离开超过多少分钟：此刻没人按住，离最晚一次见到人超过这么多分钟；None 是不按它筛。只对声明过在场的
@@ -351,7 +351,7 @@ kernel 连回来的地址；每张卡片上写着那个 kernel 的工作目录�
   监视都算在跑；“在跑”这条事实只在看板的投影 ``summary_of`` 里判（行上的 ``running``）。
 
 筛选总是对一组说的：看板上的 kernel 按有没有人声明过在场分成两组（下文“在场”），两组看的时间不同。正在回收的
-（``stopping``）不论条件怎样写都不选：它已经在收了。判断“这一行合不合这个筛选”只写在 ``selection.py``
+（``stopping``）不论条件怎样写都不选：它已经在收了。判断“这一行合不合这个筛选”只写在 ``keeper/selection.py``
 里一次；看板有一条只读的命令 ``select(group, condition)``，交回此刻这一组里合筛选的每一行的名字与它的 ``touched``（回收时带上的那一刻，
 下一段），页面、命令行（``board select``）与回收器都问它，不各写一份。
 
@@ -381,13 +381,13 @@ kernel 连回来的地址；每张卡片上写着那个 kernel 的工作目录�
 变量没了，这一生的历史随之删掉。loommux 早先让闲置的 kernel 被回收，Agent 无端丢了手上的 kernel
 （``.aktant/hora/docs/notes/一隅三反录.md`` 经三）；jupyter_server 的 ``cull_idle_timeout`` 默认也是 0。
 
-**执行策略的是守护者里的一位普通客户端**（``recycling.py``）。它做的事和人在页面上做的一样，连依据的规则也是同一份：
+**执行策略的是守护者里的一位普通客户端**（``keeper/recycling.py``）。它做的事和人在页面上做的一样，连依据的规则也是同一份：
 看着看板（投影只取每一行的 ``touched``、``running``、``status`` 与在场的两项，读数两秒一变不惊动它）与 ``daemon`` 的
-``recycle_when``，用 ``selection.py`` 判出此刻合筛选的，并算出下一个会合上的时刻（只有时间会让一行从不合变成合），睡到
+``recycle_when``，用 ``keeper/selection.py`` 判出此刻合筛选的，并算出下一个会合上的时刻（只有时间会让一行从不合变成合），睡到
 那一刻，中途投影或策略一变就重算；合上的用 ``recycle(seen=它看到的 touched)`` 去收，被拒就放下，那是有人刚用过它，或者
 它已经在回收。不轮询，也不另走一条跳过守卫的回收路径。
-名字跟着它用的命令叫 recycle（``recycling.py``、``recycle_when``）：这个项目里 reap 专指写 ``cgroup.kill`` 收掉一生的
-进程（``process.py``、``lifeline.py`` 与 ``tests/test_reaping.py``），自动回收做的是回收一个 kernel，不是那件事。
+名字跟着它用的命令叫 recycle（``keeper/recycling.py``、``recycle_when``）：这个项目里 reap 专指写 ``cgroup.kill`` 收掉一生的
+进程（``keeper/process.py``、``in_kernel/lifeline.py`` 与 ``tests/test_reaping.py``），自动回收做的是回收一个 kernel，不是那件事。
 
 页面上，看板多一列“最后操作”，每行一个勾选框；上面是筛选：最后操作超过多少分钟（空着是不按时间）、在跑的不选、也选或
 只选，有声明的一组多一项离开多久。“选中合筛选的”问看板的 ``select``，照它交回的勾上；“回收选中的”先确认，再逐个以 ``recycle(seen=)`` 收，逐个报
@@ -507,7 +507,7 @@ Kubernetes 的 ownerReferences 除了名字还记 UID，为的正是这件事。
 **一行的数按子树算。**收掉一行，带走的是它整棵子树，所以筛选判一行时（上文“一个筛选，两种触发”），它的最后操作取子树里
 最晚的那一次，在跑看子树里有没有一个在跑：管理员看到“最后操作 3 小时前”，意思就是“收掉它，会带走一组 3 小时没人碰过的
 资源”。没有孩子的 kernel，子树就是它自己，和从前一样。孩子照样是单独的一行：主刀的父 kernel 一直在忙、某个子 kernel 被
-忘了，筛选照样单独挑出它。行上仍是这个 kernel 自己的事实；子树的数由 ``selection.py`` 判的时候现算，看板不另存一份。
+忘了，筛选照样单独挑出它。行上仍是这个 kernel 自己的事实；子树的数由 ``keeper/selection.py`` 判的时候现算，看板不另存一份。
 在场按一家，不按子树（上文“在场”的“按一家算”）：声明的是人，人还在，他的孩子与父亲都还在用。
 
 这条规则站在“服务于谁”的那条前提上：一组是一个人的。碰子 kernel 的只能是组的主人，所以那只说明这个人还在用他的这组
@@ -597,7 +597,7 @@ Ctrl+C 打不到它们；kernel 的进程组里，格子起的与监视起的子
 异步格子的中断还要靠 kernel 里登记的唤醒。ipykernel 把中断变成一次取消，这件事由一个 Python 层的处理函数做；
 Python 的信号处理函数只在主线程执行字节码时运行，而这时主线程睡在事件循环的等待里，kernel 又没有登记唤醒描述符：
 信号叫不醒它，中断要等别的事情把循环叫醒（实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停；https://github.com/ipython/ipykernel/issues/881 自
-2022 年开着）。所以每个 kernel 开机时加载 ``kernel_wait.wakeup``：一对 socket，一端登记为唤醒描述符，另一端挂在
+2022 年开着）。所以每个 kernel 开机时加载 ``kernel_wait.in_kernel.wakeup``：一对 socket，一端登记为唤醒描述符，另一端挂在
 事件循环上读走，与 asyncio 的 ``add_signal_handler`` 用的是同一个办法。登记以后，异步格子的中断 0.2 秒以内生效；
 kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以后新进程再登记一遍。
 
@@ -631,7 +631,7 @@ kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以�
 
 看一眼不留痕迹：不进 ``In``、不推进执行计数是 ``store_history=False`` 本身给的；剩下两处由 kernel 里补上：
 
-* displayhook 仍会把这一眼的值设成 ``_``。kernel 开机时加载 ``kernel_wait.underscore``：不进历史的执行结束时，若
+* displayhook 仍会把这一眼的值设成 ``_``。kernel 开机时加载 ``kernel_wait.in_kernel.underscore``：不进历史的执行结束时，若
   最后一次设 ``_`` 的正是这一眼，就把 ``_``、``__``、``___`` 换回这一眼之前的样子。核对“最后一次是不是这一眼”，是为了
   不误伤恰好在这时结束的前台格子刚设好的 ``_``。它在 displayhook 设 ``_`` 的那一刻按线程记下，不看执行结果：执行结果
   经 displayhook 共用的 ``exec_result`` 填值，两个线程同时执行时会填错地方（约束表）。
@@ -671,13 +671,13 @@ kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以�
 
 输入由 IPython 的保存线程异步写，而 IPython 在每次 fork 之前停掉这个线程，停下时缓存里还没写的不写（约束表）。``!cmd`` 经
 fork 起子进程，这一格的输入行于是要等下一格才写下；下一格之前 kernel 退出，它就永远不在这一生的历史里。所以
-``kernel_wait.history`` 也在 fork 之前登记一个钩子，把输入缓存当场写进库。``os.register_at_fork`` 的 ``before`` 钩子按登记的
+``kernel_wait.in_kernel.history`` 也在 fork 之前登记一个钩子，把输入缓存当场写进库。``os.register_at_fork`` 的 ``before`` 钩子按登记的
 逆序调用，扩展比 IPython 晚登记，它的钩子先跑，写出发生在 IPython 停线程之前。
 
 完整输出从哪里来：IPython 9 自己在内存里按格子号收输出（``history_manager.outputs``），可它在 ipykernel 里收不全
 （上文的约束表）。完整的那一份，是前端实际收到的那些消息。kernel 里的 kernel、展示、displayhook、标准输出与标准错误
 共用一个 ``Session``，不论哪个线程，每一条消息都经它的 ``send`` 发出。所以每个 kernel 开机时加载
-``kernel_wait.history``：它包住这个 session 的 ``send``，把每条消息放进一个队列就返回；一个记录线程从队列里取，用
+``kernel_wait.in_kernel.history``：它包住这个 session 的 ``send``，把每条消息放进一个队列就返回；一个记录线程从队列里取，用
 读者的同一个 ``Translator`` 翻译。库里一格的输出因此与 kernel 对象上的 ``output`` 是同一份：同一条按父消息号归属
 的规则，原样带着颜色，环境的话与监视的输出都不在里面。
 
@@ -758,9 +758,9 @@ upsert，``output || excluded.output``）。正在跑的那一格不写：它的
 ### kernel 进程
 
 kernel 用守护者自己的解释器启动（与守护者同一个环境），加载监视登记处、唤醒、``_`` 的复原、历史的记录与
-``Outputs``、守夜人、格子头的转换、环境的话的来源与连回守护者的 ``Kernels``（``--ext kernel_wait.watches``、
-``kernel_wait.wakeup``、``kernel_wait.underscore``、``kernel_wait.history``、``kernel_wait.lifeline``、``kernel_wait.header``、
-``kernel_wait.sideband``、``kernel_wait.kernels``）以及守护者的开机文件；环境里多两个变量，这个 kernel 的名字与守护者的
+``Outputs``、守夜人、格子头的转换、环境的话的来源与连回守护者的 ``Kernels``（``--ext kernel_wait.in_kernel.watches``、
+``kernel_wait.in_kernel.wakeup``、``kernel_wait.in_kernel.underscore``、``kernel_wait.in_kernel.history``、``kernel_wait.in_kernel.lifeline``、``kernel_wait.in_kernel.header``、
+``kernel_wait.in_kernel.sideband``、``kernel_wait.in_kernel.kernels``）以及守护者的开机文件；环境里多两个变量，这个 kernel 的名字与守护者的
 地址（下文“kernel 里的 Kernels”）。进程的通信套接字、连接文件与这一生的历史库放在守护者自己的
 临时目录里，一个 kernel 一个子目录，不落进谁的当前目录。kernel 进程自己退出时，pidfd 当场让监督知道：kernel 对象变成 ``dead``，正在跑的格子与监视记为 ``lost``，
 观察它的人随之醒来。
@@ -811,7 +811,7 @@ https://github.com/ipython/ipykernel/issues/1605）。
 自己退出用的也是 pidfd（上文“kernel 进程”）：两边互相看着，用的是同一个办法。
 
 谁来等。kernel 进程自己会先死，它派生的进程仍在这一生里，所以等的不能是 kernel 里的一个线程（约束表）。每个 kernel
-开机时加载 ``kernel_wait.lifeline``：它核对完守护者，在这一生的 scope 里拉起一个守夜人进程，把 pidfd 交给它。守夜人
+开机时加载 ``kernel_wait.in_kernel.lifeline``：它核对完守护者，在这一生的 scope 里拉起一个守夜人进程，把 pidfd 交给它。守夜人
 在自己的会话里，中断与对进程组发的信号都打不到它；它只做一件事：等守护者退出，然后删掉这一生在守护者临时目录里的
 子目录（套接字、连接文件、历史库），外层临时目录空了也删掉，再对这一生的 cgroup 写 ``cgroup.kill``。守夜人自己也在
 这个 cgroup 里，所以删目录在先。
@@ -879,7 +879,7 @@ ipykernel 自己也有一个盯着父进程的线程（``ParentPollerUnix``）�
   ``wait`` 没有这个参数，任何人醒来看到这一格，都照它交的时候说的交付。一眼同样，在看的时候说。监视在登记时说
   （``watches.start(…, full_output=True)``）：一个监视可能有几个人在等，怎样交付跟着产出它的那一方。
 * 还在跑的那一格没有产出可交：那一页写它在跑，附最后几行，那是进度。
-* 上界只在观察者这一侧，写在一处（``delivery.py``）：kernel 对象与历史库存的都是原文，守护者与记录器不判上界，检查器
+* 上界只在观察者这一侧，写在一处（``contract/delivery.py``）：kernel 对象与历史库存的都是原文，守护者与记录器不判上界，检查器
   给人看，照画整段。
 * 提示语照 loommux 写，只换指路的那几句：loommux 让人事后 ``read_output``；这里一格的原文在这一生的历史里，指向
   ``Outputs[n]``；一眼与监视不进历史，指向它们在 kernel 对象上的原文。出错的那一格，槽位上的错误一行与提示语都在
@@ -953,7 +953,7 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 * 格子头不交给 IPython 解释。kernel 里在输入转换时把它化成一个空行，正文就是这一格本身，顶层 ``await`` 照常。它不是
   cell magic：cell magic 是同步的，执行正文只能嵌套 ``run_cell``，跑不了顶层 ``await``（约束表；loommux 也这样做）。
   化成空行，回溯的行号仍按写下的格子数；原文连同格子头进历史。
-* 一个语法写在一处（``header.py``），三个读者都用它：守护者在 ``submit``、``look`` 时读 ``--full-output``，记在槽位上；
+* 一个语法写在一处（``contract/header.py``），三个读者都用它：守护者在 ``submit``、``look`` 时读 ``--full-output``，记在槽位上；
   kernel 里的转换器化掉它；观察者的 ``cell``、``look`` 读等待的说法。语法不对时 ``submit`` 拒收，这一格不交。
 * 格子头与参数一一对应。同一个说法两处都说了（格子头写了 ``--wait``，调用又给了 ``timeout``），``ValueError``：一件事
   两个来源，读的人不知道信哪一个。``--full-output`` 只有一种说法，哪一处说了都算。
@@ -992,7 +992,7 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 
 约束有三条：
 
-* 那一页的规则只有一份：``delivery.py``（``o200k_base``、剥字、提示语）、``Wakeup`` 的画法与格子头的语法。在浏览器里
+* 那一页的规则只有一份：``contract/delivery.py``（``o200k_base``、剥字、提示语）、``Wakeup`` 的画法与格子头的语法。在浏览器里
   用 TypeScript 再写一遍就有两份规则，迟早对不上，浏览器里看到的也就不再是 Agent 读到的。
 * 那一页取决于这一次等待：为什么醒、等的是哪张票、交的时候说没说要全文、被覆盖了要去历史里取回，只有等的那一方知道。
   所以它不是 kernel 对象上的命令：命令是短事务，等待要挂起（上文“等待属于观察者”）；一条只读命令画得出“现在去看会
@@ -1001,7 +1001,7 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 
 于是等待与画页仍是观察者的事，只是这位观察者住在门里，替隔着网络的读者等：
 
-* ``http.py`` 的 ``create_app(runtime)`` 装配同一个地址：Hypermorph 的对象协议；挂在 ``/inspector`` 的检查器；根地址是
+* ``door/app.py`` 的 ``create_app(runtime)`` 装配同一个地址：Hypermorph 的对象协议；挂在 ``/inspector`` 的检查器；根地址是
   kernel-wait 自己的页面；三条路由 ``POST /kernels/{name}/cell``、``/look`` 与 ``/wait``。不另起一个服务：同一个
   进程、同一个端口多几个地址，台镜与 Hypermorph 的管家示例都这样装。
 * 路由在服务端开一个本地客户端，调用 ``kernel_wait.cell``、``look``、``wait``，把醒来那一页原样交回（``text/plain``）。
@@ -1108,8 +1108,8 @@ IPython 调的是同一个函数：
 
 * 帮助取自函数本身：手写的命令以同名函数的 docstring（``inspect.getdoc``）作帮助，首行作短帮助。docstring 与对象描述一样
   只在源码改动时变，开发时与投影的生成物一起写成 ``kernel_wait/help.json``，测试核对它与源码一致；看帮助时不导入
-  ``kernel_wait.waiting``，也不连服务。投影的命令取自对象描述。
-* ``cell``、``look``、``wait`` 的选项就是格子头的语法：命令不声明它们，把剩下的参数原样交给 ``header.py`` 的解析器，写错、
+  ``kernel_wait.observer.waiting``，也不连服务。投影的命令取自对象描述。
+* ``cell``、``look``、``wait`` 的选项就是格子头的语法：命令不声明它们，把剩下的参数原样交给 ``contract/header.py`` 的解析器，写错、
   缩写都照格子头的规矩拒。选项的说明写在那个解析器上，命令的帮助读那一处。命令行上写选项与在源码第一行写格子头是同一
   套语法；两处都说了同一件事，``cell`` 照旧报“只在一处说”。同一个解析器按读者收选项：``look`` 不认 ``--watch``，
   ``wait`` 不认 ``--full-output``。解析器只导入标准库：IPython 的输入清理只有 kernel 那一侧化掉格子头时用，在那里才导入。
@@ -1162,7 +1162,7 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
 
 **输入的形状跟着写的是什么。**``cell``、``look`` 写的是 Python，工具只收一段文字：模型写一格，说法都在格子头里，只有一处
 可写（loommux 的 ``run_cell`` 也只收一段）。``wait`` 不写代码，让它写一行格子头，是在没有文字的地方造一段文字，所以给它
-结构化参数。参数的说明取自 ``header.py`` 的解析器，与格子头的选项、命令行的 ``--help`` 是同一处：``watches`` 对 ``--watch``，
+结构化参数。参数的说明取自 ``contract/header.py`` 的解析器，与格子头的选项、命令行的 ``--help`` 是同一处：``watches`` 对 ``--watch``，
 ``timeout`` 对 ``--wait``，``silence`` 对 ``--silence``，``kernel`` 对 ``--kernel``；名字随门上的路由，意思随格子头。
 
 **会话记得默认。**命令行每次把话说全；IPython 把句柄留在命名空间里；MCP 的会话在，服务器为它记下默认，此后每次调用省掉
@@ -1214,7 +1214,7 @@ kernel，不设默认，在格子头写 ``--kernel``：看不算用（上文“�
 ``restart``、``recycle`` 交回对哪一台做了什么，被守卫拒时交回守卫的原因。服务器的 ``instructions`` 讲这几样怎样配合：
 先 ``use``，再交、看、等；查状态、读旧输出都是看一眼。
 
-**以后：看图。**醒来那一页只有文字：读者只取 ``text/plain``（``reader.py``），图片的 MIME 没有进 kernel 对象。loommux 把
+**以后：看图。**醒来那一页只有文字：读者只取 ``text/plain``（``contract/translator.py``），图片的 MIME 没有进 kernel 对象。loommux 把
 ``display()`` 的图作为图片交给模型，是它的日常用法（loommux 的 ``docs/ipython-mcp-multimodal-output-design.md``：图文按到达的
 先后、MCP 的 ``ImageContent``、保留展示时写下的 ``detail``）。补上它要从 kernel 对象的输出形状改起，经过这一生的历史、
 那一页，到 MCP 的内容块，另起一轮。
@@ -1243,7 +1243,7 @@ kernel 缺的是两样它自己不知道的事实：守护者在哪，自己叫�
   守护者自己的环境里继承来的 ``KERNEL_WAIT_URL`` 也要去掉：守护者可能就开在另一个守护者的 kernel 里，留着它，孙辈就连到
   祖辈那里去了（loommux 的 ``launch.py`` 同样先删掉继承来的身份）。环境变量随这一生派生的进程继承下去，kernel 里起的
   命令行读的是同一份，没有地址时它同样不猜（上文“命令行”）。
-* kernel 里的入口是扩展 ``kernel_wait.kernels``，命名空间里多一个 ``Kernels``：``await Kernels.get("build")`` 取守护者
+* kernel 里的入口是扩展 ``kernel_wait.in_kernel.kernels``，命名空间里多一个 ``Kernels``：``await Kernels.get("build")`` 取守护者
   目录里任何对象的句柄（kernel、``daemon``、``board``），``await Kernels.create("build")`` 申请一个 kernel、交回它的
   句柄，``Kernels.name`` 是自己的名字。句柄与观察者的函数还是原来那一套：``await kernel_wait.cell(build, …)``、
   ``await build.interrupt()``。``create`` 的工作目录省略时取这个 kernel 此刻的工作目录，相对路径也按它解析：kernel 里
@@ -1336,7 +1336,7 @@ kernel 作为客户端去用守护者。
      - 小助手住在门的一侧，一次请求就是一次等待
    * - 同一个地址挂协议、检查器与页面；仓库以外的页面工程
      - 台镜（``projects/benchglass``）与 Hypermorph 的管家示例
-     - ``http.py`` 的装配；符号链接指向已安装包的 JavaScript；壳与组件按拷贝对齐
+     - ``door/app.py`` 的装配；符号链接指向已安装包的 JavaScript；壳与组件按拷贝对齐
    * - 对象的命令投影成命令行，位置参数挑实例
      - Hypermorph 的一次性终端投影 ``hypermorph.oneshot``（``docs/reference/one-shot-terminal.rst``）与木棉琴房的 ``room`` 一组
      - 命令行的寿命决定它的控制模型：静态的在开发时生成、运行时一次请求；帮助不连服务，挑实例由应用的树交出；
@@ -1447,7 +1447,7 @@ IPython，加载 ``o200k_base`` 词表，建一个 HTTPX 客户端，一次约 0
 **在命令行的树上为 ``cell``、``look``、``wait`` 另外声明 ``--wait``、``--silence`` 这些选项。**一个语法两份，迟早对不上，格子头的
 规矩（不缩写、不收位置参数）也得再写一遍。
 
-**看帮助时导入 ``kernel_wait.waiting`` 取 docstring，或用 AST 现读源码。**导入它要装起整套观察者，看一次帮助付一次全价；
+**看帮助时导入 ``kernel_wait.observer.waiting`` 取 docstring，或用 AST 现读源码。**导入它要装起整套观察者，看一次帮助付一次全价；
 AST 现读要随包带源码、每次解析。docstring 只在源码改动时变，开发时写进生成物，测试守着它与源码一致。
 
 **命令行的 ``wait`` 带票号。**主壳此刻只有一格，票号是 ``cell`` 内部的记账；无状态的调用方每次带上 kernel 的名字就够。

@@ -25,7 +25,7 @@
         ]
       }
     ],
-    "contract": "cce4fedc2be27a901a9393bf04ce3e072d8c091ab603a81657e2d38c19b813f6",
+    "contract": "159915520a236d2ff9090f7105adc9ba86f131beee995a9cef60b1d3e4a69f10",
     "help": "看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。"
   },
   "Daemon": {
@@ -85,7 +85,7 @@
         ]
       }
     ],
-    "contract": "87567f7e424e6850dc365fe01d61cd94ac6ce559b5119e53c1de19bc9c5812c3",
+    "contract": "09f2f2c28e5dea1f33c38436b25de864dddac9ed19e0206b8e85a5ab47953e15",
     "help": "守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。"
   },
   "Kernel": {
@@ -195,7 +195,7 @@
         ]
       }
     ],
-    "contract": "dbc337a037ebf894e2e82b489b87f901d41aa82f6152c0a00c3b5363ee2a5749",
+    "contract": "e8f26c68ebb52fef0c651511bf1accb14c9aaff2adb66f1048847981000b9ae8",
     "help": "一个 kernel 的此刻。格子只启动：登记监视的格子很快结束，等待发生在观察者那一侧。"
   },
   "Presence": {
@@ -216,7 +216,7 @@
         ]
       }
     ],
-    "contract": "6d9e6026e9738179f9a3e93abd4c1546b784add27351237f4650d16a01951e98",
+    "contract": "96ddaf77de550c88022d0b0dc4773ad1a2723995bf3b036b6ad57c58cd4a56f6",
     "help": "在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。"
   }
 }

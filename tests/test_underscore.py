@@ -4,7 +4,7 @@ import threading
 from types import SimpleNamespace
 from typing import Any
 
-from kernel_wait import underscore
+from kernel_wait.in_kernel import underscore
 
 # 执行结果里的值：照实的写法是这一次显示的那个值；kernel-wait#008 那种交错里，它被填进了前台的结果，这一眼的是 None。
 _SHOWN = object()

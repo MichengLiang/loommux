@@ -1,0 +1,109 @@
+"""kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal, TypedDict
+
+from hypermorph import Description, Language, Title, UpdateMode, ValueDescriptions, ValueTitles
+
+# 取值的标题与解释是检查器、help 与远程描述里给人读的话（docs/explanation/design.rst 的"在声明处说话"）；取值本身仍是程序照着
+# 说话的那个词。
+type KernelStatus = Annotated[
+    Literal["starting", "idle", "busy", "restarting", "stopping", "dead", "failed"],
+    ValueTitles(
+        starting="启动中",
+        idle="空闲",
+        busy="执行中",
+        restarting="重启中",
+        stopping="回收中",
+        dead="进程已退出",
+        failed="没能启动",
+    ),
+    ValueDescriptions(
+        starting="进程正在拉起",
+        idle="可以交格子；监视可能在后台跑",
+        busy="正在执行一格：从 submit 被接受起，到这一格结束",
+        restarting="正在重启",
+        stopping="正在回收；完成后对象离开目录",
+        dead="进程自己退出了：崩溃、被杀或 os._exit",
+        failed="进程没能启动，原因在“进程的问题”",
+    ),
+]
+
+type CellStatus = Annotated[
+    Literal["queued", "running", "ok", "error", "aborted", "lost"],
+    ValueTitles(queued="排队", running="执行中", ok="成功", error="出错", aborted="中止", lost="丢失"),
+    ValueDescriptions(
+        queued="已接受，kernel 还没开始执行",
+        aborted="kernel 的回执说它没有执行这一格",
+        lost="进程重启或退出时这一格还没结束",
+    ),
+]
+
+type WatchStatus = Annotated[
+    Literal["running", "ok", "error", "cancelled", "lost"],
+    ValueTitles(running="运行中", ok="成功", error="出错", cancelled="已取消", lost="丢失"),
+    ValueDescriptions(
+        running="在 kernel 的事件循环上跑",
+        cancelled="被 cancel() 取消",
+        lost="进程重启或退出时还在运行",
+    ),
+]
+
+type WatchName = Annotated[str, Title("名字")]
+
+
+def wall_clock() -> datetime:
+    """此刻的墙上时间，带本地时区。最后操作与看板的读数用同一个钟（``docs/explanation/design.rst`` 的“最后操作与回收”）。"""
+
+    return datetime.now().astimezone()
+
+
+class Cell(TypedDict):
+    ticket: Annotated[str, Title("票号")]
+    number: Annotated[int | None, Title("格子号"), Description("In[n] 的 n：IPython 在这一生里数的，开始执行时记下；一眼没有")]
+    source: Annotated[str, Title("代码"), Language("python")]
+    status: Annotated[CellStatus, Title("状态")]
+    error: Annotated[str | None, Title("错误")]
+    full_output: Annotated[
+        bool,
+        Title("完整输出"),
+        Description("交的时候说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
+    ]
+    # 时刻取自 kernel 打在消息头里的 date，耗时由它们算（docs/explanation/design.rst 的“醒来那一页：一行元信息，下面原样”）。
+    started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻；还没开始、没有执行时为空")]
+    finished: Annotated[datetime | None, Title("结束"), Description("kernel 结束这一格的时刻；丢了时是守护者记下它丢了的那一刻")]
+
+
+class Watch(TypedDict):
+    status: Annotated[WatchStatus, Title("状态")]
+    # 监视的输出与最近一格的一样只在末尾长：声明追加，嵌在 watches 里也只交新长出来的一段。
+    output: Annotated[str, Title("输出"), UpdateMode("append"), Language("ansi")]
+    error: Annotated[str | None, Title("错误")]
+    ticket: Annotated[
+        str | None,
+        Title("登记它的格子"),
+        Description("登记它的那一格的票号；开机文件里登记的、认不出的为空。格子头的 --watch 只等这一格登记的那一个"),
+    ]
+    full_output: Annotated[
+        bool,
+        Title("完整输出"),
+        Description("登记时说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
+    ]
+    started: Annotated[datetime | None, Title("开始"), Description("登记的时刻")]
+    finished: Annotated[datetime | None, Title("结束"), Description("结束的时刻；还在运行时为空，丢了时是守护者记下它丢了的那一刻")]
+
+
+class Entry(TypedDict):
+    """这一生的历史里的一格。"""
+
+    number: Annotated[int, Title("格子号"), Description("In[n] 的 n")]
+    ticket: Annotated[str | None, Title("票号"), Description("这一格的票号；认不出时为空")]
+    source: Annotated[str, Title("代码"), Language("python")]
+    output: Annotated[
+        str | None,
+        Title("输出"),
+        Description("完整输出；还没写进历史时为空：这一格正在跑，或进程死在这一格"),
+        Language("ansi"),
+    ]

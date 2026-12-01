@@ -14,7 +14,9 @@ import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
 import kernel_wait
-from kernel_wait.application import Daemon, NoParentError, SlashInNameError, _orphans
+from kernel_wait.contract.refusals import NoParentError, SlashInNameError
+from kernel_wait.keeper.daemon_object import Daemon
+from kernel_wait.keeper.supervision import _orphans
 
 
 @asynccontextmanager

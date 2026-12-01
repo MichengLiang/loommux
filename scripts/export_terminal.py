@@ -20,11 +20,12 @@ from hypermorph.objects.reflection import describe_type
 from hypermorph.oneshot.spec import oneshot_spec
 
 import kernel_wait
-from kernel_wait import serving, waiting
-from kernel_wait.application import Daemon
-from kernel_wait.board import Board
-from kernel_wait.kernel import Kernel
-from kernel_wait.presence import Presence
+from kernel_wait import serving
+from kernel_wait.keeper.board import Board
+from kernel_wait.keeper.daemon_object import Daemon
+from kernel_wait.keeper.kernel import Kernel
+from kernel_wait.keeper.presence import Presence
+from kernel_wait.observer import waiting
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src/kernel_wait"
 

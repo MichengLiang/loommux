@@ -1,0 +1,36 @@
+# 公开名字的唯一目录：运行时（lazy_loader）、补全与类型检查器读同一份。子包与入口模块也登记在这里，Tab 看得见、用到才导入；
+# 公开的名字不与子包、子模块同名（Python 导入子模块时把它设成父包的同名属性）。
+from . import cli as cli
+from . import contract as contract
+from . import door as door
+from . import in_kernel as in_kernel
+from . import keeper as keeper
+from . import observer as observer
+from . import serving as serving
+from .contract.refusals import AwayUndeclaredError as AwayUndeclaredError
+from .contract.refusals import NameTakenError as NameTakenError
+from .contract.refusals import NoParentError as NoParentError
+from .contract.refusals import NotAKernelError as NotAKernelError
+from .contract.refusals import OperatedSinceError as OperatedSinceError
+from .contract.refusals import SlashInNameError as SlashInNameError
+from .contract.refusals import TimelessPolicyError as TimelessPolicyError
+from .door.app import create_app as create_app
+from .door.mcp.door import McpDoor as McpDoor
+from .in_kernel.sideband import notify as notify
+from .in_kernel.sideband import speaker as speaker
+from .keeper.application import daemon as daemon
+from .keeper.daemon_object import Daemon as Daemon
+from .keeper.kernel import Kernel as Kernel
+from .keeper.presence import Presence as Presence
+from .observer.conditions import cell_finished as cell_finished
+from .observer.conditions import cell_part as cell_part
+from .observer.conditions import cell_settled as cell_settled
+from .observer.conditions import glance_finished as glance_finished
+from .observer.conditions import glance_part as glance_part
+from .observer.conditions import is_idle as is_idle
+from .observer.conditions import watch_finished as watch_finished
+from .observer.conditions import watch_part as watch_part
+from .observer.page import Wakeup as Wakeup
+from .observer.waiting import cell as cell
+from .observer.waiting import look as look
+from .observer.waiting import wait as wait

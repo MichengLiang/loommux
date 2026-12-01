@@ -1,4 +1,4 @@
-// 页面构建到 ../browser，由守护者的门（kernel_wait/http.py）在 /assets/ 下与对象协议同源发出；构建产物不进 Git，just web 现场构建。
+// 页面构建到 ../browser，由守护者的门（kernel_wait/door/app.py）在 /assets/ 下与对象协议同源发出；构建产物不进 Git，just web 现场构建。
 // SDK 的两个 JavaScript 包随 hypermorph 包分发、不在 npm 上：just web 建的符号链接 ./hypermorph 指向已安装包的 javascript/，
 // 别名经过它，页面工程不写死 workbench 里的目录层级。
 import { realpathSync } from 'node:fs'
