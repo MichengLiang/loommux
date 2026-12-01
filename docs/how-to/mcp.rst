@@ -25,6 +25,27 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 闹钟先响时那一格照常在跑，第一行写着 ``还在跑``，用 ``wait`` 接着等。查状态、读旧输出、在输出里找一个词，都是 ``look``
 一段 Python；kernel 里的 ``Kernels`` 能问守护者别的事。
 
+## 看图
+
+一格 ``display`` 出来的图（``plt.plot`` 画的图、PIL 图、``IPython.display.Image``）作为图片块交回，与前后的字按先后排着：
+``display`` 几张，就看到几张。怎样看由你在 kernel 里定好再 ``display``：要一块细看就先裁，要省一点就先缩，例如工作区的
+``look_ipython``：
+
+.. code-block:: text
+
+   cell:  %run /home/t103o/workbench/.aktant/look_ipython/api.py
+          look("plot.png", (0.5, 0.0, 1.0, 0.5), budget="read")
+
+输出超了上界时整格换成提示语，图也在被换掉的那一格里，提示语说有几张图。不想重跑那一格，就在 ``look`` 里把它取回来：
+``Outputs.raw(12)`` 是那一格原样的一串（字是 ``str``，图会显示自己），把要看的那一张作为最后一个表达式，它作为图片块再交回一次：
+
+.. code-block:: text
+
+   look:  [i for i, p in enumerate(Outputs.raw(12)) if not isinstance(p, str)]
+   look:  Outputs.raw(12)[3]
+
+SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它当图看，在 kernel 里转成位图再 ``display``。
+
 ## 子 kernel 与别人的 kernel
 
 往子 kernel 交一格，在格子头写完整的身份，它只管这一格，不改默认：

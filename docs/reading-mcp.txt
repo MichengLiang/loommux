@@ -49,6 +49,27 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 闹钟先响时那一格照常在跑，第一行写着 ``还在跑``，用 ``wait`` 接着等。查状态、读旧输出、在输出里找一个词，都是 ``look``
 一段 Python；kernel 里的 ``Kernels`` 能问守护者别的事。
 
+#### 看图
+
+一格 ``display`` 出来的图（``plt.plot`` 画的图、PIL 图、``IPython.display.Image``）作为图片块交回，与前后的字按先后排着：
+``display`` 几张，就看到几张。怎样看由你在 kernel 里定好再 ``display``：要一块细看就先裁，要省一点就先缩，例如工作区的
+``look_ipython``：
+
+.. code-block:: text
+
+   cell:  %run /home/t103o/workbench/.aktant/look_ipython/api.py
+          look("plot.png", (0.5, 0.0, 1.0, 0.5), budget="read")
+
+输出超了上界时整格换成提示语，图也在被换掉的那一格里，提示语说有几张图。不想重跑那一格，就在 ``look`` 里把它取回来：
+``Outputs.raw(12)`` 是那一格原样的一串（字是 ``str``，图会显示自己），把要看的那一张作为最后一个表达式，它作为图片块再交回一次：
+
+.. code-block:: text
+
+   look:  [i for i, p in enumerate(Outputs.raw(12)) if not isinstance(p, str)]
+   look:  Outputs.raw(12)[3]
+
+SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它当图看，在 kernel 里转成位图再 ``display``。
+
 #### 子 kernel 与别人的 kernel
 
 往子 kernel 交一格，在格子头写完整的身份，它只管这一格，不改默认：
@@ -107,6 +128,25 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
 
 醒来那一页说输出已省略时就这样读。在格子里读，读出来的照样按交付的规矩交到眼前，要整段就在那一格写 ``--full-output``；前台
 正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。
+
+``Outputs[7]`` 是看得见的字，一张图在那里是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的 ``text/plain``）。图本身在
+``Outputs.raw(7)`` 里：那一格原样的一串，字是 ``str``（带着转义码），图是 IPython 的 ``RichOutput``，会显示自己：
+
+.. code-block:: python
+
+   parts = Outputs.raw(7)
+   parts[3]                                        # 作为最后一个表达式：那张图再显示一次
+   [p for p in parts if not isinstance(p, str)]    # 这一格的每张图
+   for p in parts:                                 # 整格照先后再放一遍，字带着原来的颜色
+       print(p, end="") if isinstance(p, str) else p.display()
+
+要裁一块细看，从 bundle 解出来：``PIL.Image.open(io.BytesIO(base64.b64decode(parts[3].data["image/png"])))``。
+
+醒来条件里读 kernel 对象状态上的输出，用 ``kernel_wait.as_text``：状态上的 ``output`` 是一串分段，不是字符串。
+
+.. code-block:: python
+
+   await kernel_wait.wait(build, lambda state: "epoch 3" in kernel_wait.as_text(state["output"]), timeout=600)
 
 ### 登记监视
 

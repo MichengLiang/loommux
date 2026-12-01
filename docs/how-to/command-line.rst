@@ -46,6 +46,9 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 下面是它的输出，原样，出错时回溯就在里面；``In [1] · 10.0 s · 还在跑:`` 是闹钟先响，下面是最后几行。还在跑就接着等，
 不用带票号：
 
+一格 ``display`` 的图在这一页上是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的一行）：终端只读得到字。要看图，
+开 kernel-wait 的页面，或经 MCP 门。
+
 .. code-block:: sh
 
    kernel-wait wait build --wait 600 --silence 60   # 等主壳此刻的这一格
@@ -76,7 +79,8 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
    kernel-wait presence heartbeat --name build       # 我还在，别收：点一下，在后台循环里半分钟一次
    kernel-wait attend build &                        # 我还在，别收：按住，断开就算走了；kernel 被回收时它以 1 退出（Agent 见下）
 
-``kernel NAME …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
+``kernel NAME …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON（``history``、``snapshot``
+交的是原文：输出是一串分段，图是整段的 base64），复杂的参数写一段完整 JSON
 （``daemon set-recycle-when --group undeclared --condition '{"idle_minutes": 60, "away_minutes": null, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help``。
 它们的退出码与下表同一套：被守卫拒绝或没有这个对象是 ``1``（原因在 stderr），用法错与守护者拒收的输入是 ``2``，被 SIGTERM 结束是 ``143``。
 

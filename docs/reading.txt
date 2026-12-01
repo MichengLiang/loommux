@@ -286,6 +286,25 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
 醒来那一页说输出已省略时就这样读。在格子里读，读出来的照样按交付的规矩交到眼前，要整段就在那一格写 ``--full-output``；前台
 正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。
 
+``Outputs[7]`` 是看得见的字，一张图在那里是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的 ``text/plain``）。图本身在
+``Outputs.raw(7)`` 里：那一格原样的一串，字是 ``str``（带着转义码），图是 IPython 的 ``RichOutput``，会显示自己：
+
+.. code-block:: python
+
+   parts = Outputs.raw(7)
+   parts[3]                                        # 作为最后一个表达式：那张图再显示一次
+   [p for p in parts if not isinstance(p, str)]    # 这一格的每张图
+   for p in parts:                                 # 整格照先后再放一遍，字带着原来的颜色
+       print(p, end="") if isinstance(p, str) else p.display()
+
+要裁一块细看，从 bundle 解出来：``PIL.Image.open(io.BytesIO(base64.b64decode(parts[3].data["image/png"])))``。
+
+醒来条件里读 kernel 对象状态上的输出，用 ``kernel_wait.as_text``：状态上的 ``output`` 是一串分段，不是字符串。
+
+.. code-block:: python
+
+   await kernel_wait.wait(build, lambda state: "epoch 3" in kernel_wait.as_text(state["output"]), timeout=600)
+
 ### kernel 里：监视、环境的话与别的 kernel
 
 #### 登记监视

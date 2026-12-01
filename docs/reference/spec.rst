@@ -218,13 +218,13 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
      - ``Cell | None``
      - 这一生的最近一格；这一生还没交过格子时为 None（重启完成时清空）
    * - ``output``
-     - ``str``
-     - 最近一格的输出，按到达顺序拼接，整段（见下）；新一格交进来时与重启完成时清空
+     - ``list[str | Display]``
+     - 最近一格的输出，一串分段，按到达顺序，整段（见下）；新一格交进来时与重启完成时清空
    * - ``glance``
      - ``Cell | None``
      - 这一生的最近一眼（见“命令”的 ``look``）；这一生还没看过时为 None（重启完成时清空）
    * - ``glance_output``
-     - ``str``
+     - ``list[str | Display]``
      - 最近一眼的输出，同 ``output`` 的规矩；新一眼交进来时与重启完成时清空
    * - ``watches``
      - ``dict[str, Watch]``
@@ -239,8 +239,8 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 
 每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、进程号、最近一格、
 第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的
-每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 标了文法 ``ansi``
-（终端输出，检查器照程序自己的颜色画）；``Cell`` 的 ``source`` 标了文法 ``python``。
+每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 里字那一支标了文法 ``ansi``
+（终端输出，带着程序自己的颜色；检查器画不出字与图的并集，这三个字段在检查器里是原始的 JSON）；``Cell`` 的 ``source`` 标了文法 ``python``。
 
 ``Cell`` 的字段：``ticket``（``"cell-3"``，同一个 kernel 对象里从 1 起递增，重启不归零）、``number``（格子号，
 即 ``In[n]`` 的 n：IPython 在这一生里数的，开始执行时由读者照 ``execute_input`` 记下；还没开始执行、没有执行过时为
@@ -255,18 +255,27 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``ok``（成功）、``error``（出错）、``aborted``（中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``）、
 ``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
 
-``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，整段）、``error``、``ticket``（登记它的那一格的
+``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，一串分段，同 ``output``，整段）、``error``、``ticket``（登记它的那一格的
 票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完）、``started``、``finished``（登记与
 结束那两条旁路消息头里的 ``date``；``lost`` 时同上），标题依次是状态、输出、错误、登记它的格子、完整输出、开始、结束。
 
-输出不裁：``output`` 与 ``Watch`` 的 ``output`` 都声明了追加（``UpdateMode("append")``，监视的嵌在 ``watches`` 里），
-每来一段，观察者收到的是一条只带这一段的 ``append``。一格或一个监视没结束，它的输出都在状态里，多长都不裁
-（:ref:`kernel 对象只放此刻`）。
+输出不裁：``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 都是 ``Annotated[list[Annotated[str, UpdateMode("append"),
+Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 ``Output``，监视的嵌在 ``watches`` 里）：末段是字、
+来的也是字时接在末段上，观察者收到一条只带新长出那一截的 ``append /output/<k>``；来的是图、或末段是图时新起一段，观察者
+收到 ``append /output``。一格或一个监视没结束，它的输出都在状态里，多长都不裁（:ref:`kernel 对象只放此刻`）。
 监视的 ``status``：``running``（运行中；在 kernel 的事件循环上跑）、``ok``（成功）、``error``（出错）、
 ``cancelled``（已取消；被 ``cancel()`` 取消）、``lost``（丢失；进程重启或退出时还在运行）。
 
-``output`` 收进这一格的标准输出与标准错误、表达式结果与展示内容的 ``text/plain``、出错时的回溯，都原样，带着程序
-写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的回溯默认带颜色，pytest 在终端之外要 ``--color=yes``）。
+``output`` 是一串分段（``kernel_wait/contract/segments.py``，:ref:`存：一串分段`）：
+
+* 字（``str``）：这一格的标准输出与标准错误、不带位图的表达式结果与展示内容的 ``text/plain`` 加一个换行（没有
+  ``text/plain`` 的不留字）、出错时的回溯，都原样，带着程序写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的
+  回溯默认带颜色，pytest 在终端之外要 ``--color=yes``）。连续的字在同一段里，一串里没有两段相邻的字，也没有空字。
+* 图（``Display``，只有一项 ``data``）：带着位图（``image/png``、``image/jpeg``、``image/webp``、``image/gif`` 至少一种）的
+  结果或展示，``data`` 是它交来的整个 bundle（MIME 类型到内容，位图是 base64），一个展示一段；展示的 metadata 不留。
+
+终端的原文（``as_text``，见“观察者的等”）是这一串把每张图换成它的 ``text/plain`` 加一个换行（没有时写 ``<第一种位图的 MIME>``
+加一个换行）以后接起来的字。
 归属看父消息号：格子起的 asyncio 任务带着这一格的上下文，它在这一格结束以后才打印的内容仍归这一格。后台线程没有
 自己的父消息上下文，ipykernel 把它的打印归到最近一次请求：之后没有新请求时归这一格，之后交了一格或看了一眼，就归
 那一格或那一眼（https://github.com/ipython/ipykernel/issues/1603）。线程要让输出留在起它的那一格，就在线程里先调 ``get_ipython().set_thread_parent(parent)``，
@@ -382,8 +391,9 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``output_history`` 表（见“kernel 里”）。一生一个文件，会话总是一个。
 
 * 只记进历史的格子（``store_history`` 为真，经 ``submit`` 交的都是）；一眼不进历史。
-* 一格的输出与 kernel 对象的 ``output`` 是同一份规则（见“读者的翻译”）：原样带转义码，不含环境的话与监视的输出。
-* 这一格结束（两条收尾消息都到）时写下；结束以后迟到、仍归它的，拼到末尾。正在跑的那一格的输出还没写进历史，在
+* 一格的输出与 kernel 对象的 ``output`` 是同一份规则（见“读者的翻译”）：同样的一串分段，字原样带转义码，不含环境的话与
+  监视的输出。库里存这一串的 JSON。
+* 这一格结束（两条收尾消息都到）时写下；结束以后迟到、仍归它的，读回那一行接上（字接在末段的字上）再整行写回。正在跑的那一格的输出还没写进历史，在
   ``output`` 上。
 * 这一生结束（重启、回收、守护者退出）时删掉；进程自己退出（``dead``）时留着，直到重启或回收。
 
@@ -399,7 +409,8 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 * 只读（``@modifies()``）：不改状态，观察者收不到新版本。
 
 ``Entry`` 的字段：``number``（格子号）、``ticket``（这一格的票号；认不出时为 None）、``source``（输入）、``output``
-（完整输出；还没写进历史时为 None：这一格正在跑，刚结束、记录线程还没写下，或进程死在这一格）。进程在一格开始时
+（完整输出，``list[str | Display]``，同 ``output`` 的一串；什么都没打印时是空列表；还没写进历史时为 None：这一格正在跑，
+刚结束、记录线程还没写下，或进程死在这一格）。进程在一格开始时
 当场退出（例如 ``os._exit``）时，IPython 的保存线程可能还没写下它的输入，这一格整行都不在。
 
 记录线程与守护者的读者各自收到一份收尾消息，两边没有先后：``cell`` 醒来的那一刻，这一格可能还没写进历史。
@@ -535,15 +546,19 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   原来的结果之前，把这条消息放进一个队列，此外什么都不做。
 * 一个记录线程从队列里取，用读者的 ``Translator`` 翻译。``execute_input`` 发出时，``kernel.get_parent()`` 是这次
   请求：它的 ``store_history`` 为真（且不是 ``silent``）时，以（会话, ``execute_input`` 带的格子号）登记这个父消息号。
-* 这一格结束时，把它攒下的输出写进 ``output_history``：``INSERT … ON CONFLICT DO UPDATE SET output = output ||
-  excluded.output``；结束以后迟到的，等队列空下来同样拼上。正在跑的格子不写。
+* 这一格结束时，把它攒下的一串分段以 JSON 写进 ``output_history``；结束以后迟到的，等队列空下来，读回那一行、照同一条
+  规则接上（``contract/segments.py`` 的 ``joined``），再整行写回（``ON CONFLICT DO UPDATE SET output = excluded.output``）。这张表只有
+  记录线程一个写者。正在跑的格子不写。
 * 记录线程自己的连接 ``synchronous=OFF``：这个库只需要挺过 kernel 进程的死亡。
 * 它把 ``Outputs`` 放进用户命名空间（``%who`` 不列它）：
 
   .. code-block:: python
 
-     Outputs[3]          # In[3] 那一格看得见的全部输出：剥字的规则同醒来那一页
-     Outputs.raw(3)      # 原样，带着转义码
+     Outputs[3]          # In[3] 那一格看得见的全部输出（str）：终端的原文剥字，图处是它的 text/plain，规则同醒来那一页
+     Outputs.raw(3)      # 原样的一串分段（list）：字是 str，带着转义码；图是 IPython 的 RichOutput，带着 bundle（.data）
+
+  ``Outputs.raw`` 的图会显示自己：作为一格或一眼的最后一个表达式，那张图再展示一次；整格照先后重放写
+  ``for p in Outputs.raw(3): print(p, end="") if isinstance(p, str) else p.display()``。交出的 bundle 是拷贝，不与记录线程共享。
 
   这一格已经结束：它在历史库里的输出，加上结束以后迟到、还没拼上的；正在跑：记录器此刻攒下的。读之前往记录线程的
   收件箱放一个路标，等记录线程处理到它（至多 5 秒，过了 ``TimeoutError``）：读这一下开始之前发出的消息，都已经翻译、
@@ -659,7 +674,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - iopub ``stream``
      - ``CellOutput`` 或 ``WatchOutput``，内容原样
    * - iopub ``display_data``、``execute_result``，不是旁路消息
-     - 同上，内容是 ``text/plain`` 加换行
+     - 同上。bundle 带着位图（``image/png``、``image/jpeg``、``image/webp``、``image/gif`` 至少一种）时内容是一张图
+       ``Display(data=整个 bundle)``；否则是 ``text/plain`` 加换行，没有 ``text/plain`` 时不出事件。``update_display_data``
+       与 ``clear_output`` 不出事件
    * - iopub ``error``
      - 同上，内容是回溯，原样；父消息是格子时记下 ``ename: evalue``
    * - shell ``execute_reply``、iopub ``status: idle``，父消息是格子
@@ -761,6 +778,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 唤醒条件：
 
+在唤醒条件里读状态上的输出（``output``、``glance_output``、监视的 ``output``）用 ``as_text(output) -> str``：把一串分段
+派生成终端的原文，与 ``Wakeup.output`` 同一条规则。直接写 ``"done" in state["output"]`` 查的是一个列表，永远不成立。
+
 * ``is_idle(state)``：kernel 空闲。
 * ``cell_finished(ticket)``：这一格结束了，或者槽位已经被后来的格子占用（kernel 一次只执行一格，后来的格子能交进来，
   这一格必然已经结束）。
@@ -778,8 +798,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 交回的为 None）、``watches``（``cell`` 点名的监视）、``full_output``（``cell`` 交这一格时说的，画取回的那一格时用）与
 ``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）、``silence``（这次等待的静默闹钟，秒；画“多久没有新输出”
 时用）与 ``at``（醒来那一刻，带时区；还在跑的耗时从它减）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
-（自己那一格还在槽位上时为 None）。``output`` 是这一页画的那一格的原文（``state["output"]`` 或 ``glance_output``，
-带着转义码，不受上界）；被覆盖时是取回的那一格的输出（还没写下或取不回时为空串）。``notices`` 是 ``state["notices"]``。
+（自己那一格还在槽位上时为 None）。``parts`` 是这一页画的那一格原样的一串分段（``state["output"]`` 或 ``glance_output``，
+不受上界）；被覆盖时是取回的那一格的输出（还没写下或取不回时为空列表）。``output`` 是它终端的原文（``as_text(parts)``，
+带着转义码，图处是占位符）。``notices`` 是 ``state["notices"]``。``blocks()`` 交回按块的那一页（见“醒来那一页”）。
 在 IPython 里的显示见“醒来那一页”。
 
 
@@ -803,7 +824,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ## 醒来那一页
 
-``Wakeup`` 在 IPython 里显示为：
+``Wakeup`` 的 ``repr`` 是终端那一页（门上的路由与命令行交回的就是它）：
 
 .. code-block:: text
 
@@ -817,6 +838,17 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 一格、一眼、一个监视各占一段。每段的第一行是它的全部元信息，各项以 `` · `` 隔开；下面有输出时以 ``:`` 结束，紧接着是
 输出，原样，不缩进、不加前缀。正常的不写：成功不写状态，kernel 空闲不写。
+
+输出里的图（:ref:`取：各扇门各取所需`）：
+
+* 终端那一页：每张图写成它的占位符（``text/plain``，没有时 ``<MIME>``），与 ``Wakeup.output`` 一样；剥字对这一段派生出的
+  整串做一次。
+* 按块的那一页（``blocks() -> list[str | Picture]``）：同一页，只在模态切换处分块。连续的行合成一个文字块（每块各自剥字），
+  每张图自成一块 ``Picture(mime, data, alt)``：``mime`` 按 PNG、JPEG、WebP、GIF 的先后挑 bundle 里的第一种，``data`` 是那一种的
+  base64 原样，``alt`` 是它的占位符（不带换行）。第一行的元信息并进第一个文字块，第一块是图时它自成一块；``<notice>``
+  信封并进最后一个文字块，最后一块是图时它自成一块。不出空的文字块；没有图时只有一块，就是终端那一页。
+* 在 IPython 里显示 ``Wakeup``（``_ipython_display_``）：照块依次发出展示，文字块是 ``{"text/plain": 块}``，图是
+  ``{mime: data, "text/plain": alt}``，都以 ``raw=True``。
 
 * 坐标：一格写 ``In [<格子号>]``；还没有格子号（排队、没有执行）时写票号；一眼写 ``看一眼``；监视写 ``watch <名字>``。
 * 耗时：结束了的是 ``finished`` 减 ``started``，还在跑的是 ``Wakeup.at`` 减 ``started``；不到一秒写整数毫秒（``12 ms``），
@@ -865,13 +897,15 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 输出照交付规则：
 
   * 还在跑（``queued``、``running``）：最后 5 行，每行至多 200 字，那是进度。
-  * 结束了：看得见的字在 8,192 个 ``o200k_base`` token 以内（``encode_ordinary``），或交的时候说了 ``full_output``，
-    整段；否则换成提示语（下）。
+  * 结束了：终端那一页看得见的字（占位符也算）在 8,192 个 ``o200k_base`` token 以内（``encode_ordinary``），或交的时候说了
+    ``full_output``，整段（连字带图）；否则这一段整段换成提示语（下），图也在被换掉的那一段里。图不计入上界。
+  * 还在跑的进度读的是终端那一页，图处是占位符。
 
 * 看得见的字：转义序列（CSI、OSC 与其余 ESC 开头的）与除换行、制表、回车以外的控制字符丢掉；一行里回车之后写下的
-  字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截转义丢掉。规则与检查器画终端输出相同，也是
+  字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截转义丢掉。规则与页面画终端输出相同，也是
   ``Outputs[n]`` 的规则。
-* 提示语，``<行数>``、``<字数>``、``<大小>`` 是看得见的字的（大小是 UTF-8 字节，写成 ``404 KiB`` 这样）：
+* 提示语，``<行数>``、``<字数>``、``<大小>`` 是看得见的字的（大小是 UTF-8 字节，写成 ``404 KiB`` 这样）。这一段有图时，第一行
+  的大小后面多 ``，<张数> 张图``，“要一次读完”写成“要一次读完（连字带图）”，另有下面写明的那一句：
 
   * 一格：
 
@@ -881,6 +915,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        原文在这一生的历史里：kernel 里读 Outputs[<格子号>]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、不进历史），kernel 外面 history(<格子号>, <格子号>)。
        要一次读完，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。
 
+    有图时在第二行之后多一行 ``图在 Outputs.raw(<格子号>) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。``
+    没有格子号的一格（还没开始执行）第二行是 ``这一格不在这一生的历史里：原文在 kernel 对象的 output 上（Wakeup.output），下一格会覆盖它。``，
+    有图时接着一行 ``图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。``
+
   * 一眼：
 
     .. code-block:: text
@@ -889,6 +927,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。
        要一次读完，看的时候第一行写 %%kernel_wait --full-output（程序里 full_output=True）。
 
+    有图时第二行是 ``这一眼不进历史：原文连同图在 kernel 对象的 glance_output 上（Wakeup.parts），下一眼会覆盖它。``
+
   * 一个监视：
 
     .. code-block:: text
@@ -896,6 +936,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
        原文在 kernel 对象的 watches["<名字>"]["output"] 上，同名的新监视登记时覆盖它。
        要一次读完，登记时写 watches.start("<名字>", …, full_output=True)。
+
+    有图时第二行开头写“原文连同图”。
 
 * 环境的话：``notices`` 不为空时，最后是 ``<notice>`` 一行、每条一段（报告是多行的）、``</notice>`` 一行。只在画
   最近一格的那一页上有：一眼的那一页、画取回的那一格的那一页都没有，那时的 ``notices`` 属于别的格子。
@@ -965,7 +1007,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 回答：
 
-* ``200``，``text/plain; charset=utf-8``：醒来那一页，与 IPython 里 ``repr(await kernel_wait.cell(...))`` 逐字相同。
+* ``200``，``text/plain; charset=utf-8``：醒来那一页，与 IPython 里 ``repr(await kernel_wait.cell(...))`` 逐字相同（终端那一页，
+  图处是占位符）。
 * ``404``：没有叫这个名字的 kernel。``{name}`` 收下整段身份，组里的写 ``/kernels/a/build/cell``。
 * ``409``：kernel 此刻不能交（守卫的原因，例如正在执行另一格），正文是原因。
 * ``422``：请求体不对，或格子头的语法不对、同一个说法两处都说了、格子头的 ``--kernel`` 指的不是路径里的这一台（``ValueError``
@@ -1066,14 +1109,17 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
        默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了NAME（状态，工作目录）。……`` 或 ``设为默认：NAME（……）。……``
    * - ``cell(source)``、``look(source)``
      - 交给格子头 ``--kernel`` 指的那一台，不写时交给会话的默认；照 ``kernel_wait.cell``、``look`` 交并等，交回醒来那一页，
-       与 ``POST /kernels/{name}/cell``、``/look`` 交回的逐字相同。说法都写在格子头里（见“格子头”）
+       照 ``Wakeup.blocks()`` 的块交出：文字块是 ``TextContent``，图是 ``ImageContent``（``data`` 是 base64 原样，``mimeType``
+       是挑中的那一种），按先后；没有图时只有一个文字块，与 ``POST /kernels/{name}/cell``、``/look`` 交回的逐字相同。说法都写在
+       格子头里（见“格子头”）
    * - ``wait(kernel=None, watches=[], timeout=None, silence=None)``
-     - 照 ``POST /kernels/{name}/wait`` 接着等，参数同它的请求体，``kernel`` 不写时是会话的默认；交回醒来那一页
+     - 照 ``POST /kernels/{name}/wait`` 接着等，参数同它的请求体，``kernel`` 不写时是会话的默认；交回醒来那一页，照块交出，同上
    * - ``interrupt(kernel=None)``、``restart(kernel=None)``、``recycle(kernel=None)``
      - 按 kernel 对象的同名命令（``recycle`` 不带 ``seen``）；交回 ``中断了 NAME 正在执行的那一格``、``NAME 在重启``、
        ``NAME 在回收``
 
-``cell``、``look``、``wait`` 在工具的 ``_meta`` 里声明 ``anthropic/maxResultSizeChars: 200000``。
+``cell``、``look``、``wait`` 在工具的 ``_meta`` 里声明 ``anthropic/maxResultSizeChars: 200000``；返回注解是内容块的列表，所以
+没有 ``outputSchema`` 与 ``structuredContent``，图的 base64 只交一次。
 
 拒绝交回 ``isError``，内容是一句原因，什么都不交：
 
