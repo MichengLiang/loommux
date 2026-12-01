@@ -45,7 +45,7 @@ export function provenanceOf(field: FieldView, drawer: Drawer): Provenance {
 
 export interface CommandProvenance {
   name: string
-  /** docstring 的摘要行，与之后的解释（去掉 reST 字段，由 command-control 的 explanation 取出）。 */
+  /** 说明的摘要行，与之后的解释（描述切好的原文，由 command-control 的 explanation 接回折行）。 */
   summary: string | null
   explanation: string | null
   /** “取值约束：”下面每个参数一行，照 help 写：``ml（浇水量）: 一次浇多少。10 ≤ ml ≤ 500；单位 ml``。没有话的参数不列。 */
@@ -57,8 +57,8 @@ export interface CommandProvenance {
 }
 
 /**
- * 一条命令的来历。参数的话照 help 的 _parameter_line 写，只有一处不同：help 里 ``:param:`` 已经写在上面的 docstring
- * 里，参数行就不重复它；页面不念 docstring 的 reST 字段，所以参数行总带着它的解释。
+ * 一条命令的来历。参数的话照 help 的 _parameter_line 写，只有一处不同：help 里 ``:param:`` 已经写在上面的说明全文
+ * 里，参数行就不重复它；页面读的解释里没有 ``:param``（描述把它切进了参数），所以参数行总带着它的解释。
  */
 export function commandProvenanceOf(command: CommandView, explanation: string | null): CommandProvenance {
   const parameters = command.parameters.flatMap((parameter) => {

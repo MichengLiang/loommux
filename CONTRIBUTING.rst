@@ -107,7 +107,8 @@
 页面工程的 TypeScript 不在图上，只能写文字：注释指向文档时写路径加标题，``docs/explanation/recycling.rst 的“最后操作与回收”``
 （标题写全文，或冒号前的那一段），``tests/test_organization.py`` 核对文件在、标题对得上，文章搬家或改标题时当场报出来。
 ``components/live/`` 是从 Hypermorph 的 registry 拷来的，那里的路径指 Hypermorph 的文档，不在此列。终端的帮助
-（``help.json``、``oneshot.json``，取自 docstring）是给人读的纯文字，不写 reST 角色，``tests/test_cli.py`` 守着。
+（``help.json``、``oneshot.json``，取自 docstring）照 Hypermorph 的“说明有结构：切一次，原样交出”取用：字段切走，正文原样印出，
+reST 本来就是给人读的标记，角色与字面量照样读得懂。
 
 公开对象（拼进 ``docs/reading.txt`` 与 :doc:`/reference/api` 的那些）的 docstring 说给用的人：用的人要知道的那一点直接写出来，不写指向
 设计文档的引用。阅读文档上它是一个打不开的名字，拼装会拒绝它。为什么这样设计，写在实现它的那个模块的 docstring 里，或者私有函数

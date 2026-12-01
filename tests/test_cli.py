@@ -20,6 +20,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+import hypermorph
 import pytest
 from testguards.tiers import tier
 
@@ -108,11 +109,14 @@ def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> N
     ("command", "function", "reader"), [("cell", waiting.cell, "cell"), ("look", waiting.look, "look"), ("wait", waiting.wait, "wait")]
 )
 def test_the_page_commands_borrow_their_words(command: str, function: object, reader: header.Reader, run) -> None:
-    # 说明一份正文（:ref:`说明：一份正文，各扇门各自读`）：帮助是同名函数的 docstring，终端自己的那几句接在后面。
+    # 说明一份正文（:ref:`说明：一份正文，各扇门各自读`）：帮助是同名函数 docstring 的摘要与解释，字段（Python 的参数、返回、
+    # 异常）切走，终端自己的那几句接在后面。
     code, out, _ = run(command, "--help")
     assert code == 0, out
-    body = inspect.getdoc(function) or ""
+    explained = hypermorph.explain(inspect.getdoc(function), frozenset(inspect.signature(function).parameters))
+    body = f"{explained.summary}\n\n{explained.explanation}"
     assert body in out
+    assert ":param" not in out and ":raises" not in out
     assert out.index(body) + len(body) < out.index("当前是终端：")
     for line in header.options_help(reader).splitlines():
         assert line in out
@@ -132,13 +136,6 @@ def test_the_shipped_terminal_files_are_what_the_source_writes() -> None:
     rendered = runpy.run_path(str(ROOT / "scripts/export_terminal.py"))["rendered"]()
     for name, text in rendered.items():
         assert (ROOT / "src/kernel_wait" / name).read_text(encoding="utf-8") == text, f"{name} 过时了：跑 just terminal"
-
-
-def test_the_shipped_help_is_plain_text() -> None:
-    # 生成物里的说明打在终端上给人读，reST 的角色在那里只是一串生字：为什么这样设计，写在模块的 docstring 里。
-    for name in ("help.json", "oneshot.json"):
-        text = (ROOT / "src/kernel_wait" / name).read_text(encoding="utf-8")
-        assert not re.findall(r":[a-z]+:`[^`]*`", text), name
 
 
 @pytest.mark.integration

@@ -1,5 +1,5 @@
 import type { Content } from '@hypermorph/state'
-import { markOf, type Shape } from '@hypermorph/view'
+import { branchOf, markOf, type Shape } from '@hypermorph/view'
 import { Check, X } from 'lucide-react'
 import { type ReactNode, useLayoutEffect, useState } from 'react'
 import { useStickToBottom } from 'use-stick-to-bottom'
@@ -40,6 +40,8 @@ export function isLong(shape: Shape): boolean {
   switch (shape.kind) {
     case 'optional':
       return isLong(shape.inner)
+    case 'union':
+      return shape.options.some(isLong)
     case 'text':
       return shape.format === 'multiline' || markOf(shape, 'Language') !== undefined
     case 'log':
@@ -526,6 +528,14 @@ export function OptionalValue({ shape, value, inline }: Of<'optional'>) {
 
 export function UnknownValue({ value }: ValueProps) {
   return <code className="text-sm wrap-anywhere">{JSON.stringify(value)}</code>
+}
+
+/**
+ * 并集的一个值照它所属的那一支画（branchOf）：那一支再经 <Value> 查，名字、标记与形状词都按它。值说不清自己是哪一支时，
+ * branchOf 交回 unknown，照原样写 JSON，不替它挑。
+ */
+export function UnionValue({ shape, value, inline }: Of<'union'>) {
+  return <Value shape={branchOf(shape, value)} value={value} inline={inline} />
 }
 
 /**

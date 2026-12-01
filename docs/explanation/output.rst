@@ -39,8 +39,6 @@
        接着长推导成 ``append /output/k``，只带新长出的一截；新一段推导成 ``append /output``（实测，本地与远端客户端都解得出）。
        ``contract`` 不认识 Hypermorph（:doc:`architecture`）
      - 分段的类型在 ``contract`` 里是朴素的 ``str | Display``；Hypermorph 的注解由 ``keeper/state.py`` 包在字符串那一支上
-   * - Hypermorph 的检查器只认得单一形状：取值是两种非空形状的并集时，它画不出终端输出，整个字段摊成原始的 JSON（实测截图）
-     - 检查器里的输出不再是一块终端；看输出与看图在 kernel-wait 自己的页面上
    * - IPython 现成的回看各缺一样：``Out[n]`` 只有表达式的值；``%%capture`` 要事先写，接住的文字与展示分在两处，先后丢了（实测：
        先打印、再 ``display`` 一张图、再打印，``stdout`` 是两行字，图单独在 ``outputs`` 里）；``history_manager.outputs`` 按先后存
        类型与 bundle，在 ipykernel 里收不全（:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）
@@ -145,7 +143,8 @@ SQL 的字符串拼接（:ref:`这一生的历史`）。``Outputs`` 交回“库
   都不留。想把 SVG 当图看，在 kernel 里转成位图再 ``display``。
 * 一格 ``display`` 上千张图，状态里的列表随之变长，每次提交的代价随列表长度长（:ref:`约束 <一格的输出：一串分段，各扇门各取所需::约束>`）。
 * 只有 Bash 的 Agent 看不到图：终端那一页上是占位符。命令行的 ``history`` 与 ``snapshot`` 交的是原文，图是整段 base64。
-* 检查器里，输出、一眼的输出与监视的输出摊成原始的 JSON：Hypermorph 的检查器画不出并集。看输出与图在 kernel-wait 自己的页面上。
+* 检查器里，输出、一眼的输出与监视的输出按每一段自己的形状画（Hypermorph 的检查器认得并集，Hypermorph#157）：字是一块终端输出，
+  图那一段是一条记录，里面的位图是 base64 原文。看图在 kernel-wait 自己的页面上。
 * Claude Code（2.1.333，实测）照先后收下交错的文字块与图片块，每张图之后自己插一行文字，写它把原图存在哪里；模型读到的就是
   这一串。只画在图上、不打印的随机数与颜色，haiku 照图读对了。别的宿主怎样排，看它自己的规矩。
 
@@ -166,8 +165,8 @@ SQL 的字符串拼接（:ref:`这一生的历史`）。``Outputs`` 交回“库
 一张表。
 
 **分段写成一个记录 ``{text, data}``，或带判别键的几种记录。**``contract`` 要不认识 Hypermorph，追加的注解就只能挂在 ``keeper`` 包在
-外面的那一层；记录的成员挂不上（写成 ``NotRequired[Annotated[str, UpdateMode("append")]]`` 时，Hypermorph 不报错，推导成每次整段
-``replace``，实测）。``str | Display`` 让字就是字，``Outputs.raw`` 交回的也是同一个形状。
+外面的那一层；记录的成员定义在 ``contract`` 里，追加的声明挂不上去（声明本身 Hypermorph 是兑现的，写在 ``NotRequired`` 里也一样，
+Hypermorph#155）。``str | Display`` 让字就是字，``Outputs.raw`` 交回的也是同一个形状。
 
 **终端那一页与块一样按块剥字。**一行进度以回车结尾、紧接着一张图时，整串剥一次是 ``<Figure …>`` 另起一行，按块剥会把占位符粘在进度
 那一行后面（实测）。终端那一页从终端的原文剥一次，与今天逐字相同。

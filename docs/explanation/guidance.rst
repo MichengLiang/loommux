@@ -97,8 +97,10 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
 
 ### 投影在哪里做
 
-* 命令行：开发时由 ``scripts/export_terminal.py`` 把正文与终端的追加段写进 ``help.json``，看帮助不导入观察者、不连服务
-  （:ref:`命令行：每一样公共能力一条命令`）；顶层取包的 docstring 整段。
+* 命令行：开发时由 ``scripts/export_terminal.py`` 把正文写进 ``help.json``，看帮助不导入观察者、不连服务
+  （:ref:`命令行：每一样公共能力一条命令`）；顶层取包的 docstring 整段。手写命令取同名函数说明的摘要与解释：``:param``、
+  ``:returns``、``:raises`` 说的是 Python 的参数、返回与异常，终端有 NAME、选项与退出码；切法是 Hypermorph 的
+  ``hypermorph.explain``，与对象命令的终端帮助同一份，原文原样。终端的追加段在 ``cli.py``，接在后面。
 * MCP：门建工具表时取包与函数的 docstring，接上 MCP 的追加段；instructions 也是这样来的，不另写一份。
 * 测试核对每扇门交出的说明以同一份正文开头。
 

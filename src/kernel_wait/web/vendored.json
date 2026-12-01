@@ -157,7 +157,7 @@
     {
       "file": "src/components/live/command-control.tsx",
       "from": "sdk/live/command-control.tsx",
-      "sha256": "451d9ee391d6953de377814c0f93fe80de04e306ef43670214e889783a67a196"
+      "sha256": "f780e9503b932c804c5df28aa48246f13a5c663ff0c319d1e1b353f540ad79e8"
     },
     {
       "file": "src/components/live/file-field.tsx",
@@ -177,7 +177,7 @@
     {
       "file": "src/components/live/matching.tsx",
       "from": "sdk/live/matching.tsx",
-      "sha256": "5cac18ccc00f9772b536cc2049506497ef21ca5402d2aefbde12de7b4a745ad4"
+      "sha256": "8f996887a868d2ef17879433260bce5a3afa8304cfc6260dc200d31433b00865"
     },
     {
       "file": "src/components/live/media.ts",
@@ -197,7 +197,7 @@
     {
       "file": "src/components/live/provenance.ts",
       "from": "sdk/live/provenance.ts",
-      "sha256": "71856a3330990f3366c03b1159098527883f38706f8f69b86ef30713f9439f6b"
+      "sha256": "b6258ee8e6832b22711f34f94770d4dc71f3b54469b8ccad75d2a0804d1afeb3"
     },
     {
       "file": "src/components/live/receipt.tsx",
@@ -207,7 +207,7 @@
     {
       "file": "src/components/live/shape-value.tsx",
       "from": "sdk/live/shape-value.tsx",
-      "sha256": "29a5b51cbcd47839a8e7b22c76366517f0d852e166cbd57a7daf1c56a7d28dae"
+      "sha256": "08b4aab72ca657ffed9af1546f0cfe4e5734eb28feb3ab61a010155973acacaa"
     },
     {
       "file": "src/components/live/use-command-form.ts",

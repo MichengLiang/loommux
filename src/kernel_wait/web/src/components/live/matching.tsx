@@ -35,6 +35,7 @@ import {
   ToggleValue,
   UnclaimedMark,
   UnknownValue,
+  UnionValue,
 } from './shape-value'
 import type { Live } from './use-live'
 
@@ -128,6 +129,7 @@ const defaultValues = {
   mapping: MappingValue,
   record: RecordValue,
   optional: OptionalValue,
+  union: UnionValue,
   unknown: UnknownValue,
 } satisfies Record<ShapeKind, ValueComponent>
 
@@ -148,6 +150,8 @@ const defaultInputs = {
   mapping: JsonInput,
   record: RecordInput,
   optional: OptionalInput,
+  // 填的人先得说出是哪一支，表单画不出这一步；与说不出形状的值一样按 JSON 填，检查照 schema 说哪里不对。
+  union: JsonInput,
   unknown: JsonInput,
 } satisfies Record<ShapeKind, InputComponent>
 

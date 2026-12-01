@@ -68,19 +68,13 @@ export function commandLabel(command: CommandView): string {
 }
 
 /**
- * 表单头上给人读的说明：docstring 摘要行之后的解释，去掉 reST 字段（``:param``、``:raises`` 等）。
- * 摘要行已经是按钮与表单的标题，参数的说明已经在各个输入框下面，都不必再读一遍；剩下没有话时就不写。
- * 源码里按行宽折的行在同一段里接回去：汉字之间直接相连，其余补一个空格；段落之间仍空一行。
+ * 表单头上给人读的说明：描述里摘要之后的解释（字段已由描述切走，参数的话在各个输入框下面，摘要是按钮与表单的标题）。
+ * 解释是原文，页面只改一样显示：源码里按行宽折的行在同一段里接回去，汉字之间直接相连，其余补一个空格；段落之间仍空一行。
  */
 function explanation(command: CommandView): string | null {
-  const lines = (command.docstring ?? '').split('\n')
-  const summary = lines.findIndex((line) => line.trim() !== '')
-  if (summary === -1) return null
-  const text = lines
-    .slice(summary + 1)
-    .join('\n')
+  const text = (command.explanation ?? '')
     .split(/\n\s*\n/)
-    .filter((paragraph) => paragraph.trim() !== '' && !paragraph.trimStart().startsWith(':'))
+    .filter((paragraph) => paragraph.trim() !== '')
     .map((paragraph) =>
       paragraph.trim().replace(/\s*\n\s*/g, (_, offset: number, whole: string) => (/[\u3000-\u9fff\uff00-\uffef]/.test(whole[offset - 1] ?? '') ? '' : ' ')),
     )
