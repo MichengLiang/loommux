@@ -9,6 +9,11 @@
 再查 :doc:`/reference/spec`（每个对象、命令与消息的准确含义）。``docs/map.rst`` 是每个文件一段的地图，从源码算出：
 职责、导出的名字、依赖的两头与读代码读不出的约束；:doc:`/reference/api` 从 docstring 取出全部公开对象。
 
+设计文档按话题分篇：``design.rst`` 是总纲（服务于谁、摩擦、全局的约束、各归其位），它的“推出的形状”末尾按读的顺序列出
+各篇。一个话题的理由都在它那一篇里，依次是约束、推出的形状、边界、考虑过、因何不取与借了谁的认识。改一个话题之前读完那一篇；
+想推翻一条决定，先看那一篇的“考虑过、因何不取”，免得重走否掉的路；查一条路走没走过而不知道在哪一篇，
+``rg`` 搜 ``docs/explanation/``。新的约束、考虑过与边界写进它落实的那一篇，几篇都用到的全局事实才进总纲。
+
 按要改的东西找入口：
 
 .. list-table::
@@ -95,6 +100,11 @@
 
 不写“design.rst 的‘在场’”这种自由文字：它不受检，标题一改就悄悄断了，图上也看不见它。写成 reST，门禁就查它：文档里的 ``:ref:`` 与
 ``:doc:`` 由文章检查查，docstring 里的由 ``docparts check`` 文档车道的 ``docstrings`` 一步在 quire 的图上查，都要恰好对上一处。
+
+页面工程的 TypeScript 不在图上，只能写文字：注释指向文档时写路径加标题，``docs/explanation/recycling.rst 的“最后操作与回收”``
+（标题写全文，或冒号前的那一段），``tests/test_organization.py`` 核对文件在、标题对得上，文章搬家或改标题时当场报出来。
+``components/live/`` 是从 Hypermorph 的 registry 拷来的，那里的路径指 Hypermorph 的文档，不在此列。终端的帮助
+（``help.json``、``oneshot.json``，取自 docstring）是给人读的纯文字，不写 reST 角色，``tests/test_cli.py`` 守着。
 
 公开对象（拼进 ``docs/reading.txt`` 与 :doc:`/reference/api` 的那些）的 docstring 说给用的人：用的人要知道的那一点直接写出来，不写指向
 设计文档的引用。阅读文档上它是一个打不开的名字，拼装会拒绝它。为什么这样设计，写在实现它的那个模块的 docstring 里，或者私有函数

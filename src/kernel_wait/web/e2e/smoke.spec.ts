@@ -89,7 +89,7 @@ test('在场：点一下的 kernel 进有声明的一组，看板与卡片写着
   request,
 }) => {
   await kernel(request, 'present')
-  // 点一下（docs/explanation/design.rst 的“在场”）：在场簿的公开命令，谁都能按。
+  // 点一下（docs/explanation/recycling.rst 的“在场”）：在场簿的公开命令，谁都能按。
   const beat = await request.post('/objects/presence/commands/heartbeat', {
     data: { name: 'present' },
   })

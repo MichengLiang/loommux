@@ -1,7 +1,11 @@
 """``kernel-wait serve``：守护进程的入口。
 
-它是宿主，不是信使：命令行走到 ``serve`` 才导入这里，这里导入守护者、门与服务器的全部（``docs/explanation/design.rst`` 的
-“命令行”）。选项由这里的解析器声明，``serve --help`` 读的也是它。
+它是宿主，不是信使：命令行走到 ``serve`` 才导入这里，这里导入守护者、门与服务器的全部（:ref:`命令行：每一样公共能力一条命令`）。
+选项由这里的解析器声明，``serve --help`` 读的也是它。
+
+``serve`` 的 docstring 就是 ``serve --help`` 的说明，只写给起守护进程的人；为什么这样，写在这里。入口先绑好、开始听，
+再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（:ref:`守护者是一个宿主持有的应用`）。地址上装的是
+:func:`kernel_wait.create_app` 的全部，MCP 门也在其中（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
 """
 
 from __future__ import annotations
@@ -32,8 +36,7 @@ def address(host: str, port: int) -> str:
 def reachable(host: str, port: int) -> str:
     """kernel 连回这个守护进程的地址：通配地址换成对应的回环地址。
 
-    通配地址听着本机的每一处，而 kernel 与守护者总在同一台电脑上，连回环就到（docs/explanation/design.rst 的
-    “kernel 里的 Kernels”）。
+    通配地址听着本机的每一处，而 kernel 与守护者总在同一台电脑上，连回环就到（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。
     """
 
     return address({"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host), port)
@@ -50,12 +53,9 @@ def serve(
     """守护进程：按名字拉起与收掉 IPython kernel；Ctrl+C 或 SIGTERM 时先收掉全部 kernel，再关网络。
 
     地址上装的是 kernel_wait.create_app 的全部：根地址是页面，/inspector 是检查器，三条路由交回醒来那一页，/mcp/ 是 MCP 门。
-
-    见 :ref:`MCP 那扇门：管自己的 kernel，会话记得默认`。
     """
 
-    # 先绑好、开始听，再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（docs/explanation/design.rst 的“守护者是一个
-    # 宿主持有的应用”）。WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读这一行，不去探端口。
+    # WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读报出的那一行，不去探端口。
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
     listener = socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
     port = listener.getsockname()[1]

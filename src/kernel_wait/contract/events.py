@@ -1,6 +1,8 @@
 """读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
 
 翻译在 :mod:`kernel_wait.contract.translator`。
+
+开始、结束这类事件的时刻取 kernel 在那条消息头里打下的，耗时从它算（:ref:`醒来那一页：一行元信息，下面原样`）。
 """
 
 from __future__ import annotations
@@ -9,8 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-# 开始、结束这类事件的 at 是 kernel 在那条消息头里打下的时刻（``date``），耗时从它算（docs/explanation/design.rst 的
-# “醒来那一页：一行元信息，下面原样”）；不经过消息的事件（例如测试里直接构造的）没有时刻，为 None。
+# at 是 kernel 在那条消息头里打下的时刻（``date``）；不经过消息的事件（例如测试里直接构造的）没有时刻，为 None。
 
 
 @dataclass(frozen=True)

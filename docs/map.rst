@@ -506,7 +506,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_organization.py`` [T]
+``test_organization.py`` [S]
    :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
    :A: ``-``
    :R: → process.py, kernel_wait/

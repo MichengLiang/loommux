@@ -1,5 +1,5 @@
 /*
- * 自动回收：daemon 对象的 recycle_when，每组至多一条存下来的筛选（docs/explanation/design.rst 的“最后操作与回收”与“在场”的
+ * 自动回收：daemon 对象的 recycle_when，每组至多一条存下来的筛选（docs/explanation/recycling.rst 的“最后操作与回收”与“在场”的
  * “策略按组”）。读的是活对象；存一条在看板那一组的筛选栏（“设为自动回收”），这里说每组存的是哪一条，并能各自关掉。
  */
 import { invokeCommand } from '@hypermorph/state'

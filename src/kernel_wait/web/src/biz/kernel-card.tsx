@@ -50,7 +50,7 @@ function Here({ name }: { name: string }) {
   return here === null ? null : <span>在场：{here}</span>
 }
 
-/** descendants：这一组里的子 kernel，回收它时随之回收（docs/explanation/design.rst 的“一组 kernel”）。 */
+/** descendants：这一组里的子 kernel，回收它时随之回收（docs/explanation/recycling.rst 的“一组 kernel”）。 */
 export function KernelCard({
   name,
   descendants,

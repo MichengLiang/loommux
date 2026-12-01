@@ -1,6 +1,6 @@
 /*
  * 最后操作离现在多久。最后操作是 Python 写的带时区的墙上时间（ISO 8601），这里只做“现在减去它”的算术；
- * 什么算操作、什么算在跑，都在 Python 那一侧判（docs/explanation/design.rst 的“最后操作与回收”）。
+ * 什么算操作、什么算在跑，都在 Python 那一侧判（docs/explanation/recycling.rst 的“最后操作与回收”）。
  */
 import { useEffect, useState } from 'react'
 

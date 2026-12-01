@@ -9,6 +9,7 @@
 
 环境的话越过上界时要指出是谁说的（:ref:`环境的话：信封、上界与来源`）：本模块作为 IPython 扩展加载
 （``--ext kernel_wait.in_kernel.sideband``）时，给每一句补上说话的地方；``speaker()`` 登记一个说话者，带上名字、上界与登记的地方。
+发布在说话者自己的线程上，那一刻的调用栈滤掉框架的帧，剩下的就是说话的那段代码（:ref:`约束 <等待与醒来那一页::约束>`）。
 
 见 :ref:`环境的话的上界`。
 """
@@ -119,7 +120,6 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
     publisher = shell.display_pub
     original = publisher.publish
 
-    # 发布在说话者自己的线程上，这一刻的调用栈里，滤掉框架的帧，剩下的就是说话的那段代码（docs/explanation/design.rst 的约束表）。
     # 其余实参（source、transient、update……）原样交给 IPython 的发布器，它们的类型由它定。
     def publish(
         data: dict[str, Any],

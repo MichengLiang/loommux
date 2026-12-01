@@ -1,5 +1,5 @@
 /*
- * 一组 kernel（docs/explanation/design.rst 的“一组 kernel”）：身份就是组的路径，a/build 是 a 的孩子。页面只用它排序、
+ * 一组 kernel（docs/explanation/recycling.rst 的“一组 kernel”）：身份就是组的路径，a/build 是 a 的孩子。页面只用它排序、
  * 缩进与数孩子；哪些行合筛选、回收带走什么，都在守护者那一侧。
  */
 

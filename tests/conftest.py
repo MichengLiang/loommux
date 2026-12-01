@@ -29,7 +29,7 @@ def pytest_configure(config: pytest.Config) -> None:
         os.environ["PYTHONPATH"] = os.pathsep.join([_KERNEL_COVERAGE, *paths])
 
 
-# 只跑 asyncio：jupyter_client 的异步接口建在 asyncio 上，守护者的宿主必须跑 asyncio（docs/explanation/design.rst 的约束表）。
 @pytest.fixture
 def anyio_backend() -> str:
+    """只跑 asyncio：jupyter_client 的异步接口建在 asyncio 上，守护者的宿主必须跑 asyncio（:ref:`约束 <守护者与它的对象：托管、此刻、读者与监督::约束>`）。"""
     return "asyncio"

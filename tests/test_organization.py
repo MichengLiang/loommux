@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,27 @@ from kernel_wait.keeper.process import _OwnInterpreter
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src/kernel_wait"
+
+
+def test_page_comments_point_at_sections_that_exist() -> None:
+    # 页面工程的注释指向文档时写“docs/…/某篇.rst 的“某节””：quire 不读 TypeScript，这些引用不在图上，文章搬家或
+    # 改标题时由这里报出来。节写标题全文，或标题冒号前的那一段。components/live 是从 Hypermorph 的 registry 装进来的
+    # 拷贝，那里的路径指 Hypermorph 自己的文档，由它守着。
+    heading = re.compile(r"^#+ (.+)$", re.M)
+    live = PACKAGE / "web/src/components/live"
+    comments = [path for part in ("src", "e2e") for path in (PACKAGE / "web" / part).rglob("*.ts*") if live not in path.parents]
+    assert comments
+    broken = []
+    for path in comments:
+        # 一句引用可能跨行：去掉续行开头的注释记号再找；折行处的空格随之没了，所以比较时不看空白。
+        text = re.sub(r"\n\s*(?:\*(?!/)|//)\s?", "", path.read_text(encoding="utf-8"))
+        for document, section in re.findall(r"(docs/[\w/.-]+\.rst) 的“([^”]+)”", text):
+            target = ROOT / document
+            titles = ["".join(title.split()) for title in heading.findall(target.read_text(encoding="utf-8"))] if target.is_file() else []
+            wanted = "".join(section.split())
+            if not any(title == wanted or title.startswith(f"{wanted}：") for title in titles):
+                broken.append(f"{path.relative_to(ROOT)}: {document} 的“{section}”")
+    assert not broken, broken
 
 
 @pytest.mark.integration

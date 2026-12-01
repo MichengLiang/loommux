@@ -48,7 +48,7 @@
      - 出处
      - 推出
    * - jupyter_client 的异步接口建在 asyncio 上，守护者的宿主必须跑 asyncio
-     - :doc:`design` 的约束表
+     - :ref:`守护者一篇的约束 <守护者与它的对象：托管、此刻、读者与监督::约束>`
      - 测试只跑 asyncio 一种后端
    * - 门禁按输入的指纹记下“通过”，同一个指纹不再重跑
      - docparts 的 ``architecture.rst`` “同一组输入通过过，就不重跑”
@@ -60,7 +60,7 @@
      - ``keeper/process.py`` 的 ``stop``；2026-12-01 实测
      - kernel 里的覆盖率要趁它活着取出（下文“覆盖率”）
    * - 回收收走这一生派生的全部进程；守护者被杀时由守夜人收
-     - :doc:`design` 的“一生一个 cgroup”“守夜人”
+     - :ref:`一生一个 cgroup`、:ref:`守护者不在了，这一生自己收掉`
      - 测试跑完，机器上不留这次运行起的进程，这件事每次运行都核对（下文“守卫”的残留守卫）
    * - 测试的层级要能被机械认出，否则标签靠写的人自觉、会悄悄失真
      - Hypermorph ``testing.rst`` 的“一条轴”“守卫”
@@ -136,7 +136,8 @@ pytest 都会被换掉 ``socket`` 与 ``Popen``。
 
 ## 后端只有 asyncio
 
-测试只跑 asyncio，根 conftest 定义一次 ``anyio_backend``，理由指向 :doc:`design` 的约束表：守护者的宿主必须跑 asyncio。
+测试只跑 asyncio，根 conftest 定义一次 ``anyio_backend``，理由指向 :ref:`守护者一篇的约束 <守护者与它的对象：托管、此刻、读者与监督::约束>`：
+守护者的宿主必须跑 asyncio。
 2026-12-01 的探针里，trio 参数项在守护者退出处以 ``ExceptionGroup`` 失败。AnyIO 插件以 auto 模式运行（写 ``async def
 test_…`` 就够），``-p no:asyncio`` 关掉共享环境里的 pytest-asyncio，``strict_markers`` 在收集时报出没登记的标记。
 

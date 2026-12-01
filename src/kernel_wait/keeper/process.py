@@ -264,8 +264,8 @@ async def _settled_scope(pid: int) -> Path | None:
     """拉起到一半的 kernel 的 scope：等 systemd-run 把它搬进去；它先退出了，或等到上界，就是 None。
 
     不能在 systemd-run 与 systemd 握手时杀它：被杀、还没被回收的 systemd-run 是僵尸，systemd 照样把它的进程号搬进新 scope，
-    这个 cgroup 从没有过进程，“变空”永远不来，``--collect`` 落空，scope 一直挂着（docs/explanation/design.rst 的
-    “一生一个 cgroup”，kernel-wait#004）。等它进了 scope 再写 ``cgroup.kill``，cgroup 是从有进程变空的，systemd 照常收走。
+    这个 cgroup 从没有过进程，“变空”永远不来，``--collect`` 落空，scope 一直挂着（:ref:`一生一个 cgroup`，kernel-wait#004）。
+    等它进了 scope 再写 ``cgroup.kill``，cgroup 是从有进程变空的，systemd 照常收走。
     """
 
     with anyio.move_on_after(SETTLE_SECONDS):

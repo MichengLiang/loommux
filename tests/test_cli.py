@@ -121,6 +121,13 @@ def test_the_shipped_terminal_files_are_what_the_source_writes() -> None:
         assert (ROOT / "src/kernel_wait" / name).read_text(encoding="utf-8") == text, f"{name} 过时了：跑 just terminal"
 
 
+def test_the_shipped_help_is_plain_text() -> None:
+    # 生成物里的说明打在终端上给人读，reST 的角色在那里只是一串生字：为什么这样设计，写在模块的 docstring 里。
+    for name in ("help.json", "oneshot.json"):
+        text = (ROOT / "src/kernel_wait" / name).read_text(encoding="utf-8")
+        assert not re.findall(r":[a-z]+:`[^`]*`", text), name
+
+
 @pytest.mark.integration
 def test_one_call_loads_no_daemon_or_observer() -> None:
     # 命令行的导入闭包就是每次调用的启动成本：标准库、Hypermorph 的一次性运行器与几个轻模块。

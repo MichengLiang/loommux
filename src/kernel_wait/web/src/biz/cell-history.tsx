@@ -1,5 +1,5 @@
 /*
- * “最近一格”那一块还能往回翻：这一生每一格的代码与原文（kernel 对象的只读命令 history；docs/explanation/design.rst 的“Agent
+ * “最近一格”那一块还能往回翻：这一生每一格的代码与原文（kernel 对象的只读命令 history；docs/explanation/doors.rst 的“Agent
  * 那扇门与自己的页面”）。槽位是覆盖式的，后来的格子一来，上一格在页面上就没有了；门那一侧早就在被覆盖时替 Agent 从历史里
  * 取回那一格（observer/page.py 的 _recalled），人这一侧到这次才有同一个出口。
  *

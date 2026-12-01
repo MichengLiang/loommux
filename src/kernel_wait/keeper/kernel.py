@@ -2,8 +2,8 @@
 
 对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格与它的输出、最近一眼与它的输出、各个监视、环境说的话；
 历史在这一生的历史库里（:ref:`这一生的历史`）。命令都是短事务：只改状态、立即返回；
-监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（``docs/explanation/design.rst`` 的
-"监督看已经提交的状态"）。
+监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（:ref:`监督看已经提交的状态`）。
+输出原样留着程序自己写的颜色，检查器照它画，``Wakeup`` 的显示剥成看得见的字（:ref:`读者把 Jupyter 消息译成事件`）。
 
 见 :ref:`最后操作与回收`、:ref:`kernel 对象只放此刻`、:ref:`看一眼：不走格子的一扇门`、:ref:`格子头：提交与等待写在一起`、:ref:`一组 kernel：名字就是组，回收带走子树`、:ref:`中断只打前台`。
 """
@@ -61,8 +61,7 @@ class Kernel(LiveObject):
         Description("申请、交一格、看一眼、中断、重启、回收的时刻，取最近的一次；看、翻历史与 kernel 自己的动静不算"),
     ] = state_field(default_factory=wall_clock)
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
-    # 终端输出：程序自己写的颜色原样留着，检查器照它画，Wakeup 的显示剥成看得见的字（docs/explanation/design.rst）。这一格没跑完，
-    # 它打印的都是此刻，不裁。
+    # 这一格没跑完，它打印的都是此刻，不裁。
     output: Annotated[str, Title("输出"), Description("最近一格的输出，按到达顺序，整段"), UpdateMode("append"), Language("ansi")] = ""
     # 最近一眼：走这一生的子壳、不进历史的一次执行，与最近一格并排，下一眼来了覆盖。
     glance: Annotated[Cell | None, Title("最近一眼"), Description("看一眼交进来时覆盖")] = None
@@ -216,8 +215,8 @@ class Kernel(LiveObject):
         什么都不做。
         """
 
-        # 它只写下最后操作，不改监督看的任何一项，所以信号就在这里发，不经过监督（docs/explanation/design.rst 的“监督看已经
-        # 提交的状态”）。事务若回滚，丢的只是这一条记录，信号本身是真发出去了的。守卫保证这一格正在执行，进程号就在。
+        # 它只写下最后操作，不改监督看的任何一项，所以信号就在这里发，不经过监督。事务若回滚，丢的只是这一条记录，
+        # 信号本身是真发出去了的。守卫保证这一格正在执行，进程号就在。
         assert self.pid is not None
         self.touched = wall_clock()
         # 不对进程组发：组里混着监视起的子进程，执行格子期间起的那些收到 SIGINT 就会退出。前台在 kernel 里面才分得清。

@@ -1,5 +1,5 @@
 /*
- * kernel 卡片上的回收（docs/explanation/design.rst 的“最后操作与回收”）。人照卡片上写着的最后操作做判断，打开确认的那一刻
+ * kernel 卡片上的回收（docs/explanation/recycling.rst 的“最后操作与回收”）。人照卡片上写着的最后操作做判断，打开确认的那一刻
  * 就把它定下来，作为 seen 带上：确认开着时有人用过这个 kernel，卡片上的数跟着变，按下时再取就护不住什么了。
  *
  * 不用 SDK 的通用命令控件：它把 recycle 的每个参数画成表单项，seen 就成了一个要人自己抄时间戳的输入框，而这个数页面本来
@@ -83,7 +83,7 @@ function Confirm({
   )
 }
 
-/** descendants：这一组里随它回收的子 kernel（docs/explanation/design.rst 的“一组 kernel”）。 */
+/** descendants：这一组里随它回收的子 kernel（docs/explanation/recycling.rst 的“一组 kernel”）。 */
 export function RecycleButton({
   live,
   name,

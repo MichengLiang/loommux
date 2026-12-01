@@ -1,5 +1,5 @@
 /*
- * 批量回收（docs/explanation/design.rst 的“最后操作与回收”）：照一组的筛选选中一批，确认以后逐个回收；同一个筛选也能存成
+ * 批量回收（docs/explanation/recycling.rst 的“最后操作与回收”）：照一组的筛选选中一批，确认以后逐个回收；同一个筛选也能存成
  * 那一组的自动回收。看板按有没有人声明过在场分两组（同一份设计的“在场”），每组一条筛选栏（ConditionBar）；选中与回收全页
  * 只有一份（RecycleSelected）：选中的可以来自两组，确认框一并说出来。
  *
@@ -105,7 +105,7 @@ function Confirm({
 }) {
   // 受控：按下“回收”就关上，结果在表上方报出来（对话框开着时，它后面的页面对读屏与测试都是隐去的）。
   const [open, setOpen] = useState(false)
-  // 回收一个 kernel 带走它整组（docs/explanation/design.rst 的“一组 kernel”）：没选上、却会随之回收的孩子，在这里说出来。
+  // 回收一个 kernel 带走它整组（docs/explanation/recycling.rst 的“一组 kernel”）：没选上、却会随之回收的孩子，在这里说出来。
   const names = rows.map(([name]) => name)
   const picked = new Set(chosen.map(([name]) => name))
   const along = [...new Set(chosen.flatMap(([name]) => descendantsOf(names, name)))].filter(
