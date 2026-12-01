@@ -61,6 +61,8 @@ class _OwnInterpreter(KernelSpecManager):
                 "--ext",
                 "kernel_wait.in_kernel.figures",
             ),
+            # obj? 的说明打印出来，不写成 page payload：读的一方只读 IOPub。
+            *("--ext", "kernel_wait.in_kernel.pager"),
             *("--ext", "kernel_wait.in_kernel.history"),
             # 守护者来不及收尾就消失时，这一生自己收掉。
             *("--ext", "kernel_wait.in_kernel.lifeline"),

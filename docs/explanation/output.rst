@@ -45,6 +45,10 @@
        先打印、再 ``display`` 一张图、再打印，``stdout`` 是两行字，图单独在 ``outputs`` 里）；``history_manager.outputs`` 按先后存
        类型与 bundle，在 ipykernel 里收不全（:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）
      - 回看一格由 ``Outputs`` 照先后交出分段，图段用 IPython 自己的 ``RichOutput``
+   * - ``obj?``、``obj??`` 的说明由 IPython 的 ``show_in_pager`` 钩子交出；ipykernel 把它写成 ``execute_reply`` 的 ``payload``（``source`` 为
+       ``page``），不经 IOPub，Jupyter 的前端放进 pager。kernel-wait 的翻译器在 shell 通道上只读回复的状态，记录器只记 IOPub：实测
+       ``watches?`` 交回空的一页，``help(Kernels)`` 照常（kernel-wait#014）。终端里的 IPython 没有 pager 时把说明直接打印出来
+     - ``?`` 的说明在 kernel 里变成普通的输出流：不经守护者另读一份 payload，kernel 对象、这一生的历史与 ``Outputs`` 照常拿到同一串
 
 
 ## 推出的形状
@@ -65,6 +69,10 @@
 
 存的是原始数据，不翻译成任何一位读者的方言：不把图编成终端的转义序列，也不先挑一种表示。读的人有几种，挑法就有几种，
 存的只有一份。
+
+``obj?``、``obj??`` 的说明也是这一格的输出：人在 IPython 前敲 ``?`` 看得到说明，经 kernel-wait 的读者也要看得到。kernel 里的扩展把
+``show_in_pager`` 换成直接打印它的 ``text/plain``，像终端里没有 pager 的 IPython 那样；不分页，不等回答（Agent 没有键盘）。它于是
+是标准输出上的字，归它所在的那一格或那一眼，按先后并进这一串，每一位读者照常读到。
 
 ### 取：各扇门各取所需
 
@@ -179,6 +187,9 @@ Anthropic 没有。替读者转交一个它的宿主不认的字段，是借了�
 ``Wakeup.parts`` 交出。
 
 **照 ``%%capture`` 让写代码的人事先声明要接住哪一格。**事后补不上，接住的文字与图又分在两处；每一格本来就记在这一生的历史里。
+
+**守护者的翻译器读 ``execute_reply`` 里的 page payload，交进那一格的输出。**醒来那一页看得到，可这一生的历史与 ``Outputs`` 由 kernel
+里的记录器写，它只记 IOPub：同一份说明一处有、一处没有。在 kernel 里把它变成输出流，存的仍是一串。
 
 
 ## 借了谁的认识

@@ -540,6 +540,10 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 以及 ``kernel_wait.in_kernel.quiet``（IPython 扩展）：不进历史的执行，最后一行的值显示与否只看它自己转换以后的源码是否以
 分号结尾；进历史的执行照 IPython 读历史里最后一格，那正是它自己。
 
+以及 ``kernel_wait.in_kernel.pager``（IPython 扩展）：``obj?``、``obj??`` 的说明（IPython 的 ``show_in_pager`` 钩子）直接打印到
+标准输出，取它的 ``text/plain``，不分页；它于是是那一格或那一眼的输出。ipykernel 原来把它写成 ``execute_reply`` 的 page payload，
+不经 IOPub。
+
 以及 ``kernel_wait.in_kernel.history``（IPython 扩展）：把每一格的完整输出写进这一生的历史库。
 
 * 加载时包住 kernel 的 ``session.send``（kernel、展示、displayhook、标准输出与标准错误共用这一个 session）：交出
@@ -695,6 +699,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
   ``ipykernel_launcher``，参数 ``--ext kernel_wait.in_kernel.watches``、``--ext kernel_wait.in_kernel.wakeup``、``--ext kernel_wait.in_kernel.underscore``、``--ext kernel_wait.in_kernel.quiet``、
+  ``--ext kernel_wait.in_kernel.figures``、``--ext kernel_wait.in_kernel.pager``、
   ``--ext kernel_wait.in_kernel.history``、``--ext kernel_wait.in_kernel.lifeline``、``--ext kernel_wait.in_kernel.header``、``--ext kernel_wait.in_kernel.sideband``、
   ``--ext kernel_wait.in_kernel.kernels``、
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个

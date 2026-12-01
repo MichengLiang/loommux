@@ -27,7 +27,7 @@
    :F: kernel-wait：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_organization.py, test_outputs.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``cli.py`` [M]
@@ -229,6 +229,13 @@
 
 ``lifeline.py`` [S]
    :F: kernel 里：守护者不在了，这一生自己收掉。
+   :A: load_ipython_extension
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``pager.py`` [T]
+   :F: kernel 里：``obj?``、``obj??`` 的说明直接打印出来，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.pager``）。
    :A: load_ipython_extension
    :R: → ``-``
    :R: ← ``-``
@@ -545,6 +552,13 @@
    :F: 包的公开名字：导入子模块不改变它们指的东西。
    :A: ``-``
    :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_pager.py`` [T]
+   :F: ``obj?`` 与 ``obj??`` 的说明交到那一页（kernel-wait#014）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 
