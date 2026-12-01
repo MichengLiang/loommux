@@ -27,7 +27,7 @@
    :F: kernel-wait：格子只启动，等待在别处。
    :A: AwayUndeclaredError, Daemon, Kernel, McpDoor, NameTakenError, NoParentError, NotAKernelError, OperatedSinceError, Presence, SlashInNameError, TimelessPolicyError, Wakeup, cell, cell_finished, cell_part, cell_settled, create_app, daemon, glance_finished, glance_part, is_idle, look, notify, speaker, wait, watch_finished, watch_part
    :R: → application.py, http.py, kernel.py, mcp.py, presence.py, selection.py, sideband.py, waiting.py
-   :R: ← keepers.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py
+   :R: ← keepers.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_outputs.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``kernel.py`` [L]
@@ -428,6 +428,20 @@
    :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/reference/spec.rst 的"观察者的等"）。
    :A: ``-``
    :R: → waiting.py, events.py, kernel.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_watches.py`` [T]
+   :F: kernel 里的监视（docs/reference/spec.rst 的“kernel 里”）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_workbench.py`` [T]
+   :F: 在 IPython 里托管守护者：Hypermorph 的 Workbench 进入 ``kernel_wait.daemon``（docs/how-to/host.rst）。
+   :A: ``-``
+   :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 

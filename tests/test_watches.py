@@ -1,0 +1,80 @@
+"""kernel 里的监视（docs/reference/spec.rst 的“kernel 里”）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
+
+这几段原先只有旅程走到（docs/explanation/testing.rst 的“门禁”）；旅程是一条长路，失败时指不到合同，所以各有一条。
+"""
+
+import anyio
+
+import kernel_wait
+
+
+async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the_registered_code(idle_kernel) -> None:
+    source = "async def job():\n    raise RuntimeError('boom 7')\nwatches.start('w', job())"
+    async with idle_kernel() as build:
+        woke = await kernel_wait.cell(build, source, watches=("w",), timeout=20, silence=20)
+        assert woke.reason == "reached", woke
+        watch = woke.state["watches"]["w"]
+        assert (watch["status"], watch["error"]) == ("error", "RuntimeError: boom 7"), watch
+        # 回溯从被登记的那段代码起：监视自己的 await 那一帧不说任何事，不在里面。
+        assert "in job" in watch["output"] and "RuntimeError: boom 7" in watch["output"], watch["output"]
+        assert "kernel_wait/watches.py" not in watch["output"], watch["output"]
+
+
+async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(idle_kernel, gate) -> None:
+    # 监视停在一扇永远不开的门上：它只会因为取消而结束。
+    never = gate("never")
+    body = "\n".join(f"    {line}" for line in never.awaits.splitlines())
+    async with idle_kernel() as build:
+        registered = await kernel_wait.cell(build, f"async def job():\n{body}\nwatches.start('w', job())", timeout=20)
+        assert registered.state["cell"]["status"] == "ok", registered
+        woken: list[kernel_wait.Wakeup] = []
+
+        async def waits() -> None:
+            woken.append(await kernel_wait.wait(build, watches=["w"], timeout=20, silence=20))
+
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(waits)
+            # 等的一方先等上，再取消：取消发生在它开始等之后。取消在主壳里做：监视跑在 kernel 主线程的事件循环上。
+            await anyio.wait_all_tasks_blocked()
+            cancelled = await kernel_wait.cell(build, "watches['w'].cancel()", timeout=20)
+            assert cancelled.state["cell"]["status"] == "ok", cancelled
+        (woke,) = woken
+        assert woke.reason == "reached", woke
+        assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
+
+
+async def test_a_watch_that_returns_a_value_shows_it(idle_kernel) -> None:
+    source = "async def job():\n    return 41 + 1\nwatches.start('w', job())"
+    async with idle_kernel() as build:
+        woke = await kernel_wait.cell(build, source, watches=("w",), timeout=20, silence=20)
+        assert woke.reason == "reached", woke
+        assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", "42\n"), woke
+
+
+async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_closed(idle_kernel, gate) -> None:
+    held = gate("held")
+    body = "\n".join(f"    {line}" for line in held.awaits.splitlines())
+    # 第二次登记被拒；被拒的协程若没关掉，回收它时解释器报“从未被等待”。在同一格里回收并收下警告，看有没有。
+    again = (
+        "import gc, warnings\n"
+        "with warnings.catch_warnings(record=True) as caught:\n"
+        "    warnings.simplefilter('always')\n"
+        "    try:\n"
+        "        watches.start('w', job())\n"
+        "    except ValueError as refused:\n"
+        "        print(refused)\n"
+        "    gc.collect()\n"
+        "print([str(w.message) for w in caught if 'never awaited' in str(w.message)])"
+    )
+    async with idle_kernel() as build:
+        first = await kernel_wait.cell(build, f"async def job():\n{body}\nwatches.start('w', job())", timeout=20)
+        assert first.state["cell"]["status"] == "ok", first
+        try:
+            refused = await kernel_wait.cell(build, again, timeout=20)
+            assert refused.state["cell"]["status"] == "ok", refused
+            assert refused.output == "监视 'w' 还在运行：先取消它，或者换一个名字\n[]\n", refused
+            assert refused.state["watches"]["w"]["status"] == "running", refused
+        finally:
+            held.open()
+        done = await kernel_wait.wait(build, watches=["w"], timeout=20, silence=20)
+        assert done.reason == "reached" and done.state["watches"]["w"]["status"] == "ok", done
