@@ -597,7 +597,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_watches.py`` [T]
+``test_watches.py`` [S]
    :F: kernel 里的监视（:ref:`kernel-wait 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/

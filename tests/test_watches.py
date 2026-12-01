@@ -63,3 +63,40 @@ async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_t
         woke = await kernel_wait.wait(build, watches=["w"], timeout=20, silence=20)
         assert woke.reason == "reached", woke
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
+
+
+async def test_a_watch_that_returns_a_value_shows_it(idle_kernel) -> None:
+    source = "async def job():\n    return 41 + 1\nwatches.start('w', job())"
+    async with idle_kernel() as build:
+        woke = await kernel_wait.cell(build, source, watches=("w",), timeout=20, silence=20)
+        assert woke.reason == "reached", woke
+        assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", "42\n"), woke
+
+
+async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_closed(idle_kernel, gate) -> None:
+    held = gate("held")
+    body = "\n".join(f"    {line}" for line in held.awaits.splitlines())
+    # 第二次登记被拒；被拒的协程若没关掉，回收它时解释器报“从未被等待”。在同一格里回收并收下警告，看有没有。
+    again = (
+        "import gc, warnings\n"
+        "with warnings.catch_warnings(record=True) as caught:\n"
+        "    warnings.simplefilter('always')\n"
+        "    try:\n"
+        "        watches.start('w', job())\n"
+        "    except ValueError as refused:\n"
+        "        print(refused)\n"
+        "    gc.collect()\n"
+        "print([str(w.message) for w in caught if 'never awaited' in str(w.message)])"
+    )
+    async with idle_kernel() as build:
+        first = await kernel_wait.cell(build, f"async def job():\n{body}\nwatches.start('w', job())", timeout=20)
+        assert first.state["cell"]["status"] == "ok", first
+        try:
+            refused = await kernel_wait.cell(build, again, timeout=20)
+            assert refused.state["cell"]["status"] == "ok", refused
+            assert refused.output == "监视 'w' 还在运行：先取消它，或者换一个名字\n[]\n", refused
+            assert refused.state["watches"]["w"]["status"] == "running", refused
+        finally:
+            held.open()
+        done = await kernel_wait.wait(build, watches=["w"], timeout=20, silence=20)
+        assert done.reason == "reached" and done.state["watches"]["w"]["status"] == "ok", done
