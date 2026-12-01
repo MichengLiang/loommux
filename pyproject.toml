@@ -224,3 +224,5 @@ pytest = ["-n", "8", "--dist", "worksteal", "--cov", "--cov-report=term-missing"
 # 门禁的指纹要算上的项目外目录：旅程（tests/test_story.py 跑它）把体征当开机文件装进每个 kernel，体征改了，同一棵树的
 # 旅程也可能变（docs/explanation/testing.rst 的“门禁”）。
 inputs = ["../../.aktant/vitals_ipython"]
+# docs/ 以外的文章：贡献指南在项目根（与 Hypermorph 一样），照样受文章检查、进名表、跑例子（它的图查询就是例子）。
+articles = ["CONTRIBUTING.rst"]

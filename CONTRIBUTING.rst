@@ -1,0 +1,280 @@
+# 贡献指南
+
+这一篇给改 kernel-wait 的人。kernel-wait 的一次贡献同时维护代码、文档与证据：代码是此刻的样子，设计文档说它为什么是这个形状，
+测试与旅程是它守住承诺的证据，三样说的是同一件事。
+
+## 先读什么
+
+先读 :doc:`/explanation/design`（为什么是这个形状）与 :doc:`/explanation/architecture`（每一行代码住在哪个包、包之间谁能认识谁），
+再查 :doc:`/reference/spec`（每个对象、命令与消息的准确含义）。``docs/map.rst`` 是每个文件一段的地图，从源码算出：
+职责、导出的名字、依赖的两头与读代码读不出的约束；:doc:`/reference/api` 从 docstring 取出全部公开对象。
+
+按要改的东西找入口：
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 26 40
+
+   * - 要改的
+     - 代码
+     - 设计
+   * - 格子头的语言、旁路消息的格式、交付的上界、Jupyter 消息怎样译成事件、环境变量与固定身份、守护者对外的错误
+     - ``contract/``
+     - :ref:`格子头：提交与等待写在一起`、:ref:`交付：产出原样，交到读的人眼前那一次有上界`、:ref:`读者把 Jupyter 消息译成事件`、
+       :ref:`环境的话：信封、上界与来源`
+   * - daemon 对象、kernel 对象、监督、进程与 cgroup、看板、筛选与回收、在场簿
+     - ``keeper/``
+     - :ref:`kernel 对象只放此刻`、:ref:`监督看已经提交的状态`、:ref:`一生一个 cgroup`、:ref:`看板：守护者去问，大家来看`、
+       :ref:`最后操作与回收`、:ref:`在场：有人一直踩，就别收`
+   * - 等待、闹钟与醒来那一页
+     - ``observer/``
+     - :ref:`等待属于观察者`、:ref:`醒来那一页：一行元信息，下面原样`
+   * - 对象协议、交回那一页的路由、按住、MCP 门、页面
+     - ``door/``、``web/``
+     - :ref:`Agent 那扇门与自己的页面`、:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`
+   * - kernel 里：监视、记录器与 ``Outputs``、看一眼不改 ``_``、守夜人、``Kernels``
+     - ``in_kernel/``
+     - :ref:`这一生的历史`、:ref:`看一眼：不走格子的一扇门`、:ref:`守护者不在了，这一生自己收掉`、
+       :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`
+   * - 命令行
+     - ``cli.py``、``help.json``、``oneshot.json``
+     - :ref:`命令行：每一样公共能力一条命令`
+   * - 守护进程的入口
+     - ``serving.py``
+     - :ref:`守护者是一个宿主持有的应用`
+   * - 测试
+     - ``tests/``
+     - :doc:`/explanation/testing`
+
+代码路径以 ``src/kernel_wait/`` 为基准。新写的代码落在哪个包，问它在哪个进程里跑；几处都照它说话的，进 ``contract``。
+
+## 工作台
+
+在 IPython kernel 里接着干这个项目，kernel 新开或重启以后：
+
+.. code-block:: text
+
+   %run /home/t103o/workbench/poc/kernel-wait/maintenance/workbench.ipy
+
+它重建路径、命令对象、受检提交（门禁是 ``just check``）与上游订阅。订阅的是 kernel-wait 还在等的上游讨论串：修好以后这里有
+东西要删或要改的那几个，每一条为什么在等写在配方里。哪一个有了动静，单元格末尾提醒一行，并指到引用它的地方，所以文档与
+代码里引用上游写完整链接。
+
+主 kernel 不 import 正在改的 ``kernel_wait``：已经加载的类对不上改过的模块。试改过的代码走新进程（``just check``、``just story``）
+或子 kernel。
+
+## 命令
+
+.. code-block:: sh
+
+   just t         # 改代码中：单元层，串行，几秒；just t tests/test_look.py 跑这些路径里的全部测试，8 个 worker
+   just test      # 全部测试，8 个 worker，不量覆盖率；参数原样交给 pytest
+   just stress    # 偶发时、改了并发与收尾的代码时：只给两个核跑全量
+   just check     # 门禁：docparts check（代码、测试、地图、文章、文章里的例子、源码包；输入没变时只报一行）
+                  # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、副本的离线核对、起真守护进程的浏览器冒烟
+   just map       # 改了源码以后重算 docs/map.rst
+   just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
+   just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
+   just web       # 构建页面到 src/kernel_wait/browser（不进 Git）
+   just serve     # 先构建页面，再起守护进程：http://127.0.0.1:8811/ 是页面，/inspector 是检查器
+
+测试分几层、写新测试用哪个夹具、怎样等、什么时候跑什么，见 :doc:`/explanation/testing`。门禁专用的 pytest 参数（并行与覆盖率）
+写在 ``pyproject.toml`` 的 ``[tool.docparts] pytest``，平时的 pytest 不背它们。包之间的方向由 ``pyproject.toml`` 的
+``[tool.importlinter]`` 写成合同，一条测试跑 ``lint-imports``，所以它在门禁里（:doc:`/explanation/architecture` 的“由什么守着”）。
+
+## 写法
+
+文章、问题记录、差距报告与 docstring 都照 docparts 的方言写：井号标题、行内标记紧贴汉字、引用写标题。写法的全文在 docparts 的
+阅读文档里（下一节的表），这里只写 kernel-wait 自己的几条。
+
+引用一律写成 reST，检查认得它、quire 的图上连得上它：
+
+* 一节写 ``:ref:``，写它的标题全文；标题重名、检查报歧义时，照诊断往上补一级，用 ``::`` 隔开，中间的层不跳过。
+* 一篇写 ``:doc:``；一个 Python 对象写 py 角色（``:func:``、``:class:``、``:meth:``……），名字写全名或所在模块里的短名。
+* 一份问题记录写 ``名字#编号``：``kernel-wait#004``、``Hypermorph#112``；上游的讨论串写完整链接（工作台的订阅凭它找到引用处）。
+
+不写“design.rst 的‘在场’”这种自由文字：它不受检，标题一改就悄悄断了，图上也看不见它。
+
+注释只写这一行、这几行为什么这样，读代码读不出的那一点。一整个函数、一个模块为什么是这个形状，出处写在它的 docstring 里，用
+``:ref:`` 指到设计文档的那一节：引用的主语是包住它的那个容器，quire 也这样记。读代码读不出、又错不得的约束，照 docparts 的约束
+写法写：行内的 ``# constraint:``（改了那一行就要重新签收），对象级的 ``:constraint:`` 配一行指向能反驳它的测试
+``:constraint-test:``；它们出现在地图上那个文件的约束一栏里。
+
+## 工具链的说明书
+
+kernel-wait 站在几件工作区的工具上。各自的用法只在它们自己的阅读文档里写一份；要用哪件，就读哪一份：
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 42 30
+
+   * - 要做的事
+     - 读
+     - 工具
+   * - 跑门禁、重算地图、拼阅读文档、写文章与 docstring 的方言
+     - ``/home/t103o/workbench/projects/docparts/docs/reading.txt``
+     - docparts
+   * - 开一份问题记录，或给别的项目寄一份
+     - ``/home/t103o/workbench/projects/docparts/docs/reading-issues.txt``
+     - docparts 的问题簿
+   * - 写差距报告、补一条差距
+     - ``/home/t103o/workbench/projects/docparts/docs/reading-gaps.txt``
+     - docparts 的差距报告
+   * - 手头一件事要读几篇里的几节，临时拼成一页
+     - ``/home/t103o/workbench/projects/docparts/docs/reading-assemble.txt``
+     - docparts 的 ``assemble``
+   * - 把仓库投影成一张图，用 SPARQL 查
+     - ``/home/t103o/workbench/projects/quire/docs/reading.txt``
+     - quire（书帖）
+   * - 测试的分层守卫与资源守卫
+     - ``/home/t103o/workbench/projects/testguards/docs/reading.txt``
+     - testguards
+   * - 包之间的方向写成合同
+     - https://import-linter.readthedocs.io/en/stable/
+     - import-linter
+   * - 活对象、Runtime、客户端、门与 MCP 投影：kernel-wait 站在它上面
+     - ``/home/t103o/workbench/playground/Hypermorph/docs/reading.txt``
+     - Hypermorph
+   * - 一次工作的桌面、受检提交、分身与伙伴
+     - ``/home/t103o/workbench/.aktant/hora/docs/reading.txt``
+     - hora
+
+## 用图查交叉信息
+
+项目根的 ``.quire/config.toml`` 把 kernel-wait 投影成一张 RDF 1.2 的图：Python 前端读代码与 docstring，reST 前端读文档与问题记录，
+每个模块、类、函数与每一节都是一个容器，导入、调用、引用都是图上的边，边上记着写在哪一个文件的哪一行。代码、测试与文档在同一张图上
+互相指着，跨几种文字的问题就是一条 SPARQL。词与查询的写法见 quire 的阅读文档；下面几条是在这个项目上常问的。
+
+先投影，装进 pyoxigraph：
+
+.. doctest::
+
+   >>> from quire.repository import project_repository
+   >>> graph = project_repository(".", cache=False).store()
+   >>> PREFIX = """
+   ... PREFIX cm: <https://example.org/container-model#>
+   ... PREFIX rst: <https://example.org/docparts/rest#>
+   ... PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+   ... PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+   ... """
+   >>> def rows(query):
+   ...     result = graph.query(PREFIX + query)
+   ...     names = [variable.value for variable in result.variables]
+   ...     return [tuple(row[name].value for name in names) for row in result]
+
+改一节设计之前，先问谁指着它：改了它，这些地方都要再读一遍。
+
+.. doctest::
+
+   >>> pointing = rows("""SELECT DISTINCT ?file ?line WHERE {
+   ...   ?section rdfs:label "等待属于观察者" .
+   ...   ?occurrence rdf:reifies <<( ?from ?relation ?section )>> ; cm:file ?file ; cm:startLine ?line .
+   ... }""")
+   >>> bool(pointing)
+   True
+
+下面两条是不变量，答案应当是空的；不空时，交回的就是工作单。
+
+写下的 ``:ref:`` 与 ``:doc:`` 都对得上一节、一篇：
+
+.. doctest::
+
+   >>> rows("""SELECT ?file ?line ?written WHERE {
+   ...   ?occurrence cm:relation ?relation ; cm:file ?file ; cm:startLine ?line ; cm:raw ?written .
+   ...   VALUES ?relation { rst:ref rst:doc }
+   ...   FILTER NOT EXISTS { ?occurrence rdf:reifies ?edge }
+   ... } ORDER BY ?file ?line""")
+   []
+
+spec 的每一节是一份承诺，每一份都有测试指着它，或指着它下面的某一节：
+
+.. doctest::
+   :options: +SKIP
+
+   >>> rows("""SELECT ?promise WHERE {
+   ...   ?section a rst:Section ; cm:file "docs/reference/spec.rst" ; rdfs:label ?promise .
+   ...   FILTER NOT EXISTS {
+   ...     ?section cm:contains* ?covered .
+   ...     ?occurrence rdf:reifies <<( ?test ?relation ?covered )>> ; cm:file ?file .
+   ...     FILTER(STRSTARTS(?file, "tests/"))
+   ...   }
+   ... } ORDER BY ?promise""")
+   []
+
+图是派生物：源码与文档才是真值，图随时重投（不给 ``cache=False`` 时结果落在 ``.quire/cache/``，被 git 忽略）。
+
+## 项目的记忆按时态分
+
+一样东西会不会随时间变，决定它住在哪里；一个位置只放一种时态，同一件事不写两份。分法与理由见 docparts 的
+``docs/explanation/tenses.rst``，本项目照它：
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 50 20
+
+   * - 位置
+     - 放什么
+     - 寿命
+   * - 设计文档（``docs/explanation/`` 与参考、操作指南）
+     - 应然：东西应该长什么样、为什么，考虑过、因何不取；不写进度
+     - 随设计
+   * - 代码、测试与旅程
+     - 实然：此刻的样子，测试与旅程是它的证据
+     - 随代码
+   * - 本指南与 ``maintenance/``
+     - 在这里怎样干活
+     - 随项目
+   * - ``docs/gaps/``
+     - 应然与实然之差：一次勘察写下差在哪，补上一条删一条
+     - 补完删掉
+   * - ``docs/issues/``
+     - 一件报来的事，带着复现与“修复要守住的”
+     - 解决、不做或重复时关闭
+   * - git
+     - 发生过什么、为什么那样改：提交正文
+     - 永久
+   * - ``tmp/``
+     - 工作中的中间产物：实验、复现、伙伴的委托目录
+     - 用完就删；已提交的文字不指向它
+
+## 提交
+
+一个工作包一个提交，经工作台配方里的受检提交，门禁随提交跑。提交只含可以明确归属这一包的路径（``git commit --only -- <路径>``，
+新文件先跟踪）。标题概括动作与对象；正文写触发它的使用过程或失败、采用的设计与它依赖的条件、同步了哪些调用方与文档、实际跑了
+哪些验证与结果。
+
+一个工作包完成时确认：
+
+* 源码与说明独立解释得了行为与依据；引用都写成 reST，用图查的两条不变量是空的。
+* 回归覆盖触发条件；新写或改过的测试，结论只取决于被测的树（:doc:`/explanation/testing`）。
+* 设计文档与代码一致；补上的差距已从差距报告里删掉。
+* 改过的命令行生成物（``just terminal``）、阅读文档（``just reading``）与地图（``just map``）已经重写。
+* 进程、连接与临时服务都收了，``tmp/`` 里自己建的东西已删。
+
+## 页面工程
+
+页面工程在 ``src/kernel_wait/web``，是项目根 pnpm 工作区里的一个包，锁文件在项目根。``just web`` 建一条符号链接
+``web/hypermorph`` 指向已安装的 hypermorph 包里的 ``javascript/``（``@hypermorph/view``、``@hypermorph/state`` 与渲染组件的
+registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
+
+壳、设置页与几件原子拷自 ``poc/reui-poc``，渲染组件（``components/live/``）拷自 SDK 的 registry；来源与每个副本的哈希记在
+``web/vendored.json``。有意保留的本地差异登记在它的 ``modified``，附理由。来源修了缺陷、提交以后再同步：
+
+.. code-block:: sh
+
+   # 在 src/kernel_wait/web 执行
+   node scripts/vendor.mjs . --commit <reui-poc 的提交>   # 壳跟到来源的这个提交；SDK 的组件按当前装着的包同步
+   node scripts/vendor.mjs . --check                       # 离线核对副本与账本一致（just check 里也跑）
+
+公共壳的缺陷回 reui-poc 修，SDK 渲染组件的缺陷回 Hypermorph 修，不在副本里改。同步合同见
+``poc/reui-poc/docs/design/vendoring.md``。
+
+## 环境
+
+kernel-wait 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
+守护者的解释器启动，经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）。只在 Linux（WSL2）上跑过。
+
+## 仓库
+
+kernel-wait 有自己的 git 仓库，提交、门禁与历史都在这里；在这个项目上干活只管这一个仓库。外层的 workbench 仓库怎样对待
+``poc/`` 不归这个项目管，收尾时不去那里登记或提交。

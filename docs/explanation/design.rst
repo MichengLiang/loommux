@@ -207,17 +207,18 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
 
 ## 推出的形状
 
-整个系统分在三个地方，各自的代码在各自的文件里：
+整个系统分在三个地方，加上守护者对外的门。每一行代码住在哪个包里、包之间谁能认识谁，见 :doc:`architecture`；哪个文件在哪，
+由 ``docs/map.rst`` 从源码算出，这里不列。
 
 .. code-block:: text
 
-   观察者（IPython 里的函数、HTTP 请求、MCP、浏览器） waiting.py · delivery.py · header.py · http.py · attendance.py · mcp.py · web/
+   观察者（IPython 里的函数、HTTP 请求、MCP、浏览器）
        │  观察、按按钮；自己决定等多久；醒来那一页按交付规则交出输出
        ▼
-   守护者（一个 Python 对象；托在进程里就是守护进程）  application.py · kernel.py · board.py · recycling.py · reader.py · process.py
+   守护者（一个 Python 对象；托在进程里就是守护进程；门开在它前面）
        │  拉起、读消息、归成此刻；每一生一个 cgroup
        ▼
-   kernel（ipykernel 进程）                            watches.py · wakeup.py · underscore.py · history.py · lifeline.py · sideband.py · header.py · kernels.py
+   kernel（ipykernel 进程）
           格子只启动；监视在事件循环上跑，自己说话；每一格的完整输出记进这一生的历史，Outputs 读它；格子头在这里化掉；
           环境的话带上说话的地方；守护者不在了，这一生自己收掉；Kernels 连回守护者，管别的 kernel
 
@@ -1054,7 +1055,7 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 * 对象的命令由 Hypermorph 的 ``hypermorph.oneshot`` 从描述投影：``daemon`` 的 ``create``、``set_recycle_when``，看板的
   ``select``，每个 kernel 的 ``submit``、``look``、``history``、``interrupt``、``restart``、``recycle``，外加 SDK 给每个对象的
   ``snapshot`` 与 ``watch``。子命令名、参数名、说明与输入写法取自描述，也就是“在声明处说话”写下的注解与 docstring；
-  它们只在源码改动时变，所以开发时把 ``Daemon``、``Board``、``Kernel`` 三个类的描述写成生成物 ``kernel_wait/oneshot.json``，
+  它们只在源码改动时变，所以开发时把 ``Daemon``、``Board``、``Kernel``、``Presence`` 四个类的描述写成生成物 ``kernel_wait/oneshot.json``，
   随包发出，测试核对它与源码一致。运行时读它挂到 argparse 树上，帮助不连服务；一条命令取一次描述核对契约，再打一次
   逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
   ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``KERNEL_WAIT_URL``，没有时是

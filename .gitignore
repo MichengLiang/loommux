@@ -17,3 +17,6 @@ node_modules/
 src/kernel_wait/browser/
 src/kernel_wait/web/hypermorph
 src/kernel_wait/web/test-results/
+
+# quire 投影的缓存：从源码与配置算出，删了只是重投。
+.quire/cache/
