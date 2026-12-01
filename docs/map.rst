@@ -141,18 +141,18 @@
 
 ## src/kernel_wait/door/mcp
 
+``sessions.py`` [S]
+   :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
+   :A: SESSION_HEADER, Default, Sessions, ObserveSessions
+   :R: → attendance.py
+   :R: ← door.py, tools.py, test_mcp.py
+   :S: ``-``
+
 ``door.py`` [T]
    :F: MCP 门：宿主只会说 MCP 的 Agent 管自己手上的 kernel，会话记得默认（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
    :A: McpDoor
    :R: → sessions.py, tools.py
    :R: ← app.py, serving.py
-   :S: ``-``
-
-``sessions.py`` [S]
-   :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
-   :A: SESSION_HEADER, Default, Sessions, ObserveSessions
-   :R: → attendance.py
-   :R: ← door.py, tools.py
    :S: ``-``
 
 ``tools.py`` [M]
@@ -257,18 +257,18 @@
    :R: ← application.py, board.py, daemon_object.py, recycling.py, serving.py, test_recycling.py, test_selection.py
    :S: ``-``
 
+``presence.py`` [S]
+   :F: 在场簿：使用者对守护者说“我还在，别收”的地方（:ref:`在场：有人一直踩，就别收`）。
+   :A: Seen, Arrived, Left, Presence
+   :R: → refusals.py, state.py
+   :R: ← attendance.py, application.py, board.py, test_mcp.py, test_presence.py, test_recycling.py
+   :S: ``-``
+
 ``daemon_object.py`` [S]
    :F: ``daemon`` 对象：申请 kernel 的地方，与自动回收存下的策略。
    :A: checked_policy, Daemon
    :R: → refusals.py, selection.py
    :R: ← application.py, keepers.py, test_groups.py, test_reaping.py, test_recycling.py
-   :S: ``-``
-
-``presence.py`` [S]
-   :F: 在场簿：使用者对守护者说“我还在，别收”的地方（:ref:`在场：有人一直踩，就别收`）。
-   :A: Seen, Arrived, Left, Presence
-   :R: → refusals.py, state.py
-   :R: ← attendance.py, application.py, board.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``board.py`` [M]
@@ -492,10 +492,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_mcp.py`` [S]
+``test_mcp.py`` [M]
    :F: MCP 门（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）：会话记得默认，流开着就替会话按住默认的那一台。
    :A: ``-``
-   :R: → kernel_wait/, names.py
+   :R: → kernel_wait/, names.py, sessions.py, presence.py
    :R: ← ``-``
    :S: ``-``
 

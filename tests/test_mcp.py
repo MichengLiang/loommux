@@ -13,12 +13,16 @@ from typing import Any
 
 import anyio
 import doors
+import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
-from hypermorph import ObjectHandle, PythonClient
+from hypermorph import ObjectHandle, PythonClient, Runtime
+from keepers import nobody_stops
 
 import kernel_wait
 from kernel_wait.contract.names import DAEMON_ID, PRESENCE_ID
+from kernel_wait.door.mcp.sessions import Default, Sessions
+from kernel_wait.keeper.presence import Arrived, Left, Presence
 
 
 @asynccontextmanager
@@ -135,12 +139,64 @@ async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path:
         assert set(kernels) >= {"a", "b"}
 
 
-async def test_the_daemon_ends_sessions_and_lets_go_before_it_closes_kernels(tmp_path: Path, daemon) -> None:
-    # 守护者收尾时会话还连着：会话管理先结束各条流、松开按住，再收 kernel；不挂住，也不在收掉的 kernel 上投“走了”。
-    # 客户端在外层：门先关，它后结束（发 DELETE 连不上，只记一条日志）。
-    async with AsyncExitStack() as outside:
-        with anyio.fail_after(30):
-            async with _door(daemon, tmp_path) as (url, client):
-                session = await outside.enter_async_context(_session(url))
-                assert not (await _call(session, "use", name="a", create=True, cwd=str(tmp_path)))[0]
-                await _attendees(client, lambda kernels: _held(kernels, "a") == 1)
+async def test_a_recycled_default_is_not_held_again_and_a_stale_default_holds_nothing(tmp_path: Path, daemon) -> None:
+    door = kernel_wait.McpDoor()
+    async with daemon(mcp=door) as hosted:
+        app = kernel_wait.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
+        async with doors.serving(hosted.runtime, app) as url, _session(f"{url}/mcp/") as session:
+            assert not (await _call(session, "use", name="a", create=True, cwd=str(tmp_path)))[0]
+            await _attendees(hosted.client, lambda kernels: _held(kernels, "a") == 1)
+            stale = Default("a", hosted.runtime.describe("a").life)
+            old = await hosted.client.get("a")
+            await old.recycle()
+            assert (await kernel_wait.wait(old, lambda _: False, timeout=30)).reason == "ended"
+            # 同名再开的是新的一生。会话的流还开着、默认记的是旧的一生：按住随回收结束，不落到新的一生上。
+            await hosted.kernel("a")
+            await anyio.wait_all_tasks_blocked()
+            assert "a" not in (await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"]
+
+            # 流重开（SDK 断线重连）时门照此刻摆正按住：默认记的那一生已经不在，不按；记的是此刻这一生才按。
+            # 在场簿只按名字收“来了一位”，旧的一生若按下去，就落在同名的新一生上。
+            sessions = Sessions()
+            sessions.runtime = hosted.runtime
+            async with anyio.create_task_group() as tasks:
+                sessions.tasks = tasks
+                for key, default in (("stale", stale), ("current", Default("a", hosted.runtime.describe("a").life))):
+                    entry = sessions.session(key)
+                    entry.default, entry.streams = default, 1
+                    sessions.settle(entry)
+                await anyio.wait_all_tasks_blocked()
+                assert _held((await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"], "a") == 1
+                tasks.cancel_scope.cancel()
+
+
+@pytest.mark.integration
+async def test_leaving_the_daemon_lets_go_of_holds_while_the_kernels_are_still_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """守护者收尾时 MCP 门先结束会话、松开按住，再收 kernel：在场簿收到“走了”的那一刻，那一台还开着、不在回收。
+
+    服务器在守护者外面，与 ``kernel-wait serve`` 一样：应用先退出，网络后排空，守护者收尾时会话的流还开着。在场簿处理“走了”
+    的那一刻，用它自己同步问的 ``_life_of`` 读那一台，次序就不取决于观察者赶不赶得上看到中间那一版。
+    """
+
+    at_left: list[bool] = []
+    receive = Presence._receive
+
+    def receiving(self: Presence, message: Arrived | Left, sender: str | None) -> None:
+        if isinstance(message, Left):
+            at_left.append(self._life_of(message.name) is not None)
+        receive(self, message, sender)
+
+    monkeypatch.setattr(Presence, "_receive", receiving)
+    async with Runtime() as runtime, PythonClient.local(runtime) as client:
+        door = kernel_wait.McpDoor()
+        app = kernel_wait.create_app(runtime, browser=tmp_path / "unbuilt", mcp=door)
+        with anyio.fail_after(60):
+            # 客户端在守护者外层：门先关，它后结束（发 DELETE 得到 503，只记一条日志）。
+            async with doors.serving(runtime, app) as url, AsyncExitStack() as outside:
+                async with kernel_wait.daemon(runtime, nobody_stops, mcp=door):
+                    session = await outside.enter_async_context(_session(f"{url}/mcp/"))
+                    assert not (await _call(session, "use", name="a", create=True, cwd=str(tmp_path)))[0]
+                    await _attendees(client, lambda kernels: _held(kernels, "a") == 1)
+    assert at_left == [True]

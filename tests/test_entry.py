@@ -3,6 +3,8 @@
 起真实的守护进程。托管它的一方只读这一行，不去探端口：报出来时已经连得上。
 
 见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
+
+证明的规格：:ref:`MCP 门 <kernel-wait 规格::MCP 门>`（``kernel-wait serve`` 总带着它）。
 """
 
 import re
@@ -14,6 +16,8 @@ import anyio
 import httpx
 import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import PythonClient
 
 
@@ -56,6 +60,9 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
                         "undeclared": {"idle_minutes": 60, "away_minutes": None, "running": "include"},
                         "declared": {"idle_minutes": None, "away_minutes": 30, "running": "include"},
                     }
+            # serve 总带着 MCP 门，守护者在服务期间进入它的会话管理：/mcp/ 回答，不是 503。
+            async with Client(StreamableHttpTransport(f"{address}/mcp/"), timeout=30) as session:
+                assert {tool.name for tool in await session.list_tools()} >= {"use", "cell", "look", "wait"}
         finally:
             # 进程已经自己退出时（例如参数不认得）不再发信号：退出码才是要看的原因。
             if server.returncode is None:

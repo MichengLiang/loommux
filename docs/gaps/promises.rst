@@ -10,20 +10,6 @@
 
 每一条动手之前先复现：没有证据不等于代码错了，补的可能只是一条测试。
 
-## kernel-wait serve 总带 MCP 门没有证据
-
-:设计: ``docs/reference/spec.rst`` ``kernel-wait 规格::MCP 门``
-:涉及: ``src/kernel_wait/serving.py``
-
-规格说 kernel-wait serve 总带着 MCP 门，会话管理进入期之外 /mcp 回 503。test_mcp 自己装配门与守护者，生产入口 serving.py 这条路没有测试。
-
-## MCP 的按住随回收松开、不按旧的一生
-
-:设计: ``docs/reference/spec.rst`` ``kernel-wait 规格::MCP 门``
-:涉及: ``src/kernel_wait/door/mcp/sessions.py``
-
-规格说默认的那一台被回收或结束时按住随之结束，默认记下的那一生已经不在时不按，守护者收尾时先结束会话、松开按住再收 kernel。门上的 attend 有对应测试（test_door::test_a_recycled_kernel_ends_its_holds…），MCP 走自己的一段，没有测试；test_mcp 的收尾那条只断言不挂住。
-
 ## cgroup 守卫在就绪路径上的 failed 分支
 
 :设计: ``docs/reference/spec.rst`` ``kernel-wait 规格::kernel 进程``
