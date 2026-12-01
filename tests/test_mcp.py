@@ -5,11 +5,12 @@
 证明的规格：:ref:`MCP 门 <kernel-wait 规格::MCP 门>`。
 """
 
+import inspect
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import anyio
 import doors
@@ -21,8 +22,11 @@ from keepers import nobody_stops
 
 import kernel_wait
 from kernel_wait.contract.names import DAEMON_ID, PRESENCE_ID
+from kernel_wait.door.mcp import tools as mcp_tools
 from kernel_wait.door.mcp.sessions import Default, Sessions
+from kernel_wait.keeper.kernel import Kernel
 from kernel_wait.keeper.presence import Arrived, Left, Presence
+from kernel_wait.observer import waiting
 
 
 @asynccontextmanager
@@ -77,6 +81,25 @@ async def _attendees(client: PythonClient, predicate: Callable[[dict[str, Any]],
 
 def _held(kernels: dict[str, Any], name: str) -> int:
     return kernels.get(name, {}).get("attendees", 0)
+
+
+async def test_the_words_are_the_shared_text_then_the_doors_own() -> None:
+    # 说明一份正文（:ref:`说明：一份正文，各扇门各自读`）：instructions 是包的 docstring，工具描述是同名函数或 Kernel
+    # 同名命令的 docstring，MCP 门自己的那几句接在后面。工具表在进程里建，不起服务、不连 kernel。
+    async with Client(mcp_tools.server(Sessions(), cast("Runtime", None))) as session:
+        instructions = session.initialize_result.instructions if session.initialize_result else None
+        described = {tool.name: tool.description or "" for tool in await session.list_tools()}
+    assert instructions is not None and instructions.startswith(f"{inspect.getdoc(kernel_wait)}\n\n**经 MCP。**")
+    bodies: dict[str, object] = {
+        "cell": waiting.cell,
+        "look": waiting.look,
+        "wait": waiting.wait,
+        "interrupt": Kernel.interrupt,
+        "restart": Kernel.restart,
+        "recycle": Kernel.recycle,
+    }
+    for name, body in bodies.items():
+        assert described[name].startswith(f"{inspect.getdoc(body)}\n\n**经 MCP。**"), name
 
 
 async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_another(tmp_path: Path, daemon) -> None:

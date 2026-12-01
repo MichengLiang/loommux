@@ -1,7 +1,12 @@
-"""MCP 的工具表：只投管自己 kernel 的几样；``cell``、``look``、``wait`` 调观察者的同一组函数，交回同一页。"""
+"""MCP 的工具表：只投管自己 kernel 的几样；``cell``、``look``、``wait`` 调观察者的同一组函数，交回同一页。
+
+说明不在这里另写：instructions 是 ``kernel_wait`` 包的 docstring，工具描述是同名函数或 ``Kernel`` 同名命令的 docstring，
+各自后面接 MCP 门自己的那几句（:ref:`说明：一份正文，各扇门各自读`）。只有 ``use`` 是这扇门自己的工具，它的说明写在这里。
+"""
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, cast
 
@@ -11,10 +16,12 @@ from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundErro
 from mcp.types import ContentBlock, ImageContent, TextContent
 from pydantic import Field
 
+import kernel_wait
 from kernel_wait.contract import header
 from kernel_wait.contract.names import BOARD_ID, DAEMON_ID
 from kernel_wait.door.lookup import NoKernelError, find_kernel
 from kernel_wait.door.mcp.sessions import Default, Sessions
+from kernel_wait.keeper.kernel import Kernel
 from kernel_wait.observer import waiting
 from kernel_wait.observer.page import Wakeup
 
@@ -28,38 +35,64 @@ _START_SECONDS = 60
 # interrupt、restart、recycle 共用的参数。在模块层：工具的注解由 pydantic 按模块的名字求值，函数里的局部名字它看不见。
 _Which = Annotated[str | None, Field(description="kernel 的完整身份；不给时是会话的默认")]
 
-_INSTRUCTIONS = """\
-kernel-wait：管你自己的 IPython kernel。
+# MCP 门自己的那几句，接在正文后面：正文是 IPython 的样子（句柄与参数），这里说经 MCP 时有什么不同。
+_OVERVIEW = """\
+**经 MCP。**先 ``use``：申请一台新的（``create=true``；要开在你的项目里就写上 ``cwd``），或把一台已有的设为这个会话的
+默认；``use()`` 不带参数，看此刻的默认与守护者有哪些 kernel。会话记得默认：之后的工具不写 kernel 时都交给它，上下文
+压缩以后它也还在。新申请的名字用描述这次任务的一个短语。
 
-先 use：申请一台（create=true），或把一台已有的设为这个会话的默认。之后 cell 交一格、look 看一眼、wait 接着等，
-格子头不写 --kernel 时都交给默认的那一台；往子 kernel 交一格，在格子头写 --kernel 小汤/build。
+上面的 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 在这里各是一个工具。往别的 kernel 交一格、看一眼，
+在格子头写 ``--kernel 小汤/build``（完整的身份）：只管这一格，不改默认。回看旧格子、查状态、问守护者，都是 ``look``
+一段 Python。"""
 
-交回的是醒来那一页：第一行写着是哪一格、用了多久、为什么醒。闹钟先响时那一格照常在跑，用 wait 接着等。
-display 出来的图作为图片块，与字按先后交回；看哪一块、多大，在 kernel 里裁好、缩好再 display。
-查状态、读旧输出都是看一眼：look 一段 Outputs[12].splitlines()[-40:]、一次反射、一行列表推导。
+_CELL = """\
+**经 MCP。**这里只收一个参数 ``source``，说法都写在格子头里；不写 ``--kernel`` 时交给会话的默认（``use`` 设的那台）。
+上面 Python 的 ``handle`` 与参数在这里用不上。"""
 
-会话连着时，默认的那一台算有人在用。只看一眼别人的 kernel，写 --kernel，不设默认。"""
+_LOOK = """\
+**经 MCP。**这里只收一个参数 ``source``，说法都写在格子头里；不写 ``--kernel`` 时看会话的默认（``use`` 设的那台）。
+上面 Python 的 ``handle`` 与参数在这里用不上。"""
+
+_WAIT = """\
+**经 MCP。**``watches``、``timeout``、``silence`` 与格子头的 ``--watch``、``--wait``、``--silence`` 同义；``kernel`` 不写时
+等会话的默认。上面 Python 的 ``handle``、``until``、``on`` 在这里用不上。"""
+
+_PRESS = "**经 MCP。**``kernel`` 写完整的身份，不写时是会话的默认。"
+
+_RECYCLE = _PRESS + "这里不收 ``seen``，回收是无条件的。回收的是默认的那一台时，之后要先 ``use`` 一台别的。"
+
+
+def _told(body: object, door: str) -> str:
+    """一份说明：正文（``body`` 的 docstring）接上这扇门自己的那几句。"""
+
+    return f"{inspect.getdoc(body)}\n\n{door}"
 
 
 def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     """工具表：只投管自己 kernel 的几样。输入的形状跟着写的是什么：写 Python 的只收一段文字，说法在格子头里；不写代码的给
     结构化参数（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
 
-    server = FastMCP("kernel-wait", instructions=_INSTRUCTIONS)
+    server = FastMCP("kernel-wait", instructions=_told(kernel_wait, _OVERVIEW))
 
     @server.tool
     async def use(
         name: Annotated[
-            str | None, Field(description="kernel 的完整身份，子 kernel 写 小汤/build；不给时交回此刻的默认与守护者有哪些 kernel")
+            str | None,
+            Field(
+                description="kernel 的完整身份，子 kernel 写 小汤/build；新申请时用描述这次任务的一个短语；"
+                "不给时交回此刻的默认与守护者有哪些 kernel"
+            ),
         ] = None,
         create: Annotated[bool, Field(description="申请一台新的；名字已在用时拒收，不接上那台旧的")] = False,
-        cwd: Annotated[str | None, Field(description="申请时的工作目录；省略时取守护者此刻的工作目录")] = None,
+        cwd: Annotated[
+            str | None, Field(description="申请时的工作目录；要 kernel 开在你的项目里就写上，省略时取守护者此刻的工作目录")
+        ] = None,
         parent: Annotated[str | None, Field(description="申请时放进哪个 kernel 的组：身份是 parent/name，随它回收")] = None,
     ) -> str:
         """声明这个会话用哪台 kernel：申请一台新的并设为默认，把一台已有的设为默认，或者换一台。
 
-        之后 cell、look、wait、interrupt、restart、recycle 不写 kernel 时都交给它；会话连着时，它算有人在用。换默认只换
-        指向，什么都不回收。设为默认时等它启动好（至多一分钟）。
+        之后 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 不写 kernel 时都交给它。交回时它已经启动好
+        （至多等一分钟），接着就能交格子。
         """
 
         if name is None:
@@ -68,48 +101,28 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             raise ToolError("cwd 与 parent 只在申请时说：要新申请写 create=true")
         return await _use(sessions, runtime, name, create=create, cwd=cwd, parent=parent)
 
-    @server.tool(meta=_PAGE_META)
+    @server.tool(meta=_PAGE_META, description=_told(waiting.cell, _CELL))
     async def cell(
         source: Annotated[str, Field(min_length=1, description="整格源码；交给谁、等多久都写在第一行的格子头里")],
     ) -> list[ContentBlock]:
-        """交一格，再等它结束，交回醒来那一页。
-
-        第一行可以是格子头，说这一格的约定与等它的说法：
-
-            %%kernel_wait [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
-
-        不写 --kernel 时交给会话的默认。闹钟先响时这一格照常在跑，用 wait 接着等。kernel 正忙时拒收，原因写着正在执行哪一格。
-        这一格 display 出来的图作为图片块，与字按先后交回；看哪一块、多大，在 kernel 里裁好、缩好再 display。
-        """
-
         said = _header(source, "cell")
         return await _page(sessions, runtime, said.kernel, lambda handle: waiting.cell(handle, source))
 
-    @server.tool(meta=_PAGE_META)
+    @server.tool(meta=_PAGE_META, description=_told(waiting.look, _LOOK))
     async def look(
         source: Annotated[str, Field(min_length=1, description="要看的代码；第一行可以是格子头")],
     ) -> list[ContentBlock]:
-        """看一眼：在 kernel 的子壳里执行一段，不进历史，前台正忙着照样能看；交回醒来那一页。
-
-        查状态、读旧输出都用它，例如 Outputs[12].splitlines()[-40:]；旧格子里的一张图，把 Outputs.raw(12) 里的那一项作为最后一个
-        表达式，它就作为图片块再交回一次。第一行可以是格子头（不认 --watch）：
-
-            %%kernel_wait [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS]
-        """
-
         said = _header(source, "look")
         return await _page(sessions, runtime, said.kernel, lambda handle: waiting.look(handle, source))
 
-    @server.tool(meta=_PAGE_META)
+    @server.tool(meta=_PAGE_META, description=_told(waiting.wait, _WAIT))
     async def wait(
-        kernel: Annotated[str | None, Field(description=header.option_help("--kernel"))] = None,
+        kernel: Annotated[str | None, Field(description="等哪个 kernel：写完整的身份，子 kernel 写 小汤/build；不写时等会话的默认")] = None,
         watches: Annotated[list[str], Field(description=header.option_help("--watch"))] = [],  # noqa: B006 - 工具参数的默认值，FastMCP 不改它
         # 名字随门上 wait 路由的请求体；它是观察者的闹钟，到点交回一页，不是取消（observer/waiting.py 同一个理由）。
         timeout: Annotated[float | None, Field(gt=0, description=header.option_help("--wait"))] = None,  # noqa: ASYNC109
         silence: Annotated[float | None, Field(gt=0, description=header.option_help("--silence"))] = None,
     ) -> list[ContentBlock]:
-        """接着等：默认等主壳此刻的这一格结束，点名监视就等监视；交回醒来那一页。"""
-
         return await _page(
             sessions,
             runtime,
@@ -122,22 +135,16 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             ),
         )
 
-    @server.tool
+    @server.tool(description=_told(Kernel.interrupt, _PRESS))
     async def interrupt(kernel: _Which = None) -> str:
-        """中断正在执行的那一格：只对 kernel 进程发 SIGINT，监视与它们起的子进程照常运行。"""
-
         return await _press(sessions, runtime, kernel, "interrupt", "中断了 {name} 正在执行的那一格")
 
-    @server.tool
+    @server.tool(description=_told(Kernel.restart, _PRESS))
     async def restart(kernel: _Which = None) -> str:
-        """重启 kernel：变量与监视随旧进程消失，开机文件重新执行；默认仍指着它。"""
-
         return await _press(sessions, runtime, kernel, "restart", "{name} 在重启")
 
-    @server.tool
+    @server.tool(description=_told(Kernel.recycle, _RECYCLE))
     async def recycle(kernel: _Which = None) -> str:
-        """回收 kernel：收掉它与它的子 kernel。回收的是默认的那一台时，之后要先 use 一台别的。"""
-
         return await _press(sessions, runtime, kernel, "recycle", "{name} 在回收")
 
     return server

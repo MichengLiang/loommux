@@ -140,7 +140,8 @@ async def cell(
 
            build = await Kernels.create("build", parent=Kernels.name)
 
-       等它启动好（``wait`` 点名它），之后格子头写 ``--kernel <这台的名字>/build`` 交给它，用完 ``await build.recycle()``。
+       等它启动好（``await kernel_wait.wait(build)``），之后格子头写 ``--kernel <这台的名字>/build`` 交给它，用完
+       ``await build.recycle()``。
 
     要做的事本身就挡着当前任务，就在这一格里直接跑。
 

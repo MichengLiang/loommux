@@ -6,6 +6,7 @@ stdout。多数在进程内调用 ``cli.main``；Ctrl+C、kernel 里起的命令
 见 :ref:`命令行：每一样公共能力一条命令`、:ref:`最后操作与回收`、:ref:`在场：有人一直踩，就别收`、:ref:`格子头：提交与等待写在一起`。
 """
 
+import inspect
 import io
 import json
 import os
@@ -22,6 +23,7 @@ from pathlib import Path
 import pytest
 from testguards.tiers import tier
 
+import kernel_wait
 from kernel_wait import cli, serving
 from kernel_wait.contract import header
 from kernel_wait.contract.names import NAME_VARIABLE, URL_VARIABLE
@@ -106,12 +108,23 @@ def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> N
     ("command", "function", "reader"), [("cell", waiting.cell, "cell"), ("look", waiting.look, "look"), ("wait", waiting.wait, "wait")]
 )
 def test_the_page_commands_borrow_their_words(command: str, function: object, reader: header.Reader, run) -> None:
+    # 说明一份正文（:ref:`说明：一份正文，各扇门各自读`）：帮助是同名函数的 docstring，终端自己的那几句接在后面。
     code, out, _ = run(command, "--help")
     assert code == 0, out
-    first = (function.__doc__ or "").strip().splitlines()[0]
-    assert first in out
+    body = inspect.getdoc(function) or ""
+    assert body in out
+    assert out.index(body) + len(body) < out.index("当前是终端：")
     for line in header.options_help(reader).splitlines():
         assert line in out
+
+
+def test_the_program_help_is_the_package_docstring_then_the_terminal(run) -> None:
+    code, out, _ = run("--help")
+    assert code == 0, out
+    body = inspect.getdoc(kernel_wait) or ""
+    assert body.startswith("kernel-wait：IPython 的 Agent 前端。")
+    assert body in out
+    assert out.index(body) + len(body) < out.index("当前是终端：")
 
 
 def test_the_shipped_terminal_files_are_what_the_source_writes() -> None:

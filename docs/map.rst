@@ -27,7 +27,7 @@
    :F: kernel-wait：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← keepers.py, test_cell_watches.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_organization.py, test_outputs.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_organization.py, test_outputs.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``cli.py`` [M]
@@ -165,8 +165,8 @@
 ``tools.py`` [M]
    :F: MCP 的工具表：只投管自己 kernel 的几样；``cell``、``look``、``wait`` 调观察者的同一组函数，交回同一页。
    :A: server
-   :R: → contract/header.py, names.py, lookup.py, sessions.py, waiting.py, page.py
-   :R: ← door.py
+   :R: → kernel_wait/, contract/header.py, names.py, lookup.py, sessions.py, kernel.py, waiting.py, page.py
+   :R: ← door.py, test_mcp.py
    :S: ``-``
 
 ``mcp/`` [T]
@@ -261,7 +261,7 @@
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
    :R: → contract/header.py, segments.py, events.py, refusals.py, notices.py, state.py
-   :R: ← application.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
+   :R: ← tools.py, application.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_mcp.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
 ``state.py`` [S]
@@ -361,7 +361,7 @@
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
    :A: DEFAULT_SECONDS
    :R: → contract/header.py, conditions.py, page.py
-   :R: ← app.py, tools.py, test_cli.py, test_door.py, test_waiting.py
+   :R: ← app.py, tools.py, test_cli.py, test_door.py, test_mcp.py, test_waiting.py
    :S: ``-``
 
 ``page.py`` [M]
@@ -411,7 +411,7 @@
 ``test_cli.py`` [L]
    :F: 命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
    :A: ``-``
-   :R: → cli.py, serving.py, contract/header.py, names.py, waiting.py
+   :R: → kernel_wait/, cli.py, serving.py, contract/header.py, names.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -516,7 +516,7 @@
 ``test_mcp.py`` [M]
    :F: MCP 门（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）：会话记得默认，流开着就替会话按住默认的那一台。
    :A: ``-``
-   :R: → kernel_wait/, names.py, sessions.py, presence.py
+   :R: → kernel_wait/, names.py, tools.py, sessions.py, kernel.py, presence.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 

@@ -4,7 +4,8 @@
 静态事实只在源码改动时变，所以在这里一次写成：
 
 * ``oneshot.json``：``Daemon``、``Board``、``Presence``、``Kernel`` 四个类的一次性终端投影（Hypermorph 的 ``oneshot_spec``）；
-* ``help.json``：手写命令的帮助，即同名函数的 docstring（``inspect.getdoc``），与程序的一句话说明。
+* ``help.json``：说明的正文（:ref:`说明：一份正文，各扇门各自读`）：手写命令的帮助是同名函数的 docstring（``inspect.getdoc``），
+  程序的帮助是 ``kernel_wait`` 包的 docstring 整段。终端自己的那几句在 ``cli.py``，不进这里。
 
 改了领域类或这几个 docstring 以后跑 ``just terminal``；``tests/test_cli.py`` 核对文件与这里写出的逐字节相同。
 """
@@ -34,7 +35,7 @@ def rendered() -> dict[str, str]:
     """两份生成物的全文，按文件名。"""
 
     words = {
-        "kernel-wait": (inspect.getdoc(kernel_wait) or "").splitlines()[0],
+        "kernel-wait": inspect.getdoc(kernel_wait),
         "cell": inspect.getdoc(waiting.cell),
         "look": inspect.getdoc(waiting.look),
         "wait": inspect.getdoc(waiting.wait),
