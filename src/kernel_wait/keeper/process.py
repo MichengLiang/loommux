@@ -56,6 +56,8 @@ class _OwnInterpreter(KernelSpecManager):
                 "kernel_wait.in_kernel.wakeup",
                 "--ext",
                 "kernel_wait.in_kernel.underscore",
+                "--ext",
+                "kernel_wait.in_kernel.quiet",
             ),
             *("--ext", "kernel_wait.in_kernel.history"),
             # 守护者来不及收尾就消失时，这一生自己收掉。

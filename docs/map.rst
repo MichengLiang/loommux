@@ -220,6 +220,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``quiet.py`` [T]
+   :F: kernel 里：看一眼的值显示与否只看它自己的分号，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.quiet``）。
+   :A: load_ipython_extension
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ``wakeup.py`` [T]
    :F: kernel 里：让 SIGINT 叫醒事件循环，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.wakeup``）。
    :A: load_ipython_extension

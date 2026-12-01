@@ -108,3 +108,16 @@ async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_th
         woke = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10, silence=10)
         assert woke.reason == "reached", woke
         assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
+
+
+async def test_a_looks_semicolon_is_its_own_not_the_last_cells(idle_kernel) -> None:
+    """一眼的值显示与否只看这一眼自己的分号；IPython 读历史里最后一格，一眼不进历史，读到的是上一格前台格子（kernel-wait#009）。"""
+
+    async with idle_kernel() as build:
+        assert (await kernel_wait.cell(build, "x = 1;")).state["cell"]["status"] == "ok"
+        assert (await kernel_wait.look(build, "1 + 1")).output == "2\n"
+        assert (await kernel_wait.cell(build, "x = 2")).state["cell"]["status"] == "ok"
+        assert (await kernel_wait.look(build, "1 + 1;")).output == ""
+        # 前台格子照旧：以分号结尾不显示；魔法命令转换以后才是 Python，分词不出错。
+        assert (await kernel_wait.cell(build, "3;")).output == ""
+        assert (await kernel_wait.look(build, "%pwd")).output.endswith("'\n")
