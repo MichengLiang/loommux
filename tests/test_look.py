@@ -4,10 +4,23 @@
 """
 
 import re
+from pathlib import Path
 
 import anyio
 
 import kernel_wait
+
+# 开机文件：带记号的格子在 pre_run_cell 里停住，等测试开门；这时它还没走到 run_cell 把 displayhook.exec_result 换成自己的那一步。
+_HELD_BEFORE_RUNNING = """
+import os as _os, time as _time
+
+def _held(info):
+    if "# held before running" in (info.raw_cell or ""):
+        while not _os.path.exists({door!r}):
+            _time.sleep(0.01)
+
+get_ipython().events.register("pre_run_cell", _held)
+"""
 
 
 async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_leaves_no_trace(idle_kernel, gate) -> None:
@@ -31,6 +44,46 @@ async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_lea
         after = await kernel_wait.cell(build, "print([line for line in In[1:-1]], repr(_))")
         expected = ["x = 41\nx", foreground.rstrip("\n")]
         assert after.output == f"{expected!r} 41\n", after
+
+
+async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_leaves_no_underscore(tmp_path: Path, daemon, gate) -> None:
+    """kernel-wait#008：前台一格还在 run_cell 的准备阶段时一眼开始执行，前台随后把 displayhook 共用的 exec_result 换成自己的，
+    一眼的值填进前台的结果。一眼的 _ 仍要换回去。
+
+    这个交错由几扇门确定地造出来：一眼先走到它的代码（开 looking），前台再走过准备阶段（开 prepared）、走到它的代码（开
+    foreground_ran），一眼这才算出它的值。
+    """
+
+    prepared, looking, foreground_ran, done = gate("prepared"), gate("looking"), gate("foreground-ran"), gate("done")
+    startup = tmp_path / "held_before_running.py"
+    startup.write_text(_HELD_BEFORE_RUNNING.format(door=str(prepared.path)))
+    async with daemon(startup=[startup]) as hosted:
+        build = await hosted.kernel()
+        assert (await kernel_wait.cell(build, "x = 41\nx")).output == "41\n"
+        foreground = f"# held before running\nopen({str(foreground_ran.path)!r}, 'w').close()\n" + done.holds
+        ticket = str(await build.submit(foreground))
+        glance = f"open({str(looking.path)!r}, 'w').close()\n" + foreground_ran.holds + "x + 1"
+        seen: list[kernel_wait.Wakeup] = []
+
+        async def look() -> None:
+            seen.append(await kernel_wait.look(build, glance, timeout=20, silence=20))
+
+        try:
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(look)
+                with anyio.fail_after(20):
+                    # 等一眼走到它的代码：门是它自己开的文件，外部状态，只能隔一会儿看一眼。
+                    while not looking.path.exists():  # noqa: ASYNC110
+                        await anyio.sleep(0.01)
+                prepared.open()
+            (woke,) = seen
+            assert woke.reason == "reached" and woke.output == "42\n", woke
+        finally:
+            prepared.open()
+            done.open()
+        assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)).reason == "reached"
+        after = await kernel_wait.cell(build, "print(repr(_))")
+        assert after.output == "41\n", after
 
 
 async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_thread(idle_kernel) -> None:

@@ -333,7 +333,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_look.py`` [T]
+``test_look.py`` [S]
    :F: 看一眼（docs/explanation/design.rst 的“看一眼”）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/
@@ -425,7 +425,7 @@
    :S: ``-``
 
 ``test_underscore.py`` [T]
-   :F: kernel 里：不进历史的执行不改 ``_``（docs/explanation/design.rst 的“看一眼”）。用一个只有命名空间与事件的 shell 替身。
+   :F: kernel 里：不进历史的执行不改 ``_``（design.rst 的“看一眼”）。替身只有命名空间、displayhook 与事件。
    :A: ``-``
    :R: → underscore.py
    :R: ← ``-``

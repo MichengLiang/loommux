@@ -115,6 +115,8 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
      - 不交格子地看 kernel 里面，走子壳
    * - ``store_history=False`` 的执行不进 ``In``、不推进执行计数，最后一行的值照常作为 ``execute_result`` 交回；但 displayhook 照样把这个值设成 ``_``。IPython 的 ``pre_run_cell``、``post_run_cell`` 照样触发，``info.store_history`` 是 False（实测）
      - 看一眼以 ``store_history=False`` 执行；``_`` 由 kernel 里恢复；挂在这两个事件上的环境凭 ``store_history`` 认出它不是一格（体征本来就这样认）
+  * - IPython 的 displayhook 是整个 shell 共用的一个对象：``run_cell`` 在执行用户代码之前把 ``displayhook.exec_result`` 设成这一次的结果，displayhook 往里填值。前台一格还在 ``run_cell`` 的准备阶段时一眼开始执行，前台随后换掉它，一眼的值就填进前台的结果，一眼的 ``result`` 是 None（kernel-wait#008，实测）
+    - 认“是不是这一眼设的 ``_``”，看 displayhook 设它的那一刻是哪个线程，不看执行结果
    * - SIGINT 打不断子壳里的执行（实测卡 4 秒的一眼，发 SIGINT 后照样睡完）；``signal.set_wakeup_fd`` 只能在主线程调用
      - 卡住的一眼只能重启；唤醒描述符只在主线程上登记
    * - 一个进程里的线程共用 GIL。实测前台纯 Python 死算时子壳 0.2 秒才答，前台一次整段握着 GIL 的 C 调用（排序）时等它结束；前台 ``sleep``、等 IO 时子壳照常
@@ -629,8 +631,9 @@ kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以�
 看一眼不留痕迹：不进 ``In``、不推进执行计数是 ``store_history=False`` 本身给的；剩下两处由 kernel 里补上：
 
 * displayhook 仍会把这一眼的值设成 ``_``。kernel 开机时加载 ``kernel_wait.underscore``：不进历史的执行结束时，若
-  ``_`` 正是这一眼的结果，就把 ``_``、``__``、``___`` 换回这一眼之前的样子。比对“是不是这一眼的结果”，是为了不误伤
-  恰好在这时结束的前台格子刚设好的 ``_``。
+  最后一次设 ``_`` 的正是这一眼，就把 ``_``、``__``、``___`` 换回这一眼之前的样子。核对“最后一次是不是这一眼”，是为了
+  不误伤恰好在这时结束的前台格子刚设好的 ``_``。它在 displayhook 设 ``_`` 的那一刻按线程记下，不看执行结果：执行结果
+  经 displayhook 共用的 ``exec_result`` 填值，两个线程同时执行时会填错地方（约束表）。
 * ``pre_run_cell`` 在子壳的线程里也会触发，唤醒的登记只在主线程上做（上文“中断只打前台”）。
 
 环境挂在 ``pre_run_cell``、``post_run_cell`` 上的代码，凭 ``info.store_history`` 认出这不是一格；体征本来就这样认，
