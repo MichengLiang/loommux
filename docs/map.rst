@@ -551,7 +551,7 @@
 ``test_reaping.py`` [M]
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
-   :R: → kernel_wait/, daemon_object.py, process.py
+   :R: → kernel_wait/, process.py, daemon_object.py
    :R: ← ``-``
    :S: ``-``
 

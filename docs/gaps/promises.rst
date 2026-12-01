@@ -10,13 +10,6 @@
 
 每一条动手之前先复现：没有证据不等于代码错了，补的可能只是一条测试。
 
-## cgroup 守卫在就绪路径上的 failed 分支
-
-:设计: ``docs/reference/spec.rst`` ``kernel-wait 规格::kernel 进程``
-:涉及: ``src/kernel_wait/keeper/process.py``
-
-规格说读到的 cgroup 必须是一个 scope 且不是守护者自己的 cgroup，否则这一生以 failed 结束。拉起到一半的那条路被 test_reaping 间接守着；就绪路径上读错以后以 failed 结束的分支没有测试。写错一个 cgroup，cgroup.kill 收掉的是守护者与它周围的一切。
-
 ## 监视里跑长时间外部命令没有示范
 
 :设计: ``docs/how-to/kernel-side.rst`` ``登记监视``

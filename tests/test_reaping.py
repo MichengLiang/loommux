@@ -29,6 +29,7 @@ from jupyter_client.channels import HBChannel
 from keepers import nobody_stops
 
 import kernel_wait
+from kernel_wait.keeper import process as kernel_process
 from kernel_wait.keeper.daemon_object import Daemon
 from kernel_wait.keeper.process import KernelProcess
 
@@ -145,6 +146,40 @@ async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
         assert woke.state["status"] == "failed", woke.state
         assert woke.state["error"].startswith("RuntimeError: systemd-run 开不了 scope："), woke.state["error"]
         assert "bus" in woke.state["error"], woke.state["error"]
+
+
+@pytest.mark.parametrize("misread", ["daemon", "slice"], ids=["the-daemons-own-cgroup", "not-a-scope"])
+async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cgroup(
+    misread: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon
+) -> None:
+    """就绪以后读到的 cgroup 是守护者自己的、或不是一个 scope：这一生以 failed 结束，不记下它。
+
+    记下了，回收时的 cgroup.kill 收掉的就是守护者与它周围的一切。读数换成 tmp_path 下的假目录，守护者自己的 cgroup 也换成
+    假的：守卫失守时 cgroup.kill 写进假目录，不碰真的 cgroup。只换就绪时那一次，停下时照真的读，进程照常收掉。
+    """
+
+    own = tmp_path / "daemon.scope"
+    read_as = own if misread == "daemon" else tmp_path / "app.slice"
+    for directory in {own, read_as}:
+        directory.mkdir()
+    real = kernel_process._cgroup_of
+    once = [read_as]
+
+    def cgroup_of(pid: int) -> Path:
+        if pid == os.getpid():
+            return own
+        return once.pop() if once else real(pid)
+
+    monkeypatch.setattr(kernel_process, "_cgroup_of", cgroup_of)
+    name = f"misread-{uuid.uuid4().hex[:12]}"
+    async with daemon() as hosted:
+        await hosted.runtime.submit(hosted.keeper.create, name, str(tmp_path))
+        handle = await hosted.client.get(name)
+        woke = await kernel_wait.wait(handle, lambda state: state["status"] != "starting", timeout=30)
+        assert woke.state["status"] == "failed", woke.state
+        assert woke.state["error"] == f"RuntimeError: kernel 没有进它自己的 scope：它在 {read_as}", woke.state["error"]
+    await procfs.until(lambda: not procfs.scopes([name]), within=10)
+    assert not (read_as / "cgroup.kill").exists()
 
 
 # systemd-run 与 systemd 握手的窗口在 start() 开始后的几毫秒到几十毫秒之间，随机器快慢移动；按 4 毫秒一档扫过去
