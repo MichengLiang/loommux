@@ -44,6 +44,9 @@
    * - 命令行
      - ``cli.py``、``help.json``、``oneshot.json``
      - :ref:`命令行：每一样公共能力一条命令`
+   * - 说给用的人的话：整套工具的摘要、每个操作的用法、各门追加的那几句
+     - ``__init__.py`` 与 ``cell``、``look``、``wait`` 的 docstring，``cli.py`` 与 ``door/mcp/tools.py`` 的追加段
+     - :doc:`/explanation/guidance`
    * - 守护进程的入口
      - ``serving.py``
      - :ref:`守护者是一个宿主持有的应用`
