@@ -7,14 +7,6 @@
 从 ``docs/explanation/output.rst``（提交 959763b）出发，对照输出经过的每一层：契约、翻译器、kernel 对象、历史库与 ``Outputs``、醒来那一页、
 门、页面与规格。方案评审（``tmp/小禾-753057ac-2/回信.md``）列出的会断之处逐个核对过位置。``#013``（看一眼抢图）另有问题记录，不在这里。
 
-## 页面画不出图
-
-:设计: ``docs/explanation/output.rst`` ``取：各扇门各取所需``
-:涉及: ``src/kernel_wait/web/src/biz/kernel.ts:29-38``, ``src/kernel_wait/web/src/biz/cell-block.tsx``, ``src/kernel_wait/web/src/biz/original.tsx``, ``src/kernel_wait/web/src/biz/watch-list.tsx``, ``src/kernel_wait/web/src/biz/cell-history.tsx``, ``src/kernel_wait/web/e2e/history.spec.ts``
-
-页面的类型手写成 ``string``；``outputOf``、``byTicket``、``bySlot`` 用 ``typeof … === 'string'`` 兜底，输出成了列表会静默画空；
-``watch-list.tsx`` 把输出交给终端组件；``EntryOutput`` 以 ``=== ''`` 判空、按行截尾；浏览器测试的模拟数据是字符串（方案评审读码）。
-
 ## 规格与操作指南还是字符串的说法
 
 :设计: ``docs/explanation/output.rst`` ``存：一串分段``

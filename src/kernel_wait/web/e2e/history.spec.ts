@@ -313,7 +313,7 @@ test('跑完却没有输出的格子：原文说没有输出，不是还没有�
   await page.getByRole('button', { name: '交一格并等' }).click()
   await expect(page.getByLabel('那一页的正文')).toContainText(/In \[1\]/, { timeout: 20_000 })
 
-  // 这一格跑完了、output 是空字符串：说“没有输出”，不是“还没有写下”（那是还在跑或进程死在这一格的说法）。
+  // 这一格跑完了、output 是空的一串：说“没有输出”，不是“还没有写下”（那是还在跑或进程死在这一格的说法）。
   const original = page.getByRole('region', { name: '原文', exact: true })
   await expect(original).toContainText('这一格没有输出。')
   await expect(original).not.toContainText('还没有写下输出')

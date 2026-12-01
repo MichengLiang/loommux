@@ -5,6 +5,7 @@
 import type { ObjectDescriptor } from '@hypermorph/state'
 
 import { byGroup } from './group'
+import type { Segment } from './segments'
 
 export interface Cell {
   ticket: string
@@ -26,13 +27,14 @@ export interface Entry {
   /** 这一格的票号；认不出时为空（开机文件这类不经过守护者的格子）。 */
   ticket: string | null
   source: string
-  /** 完整输出；这一格还在跑、或进程死在这一格时为空。 */
-  output: string | null
+  /** 完整输出，一串分段；这一格还在跑、或进程死在这一格时为空。 */
+  output: Segment[] | null
 }
 
 export interface Watch {
   status: string
-  output: string
+  /** 一串分段，同最近一格的输出。 */
+  output: Segment[]
   error: string | null
   ticket: string | null
   full_output: boolean

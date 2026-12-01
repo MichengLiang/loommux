@@ -11,7 +11,6 @@ import { invokeCommand } from '@hypermorph/state'
 import type { ObjectView } from '@hypermorph/view'
 import { useEffect, useState } from 'react'
 
-import { Terminal } from '@/components/live/ansi'
 import { Following } from '@/components/live/shape-value'
 import { commandFailure, useLive } from '@/components/live/use-live'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
@@ -19,22 +18,29 @@ import { useBaseUrl, useCaller } from '@/components/live/watching'
 import type { Route, Slot } from './door'
 import type { Cell, Entry } from './kernel'
 import { lines } from './lines'
+import { Parts } from './parts'
+import { type Segment, segmentsOf, terminal } from './segments'
 import { fieldOf } from './view'
 
 /** 这一栏画什么、没有内容时说什么、头里写哪个票号。 */
 interface Shown {
-  text: string
+  /** 一串分段，字与图按先后。 */
+  parts: readonly Segment[]
   empty: string
   ticket: string | null
 }
 
-/** 同一份原文：票号、正文、没有内容时那句话都一样。Shown 每帧都是新对象，只能按值比。 */
+/**
+ * 同一份原文：票号、正文、没有内容时那句话都一样。Shown 每帧都是新对象，只能按值比；正文只在末尾长，图不变，段数与终端
+ * 原文都一样就是同一份。
+ */
 function sameShown(left: Shown | null, right: Shown): boolean {
   return (
     left !== null &&
     left.ticket === right.ticket &&
-    left.text === right.text &&
-    left.empty === right.empty
+    left.empty === right.empty &&
+    (left.parts === right.parts ||
+      (left.parts.length === right.parts.length && terminal(left.parts) === terminal(right.parts)))
   )
 }
 
@@ -141,28 +147,28 @@ function byTicket({
 }): Shown {
   if (held !== null)
     return {
-      text: typeof output === 'string' ? output : '',
+      parts: segmentsOf(output),
       empty: emptyOf(held),
       ticket,
     }
   if (fetched.kind === 'entry' && fetched.entry.output !== null)
-    return { text: fetched.entry.output, empty: '这一格没有输出。', ticket }
+    return { parts: fetched.entry.output, empty: '这一格没有输出。', ticket }
   if (fetched.kind === 'pending')
     return last !== null && last.ticket === ticket
       ? last
-      : { text: '', empty: '正在凭票号取这一格的原文…', ticket }
+      : { parts: [], empty: '正在凭票号取这一格的原文…', ticket }
   if (fetched.kind === 'missing')
-    return { text: '', empty: '这一格不在这一生的历史里（被中止，或属于上一生）。', ticket }
-  if (fetched.kind === 'failed') return { text: '', empty: fetched.message, ticket }
+    return { parts: [], empty: '这一格不在这一生的历史里（被中止，或属于上一生）。', ticket }
+  if (fetched.kind === 'failed') return { parts: [], empty: fetched.message, ticket }
   // 能走到这里，槽位一定已经不认这一格了；kernel 一次只执行一格、忙时拒收，所以槽位被换掉说明它必然已经结束。
   // 只说历史里还没有写下，不说它正在跑——那句在这里不成立。
-  return { text: '', empty: '历史里还没有写下这一格的输出。', ticket }
+  return { parts: [], empty: '历史里还没有写下这一格的输出。', ticket }
 }
 
 /** 回退到槽位：一眼与接着等的那两页没有票可依，读的就是槽位上的那一份。 */
 function bySlot(cell: Cell | null, output: unknown): Shown {
   return {
-    text: typeof output === 'string' ? output : '',
+    parts: segmentsOf(output),
     empty:
       cell === null
         ? '这一格交出去的原文，整段都在这儿；对面是它经过门之后的样子。'
@@ -229,23 +235,25 @@ export function Original({
   const [kept, setKept] = useState<Shown | null>(null)
   const shown = read(live.view, { route, slot, ticket, held }, fetched, kept)
   if (held !== null && !sameShown(kept, shown)) setKept(shown)
+  // 行数与字数照终端那一页数：一张图算它占位符的那一行。
+  const text = terminal(shown.parts)
   return (
     <section aria-label="原文" className="space-y-2">
       <h2 className="text-muted-foreground flex flex-wrap gap-x-3 text-sm">
         <span>原文</span>
         {shown.ticket === null ? null : <span className="font-mono">{shown.ticket}</span>}
         {/* 行数与字数只在真的有原文时才有意义：没有内容时报「0 行，0 字」是噪声。 */}
-        {shown.text === '' ? null : (
+        {shown.parts.length === 0 ? null : (
           <span>
-            {lines(shown.text).length} 行，{shown.text.length} 字
+            {lines(text).length} 行，{text.length} 字
           </span>
         )}
       </h2>
-      {shown.text === '' ? (
+      {shown.parts.length === 0 ? (
         <p className="text-muted-foreground text-sm">{shown.empty}</p>
       ) : (
         <Following label="原文的输出">
-          <Terminal text={shown.text} framed={false} />
+          <Parts parts={shown.parts} />
         </Following>
       )}
     </section>

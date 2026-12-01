@@ -13,7 +13,6 @@
 import type { FieldView, Shape } from '@hypermorph/view'
 import { type ReactNode, useState } from 'react'
 
-import { Terminal } from '@/components/live/ansi'
 import { Following } from '@/components/live/shape-value'
 import { Button } from '@/components/ui/button'
 
@@ -21,6 +20,8 @@ import { useNow } from './ago'
 import { formatDuration } from './duration'
 import type { Cell, Entry } from './kernel'
 import { lines } from './lines'
+import { Parts } from './parts'
+import { type Segment, segmentsOf, tail, terminal } from './segments'
 import { memberOf, said } from './view'
 
 /** 一格的提示符：开始执行以前没有格子号，写空白，像 Jupyter 里排着队的格子；一眼不进历史，没有号。 */
@@ -102,11 +103,11 @@ function Source({ text }: { text: string }) {
   )
 }
 
-function Output({ text, label }: { text: string; label: string }) {
-  if (text === '') return null
+function Output({ parts, label }: { parts: readonly Segment[]; label: string }) {
+  if (parts.length === 0) return null
   return (
     <Following label={label}>
-      <Terminal text={text} framed={false} />
+      <Parts parts={parts} />
     </Following>
   )
 }
@@ -137,19 +138,19 @@ function Still({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Read({ text, label }: { text: string; label: string }) {
-  if (text === '') return null
+function Read({ parts, label }: { parts: readonly Segment[]; label: string }) {
+  if (parts.length === 0) return null
   return (
     <Still label={label}>
-      <Terminal text={text} framed={false} />
+      <Parts parts={parts} />
     </Still>
   )
 }
 
-/** 槽位上的输出那一栏：原文（追加到一半也可能是空的）与它在声明处的名字。 */
-function outputOf(field: FieldView | undefined): { text: string; label: string } {
+/** 槽位上的输出那一栏：一串分段（追加到一半也可能是空的）与它在声明处的名字。 */
+function outputOf(field: FieldView | undefined): { parts: Segment[]; label: string } {
   return {
-    text: typeof field?.value === 'string' ? field.value : '',
+    parts: segmentsOf(field?.value),
     label: field?.title ?? '输出',
   }
 }
@@ -161,7 +162,7 @@ function outputOf(field: FieldView | undefined): { text: string; label: string }
  */
 const TAIL = 200
 
-function EntryOutput({ output }: { output: string | null }) {
+function EntryOutput({ output }: { output: Segment[] | null }) {
   const [whole, setWhole] = useState(false)
   /*
     历史里没有输出有两种，说法不能混：根本没有写下（记录线程没赶上，或进程死在这一格），与写下了空字符串（这一格跑完了，
@@ -169,16 +170,16 @@ function EntryOutput({ output }: { output: string | null }) {
   */
   if (output === null)
     return <p className="text-muted-foreground text-sm">这一格还没有写下输出。</p>
-  if (output === '') return <p className="text-muted-foreground text-sm">这一格没有输出。</p>
-  const shown = lines(output)
-  if (whole || shown.length <= TAIL) return <Read text={output} label="输出" />
-  const rest = shown.slice(-TAIL).join('\n')
+  if (output.length === 0) return <p className="text-muted-foreground text-sm">这一格没有输出。</p>
+  // 数的是终端那一页的行：一张图算它占位符的那一行。
+  const shown = lines(terminal(output))
+  if (whole || shown.length <= TAIL) return <Read parts={output} label="输出" />
   return (
     <div className="space-y-2">
       <Button variant="ghost" size="sm" onClick={() => setWhole(true)}>
         前面还有 {shown.length - TAIL} 行
       </Button>
-      <Read text={rest} label="输出" />
+      <Read parts={tail(output, TAIL)} label="输出" />
     </div>
   )
 }
@@ -212,7 +213,7 @@ function LiveCell({
       {cell.error === null ? null : (
         <p className="text-destructive font-mono text-sm wrap-anywhere">{cell.error}</p>
       )}
-      <Output text={shown.text} label={shown.label} />
+      <Output parts={shown.parts} label={shown.label} />
     </section>
   )
 }

@@ -1,10 +1,10 @@
 /* 一个 kernel 的监视：每个名字一个槽，各自的状态与原文。 */
 import type { FieldView } from '@hypermorph/view'
 
-import { Terminal } from '@/components/live/ansi'
 import { Following } from '@/components/live/shape-value'
 
 import type { Watch } from './kernel'
+import { Parts } from './parts'
 import { memberOf, said } from './view'
 
 export function WatchList({ field }: { field: FieldView | undefined }) {
@@ -26,9 +26,9 @@ export function WatchList({ field }: { field: FieldView | undefined }) {
           {watch.error === null ? null : (
             <p className="text-destructive font-mono text-sm">{watch.error}</p>
           )}
-          {watch.output === '' ? null : (
+          {watch.output.length === 0 ? null : (
             <Following label={`监视 ${name} 的输出`}>
-              <Terminal text={watch.output} framed={false} />
+              <Parts parts={watch.output} />
             </Following>
           )}
         </div>
