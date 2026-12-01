@@ -59,7 +59,7 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
      - 前台的 ``await anyio.run_process(...)`` 中断不下来，要等子进程结束；它是这一格自己的进程，由回收兜底
    * - IPython 把输入写进历史库：SQLite，一格一行，主键是（会话, 格子号）；库里还有一张 ``output_history`` 表，``db_log_output`` 为 False（默认）时 IPython 不往里写；``HistoryAccessor`` 在别的进程里也读得到它。不指定 ``hist_file`` 时，库是 ``IPYTHONDIR`` 下默认 profile 的 ``history.sqlite``（通常是 ``~/.ipython/profile_default/``），这个用户的所有 IPython 共用
      - 历史有现成的库：每一生指定自己的文件，完整输出写进 ``output_history``
-  * - IPython 在 fork 之前停掉历史的保存线程（``os.register_at_fork(before=…)``），线程醒来见到停止就返回，不写出缓存：``!cmd`` 那一格的输入行要等下一格才写下，机器忙时常常如此（kernel-wait#005，实测）
+  * - IPython 在 fork 之前停掉历史的保存线程（``os.register_at_fork(before=…)``），线程醒来见到停止就返回，不写出缓存：``!cmd`` 那一格的输入行要等下一格才写下，机器忙时常常如此（kernel-wait#005，实测；https://github.com/ipython/ipython/issues/15495）
     - kernel 里的扩展在 fork 之前先把输入缓存写进库
    * - 格子号每一生从 1 数起；``In``、``Out`` 随重启清空
      - 历史以格子号为钥匙，它属于这一生
@@ -85,7 +85,7 @@ kernel-wait 由此出发：**格子只启动，等待在别处。**格子登记�
      - kernel 进程自己退出（崩溃、被内核杀掉、``os._exit``）能被当场发现，不必轮询
    * - jupyter_client 的异步接口建在 asyncio 上（``zmq.asyncio``、``asyncio.wait_for``）
      - 守护者的宿主必须跑 asyncio 事件循环：Workbench 的宿主线程本来就是；进程入口把 ``RuntimeServer`` 放到 asyncio 上跑（它的 ``run()`` 默认用 trio）
-  * - jupyter_client 的心跳通道是一条线程：``stop()`` 落在它第一次建 socket 的途中时，线程把 ``_running`` 改回 True、空转重建 socket，撞满 1023 个以线程异常退出（kernel-wait#007，实测）；客户端由 manager 建时，问死活问的是 manager 的进程，不看心跳
+  * - jupyter_client 的心跳通道是一条线程：``stop()`` 落在它第一次建 socket 的途中时，线程把 ``_running`` 改回 True、空转重建 socket，撞满 1023 个以线程异常退出（kernel-wait#007，实测；https://github.com/jupyter/jupyter_client/issues/1167）；客户端由 manager 建时，问死活问的是 manager 的进程，不看心跳
     - 不起心跳通道（``start_channels(hb=False)``）：死活由读者、一生的 cgroup 与守夜人看
    * - IPython 支持开机执行文件（``exec_files``），重启后会再执行一遍；workbench 的体征（``.aktant/vitals_ipython``）就是这样成为每个 kernel 里的环境的
      - 环境由开机文件提供，守护者只负责把文件交给每个 kernel

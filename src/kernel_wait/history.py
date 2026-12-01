@@ -10,7 +10,7 @@
 的东西：写下的在库里，正在跑与迟到还没拼上的在记录线程的手里，所以它与记录器住在一处，读也经记录线程的收件箱。
 
 输入由 IPython 的保存线程写，IPython 在每次 fork 之前停掉它、不写出缓存；这里在 fork 之前先写出（kernel-wait#005，
-``docs/explanation/design.rst`` 的“这一生的历史”）。
+https://github.com/ipython/ipython/issues/15495，``docs/explanation/design.rst`` 的“这一生的历史”）。
 """
 
 from __future__ import annotations
@@ -134,7 +134,7 @@ def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
     kernel.session.send = _after(kernel.session.send, keep)
     threading.Thread(target=_record, args=(inbox, str(history.hist_file)), name="kernel-wait history", daemon=True).start()
     # IPython 导入 IPython.core.history 时登记了 fork 之前停保存线程的钩子；before 钩子按登记的逆序调用，这一个登记得晚，
-    # 先跑：输入写下以后，IPython 再停线程。
+    # 先跑：输入写下以后，IPython 再停线程。上游修好（https://github.com/ipython/ipython/issues/15495）就删掉它。
     os.register_at_fork(before=_write_inputs(history))
     # %who 不列它：它属于 kernel，不是使用者的东西。
     shell.push({"Outputs": Outputs(inbox, history)}, interactive=False)
