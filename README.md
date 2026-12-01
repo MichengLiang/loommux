@@ -29,12 +29,13 @@ uv run --package kernel-wait docparts check poc/kernel-wait
 
 ## 文档
 
-读这个项目时先读 `docs/reading.txt`：用 kernel-wait 的人与 Agent 动手之前读的那一页（总览、操作指南、API）。
+用 kernel-wait 的人与 Agent 动手之前读一页阅读文档，按用它的方式各有一份：在 IPython 里托管、用 Python 句柄的读 `docs/reading.txt`；
+只有一个 Bash、用命令行的读 `docs/reading-cli.txt`；经 MCP 的读 `docs/reading-mcp.txt`。
 
 - `CONTRIBUTING.rst`：给改这个项目的人：先读什么、代码住在哪里、写法、工具链的说明书、用图查交叉信息；
-- `docs/explanation/design.rst`：为什么是这个形状；`docs/explanation/architecture.rst`：代码住在哪里；`docs/reference/spec.rst`：每个对象、命令与消息的准确含义；
+- `docs/explanation/design.rst`：为什么是这个形状，总纲，末尾列出按话题分的各篇；`docs/explanation/architecture.rst`：代码住在哪里；`docs/reference/spec.rst`：每个对象、命令与消息的准确含义；
 - `docs/how-to/`：操作指南；
-- `docs/map.rst` 是每个文件一行的地图，`docs/reading.txt` 由 `docs/reading.rst` 拼成，两者都是投影，不手改。源码或文档变了，
+- `docs/map.rst` 是每个文件一行的地图，三份阅读文档由 `docs/reading*.rst` 三份配方拼成，都是投影，不手改。源码或文档变了，
   重新生成：
 
 ```bash

@@ -17,8 +17,11 @@
 
 .. code-block:: sh
 
-   kernel-wait daemon create --name build
+   kernel-wait daemon create --name build --cwd /path/to/project   # --cwd 省略时取守护者的工作目录
    kernel-wait wait build          # 等它启动好；醒来就能交格子
+
+要一台随它回收的孩子，申请时写 ``--parent``：``kernel-wait daemon create --name stats --parent build``，它的身份是
+``build/stats``，此后每条命令都写这个完整的身份。
 
 交一格并等。代码从 stdin 送进去，heredoc 写多行不用和引号较劲；格子头写在源码第一行，与在 IPython 里写的一样：
 
@@ -33,17 +36,21 @@
    EOF
 
 格子头的选项也可以写在命令行上：``kernel-wait cell build --wait 260 --silence 35 <<'EOF' …``。两处只写一处，同一个说法两处
-都写了是用法错。一行的代码用 ``--source``：``kernel-wait cell build --source 'print(1)'``。
+都写了是用法错（``--full-output`` 例外：它只有一种意思，哪一处写了都算）。一行的代码用 ``--source``：
+``kernel-wait cell build --source 'print(1)'``。
+
+不写闹钟时两个都是 10 秒，命令最多 10 秒就回来。闹钟定在 Bash 工具自己的超时以内：工具先到点，这一次调用就被结束，那一页
+也就丢了；没跑完就再 ``wait``。
 
 stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行是这一格的全部元信息：``In [1] · 47.3 s:`` 是跑完了，
-下面是它的输出，原样；出错时这一行接着错误；``In [1] · 10.0 s · 还在跑:`` 是闹钟先响，下面是最后几行。还在跑就接着等，
+下面是它的输出，原样，出错时回溯就在里面；``In [1] · 10.0 s · 还在跑:`` 是闹钟先响，下面是最后几行。还在跑就接着等，
 不用带票号：
 
 .. code-block:: sh
 
    kernel-wait wait build --wait 600 --silence 60   # 等主壳此刻的这一格
 
-## 监视
+## 等监视
 
 登记监视的格子很快就结束；要等监视，交的时候点名，或者之后再等：
 
@@ -55,7 +62,8 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 
    kernel-wait wait build --watch test --wait 900    # 主壳空着时，这样接着等它
 
-主壳没有被监视占住，等的期间照样可以交别的格子。
+主壳没有被监视占住，等的期间照样可以交别的格子。反过来，一格在前台跑着时，这个 kernel 拒收别的格子（看一眼照样能看）：
+跑得久、跑的时候还要往这个 kernel 交别的，就登记成监视；不然前台跑就行，或者把别的事交给另一台 kernel。
 
 ## 看一眼、翻历史、中断
 
@@ -69,7 +77,8 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
    kernel-wait attend build &                        # 我还在，别收：按住，断开就算走了；kernel 被回收时它以 1 退出
 
 ``kernel NAME …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
-（``daemon set-recycle-when --group undeclared --condition '{"idle_minutes": 60, "away_minutes": null, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help`` 与 Hypermorph 的“一次性的终端投影”。
+（``daemon set-recycle-when --group undeclared --condition '{"idle_minutes": 60, "away_minutes": null, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help``。
+它们的退出码与下表同一套：被守卫拒绝或没有这个对象是 ``1``（原因在 stderr），用法错与守护者拒收的输入是 ``2``，被 SIGTERM 结束是 ``143``。
 
 ## 退出码
 

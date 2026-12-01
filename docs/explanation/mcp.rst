@@ -64,7 +64,7 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
 
 看板、守护者的设置、在场簿与自动回收的策略不投：那是管理员在页面上做的事；Agent 真要碰它们，在 kernel 里用 ``Kernels``，
 那里是原生的 Python（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。loommux 的 ``status``、``execution_status``、``read_output``、``search_output``
-也不要：都是看一眼。读一格的结尾是 ``look`` 一段 ``Outputs[12][-40:]``，在输出里找一个词是一行列表推导，状态是一次反射，
+也不要：都是看一眼。读一格的结尾是 ``look`` 一段 ``Outputs[12].splitlines()[-40:]``，在输出里找一个词是一行列表推导，状态是一次反射，
 守护者那边的事经 ``Kernels`` 去问。loommux 为每种问法开一个工具，因为它手里只有那几种问法；这里手里是整个 Python。
 
 **输入的形状跟着写的是什么。**``cell``、``look`` 写的是 Python，工具只收一段文字：模型写一格，说法都在格子头里，只有一处

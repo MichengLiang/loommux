@@ -34,7 +34,7 @@ kernel-wait：管你自己的 IPython kernel。
 格子头不写 --kernel 时都交给默认的那一台；往子 kernel 交一格，在格子头写 --kernel 小汤/build。
 
 交回的是醒来那一页：第一行写着是哪一格、用了多久、为什么醒。闹钟先响时那一格照常在跑，用 wait 接着等。
-查状态、读旧输出都是看一眼：look 一段 Outputs[12][-40:]、一次反射、一行列表推导。
+查状态、读旧输出都是看一眼：look 一段 Outputs[12].splitlines()[-40:]、一次反射、一行列表推导。
 
 会话连着时，默认的那一台算有人在用。只看一眼别人的 kernel，写 --kernel，不设默认。"""
 
@@ -88,7 +88,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     ) -> str:
         """看一眼：在 kernel 的子壳里执行一段，不进历史，前台正忙着照样能看；交回醒来那一页。
 
-        查状态、读旧输出都用它，例如 Outputs[12][-40:]。第一行可以是格子头（不认 --watch）：
+        查状态、读旧输出都用它，例如 Outputs[12].splitlines()[-40:]。第一行可以是格子头（不认 --watch）：
 
             %%kernel_wait [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS]
         """

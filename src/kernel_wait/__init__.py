@@ -1,6 +1,6 @@
 """kernel-wait：格子只启动，等待在别处。
 
-一个守护者按名字拉起与收掉 IPython kernel。事情分在三个地方：
+一个守护者按名字拉起与收掉 IPython kernel。事情分在三个地方，加上守护者对外的门：
 
 守护者（``kernel_wait.daemon``）
    托管在 Hypermorph 的 Workbench 里，或作为守护进程（``kernel-wait`` 命令）。每个 kernel 是一个活对象，名字就是它的身份；

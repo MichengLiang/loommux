@@ -1,0 +1,208 @@
+# kernel-wait：只有一个 Bash
+
+## 总览
+
+kernel-wait：格子只启动，等待在别处。
+
+一个守护者按名字拉起与收掉 IPython kernel。事情分在三个地方，加上守护者对外的门：
+
+守护者（``kernel_wait.daemon``）
+   托管在 Hypermorph 的 Workbench 里，或作为守护进程（``kernel-wait`` 命令）。每个 kernel 是一个活对象，名字就是它的身份；
+   它的命令（交一格、看一眼、翻历史、中断、重启、回收）都立即返回。
+   使用者在在场簿（对象 ``presence``）上声明“我还在，别收”，给管理员按组回收时看。
+观察者（``kernel_wait.cell``、``look``、``wait``）
+   交一格或看一眼，再等到结束、静默或到点。醒来那一页上是这一格的输出（看得见的字 8,192 token 以内整段，超了换成提示语）、
+   等的监视，以及 ``<notice>`` 信封里环境的话。
+门（``kernel_wait.create_app``）
+   一个地址上的对象协议、``/inspector`` 的检查器、页面，与三条替隔着网络的读者等、交回醒来那一页的路由；
+   ``/mcp`` 上是 MCP 门（``kernel_wait.McpDoor``），宿主只会说 MCP 的 Agent 经它管自己的 kernel，会话记得默认。
+kernel 里
+   ``watches`` 登记在后台跑的监视，格子登记完就结束；``Outputs[n]`` 读这一生每一格的输出；环境说话用 ``notify`` 与
+   ``speaker``；``Kernels`` 连回守护者，领别的 kernel、取它们的句柄。
+
+## 操作指南
+
+### 只有一个 Bash 时：命令行
+
+``kernel-wait`` 是一位信使：手里只有一个 Bash 工具的 Agent、终端前的人、脚本，都用它领 kernel、交格子、等结果。每次调用
+是一个新进程、一个请求，什么都留不住，所以每次带上 kernel 的名字；守护者不在默认地址时，再带上 ``--url``（写在子命令前面）。
+等待发生在守护者的门里，命令行只把话递过去、把那一页带回来，一次调用几十毫秒。能力与 IPython 里的句柄是同一份，各条命令的
+参数与说明以 ``kernel-wait <命令> --help`` 为准。
+
+在 kernel-wait 的 kernel 里起的命令行（格子里的 ``!kernel-wait …``，或 kernel 里跑着的一个只有 Bash 的 Agent）不用带
+``--url``：守护者拉起每一生时把自己的地址与这个 kernel 的名字写进了环境（``KERNEL_WAIT_URL``、``KERNEL_WAIT_NAME``），命令行
+默认连的就是托管这个 kernel 的守护者，署的是这个 kernel 的名字。写了 ``--url``、``--caller`` 时以写的为准。
+守护者没有交出地址时（IPython 里托管而没把门的地址交给它），kernel 里的命令行不退回默认的 8811：那里可能是另一个守护者。
+这时它以 1 退出、说清缘故，要连哪一台就写 ``--url``。
+
+#### 一轮从头到尾
+
+守护者开着（没开就 ``kernel-wait serve``，默认听 ``127.0.0.1:8811``）。领一个 kernel，等它启动好：
+
+.. code-block:: sh
+
+   kernel-wait daemon create --name build --cwd /path/to/project   # --cwd 省略时取守护者的工作目录
+   kernel-wait wait build          # 等它启动好；醒来就能交格子
+
+要一台随它回收的孩子，申请时写 ``--parent``：``kernel-wait daemon create --name stats --parent build``，它的身份是
+``build/stats``，此后每条命令都写这个完整的身份。
+
+交一格并等。代码从 stdin 送进去，heredoc 写多行不用和引号较劲；格子头写在源码第一行，与在 IPython 里写的一样：
+
+.. code-block:: sh
+
+   kernel-wait cell build <<'EOF'
+   %%kernel_wait --wait 260 --silence 35
+   import time
+   for epoch in range(3):
+       time.sleep(60)
+       print("epoch", epoch)
+   EOF
+
+格子头的选项也可以写在命令行上：``kernel-wait cell build --wait 260 --silence 35 <<'EOF' …``。两处只写一处，同一个说法两处
+都写了是用法错（``--full-output`` 例外：它只有一种意思，哪一处写了都算）。一行的代码用 ``--source``：
+``kernel-wait cell build --source 'print(1)'``。
+
+不写闹钟时两个都是 10 秒，命令最多 10 秒就回来。闹钟定在 Bash 工具自己的超时以内：工具先到点，这一次调用就被结束，那一页
+也就丢了；没跑完就再 ``wait``。
+
+stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行是这一格的全部元信息：``In [1] · 47.3 s:`` 是跑完了，
+下面是它的输出，原样，出错时回溯就在里面；``In [1] · 10.0 s · 还在跑:`` 是闹钟先响，下面是最后几行。还在跑就接着等，
+不用带票号：
+
+.. code-block:: sh
+
+   kernel-wait wait build --wait 600 --silence 60   # 等主壳此刻的这一格
+
+#### 等监视
+
+登记监视的格子很快就结束；要等监视，交的时候点名，或者之后再等：
+
+.. code-block:: sh
+
+   kernel-wait cell build --watch test --wait 900 <<'EOF'
+   watches.start("test", run_tests());
+   EOF
+
+   kernel-wait wait build --watch test --wait 900    # 主壳空着时，这样接着等它
+
+主壳没有被监视占住，等的期间照样可以交别的格子。反过来，一格在前台跑着时，这个 kernel 拒收别的格子（看一眼照样能看）：
+跑得久、跑的时候还要往这个 kernel 交别的，就登记成监视；不然前台跑就行，或者把别的事交给另一台 kernel。
+
+#### 看一眼、翻历史、中断
+
+.. code-block:: sh
+
+   kernel-wait look build --source 'progress'        # 前台忙着也能看，不进历史
+   kernel-wait kernel build history --first 3        # 这一生的历史：一行 JSON
+   kernel-wait kernel build interrupt                # 停下前台这一格
+   kernel-wait board snapshot                        # 现在有哪些 kernel、各自多忙
+   kernel-wait presence heartbeat --name build       # 我还在，别收：点一下，在后台循环里半分钟一次
+   kernel-wait attend build &                        # 我还在，别收：按住，断开就算走了；kernel 被回收时它以 1 退出
+
+``kernel NAME …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
+（``daemon set-recycle-when --group undeclared --condition '{"idle_minutes": 60, "away_minutes": null, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help``。
+它们的退出码与下表同一套：被守卫拒绝或没有这个对象是 ``1``（原因在 stderr），用法错与守护者拒收的输入是 ``2``，被 SIGTERM 结束是 ``143``。
+
+#### 退出码
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 88
+
+   * - 退出码
+     - 含义（``cell``、``look``、``wait``）
+   * - ``0``
+     - 拿到了那一页，不论醒来的原因；格子里的错误是那一页的内容，不是命令的失败
+   * - ``2``
+     - 用法错：选项或格子头写错、同一个说法两处都写了；什么都不交
+   * - ``1``
+     - 没有这个 kernel、它此刻不能交（原因写在 stderr，例如哪一格正在执行）、连不上守护者，或在守护者没有交出地址的
+       kernel 里没写 ``--url``
+   * - ``130``
+     - Ctrl+C：只是不等了
+
+不想等了与停下这一格是两件事。按 ESC、Ctrl+C，或者工具自己的超时结束了命令，都只是走开：格子与监视照常跑，下一次
+``wait`` 先看此刻，已经跑完的立即交回。要停下这一格，用 ``kernel NAME interrupt``。
+
+### 读醒来那一页
+
+一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时回溯就在下面的
+输出里，输出太长被换成提示语时，错误才写在这一行（``In [3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着
+``还在跑``，静默闹钟先响时还说多久没有新输出
+（``还在跑，35 s 没有新输出``，多半是卡住了；只是到点的，它可能还在慢慢往前走）。没有执行、丢了、kernel 被回收，也写在这一行。
+后面有输出时这一行以冒号结束，下面就是输出，原样：
+
+* 还在跑：最后 5 行，那是进度。
+* 结束了：看得见的字在 8,192 个 token 以内就整段给；超了，这一次换成一段提示语，说清有多少、原文在哪、怎样一次读完。原文
+  整段留在 kernel 对象与这一生的历史里，一个字不少。
+
+点名的监视各一段，第一行是 ``watch <名字> · <耗时>``，同样的规矩。最后，环境有话说时（例如体征说内存紧），装在
+``<notice>`` 与 ``</notice>`` 之间，不随输出省略。
+
+### 格子头：在格子里说怎样交付、怎样等
+
+.. code-block:: text
+
+   %%kernel_wait --full-output --wait 900 --silence 120 --watch test
+
+* ``--full-output``：醒来那一页整段交付这一格的输出，不受上界。它是这一格的约定，交的时候说；等多久都不改变它交出什么。
+* ``--wait``、``--silence``：两个闹钟的秒数。
+* ``--watch NAME``：等这一格登记的这个监视，可以写几个，任何一个结束就醒。
+
+格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。
+
+### 在 kernel 里读输出
+
+kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
+
+.. code-block:: python
+
+   Outputs[7].splitlines()[-40:]
+   [line for line in Outputs[7].splitlines() if "FAILED" in line]
+
+醒来那一页说输出已省略时就这样读。在格子里读，读出来的照样按交付的规矩交到眼前，要整段就在那一格写 ``--full-output``；前台
+正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。
+
+### 登记监视
+
+kernel 的命名空间里有 ``watches``：
+
+.. code-block:: python
+
+   watches.start("pipeline", pipeline.run())
+   watches.start("ready", pipeline.ready.wait())
+   watches.start("test", run_tests(), full_output=True);
+   watches["ready"].cancel()
+   watches                                      # 各监视的名字与状态
+
+登记的那一行若是格子的最后一行，末尾写分号：``watches.start`` 交回 ``Watch``，IPython 照常把它显示成这一格的输出，而监视的
+状态在等它的那一页上另有一段。
+
+监视作为 kernel 事件循环上的任务运行：格子登记完它就结束，等它的一方在 kernel 之外等（``cell`` 的 ``watches``、格子头的
+``--watch``，或 ``wait``）。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开。长时间的同步工作放进线程或
+子进程：同步阻塞会占住事件循环，所有监视随之停住。
+
+## API
+
+.. py:class:: kernel_wait.in_kernel.watches.Watches
+
+   登记处：名字到监视的映射，加上运行它们的任务组。
+
+   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False) -> Watch
+
+      登记并启动一个监视，立即返回。在主壳的格子里调用。
+
+      名字在监视运行期间唯一；结束以后同名可以再登记，新的取代旧的。
+
+      ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
+      有几个人在等，怎样交付跟着产出它的这一方。
+
+.. py:class:: kernel_wait.in_kernel.history.Outputs
+
+   这一生每一格的输出：``Outputs[3]`` 是 ``In[3]`` 那一格看得见的全部输出，``Outputs.raw(3)`` 是原样。
+
+   看得见的字与醒来那一页同一条规则：转义与控制字符丢掉，回车之后再写的字盖掉这一行原来的（进度条只留最后一版）。
+   这一格已经结束：它在历史库里的输出，加上
+   结束以后迟到、还没拼上的；正在跑：记录器此刻攒下的。主壳与子壳（看一眼）里都能读。只读这一生：一眼与监视不进
+   历史，不在这里，它们的原文在 kernel 对象上。

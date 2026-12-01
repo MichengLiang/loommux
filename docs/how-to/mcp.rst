@@ -2,22 +2,8 @@
 
 Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门上的 ``/mcp/`` 管自己的 kernel。思路与命令行一样：每样操作一个
 工具，交回的醒来那一页与 IPython、命令行看到的逐字相同。不同的是会话记得默认：先 ``use`` 一台，此后交格子不用每次带名字。
-
-## 连上
-
-守护者开着（``kernel-wait serve``，默认听 ``127.0.0.1:8811``，MCP 门总带着）。在 Claude Code 里登记它：
-
-.. code-block:: sh
-
-   claude mcp add --transport http kernel-wait http://127.0.0.1:8811/mcp/
-
-或者写进项目的 ``.mcp.json``：
-
-.. code-block:: json
-
-   {"mcpServers": {"kernel-wait": {"type": "http", "url": "http://127.0.0.1:8811/mcp/"}}}
-
-IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两边（见“托管守护者，领 kernel”与规格的“托管”）。
+各个工具收什么参数，以工具表为准；``wait``、``interrupt``、``restart``、``recycle`` 都可以写 ``kernel``（完整的身份），不写时是
+默认的那一台。
 
 ## 一轮从头到尾
 
@@ -33,7 +19,7 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
    cell:  %%kernel_wait --wait 300 --silence 40
           import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])
-   look:  Outputs[3][-40:]
+   look:  Outputs[3].splitlines()[-40:]
    wait:  timeout=600, silence=60
 
 闹钟先响时那一格照常在跑，第一行写着 ``还在跑``，用 ``wait`` 接着等。查状态、读旧输出、在输出里找一个词，都是 ``look``
@@ -50,6 +36,8 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
 用 ``use(name="build", create=true, parent="小汤")`` 申请一个孩子时，默认随之换到孩子；只想开一台而不换默认，在默认的那一台里
 写 ``await Kernels.create("build", parent=Kernels.name)``。看一眼别人的 kernel 也写 ``--kernel``：不设默认，就不算在用它。
+默认换走时按住也跟着换走（下面“在场”）：主 kernel 正跑着长任务、又想开一个孩子时，用 ``Kernels.create`` 开，默认与按住都留在
+主 kernel 上。守护进程把自己的地址交给了每个 kernel，kernel 里的 ``Kernels`` 照常能用。
 
 ## 在场
 

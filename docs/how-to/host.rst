@@ -19,7 +19,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 读到的那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
 宿主只会说 MCP 的 Agent 要连 ``/mcp/`` 时，造一个 MCP 门，同一个对象交给门与守护者两边（``kernel-wait serve`` 总带着它；
-怎样连、怎样用见“宿主只会说 MCP 时：MCP 门”）：
+怎样连见下文“让只会说 MCP 的宿主连上”，Agent 怎样用见“宿主只会说 MCP 时：MCP 门”）：
 
 .. code-block:: python
 
@@ -77,6 +77,22 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
    connection = await Workbench.connect("http://127.0.0.1:8811")
    build = await connection.client.get("build")
+
+## 让只会说 MCP 的宿主连上
+
+守护者开着（``kernel-wait serve``，默认听 ``127.0.0.1:8811``，MCP 门总带着）。在 Claude Code 里登记它：
+
+.. code-block:: sh
+
+   claude mcp add --transport http kernel-wait http://127.0.0.1:8811/mcp/
+
+或者写进项目的 ``.mcp.json``：
+
+.. code-block:: json
+
+   {"mcpServers": {"kernel-wait": {"type": "http", "url": "http://127.0.0.1:8811/mcp/"}}}
+
+IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两边（本篇开头）。
 
 ## 看板
 

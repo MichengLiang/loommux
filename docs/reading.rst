@@ -3,6 +3,17 @@
    放什么、零件怎么写才能拼进同一页，见 docparts 的《一份事实，按消费者拼》：
    /home/t103o/workbench/projects/docparts/docs/explanation/by-consumer.rst
 
+   读者有三种，各拼一份（pyproject.toml 的 [tool.docparts] readings）。读者按动手之前要读什么来分，一种读者读不到别的两份：
+   * reading：在 IPython 里托管守护者、用 Python 句柄的人与 Agent。托管的人就是守护者的主人，看板、回收与自动回收的策略
+     归他，所以在这一份里。
+   * reading-cli：只有一个 Bash 的 Agent 与终端前的人。
+   * reading-mcp：经 MCP 管自己 kernel 的 Agent。工具的说明由 MCP 宿主从工具表交给它，可它写的格子跑在 kernel 里，监视、
+     Outputs、Kernels 与环境的话只在这一页上。
+   后两份共用醒来那一页、格子头、kernel 里读输出与登记监视；经 MCP 的另有 Kernels（开孩子而不换默认）。它们的工具与命令
+   就是动手的入口，Python 的 cell、look、wait 与唤醒条件交不进去，所以 API 只列 kernel 里写代码时用的几样；环境的话是写环境
+   工具的人的事，只在 reading 里。两位没在场的读者照读者的样子读过（2026-12-01），删掉的就是他们读了用不上的。
+   “看 Agent 读到的那一页”写给在浏览器里、用 curl 调试那一页的人，不注入谁的提示词，留作文章，不进配方。
+
 # kernel-wait
 
 ## 总览
@@ -20,14 +31,6 @@
 
 .. include-section:: how-to/look-and-history.rst
    :target: 看一眼、翻历史、读输出
-   :placement: sibling
-
-.. include-section:: how-to/agent-view.rst
-   :target: 看 Agent 读到的那一页
-   :placement: sibling
-
-.. include-section:: how-to/command-line.rst
-   :target: 只有一个 Bash 时：命令行
    :placement: sibling
 
 .. include-section:: how-to/kernel-side.rst

@@ -8,6 +8,9 @@
    woke = await kernel_wait.cell(build, "import report; report.build()")
    woke                                         # 醒来那一页
 
+下面格子头的每个说法，在程序里都有对应的参数：
+``cell(build, source, full_output=True, watches=("test",), timeout=900, silence=120)``。
+
 ## 读醒来那一页
 
 一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时回溯就在下面的
@@ -33,8 +36,7 @@
 * ``--wait``、``--silence``：两个闹钟的秒数。
 * ``--watch NAME``：等这一格登记的这个监视，可以写几个，任何一个结束就醒。
 
-格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。程序里同样的
-说法是参数：``cell(build, source, full_output=True, watches=("test",), timeout=900, silence=120)``。
+格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。
 
 ## 格子只启动，等待在别处
 

@@ -4,7 +4,7 @@
 
 kernel-wait：格子只启动，等待在别处。
 
-一个守护者按名字拉起与收掉 IPython kernel。事情分在三个地方：
+一个守护者按名字拉起与收掉 IPython kernel。事情分在三个地方，加上守护者对外的门：
 
 守护者（``kernel_wait.daemon``）
    托管在 Hypermorph 的 Workbench 里，或作为守护进程（``kernel-wait`` 命令）。每个 kernel 是一个活对象，名字就是它的身份；
@@ -43,7 +43,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 读到的那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
 宿主只会说 MCP 的 Agent 要连 ``/mcp/`` 时，造一个 MCP 门，同一个对象交给门与守护者两边（``kernel-wait serve`` 总带着它；
-怎样连、怎样用见“宿主只会说 MCP 时：MCP 门”）：
+怎样连见下文“让只会说 MCP 的宿主连上”，Agent 怎样用见“宿主只会说 MCP 时：MCP 门”）：
 
 .. code-block:: python
 
@@ -101,6 +101,22 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
    connection = await Workbench.connect("http://127.0.0.1:8811")
    build = await connection.client.get("build")
+
+#### 让只会说 MCP 的宿主连上
+
+守护者开着（``kernel-wait serve``，默认听 ``127.0.0.1:8811``，MCP 门总带着）。在 Claude Code 里登记它：
+
+.. code-block:: sh
+
+   claude mcp add --transport http kernel-wait http://127.0.0.1:8811/mcp/
+
+或者写进项目的 ``.mcp.json``：
+
+.. code-block:: json
+
+   {"mcpServers": {"kernel-wait": {"type": "http", "url": "http://127.0.0.1:8811/mcp/"}}}
+
+IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两边（本篇开头）。
 
 #### 看板
 
@@ -176,6 +192,9 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
    woke = await kernel_wait.cell(build, "import report; report.build()")
    woke                                         # 醒来那一页
 
+下面格子头的每个说法，在程序里都有对应的参数：
+``cell(build, source, full_output=True, watches=("test",), timeout=900, silence=120)``。
+
 #### 读醒来那一页
 
 一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时回溯就在下面的
@@ -201,8 +220,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 * ``--wait``、``--silence``：两个闹钟的秒数。
 * ``--watch NAME``：等这一格登记的这个监视，可以写几个，任何一个结束就醒。
 
-格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。程序里同样的
-说法是参数：``cell(build, source, full_output=True, watches=("test",), timeout=900, silence=120)``。
+格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。
 
 #### 格子只启动，等待在别处
 
@@ -268,147 +286,9 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
 醒来那一页说输出已省略时就这样读。在格子里读，读出来的照样按交付的规矩交到眼前，要整段就在那一格写 ``--full-output``；前台
 正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。
 
-### 看 Agent 读到的那一页
-
-醒来那一页只在等的那一方画出来：IPython 里是 ``await kernel_wait.cell(...)`` 交回的 ``Wakeup``。命令行的 ``cell``、``look``、
-``wait`` 把它打到 stdout；隔着网络的读者从门上的三条路由拿到它；交回的文字与 IPython 里显示的逐字相同。守护者与对象协议
-交出的状态里，输出始终是原文。
-
-#### 在浏览器里
-
-打开门的地址（守护进程默认 ``http://127.0.0.1:8811/``，先 ``just web`` 构建页面），进“Agent 视角”：
-
-* 选一个 kernel，写一格，第一行可以写格子头，与 Agent 写的一样（``%%kernel_wait --full-output --wait 60 --watch test``）。
-* “交一格并等”或“看一眼并等”：下面原样显示门交回的那一页，一个字不改；旁边是这一格的原文与它的行数、字数，省略了什么、
-  提示语怎么写，并排对照。
-* “不等了”就是走开：门里替你等的那一次随之取消，交出去的格子照常跑。
-
-“kernel 们”那一页看的是此刻：每个 kernel 的最近一格写成 ``In [n]:``，代码下面是整段的原文，人自己滚着看。
-
-#### 用 curl
-
-.. code-block:: sh
-
-   curl -s -X POST http://127.0.0.1:8811/kernels/build/cell \
-        -H 'content-type: application/json' \
-        -d '{"source": "for i in range(5000): print(i)"}'
-
-交回 ``text/plain`` 的那一页。请求体的字段与 ``kernel_wait.cell`` 的参数同名：``source``、``full_output``、``watches``、
-``timeout``、``silence``；``/look`` 没有 ``watches``。这几样也可以写在 ``source`` 第一行的格子头里，同一个说法只在一处说。
-``/wait`` 接着等主壳此刻的这一格，或点名的监视：字段是 ``watches``、``timeout``、``silence``。
-
-* ``404``：没有叫这个名字的 kernel（``daemon``、``board`` 不是 kernel）。
-* ``409``：kernel 此刻不能交，正文是原因，例如哪一格正在执行。
-* ``422``：请求体不对，或格子头写错、同一个说法两处都说了；这时什么都不交。
-
-连接断了就是走开，格子照常跑；还在跑的，之后用 ``/wait`` 接着等。
-
-#### 原文在哪
-
-.. code-block:: sh
-
-   curl -s http://127.0.0.1:8811/objects/build/snapshot
-
-快照里 ``output`` 是最近一格的原文，整段，带着程序写的颜色。之前的格子在这一生的历史里：``history`` 命令，或 kernel 里的
-``Outputs[n]``（见“看一眼、翻历史、读输出”）。
-
-### 只有一个 Bash 时：命令行
-
-``kernel-wait`` 是一位信使：手里只有一个 Bash 工具的 Agent、终端前的人、脚本，都用它领 kernel、交格子、等结果。每次调用
-是一个新进程、一个请求，什么都留不住，所以每次带上 kernel 的名字；守护者不在默认地址时，再带上 ``--url``（写在子命令前面）。
-等待发生在守护者的门里，命令行只把话递过去、把那一页带回来，一次调用几十毫秒。能力与 IPython 里的句柄是同一份，各条命令的
-参数与说明以 ``kernel-wait <命令> --help`` 为准。
-
-在 kernel-wait 的 kernel 里起的命令行（格子里的 ``!kernel-wait …``，或 kernel 里跑着的一个只有 Bash 的 Agent）不用带
-``--url``：守护者拉起每一生时把自己的地址与这个 kernel 的名字写进了环境（``KERNEL_WAIT_URL``、``KERNEL_WAIT_NAME``），命令行
-默认连的就是托管这个 kernel 的守护者，署的是这个 kernel 的名字。写了 ``--url``、``--caller`` 时以写的为准。
-守护者没有交出地址时（IPython 里托管而没把门的地址交给它），kernel 里的命令行不退回默认的 8811：那里可能是另一个守护者。
-这时它以 1 退出、说清缘故，要连哪一台就写 ``--url``。
-
-#### 一轮从头到尾
-
-守护者开着（没开就 ``kernel-wait serve``，默认听 ``127.0.0.1:8811``）。领一个 kernel，等它启动好：
-
-.. code-block:: sh
-
-   kernel-wait daemon create --name build
-   kernel-wait wait build          # 等它启动好；醒来就能交格子
-
-交一格并等。代码从 stdin 送进去，heredoc 写多行不用和引号较劲；格子头写在源码第一行，与在 IPython 里写的一样：
-
-.. code-block:: sh
-
-   kernel-wait cell build <<'EOF'
-   %%kernel_wait --wait 260 --silence 35
-   import time
-   for epoch in range(3):
-       time.sleep(60)
-       print("epoch", epoch)
-   EOF
-
-格子头的选项也可以写在命令行上：``kernel-wait cell build --wait 260 --silence 35 <<'EOF' …``。两处只写一处，同一个说法两处
-都写了是用法错。一行的代码用 ``--source``：``kernel-wait cell build --source 'print(1)'``。
-
-stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行是这一格的全部元信息：``In [1] · 47.3 s:`` 是跑完了，
-下面是它的输出，原样；出错时这一行接着错误；``In [1] · 10.0 s · 还在跑:`` 是闹钟先响，下面是最后几行。还在跑就接着等，
-不用带票号：
-
-.. code-block:: sh
-
-   kernel-wait wait build --wait 600 --silence 60   # 等主壳此刻的这一格
-
-#### 监视
-
-登记监视的格子很快就结束；要等监视，交的时候点名，或者之后再等：
-
-.. code-block:: sh
-
-   kernel-wait cell build --watch test --wait 900 <<'EOF'
-   watches.start("test", run_tests());
-   EOF
-
-   kernel-wait wait build --watch test --wait 900    # 主壳空着时，这样接着等它
-
-主壳没有被监视占住，等的期间照样可以交别的格子。
-
-#### 看一眼、翻历史、中断
-
-.. code-block:: sh
-
-   kernel-wait look build --source 'progress'        # 前台忙着也能看，不进历史
-   kernel-wait kernel build history --first 3        # 这一生的历史：一行 JSON
-   kernel-wait kernel build interrupt                # 停下前台这一格
-   kernel-wait board snapshot                        # 现在有哪些 kernel、各自多忙
-   kernel-wait presence heartbeat --name build       # 我还在，别收：点一下，在后台循环里半分钟一次
-   kernel-wait attend build &                        # 我还在，别收：按住，断开就算走了；kernel 被回收时它以 1 退出
-
-``kernel NAME …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON，复杂的参数写一段完整 JSON
-（``daemon set-recycle-when --group undeclared --condition '{"idle_minutes": 60, "away_minutes": null, "running": "exclude"}'``）；单个字符串、数与可空的标量照常写（``--cwd /tmp``），规矩见各自的 ``--help`` 与 Hypermorph 的“一次性的终端投影”。
-
-#### 退出码
-
-.. list-table::
-   :header-rows: 1
-   :widths: 12 88
-
-   * - 退出码
-     - 含义（``cell``、``look``、``wait``）
-   * - ``0``
-     - 拿到了那一页，不论醒来的原因；格子里的错误是那一页的内容，不是命令的失败
-   * - ``2``
-     - 用法错：选项或格子头写错、同一个说法两处都写了；什么都不交
-   * - ``1``
-     - 没有这个 kernel、它此刻不能交（原因写在 stderr，例如哪一格正在执行）、连不上守护者，或在守护者没有交出地址的
-       kernel 里没写 ``--url``
-   * - ``130``
-     - Ctrl+C：只是不等了
-
-不想等了与停下这一格是两件事。按 ESC、Ctrl+C，或者工具自己的超时结束了命令，都只是走开：格子与监视照常跑，下一次
-``wait`` 先看此刻，已经跑完的立即交回。要停下这一格，用 ``kernel NAME interrupt``。
-
 ### kernel 里：监视、环境的话与别的 kernel
 
-#### 监视
+#### 登记监视
 
 kernel 的命名空间里有 ``watches``：
 

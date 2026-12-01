@@ -1,6 +1,6 @@
 # kernel 里：监视、环境的话与别的 kernel
 
-## 监视
+## 登记监视
 
 kernel 的命名空间里有 ``watches``：
 

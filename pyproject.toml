@@ -227,6 +227,9 @@ pytest = ["-n", "8", "--dist", "worksteal", "--cov", "--cov-report=term-missing"
 inputs = ["../../.aktant/vitals_ipython"]
 # docs/ 以外的文章：贡献指南在项目根（与 Hypermorph 一样），照样受文章检查、进名表、跑例子（它的图查询就是例子）。
 articles = ["CONTRIBUTING.rst"]
+# 阅读文档按读者各拼一份：Python 句柄、只有 Bash、经 MCP。三种读者动手之前要读的零件几乎不相交，拼在一页里各自读到
+# 另一半无关的句子（docs/reading.rst 开头的注释）。
+readings = ["reading", "reading-cli", "reading-mcp"]
 
 # ========================================
 # import-linter - 包之间的方向
