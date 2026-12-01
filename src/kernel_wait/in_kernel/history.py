@@ -63,8 +63,7 @@ class _Read:
 
 
 class Outputs:
-    """这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)``
-    是原样的一串分段，图在里面。
+    """这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)`` 是原样的一串分段，图在里面。
 
     ::
 
@@ -87,8 +86,7 @@ class Outputs:
         return delivery.visible(segments.terminal(self._parts(number)))
 
     def raw(self, number: int) -> list[str | RichOutput]:
-        """``In[number]`` 那一格原样的一串分段，照先后：字是 ``str``，带着程序写的转义码；图是 IPython 的 ``RichOutput``，
-        带着展示交来的 bundle（``.data``），会显示自己：一眼里把它作为最后一个表达式，那张图就再显示一次。
+        """``In[number]`` 那一格原样的一串分段，照先后：字是 ``str``，带着程序写的转义码；图是 IPython 的 ``RichOutput``，带着展示交来的 bundle（``.data``），会显示自己：一眼里把它作为最后一个表达式，那张图就再显示一次。
 
         整格照先后再放一遍::
 

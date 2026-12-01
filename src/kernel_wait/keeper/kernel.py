@@ -45,8 +45,7 @@ _UNFINISHED = ("queued", "running")
 
 
 class Kernel(LiveObject):
-    """一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``kernel_wait`` 的
-    ``cell``、``look``、``wait``。"""
+    """一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``kernel_wait`` 的 ``cell``、``look``、``wait``。"""
 
     public_errors = (OperatedSinceError,)
 
@@ -341,7 +340,9 @@ class Kernel(LiveObject):
         return "已经在回收" if self.status == "stopping" else None
 
     def _accept(self, launch: int, event: Event) -> None:
-        """读者的入口：把一个事件落到此刻的状态上。格子与一眼按票号落到各自的槽位；旧一生的事件、属于已被覆盖的格子
+        """读者的入口：把一个事件落到此刻的状态上。
+
+        格子与一眼按票号落到各自的槽位；旧一生的事件、属于已被覆盖的格子
         或一眼的事件丢掉。"""
 
         if launch != self.launch:

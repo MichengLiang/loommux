@@ -68,8 +68,7 @@ class WaitRequest(BaseModel):
 
 
 def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None = None) -> FastAPI:
-    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，三条交回醒来那一页的路由，与按住的路由；
-    给了 MCP 门时它挂在 ``/mcp``。
+    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，三条交回醒来那一页的路由，与按住的路由；给了 MCP 门时它挂在 ``/mcp``。
 
     页面还没构建（``browser`` 不存在）时只是不挂 ``/`` 与 ``/assets``：协议、检查器与三条路由不必等页面。
 

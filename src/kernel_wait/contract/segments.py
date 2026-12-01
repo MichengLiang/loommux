@@ -25,8 +25,7 @@ type Segment = str | Display
 
 @dataclass(frozen=True)
 class Picture:
-    """交出去的一张图：挑中的那一种位图，内容是 bundle 里的 base64 原样；``alt`` 是它的占位符（不带换行），再显示它时作
-    ``text/plain`` 一起发出。"""
+    """交出去的一张图：挑中的那一种位图，内容是 bundle 里的 base64 原样；``alt`` 是它的占位符（不带换行），再显示它时作 ``text/plain`` 一起发出。"""
 
     mime: str
     data: str

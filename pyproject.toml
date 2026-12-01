@@ -138,6 +138,8 @@ select = [
     "C901",   # McCabe 圈复杂度
     # 本项目加的：守护者与 kernel 两边都是 AnyIO/asyncio 代码，阻塞调用、丢掉的任务、超时写法由它查。
     "ASYNC",
+    # 摘要只占一行，后面空一行再写解释：页面的按钮、列表与终端的命令组标题取第一行（docparts 的 how-to/write-articles.rst）。
+    "D205",
 ]
 
 ignore = [

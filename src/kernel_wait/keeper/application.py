@@ -125,7 +125,9 @@ def _parent_life(runtime: Runtime, objects: ObjectGroup, parent: str) -> ObjectL
 
 
 def _kernel_life(runtime: Runtime, objects: ObjectGroup, name: str) -> ObjectLife | None:
-    """此刻开着、不在回收的那个 kernel 是哪一生；不是 kernel 时为 None。在场簿在命令里同步地问它：刚申请的 kernel 马上就
+    """此刻开着、不在回收的那个 kernel 是哪一生；不是 kernel 时为 None。
+
+    在场簿在命令里同步地问它：刚申请的 kernel 马上就
     认得，不等目录传到。读的是另一个对象此刻的样子，不在它的锁里，与 ``_parent_life`` 一样。"""
 
     try:

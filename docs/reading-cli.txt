@@ -308,8 +308,7 @@ kernel 的命名空间里有 ``watches``：
 
 .. py:class:: kernel_wait.in_kernel.history.Outputs
 
-   这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)``
-   是原样的一串分段，图在里面。
+   这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)`` 是原样的一串分段，图在里面。
 
    ::
 

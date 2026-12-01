@@ -23,6 +23,7 @@ type Policy = dict[Group, Filter]
 
 def _rule(group: Group, condition: Filter) -> Filter:
     """存成自动回收的一条必须有时间（:ref:`最后操作与回收`）；手动挑时没有这一条，人看着结果才按。
+
     离开只对有声明的一组有意义（``selection.check``）。"""
 
     check(group, condition)
@@ -34,7 +35,9 @@ def _rule(group: Group, condition: Filter) -> Filter:
 
 
 def checked_policy(policy: Mapping[Group, Filter] | None) -> Policy:
-    """托管时交进来的策略。经客户端设定时 Runtime 照 ``Filter`` 的声明校验（分钟数不小于 1）；直接构造 ``Daemon`` 不经过
+    """托管时交进来的策略。
+
+    经客户端设定时 Runtime 照 ``Filter`` 的声明校验（分钟数不小于 1）；直接构造 ``Daemon`` 不经过
     Runtime，这里照同一份声明再校验一次：0 分钟写了时间，“要写时间”那一条拦不住它，存下来同样是一开就收。"""
 
     return {group: _rule(group, _filter().validate_python(condition)) for group, condition in (policy or {}).items()}

@@ -39,8 +39,9 @@ def main_shell_part(state: State) -> object:
 
 
 def main_shell_settled() -> Callable[[State], bool]:
-    """主壳此刻的这一格结束了：kernel 启动好以后，第一次看到的那一格的票号记下，之后照 ``cell_finished``；那时没有在跑的
-    格子就立即成立。还在启动或重启时不成立。"""
+    """主壳此刻的这一格结束了：kernel 启动好以后，第一次看到的那一格的票号记下，之后照 ``cell_finished``；那时没有在跑的格子就立即成立。
+
+    还在启动或重启时不成立。"""
 
     # Hypermorph 的 wait 先在第一帧上查一次唤醒条件；kernel 还在启动时不记，等第一次看到它启动好的那一帧。
     first: list[str | None] = []

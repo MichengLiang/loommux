@@ -18,8 +18,7 @@ from kernel_wait.contract.segments import Segment
 
 @dataclass(frozen=True)
 class CellRunning:
-    """kernel 开始执行这一格；``number`` 是 ``execute_input`` 带的格子号（``In[n]`` 的 n），由 IPython 在这一生里数；
-    ``at`` 是那条消息头里的时刻。"""
+    """kernel 开始执行这一格；``number`` 是 ``execute_input`` 带的格子号（``In[n]`` 的 n），由 IPython 在这一生里数；``at`` 是那条消息头里的时刻。"""
 
     ticket: str
     number: int
@@ -28,8 +27,7 @@ class CellRunning:
 
 @dataclass(frozen=True)
 class CellOutput:
-    """这一格的一段输出（:ref:`存：一串分段`）：字是标准输出与标准错误、不带位图的结果与展示的 ``text/plain``、出错时的回溯；
-    图是带着位图的展示的整个 bundle。"""
+    """这一格的一段输出（:ref:`存：一串分段`）：字是标准输出与标准错误、不带位图的结果与展示的 ``text/plain``、出错时的回溯；图是带着位图的展示的整个 bundle。"""
 
     ticket: str
     piece: Segment
@@ -47,8 +45,7 @@ class CellFinished:
 
 @dataclass(frozen=True)
 class WatchStarted:
-    """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的，
-    ``at`` 是登记那条旁路消息头里的时刻。"""
+    """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的，``at`` 是登记那条旁路消息头里的时刻。"""
 
     name: str
     ticket: str | None

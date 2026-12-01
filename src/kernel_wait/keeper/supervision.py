@@ -46,6 +46,7 @@ async def spot(
     tasks: TaskGroup,
 ) -> None:
     """看着 Runtime 的目录，为每个新出现的 kernel 对象起一个监督，并让父 kernel 那一生已经不在的子 kernel 随之回收。
+
     目录的每一项带着对象的一生：同名再开的是新的那一个。
 
     监督经实例的私有入口交回结论，实例向打开它的对象组按名字与这一生要（``ObjectGroup.get``）。目录是最终一致的值，

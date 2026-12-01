@@ -132,7 +132,9 @@ class Board(LiveObject):
         return matching(sights_of(self.kernels), group, condition, wall_clock())
 
     def _see(self, name: str, summary: Summary) -> None:
-        """投影的入口：换上 kernel 此刻的样子。还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在 cgroup 里）；
+        """投影的入口：换上 kernel 此刻的样子。
+
+        还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在 cgroup 里）；
         换了一生（重启）就清空，等新一生的读数。"""
 
         last = self.kernels.get(name)

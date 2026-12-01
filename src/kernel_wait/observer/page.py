@@ -91,8 +91,9 @@ class Wakeup:
         return "\n".join(item for item in self._items(pictures=False) if isinstance(item, str))
 
     def blocks(self) -> list[str | Picture]:
-        """按块的那一页：连续的字合成一个文字块，每张图自成一块；第一行的元信息并进第一个文字块，环境的话的信封并进最后一个，
-        前后是图时它们自成一块。不出空的文字块。没有图时只有一块，就是终端那一页。"""
+        """按块的那一页：连续的字合成一个文字块，每张图自成一块；第一行的元信息并进第一个文字块，环境的话的信封并进最后一个，前后是图时它们自成一块。
+
+        不出空的文字块。没有图时只有一块，就是终端那一页。"""
 
         result: list[str | Picture] = []
         lines: list[str] = []

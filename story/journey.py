@@ -1,5 +1,4 @@
-"""kernel-wait 的旅程：用 Workbench 托管真实的守护者，把故事走一遍，每一幕带断言；尾声把同一个守护者托在进程里再走一小段，
-再看它被 SIGKILL 时每一生自己收掉。
+"""kernel-wait 的旅程：用 Workbench 托管真实的守护者，把故事走一遍，每一幕带断言；尾声把同一个守护者托在进程里再走一小段，再看它被 SIGKILL 时每一生自己收掉。
 
 运行：``just story``。这里的调用就是 IPython 里会敲的那一组（README 的"手感"），只是每一格换成了一个函数。
 任何一条断言不成立，脚本以非零状态退出。
@@ -398,7 +397,9 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
 
 
 def training(done: Path) -> str:
-    """前台一个同步的训练循环，每 0.6 秒更新一次 progress 并打印：它占着主线程，交一格会被拒。练完以后停在旅程打开的门上：
+    """前台一个同步的训练循环，每 0.6 秒更新一次 progress 并打印：它占着主线程，交一格会被拒。
+
+    练完以后停在旅程打开的门上：
     看那几眼的时候它一定还在跑。"""
 
     return (
