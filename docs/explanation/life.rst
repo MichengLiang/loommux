@@ -7,6 +7,7 @@ kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎�
 
 下面每一条都出自实测或源码，推出的形状由它们推出。
 
+.. list-table::
    :header-rows: 1
    :widths: 46 54
 
@@ -34,7 +35,7 @@ kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎�
      - kernel 开机时核对守护者还在，没有竞态；之后等 pidfd，不轮询、不猜
    * - ipykernel 在 ``initialize()`` 里建父进程轮询、加载扩展、执行开机文件，到 ``start()`` 才启动轮询线程。``--IPKernelApp.parent_handle=0`` 也能关掉它，可没有父进程号时 kernel 会把连接信息打到标准输出（``log_connection_info``）
      - 扩展里把 ``app.poller`` 设为 None，它就不启动
-   * - kernel 进程自己会先死（崩溃、被 OOM 杀掉、``os._exit``），它派生的进程还留在这一生的 cgroup 里（下文“一生一个 cgroup”）。实测把盯着守护者的做成 kernel 里的一个线程，守护者被 SIGKILL 以后，``dead`` 的那一生留下的进程、scope 与目录都还在
+   * - kernel 进程自己会先死（崩溃、被 OOM 杀掉、``os._exit``），它派生的进程还留在这一生的 cgroup 里（:ref:`一生一个 cgroup`）。实测把盯着守护者的做成 kernel 里的一个线程，守护者被 SIGKILL 以后，``dead`` 的那一生留下的进程、scope 与目录都还在
      - 盯着守护者的是这一生 scope 里一个单独的进程，不住在 kernel 进程里
 
 
@@ -46,7 +47,7 @@ kernel 用守护者自己的解释器启动（与守护者同一个环境），�
 ``Outputs``、守夜人、格子头的转换、环境的话的来源与连回守护者的 ``Kernels``（``--ext kernel_wait.in_kernel.watches``、
 ``kernel_wait.in_kernel.wakeup``、``kernel_wait.in_kernel.underscore``、``kernel_wait.in_kernel.history``、``kernel_wait.in_kernel.lifeline``、``kernel_wait.in_kernel.header``、
 ``kernel_wait.in_kernel.sideband``、``kernel_wait.in_kernel.kernels``）以及守护者的开机文件；环境里多两个变量，这个 kernel 的名字与守护者的
-地址（下文“kernel 里的 Kernels”）。进程的通信套接字、连接文件与这一生的历史库放在守护者自己的
+地址（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。进程的通信套接字、连接文件与这一生的历史库放在守护者自己的
 临时目录里，一个 kernel 一个子目录，不落进谁的当前目录。kernel 进程自己退出时，pidfd 当场让监督知道：kernel 对象变成 ``dead``，正在跑的格子与监视记为 ``lost``，
 观察它的人随之醒来。
 
@@ -69,7 +70,7 @@ jupyter_client 关 kernel 时对 kernel 的进程组发 SIGKILL；可开发服�
 拉起到一半就要收时（开机文件超时、拉起被取消、守护者在这时退出），这一生还没记下，守护者先等 systemd-run 把 kernel
 搬进它的 scope，再照常收。不能在握手时杀它：jupyter_client 停 kernel 是对进程号发 SIGKILL，过一会儿才回收，这中间
 systemd-run 是一具僵尸。实测在这个窗口里被杀的 systemd-run 留下一个空的、一直“running”的 scope（kernel-wait#004，
-约束表）；推断是 systemd 把僵尸的进程号照样搬进了新 scope，这个 cgroup 从没有过进程，等的“变空”就永远不来。等它进了
+:ref:`约束 <kernel 的一生：拉起、边界与收尾::约束>`）；推断是 systemd 把僵尸的进程号照样搬进了新 scope，这个 cgroup 从没有过进程，等的“变空”就永远不来。等它进了
 scope，cgroup 是从有进程变空的，systemd 照常收走。握手只要几毫秒；等待有上界，systemd 卡住时照旧停下进程。看它退没退出
 用 ``waitid`` 的 ``WNOWAIT``：只看不收，收了 jupyter_client 就收不到这个进程。
 
@@ -86,7 +87,7 @@ kernel 进程自己退出（``dead``）时不收：那一生什么时候结束�
 上面几节的收尾都由守护者做：重启前、回收时、守护者退出时，它停下 kernel、写 ``cgroup.kill``、删掉这一生的目录。
 守护者也会来不及做：进程被 SIGKILL；托在 IPython 里时，宿主不经 ``bench.aclose()`` 退出（重启宿主 kernel 就是这样），
 Workbench 收不收它托管的应用要看垃圾回收赶不赶得上（Hypermorph#126）。实测这几种情形，每一生派生的进程、它们的 scope
-与守护者的临时目录全部留下；守护者死在某个 kernel 启动期间时，那个 kernel 本身也一直活着（约束表，
+与守护者的临时目录全部留下；守护者死在某个 kernel 启动期间时，那个 kernel 本身也一直活着（:ref:`约束 <kernel 的一生：拉起、边界与收尾::约束>`，
 https://github.com/ipython/ipykernel/issues/1605）。
 
 守护者已经不在，收尾只能由这一生自己做；这时也没有领它的人能重启或回收，所以 ``dead`` 的那一生同样由它自己收。
@@ -95,9 +96,9 @@ https://github.com/ipython/ipykernel/issues/1605）。
 怎样知道。守护者就是 kernel 的父进程（``systemd-run --scope`` exec 成 kernel，父进程不变），它什么时候退出，操作系统
 确切知道，不必猜。kernel 开机时打开守护者的 pidfd，再核对父进程仍是守护者：孤儿过继是永久的，核对成立，pidfd 就指向
 活着的守护者；不成立，守护者在 kernel 启动期间已经不在，当场收掉这一生。之后等这个 pidfd 变得可读。守护者看 kernel
-自己退出用的也是 pidfd（上文“kernel 进程”）：两边互相看着，用的是同一个办法。
+自己退出用的也是 pidfd（:ref:`kernel 进程 <推出的形状::kernel 进程>`）：两边互相看着，用的是同一个办法。
 
-谁来等。kernel 进程自己会先死，它派生的进程仍在这一生里，所以等的不能是 kernel 里的一个线程（约束表）。每个 kernel
+谁来等。kernel 进程自己会先死，它派生的进程仍在这一生里，所以等的不能是 kernel 里的一个线程（:ref:`约束 <kernel 的一生：拉起、边界与收尾::约束>`）。每个 kernel
 开机时加载 ``kernel_wait.in_kernel.lifeline``：它核对完守护者，在这一生的 scope 里拉起一个守夜人进程，把 pidfd 交给它。守夜人
 在自己的会话里，中断与对进程组发的信号都打不到它；它只做一件事：等守护者退出，然后删掉这一生在守护者临时目录里的
 子目录（套接字、连接文件、历史库），外层临时目录空了也删掉，再对这一生的 cgroup 写 ``cgroup.kill``。守夜人自己也在
@@ -112,7 +113,7 @@ ipykernel 自己也有一个盯着父进程的线程（``ParentPollerUnix``）�
 守夜人没拉起来时，扩展什么都不改，轮询照旧，两边都不会落空。
 
 收的是哪个 cgroup。kernel 读 ``/proc/self/cgroup``：这时 systemd-run 早已 exec 成 kernel，读到的就是这一生的 scope。
-仍照守护者读这一生时的规则再守一层（规格的“kernel 进程”）：它必须是一个 scope，且不是守护者的 cgroup；不是，就不起
+仍照守护者读这一生时的规则再守一层（:ref:`规格的“kernel 进程” <kernel-wait 规格::kernel 进程>`）：它必须是一个 scope，且不是守护者的 cgroup；不是，就不起
 守夜人。写错一个 cgroup，收掉的可能是终端、编辑器与它们周围的一切。
 
 实测：守护者手上三个 kernel，一个正在执行一格，一个已经 ``dead``，一个还在启动，前两个各派生三个逃出进程组的进程。
@@ -122,8 +123,8 @@ ipykernel 自己也有一个盯着父进程的线程（``ParentPollerUnix``）�
 
 ## 边界
 
-* 守护者来不及收尾时（被 SIGKILL、宿主不经 ``aclose`` 退出），每一生由自己的守夜人收掉（见“守护者不在了，这一生
-  自己收掉”）。守夜人自己被杀掉时没有后路：那一生留到有人用 ``systemctl --user stop`` 收它的 scope，守护者的临时
+* 守护者来不及收尾时（被 SIGKILL、宿主不经 ``aclose`` 退出），每一生由自己的守夜人收掉（见 :ref:`守护者不在了，这一生自己收掉`）。
+  守夜人自己被杀掉时没有后路：那一生留到有人用 ``systemctl --user stop`` 收它的 scope，守护者的临时
   目录手动删掉。
 * 每一生多一个守夜人进程，约 12 MiB，算在看板那一行的内存里。
 
@@ -144,8 +145,7 @@ ipykernel 自己也有一个盯着父进程的线程（``ParentPollerUnix``）�
 IPython 里时，kernel 由 Workbench 的事件循环线程拉起，那个线程一退出信号就来了。它要在 exec 之前设，jupyter_client
 没给这个口子；它有同样的启动竞态，也只打到 kernel 一个进程。
 
-**让 systemd 把 scope 绑在守护者上（``BindsTo=``）。**守护者得先是一个 systemd 单元；它不装成服务（上文“一生一个
-cgroup”）。
+**让 systemd 把 scope 绑在守护者上（``BindsTo=``）。**守护者得先是一个 systemd 单元；它不装成服务（:ref:`一生一个 cgroup`）。
 
 **守护者下次启动时扫掉上一次留下的 scope。**留下的进程要一直挂到守护者再启动，而它可能不再启动；它也认不出哪些
 scope 的守护者确实已经不在。
