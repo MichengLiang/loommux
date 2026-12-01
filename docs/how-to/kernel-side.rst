@@ -8,8 +8,8 @@ kernel 的命名空间里有 ``watches``：
 
    watches.start("pipeline", pipeline.run())
    watches.start("ready", pipeline.ready.wait())
-   watches.start("test", run_tests(), full_output=True);
-   watches["ready"].cancel()
+   watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下一节
+   watches["ready"].cancel()                    # 格子与看一眼里都可以
    watches                                      # 各监视的名字与状态
 
 登记的那一行若是格子的最后一行，末尾写分号：``watches.start`` 交回 ``Watch``，IPython 照常把它显示成这一格的输出，而监视的
@@ -18,6 +18,31 @@ kernel 的命名空间里有 ``watches``：
 监视作为 kernel 事件循环上的任务运行：格子登记完它就结束，等它的一方在 kernel 之外等（``cell`` 的 ``watches``、格子头的
 ``--watch``，或 ``wait``）。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开。长时间的同步工作放进线程或
 子进程：同步阻塞会占住事件循环，所有监视随之停住。
+
+### 监视里跑长时间的外部命令
+
+测试、构建、训练这类外部命令，在事件循环上开子进程，输出随到随打印。它们进这个监视的输出；监视被取消时，子进程随之
+收掉：
+
+.. code-block:: python
+
+   import subprocess, anyio
+   from anyio.streams.text import TextReceiveStream
+
+   async def external(*command):
+       async with await anyio.open_process(command, stderr=subprocess.STDOUT) as process:
+           async for chunk in TextReceiveStream(process.stdout):
+               print(chunk, end="")
+       return process.returncode
+
+   watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);
+
+退出码是返回值，在它输出的最后一行。等它，交这一格时写 ``%%kernel_wait --watch test``，或之后 ``wait`` 点名 ``test``；还在跑时
+那一页是最后 5 行，就是进度。不在线程里跑 ``subprocess.run`` 再打印：线程没有自己的父消息上下文，起它的那一格结束以后它的
+打印归到最近一次请求（后来的一格，或一眼），不进这个监视。
+
+取消写 ``watches["test"].cancel()``，前台正忙时在看一眼里写。取消在事件循环上生效：前台这一格若同步阻塞（``time.sleep``、
+一个跑很久的同步函数），事件循环被它占着，监视停在原地，取消也要等这一格结束才落地；前台的长活写成 ``await`` 的就不占。
 
 ## 环境的话
 
