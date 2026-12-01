@@ -33,3 +33,19 @@ async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(mon
         assert (await hosted.runtime.snapshot("daemon"))["url"] is None
         build = await hosted.kernel()
         assert (await kernel_wait.cell(build, READ, timeout=30)).output == "build None\n"
+
+
+async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: pytest.MonkeyPatch, tmp_path, daemon) -> None:
+    # create 不给工作目录时取守护者此刻的，相对路径按它解析：命令行、门与 MCP 不写 cwd 时走的就是这条路（kernel 里的
+    # Kernels.create 在客户端先解析好，另有测试）。环境带 PYTHONUNBUFFERED：格子里起的 Python 子进程不块缓冲输出，
+    # 静默闹钟看得见它的进度。
+    (tmp_path / "sub").mkdir()
+    monkeypatch.chdir(tmp_path)
+    async with daemon() as hosted:
+        for name, cwd, expected in (("plain", None, tmp_path), ("nested", "sub", tmp_path / "sub")):
+            await hosted.runtime.submit(hosted.keeper.create, name, *(() if cwd is None else (cwd,)))
+            handle = await hosted.client.get(name)
+            assert (await kernel_wait.wait(handle, kernel_wait.is_idle, timeout=30)).reason == "reached"
+            assert (await handle.snapshot())["cwd"] == str(expected)
+            woke = await kernel_wait.cell(handle, "import os; print(os.getcwd(), os.environ.get('PYTHONUNBUFFERED'))", timeout=30)
+            assert woke.output == f"{expected} 1\n"

@@ -213,7 +213,7 @@ async def board_row(client: PythonClient, name: str, predicate: Callable[[dict[s
 
 async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:
     # 在场：点一下以后，这一行的 last_seen 有了，它就在有声明的一组。
-    async with keeper(None) as (_runtime, _kernels, client):
+    async with keeper(None) as (runtime, kernels, client):
         presence = await client.get(PRESENCE_ID)
         await presence.heartbeat("idle")
         row = await board_row(client, "idle", lambda row: row["last_seen"] is not None)
@@ -225,9 +225,13 @@ async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:
         assert "idle" not in {
             pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="include"))
         }
-        for wrong in ("nobody", BOARD_ID, PRESENCE_ID):
+        # 不是开着的 kernel：没有这个名字、别的对象、正在回收的 kernel。拒收，在场簿一个字不改。
+        await runtime.submit(kernels["watching"].recycle)
+        before = (await presence.snapshot())["kernels"]
+        for wrong in ("nobody", BOARD_ID, PRESENCE_ID, DAEMON_ID, "watching"):
             with pytest.raises(NotAKernelError):
                 await presence.heartbeat(wrong)
+        assert (await presence.snapshot())["kernels"] == before
 
 
 async def test_a_hold_counts_until_it_leaves_and_a_stale_token_is_ignored() -> None:

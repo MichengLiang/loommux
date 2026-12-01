@@ -38,27 +38,6 @@
 
 规格说读到的 cgroup 必须是一个 scope 且不是守护者自己的 cgroup，否则这一生以 failed 结束。拉起到一半的那条路被 test_reaping 间接守着；就绪路径上读错以后以 failed 结束的分支没有测试。写错一个 cgroup，cgroup.kill 收掉的是守护者与它周围的一切。
 
-## kernel 进程的环境：PYTHONUNBUFFERED
-
-:设计: ``docs/reference/spec.rst`` ``kernel-wait 规格::kernel 进程``
-:涉及: ``src/kernel_wait/keeper/process.py``
-
-规格说 kernel 进程的环境带 PYTHONUNBUFFERED=1。没有测试；去掉它，格子里起的 Python 子进程块缓冲输出，静默闹钟会误报没有动静。
-
-## create 省略工作目录与相对路径
-
-:设计: ``docs/reference/spec.rst`` ``对象 daemon``
-:涉及: ``src/kernel_wait/keeper/daemon_object.py``
-
-规格说 cwd 省略时取守护者此刻的工作目录、相对路径按它解析。已有的 cwd 测试走 kernel 里的 Kernels.create，它在客户端先解析好路径；命令行、门与 MCP 不写 cwd 时走的守护者这条路没有测试。
-
-## heartbeat 对不是开着的 kernel 拒收且什么都不改
-
-:设计: ``docs/reference/spec.rst`` ``对象 presence``
-:涉及: ``src/kernel_wait/keeper/presence.py``
-
-规格说 heartbeat 的对象不是开着的 kernel 时抛 NotAKernelError、什么都不改。测过 nobody、board、presence；daemon 与正在回收的 kernel 没测，“什么都不改”没有断言。
-
 ## 监视里跑长时间外部命令没有示范
 
 :设计: ``docs/how-to/kernel-side.rst`` ``登记监视``
