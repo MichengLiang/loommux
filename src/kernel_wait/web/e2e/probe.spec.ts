@@ -1,11 +1,11 @@
 /*
  * 槽位上那个号属于哪一生（biz/probe.ts 的三态），以及它顺手写进缓存的那一格。
  *
- * 与 history.spec.ts 是同一件事的两面，共用 e2e/serve.ts 起的那台守护进程：那边管“什么时候取哪一格”，这边管“问的是
+ * 与 history.spec.ts 是同一件事的两面：那边管“什么时候取哪一格”，这边管“问的是
  * 哪一生、答回来以前说哪句话、答回来的那一格后来谁读到”。分开放是因为 history.spec.ts 已经贴着 .oxlintrc.json 的
  * max-lines 上限（400，跳过空行与注释），再加两条就红。
  */
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
 
 import { kernel, state, submit } from './api.ts'
 

@@ -2,21 +2,34 @@
 /*
  * 原文那一栏取历史的那一段：不拿一句“正在取”把读者正在看的正文换掉。
  *
- * 与 history.spec.ts 是同一件事的两面，共用 e2e/serve.ts 起的那台守护进程：那边管“什么时候取哪一格、取回来的是哪一格”，
+ * 与 history.spec.ts 是同一件事的两面：那边管“什么时候取哪一格、取回来的是哪一格”，
  * 这边管“取的那一段屏幕上画什么”。分开放是因为 history.spec.ts 已经贴着 .oxlintrc.json 的 max-lines 上限（400，跳过空行
  * 与注释），再加一条就红（probe.spec.ts 也是这么分出来的）。
  *
  * 引用 dom 是为了逐帧读那一栏里的话：e2e 的 tsconfig 只有 ES2023（跑在 Node 上，页面里的东西本来不在这一侧的类型里）。
  */
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
 
-import { kernel, submit } from './api.ts'
+import type { Page } from '@playwright/test'
+
+import { hold, kernel, submit } from './api.ts'
 
 /** 逐帧采到的原文那一栏：头里那一行（票号、行数、字数）、正文还在不在、有没有那句“正在取”。 */
 interface KeptFrame {
   header: string
   text: boolean
   placeholder: boolean
+}
+
+/** 等原文那一栏再采到 8 帧：用帧数量这一段，不用墙钟。 */
+async function sampleMore(page: Page) {
+  const frames = () => (window as unknown as { steady: { frames: unknown[] } }).steady.frames.length
+  const before = await page.evaluate(frames)
+  await page.waitForFunction(
+    (from) =>
+      (window as unknown as { steady: { frames: unknown[] } }).steady.frames.length >= from + 8,
+    before,
+  )
 }
 
 test('原文：槽位被后来的格子换了、历史还在路上时不闪，画的是上一次落定的那一份', async ({
@@ -61,11 +74,11 @@ test('原文：槽位被后来的格子换了、历史还在路上时不闪，�
   })
 
   /*
-    把要取的那一格的历史按住 300ms（等于一台慢一点的守护者）：取回来的是同一张票、同一段正文，这一段里屏幕一帧都不许
-    换成“正在取”。按住的那一段时间里请求已经在路上，采到的每一帧都在那一段里。
+    把要取的那一格的历史按住，采够了帧再放（等于一台慢一点的守护者）：取回来的是同一张票、同一段正文，这一段里屏幕一帧都
+    不许换成“正在取”。由用例放开，不按时长：机器慢时，按住 300ms 可能在页面采到那一段之前就放开了。
   */
   const asked: Record<string, unknown>[] = []
-  let released = false
+  const held = hold()
   await page.route('**/commands', async (route) => {
     const body = JSON.parse(route.request().postData() ?? '{}') as {
       name?: string
@@ -73,9 +86,8 @@ test('原文：槽位被后来的格子换了、历史还在路上时不闪，�
     }
     if (body.name === 'history' && body.values?.ticket === 'cell-1') {
       asked.push(body.values)
-      await new Promise((resolve) => setTimeout(resolve, 300))
+      await held.opened
       await route.continue()
-      released = true
       return
     }
     await route.continue()
@@ -83,9 +95,15 @@ test('原文：槽位被后来的格子换了、历史还在路上时不闪，�
 
   // 别人从外面交一格：槽位不再认 cell-1，原文这一栏这才凭票号去取。
   await submit(request, name, 2, "print('second')")
-  await expect.poll(() => released, { timeout: 20_000 }).toBe(true)
-  // 取回来以后再采几帧：落地的那一版也不许和刚才不一样。
-  await page.waitForTimeout(300)
+  await expect.poll(() => asked.length, { timeout: 20_000 }).toBe(1)
+  // 请求在路上：按住的这一段里采够几帧，再放开；取回来以后再采几帧：落地的那一版也不许和刚才不一样。
+  await sampleMore(page)
+  const fetched = page.waitForResponse(
+    (response) => response.request().postData()?.includes('cell-1') === true,
+  )
+  held.release()
+  await (await fetched).finished()
+  await sampleMore(page)
   const frames = await page.evaluate(() => {
     const sampling = (window as unknown as { steady: { frames: KeptFrame[]; stop: boolean } })
       .steady

@@ -1,14 +1,14 @@
 /// <reference lib="dom" />
 /*
  * 按号取历史：索引由槽位的格子号推出（N 就是卡片上的 In [n]），点哪一格才取哪一格；原文那一栏只在槽位已经不认这一格
- * 时才问历史。与 smoke.spec.ts 共用 e2e/serve.ts 起的那台守护进程，kernel 名字各用各的。
+ * 时才问历史。每条测试有自己的守护进程（e2e/fixtures.ts）。
  *
  * 引用 dom 是为了最后那条用例：它在页面里逐帧读 getComputedStyle 与 requestAnimationFrame，而 e2e 的 tsconfig 只有
  * ES2023（跑在 Node 上，页面里的东西本来不在这一侧的类型里）。
  */
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
 
-import { kernel, state, submit } from './api.ts'
+import { hold, kernel, state, submit } from './api.ts'
 
 test('翻历史按格号取：点哪一格才取哪一格，请求里是那一格的 first 与 last', async ({
   page,
@@ -168,7 +168,11 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
   const original = page.getByRole('region', { name: '原文', exact: true })
   await expect(original).toContainText('first')
 
-  // 槽位还认这一格：原文就在手上，一次历史都不问，也就不轮询。
+  /*
+    槽位还认这一格：原文就在手上，一次历史都不问，也就不轮询。“没有发过”只能看一段时间：轮询的缺陷只在这一秒里才现形，
+    又没有一个“已经决定不问了”的事实可以等。这一秒只会漏报（机器慢时轮询的间隔可能落在窗口之外），不会在没有缺陷时
+    失败（docs/explanation/testing.rst 的“判据只取决于被测的树”第 4 条）。
+  */
   await page.waitForTimeout(1_000)
   expect(asked).toEqual([])
 
@@ -337,7 +341,7 @@ test('点开历史不把卡片压扁：只有位置参与动画，尺寸即时�
     整张卡的字先被压扁），`layout="position"` 只动位置，尺寸即时变。matrix(a, b, c, d, e, f) 里的 d 是竖轴上的缩放。
   */
   await card.evaluate((node) => {
-    const seen = { ticks: 0, scales: [] as number[] }
+    const seen = { ticks: 0, scales: [] as number[], done: false }
     ;(window as unknown as { seen: typeof seen }).seen = seen
     const started = performance.now()
     const tick = () => {
@@ -345,11 +349,13 @@ test('点开历史不把卡片压扁：只有位置参与动画，尺寸即时�
       const match = /matrix\(([^)]+)\)/.exec(getComputedStyle(node).transform)
       if (match !== null) seen.scales.push(Number(match[1].split(',')[3]))
       if (performance.now() - started < 800) requestAnimationFrame(tick)
+      else seen.done = true
     }
     requestAnimationFrame(tick)
   })
   await card.getByRole('button', { name: '历史' }).click()
-  await page.waitForTimeout(900)
+  // 等采样自己采满那 800ms：机器慢时一帧会晚到，按墙钟等 900ms 可能在它采完之前就去读。
+  await page.waitForFunction(() => (window as unknown as { seen: { done: boolean } }).seen.done)
   const seen = await page.evaluate(
     (): { ticks: number; scales: number[] } =>
       (window as unknown as { seen: { ticks: number; scales: number[] } }).seen,
@@ -389,28 +395,30 @@ test('点一个没取过的号：取数被按住的那一段一帧都不动，�
   await expect(card.getByText('In [2]:')).toBeVisible()
   await expect(below).toBeVisible()
 
-  // 拦住第 1 格的历史，按住 300ms（等于一台慢一点的守护者）：这一段里屏幕一帧都不许动。
+  /*
+    拦住第 1 格的历史，按住到这条用例采够了帧再放（等于一台慢一点的守护者）：这一段里屏幕一帧都不许动。由用例放开，
+    不按时长：机器慢时，按住 300ms 可能在采样开始之前就放开了，测的就不是“按住的那一段”。
+  */
+  const held = hold()
   await page.route('**/commands', async (route) => {
     const body = JSON.parse(route.request().postData() ?? '{}') as {
       name?: string
       values?: Record<string, unknown>
     }
-    if (body.name === 'history' && body.values?.first === 1) {
-      await new Promise((resolve) => setTimeout(resolve, 300))
-    }
+    if (body.name === 'history' && body.values?.first === 1) await held.opened
     await route.continue()
   })
   await card.getByRole('button', { name: '历史' }).click()
   await expect(card.getByRole('region', { name: '这一生的历史' })).toContainText('In[1]–In[2]')
 
-  // 翻开面板会让下面那张卡移一段（layout="position" 的位置动画 240ms）：等它站住再开始采。
-  const settled = async () => {
-    const [before, belowBefore] = await Promise.all([card.boundingBox(), below.boundingBox()])
-    await page.waitForTimeout(120)
-    const [after, belowAfter] = await Promise.all([card.boundingBox(), below.boundingBox()])
-    return before?.height === after?.height && belowBefore?.y === belowAfter?.y
-  }
-  await expect.poll(settled).toBe(true)
+  /*
+    翻开面板会让下面那张卡移一段（layout="position" 的位置动画 240ms）：等它站住再开始采。站住是一个留下来的事实：
+    Motion 动画期间在卡上写 transform，动画结束写回 none。不比两次量出的位置：机器卡顿时两次之间画面没动，动画却还没完。
+  */
+  const resting = (node: Element) => getComputedStyle(node).transform === 'none'
+  await expect
+    .poll(async () => (await card.evaluate(resting)) && (await below.evaluate(resting)))
+    .toBe(true)
 
   // 点下去：索引立刻按着第 1 格，屏幕还画着此刻这一格。从这一帧起每帧记一次。
   await card.getByRole('button', { name: '第 1 格' }).click()
@@ -434,17 +442,20 @@ test('点一个没取过的号：取数被按住的那一段一帧都不动，�
     }
     requestAnimationFrame(tick)
   }, under)
-  // 只采到按住这一段的中途：放开以后本来就该换，换的是整块、不是一行字。
-  await page.waitForTimeout(240)
+  // 只采按住的这一段：采够帧数就停、再放开。放开以后本来就该换，换的是整块、不是一行字。
+  await page.waitForFunction(
+    () => (window as unknown as { sampling: { frames: Frame[] } }).sampling.frames.length >= 15,
+  )
   const frames = await page.evaluate(() => {
     const sampling = (window as unknown as { sampling: { frames: Frame[]; stop: boolean } })
       .sampling
     sampling.stop = true
     return sampling.frames
   })
+  held.release()
 
   /*
-    逐帧看到的（实测：按住的那 300ms 里 15 帧）：卡片高度一直是 681、下面那张卡的 top 一直是 1138，一帧都没变；整张卡里
+    逐帧看到的（实测：按住的那一段里 15 帧）：卡片高度一直是 681、下面那张卡的 top 一直是 1138，一帧都没变；整张卡里
     一次都没有出现那句占位；索引每一帧都按在第 1 格上；aria-busy 每一帧都在。点的那一下由索引回答，屏幕等新的那一格
     到了再整块换掉。修之前（chosen 一变就画占位）这同一条用例在第二帧就红：高度 681 → 266、top 1138 → 723。
   */
@@ -476,14 +487,16 @@ test('慢的响应不许落到别的格子上：读者已经在看第 5 格，�
     await submit(request, name, number, `print(${number})`)
   }
 
-  // 第 3 格的历史：慢 400ms，再回一个 500。它回来的时候，读者早就在看第 5 格了。
+  // 第 3 格的历史：按住到读者已经在看第 5 格，再回一个 500。由用例放开，不按时长：机器慢时，慢 400ms 可能在读者点到
+  // 第 5 格之前就回来了，测的就不是“晚到的响应”。
+  const held = hold()
   await page.route('**/commands', async (route) => {
     const body = JSON.parse(route.request().postData() ?? '{}') as {
       name?: string
       values?: Record<string, unknown>
     }
     if (body.name === 'history' && body.values?.first === 3) {
-      await new Promise((resolve) => setTimeout(resolve, 400))
+      await held.opened
       // 服务端的错误信封（protocol/errors.py）：错话在 error.message 里，error.data 必须在。
       await route.fulfill({
         status: 500,
@@ -507,9 +520,16 @@ test('慢的响应不许落到别的格子上：读者已经在看第 5 格，�
 
   /*
     第 3 格的失败这时才回来。没有人在等它了：面板上不许冒出属于第 3 格的那句话，这一块也不许被换成第 3 格——
-    慢的请求回来时只把数据放进按号的缓存。
+    慢的请求回来时只把数据放进按号的缓存。断言“没冒出来”之前，先等页面已经收下这个响应、又画过两帧：它要冒，这时已经冒了。
   */
-  await page.waitForTimeout(700)
+  const failed = page.waitForResponse(
+    (response) => response.status() === 500 && response.url().endsWith('/commands'),
+  )
+  held.release()
+  await (await failed).finished()
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
   await expect(card.getByRole('heading', { name: /取自历史/ })).toContainText('cell-5')
   await expect(card.getByRole('region', { name: '输出' })).toContainText('5')
   await expect(card.getByRole('alert')).toHaveCount(0)

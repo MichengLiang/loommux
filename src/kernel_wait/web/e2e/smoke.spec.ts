@@ -1,7 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
 
 import { kernel, state, submit } from './api.ts'
-import { PORT } from './serve.ts'
 
 test('Agent 视角原样显示门交回的那一页，原文整段在旁边；kernel 们一页写着 In [1]', async ({
   page,
@@ -14,13 +13,9 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
     .toBe('idle')
 
   await page.goto('/#/agent')
-  /*
-    自己选 kernel：页面在没有草稿时取目录里排第一的那个，别的测试 kernel 排在 build 前面时这一格就交到别人身上
-    （In [1] 被顶成 In [3]，红在一个与这条用例无关的地方）。
-    option 的名字是子串匹配：名字以 build 开头的另一个 kernel 也会命中。目录按名字排序，build 排在它前面，所以取第一个。
-  */
+  // 这个守护进程只有 build 一台 kernel；照样自己选，用例说的是“交给 build”，不靠页面在没有草稿时取目录里排第一的那个。
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: 'build' }).first().click()
+  await page.getByRole('option').filter({ hasText: 'build' }).click()
   await page.getByLabel('代码').fill("for i in range(4000): print(i, 'x' * 40)")
   await page.getByRole('button', { name: '交一格并等' }).click()
   const read = page.getByLabel('那一页的正文')
@@ -42,11 +37,11 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
   page,
   request,
 }) => {
-  const created = await request.post('/objects/daemon/commands/create', { data: { name: 'stale' } })
-  expect(created.ok()).toBe(true)
-  await expect
-    .poll(async () => (await state(request, 'stale')).status, { timeout: 30_000 })
-    .toBe('idle')
+  /*
+    看板里另留一台 keep：回收最后一台时，整块看板换成“还没有 kernel”，回收的结果随之不在，机器慢时一眼都看不到。这条用例
+    测的是回收的结果，所以不让 stale 成为最后一台。
+  */
+  await Promise.all([kernel(request, 'stale'), kernel(request, 'keep')])
 
   await page.goto('/#/kernels')
   await expect(page.getByRole('region', { name: '自动回收' })).toContainText('关：')
@@ -80,7 +75,10 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
   await row.getByRole('checkbox', { name: '选中 stale' }).click()
   await board.getByRole('button', { name: '回收选中的（1）' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: '回收', exact: true }).click()
-  await expect(board.getByRole('list', { name: '回收的结果' })).toContainText('stale：收了')
+  // 回收要先停掉这台 kernel：机器忙时超过默认的 5 秒；等的是迟早会出现的结果，时限只防挂住。
+  await expect(board.getByRole('list', { name: '回收的结果' })).toContainText('stale：收了', {
+    timeout: 20_000,
+  })
   await expect(board.getByRole('row').filter({ hasText: 'stale' })).toHaveCount(0, {
     timeout: 20_000,
   })
@@ -125,10 +123,6 @@ test('在场：点一下的 kernel 进有声明的一组，看板与卡片写着
   )
   await policy.getByRole('button', { name: '关掉有声明的一组的自动回收' }).click()
   await expect(policy).toContainText('关：')
-
-  // 别的用例数着看板的行：收掉它，不留给后面。
-  const recycled = await request.post('/objects/present/commands/recycle', { data: {} })
-  expect(recycled.ok()).toBe(true)
 })
 
 test('一组 kernel：孩子缩在父 kernel 下面，回收父 kernel 时确认里写着连同几个子 kernel，整组一起走', async ({
@@ -308,7 +302,7 @@ test('看板能按列排序，也能按名字找：查找同时收窄表与卡�
   const board = page.getByRole('region', { name: '各 kernel' })
   const row = (name: string) => board.getByRole('row').filter({ hasText: name })
   const card = (name: string) => page.getByRole('article', { name: `kernel ${name}` })
-  // 谁在上面：比这两行的上下位置——别的用例留下的 kernel 也在这张表里，不比名次比先后。
+  // 谁在上面：比这两行的上下位置。
   const above = async (first: string, second: string) => {
     const [a, b] = await Promise.all([row(first).boundingBox(), row(second).boundingBox()])
     return a !== null && b !== null && a.y < b.y
@@ -355,7 +349,11 @@ test('看板能按列排序，也能按名字找：查找同时收窄表与卡�
   await page.getByRole('alertdialog').getByRole('button', { name: '再想想' }).click()
 })
 
-test('页面底下写着这台机器与这个守护者，卡片上写着 kernel 在哪跑', async ({ page, request }) => {
+test('页面底下写着这台机器与这个守护者，卡片上写着 kernel 在哪跑', async ({
+  page,
+  request,
+  daemon,
+}) => {
   const name = 'harbor'
   const created = await request.post('/objects/daemon/commands/create', { data: { name } })
   expect(created.ok()).toBe(true)
@@ -374,7 +372,7 @@ test('页面底下写着这台机器与这个守护者，卡片上写着 kernel 
   await expect(facts).toContainText(/可用 [\d.]+ GiB \/ [\d.]+ GiB · CPU [\d.]+%/)
   // 这个守护者：解释器，与 kernel 连回来的地址（端口就是这一轮起的服务）。
   await expect(facts).toContainText('python')
-  await expect(facts).toContainText(String(PORT))
+  await expect(facts).toContainText(daemon.port)
 
   // 卡片上写着它在哪跑：路径从快照里取，不写死；截断时全路径在 title 里。
   const card = page.getByRole('article', { name: `kernel ${name}` })
