@@ -5,11 +5,11 @@
  *
  * 索引不取数：格子号是连续的 1..N，N 就是槽位上的 cell.number（卡片上 In [n] 用的同一个数），这一生有哪几格由它推出来，
  * 不必先把格子取回来。history 交回的却是每一格的完整输出——整条命一次取回时，一格打印了两千行就是上万字节（实测三格
- * 19,156 字节；只取一格 69 字节）。所以点哪一格才取哪一格（first=n, last=n），同一个号取了就不再取。
+ * 19,156 字节；只取一格 69 字节）。所以点哪一格才取哪一格（first=n, last=n），同一个号取了就不再取；翻开面板不取。
  *
- * 唯一的例外是打开面板时那一次 history(n, n)：槽位上的号不一定属于这一生。restart 只清票号与格子号的对照，不清槽位
- * （keeper/kernel.py 的 restart），所以重启以后槽位上挂着的是上一生的格子，照着它画索引就会把上一生的号写成本次的区间。一次
- * 84 字节的探测换掉这一整类撒谎；答回来的一格顺手进缓存，等它不再是 latest、成了“从前的号”，点它时省一次往返。
+ * 槽位上的号属于哪一生，看 kernel 的状态就知道，不必去问：新一生就绪时守护者清空槽位（kernel-wait#011，keeper/kernel.py 的
+ * _ready），所以只有在重启中、或重启没能起来（failed）时，槽位上挂着的才是上一生的格子，这时 history 也被守卫拒收；进程
+ * 自己退出（dead）时槽位那一格与留下的历史同属一生。原先这里每次翻开先发一次 history(n, n) 探测，前提是重启不清槽位。
  */
 import type { FieldView } from '@hypermorph/view'
 import { useState } from 'react'
@@ -21,7 +21,9 @@ import { Input } from '@/components/ui/input'
 import { CellBlock, type CellSource } from './cell-block'
 import type { Cell, Entry } from './kernel'
 import { type Looked, lookedAt, useLook } from './look'
-import { useProbe } from './probe'
+
+/** 槽位上挂着的是上一生的格子：重启中，或重启没能起来。第一次拉起没能起来时槽位是空的，不会走到这里。 */
+const BETWEEN_LIVES = new Set(['restarting', 'failed'])
 
 /** 索引一次画几格：N 上万也不能画 N 个按钮。 */
 const WINDOW = 20
@@ -96,15 +98,7 @@ function Index({ history }: { history: History }) {
     jump,
     refresh,
   } = history
-  if (latest === null)
-    return (
-      <div className="flex flex-wrap items-center gap-1">
-        <p className="text-muted-foreground text-sm">{note}</p>
-        <Button variant="ghost" size="sm" disabled={busy || !refreshable} onClick={refresh}>
-          刷新
-        </Button>
-      </div>
-    )
+  if (latest === null) return <p className="text-muted-foreground text-sm">{note}</p>
   const numbers = Array.from({ length: end - start + 1 }, (_, offset) => start + offset)
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -215,14 +209,19 @@ function useWindow(latest: number | null, jumpTo: (number: number) => void) {
  * 它的返回就是这一块要的一切（哪一次拉起也在里面）：说明行与索引拿整份看，不再逐字段抄成 props——抄一遍之后，多一个
  * 字段要改三处，少一个字段也没人敢删。
  */
-function useHistory(live: Live, launch: number | null, slotNumber: number | null) {
+function useHistory(
+  live: Live,
+  launch: number | null,
+  status: string | null,
+  slotNumber: number | null,
+) {
   const [open, setOpen] = useState(false)
-  const { here, point, at, begin, land, miss, say, remember } = useLook(launch)
+  const { here, point, at, begin, land, miss, say } = useLook(launch)
   const command = live.view?.commands.find((candidate) => candidate.name === 'history')
   const { invoke } = live
-  const probe = useProbe({ live, launch, slotNumber, open, remember })
+  const previousLife = status !== null && BETWEEN_LIVES.has(status)
   /** 这一生画得出来的最后一个号：槽位上的号属于这一生时才画得出来。 */
-  const latest = probe.fate === 'this-life' ? slotNumber : null
+  const latest = previousLife ? null : slotNumber
 
   const load = async (number: number) => {
     if (command === undefined) {
@@ -265,15 +264,10 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
     looked: lookedAt(here.showing, here.byNumber),
     start: window.start,
     end: window.end,
-    /** 槽位上这个号没法画成索引的那一句话：还没有号、只属于上一生，或者还没答回来。 */
-    note:
-      slotNumber === null
-        ? '这一格还没有格子号'
-        : probe.fate === 'previous-life'
-          ? '槽位上还是上一生的格子'
-          : '正在认这个号属于哪一生',
-    /** 刷新：正看着某一格时重取它；索引画不出来时重探一次。 */
-    refreshable: here.chosen !== null || (latest === null && slotNumber !== null),
+    /** 槽位上这个号没法画成索引的那一句话：还没有号，或者只属于上一生。 */
+    note: previousLife ? '槽位上还是上一生的格子，这一生还没交过格子' : '这一格还没有格子号',
+    /** 刷新：正看着某一格时重取它（当时可能还在跑、输出没写完）。 */
+    refreshable: here.chosen !== null,
     toggle: () => {
       if (!open) {
         setOpen(true)
@@ -287,14 +281,9 @@ function useHistory(live: Live, launch: number | null, slotNumber: number | null
     earlier: window.earlier,
     later: window.later,
     jump: window.jump,
-    /** 刷新是“再来一次”：正看着某一格就重取它（当时可能还在跑、输出没写完），否则重问槽位上那个号。 */
+    /** 刷新是“再来一次”：重取正看着的那一格。没在看哪一格时按钮是灰的（refreshable）。 */
     refresh: () => {
-      if (here.chosen !== null) {
-        void load(here.chosen)
-        return
-      }
-      probe.ask()
-      say(null)
+      if (here.chosen !== null) void load(here.chosen)
     },
   }
 }
@@ -341,16 +330,24 @@ export function RecentCell({
   slot,
   output,
   launch,
+  status,
 }: {
   live: Live
   slot: FieldView | undefined
   output: FieldView | undefined
   launch: number | null
+  /** kernel 的状态字段：重启中、重启没能起来时，槽位上挂着的是上一生的格子。 */
+  status: FieldView | undefined
 }) {
   const cell = (slot?.value ?? null) as Cell | null
   /** 槽位上的格子号：索引由它推出，也由它认出“此刻”。 */
   const current = cell?.number ?? null
-  const history = useHistory(live, launch, current)
+  const history = useHistory(
+    live,
+    launch,
+    typeof status?.value === 'string' ? status.value : null,
+    current,
+  )
   const aside = (
     <Actions
       open={history.open}

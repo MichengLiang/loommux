@@ -106,6 +106,7 @@ export function KernelCard({
         slot={at('cell')}
         output={at('output')}
         launch={typeof launch === 'number' ? launch : null}
+        status={status}
       />
       <WatchList field={at('watches')} />
       <CellBlock

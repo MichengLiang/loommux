@@ -41,27 +41,18 @@ test('翻历史按格号取：点哪一格才取哪一格，请求里是那一�
   await expect(history).toContainText('In[1]–In[2]')
   await expect(history).toContainText('重启或回收时删掉')
 
-  // 翻开只探一次槽位上那个号（重启以后它可能不属于这一生），不是整条命。
-  await expect.poll(async () => asked.length).toBe(1)
-  expect(asked).toEqual([{ first: 2, last: 2 }])
-
-  // 点第 1 格：只问这一格，没有一次是空参数。
+  // 点第 1 格：只问这一格，没有一次是空参数。翻开面板什么都不取：槽位上的号属于哪一生看状态就知道（重启完成时槽位清空），
+  // 所以这里一条都没有别的——翻开时若发过请求，它会排在这一条前面。
   await card.getByRole('button', { name: '第 1 格' }).click()
   await expect(card.getByRole('heading', { name: /取自历史/ })).toContainText('cell-1')
   await expect(card.getByText("print('first')")).toBeVisible()
-  expect(asked).toEqual([
-    { first: 2, last: 2 },
-    { first: 1, last: 1 },
-  ])
+  expect(asked).toEqual([{ first: 1, last: 1 }])
 
   // 同一个号不再问第二次：回到此刻再点它，取的是按号缓存。
   await card.getByRole('button', { name: '回到此刻' }).click()
   await card.getByRole('button', { name: '第 1 格' }).click()
   await expect(card.getByRole('heading', { name: /取自历史/ })).toContainText('cell-1')
-  expect(asked).toEqual([
-    { first: 2, last: 2 },
-    { first: 1, last: 1 },
-  ])
+  expect(asked).toEqual([{ first: 1, last: 1 }])
 })
 
 test('21 格的一生：索引只画最近 20 格，更早往回移、跳到直接取那一格，此刻只标槽位里这一格', async ({
@@ -122,7 +113,7 @@ test('历史交回空列表：说这一生没有这一格，不拿槽位上那�
   const card = page.getByRole('article', { name: `kernel ${name}` })
   /*
     这一格在这一生的历史里没有号（被中止、丢失或属于上一生）时，守护者交回的就是空列表。
-    只把第 1 格换掉：翻开面板时那一次探测问的是槽位上那个号（2），照常问守护者，索引才画得出来。
+    只把第 1 格的回答换掉，别的照常问守护者。
   */
   await page.route('**/commands', async (route) => {
     const body = JSON.parse(route.request().postData() ?? '{}') as {
@@ -281,7 +272,7 @@ test('跳到槽位里那一格就是回到此刻：头仍写 In [n] 与成功，
   await expect(card.getByRole('button', { name: '回到此刻' })).toHaveCount(0)
 })
 
-test('重启以后面板不报上一生的号：说明行不写上一生的区间，索引说槽位上还是上一生的格子', async ({
+test('重启以后这一生没有格子：最近一格那一块不再画上一生的格子，也翻不出上一生的号', async ({
   page,
   request,
 }) => {
@@ -296,20 +287,19 @@ test('重启以后面板不报上一生的号：说明行不写上一生的区�
   await card.getByRole('button', { name: '历史' }).click()
   await expect(card).toContainText('In[1]–In[2]')
 
-  // 重启：新的这一生零格，而槽位还挂着上一生的 In[2]（restart 不清 cell）。
+  // 重启：新一生就绪时守护者清空槽位（kernel-wait#011），这一生零格。
   const restarted = await request.post(`/objects/${name}/commands/restart`, { data: {} })
   expect(restarted.ok()).toBe(true)
   await expect.poll(async () => (await state(request, name)).launch, { timeout: 30_000 }).toBe(2)
   await expect
     .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
     .toBe('idle')
+  await expect(card).toContainText('第 2 次拉起', { timeout: 20_000 })
 
-  // 面板问一次“这一生有这个号吗”：没有。说明行与索引都不许再报上一生的号。
-  const history = card.getByRole('region', { name: '这一生的历史' })
-  await expect(card).toContainText('槽位上还是上一生的格子', { timeout: 20_000 })
-  await expect(history).toContainText('第 2 次拉起')
-  await expect(history).not.toContainText('In[1]–In[2]')
-  await expect(card.getByRole('button', { name: '第 2 格' })).toHaveCount(0)
+  // 槽位空了：最近一格那一块整个不画，上一生的代码、区间与“历史”按钮都不在。
+  await expect(card.getByText("print('second')")).toHaveCount(0)
+  await expect(card.getByRole('button', { name: '历史' })).toHaveCount(0)
+  await expect(card).not.toContainText('In[1]–In[2]')
 })
 
 test('跑完却没有输出的格子：原文说没有输出，不是还没有写下', async ({ page, request }) => {

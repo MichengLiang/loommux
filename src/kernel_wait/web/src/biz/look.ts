@@ -114,11 +114,5 @@ export function useLook(launch: number | null) {
     )
   /** 面板上的错话，不换屏幕：对象上没有 history 命令这一类，没有哪一格可指。 */
   const say = (message: string | null) => change((base) => ({ ...base, failure: message }))
-  /** 取回来的一格按号收着，屏幕不动：探测顺手预取的那一格这样进来。 */
-  const remember = useCallback(
-    (number: number, entry: Entry | null) =>
-      change((base) => ({ ...base, byNumber: new Map(base.byNumber).set(number, entry) })),
-    [change],
-  )
-  return { here, point, at, begin, land, miss, say, remember }
+  return { here, point, at, begin, land, miss, say }
 }
