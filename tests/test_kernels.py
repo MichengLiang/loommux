@@ -60,7 +60,8 @@ async def test_concurrent_first_uses_connect_once(monkeypatch: pytest.MonkeyPatc
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(use, "b")
         tasks.start_soon(use, "c")
-        await anyio.sleep(0.05)
+        # 两次 get 都已走到“正在连”：先到的在连，后到的等它（第一次连还没回来）。
+        await anyio.wait_all_tasks_blocked()
         fake.release.set()
     assert fake.calls == 1 and sorted(results) == ["a→b", "a→c"]
     assert "已连上" in repr(entry)
@@ -70,8 +71,12 @@ async def test_a_caller_who_leaves_does_not_take_the_connection_with_it(monkeypa
     fake = _Counting()
     monkeypatch.setattr(kernels, "_connect", fake)
     entry = kernels.Kernels("a", "http://127.0.0.1:9")
-    with anyio.move_on_after(0.05):
-        await entry.get("b")
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(entry.get, "b")
+        # 它已经在连、正等连接回来：这时走开。
+        await anyio.wait_all_tasks_blocked()
+        assert fake.calls == 1
+        tasks.cancel_scope.cancel()
     fake.release.set()
     assert await entry.get("c") == "a→c" and fake.calls == 1
 

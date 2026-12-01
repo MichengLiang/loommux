@@ -1,7 +1,7 @@
 """等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（docs/reference/spec.rst 的"观察者的等"）。"""
 
 import sqlite3
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -42,6 +42,29 @@ def never(state: Mapping[str, Any]) -> bool:
     return False
 
 
+async def waits_then(wait: Callable[[], Awaitable[waiting.Wakeup]], act: Callable[[], Awaitable[object]]) -> waiting.Wakeup:
+    """先让等的一方等上，再做 ``act``，交回它醒来的那一页：醒来就证明它是被 ``act`` 叫醒的。
+
+    Runtime 与观察都在这个进程里：``anyio.wait_all_tasks_blocked()`` 返回时，等的一方已经看过此刻的状态、停在等的地方。
+    原先让 ``act`` 先睡 0.3 秒，机器慢时它可能抢在观察之前，等的一方一来就看到结果，测试空过（docs/explanation/testing.rst
+    的“判据只取决于被测的树”）。
+    """
+
+    woke: waiting.Wakeup | None = None
+
+    async def run() -> None:
+        nonlocal woke
+        woke = await wait()
+
+    with anyio.fail_after(5):
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(run)
+            await anyio.wait_all_tasks_blocked()
+            await act()
+    assert woke is not None
+    return woke
+
+
 async def test_what_already_happened_wakes_at_once() -> None:
     async with lamp() as (_, handle):
         await handle.brighten()
@@ -51,15 +74,9 @@ async def test_what_already_happened_wakes_at_once() -> None:
 
 
 async def test_a_change_wakes_the_waiter() -> None:
-    async with lamp() as (_, handle), anyio.create_task_group() as tasks:
-
-        async def press() -> None:
-            await handle.brighten()
-
-        tasks.start_soon(press)
-        with anyio.fail_after(5):
-            woke = await waiting.wait(handle, lambda state: state["level"] >= 1, timeout=60, silence=60)
-        assert woke.reason == "reached"
+    async with lamp() as (_, handle):
+        woke = await waits_then(lambda: waiting.wait(handle, lambda state: state["level"] >= 1, timeout=60, silence=60), handle.brighten)
+    assert woke.reason == "reached"
 
 
 async def test_nothing_new_for_a_while_is_quiet() -> None:
@@ -590,16 +607,14 @@ async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path
 
 async def test_cell_polls_until_the_recorder_writes_its_output(tmp_path: Path) -> None:
     library = _library(tmp_path / "history.sqlite", [(1, "mine", None)])
-    async with _overtaken(library) as handle, anyio.create_task_group() as tasks:
+    async with _overtaken(library) as handle:
 
-        async def write_later() -> None:
-            await anyio.sleep(0.3)
+        async def write() -> None:
+            # 等的一方已经读过一次、没读到，正睡在两次读之间。
             with closing(sqlite3.connect(library)) as connection, connection:
                 connection.execute("INSERT INTO output_history VALUES (1, 1, 'written\n')")
 
-        tasks.start_soon(write_later)
-        with anyio.fail_after(5):
-            woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
+        woke = await waits_then(lambda: waiting.cell(handle, "mine", timeout=60, silence=60), write)
         assert woke.entry is not None and woke.entry["output"] == "written\n"
 
 
@@ -680,17 +695,13 @@ async def test_wait_on_a_kernel_with_nothing_running_wakes_at_once() -> None:
 
 
 async def test_wait_on_a_kernel_waits_for_the_cell_on_the_main_shell() -> None:
-    async with _kernel() as (runtime, kernel, handle), anyio.create_task_group() as tasks:
+    async with _kernel() as (runtime, kernel, handle):
         ticket = str(await handle.submit("train()"))
         await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
-
-        async def finish() -> None:
-            await anyio.sleep(0.3)
-            await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
-
-        tasks.start_soon(finish)
-        with anyio.fail_after(5):
-            woke = await waiting.wait(handle, timeout=60, silence=60)
+        woke = await waits_then(
+            lambda: waiting.wait(handle, timeout=60, silence=60),
+            lambda: runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None)),
+        )
         assert (woke.reason, woke.state["cell"]["status"]) == ("reached", "ok")
 
 
@@ -722,36 +733,23 @@ def test_wait_on_the_main_shell_waits_out_starting_and_restarting() -> None:
 
 
 async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:
-    async with (
-        Runtime() as runtime,
-        runtime.object_group() as objects,
-        PythonClient.local(runtime) as client,
-        anyio.create_task_group() as tasks,
-    ):
+    async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         kernel = objects.open("build", Kernel(name="build", cwd="/work"))
         handle = await client.get("build")
-
-        async def ready() -> None:
-            await anyio.sleep(0.3)
-            await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"))
-
-        tasks.start_soon(ready)
-        with anyio.fail_after(5):
-            woke = await waiting.wait(handle, timeout=60, silence=60)
+        woke = await waits_then(
+            lambda: waiting.wait(handle, timeout=60, silence=60),
+            lambda: runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite")),
+        )
     assert (woke.reason, woke.state["status"]) == ("reached", "idle")
 
 
 async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_again() -> None:
-    async with _kernel() as (runtime, kernel, handle), anyio.create_task_group() as tasks:
+    async with _kernel() as (runtime, kernel, handle):
         await handle.restart()
-
-        async def ready() -> None:
-            await anyio.sleep(0.3)
-            await runtime.submit(kernel._ready, 2, 4343, Path("/nonexistent/history.sqlite"))
-
-        tasks.start_soon(ready)
-        with anyio.fail_after(5):
-            woke = await waiting.wait(handle, timeout=60, silence=60)
+        woke = await waits_then(
+            lambda: waiting.wait(handle, timeout=60, silence=60),
+            lambda: runtime.submit(kernel._ready, 2, 4343, Path("/nonexistent/history.sqlite")),
+        )
     assert (woke.reason, woke.state["status"], woke.state["pid"]) == ("reached", "idle", 4343)
 
 
@@ -766,7 +764,7 @@ def test_wait_on_named_watches_wakes_on_the_first_to_end_or_when_there_is_nothin
 
 
 async def test_wait_on_a_named_watch_draws_it_and_looks_at_it_alone() -> None:
-    async with _kernel() as (runtime, kernel, handle), anyio.create_task_group() as tasks:
+    async with _kernel() as (runtime, kernel, handle):
         ticket = str(await handle.submit("watches.start('test', run())"))
         await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
         await runtime.submit(kernel._accept, 1, WatchStarted("test", ticket, False))
@@ -774,13 +772,10 @@ async def test_wait_on_a_named_watch_draws_it_and_looks_at_it_alone() -> None:
 
         async def run() -> None:
             for i in range(3):
-                await anyio.sleep(0.1)
                 await runtime.submit(kernel._accept, 1, WatchOutput("test", f"{i} passed\n"))
             await runtime.submit(kernel._accept, 1, WatchFinished("test", "ok", None))
 
-        tasks.start_soon(run)
-        with anyio.fail_after(5):
-            woke = await waiting.wait(handle, watches=["test"], timeout=60, silence=60)
+        woke = await waits_then(lambda: waiting.wait(handle, watches=["test"], timeout=60, silence=60), run)
     assert woke.reason == "reached"
     # 点名监视的 wait 只画监视：主壳上那一格与它无关。
     assert repr(woke).splitlines() == ["watch test:", "0 passed", "1 passed", "2 passed"]

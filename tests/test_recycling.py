@@ -2,6 +2,9 @@
 
 合不合筛选的规则在 tests/test_selection.py 用固定时间测；这里在本地 Runtime 里对着几个没有进程的 kernel 对象跑，时钟拨快，
 不真等那么多分钟。
+
+断言“别的没收”之前，先等“回收器已经判过了”：回收器、看板与策略都是这个进程里的任务，``anyio.wait_all_tasks_blocked()``
+返回时它们都停在等的地方，回收器已经照它看到的看板与策略走完了一轮（docs/explanation/testing.rst 的“判据只取决于被测的树”）。
 """
 
 from collections.abc import AsyncIterator, Callable
@@ -74,7 +77,7 @@ async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_runn
     ):
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
         await recycled(client, "idle")
-        await anyio.sleep(0.2)
+        await anyio.wait_all_tasks_blocked()
         assert await statuses(client) == {"idle": "stopping", "busy": "busy", "watching": "idle"}
         tasks.cancel_scope.cancel()
 
@@ -94,12 +97,13 @@ async def test_a_policy_that_includes_running_ones_recycles_them_too() -> None:
 async def test_nothing_is_recycled_while_the_policy_is_off_or_the_limit_is_not_reached_and_setting_it_takes_effect() -> None:
     async with keeper(None) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(30)))
-        await anyio.sleep(0.2)
+        await anyio.wait_all_tasks_blocked()
         assert (await statuses(client))["idle"] == "idle"
 
         daemon = await client.get(DAEMON_ID)
         await daemon.set_recycle_when("undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"))
-        await anyio.sleep(0.2)
+        # 回收器看到了新的策略、照它算过：策略的投影也是这个进程里的任务。
+        await anyio.wait_all_tasks_blocked()
         assert (await statuses(client))["idle"] == "idle", "最后操作才过了 30 分钟"
 
         await daemon.set_recycle_when("undeclared", Filter(idle_minutes=20, away_minutes=None, running="exclude"))
@@ -213,6 +217,6 @@ async def test_the_away_policy_recycles_a_household_that_left_and_spares_one_sti
         await board_row(client, "idle", lambda row: row["last_seen"] is not None)
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(60)))
         await recycled(client, "idle")
-        await anyio.sleep(0.2)
+        await anyio.wait_all_tasks_blocked()
         assert await statuses(client) == {"idle": "stopping", "busy": "busy", "watching": "idle"}
         tasks.cancel_scope.cancel()

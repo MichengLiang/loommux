@@ -10,7 +10,7 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 
 .. code-block:: python
 
-   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None, mcp=None)
+   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None, mcp=None, board_seconds=2.0)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``kernel_wait/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
@@ -23,6 +23,7 @@ None 是全关。同样用 ``partial`` 绑定。
 ``Kernels`` 连它；None（默认）时没有地址，kernel 里用不了 ``Kernels``。同样用 ``partial`` 绑定。
 ``mcp`` 是挂在门上的 MCP 门（见“MCP 门”），与交给 ``create_app`` 的是同一个对象：守护者打开自己的对象以后进入它的会话管理，
 收 kernel 之前退出；None（默认）时没有 MCP 门。同样用 ``partial`` 绑定。
+``board_seconds`` 是看板读一轮的间隔（见对象 ``board``）。默认 2 秒是给看的人的节奏；测试等读数时给短的。
 守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
 ``kernel_wait.lifeline``）。
 
@@ -412,7 +413,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 行里有三类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视、最后操作）由守护者对每个 kernel 对象的投影
 （Hypermorph 的 ``Runtime.views``）提交进来，只在这几项变化时变；这一家的在场由对在场簿的投影提交进来；读数由下面的时钟问来。
 
-守护者每 2 秒读一遍每一生的 cgroup（见“kernel 进程”），把读数提交进来。读的是文件，不经过 kernel 与格子：kernel 正忙、
+守护者每 2 秒（``daemon()`` 的 ``board_seconds``）读一遍每一生的 cgroup（见“kernel 进程”），把读数提交进来。读的是文件，不经过 kernel 与格子：kernel 正忙、
 卡住、正在重启或进程已经退出时照样读得到。
 
 .. list-table:: 状态

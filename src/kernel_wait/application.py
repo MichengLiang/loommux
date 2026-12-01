@@ -216,6 +216,7 @@ async def daemon(
     recycle_when: Mapping[Group, Filter] | None = None,
     url: str | None = None,
     mcp: McpDoor | None = None,
+    board_seconds: float = BOARD_SECONDS,
 ) -> AsyncIterator[Daemon]:
     """守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
 
@@ -230,6 +231,8 @@ async def daemon(
         None 时 kernel 里用不了 ``Kernels``。``kernel-wait serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
     :param mcp: 挂在门上的 MCP 门，与交给 ``create_app`` 的是同一个对象。守护者在打开自己的对象以后进入它的会话管理，
         收 kernel 之前退出：各个会话先结束，松开它们的按住（``docs/explanation/design.rst`` 的“MCP 那扇门”）。
+    :param board_seconds: 看板读一轮 cgroup 的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
+        面向人的节奏走（``docs/explanation/testing.rst`` 的“判据只取决于被测的树”）。
     """
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
@@ -238,7 +241,7 @@ async def daemon(
     with tempfile.TemporaryDirectory(prefix="kernel-wait-") as sockets:
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
             board = objects.open(BOARD_ID, Board())
-            runtime.attach(_rounds(lives), into=board._record)
+            runtime.attach(_rounds(lives, board_seconds), into=board._record)
             presence = objects.open(PRESENCE_ID, Presence(life_of=partial(_kernel_life, runtime, objects)))
             # 目录变了就叫在场簿看一眼：结束了的那一生的声明随之删去。看板投影在场簿，行上带这一家的在场。
             runtime.attach(runtime.directory(), into=presence._directory)
@@ -537,8 +540,8 @@ async def _drain(delivered: MemoryObjectReceiveStream[Event]) -> AsyncIterator[E
             yield event
 
 
-async def _rounds(lives: Mapping[str, _Life]) -> AsyncIterator[Round]:
-    """看板的来源：每 BOARD_SECONDS 秒读一遍每一生的 cgroup，不经过 kernel 与格子；再读一遍主机。
+async def _rounds(lives: Mapping[str, _Life], seconds: float) -> AsyncIterator[Round]:
+    """看板的来源：每 ``seconds`` 秒读一遍每一生的 cgroup，不经过 kernel 与格子；再读一遍主机。
 
     CPU 是两轮之间的用量之差：每一生的第一轮还没有可比的上一次，为 None；主机的第一轮同理，不交。
     """
@@ -565,7 +568,7 @@ async def _rounds(lives: Mapping[str, _Life]) -> AsyncIterator[Round]:
         previous = sampled
         yield Round(answers, None if first else _machine())
         first = False
-        await anyio.sleep(BOARD_SECONDS)
+        await anyio.sleep(seconds)
 
 
 async def _cgroup_reading(cgroup: Path) -> tuple[int, int] | None:

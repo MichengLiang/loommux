@@ -16,6 +16,12 @@ from hypermorph import ObjectHandle
 
 import kernel_wait
 
+# 看板读一轮的间隔。
+_ROUND_SECONDS = 0.1
+# 等一行变成想要的样子：几轮就够，时限只防挂住。
+_WAIT_SECONDS = 30
+
+
 # 一份占内存的进程：分配 200 MB 并逐页写过（只分配不写，页不会真的落到内存里），然后睡着。
 _HOG = """
 import time
@@ -30,17 +36,15 @@ async def _kernel(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[ObjectHand
     """一个空闲的 kernel 与看板。守护者退出时收掉这一生，测试里起的进程随之不在（docs/explanation/design.rst 的“一生一个 cgroup”）。"""
 
     (tmp_path / "hog.py").write_text(_HOG)
-    async with daemon() as hosted:
+    # 看板一轮的间隔给短的：默认的 2 秒是给看的人的节奏，测试等的是“读到了”这个事实，不跟着它走
+    # （docs/explanation/testing.rst 的“判据只取决于被测的树”）。
+    async with daemon(board_seconds=_ROUND_SECONDS) as hosted:
         yield await hosted.kernel(), await hosted.client.get("board")
-
-
-# 看板每 2 秒读一轮；等一行变成想要的样子，几轮就够。
-_ROUNDS_SECONDS = 15
 
 
 async def _row(board: ObjectHandle[Any], until: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     woke = await kernel_wait.wait(
-        board, lambda state: until(state["kernels"].get("build") or {}), timeout=_ROUNDS_SECONDS, silence=_ROUNDS_SECONDS
+        board, lambda state: until(state["kernels"].get("build") or {}), timeout=_WAIT_SECONDS, silence=_WAIT_SECONDS
     )
     assert woke.reason == "reached", woke.state
     return woke.state["kernels"]["build"]

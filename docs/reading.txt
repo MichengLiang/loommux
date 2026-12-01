@@ -682,7 +682,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    这一生的历史里的一格。
 
-.. py:function:: kernel_wait.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None, mcp: McpDoor | None = None) -> AsyncIterator[Daemon]
+.. py:function:: kernel_wait.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None, mcp: McpDoor | None = None, board_seconds: float = BOARD_SECONDS) -> AsyncIterator[Daemon]
    :async:
 
    守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
@@ -698,6 +698,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        None 时 kernel 里用不了 ``Kernels``。``kernel-wait serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
    :param mcp: 挂在门上的 MCP 门，与交给 ``create_app`` 的是同一个对象。守护者在打开自己的对象以后进入它的会话管理，
        收 kernel 之前退出：各个会话先结束，松开它们的按住（``docs/explanation/design.rst`` 的“MCP 那扇门”）。
+   :param board_seconds: 看板读一轮 cgroup 的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
+       面向人的节奏走（``docs/explanation/testing.rst`` 的“判据只取决于被测的树”）。
 
 .. py:class:: kernel_wait.application.Daemon
 

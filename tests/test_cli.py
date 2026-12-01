@@ -242,13 +242,16 @@ def test_a_cell_from_stdin_and_a_glance(daemon_url: str, run) -> None:
     assert out.splitlines()[1:] == ["42"], out
 
 
-def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run) -> None:
+def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run, gate) -> None:
     _create(run, daemon_url, "loop")
-    code, out, _ = run("--url", daemon_url, "cell", "loop", "--wait", "0.5", "--source", "import time\ntime.sleep(2)\nprint('done')")
+    # 格子停在闸门上：闹钟一定先响，第二格一定撞上它还在跑；之后才放它走。
+    held = gate("loop")
+    code, out, _ = run("--url", daemon_url, "cell", "loop", "--wait", "0.5", "--source", held.holds + "print('done')")
     # 闹钟先响也是一页：以 0 退出，第一行说为什么醒。
     assert code == 0 and re.fullmatch(took("In [1]", "还在跑"), out.splitlines()[0]), out
     code, out, err = run("--url", daemon_url, "cell", "loop", "--source", "1")
     assert code == 1 and out == "" and "cell-1" in err, (code, out, err)
+    held.open()
     code, out, _ = run("--url", daemon_url, "wait", "loop", "--wait", "30", "--silence", "30")
     assert code == 0 and re.fullmatch(took("In [1]") + ":", out.splitlines()[0]), out
     assert out.splitlines()[1:] == ["done"], out
@@ -293,18 +296,34 @@ def test_board_watch_ends_at_its_timeout(daemon_url: str, run) -> None:
     assert "kernels" in json.loads(out.splitlines()[0])["state"], out
 
 
-def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str, run) -> None:
+def _status_becomes(run, url: str, name: str, status: str) -> None:
+    """等看板上这一台的状态变成 ``status``，最多 10 秒。"""
+
+    deadline = time.monotonic() + 10
+    while True:
+        code, out, err = run("--url", url, "board", "snapshot")
+        assert code == 0, err
+        if json.loads(out)["state"]["kernels"].get(name, {}).get("status") == status:
+            return
+        assert time.monotonic() < deadline, f"{name} 没有变成 {status}"
+        time.sleep(0.05)
+
+
+def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str, run, gate) -> None:
     _create(run, daemon_url, "walk")
-    source = "import time\ntime.sleep(3)\nprint('finished')"
+    held = gate("walk")
+    source = held.holds + "print('finished')"
     with subprocess.Popen(
         [*COMMAND, "--url", daemon_url, "cell", "walk", "--wait", "30", "--silence", "30", "--source", source],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     ) as waiting_process:
-        time.sleep(1.5)
+        # 这一格已经交上去、命令行正在等：这时 Ctrl+C，才是“等的时候走开”。不靠睡一段时间赌它已经交上去。
+        _status_becomes(run, daemon_url, "walk", "busy")
         waiting_process.send_signal(signal.SIGINT)
         stdout, _ = waiting_process.communicate(timeout=30)
+    held.open()
     assert waiting_process.returncode == 130 and stdout == "", (waiting_process.returncode, stdout)
     # 走开的只是观察者：格子照常跑完。
     code, out, _ = run("--url", daemon_url, "wait", "walk", "--wait", "30", "--silence", "30")

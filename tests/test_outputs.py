@@ -15,15 +15,25 @@ async def test_the_previous_cell_is_there_right_after_cell_wakes(idle_kernel) ->
             assert read.output == "2001\n", (number, read)
 
 
-async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel) -> None:
+async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel, gate) -> None:
+    # 打印到一半停在闸门上：一眼读末尾时它一定还在跑，不赌一眼落在它跑完之前。
+    halfway = gate("halfway")
+    source = (
+        "for i in range(4):\n    print(f'second {i}', flush=True)\n"
+        + halfway.holds
+        + "for i in range(4, 15):\n    print(f'second {i}', flush=True)\n"
+    )
     async with idle_kernel() as build:
-        ticket = str(await build.submit("import time\nfor i in range(15):\n    print(f'second {i}', flush=True)\n    time.sleep(0.2)"))
+        ticket = str(await build.submit(source))
         running = await kernel_wait.wait(build, lambda state: "second 3" in state["output"], timeout=30)
         assert running.reason == "reached", running
         number = running.state["cell"]["number"]
-        seen = await kernel_wait.look(build, f"Outputs[{number}].splitlines()[-2:]", timeout=10)
-        assert seen.state["glance"]["status"] == "ok" and seen.state["cell"]["status"] == "running", seen
-        assert "'second " in seen.output, seen
+        try:
+            seen = await kernel_wait.look(build, f"Outputs[{number}].splitlines()[-2:]", timeout=10)
+            assert seen.state["glance"]["status"] == "ok" and seen.state["cell"]["status"] == "running", seen
+            assert seen.output == "['second 2', 'second 3']\n", seen
+        finally:
+            halfway.open()
         finished = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=30)
         assert finished.reason == "reached", finished
         whole = await kernel_wait.look(build, f"Outputs[{number}]", timeout=10)

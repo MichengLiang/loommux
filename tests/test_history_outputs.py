@@ -81,21 +81,30 @@ async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_ke
         assert not any("watch_says" in (output or "") for _, _, output in rows), rows
 
 
-async def test_output_arriving_after_the_cell_finished_is_appended(idle_kernel) -> None:
-    source = 'import threading, time\nthreading.Thread(target=lambda: (time.sleep(0.5), print("late_7"))).start()\nprint("early_7")'
+async def test_output_arriving_after_the_cell_finished_is_appended(idle_kernel, gate) -> None:
+    # 线程等测试放行才打印：这一格结束时它一定还没打印，不赌它睡得比格子跑得久。
+    late = gate("late")
+    body = "".join(f"    {line}\n" for line in late.holds.splitlines())
+    source = f'import threading\ndef late():\n{body}    print("late_7")\nthreading.Thread(target=late).start()\nprint("early_7")'
     async with _build(idle_kernel) as (build, path):
         woke = await kernel_wait.cell(build, source, timeout=30)
         assert woke.output == "early_7\n", woke
+        late.open()
         # 之后不交新的请求：线程的打印归到最近一次请求，也就是这一格。
         assert await _stored(path, "early_7", until="late_7") == "early_7\nlate_7\n"
 
 
-async def test_a_running_cell_is_written_only_when_it_finishes(idle_kernel) -> None:
+async def test_a_running_cell_is_written_only_when_it_finishes(idle_kernel, gate) -> None:
+    # 打印一行以后停在闸门上：读库时它一定还在跑。
+    held = gate("running")
     async with _build(idle_kernel) as (build, path):
-        ticket = str(await build.submit('import time\nprint("started_8", flush=True)\ntime.sleep(2)\nprint("ended_8")'))
+        ticket = str(await build.submit('print("started_8", flush=True)\n' + held.holds + 'print("ended_8")'))
         woke = await kernel_wait.wait(build, lambda state: "started_8" in state["output"], timeout=30)
         assert woke.reason == "reached", woke
-        assert await _stored(path, "started_8") is None
+        try:
+            assert await _stored(path, "started_8") is None
+        finally:
+            held.open()
         assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=30)).reason == "reached"
         assert await _stored(path, "started_8", until="ended_8") == "started_8\nended_8\n"
 

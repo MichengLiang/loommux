@@ -68,14 +68,17 @@ async def test_the_look_route_hands_back_the_glance(tmp_path: Path, daemon) -> N
         )
 
 
-async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(tmp_path: Path, daemon) -> None:
+async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(tmp_path: Path, daemon, gate) -> None:
+    # 格子停在闸门上，闹钟一定先响；交回“还在跑”以后才放它走。
+    held = gate("cell")
     async with _door(daemon, tmp_path) as (http, _build):
-        early = await http.post("/kernels/build/cell", json={"source": "import time\ntime.sleep(1.5)\nprint('done')", "timeout": 0.3})
+        early = await http.post("/kernels/build/cell", json={"source": held.holds + "print('done')", "timeout": 0.3})
         assert early.status_code == 200 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
         assert early.headers["x-kernel-wait-slot"] == "cell"
         assert early.headers["x-kernel-wait-ticket"] == "cell-1"
         assert early.headers["x-kernel-wait-reason"] == "timeout"
+        held.open()
         # 交回“还在跑”以后接着等：不带票号，等的是主壳此刻的这一格。
         later = await http.post("/kernels/build/wait", json={"timeout": 30, "silence": 30})
         assert later.status_code == 200 and later.text.splitlines()[1:] == ["done"], later.text
@@ -92,7 +95,7 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(t
         assert missing.status_code == 404, missing.text
 
 
-async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon) -> None:
+async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon, gate) -> None:
     async with _door(daemon, tmp_path) as (http, build):
         for name in ("nobody", "board", "daemon"):
             missing = await http.post(f"/kernels/{name}/cell", json={"source": "1"})
@@ -109,14 +112,18 @@ async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon) -> No
         assert elsewhere.status_code == 422 and "两处指的不是同一台" in elsewhere.text, elsewhere.text
         assert (await build.snapshot()).to_dict()["cell"] is None, "格子头不对时什么都不交"
 
-        ticket = str(await build.submit("import time\ntime.sleep(3)"))
+        held = gate("busy")
+        ticket = str(await build.submit(held.holds))
         busy = await http.post("/kernels/build/cell", json={"source": "1"})
+        held.open()
         assert busy.status_code == 409 and ticket in busy.text, busy.text
         assert "x-kernel-wait-slot" not in busy.headers
         assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)).reason == "reached"
 
 
-async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon) -> None:
+async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon, gate
+) -> None:
     abandoned = anyio.Event()
     original = waiting.cell
 
@@ -128,12 +135,18 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(tmp_pa
             raise
 
     monkeypatch.setattr(waiting, "cell", watched)
+    held = gate("cell")
     async with _door(daemon, tmp_path) as (http, build):
-        source = "import time\ntime.sleep(3)\nprint('done')"
-        with pytest.raises(httpx.ReadTimeout):
-            await http.post("/kernels/build/cell", json={"source": source, "timeout": 30, "silence": 30}, timeout=1)
+        source = held.holds + "print('done')"
+        # 读者在格子跑着的时候走开：看到它在跑，再取消这次请求，不靠请求的超时与格子睡多久比快慢。
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(lambda: http.post("/kernels/build/cell", json={"source": source, "timeout": 30, "silence": 30}))
+            running = await kernel_wait.wait(build, lambda state: (state["cell"] or {}).get("status") == "running", timeout=30)
+            assert running.reason == "reached", running
+            tasks.cancel_scope.cancel()
         with anyio.fail_after(5):
             await abandoned.wait()
+        held.open()
         woke = await kernel_wait.wait(build, kernel_wait.cell_finished("cell-1"), timeout=10)
         assert woke.reason == "reached" and woke.output == "done\n", woke
 
