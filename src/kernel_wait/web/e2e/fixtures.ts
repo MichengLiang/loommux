@@ -7,10 +7,13 @@
  *
  * 地址绑 ::1：WSL 对没人监听的 IPv4 本机端口不回 RST，连错了要白等两分钟；::1 当场拒绝。端口给 0，守护进程开始听以后
  * 由 --announce 报出实际地址。页面由 pnpm e2e 先构建到 ../browser，守护进程的门把它挂在根地址。
+ *
+ * 这些值写在临时目录里的 .loommux/config.py，再 --config 点名：serve 的值只从配置目录来，往上找会找到 kernel-wait 自己那一份
+ * （听 8811，docs/explanation/config.rst 的“找到它”）。
  */
 import { test as base } from '@playwright/test'
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -33,9 +36,12 @@ export const test = base.extend<{ daemon: URL }>({
     async ({}, provide) => {
       mkdirSync(KERNELS, { recursive: true })
       const cwd = mkdtempSync(join(KERNELS, 'daemon-'))
+      const config = join(cwd, '.loommux')
+      mkdirSync(config)
+      writeFileSync(join(config, 'config.py'), 'host = "::1"\nport = 0\nlog_dir = None\n')
       const server = spawn(
         PYTHON,
-        ['-m', 'kernel_wait', 'serve', '--host', '::1', '--port', '0', '--announce'],
+        ['-m', 'kernel_wait', 'serve', '--config', config, '--announce'],
         {
           cwd,
           stdio: ['ignore', 'pipe', 'pipe'],

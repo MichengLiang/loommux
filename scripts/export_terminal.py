@@ -4,7 +4,7 @@
 静态事实只在源码改动时变，所以在这里一次写成：
 
 * ``oneshot.json``：``Daemon``、``Board``、``Presence``、``Kernel`` 四个类的一次性终端投影（Hypermorph 的 ``oneshot_spec``）；
-* ``help.json``：说明的正文（:ref:`说明：一份正文，各扇门各自读`）：程序、``cell``、``look``、``wait`` 与 ``serve`` 的帮助是包与同名函数的
+* ``help.json``：说明的正文（:ref:`说明：一份正文，各扇门各自读`）：程序、``cell``、``look``、``wait``、``serve`` 与 ``init`` 的帮助是包与同名函数的
   docstring 整段，原文原样，字段在内：交进去的格子在 IPython 里，``:param`` 说的句柄、``until``、``on`` 是读的人在格子里写的东西
   （:ref:`进了格子就是 IPython`）。终端自己的那几句在 ``cli.py``，不进这里。
 
@@ -23,6 +23,7 @@ from hypermorph.oneshot.spec import oneshot_spec
 
 import kernel_wait
 from kernel_wait import serving
+from kernel_wait.contract import config
 from kernel_wait.keeper.board import Board
 from kernel_wait.keeper.daemon_object import Daemon
 from kernel_wait.keeper.kernel import Kernel
@@ -41,6 +42,7 @@ def rendered() -> dict[str, str]:
         "look": inspect.getdoc(waiting.look),
         "wait": inspect.getdoc(waiting.wait),
         "serve": inspect.getdoc(serving.serve),
+        "init": inspect.getdoc(config.init),
     }
     return {
         "oneshot.json": oneshot_spec(describe_type(Daemon), describe_type(Board), describe_type(Presence), describe_type(Kernel)),

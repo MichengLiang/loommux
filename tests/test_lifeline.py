@@ -21,6 +21,7 @@ import httpx
 import procfs
 import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
+from configs import config_dir
 from hypermorph import PythonClient
 
 import kernel_wait
@@ -67,7 +68,7 @@ async def test_killing_the_daemon_leaves_no_life_behind(tmp_path: Path) -> None:
     names = [f"lifeline-{os.getpid()}-{part}" for part in ("busy", "dead", "starting")]
     slow = tmp_path / "slow.py"
     slow.write_text("import time\ntime.sleep(2)\n")
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce", "--startup", str(slow)]
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path, startup=[slow])), "--announce"]
     home: Path | None = None
     try:
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as server:

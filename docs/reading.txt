@@ -114,8 +114,18 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
 #### 隔着网络用同一个守护者
 
-守护进程是 ``kernel-wait serve``（或 ``python -m kernel_wait serve``），默认听 ``127.0.0.1:8811``：``--port 0`` 由系统挑端口，
-``--announce`` 在开始听以后往标准输出报一行实际地址，``--startup FILE`` 给开机文件。地址上装的与上面开门时一样。守护进程
+守护进程是 ``kernel-wait serve``（或 ``python -m kernel_wait serve``）。它的值写在配置目录里：从工作目录往上找最近的
+``.loommux/``，或 ``--config DIR`` 点名一个；没有时听 ``127.0.0.1:8811``。``kernel-wait init`` 建一个带注释的：
+
+.. code-block:: sh
+
+   kernel-wait init            # 在这里建 .loommux/：config.py（每一项都注释着）、startup/、.gitignore
+   kernel-wait serve           # 往上找到它
+
+``config.py`` 里写听在哪里（``host``、``port``）、自动回收的初值（``recycle_when``）、终端日志的级别与日志文件的去处
+（``log_level``、``log_dir``、``log_keep_days``，文件默认在 ``.loommux/logs/daemon.jsonl``，按天滚动）；``startup/`` 里放开机文件。
+写错一个名字或值，守护进程不启动，原因写在 stderr。托管它的程序写一个 ``port = 0`` 的配置目录，加 ``--announce``：开始听以后
+往标准输出报一行实际地址。在这棵树里敲的命令行也从同一个目录读守护者听在哪里。地址上装的与上面开门时一样。守护进程
 把自己的地址交给每个 kernel：听在回环或某个具体地址上时，就是报出的那一行；听在通配地址（``0.0.0.0``、``::``）上时，
 交的是对应的回环地址（``127.0.0.1``、``[::1]``），kernel 与守护者总在同一台电脑上。另一个 Python 程序连进来，句柄的写法相同：
 
@@ -198,7 +208,7 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
 自动回收就是把筛选存下来，每组至多一条，由守护者一直照着收，默认关。托管时打开：
 ``partial(kernel_wait.daemon, recycle_when={"undeclared": {"idle_minutes": 180, "away_minutes": None, "running": "exclude"}, "declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}})``，
-或守护进程 ``--recycle-after 180 --recycle-away 30``（``--recycle-running include`` 两组在跑的都收）；运行中
+或守护进程的 ``config.py`` 里写同一个字典 ``recycle_when = {…}``；运行中
 ``await daemon.set_recycle_when("declared", 筛选)`` 换掉一组的那一条，``await daemon.set_recycle_when("declared")`` 关掉它。
 存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``kernel_wait.TimelessPolicyError``）。守护者
 用 ``recycle(seen=)`` 去收。没声明的一组只看最后操作：从不踩的 Agent 等人回话时手上的 kernel，到期照收；在场是信号不是

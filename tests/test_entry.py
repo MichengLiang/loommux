@@ -11,33 +11,27 @@ import re
 import signal
 import subprocess
 import sys
+from pathlib import Path
 
 import anyio
 import httpx
 import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
+from configs import config_dir
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import PythonClient
 
+RECYCLE = {
+    "undeclared": {"idle_minutes": 60, "away_minutes": None, "running": "include"},
+    "declared": {"idle_minutes": None, "away_minutes": 30, "running": "include"},
+}
+
 
 @pytest.mark.integration
-async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
-    command = [
-        sys.executable,
-        "-m",
-        "kernel_wait",
-        "serve",
-        "--port",
-        "0",
-        "--announce",
-        "--recycle-after",
-        "60",
-        "--recycle-away",
-        "30",
-        "--recycle-running",
-        "include",
-    ]
+async def test_the_entry_announces_the_address_it_already_listens_on(tmp_path: Path) -> None:
+    home = config_dir(tmp_path, recycle_when=RECYCLE)
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(home), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=None) as server:
         assert server.stdout is not None
         try:
@@ -55,11 +49,8 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
                     daemon = await client.get("daemon")
                     state = await daemon.snapshot()
                     assert state["url"] == address
-                    # 选项拼成每组一条筛选，与页面上“设为自动回收”存下的是同一种值。
-                    assert state["recycle_when"] == {
-                        "undeclared": {"idle_minutes": 60, "away_minutes": None, "running": "include"},
-                        "declared": {"idle_minutes": None, "away_minutes": 30, "running": "include"},
-                    }
+                    # 配置里写的是每组一条筛选，与页面上“设为自动回收”存下的是同一种值。
+                    assert state["recycle_when"] == RECYCLE
             # serve 总带着 MCP 门，守护者在服务期间进入它的会话管理：/mcp/ 回答，不是 503。
             async with Client(StreamableHttpTransport(f"{address}/mcp/"), timeout=30) as session:
                 assert {tool.name for tool in await session.list_tools()} >= {"use", "cell", "look", "wait"}
@@ -73,10 +64,10 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
 
 
 @pytest.mark.integration
-async def test_a_stop_right_after_the_address_is_announced_is_quiet() -> None:
+async def test_a_stop_right_after_the_address_is_announced_is_quiet(tmp_path: Path) -> None:
     # 地址报出以后、服务器接管信号以前按下的 Ctrl+C：托管的一方读到地址就可能马上要它停。原来打出一段 KeyboardInterrupt 的
     # 回溯、以 -2 退出；现在与运行时按下的一样，以 130 退出。
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce"]
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         with anyio.fail_after(30):

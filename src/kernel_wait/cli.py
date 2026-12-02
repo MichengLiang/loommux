@@ -10,9 +10,12 @@ Bash 的 Agent：每次调用是一个新进程，什么都留不住，所以每
   （随包的 ``help.json``）接上终端自己的那几句，程序的帮助是包的 docstring 接上那几句（:ref:`说明：一份正文，各扇门各自读`）；
   选项是格子头的语法（``header.parse``）；
 * ``attend`` 按住门上的 ``attend`` 路由：常驻，连接开着就算有人在（在场的另一种踩法，点一下是 ``presence heartbeat``）；
+* ``init`` 建配置目录（:func:`kernel_wait.contract.config.init`），不连服务；
 * ``serve`` 是宿主，走到它时才导入 ``kernel_wait.serving``。
 
-本模块顶层只导入标准库、运行器与格子头的解析器：它的导入闭包就是每次调用的启动成本。两份生成物由
+守护者听在哪里，命令行照最近的 ``.loommux/`` 读（:doc:`/explanation/config` 的“谁读它”）。
+
+本模块顶层只导入标准库、运行器、格子头的解析器与配置的读法：它的导入闭包就是每次调用的启动成本。两份生成物由
 ``scripts/export_terminal.py`` 从源码写出，测试核对它们与源码一致。
 """
 
@@ -30,12 +33,9 @@ from urllib.parse import quote, urlsplit
 
 from hypermorph.oneshot.runner import Exit, OneShotProjection, post
 
-from kernel_wait.contract import header
+from kernel_wait.contract import config, header
 from kernel_wait.contract.header import Reader
 from kernel_wait.contract.names import BOARD_ID, DAEMON_ID, NAME_VARIABLE, PRESENCE_ID, URL_VARIABLE
-
-URL = "http://127.0.0.1:8811"
-"""环境里没有 ``KERNEL_WAIT_URL`` 时 ``--url`` 的默认值：``serve`` 默认听的那个地址。在 kernel 里不退回它。"""
 
 _HERE = Path(__file__).parent
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -50,8 +50,8 @@ _LEAF_OPTIONS = ("-h", "--help", "--source")
 _TERMINAL = {
     "kernel-wait": """\
 当前是终端：每次调用是一个新进程，什么都留不住，每条命令写上 kernel 的完整身份。在 kernel-wait 的 kernel 里起的
-命令行，连的就是托管它的守护者（环境里的 KERNEL_WAIT_URL）；别处默认连 http://127.0.0.1:8811，别的地址在子命令
-前面写 --url。
+命令行，连的就是托管它的守护者（环境里的 KERNEL_WAIT_URL）；别处照最近的 .loommux/config.py 里的 host、port，没有时
+连 http://127.0.0.1:8811；别的地址在子命令前面写 --url。
 
 上面的 cell、look、wait 在这里是 kernel-wait cell NAME、look NAME、wait NAME：源码从 stdin 送进去（heredoc 写
 多行不用和引号较劲），一行的写 --source；stdout 就是醒来那一页，图在这里是一行占位符，要看图开 kernel-wait 的页面。
@@ -100,18 +100,26 @@ def _fail(message: str, code: int) -> int:
 
 
 def _address(said: argparse.Namespace) -> str | None:
-    """守护者的地址；在守护者没有交出地址的 kernel 里为 None。
+    """守护者的地址：``--url``，环境里的地址，最近的 ``.loommux/`` 说的，最后是默认（:doc:`/explanation/config` 的“谁读它”）。
 
     在 kernel-wait 的 kernel 里起的命令行，环境里有守护者交给那一生的地址与名字：不带 --url 就连托管它的守护者
     （:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。环境里有名字没有地址，是“我在一个 kernel 里，它的守护者没有
-    交出地址”：默认的 8811 上可能是另一个守护者，按下的命令会落在别人的 kernel 上（实测），所以不退回它。空的环境变量
-    当作没设。
+    交出地址”：默认的 8811 与配置里的地址上都可能是另一个守护者，按下的命令会落在别人的 kernel 上（实测），所以不往下退，
+    交回 None。空的环境变量当作没设。
+
+    :raises ConfigError: 最近的 ``config.py`` 写错了，或它的端口是 0（由系统挑，命令行不知道是几号）。
     """
 
     url = said.url or os.environ.get(URL_VARIABLE) or None
-    if url is None and not os.environ.get(NAME_VARIABLE):
-        return URL
-    return url
+    if url is not None or os.environ.get(NAME_VARIABLE):
+        return url
+    directory = config.find(Path.cwd())
+    if directory is None:
+        return config.URL
+    settings = config.load(directory)
+    if settings.port == 0:
+        raise config.ConfigError(f"{directory / 'config.py'} 的端口是 0，由系统挑，命令行不知道是几号：写 --url")
+    return config.reachable(settings.host, settings.port)
 
 
 def _source(said: argparse.Namespace) -> str | None:
@@ -158,6 +166,12 @@ def _serve(said: argparse.Namespace, *, url: str, caller: str | None) -> int:
     from kernel_wait import serving
 
     return serving.main(said.passed)
+
+
+def _init(said: argparse.Namespace, *, url: str, caller: str | None) -> int:
+    del url, caller
+    print(config.init(said.directory))
+    return 0
 
 
 def _attend(said: argparse.Namespace, *, url: str, caller: str | None) -> int:
@@ -218,7 +232,9 @@ def parser() -> argparse.ArgumentParser:
     words = json.loads((_HERE / "help.json").read_text(encoding="utf-8"))
     root = argparse.ArgumentParser(prog="kernel-wait", description=_told(words, "kernel-wait"), formatter_class=_RAW)
     root.add_argument(
-        "--url", help=f"守护者的地址（默认取 {URL_VARIABLE}，没有时是 {URL}）；在守护者没有交出地址的 kernel 里不退回默认值；serve 不读它。"
+        "--url",
+        help=f"守护者的地址（默认取 {URL_VARIABLE}，没有时照最近的 .loommux/config.py，再没有是 {config.URL}）；"
+        "在守护者没有交出地址的 kernel 里不往下退；serve 与 init 不读它。",
     )
     root.add_argument(
         "--caller", help=f"连接的署名：一个关联用的标签，人、程序或一次运行都行，不写也照常（默认取 {NAME_VARIABLE}）；serve 不读它。"
@@ -228,6 +244,9 @@ def parser() -> argparse.ArgumentParser:
 
     serve = commands.add_parser("serve", help=_summary(words["serve"]), add_help=False)
     serve.set_defaults(run=_serve, passes=True, connects=False)
+    init = commands.add_parser("init", help=_summary(words["init"]), description=words["init"], formatter_class=_RAW)
+    init.add_argument("directory", metavar="DIR", nargs="?", default=".", help="在哪里建 .loommux/；默认是此刻的工作目录。")
+    init.set_defaults(run=_init, connects=False)
     for reader in ("cell", "look", "wait"):
         # 选项不由命令声明，原样交给格子头的解析器：一个语法一份。argparse 因此写不出它们，usage 行照选项表写，NAME 在前：
         # 与 main 拒收写在名字前面的选项一致（argparse 自己写的 usage 把位置参数排在选项后面）。
@@ -277,11 +296,14 @@ def main(arguments: Sequence[str] | None = None) -> int:
     if given[at : at + 1] in (["cell"], ["look"], ["wait"]) and leading.startswith("-") and leading not in _LEAF_OPTIONS:
         return _fail(f"kernel 的名字写在选项前面，收到 {following[0]!r}", 2)
     if not said.connects:
-        return said.run(said, url=URL, caller=None)
-    url = _address(said)
+        return said.run(said, url=config.URL, caller=None)
+    try:
+        url = _address(said)
+    except config.ConfigError as wrong:
+        return _fail(f"读不出守护者的地址：{wrong}", 1)
     if url is None:
         return _fail(
-            f"这个 kernel（{os.environ.get(NAME_VARIABLE)}）的守护者没有交出地址，不去猜 {URL}：那里可能是另一个守护者，"
+            f"这个 kernel（{os.environ.get(NAME_VARIABLE)}）的守护者没有交出地址，不去猜别的地址：那里可能是另一个守护者，"
             "也可能没人听。写 --url，或托管时把门的地址交给守护者（partial(kernel_wait.daemon, url=door.address)）",
             1,
         )

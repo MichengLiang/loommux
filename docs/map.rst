@@ -30,18 +30,18 @@
    :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
-``serving.py`` [M]
-   :F: ``kernel-wait serve``：守护进程的入口。
-   :A: LEVELS, address, reachable, configure_logging, serve, parser, main
-   :R: → contract/logs.py, app.py, door.py, application.py, selection.py
-   :R: ← cli.py, test_cli.py, test_logs.py
-   :S: ``-``
-
 ``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：一位信使，每次调用一个请求。
-   :A: URL, parser, main
-   :R: → contract/header.py, names.py, serving.py
+   :A: parser, main
+   :R: → config.py, contract/header.py, names.py, serving.py
    :R: ← __main__.py, test_cli.py
+   :S: ``-``
+
+``serving.py`` [S]
+   :F: ``kernel-wait serve``：守护进程的入口。
+   :A: configure_logging, serve, parser, main
+   :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py
+   :R: ← cli.py, test_logs.py
    :S: ``-``
 
 ``__main__.py`` [T]
@@ -100,6 +100,13 @@
    :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, HELP
    :R: → ``-``
    :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
+   :S: ``-``
+
+``config.py`` [M]
+   :F: 起守护进程的人在哪里说话：往上找最近的 ``.loommux/``（:doc:`/explanation/config`）。
+   :A: DIRECTORY, LEVELS, ConfigError, Settings, SETTINGS, address, reachable, URL, find, locate, load, startup_files, log_file, render, init
+   :R: → ``-``
+   :R: ← cli.py, serving.py, test_cli.py, test_config.py
    :S: ``-``
 
 ``translator.py`` [S]
@@ -299,18 +306,18 @@
    :R: ← application.py, board.py, daemon_object.py, recycling.py, serving.py, test_recycling.py, test_selection.py
    :S: ``-``
 
+``daemon_object.py`` [S]
+   :F: ``daemon`` 对象：申请 kernel 的地方，与自动回收存下的策略。
+   :A: checked_policy, Daemon
+   :R: → contract/logs.py, refusals.py, selection.py
+   :R: ← application.py, serving.py, keepers.py, test_groups.py, test_reaping.py, test_recycling.py
+   :S: ``-``
+
 ``presence.py`` [S]
    :F: 在场簿：使用者对守护者说“我还在，别收”的地方（:ref:`在场：有人一直踩，就别收`）。
    :A: Seen, Arrived, Left, Presence
    :R: → refusals.py, state.py
    :R: ← attendance.py, application.py, board.py, test_mcp.py, test_presence.py, test_recycling.py
-   :S: ``-``
-
-``daemon_object.py`` [S]
-   :F: ``daemon`` 对象：申请 kernel 的地方，与自动回收存下的策略。
-   :A: checked_policy, Daemon
-   :R: → contract/logs.py, refusals.py, selection.py
-   :R: ← application.py, keepers.py, test_groups.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
 ``process.py`` [M]
@@ -432,7 +439,14 @@
 ``test_cli.py`` [L]
    :F: 命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
    :A: ``-``
-   :R: → kernel_wait/, cli.py, serving.py, contract/header.py, names.py, waiting.py
+   :R: → kernel_wait/, cli.py, config.py, contract/header.py, names.py, waiting.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_config.py`` [T]
+   :F: 配置目录：往上找最近的 ``.loommux/``，普通名字就是设置，写错不启动；``init`` 写出的示例出自同一份声明。
+   :A: ``-``
+   :R: → config.py
    :R: ← ``-``
    :S: ``-``
 
@@ -689,6 +703,13 @@
    :S: ``-``
 
 ## tests/support
+
+``configs.py`` [T]
+   :F: 起守护进程用的临时配置目录（:doc:`/explanation/config`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
 
 ``doors.py`` [T]
    :F: 把一个 ASGI 应用挂在本机端口上。

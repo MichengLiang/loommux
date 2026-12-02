@@ -55,34 +55,68 @@ kernel 里没有地址。
 
 .. code-block:: console
 
-   kernel-wait serve --port 8811 --startup /path/to/00-env.ipy
+   kernel-wait serve
 
-``python -m kernel_wait serve`` 是同一个入口（见“命令行”）。参数：
+``python -m kernel_wait serve`` 是同一个入口（见“命令行”）。值都从配置目录来（下一节），参数只有两个：
 
-``--host``
-   监听的地址，默认 ``127.0.0.1``。IPv6 的地址也可以（例如 ``::1``，页面的浏览器冒烟就绑它：WSL 对没人听的 ``::1`` 当场
-   拒绝，探活不会白等），``--announce`` 报的地址给它加方括号。
-``--port``
-   端口，默认 ``8811``；``0`` 由系统挑一个空着的。
-``--startup FILE``
-   开机文件，每个 kernel 开机与重启时执行；可以给多次，按给出的先后执行。
-``--recycle-after MINUTES``
-   自动回收没声明过在场的一组：最后操作超过这么多分钟的收掉；不给时这一组不自动收。运行中用 ``daemon`` 的
-   ``set_recycle_when`` 改。
-``--recycle-away MINUTES``
-   自动回收声明过在场的一组：这一家此刻没人按住、离开超过这么多分钟的收掉；不给时这一组不自动收。
-``--recycle-running {exclude,include,only}``
-   自动回收时在跑的怎样对待：不收（默认）、也收、只收在跑的；两组都用。``--recycle-after`` 拼成没声明的一组的
-   ``{"idle_minutes": MINUTES, "away_minutes": null, "running": …}``，``--recycle-away`` 拼成有声明的一组的
-   ``{"idle_minutes": null, "away_minutes": MINUTES, "running": …}``；只给它、两样时间都不给是用法错（退出码 2），在绑端口
-   之前就报。
+``--config DIR``
+   用哪个配置目录，不再往上找；相对路径按工作目录解析。不存在或不是目录时，在绑端口之前以 2 退出。
 ``--announce``
    开始听以后，往标准输出报一行实际地址 ``http://<host>:<port>``，这是标准输出的第一行。托管守护进程的程序用
-   ``--port 0 --announce`` 起它、读这一行，不去探端口。
+   ``port = 0`` 的配置目录与 ``--announce`` 起它、读这一行，不去探端口。IPv6 的地址加方括号。
 
 入口先绑好端口、开始听，再把监听套接字交给 ``RuntimeServer``；所以报出这一行时已经连得上。
 守护进程把自己的地址交给守护者（``url``），就是 ``--announce`` 报的那一行；监听在通配地址（``0.0.0.0``、``::``）上时，交的是
 对应的回环地址（``127.0.0.1``、``[::1]``）：kernel 与守护者总在同一台电脑上。
+
+### 配置目录
+
+``serve`` 用的配置目录：``--config DIR`` 点名的那个；没点名时，从工作目录往上第一个是目录的 ``.loommux``；都没有时不用配置
+目录，每项取默认、没有开机文件、日志只写终端。启动时记一条 ``daemon.config``（``directory``：目录的路径或 None；``how``：
+``named``、``found`` 或 ``none``）。目录里读两样，都在启动时读一次（``kernel_wait/contract/config.py``）：
+
+* ``config.py``：执行一次，模块级的名字里，以 ``_`` 开头的、模块、类与函数（``inspect.isroutine``）不读，其余每个都要是下表
+  的一项，值要合它的校验；执行时抛错、有不认识的名字、值不对，``serve`` 不启动：原因（文件、名字、为什么）一行写到 stderr，
+  前面是“配置不成立，守护进程不启动：”，以 2 退出，在绑端口之前。``recycle_when`` 的每条筛选再照 ``Daemon`` 的策略校验（形状
+  与 ``set_recycle_when`` 的相同，必须有时间）。
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 18 18 64
+
+     * - 名字
+       - 默认
+       - 含义与校验
+     * - ``host``
+       - ``"127.0.0.1"``
+       - 监听的地址，不空的文字；IPv6 也可以（例如 ``"::1"``，页面的浏览器冒烟就绑它：WSL 对没人听的 ``::1`` 当场拒绝）
+     * - ``port``
+       - ``8811``
+       - 端口，0 到 65535 的整数（``bool`` 不算）；``0`` 由系统挑一个空着的
+     * - ``recycle_when``
+       - ``{}``
+       - 自动回收的初值：组（``"declared"``、``"undeclared"``）到一条筛选（``Filter``）；没写的组不自动收。运行中用 ``daemon``
+         的 ``set_recycle_when`` 改，不写回文件
+     * - ``log_level``
+       - ``"info"``
+       - 终端出口的级别：``debug``、``info``、``warning``、``error``
+     * - ``log_dir``
+       - ``"logs"``
+       - 日志文件的目录，相对路径按配置目录解析；``None`` 不落盘。文件是 ``<log_dir>/daemon.jsonl``
+     * - ``log_keep_days``
+       - ``30``
+       - 日志文件留几天，至少 1
+
+* ``startup/``：名字以 ``.py``、``.ipy`` 结尾、不以 ``.`` 开头的文件，按名字排序，就是开机文件（``daemon`` 的 ``startup``）。
+
+日志的文件出口（有配置目录、``log_dir`` 不是 None 时）：``logging.handlers.TimedRotatingFileHandler``，``when="midnight"``，
+``backupCount=log_keep_days``，UTF-8；记录照 ``JsonFormatter`` 写成 JSON 一行，级别 INFO；过零点滚成 ``daemon.jsonl.YYYY-MM-DD``。
+根 logger 的级别取终端与文件里低的那一个，kernel 里的级别随它（:doc:`/explanation/logs`）。目录不存在时建出。
+
+``kernel_wait.init(directory=".")``，命令行 ``kernel-wait init [DIR]``：在 ``directory`` 里建 ``.loommux/``（``directory`` 不存在时
+一并建出）、它下面的 ``startup/``；写 ``config.py``（``kernel_wait.contract.config.render()``：模块说明，每一项设置一段，意思一行、
+注释掉的 ``名字 = 默认值`` 一行，有例子的再接意思与注释掉的赋值各一行；字符串写成双引号）与 ``.gitignore``（``logs/``、
+``__pycache__/``）。已经在的文件不覆盖。交回每个文件一行：``新建 <路径>`` 或 ``原来就在 <路径>``，最后一行是开机文件的目录。
 
 进程入口用 Hypermorph 的 ``RuntimeServer``，跑在 asyncio 上（jupyter_client 的异步接口要求 asyncio），地址上装的是
 ``create_app`` 的全部，连同 ``/mcp/`` 上的 MCP 门（下文“门”“MCP 门”）；Ctrl+C 或 SIGTERM 先结束 MCP 的会话、收掉全部
@@ -1064,7 +1098,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: text
 
-   kernel-wait serve [--host H] [--port P] [--startup FILE]... [--recycle-after MINUTES] [--recycle-away MINUTES] [--recycle-running R] [--announce]
+   kernel-wait serve [--config DIR] [--announce]
+   kernel-wait init [DIR]
    kernel-wait [--url URL] [--caller NAME] daemon {create,set-recycle-when,snapshot,watch} ...
    kernel-wait [--url URL] [--caller NAME] board {select,snapshot,watch} ...
    kernel-wait [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
@@ -1076,11 +1111,14 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 * ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。走到它时才导入 ``kernel_wait.serving``，选项与
   帮助由那里的解析器给出。
-* ``--url``：守护者的地址，默认取环境里的 ``KERNEL_WAIT_URL``，没有时是 ``http://127.0.0.1:8811``；``--caller``：连接的署名，
+* ``init``：建配置目录（见“配置目录”），不连服务；帮助是 ``kernel_wait.init`` 的 docstring（随包的 ``help.json``）。
+* ``--url``：守护者的地址，默认取环境里的 ``KERNEL_WAIT_URL``；没有时从工作目录往上找最近的 ``.loommux/``，取它 ``config.py``
+  的 ``host``、``port``（通配地址换成回环）；再没有是 ``http://127.0.0.1:8811``。那份 ``config.py`` 不成立、或它的 ``port`` 是 0
+  时，原因一行写到 stderr，以 1 退出，什么都不连。``--caller``：连接的署名，
   默认取 ``KERNEL_WAIT_NAME``，没有时不署名。守护者拉起每一生时写这两个变量（见“kernel 进程”），所以在 kernel 里起的
   命令行连托管它的守护者、署这个 kernel 的名字；命令行上写了的以写的为准。
   环境里有 ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``（这个 kernel 的守护者没有交出地址）、命令行上又没写 ``--url`` 时，
-  不退回 ``http://127.0.0.1:8811``：选好命令以后、连任何地址之前，把原因一行写到 stderr，以 1 退出，什么都不连、不交。
+  不读配置目录，也不退回 ``http://127.0.0.1:8811``：选好命令以后、连任何地址之前，把原因一行写到 stderr，以 1 退出，什么都不连、不交。
   空的环境变量当作没设。帮助不连，也不判它。
 * ``daemon``、``board``、``presence``、``kernel NAME``：Hypermorph 的一次性终端投影（``OneShotProjection``）从 ``Daemon``、看板、
   在场簿、``Kernel``

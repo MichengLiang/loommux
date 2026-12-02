@@ -77,8 +77,8 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - kernel 里的出口只挂在 ``kernel_wait`` 这一支 logger 上、不往上传；根不碰
    * - ``contract`` 只用标准库与几个纯库（:doc:`architecture`）
      - 记录的形状、事件目录与两种写法放 ``contract``，标准库的 ``logging`` 就够
-   * - 以后要落盘、滚动，按周期复盘（小亮 2026-12-02：先不落盘）；守护者不存状态（:ref:`各归其位`）
-     - 记录流的出口由宿主配置；现在一个终端出口，以后加一个文件出口，记录本身不变。kernel 里的记录汇进守护者这一条流，
+   * - 要落盘、滚动，按周期复盘（小亮 2026-12-02）；守护者不存状态（:ref:`各归其位`）
+     - 记录流的出口由宿主配置：一个终端出口，配置给了目录时再一个文件出口，记录本身不变。kernel 里的记录汇进守护者这一条流，
        才落得进同一处
    * - 格子的源码与输出在这一生的历史里，随这一生删掉（:ref:`这一生的历史`）
      - 日志不装内容：装进去就多了一份，落盘以后活得比历史长。只记大小、行数与格子头的选项
@@ -289,7 +289,8 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 
 ### 两种进程，汇成一条流
 
-* 守护者：``serve`` 配置根 logger，一个终端出口（stderr，人读的那一行），级别由 ``serve --log-level`` 定，默认 ``info``；构造
+* 守护者：``serve`` 配置根 logger，一个终端出口（stderr，人读的那一行），级别由配置的 ``log_level`` 定，默认 ``info``；配置给了
+  日志目录时再一个文件出口（JSON 一行，从 INFO 记起，按天滚动，:doc:`config` 的“日志落盘”），根取两者里低的那一级；构造
   ``RuntimeServer`` 以后把 Anycorn 的 ``errorlog`` 换成 ``logging.getLogger("anycorn.error")``，它的话只出一遍。钩子：
   ``threading.excepthook``、``sys.unraisablehook``、事件循环的异常处理器（在 ``anyio.run`` 里面、循环起来以后设），都写成
   ``crash``。后台任务的异常一路冒出 ``anyio.run``、守护进程随之退出时，入口接住它写成 ``crash`` 再退出（Hypermorph 的
@@ -321,8 +322,8 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 * WARNING：出了事，有人接着管：起不来、进程死掉、找不到 cgroup、守夜人没起、历史没记全。
 * ERROR：没有调用方的崩溃，带回溯。
 * DEBUG：留给以后更细的事件，默认不出。
-* 出口现在一个：终端。以后加文件出口（JSON 一行，按天或按大小滚动，存在哪里由 ``serve`` 的一个选项给），记录不变，复盘直接读 JSON 行。
-* 加了 ``serve --log-level``，命令行的生成物照例重写（``just terminal``）。
+* 出口两个：终端，从 ``log_level`` 起；文件，``<配置目录>/<log_dir>/daemon.jsonl``，JSON 一行，从 INFO 起，过零点滚动，留
+  ``log_keep_days`` 天。存在哪里、留几天、终端从哪一级起，都写在配置目录里（:doc:`config`）。复盘直接读 JSON 行。
 
 ### 加一条日志
 

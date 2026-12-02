@@ -14,6 +14,9 @@ import kernel_wait
 命令行：守护进程是 `kernel-wait serve`；领 kernel、交一格并等、接着等、看一眼也都是命令，只有一个 Bash 的 Agent 照样能用
 （`docs/how-to/command-line.rst`）。命令行是一位信使，每次调用一个请求，等待发生在守护者的门里。
 
+守护进程的设置写在配置目录里：从工作目录往上找最近的 `.loommux/`（`config.py` 与开机文件的 `startup/`），`kernel-wait init`
+建一个带注释的；这个项目自己有一份，开发时听 8811（`docs/explanation/config.rst`）。
+
 ```bash
 uv run --package kernel-wait kernel-wait --help
 ```

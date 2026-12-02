@@ -21,11 +21,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from configs import config_dir
 from testguards.tiers import tier
 
 import kernel_wait
-from kernel_wait import cli, serving
-from kernel_wait.contract import header
+from kernel_wait import cli
+from kernel_wait.contract import config, header
 from kernel_wait.contract.names import NAME_VARIABLE, URL_VARIABLE
 from kernel_wait.observer import waiting
 
@@ -83,10 +84,18 @@ def test_help_needs_no_service(args: list[str], run, never_connect: None) -> Non
     assert code == 0 and out, out
 
 
-def test_serve_needs_a_time_to_say_how_running_ones_are_recycled(run) -> None:
-    # 没有时间的筛选存不成自动回收：用法错，在绑端口之前就说出来。
-    code, _, err = run("serve", "--port", "0", "--recycle-running", "include")
-    assert code == 2 and "--recycle-after" in err and "--recycle-away" in err, err
+@pytest.mark.parametrize(
+    ("settings", "problem"),
+    [
+        # 没有时间的筛选存不成自动回收。
+        ({"recycle_when": {"undeclared": {"idle_minutes": None, "away_minutes": None, "running": "include"}}}, "要写时间"),
+        ({"prot": 8812}, "不认识的设置 'prot'"),
+    ],
+)
+def test_serve_refuses_a_config_that_does_not_hold(settings: dict[str, object], problem: str, run, tmp_path: Path) -> None:
+    # 写错的配置不带着默认值跑上一天：在绑端口之前说出来，以 2 退出。
+    code, _, err = run("serve", "--config", str(config_dir(tmp_path, **settings)))
+    assert code == 2 and "配置不成立" in err and problem in err, err
 
 
 @pytest.mark.parametrize(
@@ -101,7 +110,7 @@ def test_serve_needs_a_time_to_say_how_running_ones_are_recycled(run) -> None:
 )
 def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> None:
     # kernel 与守护者在同一台电脑上：听着通配地址的守护进程，交给 kernel 的是回环地址。
-    assert serving.reachable(host, 8811) == url
+    assert config.reachable(host, 8811) == url
 
 
 @pytest.mark.parametrize(
@@ -170,12 +179,13 @@ def test_usage_errors_exit_2_before_connecting(args: list[str], stdin: str | Non
 @pytest.fixture(scope="module")
 @tier("integration")
 def daemon_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    home = config_dir(tmp_path_factory.mktemp("daemon"))
     with subprocess.Popen(
-        [*COMMAND, "serve", "--port", "0", "--announce"],
+        [*COMMAND, "serve", "--config", str(home), "--announce"],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
-        cwd=tmp_path_factory.mktemp("daemon"),
+        cwd=home.parent,
     ) as server:
         assert server.stdout is not None
         url = server.stdout.readline().strip()
@@ -443,6 +453,39 @@ def test_inside_a_kernel_without_an_address_an_explicit_url_still_counts(daemon_
     monkeypatch.setenv(NAME_VARIABLE, "orphan")
     code, out, err = run("--url", daemon_url, "board", "snapshot")
     assert code == 0 and "kernels" in out, err
+
+
+def test_the_address_comes_from_the_nearest_config(daemon_url: str, run, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # 这棵树里敲哪一条命令，都从最近的 .loommux/ 读守护者听在哪里：在它下面的子目录里也一样（:doc:`/explanation/config` 的“谁读它”）。
+    monkeypatch.delenv(URL_VARIABLE, raising=False)
+    monkeypatch.delenv(NAME_VARIABLE, raising=False)
+    config_dir(tmp_path, port=int(daemon_url.rsplit(":", 1)[1]))
+    (deeper := tmp_path / "project" / "src").mkdir(parents=True)
+    monkeypatch.chdir(deeper)
+    code, out, err = run("board", "snapshot")
+    assert code == 0 and "kernels" in out, err
+
+
+def test_a_config_whose_port_the_system_picks_is_no_address(
+    run, never_connect: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # 端口 0 由系统挑，命令行不知道是几号：说出来，不去连一个叫 :0 的地址。
+    monkeypatch.delenv(URL_VARIABLE, raising=False)
+    monkeypatch.delenv(NAME_VARIABLE, raising=False)
+    config_dir(tmp_path, port=0)
+    monkeypatch.chdir(tmp_path)
+    code, _, err = run("board", "snapshot")
+    assert code == 1 and "端口是 0" in err and "--url" in err, err
+
+
+def test_init_writes_a_commented_directory_and_keeps_what_is_there(run, never_connect: None, tmp_path: Path) -> None:
+    code, out, _ = run("init", str(tmp_path))
+    home = tmp_path / ".loommux"
+    assert code == 0 and f"新建 {home / 'config.py'}" in out and (home / "startup").is_dir(), out
+    (home / "config.py").write_text("port = 8812\n", encoding="utf-8")
+    code, out, _ = run("init", str(tmp_path))
+    assert code == 0 and f"原来就在 {home / 'config.py'}" in out, out
+    assert config.load(home).port == 8812
 
 
 @pytest.mark.integration

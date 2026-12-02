@@ -1,14 +1,16 @@
 """``kernel-wait serve``：守护进程的入口。
 
 它是宿主，不是信使：命令行走到 ``serve`` 才导入这里，这里导入守护者、门与服务器的全部（:ref:`命令行：每一样公共能力一条命令`）。
-选项由这里的解析器声明，``serve --help`` 读的也是它。
+选项由这里的解析器声明，``serve --help`` 读的也是它。值都从配置目录来，``serve`` 的选项只说用哪个目录、要不要报地址：一项设置
+只有一个入口，命令行也从同一个目录读守护者听在哪里（:doc:`/explanation/config`）。
 
 ``serve`` 的 docstring 就是 ``serve --help`` 的说明，只写给起守护进程的人；为什么这样，写在这里。入口先绑好、开始听，
 再报地址、交给服务器：号码从绑定起一直有主，报出来时已经连得上（:ref:`守护者是一个宿主持有的应用`）。地址上装的是
 :func:`kernel_wait.create_app` 的全部，MCP 门也在其中（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
 
 日志也由宿主配：这个进程里谁说的话（kernel-wait 自己的事件、Hypermorph、Anycorn、jupyter_client）都进根上同一个终端出口，
-写 stderr，因为 stdout 的第一行归 ``--announce``；没有调用方的崩溃由三个钩子与入口写成 ``crash``（:doc:`/explanation/logs`）。
+写 stderr，因为 stdout 的第一行归 ``--announce``；配置给了日志目录时再加一个按天滚动的文件出口，JSON 一行一条。没有调用方的
+崩溃由三个钩子与入口写成 ``crash``（:doc:`/explanation/logs`）。
 """
 
 from __future__ import annotations
@@ -17,54 +19,56 @@ import argparse
 import asyncio
 import inspect
 import logging
+import logging.handlers
 import socket
 import sys
 import threading
 from collections.abc import Sequence
 from functools import partial
-from typing import TYPE_CHECKING, Any, get_args
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import anyio
 from hypermorph import Runtime
 from hypermorph.http.server import RuntimeServer
 
-from kernel_wait.contract import logs
+from kernel_wait.contract import config, logs
+from kernel_wait.contract.config import address, reachable
 from kernel_wait.door.app import create_app
 from kernel_wait.door.mcp.door import McpDoor
 from kernel_wait.keeper.application import daemon
-from kernel_wait.keeper.selection import Filter, Group, Running
+from kernel_wait.keeper.daemon_object import checked_policy
+from kernel_wait.keeper.selection import Filter, Group
 
 if TYPE_CHECKING:
     from sys import UnraisableHookArgs
 
 _log = logging.getLogger(__name__)
-LEVELS = ("debug", "info", "warning", "error")
 
 
-def address(host: str, port: int) -> str:
-    """监听在 ``host:port`` 上的 HTTP 地址；IPv6 的地址加方括号。"""
+def configure_logging(level: str, file: Path | None = None, keep_days: int = 30) -> None:
+    """根上装一个终端出口，级别照 ``level``；给了 ``file`` 时再装一个文件出口；没有调用方的崩溃经线程与 unraisable 两个钩子写成 ``crash``。
 
-    return f"http://{f'[{host}]' if ':' in host else host}:{port}"
-
-
-def reachable(host: str, port: int) -> str:
-    """kernel 连回这个守护进程的地址：通配地址换成对应的回环地址。
-
-    通配地址听着本机的每一处，而 kernel 与守护者总在同一台电脑上，连回环就到（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。
+    文件出口从 INFO 记起，过零点滚成 ``daemon.jsonl.YYYY-MM-DD``，留 ``keep_days`` 份；只有守护者一个进程写它，按时间滚动的
+    处理器在多个写者下不安全的那一条碰不到。根取两个出口里低的那一级：终端调成 warning 时文件照样有 INFO，kernel 里的级别
+    随根（拉起每一生时读根的有效级别）。
     """
 
-    return address({"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host), port)
-
-
-def configure_logging(level: str) -> None:
-    """根上装一个终端出口，级别照 ``--log-level``；没有调用方的崩溃经线程与 unraisable 两个钩子写成 ``crash``。"""
-
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(logs.TerminalFormatter("守护者"))
-    handler.addFilter(logs.Context())
+    terminal = logging.StreamHandler(sys.stderr)
+    terminal.setFormatter(logs.TerminalFormatter("守护者"))
+    terminal.setLevel(level.upper())
+    handlers: list[logging.Handler] = [terminal]
+    if file is not None:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        written = logging.handlers.TimedRotatingFileHandler(file, when="midnight", backupCount=keep_days, encoding="utf-8")
+        written.setFormatter(logs.JsonFormatter("守护者"))
+        written.setLevel(logging.INFO)
+        handlers.append(written)
     root = logging.getLogger()
-    root.addHandler(handler)
-    root.setLevel(level.upper())
+    for handler in handlers:
+        handler.addFilter(logs.Context())
+        root.addHandler(handler)
+    root.setLevel(min(handler.level for handler in handlers))
     threading.excepthook = _thread_crashed
     sys.unraisablehook = _unraisable
 
@@ -99,14 +103,24 @@ def serve(
     recycle_when: dict[Group, Filter] | None = None,
     announce: bool = False,
     log_level: str = "info",
+    log_file: Path | None = None,
+    log_keep_days: int = 30,
+    directory: Path | None = None,
+    how: config.How = "none",
 ) -> int:
     """守护进程：按名字拉起与收掉 IPython kernel；Ctrl+C 或 SIGTERM 时先收掉全部 kernel，再关网络。
 
+    设置写在配置目录里：从工作目录往上找最近的 .loommux/，或 --config DIR 点名一个；没有时全取默认，听 127.0.0.1:8811。
+    config.py 里是听在哪里、自动回收的初值、日志的级别与去处，startup/ 里是每个 kernel 开机与重启时执行的文件；
+    kernel-wait init 建一个带注释的目录。配置写错了（不认识的名字、不对的值），守护进程不启动，原因写在 stderr，以 2 退出。
+
     地址上装的是 kernel_wait.create_app 的全部：根地址是页面，/inspector 是检查器，三条路由交回醒来那一页，/mcp/ 是 MCP 门。
-    日志写在标准错误上，一行一件事：时间、级别、哪个进程、事件名、一句话、字段。
+    日志写在标准错误上，一行一件事：时间、级别、哪个进程、事件名、一句话、字段；配置给了日志目录时，同样的记录以 JSON 一行
+    写进 daemon.jsonl，按天滚动。
     """
 
-    configure_logging(log_level)
+    configure_logging(log_level, log_file, log_keep_days)
+    logs.event(_log, "daemon.config", directory=None if directory is None else str(directory), how=how)
     # WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读报出的那一行，不去探端口。
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
     listener = socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
@@ -144,65 +158,38 @@ def serve(
     return 0
 
 
-def _minutes(text: str) -> int:
-    minutes = int(text)
-    if minutes < 1:
-        raise argparse.ArgumentTypeError(f"要至少 1 分钟，收到 {text!r}")
-    return minutes
-
-
 def parser() -> argparse.ArgumentParser:
     """``serve`` 的选项与帮助。"""
 
     options = argparse.ArgumentParser(
         prog="kernel-wait serve", description=inspect.getdoc(serve), formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    options.add_argument("--host", default="127.0.0.1", help="监听的地址；IPv6 也可以，例如 ::1。")
-    options.add_argument("--port", type=int, default=8811, help="端口；0 由系统挑一个空着的。")
-    options.add_argument(
-        "--startup", action="append", default=[], metavar="FILE", help="开机文件，每个 kernel 开机与重启时执行；可以给多次。"
-    )
-    options.add_argument(
-        "--recycle-after",
-        type=_minutes,
-        metavar="MINUTES",
-        help="自动回收没人声明过在场的一组：最后操作超过这么多分钟的收掉；不给时这一组不自动收。",
-    )
-    options.add_argument(
-        "--recycle-away",
-        type=_minutes,
-        metavar="MINUTES",
-        help="自动回收有人声明过在场的一组：这一家没人按住、离开超过这么多分钟的收掉；不给时这一组不自动收。",
-    )
-    options.add_argument(
-        "--recycle-running",
-        choices=get_args(Running),
-        help="自动回收时在跑的怎样对待：exclude 不收（默认）、include 也收、only 只收在跑的；两组都用，要与 --recycle-after 或 --recycle-away 一起给。",
-    )
+    options.add_argument("--config", metavar="DIR", help="用哪个配置目录（一个 .loommux/），不再往上找；相对路径按工作目录解析。")
     options.add_argument("--announce", action=argparse.BooleanOptionalAction, default=False, help="开始听以后往标准输出报一行实际地址。")
-    options.add_argument("--log-level", choices=LEVELS, default="info", help="标准错误上的日志从哪一级起印；默认 info。")
     return options
 
 
 def main(arguments: Sequence[str]) -> int:
-    """解析 ``serve`` 的选项并运行守护进程，交回退出码；用法错由 argparse 以 2 退出。"""
+    """解析 ``serve`` 的选项、读配置目录并运行守护进程，交回退出码；用法错由 argparse 以 2 退出，配置不成立也以 2 退出，都在绑端口之前。"""
 
-    options = parser()
-    said = options.parse_args(list(arguments))
-    # 选项拼成每组一条筛选（selection.Filter），与页面上“设为自动回收”存下的是同一种值；没有时间的筛选存不成策略。
-    if said.recycle_running is not None and said.recycle_after is None and said.recycle_away is None:
-        options.error("--recycle-running 要与 --recycle-after 或 --recycle-away 一起给：自动回收的筛选要写时间")
-    running = said.recycle_running or "exclude"
-    recycle_when: dict[Group, Filter] = {}
-    if said.recycle_after is not None:
-        recycle_when["undeclared"] = Filter(idle_minutes=said.recycle_after, away_minutes=None, running=running)
-    if said.recycle_away is not None:
-        recycle_when["declared"] = Filter(idle_minutes=None, away_minutes=said.recycle_away, running=running)
+    said = parser().parse_args(list(arguments))
+    try:
+        directory, how = config.locate(Path.cwd(), said.config)
+        settings = config.load(directory)
+        # 每条筛选的形状照页面存下的那一种校验（selection.Filter），没有时间的存不成策略：在绑端口之前说出来。
+        recycle_when = checked_policy(settings.recycle_when)  # pyright: ignore[reportArgumentType] - 形状正是这里校验的
+    except ValueError as wrong:
+        print(f"配置不成立，守护进程不启动：{wrong}", file=sys.stderr)
+        return 2
     return serve(
-        host=said.host,
-        port=said.port,
-        startup=said.startup,
+        host=settings.host,
+        port=settings.port,
+        startup=[str(path) for path in config.startup_files(directory)],
         recycle_when=recycle_when,
         announce=said.announce,
-        log_level=said.log_level,
+        log_level=settings.log_level,
+        log_file=config.log_file(directory, settings),
+        log_keep_days=settings.log_keep_days,
+        directory=directory,
+        how=how,
     )

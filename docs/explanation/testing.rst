@@ -196,7 +196,9 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 先等到管线停下再起静默闹钟；耗时只说给看的人，只有“至少睡了多久”这样的下界进断言。它在自己的临时目录里走：它最后
 断言当前目录里没有多出文件，项目根有覆盖率与别的测试在写。
 
-浏览器测试每条起自己的守护者（``kernel-wait serve --port 0 --announce``，``e2e/fixtures.ts``），由测试的夹具交出地址，8 个 worker 并行。
+浏览器测试每条起自己的守护者（``kernel-wait serve --config <临时目录>/.loommux --announce``，配置里 ``port = 0``，``e2e/fixtures.ts``），
+由测试的夹具交出地址，8 个 worker 并行。Python 的测试与旅程也一样写临时配置目录（``tests/support/configs.py``）：``serve`` 的值只从
+配置目录来，在项目里往上找，找到的是 kernel-wait 自己那一份，听 8811，那里常开着一个守护者（:doc:`config`）。
 它们原先共用一个守护者，看板的筛选、自动回收的策略、目录里排第一的 kernel 都是全局的，一条测试的结论取决于别的测试做过
 什么（``smoke.spec.ts`` 里有一条因此绕开的注释）；拆开以后翻出了一个被别的测试盖住的页面缺陷（kernel-wait#006）。不取“每个
 worker 一个守护者”：同一个 worker 里的测试仍然互相影响。

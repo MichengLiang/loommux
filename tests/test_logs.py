@@ -25,6 +25,7 @@ import httpx
 import pytest
 from anyio.abc import ByteReceiveStream
 from anyio.streams.buffered import BufferedByteReceiveStream
+from configs import config_dir
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import CommandUnavailableError, Runtime
@@ -173,7 +174,7 @@ def test_an_unretrieved_task_exception_is_written_as_crash_with_the_task_name(ca
 @pytest.mark.integration
 def test_the_entry_writes_what_escapes_the_daemon_as_crash(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
     # 只看入口：终端出口与钩子是进程级的，不装进测试进程。
-    monkeypatch.setattr(serving, "configure_logging", lambda level: None)
+    monkeypatch.setattr(serving, "configure_logging", lambda *_args: None)
 
     def escaped(*_args: object, **_kwargs: object) -> None:
         raise ExceptionGroup("守护者的任务组", [RuntimeError("读者出错")])
@@ -323,8 +324,8 @@ async def _all(stream: ByteReceiveStream) -> str:
 
 
 @pytest.mark.integration
-async def test_the_daemon_terminal_has_one_format_and_says_each_thing_once() -> None:
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce"]
+async def test_the_daemon_terminal_has_one_format_and_says_each_thing_once(tmp_path: Path) -> None:
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         try:
@@ -348,8 +349,8 @@ async def test_the_daemon_terminal_has_one_format_and_says_each_thing_once() -> 
 
 
 @pytest.mark.integration
-async def test_the_log_level_option_sets_where_the_terminal_starts() -> None:
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce", "--log-level", "warning"]
+async def test_the_log_level_setting_sets_where_the_terminal_starts(tmp_path: Path) -> None:
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path, log_level="warning")), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         try:
@@ -362,6 +363,30 @@ async def test_the_log_level_option_sets_where_the_terminal_starts() -> None:
                 errors = await _all(server.stderr)
     assert code == 0
     assert "daemon.listening" not in errors and "Running on" not in errors, errors
+
+
+@pytest.mark.integration
+async def test_the_file_keeps_info_as_json_lines_while_the_terminal_says_less(tmp_path: Path) -> None:
+    # 文件出口从 INFO 记起，与终端的级别无关：复盘要的里程碑在这一层（:doc:`/explanation/config` 的“日志落盘”）。
+    home = config_dir(tmp_path, log_level="warning", log_dir="logs")
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(home), "--announce"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
+        assert server.stdout is not None and server.stderr is not None
+        try:
+            with anyio.fail_after(30):
+                address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+                await _answered(address)
+        finally:
+            server.send_signal(signal.SIGINT)
+            with anyio.fail_after(30):
+                code = await server.wait()
+                errors = await _all(server.stderr)
+    assert code == 0 and "daemon.listening" not in errors, errors
+    lines = [json.loads(line) for line in (home / "logs" / "daemon.jsonl").read_text(encoding="utf-8").splitlines()]
+    by_event = {line["event"]: line for line in lines}
+    assert by_event["daemon.config"]["fields"] == {"directory": str(home), "how": "named"}, lines
+    assert by_event["daemon.listening"]["fields"]["url"] == address and by_event["daemon.listening"]["level"] == "INFO", lines
+    assert "daemon.stopped" in by_event, lines
 
 
 def test_a_refusal_said_by_the_guard_is_heard_back_with_its_code() -> None:

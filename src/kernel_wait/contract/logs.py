@@ -134,6 +134,8 @@ CATALOG: dict[str, Event] = {
             # no_daemon：不知道守护者的进程号；not_own_scope：kernel 不在它自己的 scope 里，写 cgroup.kill 会收错。
             {"why": ("no_daemon", "not_own_scope")},
         ),
+        # 用的是哪个配置目录、怎样来的（往上找到、点名、没有），像 git rev-parse --show-toplevel 回答在哪个仓库里。
+        Event("daemon.config", INFO, "配置", ("directory", "how"), {"how": ("found", "named", "none")}),
         Event("daemon.listening", INFO, "开始听", ("url", "level")),
         Event("daemon.stopping", INFO, "收尾", ()),
         Event("daemon.stopped", INFO, "收完", ("kernels",)),

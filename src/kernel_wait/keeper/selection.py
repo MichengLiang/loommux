@@ -21,7 +21,6 @@ from hypermorph import Description, Title
 from kernel_wait.contract.refusals import AwayUndeclaredError
 from kernel_wait.keeper.state import KernelStatus
 
-# 普通赋值而不是 type 语句：命令行 serve 的 --recycle-running 拿它当选项的类型，Typer 读注解时不展开 TypeAliasType。
 Running = Literal["exclude", "include", "only"]
 # 有没有人声明过在场：没声明过是没有信号，不是人走了，所以两组看的时间不同。
 Group = Literal["declared", "undeclared"]

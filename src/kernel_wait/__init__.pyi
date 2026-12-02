@@ -7,6 +7,7 @@ from . import in_kernel as in_kernel
 from . import keeper as keeper
 from . import observer as observer
 from . import serving as serving
+from .contract.config import init as init
 from .contract.refusals import AwayUndeclaredError as AwayUndeclaredError
 from .contract.refusals import NameTakenError as NameTakenError
 from .contract.refusals import NoParentError as NoParentError

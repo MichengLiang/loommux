@@ -50,6 +50,9 @@
    * - 日志：记录的形状、事件目录、两种进程的配置、读 kernel 的管道
      - ``contract/logs.py``、``serving.py``、``in_kernel`` 的开机扩展、``keeper`` 里读管道的那一处；事件写在各自发生的地方
      - :doc:`/explanation/logs`
+   * - 配置目录：往上找 ``.loommux/``、``config.py`` 的设置、``startup/``、``init``、日志的文件出口
+     - ``contract/config.py``（设置的声明只在 ``Settings`` 的字段上一处）、``serving.py``、``cli.py`` 读地址的那一处
+     - :doc:`/explanation/config`
    * - 守护进程的入口
      - ``serving.py``
      - :ref:`守护者是一个宿主持有的应用`
@@ -87,7 +90,7 @@
    just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
    just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
    just web       # 构建页面到 src/kernel_wait/browser（不进 Git）
-   just serve     # 先构建页面，再起守护进程：http://127.0.0.1:8811/ 是页面，/inspector 是检查器
+   just serve     # 先构建页面，再起守护进程：读项目自己的 .loommux/（听 8811），http://127.0.0.1:8811/ 是页面，/inspector 是检查器
 
 测试分几层、写新测试用哪个夹具、怎样等、什么时候跑什么，见 :doc:`/explanation/testing`。门禁专用的 pytest 参数（并行与覆盖率）
 写在 ``pyproject.toml`` 的 ``[tool.docparts] pytest``，平时的 pytest 不背它们。包之间的方向由 ``pyproject.toml`` 的

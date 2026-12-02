@@ -33,6 +33,21 @@ ENVIRONMENT = Path(__file__).with_name("environment.ipy")
 VITALS = Path("/home/t103o/workbench/.aktant/vitals_ipython/api.py")
 
 
+def config_dir(root: Path, *startup: Path) -> Path:
+    """守护进程用的配置目录：端口由系统挑、日志不落盘，``startup/`` 里是给的开机文件（:doc:`/explanation/config`）。
+
+    ``serve`` 的值只从配置目录来；在项目里往上找，找到的是 kernel-wait 自己那一份（听 8811），那里常开着一个守护者。
+    测试里有同样的一件（tests/support/configs.py）。
+    """
+
+    home = root / ".loommux"
+    (home / "startup").mkdir(parents=True)
+    (home / "config.py").write_text("port = 0\nlog_dir = None\n", encoding="utf-8")
+    for index, file in enumerate(startup):
+        (home / "startup" / f"{index:02d}-{file.name}").write_bytes(file.read_bytes())
+    return home
+
+
 # 闸门：一格要比闹钟或观察活得久时，在 kernel 里等旅程打开的一扇门（一个文件），而不是睡一个比闹钟长的时长——机器慢时，
 # 睡 2 秒的格子可能在 0.5 秒的闹钟之前就开始等，也可能在旅程看到它之前就睡完了。
 # 测试里有同样的一件（tests/support/gates.py）；旅程是一个独立的程序，不导入测试的辅助。
@@ -697,9 +712,9 @@ async def act_14_closing(bench: Workbench, build: ObjectHandle[Any], remote_buil
 
 async def epilogue_daemon_process() -> None:
     act("尾声 守护进程：同一个守护者托在进程里，隔着门用同样的句柄")
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce", "--startup", str(ENVIRONMENT)]
     # 服务器的日志写进一个临时文件：不搅进旁白，守护进程异常退出时随断言一起交出来。
-    with tempfile.TemporaryFile() as log:
+    with tempfile.TemporaryFile() as log, tempfile.TemporaryDirectory(prefix="kernel-wait-story-") as root:
+        command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(Path(root), ENVIRONMENT)), "--announce"]
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
             # 收掉守护进程放在 finally：任何一条断言失败都先收掉它再浮出来；否则 Process.aclose 一直等一个没人叫它退出的进程。
             try:
@@ -707,7 +722,7 @@ async def epilogue_daemon_process() -> None:
                 # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听，所以不去探端口。
                 with anyio.fail_after(30):
                     address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
-                tell(f"kernel-wait serve --port 0 --announce：报出地址 {address}")
+                tell(f"kernel-wait serve --config（port = 0）--announce：报出地址 {address}")
                 async with (
                     httpx.AsyncClient(trust_env=False) as http,
                     PythonClient.remote(address, client=http) as client,
@@ -767,8 +782,8 @@ async def only_bash(address: str) -> None:
 
 async def epilogue_daemon_killed() -> None:
     act("尾声 守护进程被 SIGKILL：来不及收尾，每一生自己收掉")
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce"]
-    with tempfile.TemporaryFile() as log:
+    with tempfile.TemporaryFile() as log, tempfile.TemporaryDirectory(prefix="kernel-wait-story-") as root:
+        command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(Path(root))), "--announce"]
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
             assert server.stdout is not None
             with anyio.fail_after(30):

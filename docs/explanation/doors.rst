@@ -85,21 +85,24 @@
   它们只在源码改动时变，所以开发时把 ``Daemon``、``Board``、``Kernel``、``Presence`` 四个类的描述写成生成物 ``kernel_wait/oneshot.json``，
   随包发出，测试核对它与源码一致。运行时读它挂到 argparse 树上，帮助不连服务；一条命令取一次描述核对契约，再打一次
   逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
-  ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``KERNEL_WAIT_URL``，没有时是
-  ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同），``--caller`` 署名（默认取 ``KERNEL_WAIT_NAME``）：在 kernel 里
+  ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``KERNEL_WAIT_URL``，没有时照最近的 ``.loommux/``
+  里守护者听的地址，再没有是 ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同；:doc:`config` 的“谁读它”），``--caller`` 署名
+  （默认取 ``KERNEL_WAIT_NAME``）：在 kernel 里
   起的命令行连的是这个 kernel 的守护者，署的是这个 kernel 的名字（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。
   署名是 Hypermorph 的连接约定：一个不透明的关联标签，眼下 kernel-wait 没有一条命令读它，留着是为了要追一段工作时有处可登记、
   有处可取回（:doc:`logs` 的“记下调用方”）。环境里有
-  ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``，说的是“我在一个 kernel 里，它的守护者没有交出地址”：这时不退回
-  8811，那里可能是另一个守护者，也可能没人听；没写 ``--url`` 就报错，说清缘故（实测退回时连上的是 8811 上另一个守护者，
+  ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``，说的是“我在一个 kernel 里，它的守护者没有交出地址”：这时不退回配置里的
+  地址或 8811，那里可能是另一个守护者，也可能没人听；没写 ``--url`` 就报错，说清缘故（实测退回时连上的是 8811 上另一个守护者，
   按下的命令落在别人的 kernel 上）。
 * 观察者那一侧的 ``cell``、``look``、``wait`` 不是对象的命令（:ref:`等待属于观察者`），手写：打门上的三条路由（上一节），
   请求体是选项解析出的字段与要交的文字，用一次性投影的 ``post`` 发出，交回的那一页原样打到 stdout。
-* 起守护进程的 ``serve`` 也手写：它是宿主，不是信使；走到它时才导入守护者、门与服务器的全部。
+* 起守护进程的 ``serve`` 也手写：它是宿主，不是信使；走到它时才导入守护者、门与服务器的全部。它的值从配置目录来，
+  选项只有 ``--config`` 与 ``--announce``（:doc:`config`）；建配置目录的 ``init`` 不连服务。
 
 .. code-block:: text
 
-   kernel-wait serve [--host H] [--port P] [--startup FILE]... [--recycle-after MINUTES] [--announce]
+   kernel-wait serve [--config DIR] [--announce]
+   kernel-wait init [DIR]
    kernel-wait [--url URL] [--caller NAME] daemon create --name build
    kernel-wait [--url URL] kernel build interrupt
    kernel-wait [--url URL] board watch --timeout 60
@@ -150,7 +153,7 @@ IPython 调的是同一个函数：
 * 命令行自己只多一个 ``--source``：要交的文字，与投影出来的 ``submit``、``look`` 同名。不给时读 stdin：Bash 里用 heredoc
   写多行，不和引号较劲。
 
-``serve`` 是原来 ``python -m kernel_wait`` 的那个入口，选项不变；``python -m kernel_wait`` 现在与 ``kernel-wait`` 是同一组
+``serve`` 是原来 ``python -m kernel_wait`` 的那个入口；``python -m kernel_wait`` 现在与 ``kernel-wait`` 是同一组
 命令，起守护进程写 ``kernel-wait serve``。
 
 
