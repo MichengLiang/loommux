@@ -35,7 +35,8 @@ _START_SECONDS = 60
 # interrupt、restart、recycle 共用的参数。在模块层：工具的注解由 pydantic 按模块的名字求值，函数里的局部名字它看不见。
 _Which = Annotated[str | None, Field(description="kernel 的完整身份；不给时是会话的默认，要动子 kernel 一定写它")]
 
-# MCP 门自己的那几句，接在正文后面：正文是 IPython 的样子（句柄与参数），这里说经 MCP 时有什么不同。
+# MCP 门自己的那几句，接在正文后面：正文是 IPython 的样子（句柄与参数），这里说工具与它怎样对应，并点明交进去的格子就在
+# IPython 里，正文里 Python 的写法在格子里照样用（:ref:`进了格子就是 IPython`）。
 _OVERVIEW = """\
 **经 MCP。**先 ``use``：申请一台新的（``create=true``；要开在你的项目里就写上 ``cwd``），或把一台已有的设为这个会话的
 默认；``use()`` 不带参数，看此刻的默认与守护者有哪些 kernel。会话记得默认：之后的工具不写 kernel 时都交给它，上下文
@@ -46,19 +47,26 @@ _OVERVIEW = """\
 ``look`` 一段 Python。
 
 开子 kernel 有两条路：``use(name="build", create=true, parent=<默认那台的名字>)`` 一次办成，默认随之换到它；在默认那台的
-格子里 ``await Kernels.create("build", parent=Kernels.name)``，默认不动。"""
+格子里 ``await Kernels.create("build", parent=Kernels.name)``，默认不动。
+
+进了格子就是 IPython：``cell`` 交进去的源码在那台 kernel 里跑，上面写在格子里的 Python 照样写：``watches``、``Outputs``、
+``display()``，以及开子 kernel、等它、往别的 kernel 交一格的 ``Kernels`` 与 ``kernel_wait.cell``、``look``、``wait``（先
+``import kernel_wait``；句柄由 ``Kernels.get``、``Kernels.create`` 交回）。工具是从外面进门的路；进了门，正文里 Python 的写法都
+用得上。"""
 
 _CELL = """\
 **经 MCP。**这里只收一个参数 ``source``，说法都写在格子头里；不写 ``--kernel`` 时交给会话的默认（``use`` 设的那台）。
-``--kernel`` 写哪台就交给哪台。上面 Python 的 ``handle`` 与参数在这里用不上。"""
+``--kernel`` 写哪台就交给哪台。上面格子里的写法（``watches.start``、``Kernels.create``、``await kernel_wait.wait(build)``）原样
+写进 ``source``。"""
 
 _LOOK = """\
 **经 MCP。**这里只收一个参数 ``source``，说法都写在格子头里；不写 ``--kernel`` 时看会话的默认（``use`` 设的那台）。
-``--kernel`` 写哪台就看哪台。上面 Python 的 ``handle`` 与参数在这里用不上。"""
+``--kernel`` 写哪台就看哪台。``source`` 也是 IPython 源码，在子壳里跑：查变量、反射、``Outputs[n]`` 照写。"""
 
 _WAIT = """\
 **经 MCP。**``watches``、``timeout``、``silence`` 与格子头的 ``--watch``、``--wait``、``--silence`` 同义；``kernel`` 不写时
-等会话的默认。上面 Python 的 ``handle``、``until``、``on`` 在这里用不上。"""
+等会话的默认。按条件等（``until``、``on``）写在交进去的格子里：``import kernel_wait`` 以后
+``await kernel_wait.wait(await Kernels.get("<完整身份>"), kernel_wait.is_idle)``。"""
 
 _PRESS = "**经 MCP。**``kernel`` 写完整的身份，不写时是会话的默认。要动子 kernel，一定写它的完整身份。"
 
@@ -125,9 +133,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.wait, _WAIT))
     async def wait(
-        kernel: Annotated[
-            str | None, Field(description="等哪个 kernel：写完整的身份，子 kernel 写 <父 kernel 的名字>/build；不写时等会话的默认")
-        ] = None,
+        kernel: Annotated[str | None, Field(description=f"{header.option_help('--kernel')}；不写时是会话的默认")] = None,
         watches: Annotated[list[str], Field(description=header.option_help("--watch"))] = [],  # noqa: B006 - 工具参数的默认值，FastMCP 不改它
         # 名字随门上 wait 路由的请求体；它是观察者的闹钟，到点交回一页，不是取消（observer/waiting.py 同一个理由）。
         timeout: Annotated[float | None, Field(gt=0, description=header.option_help("--wait"))] = None,  # noqa: ASYNC109

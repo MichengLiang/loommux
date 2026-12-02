@@ -2,7 +2,7 @@
 
 kernel-wait 交给用的人的话有三层：整套工具的摘要、每个操作的用法、每个选项的意思。读它们的有三扇门：IPython 里反射的人与
 Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是同一份，差的只是各门自己的那几句。所以每层只写一份正文，
-各门读它，只在末尾追加自己的。
+各门读它，只在末尾追加自己的。三扇门不是三个并列的环境：从哪扇门进来，交进去的格子都在同一台 IPython 里。
 
 
 ## 约束
@@ -24,6 +24,19 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
    * - IPython 的读者会反射：``?``、``help()`` 读 docstring；经 MCP 与命令行的 Agent 交一段 Python 给 ``look`` 或 ``cell``，
        照样反射得到
      - 细节放在对象上，说明只做入口（loommux 的工具说明也这样：``loommux?``、``help(loommux)``，projects/loommux 的提交 941d81d）
+   * - 每扇门交进去的格子都在 kernel-wait 的 kernel 里跑，kernel 里有 ``kernel_wait`` 的 Python 接口与 ``Kernels``：
+       ``tests/test_kernels.py`` 的 ``test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it`` 交进 kernel 的那一格里写着
+       ``Kernels.create``、``kernel_wait.wait(b, kernel_wait.is_idle)``、``kernel_wait.cell(b, ...)``。终端与 MCP 的命令是从外面
+       进门的路
+     - 正文里 Python 的写法（句柄、``until``、``on``，``:param``、``:returns``、``:raises``）对每扇门都用得上：读的人在格子里
+       操控 kernel 时写的就是它。正文整段交给每扇门，不切字段；终端与 MCP 的追加段点明“进了格子就是 IPython”
+   * - ``cell``、``look``、``wait`` 都对一台 kernel 操作，各门指名的办法三条相同：IPython 是第一个参数的句柄；命令行是位置参数
+       ``NAME``，格子头的 ``--kernel`` 只核对；MCP 是格子头的 ``--kernel``（``wait`` 没有源码，写成结构化参数 ``kernel``），
+       不写时是会话的默认
+     - ``--kernel`` 的说明写三条共有的意思：哪一台 kernel。怎样指名、不写时是谁，写在各门自己的话里
+   * - 命令行要 ``NAME`` 写在格子头的选项前面（``cli.py`` 的 ``main`` 拒收写在名字前面的选项：argparse 会把选项的值当成名字）；
+       argparse 自己写的 usage 把位置参数排在选项后面
+     - usage 行由命令行照格子头的选项表写，``NAME`` 在前：读的人动手前最先读到的那一行就教对写法
    * - Claude Code 2.1.333 把 MCP 工具描述与 server instructions 默认截在前 4096 字，超出的不出声地丢掉，``/mcp`` 里照样显示全文；
        参数的说明不截；环境变量 ``CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`` 放开它（实测设 30000 时，2 万字的描述与 instructions
        原样进了请求）。workbench 的 ``.claude/settings.json5`` 设了 30000
@@ -81,27 +94,44 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
 * 整套工具的摘要开场就在，一个会话读一次：这是什么、几样操作怎样配合、醒来那一页怎样读、细节去哪里反射。
 * 每个操作的用法在动手的那一刻读：``cell`` 最长，格子头、两个闹钟怎样估、``--full-output``、``--kernel``、什么时候登记监视、
   什么时候开子 kernel；``look``、``wait`` 写自己的，闹钟同 ``cell``。
-* 选项只说意思：是什么、默认多少。“别处已经指了名时只核对”这类只在某几扇门成立的话，挪进那几扇门的追加段。
+* 选项只说意思：是什么、默认多少。``--kernel`` 说的是“哪一台 kernel”，``cell``、``look``、``wait`` 三条都通。“别处已经指了名时
+  只核对”“不写时是会话的默认”这类只在某几扇门成立的话，挪进那几扇门的追加段或参数说明。
 * 对象写完整的用法地图：怎样登记、列出、取消监视，外部命令怎样放进监视；怎样开子 kernel、取句柄。说明指到这里为止。
+
+### 进了格子就是 IPython
+
+终端与 MCP 的命令是从外面进门的路：交一格、看一眼、接着等，交进去的源码在 kernel-wait 的 kernel 里跑，那里是一台完整的
+IPython，``kernel_wait`` 的 Python 接口与 ``Kernels`` 都在手边。读的人进了门，要在格子里开子 kernel、按条件等、往别的 kernel
+交一格，写的就是正文里 Python 的那一套。所以正文对每扇门都是用得上的话：句柄、``until``、``on`` 与 ``:raises``，在 IPython
+里是调用的写法，在终端与 MCP 里是格子里的写法。
+
+读的人自己不一定想得到这一层。kernel-wait#015 的读者实测里，只读终端帮助的读者把 ``watches.start``、``Kernels.create`` 读成
+“要进 kernel 里才有意义”的话，顶层的 ``Outputs``、``watches`` 读成噪声，可她交的格子本来就在 kernel 里。缺的是一座桥：说明
+要点出“进了格子就是 IPython”。桥写在终端与 MCP 的追加段里，IPython 的读者本来就站在桥的那一头。
 
 ### 各门只在末尾追加自己的
 
-正文是 IPython 的样子，带着句柄与参数。各门在后面接一段自己的：
+正文整段交给每扇门，各门在后面接一段自己的：这扇门的命令与正文怎样对应，进了格子就是 IPython。
 
-* MCP：先 ``use``；会话记得默认，工具不写 kernel 时都交给它；往别的 kernel 交一格写 ``--kernel``，只管这一格。
+* MCP：先 ``use``；会话记得默认，工具不写 kernel 时都交给它；往别的 kernel 交一格写 ``--kernel``，只管这一格。格子里正文的
+  Python 写法照样用，句柄由 ``Kernels.get``、``Kernels.create`` 交回。
 * 命令行：“当前是终端”：每次调用是一个新进程，``NAME`` 必写；源码走 stdin 或 ``--source``；退出码；地址从
-  ``KERNEL_WAIT_URL`` 来；图在这里是占位符；正文里 Python 的参数在这里用不上。
+  ``KERNEL_WAIT_URL`` 来；图在这里是占位符；``daemon create`` 按下就返回，接着 ``wait`` 等它启动好（:ref:`命令行：每一样公共能力一条命令`
+  早就这样定，帮助里原来没写）；交进去的格子里，正文的 Python 写法照样用。
 * IPython：原生的环境，不追加。
 
-正文里有、这扇门用不上的，追加段说一句，读者知道自己在哪个环境，不必把正文剪成几份。
+这扇门真有不同的地方才写进追加段：图在终端是一行占位符；终端的 ``daemon create`` 按下就返回，MCP 的 ``use`` 等 kernel 启动好
+才交回，所以“申请以后先等”只有终端要说。读者知道自己在哪个环境，不必把正文剪成几份。
 
 ### 投影在哪里做
 
 * 命令行：开发时由 ``scripts/export_terminal.py`` 把正文写进 ``help.json``，看帮助不导入观察者、不连服务
-  （:ref:`命令行：每一样公共能力一条命令`）；顶层取包的 docstring 整段。手写命令取同名函数说明的摘要与解释：``:param``、
-  ``:returns``、``:raises`` 说的是 Python 的参数、返回与异常，终端有 NAME、选项与退出码；切法是 Hypermorph 的
-  ``hypermorph.explain``，与对象命令的终端帮助同一份，原文原样。终端的追加段在 ``cli.py``，接在后面。
-* MCP：门建工具表时取包与函数的 docstring，接上 MCP 的追加段；instructions 也是这样来的，不另写一份。
+  （:ref:`命令行：每一样公共能力一条命令`）；顶层取包的 docstring 整段，``cell``、``look``、``wait`` 取同名函数的 docstring 整段，
+  字段在内。终端的追加段在 ``cli.py``，接在后面；usage 行照格子头的选项表写，``NAME`` 在前，选项的说明照旧印在帮助末尾。
+  对象命令（``daemon create``、``kernel NAME history``……）的帮助是 Hypermorph 的 ``terminal_help``，切走 ``:param``：那些参数
+  一一投成了命令行的选项，说明就印在选项旁边，字段换了地方，没有丢。
+* MCP：门建工具表时取包与函数的 docstring 整段，接上 MCP 的追加段；instructions 也是这样来的，不另写一份。``wait`` 工具的
+  结构化参数取格子头选项的说明，后面接 MCP 自己的半句（``kernel`` 不写时是会话的默认）。
 * 测试核对每扇门交出的说明以同一份正文开头。
 
 
@@ -118,6 +148,26 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
 ``wait`` 参数说明讲着句柄、路由与命令行的 ``NAME``，那是 MCP 的模型身边没有的东西；改一处，另两处不跟。
 
 **每扇门写一份合身的说明。**用法是同一份，差的只是各门那几句；三份正文迟早说法不一，读者在三处读到三种说法。
+
+**终端与 MCP 切掉字段，只交摘要与解释。**kernel-wait 的提交 0eeb127 为终端这样做过（照 Hypermorph 的“说明有结构”），理由是
+``:param``、``:returns``、``:raises`` 说的是 Python 的参数、返回与异常，终端有 NAME、选项与退出码；修 kernel-wait#015 时一度
+也想让 MCP 跟着切。它的前提是三扇门三个环境，可进了格子就是 IPython（:ref:`进了格子就是 IPython`）：切掉的正是读的人在格子
+里操控 kernel 时要写的东西。读者实测的摩擦也不在字段上，在没有人点破这一层。对象命令切字段是另一回事：它的参数一一投成了
+选项。
+
+**把格子头选项注册进 argparse，让 usage 与 options 栏自己列出它们。**argparse 写的 usage 把位置参数排在选项后面，教的顺序
+与“NAME 写在选项前面”相反；选项还要解析两遍，argparse 一遍、格子头的解析器一遍，两份规矩迟早不一。usage 行照选项表写，
+说明照旧只在格子头那一处。
+
+**“当前是终端”挪到正文前面。**kernel-wait#015 的读者说要读到末尾才知道怎么敲。读的模型读完整页再动手，动手前最先读到的是
+usage 行；把 usage 行写全，怎么敲在第一行就有了。挪到前面要另立“这扇门的话放在哪”的规矩，换不来别的。
+
+**把 ``--kernel`` 当成 ``cell`` 专有的选项。**它原来的说明是“这一格交给哪个 kernel”，站在 ``cell`` 的位置写，印在 ``look``、
+``wait`` 的帮助里，读起来像这两条不该有它。可一眼也是交一段源码，``wait`` 等的也是一台 kernel 上的格子与监视：三条都对一台
+kernel 操作，意思相同，写一份，说三条共有的那一层。
+
+**``wait`` 里讲 ``until`` 的那一段挪进 ``:param until:``，好让切字段的门读不到。**正文整段交给每扇门以后没有门切字段，
+那一段在格子里用得上，留在解释里。
 
 **说明里带上一份《关于Ipython工具的思考与践行》。**宿主已经注入，再带就是两份。说明照它的意思写。
 

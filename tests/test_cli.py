@@ -20,7 +20,6 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-import hypermorph
 import pytest
 from testguards.tiers import tier
 
@@ -109,17 +108,18 @@ def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> N
     ("command", "function", "reader"), [("cell", waiting.cell, "cell"), ("look", waiting.look, "look"), ("wait", waiting.wait, "wait")]
 )
 def test_the_page_commands_borrow_their_words(command: str, function: object, reader: header.Reader, run) -> None:
-    # 说明一份正文（:ref:`说明：一份正文，各扇门各自读`）：帮助是同名函数 docstring 的摘要与解释，字段（Python 的参数、返回、
-    # 异常）切走，终端自己的那几句接在后面。
+    # 说明一份正文（:ref:`说明：一份正文，各扇门各自读`）：帮助是同名函数的 docstring 整段，字段在内（交进去的格子在 IPython
+    # 里，Python 的写法在格子里照样用），终端自己的那几句接在后面；usage 行把格子头的选项写在 NAME 后面。
     code, out, _ = run(command, "--help")
     assert code == 0, out
-    explained = hypermorph.explain(inspect.getdoc(function), frozenset(inspect.signature(function).parameters))
-    body = f"{explained.summary}\n\n{explained.explanation}"
-    assert body in out
-    assert ":param" not in out and ":raises" not in out
+    body = inspect.getdoc(function) or ""
+    assert ":param" in body and body in out
     assert out.index(body) + len(body) < out.index("当前是终端：")
     for line in header.options_help(reader).splitlines():
         assert line in out
+    usage = out[: out.index("\n\n")]
+    assert usage.startswith(f"usage: kernel-wait {command} [-h] NAME"), usage
+    assert header.usage(reader) in " ".join(usage.split()), usage
 
 
 def test_the_program_help_is_the_package_docstring_then_the_terminal(run) -> None:

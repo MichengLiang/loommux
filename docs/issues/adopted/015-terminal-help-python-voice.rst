@@ -4,6 +4,7 @@
 :代码版本: ``0eeb127``
 :性质: 愿望
 :影响: 只有 Bash 的 Agent 读帮助时要穿过 Python 的段落才找到终端的写法，对格子头选项能不能写在命令行上没有把握
+:复测: ``4c0a79e`` 上仍复现：cell、look、wait 的 usage 与 options 里没有格子头选项；终端帮助的正文切掉了 :param 等字段，追加段说 until、on 只在 Python 里有；daemon create 之后先 wait 没有直写。
 
 ## 现象
 
@@ -26,3 +27,27 @@
   （例如“当前是终端”放在正文之前、写出申请以后先 wait）就够，还是要重新推这一节；推之前读那一节的“考虑过、因何不取”（每扇门写一份合身的说明被否过）。
 * 格子头选项出现在 argparse 的 usage 与 options 里，或者 usage 行明说“选项见下”，读的人不必推断。
 * 改完照同一个情景再做一次读者实测。
+
+## 采纳
+
+:采纳: 2026-12-02，小汤，小亮点拨“进了 kernel 自然就用 Python 的形式”之后
+
+要做。小柚碰到的摩擦是真的，可根因不是记录里猜的“正文是 Python 视角”，而是说明没点出一件事：不管从哪扇门进来，交进去的格子都在 IPython 里，
+kernel 里有 ``kernel_wait`` 的 Python 接口与 ``Kernels``（``tests/test_kernels.py`` 的
+``test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it`` 就在格子里 ``Kernels.create``、``kernel_wait.wait(b, kernel_wait.is_idle)``、
+``kernel_wait.cell(b, ...)``）。终端与 MCP 的命令是从外面进门的路；进了门，要在格子里操控 kernel（开子 kernel、按条件等、往别的
+kernel 交一格），写的就是正文里 Python 的那一套：句柄、``until``、``on``、``:param`` 与 ``:raises`` 对每扇门都是用得上的话。
+
+记录里留着的疑问各自这样消掉：
+
+* “正文是 Python 视角”与“顶层的 watches、Outputs、Kernels 是噪声”：不是噪声，缺的是那座桥。正文整段投给每扇门，字段不切
+  （0eeb127 让终端切掉字段，这一刀收回；MCP 本来就是整段）；终端与 MCP 的追加段点明“进了格子就是 IPython，正文里 Python 的写法在格子里
+  照样用”，取代“until、on 只在 Python 里有”这类把读者挡在门外的话。
+* 格子头选项不在 usage 里：usage 行从 ``contract/header.py`` 的选项表生成，``NAME`` 在前、选项在后。不把它们注册进 argparse：
+  argparse 自己写的 usage 把位置参数排在选项后面，教的顺序与“NAME 写在选项前面”相反，还要解析两遍。
+* 申请以后要不要先 wait：只有终端缺。MCP 的 ``use(create=true)`` 等它启动好才交回，Python 的例子写着 ``await kernel_wait.wait(build)``；
+  终端的 ``daemon create`` 按下就返回，终端的追加段写一句。
+* “当前是终端”放在正文之前：不挪。读的模型读完整页；动手前最先看到的是 usage 行，把它补全就够。
+
+设计写在 docs/explanation/guidance.rst：约束表加“每扇门的格子都在 IPython 里”这一条，“各门只在末尾追加”与“投影在哪里做”照改，
+“考虑过、因何不取”记下“非 Python 的门切掉字段”。改完照同一个情景再做一次读者实测。

@@ -45,7 +45,8 @@ _ROOT_OPTIONS = ("--url", "--caller")
 # 观察者三条自己声明的选项：写在名字前面也认得，不当成误写在名字前面的格子头选项。
 _LEAF_OPTIONS = ("-h", "--help", "--source")
 
-# 终端自己的那几句，接在说明的正文后面：正文是 IPython 的样子（句柄与参数），这里说在终端里有什么不同。
+# 终端自己的那几句，接在说明的正文后面：正文是 IPython 的样子（句柄与参数），这里说终端的命令与它怎样对应，并点明交进去的
+# 格子就在 IPython 里，正文里 Python 的写法在格子里照样用（:ref:`进了格子就是 IPython`）。
 _TERMINAL = {
     "kernel-wait": """\
 当前是终端：每次调用是一个新进程，什么都留不住，每条命令写上 kernel 的完整身份。在 kernel-wait 的 kernel 里起的
@@ -57,21 +58,29 @@ _TERMINAL = {
 闹钟定在 Bash 工具自己的超时以内：工具先到点，这一页就丢了，没跑完就再 wait。interrupt、restart、recycle 是
 kernel-wait kernel NAME interrupt 这样的命令。
 
+进了格子就是 IPython：送进去的源码是一格 IPython，在那台 kernel 里跑。上面写在格子里的 Python 照样写：watches、
+Outputs、display()，以及开子 kernel、等它、往别的 kernel 交一格的 Kernels 与 kernel_wait.cell、look、wait（先
+import kernel_wait；句柄由 Kernels.get、Kernels.create 交回）。命令行是从外面进门的路；进了门，正文里 Python 的写法
+都用得上。
+
 退出码：0 拿到了那一页（格子里的错误是那一页的内容）；1 没有这个 kernel、此刻不能交、连不上守护者，原因在 stderr；
 2 用法错；130 Ctrl+C，只是不等了，格子照常跑。
 
 领 kernel、翻历史、看全局：kernel-wait daemon create、kernel-wait kernel NAME history、kernel-wait board snapshot，
-用法见各自的 --help。""",
+用法见各自的 --help。daemon create 按下就返回，kernel 这时还在启动：接着 kernel-wait wait NAME，醒来就能交格子。""",
     "cell": """\
 当前是终端：NAME 是这一格交给的那台，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码从
 stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（kernel-wait cell build --wait 52 --silence 35 <<'EOF'），
-同一个说法两处只写一处。""",
+同一个说法两处只写一处。上面格子里的写法（watches.start、Kernels.create、await kernel_wait.wait(build)）原样写进
+送去的源码。""",
     "look": """\
 当前是终端：NAME 是看哪台，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码写 --source，
-或从 stdin 送进去。格子头的选项也可以写在命令行上，同一个说法两处只写一处。""",
+或从 stdin 送进去。格子头的选项也可以写在命令行上，同一个说法两处只写一处。送去的也是 IPython 源码，在子壳里跑：
+查变量、反射、Outputs[n] 照写。""",
     "wait": """\
-当前是终端：NAME 是等哪台，写在选项前面。上面 Python 的 handle 换成 NAME，watches、timeout、silence 换成
---watch、--wait、--silence；until、on 只在 Python 里有。""",
+当前是终端：NAME 是等哪台，写在选项前面。上面 Python 的 watches、timeout、silence 在这里是 --watch、--wait、--silence。
+按条件等（until、on）写在交进去的格子里：import kernel_wait 以后
+await kernel_wait.wait(await Kernels.get("<完整身份>"), kernel_wait.is_idle)。""",
 }
 
 
@@ -218,10 +227,13 @@ def parser() -> argparse.ArgumentParser:
     serve = commands.add_parser("serve", help=_summary(words["serve"]), add_help=False)
     serve.set_defaults(run=_serve, passes=True, connects=False)
     for reader in ("cell", "look", "wait"):
-        # 选项不由命令声明，原样交给格子头的解析器：一个语法一份。
+        # 选项不由命令声明，原样交给格子头的解析器：一个语法一份。argparse 因此写不出它们，usage 行照选项表写，NAME 在前：
+        # 与 main 拒收写在名字前面的选项一致（argparse 自己写的 usage 把位置参数排在选项后面）。
         epilog = "选项与源码第一行的 %%kernel_wait 是同一个语法：\n\n" + header.options_help(reader)
+        source = "" if reader == "wait" else " [--source TEXT]"
+        usage = f"%(prog)s [-h] NAME{source} {header.usage(reader)}"
         leaf = commands.add_parser(
-            reader, help=_summary(words[reader]), description=_told(words, reader), epilog=epilog, formatter_class=_RAW
+            reader, help=_summary(words[reader]), usage=usage, description=_told(words, reader), epilog=epilog, formatter_class=_RAW
         )
         leaf.add_argument("name", metavar="NAME", help="kernel 的名字；写在选项前面。")
         if reader != "wait":

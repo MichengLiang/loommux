@@ -133,14 +133,17 @@ IPython 调的是同一个函数：
 
 **说明与选项只维护一份。**
 
-* 帮助取自函数本身：手写的命令以同名函数的 docstring（``inspect.getdoc``）作帮助，后面接终端的追加段，首行作短帮助；
-  ``kernel-wait --help`` 是包的 docstring 整段加终端的追加段（:doc:`guidance`）。docstring 与对象描述一样
+* 帮助取自函数本身：手写的命令以同名函数的 docstring（``inspect.getdoc``）整段作帮助，字段在内，后面接终端的追加段，首行作
+  短帮助；``kernel-wait --help`` 是包的 docstring 整段加终端的追加段。字段不切：交进去的格子在 IPython 里，正文的 Python 写法
+  在格子里照样用（:doc:`guidance`）。docstring 与对象描述一样
   只在源码改动时变，开发时与投影的生成物一起写成 ``kernel_wait/help.json``，测试核对它与源码一致；看帮助时不导入
   ``kernel_wait.observer.waiting``，也不连服务。投影的命令取自对象描述。
 * ``cell``、``look``、``wait`` 的选项就是格子头的语法：命令不声明它们，把剩下的参数原样交给 ``contract/header.py`` 的解析器，写错、
   缩写都照格子头的规矩拒。选项的说明写在那个解析器上，命令的帮助读那一处。命令行上写选项与在源码第一行写格子头是同一
   套语法；两处都说了同一件事，``cell`` 照旧报“只在一处说”。同一个解析器按读者收选项：``look`` 不认 ``--watch``，
   ``wait`` 不认 ``--full-output``。解析器只导入标准库：IPython 的输入清理只有 kernel 那一侧化掉格子头时用，在那里才导入。
+  命令不声明选项，argparse 就写不出它们，所以 usage 行由命令行照同一张选项表写：``NAME`` 在前，与 ``main`` 拒收写在名字前面的
+  选项一致（argparse 自己写的 usage 把位置参数排在选项后面）。
   是哪个 kernel 由位置参数 ``NAME`` 说，命令行每次把话说全；源码的格子头写了 ``--kernel``，门核对是不是同一台（:ref:`格子头 <格子头：提交与等待写在一起>`）。
 * 命令行自己只多一个 ``--source``：要交的文字，与投影出来的 ``submit``、``look`` 同名。不给时读 stdin：Bash 里用 heredoc
   写多行，不和引号较劲。
