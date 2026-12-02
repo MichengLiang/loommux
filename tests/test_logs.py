@@ -32,7 +32,7 @@ from hypermorph import CommandUnavailableError, Runtime
 
 import kernel_wait
 from kernel_wait import serving
-from kernel_wait.contract import header, logs, refusals
+from kernel_wait.contract import delivery, header, logs, refusals
 from kernel_wait.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchStarted
 from kernel_wait.door.attendance import attending
 from kernel_wait.in_kernel import logs as in_kernel_logs
@@ -299,10 +299,12 @@ async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(
         assert (crashed.origin, crashed.fields["kernel"], crashed.levelno) == ("kernel build", "build", logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
         assert "RuntimeError: kernel-wait 的线程崩了" in str(crashed.exc_text)
         # 使用者的线程与日志是格子的内容：照旧在那一页上，不进守护者的日志。
-        assert "RuntimeError: 使用者的线程崩了" in page.output
-        assert "kernel-wait 的线程崩了" not in page.output
-        assert "INFO:user:使用者自己的日志" in page.output
-        assert page.output.rstrip().endswith("[]")
+        # 输出是终端原文：kernel 里 IPython 设了 FORCE_COLOR，Python 3.13 给线程崩溃的回溯上色。比的是读的人看得见的字。
+        seen = delivery.visible(page.output)
+        assert "RuntimeError: 使用者的线程崩了" in seen
+        assert "kernel-wait 的线程崩了" not in seen
+        assert "INFO:user:使用者自己的日志" in seen
+        assert seen.rstrip().endswith("[]")
         assert not any("使用者" in record.getMessage() for record in caplog.records)
 
         # 重启是新的一生、新的一根管道。

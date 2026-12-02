@@ -92,7 +92,7 @@
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
    :R: → ``-``
-   :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, test_kernel.py, test_pictures.py, test_waiting.py
+   :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, test_kernel.py, test_logs.py, test_pictures.py, test_waiting.py
    :S: ``-``
 
 ``contract/header.py`` [M]
@@ -551,7 +551,7 @@
 ``test_logs.py`` [L]
    :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
    :A: ``-``
-   :R: → kernel_wait/, serving.py, contract/header.py, contract/logs.py, refusals.py, events.py, attendance.py, in_kernel/logs.py, kernel.py
+   :R: → kernel_wait/, serving.py, delivery.py, contract/header.py, contract/logs.py, refusals.py, events.py, attendance.py, in_kernel/logs.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 
