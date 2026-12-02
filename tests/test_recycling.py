@@ -53,8 +53,8 @@ async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tupl
             kernels[name] = objects.open(name, Kernel(name=name, cwd="/work"))
             runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
             await runtime.submit(kernels[name]._ready, 1, 4242, HISTORY)
-        ticket = await runtime.submit(kernels["busy"].submit, "await forever()")
-        await runtime.submit(kernels["busy"]._accept, 1, CellRunning(str(ticket), 1))
+        ticket = (await runtime.submit(kernels["busy"].submit, "await forever()")).value
+        await runtime.submit(kernels["busy"]._accept, 1, CellRunning(ticket, 1))
         await runtime.submit(kernels["watching"]._accept, 1, WatchStarted("crawl", None, False))
         yield runtime, kernels, client
 

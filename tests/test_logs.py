@@ -313,7 +313,7 @@ async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(
 
 
 async def _answered(address: str) -> None:
-    # 地址在装配之前就报出来；信号由服务器开始服务时接管，答过一次请求才发 SIGINT。回环直连，不读环境里的代理。
+    # 答过一次请求才发 SIGINT：服务开始以前按下的 Ctrl+C 以 130 退出，终端上就没有服务期间的那几行。回环直连，不读环境里的代理。
     async with httpx.AsyncClient(trust_env=False) as http:
         assert (await http.get(f"{address}/inspector/")).status_code == 200
 

@@ -70,3 +70,20 @@ async def test_the_entry_announces_the_address_it_already_listens_on() -> None:
             with anyio.fail_after(30):
                 code = await server.wait()
     assert code == 0, f"守护进程以 {code} 退出"
+
+
+@pytest.mark.integration
+async def test_a_stop_right_after_the_address_is_announced_is_quiet() -> None:
+    # 地址报出以后、服务器接管信号以前按下的 Ctrl+C：托管的一方读到地址就可能马上要它停。原来打出一段 KeyboardInterrupt 的
+    # 回溯、以 -2 退出；现在与运行时按下的一样，以 130 退出。
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
+        assert server.stdout is not None and server.stderr is not None
+        with anyio.fail_after(30):
+            await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)
+        server.send_signal(signal.SIGINT)
+        with anyio.fail_after(30):
+            code = await server.wait()
+            errors = b"".join([chunk async for chunk in server.stderr]).decode()
+    assert code == 130, errors
+    assert "Traceback" not in errors, errors

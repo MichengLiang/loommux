@@ -111,28 +111,30 @@ def serve(
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
     listener = socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
     port = listener.getsockname()[1]
-    if announce:
-        print(address(host, port), flush=True)
-    runtime = Runtime()
-    # 同一个 MCP 门交给两边：门上挂它，守护者进入它的会话管理。
-    mcp = McpDoor()
-    # 地址在绑定以后才确定（--port 0），所以在这里交给守护者：它拉起每一生时把它写进那一生的环境。
-    application = partial(daemon, startup=list(startup), recycle_when=recycle_when, url=reachable(host, port), mcp=mcp)
-    server = RuntimeServer(create_app(runtime, mcp=mcp), runtime, host=host, port=port, application=application)
-    # Anycorn 默认自己装一个写 stderr 的处理器、又向根传播：根上配了出口以后，它的每一句打两遍。交给它一个现成的 logger，
-    # 它就只向根传播，与别的话同一个格式。
-    server.config.errorlog = logging.getLogger("anycorn.error")
-    logs.event(_log, "daemon.listening", url=address(host, port), level=log_level)
-
-    async def serving() -> None:
-        # 事件循环的异常处理器只能在循环起来以后设。
-        asyncio.get_running_loop().set_exception_handler(_loop_crashed)
-        await server.serve_signals([listener])
-
-    # RuntimeServer.run() 在 trio 上运行；jupyter_client 的异步接口建在 asyncio 上（zmq.asyncio、asyncio.wait_for），
-    # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。
+    # 地址报出以后，托管的一方随时可能要它停，而服务器要到开始服务时才接管信号：这段时间里的 Ctrl+C 与运行时的一样，
+    # 安静地以 130 退出；装配本身出的错也由入口写成 crash。
     with listener:
         try:
+            if announce:
+                print(address(host, port), flush=True)
+            runtime = Runtime()
+            # 同一个 MCP 门交给两边：门上挂它，守护者进入它的会话管理。
+            mcp = McpDoor()
+            # 地址在绑定以后才确定（--port 0），所以在这里交给守护者：它拉起每一生时把它写进那一生的环境。
+            application = partial(daemon, startup=list(startup), recycle_when=recycle_when, url=reachable(host, port), mcp=mcp)
+            server = RuntimeServer(create_app(runtime, mcp=mcp), runtime, host=host, port=port, application=application)
+            # Anycorn 默认自己装一个写 stderr 的处理器、又向根传播：根上配了出口以后，它的每一句打两遍。交给它一个现成的 logger，
+            # 它就只向根传播，与别的话同一个格式。
+            server.config.errorlog = logging.getLogger("anycorn.error")
+            logs.event(_log, "daemon.listening", url=address(host, port), level=log_level)
+
+            async def serving() -> None:
+                # 事件循环的异常处理器只能在循环起来以后设。
+                asyncio.get_running_loop().set_exception_handler(_loop_crashed)
+                await server.serve_signals([listener])
+
+            # RuntimeServer.run() 在 trio 上运行；jupyter_client 的异步接口建在 asyncio 上（zmq.asyncio、asyncio.wait_for），
+            # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。
             anyio.run(serving, backend="asyncio")
         except KeyboardInterrupt:
             return 130
