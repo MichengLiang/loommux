@@ -37,7 +37,7 @@
    :R: ← __main__.py, test_cli.py
    :S: ``-``
 
-``serving.py`` [S]
+``serving.py`` [M]
    :F: ``kernel-wait serve``：守护进程的入口。
    :A: configure_logging, serve, parser, main
    :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py

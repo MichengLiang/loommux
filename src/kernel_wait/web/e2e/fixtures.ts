@@ -1,5 +1,5 @@
 /*
- * e2e 的服务：每条测试在自己的临时目录里起一个守护进程，kernel 的工作目录就是那里，不碰日常的 8811。
+ * e2e 的服务：每条测试在自己的临时目录里起一个守护进程，kernel 的工作目录就是那里，不碰日常的 8811 与开发用的 8812。
  *
  * 每条一个，不共用：看板的筛选、自动回收的策略、目录里排第一的 kernel 都是守护者的全局状态，共用一个守护者时一条测试的
  * 结论取决于别的测试做过什么；同一个 worker 一个也一样，只是换成同一个 worker 里的前后几条互相影响
@@ -9,7 +9,7 @@
  * 由 --announce 报出实际地址。页面由 pnpm e2e 先构建到 ../browser，守护进程的门把它挂在根地址。
  *
  * 这些值写在临时目录里的 .loommux/config.py，再 --config 点名：serve 的值只从配置目录来，往上找会找到 kernel-wait 自己那一份
- * （听 8811，docs/explanation/config.rst 的“找到它”）。
+ * （开发用，听 8812，docs/explanation/config.rst 的“找到它”）。
  */
 import { test as base } from '@playwright/test'
 import { spawn } from 'node:child_process'

@@ -36,7 +36,7 @@ VITALS = Path("/home/t103o/workbench/.aktant/vitals_ipython/api.py")
 def config_dir(root: Path, *startup: Path) -> Path:
     """守护进程用的配置目录：端口由系统挑、日志不落盘，``startup/`` 里是给的开机文件（:doc:`/explanation/config`）。
 
-    ``serve`` 的值只从配置目录来；在项目里往上找，找到的是 kernel-wait 自己那一份（听 8811），那里常开着一个守护者。
+    ``serve`` 的值只从配置目录来；在项目里往上找，找到的是 kernel-wait 自己那一份（开发用，听 8812），开发时常开着它。
     测试里有同样的一件（tests/support/configs.py）。
     """
 

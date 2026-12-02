@@ -46,5 +46,8 @@ just = local["just"].with_cwd(kw)
     # 以小亮的账号报的（kernel-wait#007）：心跳线程 stop() 与第一次建 socket 的竞态。修好以后照样不起心跳通道（用不着它），
     # 只把 keeper/process.py 那段注释与约束表那一行改成“用不着”这一条理由。
     "https://github.com/jupyter/jupyter_client/issues/1167",
+    # serving.py 的 _not_a_closed_sse_writer：mcp 1.30.0 正常关会话时以 ERROR 报 ClosedResourceError。修好（升级以后不再打）就删掉
+    # 那个过滤器与登记它的一行，logs.rst“两种进程，汇成一条流”里那一句跟着删。
+    "https://github.com/modelcontextprotocol/python-sdk/issues/3833",
     root=kw,
 )

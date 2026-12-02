@@ -15,7 +15,7 @@ import kernel_wait
 （`docs/how-to/command-line.rst`）。命令行是一位信使，每次调用一个请求，等待发生在守护者的门里。
 
 守护进程的设置写在配置目录里：从工作目录往上找最近的 `.loommux/`（`config.py` 与开机文件的 `startup/`），`kernel-wait init`
-建一个带注释的；这个项目自己有一份，开发时听 8811（`docs/explanation/config.rst`）。
+建一个带注释的；这个项目自己有一份，开发时听 8812，每天用的那一台在 workbench 根上、听 8811（`docs/explanation/config.rst`）。
 
 ```bash
 uv run --package kernel-wait kernel-wait --help

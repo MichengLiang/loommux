@@ -389,6 +389,30 @@ async def test_the_file_keeps_info_as_json_lines_while_the_terminal_says_less(tm
     assert "daemon.stopped" in by_event, lines
 
 
+@pytest.mark.integration
+async def test_the_mcp_library_does_not_fill_the_log(tmp_path: Path) -> None:
+    # MCP 库每次调用一行 INFO，正常关会话还以 ERROR 报一段 ClosedResourceError（mcp 1.30.0，python-sdk#3833）：会话与调用
+    # kernel-wait 自己记了，库的这些不进出口（:doc:`/explanation/logs` 的“两种进程，汇成一条流”）。
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
+        assert server.stdout is not None and server.stderr is not None
+        try:
+            with anyio.fail_after(30):
+                address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+                async with Client(StreamableHttpTransport(f"{address}/mcp/"), timeout=30) as session:
+                    await session.call_tool("use", {})
+                # 关会话的 DELETE 已经答完；那条 ERROR 若要打，就在这之后。
+                await _answered(address)
+        finally:
+            server.send_signal(signal.SIGINT)
+            with anyio.fail_after(30):
+                code = await server.wait()
+                errors = await _all(server.stderr)
+    assert code == 0, errors
+    assert "mcp.session.opened" in errors, errors
+    assert "logger=mcp." not in errors and "standalone SSE writer" not in errors and "Traceback" not in errors, errors
+
+
 def test_a_refusal_said_by_the_guard_is_heard_back_with_its_code() -> None:
     for code in ("starting", "restarting", "stopping", "dead", "failed"):
         assert refusals.refused(refusals.refusal(code)) == {"reason": code}

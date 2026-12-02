@@ -69,8 +69,23 @@ def configure_logging(level: str, file: Path | None = None, keep_days: int = 30)
         handler.addFilter(logs.Context())
         root.addHandler(handler)
     root.setLevel(min(handler.level for handler in handlers))
+    # MCP 库每次调用说一行 INFO（Processing request of type …、Created new transport …、Terminating session …）：会话与每次调用
+    # 已经在 mcp.session.*、*.request 里记了，复盘数的是它们；库的这几行一天能占日志的一半，压到 WARNING，它的警告与错误照收。
+    logging.getLogger("mcp").setLevel(logging.WARNING)
+    logging.getLogger("mcp.server.streamable_http").addFilter(_not_a_closed_sse_writer)
     threading.excepthook = _thread_crashed
     sys.unraisablehook = _unraisable
+
+
+def _not_a_closed_sse_writer(record: logging.LogRecord) -> bool:
+    """滤掉 mcp 1.30.0 正常关会话时打的那一条 ERROR，什么都没坏（https://github.com/modelcontextprotocol/python-sdk/issues/3833）。
+
+    客户端发 DELETE，``terminate()`` 关掉 standalone SSE writer 还在读的那条流，它以 ``ClosedResourceError`` 报“Error in standalone
+    SSE writer”。只认这一条（消息与异常类型都对上），同一个 logger 的别的错照收；上游修好以后删掉它与登记它的那一行。
+    """
+
+    closed = record.exc_info is not None and isinstance(record.exc_info[1], anyio.ClosedResourceError)
+    return not (closed and record.getMessage() == "Error in standalone SSE writer")
 
 
 def _thread_crashed(crashed: threading.ExceptHookArgs) -> None:

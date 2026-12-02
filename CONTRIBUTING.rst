@@ -90,7 +90,7 @@
    just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
    just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
    just web       # 构建页面到 src/kernel_wait/browser（不进 Git）
-   just serve     # 先构建页面，再起守护进程：读项目自己的 .loommux/（听 8811），http://127.0.0.1:8811/ 是页面，/inspector 是检查器
+   just serve     # 先构建页面，再起守护进程：读项目自己的 .loommux/（听 8812），http://127.0.0.1:8812/ 是页面，/inspector 是检查器
 
 测试分几层、写新测试用哪个夹具、怎样等、什么时候跑什么，见 :doc:`/explanation/testing`。门禁专用的 pytest 参数（并行与覆盖率）
 写在 ``pyproject.toml`` 的 ``[tool.docparts] pytest``，平时的 pytest 不背它们。包之间的方向由 ``pyproject.toml`` 的

@@ -290,7 +290,10 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 ### 两种进程，汇成一条流
 
 * 守护者：``serve`` 配置根 logger，一个终端出口（stderr，人读的那一行），级别由配置的 ``log_level`` 定，默认 ``info``；配置给了
-  日志目录时再一个文件出口（JSON 一行，从 INFO 记起，按天滚动，:doc:`config` 的“日志落盘”），根取两者里低的那一级；构造
+  日志目录时再一个文件出口（JSON 一行，从 INFO 记起，按天滚动，:doc:`config` 的“日志落盘”），根取两者里低的那一级。
+  MCP 库（``mcp`` 这一支 logger）每次调用说一行 INFO，会话与调用 kernel-wait 已经在 ``mcp.session.*``、``*.request`` 里记了，所以
+  这一支压到 WARNING，它的警告与错误照收；mcp 1.30.0 正常关会话时以 ERROR 报的那一条 ``ClosedResourceError``（“Error in standalone
+  SSE writer”，https://github.com/modelcontextprotocol/python-sdk/issues/3833）什么都没坏，只滤掉这一条，修好以后删掉过滤器。构造
   ``RuntimeServer`` 以后把 Anycorn 的 ``errorlog`` 换成 ``logging.getLogger("anycorn.error")``，它的话只出一遍。钩子：
   ``threading.excepthook``、``sys.unraisablehook``、事件循环的异常处理器（在 ``anyio.run`` 里面、循环起来以后设），都写成
   ``crash``。后台任务的异常一路冒出 ``anyio.run``、守护进程随之退出时，入口接住它写成 ``crash`` 再退出（Hypermorph 的

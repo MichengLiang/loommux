@@ -29,7 +29,7 @@ stress *args:
 story:
     uv run python story/journey.py
 
-# 守护进程：http://127.0.0.1:8811/ 是 kernel-wait 的页面，/inspector 是检查器（先构建页面）
+# 开发用的守护进程，读项目自己的 .loommux/：http://127.0.0.1:8812/ 是 kernel-wait 的页面，/inspector 是检查器（先构建页面）
 serve *args: web
     uv run kernel-wait serve {{args}}
 
