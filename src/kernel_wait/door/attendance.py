@@ -7,14 +7,18 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import aclosing, asynccontextmanager, suppress
 
 from hypermorph import ObjectNotFoundError, Runtime, RuntimeClosedError
 
+from kernel_wait.contract import logs
 from kernel_wait.contract.names import PRESENCE_ID
 from kernel_wait.keeper.presence import Arrived, Left
+
+_log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -27,9 +31,12 @@ async def attending(runtime: Runtime, name: str) -> AsyncIterator[None]:
     # 每次按住一个自己的记号：走的时候只摘这一个，同名再开的新一生不受旧按住迟到的“走了”影响。
     token = uuid.uuid4().hex
     runtime.send(PRESENCE_ID, Arrived(name, token))
+    # 心跳不记，只记按住的开与合：复盘“为什么没被自动回收”看它。
+    logs.event(_log, "presence.held", kernel=name)
     try:
         yield
     finally:
+        logs.event(_log, "presence.released", kernel=name)
         # kernel 已经结束（在场簿删了那一条）或守护者正在关：没有要摘的了。
         with suppress(ObjectNotFoundError, RuntimeClosedError):
             runtime.send(PRESENCE_ID, Left(name, token))

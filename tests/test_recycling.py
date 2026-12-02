@@ -11,6 +11,7 @@
 证明的规格：:ref:`自动回收 <对象 daemon::自动回收>`、:ref:`对象 presence`。
 """
 
+import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -78,7 +79,12 @@ def later(minutes: float) -> Callable[[], datetime]:
     return lambda: wall_clock() + timedelta(minutes=minutes)
 
 
-async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_running_work() -> None:
+def _events(caplog: pytest.LogCaptureFixture, *names: str) -> list[tuple[str, dict[str, Any]]]:
+    return [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None) in names]  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_running_work(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
     async with (
         keeper({"undeclared": Filter(idle_minutes=60, away_minutes=None, running="exclude")}) as (runtime, _kernels, client),
         anyio.create_task_group() as tasks,
@@ -88,6 +94,12 @@ async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_runn
         await anyio.wait_all_tasks_blocked()
         assert await statuses(client) == {"idle": "stopping", "busy": "busy", "watching": "idle"}
         tasks.cancel_scope.cancel()
+    # 日志里先是为什么收（命中哪一组的哪条筛选），再是收了什么，门是自动回收。
+    rule = {"idle_minutes": 60, "away_minutes": None, "running": "exclude"}
+    assert _events(caplog, "recycle.auto", "kernel.recycled") == [
+        ("recycle.auto", {"kernel": "idle", "door": "auto", "group": "undeclared", "filter": rule}),
+        ("kernel.recycled", {"kernel": "idle", "door": "auto"}),
+    ]
 
 
 async def test_a_policy_that_includes_running_ones_recycles_them_too() -> None:
@@ -181,12 +193,14 @@ async def test_the_board_selects_with_the_same_rule() -> None:
         assert all(pick["touched"] == snapshot["kernels"][pick["name"]]["touched"] for pick in picks)
 
 
-async def test_a_refused_recycle_is_dropped() -> None:
+async def test_a_refused_recycle_is_dropped(caplog: pytest.LogCaptureFixture) -> None:
     """回收器看到的是片刻之前的样子：这期间有人操作过、它已经不在、或已经在回收，kernel 拒绝，回收器放下，不抛出。
 
     连带回收（父 kernel 那一生不在了）遇到“已经在回收”同样放下。两者都跑在守护者的任务组里，漏接一个就带倒整个守护者。
+    放下的原因写进日志：复盘“为什么没被自动回收”看它。
     """
 
+    caplog.set_level(logging.INFO)
     async with keeper(None) as (runtime, kernels, client):
         seen = (await runtime.snapshot("idle"))["touched"]
         await runtime.submit(kernels["idle"].look, "progress")
@@ -195,8 +209,14 @@ async def test_a_refused_recycle_is_dropped() -> None:
         assert (await statuses(client))["idle"] == "idle"
         await runtime.submit(kernels["idle"].recycle)
         await _recycle(client, "idle", (await runtime.snapshot("idle"))["touched"])
-        await _follow_parent(runtime, kernels["idle"])
+        await _follow_parent(runtime, kernels["idle"], "idle")
         assert (await statuses(client))["idle"] == "stopping"
+    assert [(fields["kernel"], fields["reason"]) for _, fields in _events(caplog, "recycle.skipped")] == [
+        ("idle", "operated_since"),
+        ("gone", "gone"),
+        ("idle", "recycling"),
+    ]
+    assert _events(caplog, "recycle.parent_gone") == [("recycle.parent_gone", {"kernel": "idle", "door": "auto", "parent": ""})]
 
 
 async def board_row(client: PythonClient, name: str, predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:

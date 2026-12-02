@@ -53,6 +53,13 @@
 
 ## src/kernel_wait/contract
 
+``contract/logs.py`` [M]
+   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
+   :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
+   :R: → ``-``
+   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, recycling.py, supervision.py, page.py, waiting.py, serving.py, test_logs.py
+   :S: ``-``
+
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
    :A: refusal, refused, NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
@@ -64,14 +71,7 @@
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
    :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice
    :R: → segments.py
-   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_recycling.py, test_waiting.py
-   :S: ``-``
-
-``contract/logs.py`` [M]
-   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
-   :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
-   :R: → ``-``
-   :R: ← app.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, watches.py, process.py, recycling.py, supervision.py, waiting.py, serving.py, test_logs.py
+   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
 
 ``names.py`` [T]
@@ -128,8 +128,8 @@
 ``attendance.py`` [T]
    :F: 按住：一位参与者一直在场的那一段，向在场簿成对投“来了一位”“走了一位”。
    :A: ``-``
-   :R: → names.py, presence.py
-   :R: ← app.py, sessions.py, test_presence.py
+   :R: → contract/logs.py, names.py, presence.py
+   :R: ← app.py, sessions.py, test_logs.py, test_presence.py
    :S: ``-``
 
 ``lookup.py`` [T]
@@ -158,7 +158,7 @@
 ``sessions.py`` [S]
    :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
    :A: SESSION_HEADER, Default, Sessions, ObserveSessions
-   :R: → attendance.py
+   :R: → contract/logs.py, attendance.py
    :R: ← door.py, tools.py, test_mcp.py
    :S: ``-``
 
@@ -281,8 +281,8 @@
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
-   :R: → contract/header.py, segments.py, events.py, refusals.py, notices.py, state.py
-   :R: ← tools.py, application.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_mcp.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
+   :R: → contract/header.py, contract/logs.py, segments.py, events.py, refusals.py, notices.py, state.py
+   :R: ← tools.py, application.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_mcp.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
 ``state.py`` [S]
@@ -309,7 +309,7 @@
 ``daemon_object.py`` [S]
    :F: ``daemon`` 对象：申请 kernel 的地方，与自动回收存下的策略。
    :A: checked_policy, Daemon
-   :R: → refusals.py, selection.py
+   :R: → contract/logs.py, refusals.py, selection.py
    :R: ← application.py, keepers.py, test_groups.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
@@ -330,7 +330,7 @@
 ``application.py`` [S]
    :F: 守护者的装配：宿主持有的应用 :func:`daemon`，打开 daemon、看板、在场簿与每个 kernel 对象，接上监督、读数与回收器。
    :A: Serving
-   :R: → names.py, refusals.py, board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py
+   :R: → contract/logs.py, names.py, refusals.py, board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py
    :R: ← serving.py, test_presence.py, test_recycling.py
    :S: ``-``
 
@@ -395,7 +395,7 @@
 ``page.py`` [M]
    :F: 醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
    :A: Wakeup, format_duration
-   :R: → delivery.py, segments.py, conditions.py
+   :R: → delivery.py, contract/logs.py, segments.py, conditions.py
    :R: ← app.py, tools.py, waiting.py, test_pictures.py
    :S: ``-``
 
@@ -530,7 +530,7 @@
 ``test_logs.py`` [L]
    :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
    :A: ``-``
-   :R: → kernel_wait/, serving.py, contract/header.py, contract/logs.py, refusals.py, in_kernel/logs.py
+   :R: → kernel_wait/, serving.py, contract/header.py, contract/logs.py, refusals.py, events.py, attendance.py, in_kernel/logs.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 

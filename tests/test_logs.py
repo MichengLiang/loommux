@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import threading
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -26,12 +27,15 @@ from anyio.abc import ByteReceiveStream
 from anyio.streams.buffered import BufferedByteReceiveStream
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
-from hypermorph import CommandUnavailableError
+from hypermorph import CommandUnavailableError, Runtime
 
 import kernel_wait
 from kernel_wait import serving
 from kernel_wait.contract import header, logs, refusals
+from kernel_wait.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchStarted
+from kernel_wait.door.attendance import attending
 from kernel_wait.in_kernel import logs as in_kernel_logs
+from kernel_wait.keeper.kernel import Kernel
 
 SOURCE = Path(__file__).parents[1] / "src" / "kernel_wait"
 
@@ -487,3 +491,80 @@ async def test_the_doors_say_which_door_and_what_they_refused_themselves(
         ("cell.request", "mcp", None, "refused", "header_syntax"),
         ("look.request", "mcp", "build", "reached", None),
     ]
+    sessions = [(record.event, record.fields) for record in caplog.records if str(getattr(record, "event", "")).startswith("mcp.")]  # pyright: ignore[reportAttributeAccessIssue]
+    [(opened, first), (chosen, default)] = sessions
+    assert (opened, chosen, default) == (
+        "mcp.session.opened",
+        "mcp.default",
+        {"kernel": "build", "door": "mcp", "session": first["session"]},
+    )
+
+
+async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptureFixture) -> None:
+    # 没有进程的 kernel 对象：读者的事件由测试经私有入口提交，与监督交来的一样。
+    caplog.set_level(logging.INFO)
+    start = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
+    async with Runtime() as runtime, runtime.object_group() as objects:
+        kernel = objects.open("build", Kernel(name="build", cwd="/work"))
+        await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"))
+        ticket = (await runtime.submit(kernel.submit, "x = 1\nx")).value
+        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1, at=start))
+        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None, at=start + timedelta(seconds=1.5)))
+        await runtime.submit(kernel.look, "x")
+        await runtime.submit(kernel._accept, 1, WatchStarted("train", ticket, False, at=start))
+        await runtime.submit(kernel._accept, 1, WatchFinished("train", "ok", None, at=start + timedelta(seconds=2)))
+        await runtime.submit(kernel._accept, 1, WatchStarted("crawl", None, False))
+        # 一个说话者越过它的上界：只记越线的那一刻，之后再说的不记。
+        for _ in range(3):
+            await runtime.submit(kernel._accept, 1, Notice("内存紧，" * 20, speaker="体征", budget=5))
+        await runtime.submit(kernel.restart)
+        await runtime.submit(kernel.recycle)
+    written = [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None)]  # pyright: ignore[reportAttributeAccessIssue]
+    on = {"kernel": "build"}
+    over = [fields for name, fields in written if name == "notice.over_budget"]
+    assert [(fields["speaker"], fields["over"] > 0) for fields in over] == [("体征", True)]
+    assert [(name, fields) for name, fields in written if name != "notice.over_budget"] == [
+        ("cell.submitted", {**on, "ticket": "cell-1", "full_output": None, "lines": 2}),
+        ("cell.finished", {**on, "ticket": "cell-1", "number": 1, "status": "ok", "seconds": 1.5}),
+        ("look.submitted", {**on, "ticket": "look-1", "full_output": None, "lines": 1}),
+        ("watch.registered", {**on, "name": "train", "ticket": "cell-1"}),
+        ("watch.finished", {**on, "name": "train", "ticket": "cell-1", "status": "ok", "seconds": 2.0}),
+        ("watch.registered", {**on, "name": "crawl", "ticket": None}),
+        # 重启当场把没跑完的记为丢了：一眼从没开始，没有耗时；监视开始时没有时刻（不经过消息），同样没有。
+        ("look.finished", {**on, "ticket": "look-1", "status": "lost", "seconds": None}),
+        ("watch.finished", {**on, "name": "crawl", "ticket": None, "status": "lost", "seconds": None}),
+        ("kernel.restarted", {**on, "launch": 2}),
+        ("kernel.recycled", on),
+    ]
+
+
+@pytest.mark.integration
+async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: Any, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    async with daemon() as hosted:
+        build = await hosted.kernel()
+        for name in ("build", "a/b"):
+            with pytest.raises(ValueError):
+                await hosted.runtime.submit(hosted.keeper.create, name, str(hosted.cwd))
+        # 一页装不下的输出：画页的那一刻换成提示语，写 page.omitted。
+        woke = await kernel_wait.cell(build, "print('x' * 200_000)", timeout=30)
+        assert "输出已省略" in repr(woke)
+        async with attending(hosted.runtime, "build"):
+            pass
+        pid = (await build.snapshot())["pid"]
+        os.kill(pid, signal.SIGKILL)
+        assert (await kernel_wait.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
+    events = [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None)]  # pyright: ignore[reportAttributeAccessIssue]
+
+    def first(name: str) -> dict[str, Any]:
+        return next(fields for event, fields in events if event == name)
+
+    assert first("kernel.created") == {"kernel": "build", "parent": None, "cwd": str(hosted.cwd.resolve())}
+    assert [fields["reason"] for event, fields in events if event == "kernel.create_refused"] == ["name_taken", "slash_in_name"]
+    assert {key: first("kernel.launched")[key] for key in ("kernel", "launch")} == {"kernel": "build", "launch": 1}
+    assert first("page.omitted")["ticket"] == "cell-1" and first("page.omitted")["where"] == "In [1]"
+    assert [event for event, _ in events if event.startswith("presence.")] == ["presence.held", "presence.released"]
+    assert first("kernel.died") == {"kernel": "build", "launch": 1, "code": -signal.SIGKILL}
+    # 收尾：开着的那一台由监督收掉，守护者说开始与收完。
+    assert first("daemon.stopped") == {"kernels": 1}
+    assert [event for event, _ in events if event.startswith("daemon.")] == ["daemon.stopping", "daemon.stopped"]

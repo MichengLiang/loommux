@@ -163,8 +163,9 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        通用的 ``kernel_wait.wait(handle, until)`` 等的不一定是 kernel，kernel 与 ticket 可以为空
    * - ``page.omitted``
      - INFO
-     - ``observer/page.py`` 判省略的那一处
-     - kernel、ticket（或一眼、监视名）、看得见的字有多少 token；同一页在 IPython 里重显时会再写，复盘按票号去重
+     - ``observer/page.py`` 判省略的那一处（``_delivered``）
+     - ticket、where（那一页上的坐标：``In [3]``、``look-2``、``watch train``）、看得见的字有多少 token。画页的地方不知道是哪台
+       kernel，同一进程里紧跟着的请求行有。各扇门各画一次，同一页在 IPython 里重显时也会再写，复盘按票号去重
    * - ``cell.submitted``、``look.submitted``
      - INFO
      - kernel 对象的 ``submit``、``look``
@@ -181,10 +182,14 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - INFO
      - daemon 对象的 ``create``
      - kernel、parent、cwd；被拒的另记 reason（``name_taken``、``slash_in_name``、``no_parent``）
-   * - ``kernel.launched``、``kernel.restarted``
+   * - ``kernel.launched``
      - INFO
-     - 监督（``launch`` 在每次拉起时更新，见下一节）
-     - kernel、launch、pid、seconds
+     - 监督的 ``_launch``（``launch`` 在每次拉起时更新，见下一节）
+     - kernel、launch、pid、seconds。每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生
+   * - ``kernel.restarted``
+     - INFO
+     - kernel 对象的 ``restart``（按下的那一刻）
+     - kernel、door、新的 launch。监督的上下文里没有门：谁按的重启只在命令里知道
    * - ``kernel.launch_failed``
      - WARNING
      - 监督的 ``_launch``（回溯只在这里）
@@ -199,19 +204,24 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - kernel、launch：找不到这一生的 cgroup，回收时可能漏进程
    * - ``kernel.interrupted``、``kernel.recycled``
      - INFO
-     - kernel 对象；父 kernel 走了跟着回收的子 kernel，在监督的 ``_follow_parent``
-     - kernel、door；子 kernel 各一行，``cause=parent_gone``
+     - kernel 对象的 ``interrupt``、``recycle``
+     - kernel、door。回收命令不知道是谁、为什么按的：为什么收在它前面的那一条（``recycle.auto``、``recycle.parent_gone``）
+   * - ``recycle.parent_gone``
+     - INFO
+     - 监督的 ``_follow_parent``（门设成 ``auto``）
+     - kernel、parent：父 kernel 那一生不在了，子 kernel 各一行，紧跟着它的 ``kernel.recycled``
    * - ``recycle.policy``、``recycle.auto``、``recycle.skipped``
      - INFO
-     - daemon 对象（``set_recycle_when``）与 ``serve`` 的选项；``keeper/recycling.py``
-     - 每一组的筛选；收了哪台、命中哪条；没收的那台与原因（例如回收之前有人操作过它）
+     - daemon 对象的 ``set_recycle_when`` 与守护者开机时的初值；``keeper/recycling.py``
+     - group、filter；收了哪台、命中哪一组的哪条；没收的那台与 reason（``operated_since``：回收器看到以后有人用过它；
+       ``recycling``：已经在回收；``gone``：已经不在）
    * - ``presence.held``、``presence.released``
      - INFO
-     - 在场簿的按住（门上的 ``attend``、MCP 门替会话按的）
-     - kernel 所在的那一家；心跳不记。复盘“为什么被自动回收”看它
+     - ``door/attendance.py`` 的按住（门上的 ``attend``、MCP 门替会话按的，都经它）
+     - kernel、door；心跳不记。复盘“为什么没被自动回收”看它
    * - ``notice.over_budget``
      - INFO
-     - kernel 对象里环境的话的账
+     - kernel 对象的 ``_hear``（环境的话的账 ``Ledger`` 交出刚越线的那一句）
      - kernel、说话者、超了多少；没越线的话不记，内容不记
    * - ``mcp.session.opened``、``mcp.session.forgotten``、``mcp.default``
      - INFO

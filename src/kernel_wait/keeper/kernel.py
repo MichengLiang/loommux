@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import os
 import signal
 from datetime import datetime
@@ -35,13 +36,21 @@ from hypermorph import (
 )
 from IPython.core.history import HistoryAccessor
 
-from kernel_wait.contract import header, segments
+from kernel_wait.contract import header, logs, segments
 from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
 from kernel_wait.contract.refusals import OperatedSinceError, refusal
 from kernel_wait.keeper.notices import Ledger
 from kernel_wait.keeper.state import Cell, Entry, KernelStatus, Output, Watch, WatchName, wall_clock
 
 _UNFINISHED = ("queued", "running")
+
+_log = logging.getLogger(__name__)
+
+
+def _seconds(started: datetime | None, finished: datetime | None) -> float | None:
+    """从开始到结束过了多少秒；没开始（排队时就丢了、被中止）时没有。"""
+
+    return None if started is None or finished is None else round((finished - started).total_seconds(), 3)
 
 
 class Kernel(LiveObject):
@@ -134,6 +143,9 @@ class Kernel(LiveObject):
         self._ledger = Ledger()
         self.status = "busy"
         self.touched = wall_clock()
+        logs.event(
+            _log, "cell.submitted", kernel=self._name, ticket=ticket, full_output=full_output or None, lines=len(source.splitlines())
+        )
         return ticket
 
     @modifies("glance", "glance_output", "touched")
@@ -164,6 +176,9 @@ class Kernel(LiveObject):
         )
         self.glance_output = []
         self.touched = wall_clock()
+        logs.event(
+            _log, "look.submitted", kernel=self._name, ticket=ticket, full_output=full_output or None, lines=len(source.splitlines())
+        )
         return ticket
 
     @modifies()
@@ -225,6 +240,7 @@ class Kernel(LiveObject):
         # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
         with contextlib.suppress(ProcessLookupError):
             os.kill(self.pid, signal.SIGINT)
+        logs.event(_log, "kernel.interrupted", kernel=self._name)
 
     @irreversible
     @modifies("status", "launch", "touched", "cell", "glance", "watches")
@@ -241,6 +257,7 @@ class Kernel(LiveObject):
         # 与回收同一个道理：重启是使用者结束这一生的决定，没跑完的随它没了，等它们的人当场醒来，不等新一生起来。launch 已经
         # 加一，旧一生迟到的事件都会被放下，这些格子不会再变。
         self._lose(now)
+        logs.event(_log, "kernel.restarted", kernel=self._name, launch=self.launch)
 
     @irreversible
     @modifies("status", "touched", "cell", "glance", "watches")
@@ -268,6 +285,7 @@ class Kernel(LiveObject):
         self.touched = now = wall_clock()
         # 回收是结束这一生的决定：没跑完的当场记为丢了。等着它们的人立即醒来，对象最后的状态里也不留一格“执行中”。
         self._lose(now)
+        logs.event(_log, "kernel.recycled", kernel=self._name)
 
     @guard(submit)
     def _accepting(self) -> str | None:
@@ -353,6 +371,7 @@ class Kernel(LiveObject):
         cell["status"] = event.status
         cell["error"] = event.error
         cell["finished"] = event.at
+        self._ended(cell, glance=self._current(event.ticket) is None)
         # 一眼看完不动 status：它与前台这一格无关。
         if self._current(event.ticket) is not None and self.status == "busy":
             self.status = "idle"
@@ -363,6 +382,7 @@ class Kernel(LiveObject):
                 self.watches[name] = Watch(
                     status="running", output=[], error=None, ticket=ticket, full_output=full_output, started=at, finished=None
                 )
+                logs.event(_log, "watch.registered", kernel=self._name, name=name, ticket=ticket)
             case WatchOutput(name, piece):
                 if (watch := self.watches.get(name)) is not None:
                     segments.append(watch["output"], piece)
@@ -371,11 +391,16 @@ class Kernel(LiveObject):
                     watch["status"] = status
                     watch["error"] = error
                     watch["finished"] = at
+                    self._watch_ended(name, watch)
 
     def _hear(self, notice: Notice) -> None:
         """留下环境的一句话，照它的说话者在这一格的上界（:class:`kernel_wait.keeper.notices.Ledger`）。"""
 
         self.notices = self._ledger.hear(self.notices, notice)
+        # 只记越线的那一刻：体征每一格都说话，按次数记会刷满日志；内容不记。
+        if (crossing := self._ledger.crossing) is not None:
+            speaker, tokens, budget = crossing
+            logs.event(_log, "notice.over_budget", kernel=self._name, speaker=speaker, over=tokens - budget)
 
     def _ready(self, launch: int, pid: int, history: Path) -> None:
         """进程启动或重启完成，这一生的历史库在 ``history``。重启前还没结束的格子与监视随旧进程消失。"""
@@ -426,14 +451,37 @@ class Kernel(LiveObject):
     def _lose(self, now: datetime | None = None) -> None:
         # 丢了没有消息可取时刻：进程已经不在，记守护者发现它的那一刻；回收时是按下回收的那一刻。
         now = wall_clock() if now is None else now
-        for cell in (self.cell, self.glance):
+        for cell, glance in ((self.cell, False), (self.glance, True)):
             if cell is not None and cell["status"] in _UNFINISHED:
                 cell["status"] = "lost"
                 cell["finished"] = now
-        for watch in self.watches.values():
+                self._ended(cell, glance=glance)
+        for name, watch in self.watches.items():
             if watch["status"] == "running":
                 watch["status"] = "lost"
                 watch["finished"] = now
+                self._watch_ended(name, watch)
+
+    def _ended(self, cell: Cell, *, glance: bool) -> None:
+        """一格或一眼的结局写进日志：成败、跑了多久；没开始就丢了的没有耗时。"""
+
+        seconds = _seconds(cell["started"], cell["finished"])
+        if glance:
+            logs.event(_log, "look.finished", kernel=self._name, ticket=cell["ticket"], status=cell["status"], seconds=seconds)
+        else:
+            logs.event(
+                _log,
+                "cell.finished",
+                kernel=self._name,
+                ticket=cell["ticket"],
+                number=cell["number"],
+                status=cell["status"],
+                seconds=seconds,
+            )
+
+    def _watch_ended(self, name: str, watch: Watch) -> None:
+        seconds = _seconds(watch["started"], watch["finished"])
+        logs.event(_log, "watch.finished", kernel=self._name, name=name, ticket=watch["ticket"], status=watch["status"], seconds=seconds)
 
     def _current(self, ticket: str) -> Cell | None:
         return self.cell if self.cell is not None and self.cell["ticket"] == ticket else None

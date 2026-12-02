@@ -6,6 +6,7 @@ import contextlib
 import logging
 import math
 import tempfile
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -94,7 +95,7 @@ def _follow_parents(
     for name, life, kernel in _orphans(objects, present):
         if (name, life) not in followed:
             followed.add((name, life))
-            tasks.start_soon(_follow_parent, runtime, kernel, name=f"kernel {name} follows its parent")
+            tasks.start_soon(_follow_parent, runtime, kernel, name, name=f"kernel {name} follows its parent")
     return followed & present
 
 
@@ -115,9 +116,12 @@ def _orphans(objects: ObjectGroup, present: set[tuple[str, ObjectLife]]) -> list
     return found
 
 
-async def _follow_parent(runtime: Runtime, kernel: Kernel) -> None:
+async def _follow_parent(runtime: Runtime, kernel: Kernel, name: str) -> None:
     """父 kernel 那一生不在了：这个子 kernel 随之回收，不带 ``seen``。守卫拒收（已经在回收）或它已经不在，就是已经办了。"""
 
+    # 为什么收在这一条，收了什么在回收命令里那一条（门是 auto）。
+    logs.DOOR.set("auto")
+    logs.event(_log, "recycle.parent_gone", kernel=name, parent=name.rpartition("/")[0])
     with contextlib.suppress(CommandUnavailableError, ObjectNotFoundError):
         await runtime.submit(kernel.recycle)
 
@@ -243,15 +247,25 @@ async def _launch(
 ) -> _Listening | None:
     """启动或重启进程，作为第 launch 次拉起；成功时开始听它（就绪由监督记下这一生以后再交）。起不来时停下残余，把原因提交给它。"""
 
+    started = time.monotonic()
     try:
         await start()
     except Exception as error:  # noqa: BLE001 - 原因交给 kernel 对象（此刻的样子），回溯只在这里，写进日志
-        logs.event(_log, "kernel.launch_failed", kernel=name, launch=launch, error=error)
+        # 过时的一次：等它起来的期间又按了重启，对象已经在等下一次拉起，这一次的原因不会写进对象。
+        logs.event(_log, "kernel.launch_failed", kernel=name, launch=launch, stale=await _stale(runtime, name, launch), error=error)
         with anyio.CancelScope(shield=True):
             await process.stop()
         await runtime.submit(kernel._failed, launch, f"{type(error).__name__}: {error}")
         return None
+    logs.event(_log, "kernel.launched", kernel=name, launch=launch, pid=process.pid, seconds=round(time.monotonic() - started, 3))
     return _Listening(runtime, kernel, launch, process, tasks)
+
+
+async def _stale(runtime: Runtime, name: str, launch: int) -> bool:
+    try:
+        return (await runtime.snapshot(name))["launch"] != launch
+    except ObjectNotFoundError:
+        return True
 
 
 class _Listening:
@@ -279,6 +293,8 @@ class _Listening:
     @staticmethod
     async def _watch_exit(runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess) -> None:
         code = await process.exited()
+        # 监督主动停下或重启之前先撤下这个监听，所以走到这里的都是进程自己退出（kernel 名与拉起号在上下文里）。
+        logs.event(_log, "kernel.died", launch=launch, code=code)
         await runtime.submit(kernel._died, launch, f"进程自己退出了，退出码 {code}")
 
     async def stop(self) -> None:

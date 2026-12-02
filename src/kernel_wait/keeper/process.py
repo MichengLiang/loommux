@@ -321,6 +321,8 @@ async def _settled_scope(pid: int) -> Path | None:
             with contextlib.suppress(RuntimeError):
                 return _own_scope(pid)
             await anyio.sleep(0.002)
+    # 等到上界还没进 scope：这一生的 cgroup 找不到，停下时不写 cgroup.kill，它派生的进程可能漏收（kernel 名与拉起号在上下文里）。
+    logs.event(_log, "kernel.scope_missing")
     return None
 
 

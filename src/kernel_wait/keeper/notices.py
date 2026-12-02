@@ -35,6 +35,8 @@ class Ledger:
     def __init__(self) -> None:
         self._said: dict[Speaker, _Said] = {}
         self._speakers: list[Speaker] = []
+        # 刚听到的那一句让它的说话者越线时：（说话者, 这一格说了多少 token, 上界）。每听一句重新算，日志只记越线的那一刻。
+        self.crossing: tuple[str, int, int] | None = None
 
     def hear(self, notices: Sequence[str], notice: Notice) -> list[str]:
         """听到一句话以后 notices 该是什么样。
@@ -43,6 +45,7 @@ class Ledger:
         """
 
         key = _speaker(notice)
+        self.crossing = None
         said = self._said.setdefault(key, _Said(budget=notice.budget or delivery.LIMIT))
         said.tokens += delivery.tokens(delivery.visible(notice.text))
         current = list(notices)
@@ -53,6 +56,7 @@ class Ledger:
             self._speakers.append(key)
             return [*current, notice.text]
         said.crossing = notice
+        self.crossing = (key[1] or "认不出的说话者", said.tokens, said.budget)
         # 它第一句之前的都是别人的：拿掉它的话以后，那个位置的下标不变。
         first = self._speakers.index(key) if key in self._speakers else len(self._speakers)
         kept = [(text, speaker) for text, speaker in zip(current, self._speakers, strict=True) if speaker != key]

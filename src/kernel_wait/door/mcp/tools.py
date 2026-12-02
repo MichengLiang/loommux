@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import inspect
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, cast
 
@@ -26,6 +27,8 @@ from kernel_wait.keeper.kernel import Kernel
 from kernel_wait.observer import waiting
 from kernel_wait.observer.conditions import main_shell_settled
 from kernel_wait.observer.page import Wakeup
+
+_log = logging.getLogger(__name__)
 
 # Claude Code 把超过 50,000 字的工具结果存成文件，除非工具声明自己的上限（loommux 的 mcp/factory.py）：交回那一页的工具
 # 声明 200,000 字，--full-output 的全文在这以内直接到模型眼前。
@@ -262,6 +265,7 @@ async def _use(sessions: Sessions, runtime: Runtime, name: str, *, create: bool,
         if session is not None:
             session.default = Default(name, handle.descriptor.life)
             sessions.settle(session)
+            logs.event(_log, "mcp.default", session=session.key, kernel=name)
         if state["status"] in ("starting", "restarting"):
             # 等它启动好是这扇门自己的事，不是使用者的一次 wait：直接用 Hypermorph 的等，不记请求的结局。
             await hypermorph.wait(handle, main_shell_settled(), timeout=_START_SECONDS, silence=_START_SECONDS)

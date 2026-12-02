@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import sys
 import tempfile
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
@@ -29,6 +30,7 @@ from typing import Protocol
 import anyio
 from hypermorph import ObjectGroup, ObjectLife, ObjectNotFoundError, Runtime
 
+from kernel_wait.contract import logs
 from kernel_wait.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
 from kernel_wait.contract.refusals import NoParentError
 from kernel_wait.keeper.board import Board, summary_of
@@ -39,6 +41,8 @@ from kernel_wait.keeper.readings import BOARD_SECONDS, Lives, rounds
 from kernel_wait.keeper.recycling import recycle_idle
 from kernel_wait.keeper.selection import Filter, Group
 from kernel_wait.keeper.supervision import spot
+
+_log = logging.getLogger(__name__)
 
 
 class Serving(Protocol):
@@ -77,7 +81,11 @@ async def daemon(
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
     checked_policy(recycle_when)
+    for group, rule in (recycle_when or {}).items():
+        logs.event(_log, "recycle.policy", group=group, filter=rule)
     lives: Lives = {}
+    # 收尾时开着几台：每台的监督停下时从 lives 里摘掉自己，收完再数就是零。
+    closing = 0
     with tempfile.TemporaryDirectory(prefix="kernel-wait-") as sockets:
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
             board = objects.open(BOARD_ID, Board())
@@ -105,7 +113,11 @@ async def daemon(
                 async with contextlib.nullcontext() if mcp is None else mcp.serving(runtime):
                     yield keeper
             finally:
+                closing = len(lives)
+                logs.event(_log, "daemon.stopping")
                 tasks.cancel_scope.cancel()
+        # 对象组与任务组都退出了：每一台 kernel 的监督已经停下它的进程。
+        logs.event(_log, "daemon.stopped", kernels=closing)
 
 
 def _parent_life(runtime: Runtime, objects: ObjectGroup, parent: str) -> ObjectLife | None:

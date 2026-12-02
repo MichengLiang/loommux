@@ -8,6 +8,7 @@ MCP 门与 IPython 的显示用它），字与图按先后分块（:ref:`取：�
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,9 +17,11 @@ from typing import Any, Literal
 
 from hypermorph import WaitReason
 
-from kernel_wait.contract import delivery, segments
+from kernel_wait.contract import delivery, logs, segments
 from kernel_wait.contract.segments import Picture, Segment
 from kernel_wait.observer.conditions import State
+
+_log = logging.getLogger(__name__)
 
 # 画法里的一项：一行字，或一张图。终端那一页只有行。
 type Item = str | Picture
@@ -189,7 +192,10 @@ class Wakeup:
                 head.append(f"丢了：{self._why_lost()}")
             case _:
                 pass
-        return _section(head, _delivered(parts, full_output=item["full_output"], omitted=omitted, pictures=pictures))
+        delivered = _delivered(
+            parts, full_output=item["full_output"], omitted=omitted, pictures=pictures, where=coordinate, ticket=item.get("ticket")
+        )
+        return _section(head, delivered)
 
     def _watch(self, name: str, pictures: bool) -> list[Item]:
         watch = self.state["watches"].get(name)
@@ -252,7 +258,14 @@ class Wakeup:
         if self.entry["output"] is None:
             return [f"In [{number}]（取自历史，输出还没写下；之后 {after} 已交进来）"]
         omitted = partial(delivery.omitted_cell, number=number)
-        body = _delivered(self.entry["output"], full_output=self.full_output, omitted=omitted, pictures=pictures)
+        body = _delivered(
+            self.entry["output"],
+            full_output=self.full_output,
+            omitted=omitted,
+            pictures=pictures,
+            where=f"In [{number}]",
+            ticket=self.ticket,
+        )
         return _section([f"In [{number}]（取自历史；之后 {after} 已交进来）"], body)
 
 
@@ -303,14 +316,18 @@ def _appended(lines: list[Item], item: str) -> list[Item]:
     return [f"{first} · {item}", *lines[1:]]
 
 
-def _delivered(parts: Sequence[Segment], *, full_output: bool, omitted: Omitted, pictures: bool) -> list[Item]:
+def _delivered(
+    parts: Sequence[Segment], *, full_output: bool, omitted: Omitted, pictures: bool, where: str, ticket: str | None
+) -> list[Item]:
     """一段结束了的输出画在那一页上的几项：整段时原样；超了上界时整段换成提示语，图也在其中（:ref:`交付：一格整段去留`）。
 
     上界数终端那一页看得见的字（占位符也算）。终端那一页从派生的整串剥一次；按块时每个文字块各自剥，图原样。
+    换成提示语的那一刻写 ``page.omitted``：省略是画页时才判的，各扇门各画一次，同一页可能记几次，复盘按票号去重。
     """
 
     text, whole = delivery.deliver(segments.terminal(parts), full_output=full_output)
     if not whole:
+        logs.event(_log, "page.omitted", ticket=ticket, where=where, tokens=delivery.tokens(text))
         return list(omitted(text, pictures=segments.pictures(parts)).splitlines())
     if not pictures:
         return list(text.splitlines())

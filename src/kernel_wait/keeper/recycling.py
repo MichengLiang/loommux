@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from contextlib import aclosing
 from datetime import datetime
@@ -18,8 +19,10 @@ from hypermorph import CommandUnavailableError, ObjectNotFoundError, PythonClien
 
 from kernel_wait.contract import logs
 from kernel_wait.contract.refusals import OperatedSinceError
-from kernel_wait.keeper.selection import Filter, Group, Sight, due, sights_of, until_next
+from kernel_wait.keeper.selection import Filter, Group, Sight, due, group_of, sights_of, until_next
 from kernel_wait.keeper.state import wall_clock
+
+_log = logging.getLogger(__name__)
 
 
 class _Bell:
@@ -73,6 +76,8 @@ async def recycle_idle(runtime: Runtime, *, board: str, daemon: str, now: Callab
             for pick in due(sights, policy, moment):
                 if (pick["name"], pick["touched"]) not in tried:
                     tried.add((pick["name"], pick["touched"]))
+                    group = group_of(sights[pick["name"]])
+                    logs.event(_log, "recycle.auto", kernel=pick["name"], group=group, filter=policy[group])
                     await _recycle(client, pick["name"], pick["touched"])
             tried &= {(name, sight.touched) for name, sight in sights.items()}
             with anyio.move_on_after(until_next(sights, policy, moment)):
@@ -85,5 +90,9 @@ async def _recycle(client: PythonClient, name: str, touched: datetime) -> None:
     try:
         handle = await client.get(name)
         await handle.recycle(seen=touched)
-    except (OperatedSinceError, CommandUnavailableError, ObjectNotFoundError):
-        pass
+    except OperatedSinceError:
+        logs.event(_log, "recycle.skipped", kernel=name, reason="operated_since")
+    except CommandUnavailableError:
+        logs.event(_log, "recycle.skipped", kernel=name, reason="recycling")
+    except ObjectNotFoundError:
+        logs.event(_log, "recycle.skipped", kernel=name, reason="gone")

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import functools
+import logging
 import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -15,10 +16,13 @@ from annotated_types import MinLen
 from hypermorph import Description, DuplicateObjectError, LiveObject, Title, modifies, state_field
 from pydantic import TypeAdapter
 
+from kernel_wait.contract import logs
 from kernel_wait.contract.refusals import AwayUndeclaredError, NameTakenError, NoParentError, SlashInNameError, TimelessPolicyError
 from kernel_wait.keeper.selection import Filter, Group, check
 
 type Policy = dict[Group, Filter]
+
+_log = logging.getLogger(__name__)
 
 
 def _rule(group: Group, condition: Filter) -> Filter:
@@ -102,12 +106,19 @@ class Daemon(LiveObject):
         """
 
         if "/" in name:
+            logs.event(_log, "kernel.create_refused", kernel=name, parent=parent, reason="slash_in_name")
             raise SlashInNameError(f"名字 {name} 里有 /：组用 parent 说，身份由守护者拼成 parent/name")
         identity = name if parent is None else f"{parent}/{name}"
+        directory = str(Path(cwd or os.getcwd()).resolve())
         try:
-            self._open_kernel(identity, str(Path(cwd or os.getcwd()).resolve()), parent)
+            self._open_kernel(identity, directory, parent)
         except DuplicateObjectError:
+            logs.event(_log, "kernel.create_refused", kernel=identity, parent=parent, reason="name_taken")
             raise NameTakenError(f"名字 {identity} 已经在用") from None
+        except NoParentError:
+            logs.event(_log, "kernel.create_refused", kernel=identity, parent=parent, reason="no_parent")
+            raise
+        logs.event(_log, "kernel.created", kernel=identity, parent=parent, cwd=directory)
 
     @modifies("recycle_when")
     def set_recycle_when(
@@ -130,3 +141,4 @@ class Daemon(LiveObject):
         if condition is not None:
             policy[group] = _rule(group, condition)
         self.recycle_when = policy
+        logs.event(_log, "recycle.policy", group=group, filter=policy.get(group))

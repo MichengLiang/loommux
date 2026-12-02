@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 
@@ -12,9 +13,11 @@ from hypermorph import ObjectLife, ObjectNotFoundError, Runtime
 from mcp.server.streamable_http_manager import DEFAULT_SESSION_IDLE_TIMEOUT
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from kernel_wait.contract import logs
 from kernel_wait.door.attendance import attending, until_gone
 
 SESSION_HEADER = "mcp-session-id"
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,8 @@ class Default:
 class _Session:
     """门为一个 MCP 会话记的东西，钥匙是请求头 ``Mcp-Session-Id``。"""
 
+    # 那把钥匙本身：日志里 mcp.* 那几条凭它串起一个会话。
+    key: str = ""
     default: Default | None = None
     # 这个会话此刻开着几条 GET 流、有几个请求在跑；都是 0 满 30 分钟，MCP 的会话管理丢掉它，门里这一条随之删。
     streams: int = 0
@@ -52,7 +57,9 @@ class Sessions:
         self.runtime = self.tasks = None
 
     def session(self, key: str) -> _Session:
-        return self._sessions.setdefault(key, _Session())
+        if key not in self._sessions:
+            logs.event(_log, "mcp.session.opened", session=key)
+        return self._sessions.setdefault(key, _Session(key=key))
 
     def caller(self) -> _Session | None:
         """这次工具调用所在的会话；不是经 HTTP 来的、没有会话 ID 时为 None。"""
@@ -87,6 +94,8 @@ class Sessions:
             for key, session in list(self._sessions.items()):
                 if session.requests == 0 and now - session.quiet_since >= DEFAULT_SESSION_IDLE_TIMEOUT:
                     del self._sessions[key]
+                    # MCP 没有显式的结束会话的钩子：门在它空闲满 30 分钟、会话管理丢掉它以后才删这一条。
+                    logs.event(_log, "mcp.session.forgotten", session=key, idle=round(now - session.quiet_since))
 
 
 async def _hold(runtime: Runtime, target: Default, scope: anyio.CancelScope) -> None:
