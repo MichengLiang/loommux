@@ -51,3 +51,17 @@ kernel 交一格），写的就是正文里 Python 的那一套：句柄、``unt
 
 设计写在 docs/explanation/guidance.rst：约束表加“每扇门的格子都在 IPython 里”这一条，“各门只在末尾追加”与“投影在哪里做”照改，
 “考虑过、因何不取”记下“非 Python 的门切掉字段”。改完照同一个情景再做一次读者实测。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/015-terminal-help-python-voice.rst``）
+
+分两个提交修：d8ef236 照采纳的设计改投影（正文整段交给每扇门、字段在内，0eeb127 切字段收回；终端与 MCP 的追加段点明“进了格子就是
+IPython”；usage 行照格子头选项表写，NAME 在前；``--kernel`` 说三条共有的“哪一台 kernel”，MCP ``wait`` 的 ``kernel`` 参数取同一句；终端
+写出 ``daemon create`` 之后接着 ``wait``），tests/test_cli.py 的 test_the_page_commands_borrow_their_words 核对帮助含 docstring 整段、
+usage 以 ``kernel-wait <命令> [-h] NAME`` 开头并列出选项。
+
+改完照同一个情景做了读者实测（小橙，只用 Bash、只读各级 --help，外加一步在 demo 里开子 kernel、让 demo 的变量拿到结果）：六步做完，
+读到桥就把 Python 送进格子，没有哪段帮助“不是给 Bash 读者的”。剩下的两处摩擦在本提交补上：cell、look、wait 的 ``:returns:`` 指出
+``output`` 与 ``reason``，cell 开子 kernel 的例子补一行 ``answer = (await kernel_wait.cell(build, "21 * 2")).output``（在临时守护者上
+实跑，交回 ``'42\n'``）。推导与实测记在 docs/explanation/guidance.rst 的“进了格子就是 IPython”。

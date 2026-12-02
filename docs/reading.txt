@@ -486,7 +486,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
           build = await Kernels.create("build", parent=Kernels.name)
           await kernel_wait.wait(build)   # 等它启动好
 
-      之后格子头写 ``--kernel <这台的名字>/build`` 交给它，用完 ``await build.recycle()``。
+      之后格子头写 ``--kernel <这台的名字>/build`` 交给它；要在这一格里拿它算出的东西，直接交给它：
+      ``answer = (await kernel_wait.cell(build, "21 * 2")).output``。用完 ``await build.recycle()``。
 
    要做的事本身就挡着当前任务，就在这一格里直接跑。
 
@@ -497,7 +498,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param watches: 同 ``--watch``。
    :param timeout: 同 ``--wait``。
    :param silence: 同 ``--silence``。这三项与格子头，同一个说法只写一处。
-   :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后。
+   :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后；这一格的字是 ``output``，醒来的原因是 ``reason``，其余反射它。
    :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
    :raises ValueError: 格子头写错；同一个说法参数与格子头都写了；或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
 
@@ -532,7 +533,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param full_output: 同 ``--full-output``。
    :param timeout: 同 ``--wait``。
    :param silence: 同 ``--silence``。
-   :returns: 醒来那一页（``Wakeup``）。
+   :returns: 醒来那一页（``Wakeup``）：这一眼的字是 ``output``，其余反射它。
    :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
    :raises ValueError: 格子头写错、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都写了。
 
@@ -567,7 +568,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param silence: 同 ``--silence``：连续这么久没有动静就先回来。
    :param on: 什么算动静：状态的一个投影，结果变了才算。不给时等主壳看那一格，等监视看点名的监视，别的监视与环境的话
        不算。
-   :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因。
+   :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
    :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
 
 .. py:class:: kernel_wait.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None)
