@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { Door } from '@/biz/door'
 import { fieldOf, memberOf, said } from '@/biz/view'
 
-const HEADER = '%%kernel_wait --full-output --wait 60 --silence 20 --watch NAME'
+const HEADER = '%%loommux --full-output --wait 60 --silence 20 --watch NAME'
 
 /**
  * 选一个 kernel：每一项写着它此刻的状态（看板的投影）。

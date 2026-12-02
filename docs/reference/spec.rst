@@ -574,7 +574,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 * 第一行是语法正确的格子头、第二行不是另一个格子头时，第一行换成一个空行，回溯的行号仍按写下的格子数；第二行以
   ``%%`` 开头（例如 ``%%bash``）时直接交出第二行起的正文：cell magic 要在第一行才认得。
-* 别的情形（语法不对、格子头不在第一行、两行格子头）原样留着，IPython 会把它当成 cell magic ``kernel_wait`` 交给
+* 别的情形（语法不对、格子头不在第一行、两行格子头）原样留着，IPython 会把它当成 cell magic ``loommux`` 交给
   同名的魔法，它只报 ``UsageError``，说清格子头要怎样写。
 * 它是纯函数：IPython 可能对同一格转换不止一次。
 
@@ -813,7 +813,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: text
 
-   %%kernel_wait [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+   %%loommux [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
 
 * 写在格子的第一行，一格只有一个；``SECONDS`` 是正数；``--watch`` 可以写几次，``NAME`` 是监视的名字。选项不缩写，
   不收位置参数；语法不对时报出哪里不对。
@@ -918,7 +918,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
        输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
        原文在这一生的历史里：kernel 里读 Outputs[<格子号>]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、不进历史），kernel 外面 history(<格子号>, <格子号>)。
-       要一次读完，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。
+       要一次读完，交格子时第一行写 %%loommux --full-output（程序里 full_output=True）。
 
     有图时在第二行之后多一行 ``图在 Outputs.raw(<格子号>) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。``
     没有格子号的一格（还没开始执行）第二行是 ``这一格不在这一生的历史里：原文在 kernel 对象的 output 上（Wakeup.output），下一格会覆盖它。``，
@@ -930,7 +930,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
        输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
        这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。
-       要一次读完，看的时候第一行写 %%kernel_wait --full-output（程序里 full_output=True）。
+       要一次读完，看的时候第一行写 %%loommux --full-output（程序里 full_output=True）。
 
     有图时第二行是 ``这一眼不进历史：原文连同图在 kernel 对象的 glance_output 上（Wakeup.parts），下一眼会覆盖它。``
 

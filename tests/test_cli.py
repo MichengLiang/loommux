@@ -289,7 +289,7 @@ def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run, ga
 def test_a_header_said_twice_is_a_usage_error_judged_at_the_door(daemon_url: str, run) -> None:
     # 选项在本地解析；源码第一行的格子头由门判，两处都说了同一件事回 422，命令行以 2 退出。
     _create(run, daemon_url, "twice")
-    code, out, err = run("--url", daemon_url, "cell", "twice", "--wait", "3", "--source", "%%kernel_wait --wait 5\n1")
+    code, out, err = run("--url", daemon_url, "cell", "twice", "--wait", "3", "--source", "%%loommux --wait 5\n1")
     assert code == 2 and out == "" and "只在一处说" in err, (code, out, err)
 
 
@@ -298,9 +298,9 @@ def test_a_kernel_named_twice_must_be_the_same_one(daemon_url: str, run) -> None
     _create(run, daemon_url, "named")
     code, out, err = run("--url", daemon_url, "cell", "named", "--kernel", "other", "--source", "1")
     assert code == 2 and out == "" and "--kernel 写的是 other，NAME 是 named" in err, (code, out, err)
-    code, out, err = run("--url", daemon_url, "cell", "named", "--source", "%%kernel_wait --kernel other\n1")
+    code, out, err = run("--url", daemon_url, "cell", "named", "--source", "%%loommux --kernel other\n1")
     assert code == 2 and out == "" and "两处指的不是同一台" in err, (code, out, err)
-    code, out, _ = run("--url", daemon_url, "cell", "named", "--kernel", "named", "--source", "%%kernel_wait --kernel named\nprint(1)")
+    code, out, _ = run("--url", daemon_url, "cell", "named", "--kernel", "named", "--source", "%%loommux --kernel named\nprint(1)")
     assert code == 0 and out.splitlines()[1:] == ["1"], out
 
 

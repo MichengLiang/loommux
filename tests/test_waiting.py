@@ -345,7 +345,7 @@ def test_a_finished_cell_over_the_limit_is_delivered_as_a_prompt_while_its_outpu
         "输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
         "原文在这一生的历史里：kernel 里读 Outputs[4]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、不进历史），"
         "kernel 外面 history(4, 4)。",
-        "要一次读完，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。",
+        "要一次读完，交格子时第一行写 %%loommux --full-output（程序里 full_output=True）。",
     ]
     assert woke.output == ROWS
 
@@ -434,7 +434,7 @@ def test_a_look_over_the_limit_points_at_its_own_output() -> None:
     assert repr(waiting.Wakeup("reached", state, slot="glance")).splitlines()[1:] == [
         "输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
         "这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。",
-        "要一次读完，看的时候第一行写 %%kernel_wait --full-output（程序里 full_output=True）。",
+        "要一次读完，看的时候第一行写 %%loommux --full-output（程序里 full_output=True）。",
     ]
 
 
@@ -648,10 +648,10 @@ class _Untouched:
 @pytest.mark.parametrize(
     ("source", "given", "problem"),
     [
-        ("%%kernel_wait --wait 5\nx", {"timeout": 3}, "timeout 与格子头的 --wait"),
-        ("%%kernel_wait --silence 5\nx", {"silence": 3}, "silence 与格子头的 --silence"),
-        ("%%kernel_wait --watch test\nx", {"watches": ("test",)}, "--watch"),
-        ("%%kernel_wait --wai 5\nx", {}, "--wai"),
+        ("%%loommux --wait 5\nx", {"timeout": 3}, "timeout 与格子头的 --wait"),
+        ("%%loommux --silence 5\nx", {"silence": 3}, "silence 与格子头的 --silence"),
+        ("%%loommux --watch test\nx", {"watches": ("test",)}, "--watch"),
+        ("%%loommux --wai 5\nx", {}, "--wai"),
     ],
 )
 async def test_cell_refuses_a_saying_given_in_two_places_and_submits_nothing(source: str, given: dict[str, Any], problem: str) -> None:
@@ -661,9 +661,9 @@ async def test_cell_refuses_a_saying_given_in_two_places_and_submits_nothing(sou
 
 async def test_look_refuses_a_watch_and_a_saying_given_twice() -> None:
     with pytest.raises(ValueError, match="--watch"):
-        await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%kernel_wait --watch test\nx")
+        await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%loommux --watch test\nx")
     with pytest.raises(ValueError, match="timeout 与格子头的 --wait"):
-        await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%kernel_wait --wait 5\nx", timeout=3)
+        await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%loommux --wait 5\nx", timeout=3)
 
 
 def test_an_alarm_is_said_in_one_place_or_defaults_to_ten_seconds() -> None:

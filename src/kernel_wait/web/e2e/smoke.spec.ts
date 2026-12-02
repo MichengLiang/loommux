@@ -413,7 +413,7 @@ test('闹钟先响的那一页说在跑、给「接着等」；点它等到这�
   await page
     .getByLabel('代码')
     .fill(
-      "%%kernel_wait --wait 1 --silence 2\nimport time\nprint('started', flush=True)\ntime.sleep(3)\nprint('done')",
+      "%%loommux --wait 1 --silence 2\nimport time\nprint('started', flush=True)\ntime.sleep(3)\nprint('done')",
     )
   await page.getByRole('button', { name: '交一格并等' }).click()
   const read = page.getByLabel('那一页的正文')

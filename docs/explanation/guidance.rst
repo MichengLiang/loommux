@@ -80,7 +80,7 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
      - 工具描述
    * - 每个选项
      - ``contract/header.py`` 的选项表
-     - ``%%kernel_wait?``
+     - ``%%loommux?``
      - 帮助末尾的选项表
      - ``wait`` 工具的参数说明
    * - 对象

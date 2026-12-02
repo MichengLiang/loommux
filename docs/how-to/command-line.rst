@@ -28,7 +28,7 @@
 .. code-block:: sh
 
    kernel-wait cell build <<'EOF'
-   %%kernel_wait --wait 260 --silence 35
+   %%loommux --wait 260 --silence 35
    import time
    for epoch in range(3):
        time.sleep(60)

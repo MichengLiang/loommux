@@ -37,7 +37,7 @@ kernel 的命名空间里有 ``watches``：
 
    watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);
 
-退出码是返回值，在它输出的最后一行。等它，交这一格时写 ``%%kernel_wait --watch test``，或之后 ``wait`` 点名 ``test``；还在跑时
+退出码是返回值，在它输出的最后一行。等它，交这一格时写 ``%%loommux --watch test``，或之后 ``wait`` 点名 ``test``；还在跑时
 那一页是最后 5 行，就是进度。不在线程里跑 ``subprocess.run`` 再打印：线程没有自己的父消息上下文，起它的那一格结束以后它的
 打印归到最近一次请求（后来的一格，或一眼），不进这个监视。
 
@@ -81,7 +81,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    watches.start("build", kernel_wait.cell(build, "import pytest; pytest.main(['-q'])", timeout=900, silence=120));
 
-``build`` 醒来那一页就是这个监视的输出；交这一格时写 ``%%kernel_wait --watch build``，醒来就看得到它。中断等待的那一格只是
+``build`` 醒来那一页就是这个监视的输出；交这一格时写 ``%%loommux --watch build``，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
 
 领来的 kernel 是守护者的孩子，不在这个 kernel 的 cgroup 里。上面那样不说组，它就是顶层的：名字是全局的，撞了是

@@ -125,7 +125,7 @@ def omitted_cell(text: str, number: int | None, pictures: int = 0) -> str:
         lines.append(f"图在 Outputs.raw({number}) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。")
     elif pictures:
         lines.append("图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。")
-    lines.append(f"要一次读完{_both(pictures)}，交格子时第一行写 %%kernel_wait --full-output（程序里 full_output=True）。")
+    lines.append(f"要一次读完{_both(pictures)}，交格子时第一行写 %%loommux --full-output（程序里 full_output=True）。")
     return "\n".join(lines)
 
 
@@ -139,7 +139,7 @@ def omitted_glance(text: str, pictures: int = 0) -> str:
         (
             _summary(text, pictures),
             where,
-            f"要一次读完{_both(pictures)}，看的时候第一行写 %%kernel_wait --full-output（程序里 full_output=True）。",
+            f"要一次读完{_both(pictures)}，看的时候第一行写 %%loommux --full-output（程序里 full_output=True）。",
         )
     )
 

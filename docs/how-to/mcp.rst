@@ -17,7 +17,7 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 
 .. code-block:: text
 
-   cell:  %%kernel_wait --wait 300 --silence 40
+   cell:  %%loommux --wait 300 --silence 40
           import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])
    look:  Outputs[3].splitlines()[-40:]
    wait:  timeout=600, silence=60
@@ -52,7 +52,7 @@ SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它
 
 .. code-block:: text
 
-   %%kernel_wait --kernel 小汤/build --wait 600
+   %%loommux --kernel 小汤/build --wait 600
    ...
 
 用 ``use(name="build", create=true, parent="小汤")`` 申请一个孩子时，默认随之换到孩子；只想开一台而不换默认，在默认的那一台里

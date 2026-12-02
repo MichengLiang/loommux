@@ -111,7 +111,7 @@ class Kernel(LiveObject):
 
         这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。
 
-        第一行可以是格子头（``%%kernel_wait``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
+        第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
         ``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。
 
         :param source: 这一格的代码。

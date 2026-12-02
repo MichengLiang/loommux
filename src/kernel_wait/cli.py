@@ -229,7 +229,7 @@ def parser() -> argparse.ArgumentParser:
     for reader in ("cell", "look", "wait"):
         # 选项不由命令声明，原样交给格子头的解析器：一个语法一份。argparse 因此写不出它们，usage 行照选项表写，NAME 在前：
         # 与 main 拒收写在名字前面的选项一致（argparse 自己写的 usage 把位置参数排在选项后面）。
-        epilog = "选项与源码第一行的 %%kernel_wait 是同一个语法：\n\n" + header.options_help(reader)
+        epilog = "选项与源码第一行的 %%loommux 是同一个语法：\n\n" + header.options_help(reader)
         source = "" if reader == "wait" else " [--source TEXT]"
         usage = f"%(prog)s [-h] NAME{source} {header.usage(reader)}"
         leaf = commands.add_parser(

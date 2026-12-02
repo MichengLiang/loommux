@@ -142,7 +142,7 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
 
 .. code-block:: text
 
-   %%kernel_wait --watch test --wait 900 --silence 120
+   %%loommux --watch test --wait 900 --silence 120
    watches.start("test", run_tests())
 
 这一格登记完监视就结束；这次调用等到 ``test`` 结束（或闹钟响）才回来。
@@ -173,9 +173,12 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、最多等�
   ``--wait`` 是这一次调用挑的数，两个数读的人不知道信哪个；``--kernel`` 指的是一台机器，指的是同一台就没有两个说法，
   MCP 门照它挑出的句柄再交给 ``cell``，挑的与核的读的是同一行。一格写着交给 Y、却落到 X 手里，是这一条要挡的。
   kernel 里随整行化掉；读它的因此多一位：交之前挑 kernel、核 kernel 的那一方。
-* 格子头的名字现在是 ``kernel_wait``；这个项目改名为 loommux 时一次换成 ``%%loommux``，选项与写法不变，不留旧名字。
-  只有 ``--kernel`` 要在说明里写明：loommux 现在的 ``--kernel build`` 指会话主 kernel 名下的 ``build``，是相对名字；这里
-  一律写完整身份，同一行写法，意思变了。
+* 格子头叫 ``%%loommux``，先于项目改名换过来，不留旧名字 ``%%kernel_wait``。格子头是这台 IPython 自己的话，名字说的是
+  “它是什么”，不说“哪一种实现”：给 Agent 配的 MCP 服务器一次只有一台，接 loommux 还是接 kernel-wait 都叫 ``IPython``，
+  格子头也就只有一个名字。前端认得出它才画得对：Claude Code 的 ``ipython-cell-view`` 与 DSH 的 ``dsh-toolviews`` 跳过
+  ``%%loommux`` 再看下一行的 magic，``%%bash`` 才按 bash 着色、``%%apply_patch`` 才画成 diff；名字一样，两种实现交来的格子
+  都画得对，前端不必认第二个名字。选项与写法与 loommux 相同，``--watch`` 是这里多出的一项。只有 ``--kernel`` 要在说明里写明：
+  loommux 的 ``--kernel build`` 指会话主 kernel 名下的 ``build``，是相对名字；这里一律写完整身份，同一行写法，意思变了。
 
 
 ## 边界

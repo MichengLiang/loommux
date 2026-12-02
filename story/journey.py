@@ -184,7 +184,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
     began = time.perf_counter()
     woke = await kernel_wait.cell(
         build,
-        "%%kernel_wait --watch nap --wait 20 --silence 20\n"
+        "%%loommux --watch nap --wait 20 --silence 20\n"
         "async def nap():\n    await anyio.sleep(1.2)\n    print('rested')\n"
         "watches.start('nap', nap())",
     )
@@ -194,7 +194,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
     assert nap["ticket"] == woke.ticket and took >= 1.2, (nap, took)
     page = repr(woke).splitlines()
     assert any(line.startswith("watch nap · ") for line in page) and "rested" in page, repr(woke)
-    tell(f"%%kernel_wait --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap 与它的输出")
+    tell(f"%%loommux --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap 与它的输出")
 
 
 async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any], work: str) -> None:
@@ -365,15 +365,13 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     tail = await kernel_wait.cell(build, f"print(*Outputs[{number}].splitlines()[-2:], sep='\\n')")
     assert tail.output == "".join(f"row {i:05d} {'.' * 40}\n" for i in (11998, 11999)), tail.output
     tell(f"提示语指向 Outputs[{number}]：紧接着交一格读它的末尾两行，原文都在")
-    whole = await kernel_wait.cell(
-        build, "%%kernel_wait --full-output\nfor i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)"
-    )
+    whole = await kernel_wait.cell(build, "%%loommux --full-output\nfor i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
     assert whole.state["cell"]["full_output"] and len(whole.output) == rows * width, whole.state["cell"]
     # 只数输出行：一格跑过一秒，旅程的秒表会在信封里说一句。
     page = repr(whole).splitlines()
     assert sum(line.startswith("row ") for line in page) == rows and "row 11999 " + "." * 40 in page, page[-3:]
     assert not any(line.startswith("输出已省略") for line in page), page[:4]
-    tell(f"同一段输出写上 %%kernel_wait --full-output：醒来的那一页整段交付，{rows:,} 行")
+    tell(f"同一段输出写上 %%loommux --full-output：醒来的那一页整段交付，{rows:,} 行")
 
     # 报错的那一格已经被覆盖：槽位上是后来那一格，它打印的与回溯在这一生的历史里。
     entry = await written(build, failed_ticket)
@@ -389,7 +387,7 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     entries = await browse(build)
     assert [entry["number"] for entry in entries] == list(range(1, len(entries) + 1)), entries
     assert "Pipeline" in entries[0]["source"] and entries[-1]["number"] == whole.state["cell"]["number"], entries[0]
-    assert entries[-1]["source"].startswith("%%kernel_wait --full-output\n"), entries[-1]["source"][:40]
+    assert entries[-1]["source"].startswith("%%loommux --full-output\n"), entries[-1]["source"][:40]
     tell(
         f"history() 翻出这一生的 {len(entries)} 格，从 In[1]（登记管线的那一格）到 In[{entries[-1]['number']}]；"
         f"那 {rows * width:,} 字也整段在里面，格子头随原文进了历史"
@@ -610,7 +608,7 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
 
 
 # train 里的一格：领一个 kernel 放进自己的组（train/helper），等它启动好，交一格。用的是 kernel 里的 Kernels 与原来那一套函数。
-SIBLING = """%%kernel_wait --wait 60 --silence 60
+SIBLING = """%%loommux --wait 60 --silence 60
 import kernel_wait
 helper = await Kernels.create("helper", parent=Kernels.name)
 await kernel_wait.wait(helper, kernel_wait.is_idle, timeout=30, silence=30)
@@ -618,7 +616,7 @@ print(Kernels.name, helper.descriptor.object_id, (await kernel_wait.cell(helper,
 """
 
 # 等 helper 登记成监视：这一格马上结束，外面用 --watch 等；helper 醒来那一页是监视的返回值。
-SIBLING_WATCH = """%%kernel_wait --watch helper --wait 60 --silence 60
+SIBLING_WATCH = """%%loommux --watch helper --wait 60 --silence 60
 watches.start("helper", kernel_wait.cell(helper, "import time; time.sleep(1); print('hi from helper')"));
 """
 

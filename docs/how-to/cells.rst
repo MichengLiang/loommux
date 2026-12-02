@@ -30,7 +30,7 @@
 
 .. code-block:: text
 
-   %%kernel_wait --full-output --wait 900 --silence 120 --watch test
+   %%loommux --full-output --wait 900 --silence 120 --watch test
 
 * ``--full-output``：醒来那一页整段交付这一格的输出，不受上界。它是这一格的约定，交的时候说；等多久都不改变它交出什么。
 * ``--wait``、``--silence``：两个闹钟的秒数。
@@ -44,7 +44,7 @@
 
 .. code-block:: python
 
-   woke = await kernel_wait.cell(build, '%%kernel_wait --watch test --wait 900 --silence 120\nwatches.start("test", run_tests());')
+   woke = await kernel_wait.cell(build, '%%loommux --watch test --wait 900 --silence 120\nwatches.start("test", run_tests());')
 
 这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。这一格出错，或者没有登记它，立刻醒。只认这一格登记的那一个：
 同名的旧监视早已结束，不会让人一提交就醒。

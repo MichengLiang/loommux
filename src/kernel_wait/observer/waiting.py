@@ -105,9 +105,9 @@ async def cell(
     一格就是一格 IPython cell：变量、导入与其他状态留在 kernel 的命名空间里，后面的格子接着用。kernel 一次只执行一格：
     前台有一格在跑时再交会被拒收，原因写着正在执行哪一格；这时等它（``wait``），或看一眼。
 
-    **格子头。**第一行写 ``%%kernel_wait``，给这一格加选项；选项只管这一格，下一行可以接另一个 cell magic::
+    **格子头。**第一行写 ``%%loommux``，给这一格加选项；选项只管这一格，下一行可以接另一个 cell magic::
 
-        %%kernel_wait --wait 52 --silence 35
+        %%loommux --wait 52 --silence 35
         %%bash
         uv run pytest -n 8
 

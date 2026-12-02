@@ -52,7 +52,7 @@ async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tm
         # 原文照旧整段留在状态里。
         assert here.output.count("\n") == 4000
 
-        whole = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --full-output\nfor i in range(4000): print(i)"})
+        whole = await http.post("/kernels/build/cell", json={"source": "%%loommux --full-output\nfor i in range(4000): print(i)"})
         assert whole.status_code == 200 and "输出已省略" not in whole.text, whole.text[:300]
         assert whole.text.splitlines()[-1] == "3999", whole.text[-300:]
 
@@ -105,12 +105,12 @@ async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon, gate)
             # 没有页，也就没有这一页的那几样。
             assert "x-kernel-wait-slot" not in missing.headers
 
-        wrong = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --wait\n1"})
+        wrong = await http.post("/kernels/build/cell", json={"source": "%%loommux --wait\n1"})
         assert wrong.status_code == 422, wrong.text
         assert "x-kernel-wait-slot" not in wrong.headers
-        twice = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --wait 5\n1", "timeout": 5})
+        twice = await http.post("/kernels/build/cell", json={"source": "%%loommux --wait 5\n1", "timeout": 5})
         assert twice.status_code == 422 and "--wait" in twice.text, twice.text
-        elsewhere = await http.post("/kernels/build/cell", json={"source": "%%kernel_wait --kernel other\n1"})
+        elsewhere = await http.post("/kernels/build/cell", json={"source": "%%loommux --kernel other\n1"})
         assert elsewhere.status_code == 422 and "两处指的不是同一台" in elsewhere.text, elsewhere.text
         assert (await build.snapshot()).to_dict()["cell"] is None, "格子头不对时什么都不交"
 

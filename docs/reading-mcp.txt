@@ -63,7 +63,7 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 
 .. code-block:: text
 
-   cell:  %%kernel_wait --wait 300 --silence 40
+   cell:  %%loommux --wait 300 --silence 40
           import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])
    look:  Outputs[3].splitlines()[-40:]
    wait:  timeout=600, silence=60
@@ -98,7 +98,7 @@ SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它
 
 .. code-block:: text
 
-   %%kernel_wait --kernel 小汤/build --wait 600
+   %%loommux --kernel 小汤/build --wait 600
    ...
 
 用 ``use(name="build", create=true, parent="小汤")`` 申请一个孩子时，默认随之换到孩子；只想开一台而不换默认，在默认的那一台里
@@ -131,7 +131,7 @@ SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它
 
 .. code-block:: text
 
-   %%kernel_wait --full-output --wait 900 --silence 120 --watch test
+   %%loommux --full-output --wait 900 --silence 120 --watch test
 
 * ``--full-output``：醒来那一页整段交付这一格的输出，不受上界。它是这一格的约定，交的时候说；等多久都不改变它交出什么。
 * ``--wait``、``--silence``：两个闹钟的秒数。
@@ -207,7 +207,7 @@ kernel 的命名空间里有 ``watches``：
 
    watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);
 
-退出码是返回值，在它输出的最后一行。等它，交这一格时写 ``%%kernel_wait --watch test``，或之后 ``wait`` 点名 ``test``；还在跑时
+退出码是返回值，在它输出的最后一行。等它，交这一格时写 ``%%loommux --watch test``，或之后 ``wait`` 点名 ``test``；还在跑时
 那一页是最后 5 行，就是进度。不在线程里跑 ``subprocess.run`` 再打印：线程没有自己的父消息上下文，起它的那一格结束以后它的
 打印归到最近一次请求（后来的一格，或一眼），不进这个监视。
 
@@ -234,7 +234,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    watches.start("build", kernel_wait.cell(build, "import pytest; pytest.main(['-q'])", timeout=900, silence=120));
 
-``build`` 醒来那一页就是这个监视的输出；交这一格时写 ``%%kernel_wait --watch build``，醒来就看得到它。中断等待的那一格只是
+``build`` 醒来那一页就是这个监视的输出；交这一格时写 ``%%loommux --watch build``，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
 
 领来的 kernel 是守护者的孩子，不在这个 kernel 的 cgroup 里。上面那样不说组，它就是顶层的：名字是全局的，撞了是
@@ -263,7 +263,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
    等它：之后 ``wait`` 点名 ``test``，它结束就醒，已经结束的立即醒；中间照常交别的格子。交登记它的那一格时写
-   ``%%kernel_wait --watch test``，是交了就接着等它，这一次调用等到它结束或闹钟响才回来。它打印的、展示的与不为 None 的
+   ``%%loommux --watch test``，是交了就接着等它，这一次调用等到它结束或闹钟响才回来。它打印的、展示的与不为 None 的
    返回值进它自己的输出，与格子的分开，等它的那一页上它单独一段；返回值也在 ``watches["test"].result``。
 
    监视是 kernel 事件循环上的任务，与前台的格子共用这个事件循环。长时间的同步工作（``time.sleep``、一个跑很久的同步函数），

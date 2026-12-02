@@ -44,7 +44,7 @@ def _misread(line: str, cell: str) -> None:
 
 
 def _misplaced(line: str) -> None:
-    # IPython 把不在第一行的 %%kernel_wait 读成名字带一个百分号的 line magic。
+    # IPython 把不在第一行的 %%loommux 读成名字带一个百分号的 line magic。
     from IPython.core.error import UsageError
 
     raise UsageError(f"{PREFIX} 要写在格子的第一行")

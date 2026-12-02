@@ -89,7 +89,7 @@
    :S: ``-``
 
 ``contract/header.py`` [M]
-   :F: 格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
+   :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, Header, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, HELP
    :R: → ``-``
    :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py

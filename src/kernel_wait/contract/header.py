@@ -1,4 +1,4 @@
-"""格子头：一格第一行的 ``%%kernel_wait``，说这一格的约定与等它的说法。
+"""格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
 
 约定是交给哪个 kernel、要不要一次读完；等它的说法是等谁、最多多久、多久没动静算卡住。
 
@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
 
-MAGIC = "kernel_wait"
+MAGIC = "loommux"
 
 PREFIX = f"%%{MAGIC}"
 
@@ -67,7 +67,7 @@ def _seconds(value: str) -> float:
 # 只收选项，写全：argparse 默认的前缀匹配会把手误的 --wai 5 悄悄读成 --wait 5，位置参数会把漏了两个横杠的字读成
 # 别的东西；两样都不收，写错就是错（loommux 的 cell_header.py 也这样）。默认值都是 None：没说与说了 10 秒是两回事，
 # 观察者要分得出“参数与格子头都说了”。
-# help 是每个选项唯一的说明：解析器、格子头的求助（%%kernel_wait?）与命令行的帮助都从这张表取。
+# help 是每个选项唯一的说明：解析器、格子头的求助（%%loommux?）与命令行的帮助都从这张表取。
 # 说明只写三个读者共有的意思：cell、look、wait 都对一台 kernel 操作，--kernel 说的就是哪一台（:ref:`说明：一份正文，各扇门各自读`）。
 _OPTIONS: dict[str, dict[str, Any]] = {
     "--kernel": {
@@ -106,7 +106,7 @@ _PARSER = _parser()
 def arguments_of(line: str) -> str | None:
     """``line`` 是格子头时交出它的参数文本，否则 None。
 
-    ``%%kernel_wait?`` 是 IPython 对这个魔法的求助，不是格子头，所以名字之后要么是空白，要么是行尾。
+    ``%%loommux?`` 是 IPython 对这个魔法的求助，不是格子头，所以名字之后要么是空白，要么是行尾。
     """
     if not line.startswith(PREFIX):
         return None

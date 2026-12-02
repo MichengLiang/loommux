@@ -143,7 +143,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         # 申请一个孩子，默认随之换到孩子；往主 kernel 交一格写 --kernel，不换默认。
         refused, said = await _call(session, "use", name="kid", create=True, parent="main")
         assert not refused and said.startswith("申请了main/kid（idle"), said
-        refused, page = await _call(session, "cell", source="%%kernel_wait --kernel main\nprint(In[1])")
+        refused, page = await _call(session, "cell", source="%%loommux --kernel main\nprint(In[1])")
         assert not refused and page.splitlines()[1:] == ["print(1)"], page
         refused, page = await _call(session, "cell", source="print('kid')")
         assert not refused and re.match(r"In \[1\]", page) and page.splitlines()[1:] == ["kid"], page
@@ -151,8 +151,8 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         refused, listing = await _call(session, "use")
         assert listing.splitlines()[0] == "默认：main/kid" and "  main  idle  " in listing and "  main/kid  idle  " in listing, listing
 
-        assert await _call(session, "cell", source="%%kernel_wait --kernel nobody\n1") == (True, "没有叫 nobody 的 kernel")
-        refused, said = await _call(session, "cell", source="%%kernel_wait --wai 5\n1")
+        assert await _call(session, "cell", source="%%loommux --kernel nobody\n1") == (True, "没有叫 nobody 的 kernel")
+        refused, said = await _call(session, "cell", source="%%loommux --wai 5\n1")
         assert refused and "--wai" in said, said
         assert (await _call(session, "use", name="main", create=True))[0]
         assert await _call(session, "use", name="main", cwd="/") == (True, "cwd 与 parent 只在申请时说：要新申请写 create=true")
@@ -183,7 +183,7 @@ async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path:
             assert not (await _call(first, "use", name="a"))[0]
             await _attendees(client, lambda kernels: _held(kernels, "a") == 1 and _held(kernels, "b") == 1)
             # 只看一眼别人的 kernel：写 --kernel，不设默认、不按住。
-            refused, page = await _call(second, "look", source="%%kernel_wait --kernel a\n40 + 2")
+            refused, page = await _call(second, "look", source="%%loommux --kernel a\n40 + 2")
             assert not refused and page.splitlines()[-1] == "42", page
             await _attendees(client, lambda kernels: _held(kernels, "a") == 1)
         # 会话断开，流随之合上，按住松开；默认的那一台照常在。

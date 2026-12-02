@@ -38,7 +38,7 @@ async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_
     async with idle_kernel() as build:
         # 格子头不交给 IPython 解释：正文就是这一格本身，顶层 await 照常。
         source = (
-            "%%kernel_wait --watch test --wait 20\n"
+            "%%loommux --watch test --wait 20\n"
             "import anyio\n"
             "await anyio.sleep(0.1)\n"
             "async def job():\n"

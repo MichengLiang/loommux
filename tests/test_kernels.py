@@ -110,7 +110,7 @@ async def _daemon(daemon: Any, *, door: bool = True) -> AsyncIterator[tuple[Pyth
 
 async def test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it(tmp_path: Path, daemon) -> None:
     (tmp_path / "sub").mkdir()
-    source = """%%kernel_wait --wait 60 --silence 60
+    source = """%%loommux --wait 60 --silence 60
 import kernel_wait
 b = await Kernels.create("b")
 print(Kernels.name, (await kernel_wait.wait(b, kernel_wait.is_idle, timeout=30)).reason)
@@ -129,7 +129,7 @@ except Exception as refused:
 
 
 async def test_waiting_on_a_sibling_as_a_watch_frees_the_shell(daemon) -> None:
-    source = """%%kernel_wait --watch b --wait 60 --silence 60
+    source = """%%loommux --watch b --wait 60 --silence 60
 import kernel_wait
 b = await Kernels.create("b")
 await kernel_wait.wait(b, kernel_wait.is_idle, timeout=30)
@@ -161,7 +161,7 @@ async def test_without_a_door_kernels_says_why(daemon) -> None:
 
 async def test_a_kernel_puts_what_it_creates_into_its_own_group(daemon) -> None:
     # 组由创建的人主动说：parent=Kernels.name，身份是 a/b，a 被回收时它随之回收。
-    source = """%%kernel_wait --wait 60 --silence 60
+    source = """%%loommux --wait 60 --silence 60
 import kernel_wait
 b = await Kernels.create("b", parent=Kernels.name)
 print(b.descriptor.object_id)
