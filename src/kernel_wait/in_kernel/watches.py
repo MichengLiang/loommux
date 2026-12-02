@@ -171,7 +171,9 @@ class Watches:
                     outcome = "ok"
                     if watch.result is not None:
                         display(watch.result)
-                except Exception as exception:  # noqa: BLE001 - 回溯进监视的输出、结局交给守护者：读监视的人看得见
+                # SystemExit 与 KeyboardInterrupt 也在这里接住（kernel-wait#018）：任务里抛出的这两种，asyncio 会重新抛出事件循环，
+                # ipykernel 的循环随之停下、整台 kernel 退出；格子里 IPython 也是接住它们、只说一行。取消照旧往外传。
+                except (Exception, SystemExit, KeyboardInterrupt) as exception:  # noqa: BLE001 - 回溯进监视的输出、结局交给守护者：读监视的人看得见
                     outcome = "error"
                     error = f"{type(exception).__name__}: {exception}"
                     # 回溯从被登记的那段代码起：第一帧是这里的 await，它对读回溯的人不说任何事。

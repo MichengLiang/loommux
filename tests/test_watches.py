@@ -30,6 +30,20 @@ async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the
         assert WATCHES not in text, text
 
 
+async def test_a_watch_that_exits_or_raises_keyboard_interrupt_ends_in_error_and_the_kernel_lives_on(idle_kernel) -> None:
+    # 这两种从任务里抛出时，asyncio 把它们抛出事件循环，原来整台 kernel 随之退出（kernel-wait#018）。
+    async with idle_kernel() as build:
+        for name, raised in (("exits", "SystemExit(3)"), ("stops", "KeyboardInterrupt()")):
+            source = f"async def job():\n    raise {raised}\nwatches.start({name!r}, job())"
+            woke = await kernel_wait.cell(build, source, watches=(name,), timeout=20, silence=20)
+            assert woke.state["watches"][name]["status"] == "error", woke
+        assert [woke.state["watches"][name]["error"] for name in ("exits", "stops")] == ["SystemExit: 3", "KeyboardInterrupt: "]
+        assert (await kernel_wait.cell(build, "print('kernel 还在')", timeout=20)).output == "kernel 还在\n"
+        assert (
+            await kernel_wait.cell(build, "async def ok():\n    return 7\nwatches.start('ok', ok());", watches=("ok",), timeout=20)
+        ).state["watches"]["ok"]["status"] == "ok"
+
+
 async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(idle_kernel, gate) -> None:
     # 监视停在一扇永远不开的门上：它只会因为取消而结束。
     never = gate("never")
