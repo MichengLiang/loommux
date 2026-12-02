@@ -17,9 +17,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import faulthandler
 import inspect
 import logging
 import logging.handlers
+import signal
 import socket
 import sys
 import threading
@@ -132,9 +134,14 @@ def serve(
     地址上装的是 kernel_wait.create_app 的全部：根地址是页面，/inspector 是检查器，三条路由交回醒来那一页，/mcp/ 是 MCP 门。
     日志写在标准错误上，一行一件事：时间、级别、哪个进程、事件名、一句话、字段。同样的记录默认还以 JSON 一行写进
     .loommux/logs/daemon.jsonl，按天滚动（config.py 的 log_dir 改位置，设 None 关掉）；没有配置目录时只写标准错误。
+    卡住时 kill -USR1 <pid>：把所有线程的栈打到标准错误，进程照常跑。
     """
 
     configure_logging(log_level, log_file, log_keep_days)
+    # 事件循环卡住的守护进程跑不到 Ctrl+C 与 SIGTERM 的处理，查卡在哪里先要它的栈。faulthandler 在 C 层的信号处理里写 fd 2：
+    # 事件循环卡住、logging 的锁被占着也打得出，不要 py-spy、gdb 要的 ptrace 权限（老 loommux 的入口也这样）。它不经 logging，
+    # 所以只到终端，不进日志文件：它是给终端前排查的人的。
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
     logs.event(_log, "daemon.config", directory=None if directory is None else str(directory), how=how)
     # WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读报出的那一行，不去探端口。
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
