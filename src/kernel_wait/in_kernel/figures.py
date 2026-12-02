@@ -36,7 +36,7 @@ def _main_thread_only(events: EventManager) -> None:
                 continue
             try:
                 callback(*args, **kwargs)
-            except (Exception, KeyboardInterrupt):
+            except (Exception, KeyboardInterrupt):  # noqa: BLE001 - 回溯照 IPython 报进格子的输出，那是使用者的回调
                 if events.print_on_error:
                     print(f"Error in callback {callback} (for {event}), with arguments args {args},kwargs {kwargs}:")
                 events.shell.showtraceback()

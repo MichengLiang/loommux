@@ -295,7 +295,7 @@ def _answer(request: _Read, connection: sqlite3.Connection, seen: set[Key], pend
                 raise KeyError(f"这一生没有 In[{request.key[1]}] 进过历史：一眼不进历史，也可能还没开始执行")
             # 接缝处的字接上，图的 bundle 拷一份：交出去的不与记录线程手上的共享。
             request.answer = segments.joined(written or [], pending.get(request.key, []))
-    except Exception as error:  # 交回读的那一方；记录线程自己接着干活
+    except Exception as error:  # noqa: BLE001 - 交回读的那一方；记录线程自己接着干活
         request.error = error
     finally:
         request.done.set()

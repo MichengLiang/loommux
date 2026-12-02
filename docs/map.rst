@@ -30,18 +30,18 @@
    :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
+``serving.py`` [M]
+   :F: ``kernel-wait serve``：守护进程的入口。
+   :A: LEVELS, address, reachable, configure_logging, serve, parser, main
+   :R: → logs.py, app.py, door.py, application.py, selection.py
+   :R: ← cli.py, test_cli.py, test_logs.py
+   :S: ``-``
+
 ``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：一位信使，每次调用一个请求。
    :A: URL, parser, main
    :R: → contract/header.py, names.py, serving.py
    :R: ← __main__.py, test_cli.py
-   :S: ``-``
-
-``serving.py`` [S]
-   :F: ``kernel-wait serve``：守护进程的入口。
-   :A: address, reachable, serve, parser, main
-   :R: → app.py, door.py, application.py, selection.py
-   :R: ← cli.py, test_cli.py
    :S: ``-``
 
 ``__main__.py`` [T]
@@ -100,6 +100,13 @@
    :A: Translator
    :R: → segments.py, contract/sideband.py, events.py
    :R: ← history.py, reader.py, supervision.py, test_reader.py
+   :S: ``-``
+
+``logs.py`` [M]
+   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
+   :A: Event, OUTCOMES, REASONS, CATALOG, event, TerminalFormatter, JsonFormatter
+   :R: → ``-``
+   :R: ← supervision.py, serving.py, test_logs.py
    :S: ``-``
 
 ``contract/sideband.py`` [T]
@@ -330,7 +337,7 @@
 ``supervision.py`` [M]
    :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
    :A: ``-``
-   :R: → events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
+   :R: → logs.py, events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
    :R: ← application.py, test_groups.py, test_recycling.py
    :S: ``-``
 
@@ -510,6 +517,13 @@
    :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
    :A: ``-``
    :R: → kernel_wait/, process.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_logs.py`` [M]
+   :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
+   :A: ``-``
+   :R: → serving.py, logs.py
    :R: ← ``-``
    :S: ``-``
 

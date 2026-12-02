@@ -1,0 +1,214 @@
+"""日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
+
+终端上人读的一行与 JSON 一行是同一条记录；线程、事件循环与入口接住的崩溃写成 ``crash``；守护进程的终端上，依赖库的话与
+kernel-wait 的事件同一个格式、只出一遍（:doc:`/explanation/logs`）。
+"""
+
+import ast
+import asyncio
+import json
+import logging
+import re
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import anyio
+import httpx
+import pytest
+from anyio.abc import ByteReceiveStream
+from anyio.streams.buffered import BufferedByteReceiveStream
+
+from kernel_wait import serving
+from kernel_wait.contract import logs
+
+SOURCE = Path(__file__).parents[1] / "src" / "kernel_wait"
+
+
+def _events() -> list[tuple[Path, int, ast.Call]]:
+    found = []
+    for path in sorted(SOURCE.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            match node:
+                case ast.Call(func=ast.Attribute(value=ast.Name(id="logs"), attr="event")):
+                    found.append((path, node.lineno, node))
+                case _:
+                    pass
+    return found
+
+
+def test_every_event_written_in_the_source_is_in_the_catalog_with_its_fields() -> None:
+    calls = _events()
+    assert calls, "源码里一处 logs.event 也没有"
+    for path, line, call in calls:
+        where = f"{path.relative_to(SOURCE)}:{line}"
+        match call.args:
+            case [_, ast.Constant(value=str(name))]:
+                pass
+            case _:
+                pytest.fail(f"{where}：事件名要写成字面的字符串，测试才扫得到")
+        assert name in logs.CATALOG and name != "log", f"{where}：{name} 不在目录里"
+        written = {keyword.arg for keyword in call.keywords} - {"error"}
+        assert written <= set(logs.CATALOG[name].fields), f"{where}：{name} 的字段 {written - set(logs.CATALOG[name].fields)} 不在目录里"
+
+
+def test_values_tables_only_name_fields_the_event_has() -> None:
+    for entry in logs.CATALOG.values():
+        assert set(entry.values) <= set(entry.fields), entry.name
+        assert re.fullmatch(r"[a-z_]+(\.[a-z_]+)*", entry.name), entry.name
+
+
+def _record(caplog: pytest.LogCaptureFixture) -> logging.LogRecord:
+    [record] = caplog.records
+    return record
+
+
+def test_one_record_written_two_ways(caplog: pytest.LogCaptureFixture) -> None:
+    logger = logging.getLogger("kernel_wait.test")
+    with caplog.at_level(logging.INFO):
+        logs.event(logger, "kernel.launched", kernel="build", launch=1, pid=41233, seconds=0.8, parent=None)
+    record = _record(caplog)
+    assert (record.levelno, record.getMessage()) == (logging.INFO, "拉起")
+
+    line = logs.TerminalFormatter("守护者").format(record)
+    assert re.fullmatch(
+        r"\d\d:\d\d:\d\d\.\d{3} INFO    守护者\s+kernel\.launched\s+拉起  kernel=build launch=1 pid=41233 seconds=0\.8", line
+    ), line
+
+    written = json.loads(logs.JsonFormatter("kernel build").format(record))
+    assert written["event"] == "kernel.launched"
+    assert written["process"] == "kernel build"
+    assert written["level"] == "INFO"
+    assert written["logger"] == "kernel_wait.test"
+    # 空的字段终端上不印，JSON 里照实是 null：复盘数“没有父 kernel 的”要它。
+    assert written["fields"] == {"kernel": "build", "launch": 1, "pid": 41233, "seconds": 0.8, "parent": None}
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d", written["time"])
+
+
+def test_values_with_spaces_stay_one_pair_and_tracebacks_follow(caplog: pytest.LogCaptureFixture) -> None:
+    logger = logging.getLogger("kernel_wait.test")
+    try:
+        raise RuntimeError("起不来")
+    except RuntimeError as error:
+        with caplog.at_level(logging.INFO):
+            logs.event(logger, "crash", where="线程 kernel-wait history", error=error)
+    record = _record(caplog)
+    first, *trace = logs.TerminalFormatter("守护者").format(record).splitlines()
+    assert first.endswith('崩溃  where="线程 kernel-wait history"'), first
+    assert trace[0] == "Traceback (most recent call last):" and trace[-1] == "RuntimeError: 起不来"
+    assert json.loads(logs.JsonFormatter("守护者").format(record))["traceback"].endswith("RuntimeError: 起不来")
+
+
+def test_a_name_missing_from_the_catalog_is_written_not_raised(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        logs.event(logging.getLogger("kernel_wait.test"), "kernel.vanished", kernel="build")
+    record = _record(caplog)
+    assert (record.levelno, record.event, record.getMessage()) == (logging.WARNING, "log", "目录里没有的事件 kernel.vanished")  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def test_a_library_record_is_written_as_log_with_its_logger(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        logging.getLogger("anycorn.error").info("Running on %s", "http://127.0.0.1:1")
+    line = logs.TerminalFormatter("守护者").format(_record(caplog))
+    assert re.search(r"INFO    守护者\s+log\s+Running on http://127\.0\.0\.1:1  logger=anycorn\.error$", line), line
+
+
+def test_a_crashed_thread_is_written_as_crash(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(threading, "excepthook", serving._thread_crashed)
+
+    def boom() -> None:
+        raise ValueError("线程里崩了")
+
+    with caplog.at_level(logging.INFO):
+        thread = threading.Thread(target=boom, name="kernel-wait probe")
+        thread.start()
+        thread.join()
+    record = _record(caplog)
+    assert (record.event, record.fields, record.levelno) == ("crash", {"where": "线程 kernel-wait probe"}, logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
+    assert record.exc_info is not None and isinstance(record.exc_info[1], ValueError)
+
+
+def test_an_unretrieved_task_exception_is_written_as_crash_with_the_task_name(caplog: pytest.LogCaptureFixture) -> None:
+    async def failing() -> None:
+        raise ValueError("没人取的结果")
+
+    async def main() -> None:
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(serving._loop_crashed)
+        task = loop.create_task(failing(), name="tend build")
+        await asyncio.sleep(0)
+        loop.call_exception_handler({"message": "Task exception was never retrieved", "exception": task.exception(), "task": task})
+
+    with caplog.at_level(logging.INFO):
+        asyncio.run(main())
+    record = _record(caplog)
+    assert record.fields == {"where": "Task exception was never retrieved（任务 tend build）"}  # pyright: ignore[reportAttributeAccessIssue]
+
+
+@pytest.mark.integration
+def test_the_entry_writes_what_escapes_the_daemon_as_crash(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    # 只看入口：终端出口与钩子是进程级的，不装进测试进程。
+    monkeypatch.setattr(serving, "configure_logging", lambda level: None)
+
+    def escaped(*_args: object, **_kwargs: object) -> None:
+        raise ExceptionGroup("守护者的任务组", [RuntimeError("读者出错")])
+
+    monkeypatch.setattr(serving.anyio, "run", escaped)
+    with caplog.at_level(logging.INFO):
+        assert serving.serve(port=0) == 1
+    crashed = [record for record in caplog.records if getattr(record, "event", None) == "crash"]
+    assert [record.fields for record in crashed] == [{"where": "守护进程"}]  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def _answered(address: str) -> None:
+    # 地址在装配之前就报出来；信号由服务器开始服务时接管，答过一次请求才发 SIGINT。回环直连，不读环境里的代理。
+    async with httpx.AsyncClient(trust_env=False) as http:
+        assert (await http.get(f"{address}/inspector/")).status_code == 200
+
+
+async def _all(stream: ByteReceiveStream) -> str:
+    return b"".join([chunk async for chunk in stream]).decode()
+
+
+@pytest.mark.integration
+async def test_the_daemon_terminal_has_one_format_and_says_each_thing_once() -> None:
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
+        assert server.stdout is not None and server.stderr is not None
+        try:
+            with anyio.fail_after(30):
+                address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+                await _answered(address)
+        finally:
+            server.send_signal(signal.SIGINT)
+            with anyio.fail_after(30):
+                code = await server.wait()
+                errors = await _all(server.stderr)
+    assert code == 0, errors
+    lines = [line for line in errors.splitlines() if line]
+    # 每一行都是同一个格式：时间、级别、进程，再是事件名。
+    for line in lines:
+        assert re.match(r"\d\d:\d\d:\d\d\.\d{3} (DEBUG|INFO|WARNING|ERROR)\s+守护者 ", line), line
+    assert any(re.search(rf"daemon\.listening\s+开始听  url={re.escape(address)} level=info$", line) for line in lines), errors
+    # Anycorn 的话交给根上这一个出口，只出一遍。
+    running = [line for line in lines if "logger=anycorn.error" in line and "Running on" in line]
+    assert len(running) == 1, errors
+
+
+@pytest.mark.integration
+async def test_the_log_level_option_sets_where_the_terminal_starts() -> None:
+    command = [sys.executable, "-m", "kernel_wait", "serve", "--port", "0", "--announce", "--log-level", "warning"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
+        assert server.stdout is not None and server.stderr is not None
+        try:
+            with anyio.fail_after(30):
+                await _answered((await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode())
+        finally:
+            server.send_signal(signal.SIGINT)
+            with anyio.fail_after(30):
+                code = await server.wait()
+                errors = await _all(server.stderr)
+    assert code == 0
+    assert "daemon.listening" not in errors and "Running on" not in errors, errors

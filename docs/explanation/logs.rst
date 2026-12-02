@@ -215,7 +215,8 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``daemon.listening``、``daemon.stopping``、``daemon.stopped``
      - INFO
      - ``serving.py``、守护者的装配
-     - 地址与开着的门；收掉了几台 kernel。信号由 Hypermorph 接走，收尾的缘由看不到，不记
+     - 地址与日志的级别；收掉了几台 kernel。门不记：``serve`` 总是全开，记了也数不出什么。信号由 Hypermorph 接走，收尾的缘由
+       看不到，不记
    * - ``crash``
      - ERROR
      - 两种进程的钩子；守护进程的入口

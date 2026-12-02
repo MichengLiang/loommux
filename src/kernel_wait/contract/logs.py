@@ -1,0 +1,205 @@
+"""日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
+
+守护者与 kernel 两种进程都照这里说话：写日志的地方只给事件名与字段，级别与那一句话从目录里取；终端上人读的一行与 JSON 一行
+是同一条记录的两种写法。复盘的查询也照这张目录写，所以事件只有这一份说法。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+import unicodedata
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+
+
+@dataclass(frozen=True)
+class Event:
+    """目录里的一项：事件名、级别、给人读的一句话、字段名，有取值表的字段连同取值。"""
+
+    name: str
+    level: int
+    sentence: str
+    fields: tuple[str, ...] = ()
+    values: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+
+
+# 醒来的原因照 Hypermorph 的 WaitReason；refused 与 abandoned 是请求自己的结局（等的人在拿到那一页之前走开）。
+OUTCOMES = ("reached", "ended", "quiet", "timeout", "refused", "abandoned")
+# 拒收的代码：调用方收到的是一句中文，复盘要数的是这一个值。
+REASONS = (
+    "busy",
+    "glance_busy",
+    "starting",
+    "restarting",
+    "stopping",
+    "dead",
+    "failed",
+    "header_syntax",
+    "header_kernel",
+    "header_twice",
+    "missing",
+    "no_default",
+    "default_gone",
+)
+_REQUEST = (
+    "kernel",
+    "door",
+    "ticket",
+    "outcome",
+    "reason",
+    "busy_with",
+    "seconds",
+    "timeout",
+    "silence",
+    "watches",
+    "full_output",
+    "lines",
+)
+_REQUEST_VALUES = {"outcome": OUTCOMES, "reason": REASONS}
+_CELL_STATUS = {"status": ("ok", "error", "aborted", "lost")}
+
+INFO, WARNING, ERROR = logging.INFO, logging.WARNING, logging.ERROR
+
+CATALOG: dict[str, Event] = {
+    event.name: event
+    for event in (
+        Event("cell.request", INFO, "交一格", _REQUEST, _REQUEST_VALUES),
+        Event("look.request", INFO, "看一眼", _REQUEST, _REQUEST_VALUES),
+        Event("wait.request", INFO, "等", _REQUEST, _REQUEST_VALUES),
+        Event("page.omitted", INFO, "那一页省略了输出", ("kernel", "ticket", "watch", "tokens")),
+        Event("cell.submitted", INFO, "收到一格", ("kernel", "ticket", "door", "full_output", "lines")),
+        Event("look.submitted", INFO, "收到一眼", ("kernel", "ticket", "door", "full_output", "lines")),
+        Event("cell.finished", INFO, "一格结束", ("kernel", "ticket", "number", "status", "seconds"), _CELL_STATUS),
+        Event("look.finished", INFO, "一眼结束", ("kernel", "ticket", "status", "seconds"), _CELL_STATUS),
+        Event("watch.registered", INFO, "登记监视", ("kernel", "name", "ticket")),
+        Event(
+            "watch.finished",
+            INFO,
+            "监视结束",
+            ("kernel", "name", "ticket", "status", "seconds"),
+            {"status": ("ok", "error", "cancelled", "lost")},
+        ),
+        Event("kernel.created", INFO, "申请", ("kernel", "parent", "cwd", "door")),
+        Event(
+            "kernel.create_refused",
+            INFO,
+            "申请被拒",
+            ("kernel", "parent", "reason", "door"),
+            {"reason": ("name_taken", "slash_in_name", "no_parent")},
+        ),
+        Event("kernel.launched", INFO, "拉起", ("kernel", "launch", "pid", "seconds")),
+        Event("kernel.restarted", INFO, "重启", ("kernel", "launch", "pid", "seconds")),
+        Event("kernel.launch_failed", WARNING, "起不来", ("kernel", "launch", "stale")),
+        Event("kernel.died", WARNING, "进程自己退出了", ("kernel", "launch", "code")),
+        Event("kernel.scope_missing", WARNING, "找不到这一生的 cgroup，回收时可能漏进程", ("kernel", "launch")),
+        Event("kernel.interrupted", INFO, "中断", ("kernel", "door")),
+        Event("kernel.recycled", INFO, "回收", ("kernel", "door", "cause"), {"cause": ("parent_gone",)}),
+        Event("recycle.policy", INFO, "自动回收的筛选", ("group", "filter", "door")),
+        Event("recycle.auto", INFO, "自动回收", ("kernel", "group", "filter")),
+        Event("recycle.skipped", INFO, "自动回收没收", ("kernel", "reason"), {"reason": ("operated_since",)}),
+        Event("presence.held", INFO, "按住在场", ("family", "door")),
+        Event("presence.released", INFO, "松开在场", ("family", "door")),
+        Event("notice.over_budget", INFO, "环境的话超了上界", ("kernel", "speaker", "over")),
+        Event("mcp.session.opened", INFO, "MCP 会话开始", ("session",)),
+        Event("mcp.session.forgotten", INFO, "MCP 会话空闲太久，忘掉", ("session", "idle")),
+        Event("mcp.default", INFO, "会话的默认", ("session", "kernel")),
+        Event("history.unrecorded", WARNING, "这一格的输出没记全", ("number",)),
+        Event("lifeline.absent", WARNING, "没有守夜人：守护者不在时这一生没有人收", ("why",)),
+        Event("daemon.listening", INFO, "开始听", ("url", "level")),
+        Event("daemon.stopping", INFO, "收尾", ()),
+        Event("daemon.stopped", INFO, "收完", ("kernels",)),
+        Event("crash", ERROR, "崩溃", ("where",)),
+        # 依赖库（Hypermorph、Anycorn、jupyter_client）自己说的话没有事件名：一句话是它的原话，级别是它给的。
+        Event("log", INFO, "", ("logger",)),
+    )
+}
+
+
+def event(logger: logging.Logger, name: str, /, *, error: BaseException | None = None, **fields: object) -> None:
+    """写一条目录里的事件：级别与一句话取自目录，``fields`` 是这一条的字段，``error`` 连同回溯写下。
+
+    目录里没有的名字不抛（写日志的地方常在命令里，抛出会让事务回滚、拒掉使用者的格子），记成 ``log``，原名留在那一句话里；
+    名字与字段在测试里扫源码核对。
+    """
+
+    known = CATALOG.get(name)
+    entry = known if known is not None else CATALOG["log"]
+    level = entry.level if known is not None else WARNING
+    sentence = entry.sentence if known is not None else f"目录里没有的事件 {name}"
+    # stacklevel=2：记录的出处（文件与行）是调用的那一处，不是这里。
+    logger.log(level, sentence, exc_info=error, extra={"event": entry.name, "fields": fields}, stacklevel=2)
+
+
+def _parts(record: logging.LogRecord) -> tuple[str, str, dict[str, object]]:
+    """一条记录的事件名、一句话与字段；依赖库的记录记成 ``log``，带上它的 logger 名。"""
+
+    name = getattr(record, "event", None)
+    if name is None:
+        return "log", record.getMessage(), {"logger": record.name}
+    return name, record.getMessage(), dict(getattr(record, "fields", {}))
+
+
+def _traceback(formatter: logging.Formatter, record: logging.LogRecord) -> str | None:
+    # 经管道交来的 kernel 记录没有异常对象，回溯已经是文字，放在 exc_text 里。
+    if record.exc_info:
+        return formatter.formatException(record.exc_info)
+    return record.exc_text or None
+
+
+def _width(text: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(character) in "WF" else 1 for character in text)
+
+
+def _pad(text: str, columns: int) -> str:
+    return text + " " * max(1, columns - _width(text))
+
+
+def _value(value: object) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    # 空的、带空白或等号的值加引号：一行按空白切开仍是一个个 键=值。
+    if not text or any(character.isspace() or character == "=" for character in text):
+        return json.dumps(text, ensure_ascii=False)
+    return text
+
+
+class TerminalFormatter(logging.Formatter):
+    """终端上人读的一行：时间、级别、进程、事件名、一句话、字段；出错时下面接回溯。空的字段不印。"""
+
+    def __init__(self, process: str) -> None:
+        super().__init__()
+        self._process = process
+
+    def format(self, record: logging.LogRecord) -> str:
+        name, sentence, fields = _parts(record)
+        stamp = time.strftime("%H:%M:%S", time.localtime(record.created)) + f".{int(record.msecs):03d}"
+        pairs = " ".join(f"{key}={_value(value)}" for key, value in fields.items() if value is not None)
+        line = f"{stamp} {record.levelname:<7} {_pad(getattr(record, 'origin', self._process), 12)}{_pad(name, 20)}{sentence}"
+        line = f"{line}  {pairs}" if pairs else line
+        trace = _traceback(self, record)
+        return f"{line}\n{trace}" if trace else line
+
+
+class JsonFormatter(logging.Formatter):
+    """JSON 一行：kernel 往守护者交、以后的文件出口都用它；时间带时区，复盘按它跨天排序。"""
+
+    def __init__(self, process: str) -> None:
+        super().__init__()
+        self._process = process
+
+    def format(self, record: logging.LogRecord) -> str:
+        name, sentence, fields = _parts(record)
+        line = {
+            "time": datetime.fromtimestamp(record.created).astimezone().isoformat(timespec="milliseconds"),
+            "level": record.levelname,
+            "process": getattr(record, "origin", self._process),
+            "event": name,
+            "message": sentence,
+            "logger": record.name,
+            "fields": fields,
+        }
+        if (trace := _traceback(self, record)) is not None:
+            line["traceback"] = trace
+        return json.dumps(line, ensure_ascii=False, default=str)

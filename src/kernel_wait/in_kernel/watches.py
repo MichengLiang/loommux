@@ -167,7 +167,7 @@ class Watches:
                     outcome = "ok"
                     if watch.result is not None:
                         display(watch.result)
-                except Exception as exception:
+                except Exception as exception:  # noqa: BLE001 - 回溯进监视的输出、结局交给守护者：读监视的人看得见
                     outcome = "error"
                     error = f"{type(exception).__name__}: {exception}"
                     # 回溯从被登记的那段代码起：第一帧是这里的 await，它对读回溯的人不说任何事。

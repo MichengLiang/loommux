@@ -140,6 +140,11 @@ select = [
     "ASYNC",
     # 摘要只占一行，后面空一行再写解释：页面的按钮、列表与终端的命令组标题取第一行（docparts 的 how-to/write-articles.rst）。
     "D205",
+    # 笼统的 except 要么交回调用方、要么写日志，豁免处写明交给了谁；logger 的取法与日志消息不用 f-string 拼
+    # （docs/explanation/logs.rst 的“加一条日志”）。
+    "BLE",
+    "LOG",
+    "G",
 ]
 
 ignore = [

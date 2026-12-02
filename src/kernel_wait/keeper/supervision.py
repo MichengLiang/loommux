@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import math
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
@@ -17,6 +18,7 @@ from anyio.abc import TaskGroup
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 from hypermorph import CommandUnavailableError, ObjectGroup, ObjectLife, ObjectNotFoundError, Runtime, SourceTask
 
+from kernel_wait.contract import logs
 from kernel_wait.contract.events import Event
 from kernel_wait.contract.translator import Translator
 from kernel_wait.keeper.kernel import Kernel
@@ -24,6 +26,8 @@ from kernel_wait.keeper.process import KernelProcess
 from kernel_wait.keeper.reader import pump
 from kernel_wait.keeper.readings import Life, Lives
 from kernel_wait.keeper.state import CellStatus, KernelStatus
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -217,7 +221,7 @@ class _Tending:
             await self._listening.stop()
         process = self._process
         start = process.restart if process.started else process.start
-        self._listening = await _launch(self._runtime, self._kernel, launch, process, tasks, start)
+        self._listening = await _launch(self._runtime, self._kernel, self._name, launch, process, tasks, start)
         if self._listening is not None and process.life is not None:
             self._life = self._lives[self._name] = Life(launch, process.life)
             # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
@@ -225,13 +229,20 @@ class _Tending:
 
 
 async def _launch(
-    runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess, tasks: TaskGroup, start: Callable[[], Awaitable[None]]
+    runtime: Runtime,
+    kernel: Kernel,
+    name: str,
+    launch: int,
+    process: KernelProcess,
+    tasks: TaskGroup,
+    start: Callable[[], Awaitable[None]],
 ) -> _Listening | None:
     """启动或重启进程，作为第 launch 次拉起；成功时开始听它（就绪由监督记下这一生以后再交）。起不来时停下残余，把原因提交给它。"""
 
     try:
         await start()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - 原因交给 kernel 对象（此刻的样子），回溯只在这里，写进日志
+        logs.event(_log, "kernel.launch_failed", kernel=name, launch=launch, error=error)
         with anyio.CancelScope(shield=True):
             await process.stop()
         await runtime.submit(kernel._failed, launch, f"{type(error).__name__}: {error}")
