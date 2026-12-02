@@ -80,6 +80,20 @@ async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_t
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
 
 
+async def test_a_watch_started_from_a_look_is_refused_and_the_main_shells_watches_still_run(idle_kernel) -> None:
+    # 看一眼在子壳的线程里跑。在那里登记，根任务会挂到子壳的循环上，此后主壳登记的监视都没有地方跑（kernel-wait#020）。
+    tried = "async def job():\n    print('看一眼里')\ntry:\n    watches.start('look', job())\nexcept RuntimeError as refused:\n    print(type(refused).__name__)"
+    async with idle_kernel() as build:
+        looked = await kernel_wait.look(build, tried, timeout=20)
+        assert looked.output == "RuntimeError\n", looked
+        woke = await kernel_wait.cell(
+            build, "async def job():\n    print('主壳里')\nwatches.start('w', job())", watches=("w",), timeout=10, silence=10
+        )
+        assert woke.reason == "reached", woke
+        assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", ["主壳里\n"]), woke
+        assert "look" not in woke.state["watches"], woke
+
+
 async def test_a_watch_that_returns_a_value_shows_it(idle_kernel) -> None:
     source = "async def job():\n    return 41 + 1\nwatches.start('w', job())"
     async with idle_kernel() as build:

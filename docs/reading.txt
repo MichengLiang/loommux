@@ -881,6 +881,9 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
       有几个人在等，怎样交付跟着产出它的这一方。
 
+      :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
+      :raises ValueError: 这个名字下的监视还在运行。
+
 .. py:class:: kernel_wait.in_kernel.history.Outputs
 
    这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)`` 是原样的一串分段，图在里面。

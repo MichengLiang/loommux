@@ -19,6 +19,7 @@ import asyncio
 import inspect
 import logging
 import math
+import threading
 import traceback
 import uuid
 from collections.abc import Awaitable, Iterator
@@ -132,7 +133,16 @@ class Watches:
 
         ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
         有几个人在等，怎样交付跟着产出它的这一方。
+
+        :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
+        :raises ValueError: 这个名字下的监视还在运行。
         """
+        # 看一眼在子壳的线程里跑，那里有自己的事件循环。第一次登记若落在那里，根任务就挂到子壳的循环上，此后主壳登记的
+        # 监视都没有地方跑（kernel-wait#020）；所以在做任何事之前拒绝。
+        if threading.current_thread() is not threading.main_thread():
+            if inspect.iscoroutine(awaitable):
+                awaitable.close()  # 不会再有人等它；不关掉，解释器会报"协程从未被等待"
+            raise RuntimeError("监视只能在主壳的格子里登记：看一眼在子壳的线程里跑，在这里登记的监视没有地方跑")
         current = self._by_name.get(name)
         if current is not None and current.status == "running":
             if inspect.iscoroutine(awaitable):
