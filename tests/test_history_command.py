@@ -42,7 +42,7 @@ async def _kernel(history: Path | None) -> AsyncIterator[tuple[Runtime, Kernel, 
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         instance = objects.open("build", Kernel(name="build", cwd="/work"))
         if history is not None:
-            await runtime.submit(instance._ready, 1, 4242, history)
+            await runtime.submit(instance._ready, 1, 4242, history, ("3.13", "9.0"), None)
         yield runtime, instance, await client.get("build")
 
 
@@ -85,7 +85,7 @@ async def test_a_ticket_names_one_cell_of_this_life(tmp_path: Path) -> None:
         assert await _history(handle, ticket=str(await handle.look("x"))) == []
 
         await handle.restart()
-        await runtime.submit(instance._ready, 2, 4343, library)
+        await runtime.submit(instance._ready, 2, 4343, library, ("3.13", "9.0"), None)
         assert await _history(handle, ticket=second) == []
 
 

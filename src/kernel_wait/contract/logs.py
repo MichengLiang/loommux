@@ -104,7 +104,7 @@ CATALOG: dict[str, Event] = {
             {"reason": ("name_taken", "slash_in_name", "no_parent")},
         ),
         # 每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生；按下重启的那一刻另记 kernel.restarted，它带着门。
-        Event("kernel.launched", INFO, "拉起", ("kernel", "launch", "pid", "seconds")),
+        Event("kernel.launched", INFO, "拉起", ("kernel", "launch", "pid", "python", "ipython", "seconds")),
         Event("kernel.restarted", INFO, "按下重启", ("kernel", "door", "launch")),
         Event("kernel.launch_failed", WARNING, "起不来", ("kernel", "launch", "stale")),
         Event("kernel.died", WARNING, "进程自己退出了", ("kernel", "launch", "code")),

@@ -122,7 +122,8 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 ``create(name: str, cwd: str | None = None, parent: str | None = None) -> None``
    申请一个 kernel：当场在 Runtime 里打开 kernel 对象，状态 ``starting``，再由监督拉起进程。身份是 ``name``；给了
    ``parent`` 时是 ``parent/name``，它放进 ``parent`` 那个 kernel 的组（见“一组 kernel”）。
-   ``cwd`` 是 kernel 的工作目录，省略时取守护者此刻的工作目录；相对路径按守护者的工作目录解析。
+   ``cwd`` 是 kernel 的工作目录，省略时取守护者此刻的工作目录；相对路径按守护者的工作目录解析。它成为 kernel 对象的
+   ``start_dir`` 与最初的 ``cwd``。
    三个参数的标题是“名字”“工作目录”与“放进哪一组”。
 
    * 身份已被占用（包括 ``daemon``、``board`` 与 ``presence``）时抛 ``NameTakenError``：``名字 build 已经在用``（组里的写完整身份，
@@ -203,10 +204,19 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
      - 进程的此刻
    * - ``cwd``
      - ``str``
-     - 工作目录（绝对路径）
+     - 此刻的工作目录（绝对路径）：``%cd``、``os.chdir`` 都改它。读的是 ``/proc/<进程号>/cwd``：这一生就绪时监督读一次，
+       每一格、每一眼与每个监视结束时读者读一次（见“读者的翻译”），变了才改；就绪时读不到取 ``start_dir``，结束时读不到
+       不改。目录被删掉时照 ``/proc`` 原样带着 `` (deleted)``
+   * - ``start_dir``
+     - ``str``
+     - 申请时定下的工作目录（绝对路径），每一生从这里开始，重启回到这里
    * - ``pid``
      - ``int | None``
      - kernel 进程号；进程不在时为 None。重启中仍是旧一生的，新一生就绪时换成新的
+   * - ``python``、``ipython``
+     - ``str | None``
+     - 这一生的 Python 与 IPython 版本（``"3.13.16"``、``"9.19.1"``），就绪时取自这一生在 control 通道上答的 ``kernel_info``
+       （``language_info.version``、``implementation_version``）；与 ``pid`` 同一条，重启中仍是旧一生的；还没有一生就绪过时为 None
    * - ``launch``
      - ``int``
      - 第几次拉起：申请时为 1，每次 ``restart`` 加一。重启不归零的票号与它无关
@@ -237,8 +247,8 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
      - ``str | None``
      - 进程为什么起不来或为什么不在了
 
-每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、进程号、最近一格、
-第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的
+每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、起始目录、进程号、Python、
+IPython、最近一格、第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的
 每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 里字那一支标了文法 ``ansi``
 （终端输出，带着程序自己的颜色；检查器画不出字与图的并集，这三个字段在检查器里是原始的 JSON）；``Cell`` 的 ``source`` 标了文法 ``python``。
 
@@ -691,6 +701,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
      - ``Notice(text, speaker, budget, registered, spoke)``，后四样取自约定的 metadata（见“kernel 里”）；同一个 bundle
        里的 ``text/plain`` 不另成输出
+   * - 不是消息：译出 ``CellFinished`` 或 ``WatchFinished`` 之后
+     - ``WorkingDirectory(path)``，读者读 ``/proc/<进程号>/cwd``；进程已经不在、读不到时不出
 
 父消息号对不上任何地址的消息（例如就绪探测的 ``kernel_info``）丢弃；notice 不看父消息号。
 
@@ -1113,7 +1125,9 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
        kernel 一行 ``  名字  状态  工作目录  最后操作 MM-DD HH:MM``（有 ``error`` 时状态写成 ``状态：error``），一个都没有时一行
        ``  （没有）``。给了 ``name``：
        ``create`` 时照 ``daemon`` 的 ``create(name, cwd, parent)`` 申请，身份是 ``parent/name``；把它（名字与那一生）设为这个会话的
-       默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了NAME（状态，工作目录）。……`` 或 ``设为默认：NAME（……）。……``
+       默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了NAME（状态）。……`` 或 ``设为默认：NAME（状态）。……``，
+       空一行接开场白：``Python 3.13.16 · IPython 9.19.1``（``python`` 为 None 时没有这一行）、``解释器    <daemon 的 python>``、
+       ``工作目录  <cwd>``，``cwd`` 与 ``start_dir`` 不同时后面接 ``（开在 <start_dir>，重启回到那里）``
    * - ``cell(source)``、``look(source)``
      - 交给格子头 ``--kernel`` 指的那一台，不写时交给会话的默认；照 ``kernel_wait.cell``、``look`` 交并等，交回醒来那一页，
        照 ``Wakeup.blocks()`` 的块交出：文字块是 ``TextContent``，图是 ``ImageContent``（``data`` 是 base64 原样，``mimeType``

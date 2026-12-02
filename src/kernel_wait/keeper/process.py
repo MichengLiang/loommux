@@ -108,6 +108,7 @@ class KernelProcess:
         self._client: AsyncKernelClient | None = None
         self._life: Path | None = None
         self._subshell: str | None = None
+        self._versions: tuple[str, str] | None = None
 
     @property
     def started(self) -> bool:
@@ -134,6 +135,19 @@ class KernelProcess:
     def history(self) -> Path:
         """这一生的历史库。每一生用同一个路径：上一生的在这一生开机之前已经删掉。"""
         return self._history
+
+    @property
+    def versions(self) -> tuple[str, str]:
+        """这一生的 Python 与 IPython 版本，就绪时问来的。"""
+        assert self._versions is not None, "进程还没有就绪"
+        return self._versions
+
+    def cwd(self) -> str | None:
+        """进程此刻的工作目录，读 ``/proc``：不要 kernel 配合，前台正忙、kernel 卡住也读得到。进程已经不在时为 None。"""
+        try:
+            return os.readlink(f"/proc/{self.pid}/cwd")
+        except OSError:
+            return None
 
     async def start(self) -> None:
         await self._spawn()
@@ -218,12 +232,13 @@ class KernelProcess:
             raise
         self._life = _own_scope(self.pid)
         self._subshell = await self._open_subshell()
+        self._versions = await self._kernel_info()
 
     async def _open_subshell(self) -> str:
         """在 control 通道上申请一个子壳，交回它的编号。子壳属于这一生：进程重启或退出，它随之不在。
 
-        control 通道上只有守护者自己的这一个请求（中断是信号，看板读 cgroup），读者也不读它，所以下一条回答就是它的；
-        仍按父消息号核对，认错了宁可失败。
+        control 通道上只有守护者自己就绪时问的这几个请求，一次一个（中断是信号，看板读 cgroup），读者也不读它，所以下一条
+        回答就是它的；仍按父消息号核对，认错了宁可失败。
         """
 
         request = self.client.session.msg("create_subshell_request", {})
@@ -232,6 +247,19 @@ class KernelProcess:
         if reply["parent_header"].get("msg_id") != request["header"]["msg_id"] or reply["content"].get("status") != "ok":
             raise RuntimeError(f"kernel 没开出子壳：{reply['content']}")
         return reply["content"]["subshell_id"]
+
+    async def _kernel_info(self) -> tuple[str, str]:
+        """这一生的 Python 与 IPython 版本：Jupyter 前端连上 kernel 时问的 ``kernel_info``，同样走 control 通道。
+
+        ``wait_for_ready`` 在 shell 上问过一次、把回答丢了；读者读 shell，就绪以后再在那里问，回答会落到读者手里。
+        """
+
+        request = self.client.session.msg("kernel_info_request", {})
+        self.client.control_channel.send(request)
+        reply = await self.client.get_control_msg(timeout=READY_SECONDS)
+        if reply["parent_header"].get("msg_id") != request["header"]["msg_id"]:
+            raise RuntimeError(f"kernel 没答 kernel_info：{reply['content']}")
+        return reply["content"]["language_info"]["version"], reply["content"]["implementation_version"]
 
     async def stop(self) -> None:
         """停下进程，收掉这一生派生的全部进程，删掉它的连接文件、套接字与历史库。重复调用无事。"""

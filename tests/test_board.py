@@ -142,7 +142,7 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
         runtime.attach(
             runtime.views("build", summary_of), into=partial(instance._see, "build"), on_complete=partial(instance._gone, "build")
         )
-        await runtime.submit(kernel._ready, 1, 4242, HISTORY)
+        await runtime.submit(kernel._ready, 1, 4242, HISTORY, ("3.13", "9.0"), None)
 
         async def until(check: Any) -> dict[str, Any]:
             with anyio.fail_after(5):

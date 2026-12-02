@@ -582,7 +582,7 @@ class _Overtaken:
         await self._runtime.submit(self._kernel._accept, 1, CellFinished(ticket, "ok", None))
         if self._restart:
             await self._handle.restart()
-            await self._runtime.submit(self._kernel._ready, 2, 4343, self._library)
+            await self._runtime.submit(self._kernel._ready, 2, 4343, self._library, ("3.13", "9.0"), None)
         await self._handle.submit("later")
         return ticket
 
@@ -591,7 +591,7 @@ class _Overtaken:
 async def _overtaken(library: Path, *, restart: bool = False) -> AsyncIterator[ObjectHandle[Any]]:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         kernel = objects.open("build", Kernel(name="build", cwd="/work"))
-        await runtime.submit(kernel._ready, 1, 4242, library)
+        await runtime.submit(kernel._ready, 1, 4242, library, ("3.13", "9.0"), None)
         handle = await client.get("build")
         yield cast("ObjectHandle[Any]", _Overtaken(handle, runtime, kernel, library, restart=restart))
 
@@ -682,7 +682,7 @@ def test_an_alarm_is_said_in_one_place_or_defaults_to_ten_seconds() -> None:
 async def _kernel() -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         kernel = objects.open("build", Kernel(name="build", cwd="/work"))
-        await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"))
+        await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None)
         yield runtime, kernel, await client.get("build")
 
 
@@ -744,7 +744,7 @@ async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() ->
         handle = await client.get("build")
         woke = await waits_then(
             lambda: waiting.wait(handle, timeout=60, silence=60),
-            lambda: runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite")),
+            lambda: runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None),
         )
     assert (woke.reason, woke.state["status"]) == ("reached", "idle")
 
@@ -758,7 +758,7 @@ async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_agai
         await handle.restart()
         woke = await waits_then(
             lambda: waiting.wait(handle, timeout=60, silence=60),
-            lambda: runtime.submit(kernel._ready, 2, 4343, Path("/nonexistent/history.sqlite")),
+            lambda: runtime.submit(kernel._ready, 2, 4343, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None),
         )
     assert (woke.reason, woke.state["status"], woke.state["pid"]) == ("reached", "idle", 4343)
     assert repr(woke) == "kernel 空闲，这一生还没交过格子"

@@ -69,7 +69,7 @@
 
 ``events.py`` [T]
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
-   :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice
+   :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice, WorkingDirectory
    :R: → segments.py
    :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
@@ -458,7 +458,7 @@
    :S: ``-``
 
 ``test_environment.py`` [T]
-   :F: 守护者拉起每一生时交给它的名字与地址（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。
+   :F: 每一生的环境：守护者交给它的名字与地址，kernel 对象上它的版本、此刻的工作目录与起始目录。
    :A: ``-``
    :R: → kernel_wait/
    :R: ← ``-``

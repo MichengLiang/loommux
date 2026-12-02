@@ -160,7 +160,8 @@ async def _tend(
     的那一生，结束时摘掉自己记的那一项。
     """
 
-    cwd = str((await runtime.snapshot(name))["cwd"])
+    # 每一生从申请时定下的目录开始：重启回到那里，不是上一生最后 %cd 到的地方。
+    cwd = str((await runtime.snapshot(name))["start_dir"])
     # 这个任务与它起的读者、退出监听里写的日志都带上是哪台 kernel（Hypermorph 起任务时复制调用者的上下文）。
     logs.KERNEL.set(name)
     process = KernelProcess(name=name, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)))
@@ -247,7 +248,7 @@ class _Tending:
         if self._listening is not None and process.life is not None:
             self._life = self._lives[self._name] = Life(launch, process.life)
             # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
-            await self._runtime.submit(self._kernel._ready, launch, process.pid, process.history)
+            await self._runtime.submit(self._kernel._ready, launch, process.pid, process.history, process.versions, process.cwd())
 
 
 async def _launch(
@@ -271,7 +272,17 @@ async def _launch(
             await process.stop()
         await runtime.submit(kernel._failed, launch, f"{type(error).__name__}: {error}")
         return None
-    logs.event(_log, "kernel.launched", kernel=name, launch=launch, pid=process.pid, seconds=round(time.monotonic() - started, 3))
+    python, ipython = process.versions
+    logs.event(
+        _log,
+        "kernel.launched",
+        kernel=name,
+        launch=launch,
+        pid=process.pid,
+        python=python,
+        ipython=ipython,
+        seconds=round(time.monotonic() - started, 3),
+    )
     return _Listening(runtime, kernel, launch, process, tasks)
 
 
@@ -299,7 +310,7 @@ class _Listening:
         try:
             with self._scope, events:
                 async with anyio.create_task_group() as tasks:
-                    tasks.start_soon(pump, process.client, self.translator, events)
+                    tasks.start_soon(pump, process.client, self.translator, events, process.cwd)
                     tasks.start_soon(self._watch_exit, runtime, kernel, launch, process)
         except Exception as error:  # noqa: BLE001 - 舱壁：读者出错只结束这一台的这一生，不冒进守护者的任务组
             await _end(runtime, kernel, launch, process, "读这一生的消息", error)

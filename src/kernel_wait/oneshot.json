@@ -195,7 +195,7 @@
         ]
       }
     ],
-    "contract": "7f0608c3bb31ddc3889ee01786c064be24c20cb34ca1964e96399fb571877816",
+    "contract": "afb43942ea26acff804a9d25e1a5f131456bd24a34fe8b1f6afb50b62ab8b0d7",
     "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``kernel_wait`` 的 ``cell``、``look``、``wait``。"
   },
   "Presence": {

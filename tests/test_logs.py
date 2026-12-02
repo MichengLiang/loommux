@@ -515,7 +515,7 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
     start = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
     async with Runtime() as runtime, runtime.object_group() as objects:
         kernel = objects.open("build", Kernel(name="build", cwd="/work"))
-        await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"))
+        await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None)
         ticket = (await runtime.submit(kernel.submit, "x = 1\nx")).value
         await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1, at=start))
         await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None, at=start + timedelta(seconds=1.5)))

@@ -103,7 +103,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
 .. code-block:: text
 
-   16:04:05.286 INFO    守护者      kernel.launched     拉起  kernel=验收 launch=1 pid=462648 seconds=0.562
+   16:04:05.286 INFO    守护者      kernel.launched     拉起  kernel=验收 launch=1 pid=462648 python=3.13.16 ipython=9.19.1 seconds=0.562
    16:04:06.602 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=3 timeout=1.0 silence=5.0 ticket=cell-2 outcome=timeout seconds=1.004
    16:04:06.661 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=1 timeout=10.0 silence=10.0 outcome=refused reason=busy busy_with=cell-2 seconds=0.001
    16:04:18.956 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=2 timeout=30.0 silence=10.0 ticket=cell-4 outcome=abandoned seconds=0.95
@@ -193,7 +193,8 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``kernel.launched``
      - INFO
      - 监督的 ``_launch``（``launch`` 在每次拉起时更新，见下一节）
-     - kernel、launch、pid、seconds。每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生
+     - kernel、launch、pid、python、ipython、seconds。每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生；两个版本
+       是这一生的，复盘时看得出环境里的包哪天升级过
    * - ``kernel.restarted``
      - INFO
      - kernel 对象的 ``restart``（按下的那一刻）

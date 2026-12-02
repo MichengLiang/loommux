@@ -37,7 +37,17 @@ from hypermorph import (
 from IPython.core.history import HistoryAccessor
 
 from kernel_wait.contract import header, logs, segments
-from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
+from kernel_wait.contract.events import (
+    CellFinished,
+    CellOutput,
+    CellRunning,
+    Event,
+    Notice,
+    WatchFinished,
+    WatchOutput,
+    WatchStarted,
+    WorkingDirectory,
+)
 from kernel_wait.contract.refusals import OperatedSinceError, refusal
 from kernel_wait.keeper.notices import Ledger
 from kernel_wait.keeper.state import Cell, Entry, KernelStatus, Output, Watch, WatchName, wall_clock
@@ -59,8 +69,16 @@ class Kernel(LiveObject):
     public_errors = (OperatedSinceError,)
 
     status: Annotated[KernelStatus, Title("状态")] = "starting"
-    cwd: Annotated[str, Title("工作目录")] = ""
+    cwd: Annotated[
+        str,
+        Title("工作目录"),
+        Description("此刻的：%cd、os.chdir 都改它；就绪时与每一格、每一眼、每个监视结束时读一次"),
+    ] = ""
+    start_dir: Annotated[str, Title("起始目录"), Description("申请时定下的工作目录，每一生从这里开始，重启回到这里")] = ""
     pid: Annotated[int | None, Title("进程号")] = None
+    # 版本属于这一生：每一生重新导入，两生之间环境里的包可能升级了。与 pid 一样，重启中仍是旧一生的。
+    python: Annotated[str | None, Title("Python"), Description("这一生的 Python 版本；还没有一生就绪过时为空")] = None
+    ipython: Annotated[str | None, Title("IPython"), Description("这一生的 IPython 版本；还没有一生就绪过时为空")] = None
     # 监督读的投影不变时不产出：连按两次重启，两次的“重启中”一模一样，带上次数才认得出第二次；结论与事件也凭它认出
     # 自己是不是旧一生的。
     launch: Annotated[int, Title("第几次拉起"), Description("申请时为 1，每次重启加一"), Ge(1)] = 1
@@ -95,6 +113,7 @@ class Kernel(LiveObject):
         # 就是它，经过这个对象的每扇门都在这里挡住“写着交给另一台”的一格。
         self._name = name
         self.cwd = cwd
+        self.start_dir = cwd
         # 子 kernel 的父 kernel 是哪一生：名字说出属于哪一组，说不出是哪一次。守护者看目录时，这一生不在了就连带回收它，
         # 同名再开的新父 kernel 不认旧的孩子。不进状态：它是守护者的接线。
         self._parent = parent
@@ -345,16 +364,22 @@ class Kernel(LiveObject):
             case CellRunning():
                 self._running(event)
             case CellOutput(ticket, piece):
-                if self._current(ticket) is not None:
-                    segments.append(self.output, piece)
-                elif self._glancing(ticket) is not None:
-                    segments.append(self.glance_output, piece)
+                self._output(ticket, piece)
             case CellFinished():
                 self._finished(event)
             case WatchStarted() | WatchOutput() | WatchFinished():
                 self._watch_event(event)
             case Notice():
                 self._hear(event)
+            case WorkingDirectory(path):
+                if path != self.cwd:
+                    self.cwd = path
+
+    def _output(self, ticket: str, piece: segments.Segment) -> None:
+        if self._current(ticket) is not None:
+            segments.append(self.output, piece)
+        elif self._glancing(ticket) is not None:
+            segments.append(self.glance_output, piece)
 
     def _running(self, event: CellRunning) -> None:
         if (cell := self._slot(event.ticket)) is not None and cell["status"] == "queued":
@@ -402,14 +427,19 @@ class Kernel(LiveObject):
             speaker, tokens, budget = crossing
             logs.event(_log, "notice.over_budget", kernel=self._name, speaker=speaker, over=tokens - budget)
 
-    def _ready(self, launch: int, pid: int, history: Path) -> None:
-        """进程启动或重启完成，这一生的历史库在 ``history``。重启前还没结束的格子与监视随旧进程消失。"""
+    def _ready(self, launch: int, pid: int, history: Path, versions: tuple[str, str], cwd: str | None) -> None:
+        """进程启动或重启完成，这一生的历史库在 ``history``，Python 与 IPython 版本是 ``versions``，此刻在 ``cwd``（读不到时为 None）。
+
+        重启前还没结束的格子与监视随旧进程消失。"""
 
         # 这一次拉起已经记为没了（进程在就绪之前就退出，或守护者读它的消息出了错）：就绪来得晚，不复活它。
         if launch != self.launch or self.status == "dead":
             return
         self._lose()
         self.pid = pid
+        self.python, self.ipython = versions
+        # 开机文件可能 chdir：此刻在哪读进程的；读不到时这一生是从起始目录起来的，上一生 %cd 到的地方不是此刻。
+        self.cwd = self.start_dir if cwd is None else cwd
         self._history = history
         self.error = None
         # 新的一生还没交过格子：上一生留下的最近一格、最近一眼与它们的输出不是此刻（kernel-wait#011）。按票号等它们的人在按下

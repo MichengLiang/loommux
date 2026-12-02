@@ -6,7 +6,9 @@
 """
 
 import inspect
+import platform
 import re
+import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
@@ -14,6 +16,7 @@ from typing import Any, cast
 
 import anyio
 import doors
+import IPython
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
@@ -116,7 +119,14 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert not refused and listing.startswith("默认：还没有"), listing
 
         refused, said = await _call(session, "use", name="main", create=True, cwd=str(tmp_path))
-        assert not refused and said.startswith(f"申请了main（idle，{tmp_path}）"), said
+        # 换到一台 kernel，说一遍开场白：版本、解释器（守护者的）、此刻的工作目录（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+        opening = [f"Python {platform.python_version()} · IPython {IPython.__version__}", f"解释器    {sys.executable}"]
+        assert not refused and said.splitlines() == [
+            "申请了main（idle）。这个会话的 cell、look、wait 不写 --kernel 时交给它。",
+            "",
+            *opening,
+            f"工作目录  {tmp_path}",
+        ], said
         refused, page = await _call(session, "cell", source="print(1)")
         assert not refused and re.fullmatch(r"In \[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]) and page.splitlines()[1:] == ["1"], (
             page
@@ -139,6 +149,23 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         number = int(re.match(r"In \[(\d+)\]", text.text)[1])  # pyright: ignore[reportOptionalSubscript]
         blocks = await _blocks(session, "look", source=f"Outputs.raw({number})[1]")
         assert [block.type for block in blocks] == ["text", "image"] and blocks[1].data == picture.data, blocks
+
+        # 接上一台 %cd 过的：开场白说此刻在哪，以及重启回到哪里。没能启动的一台没有版本那一行。
+        assert not (await _call(session, "cell", source="%cd /"))[0]
+        refused, said = await _call(session, "use", name="main")
+        assert not refused and said.splitlines()[2:] == [*opening, f"工作目录  /（开在 {tmp_path}，重启回到那里）"], said
+        refused, said = await _call(session, "use", name="broken", create=True, cwd=str(tmp_path / "nowhere"))
+        assert (
+            not refused
+            and said.startswith("申请了broken（failed")
+            and said.splitlines()[-2:]
+            == [
+                opening[1],
+                f"工作目录  {tmp_path / 'nowhere'}",
+            ]
+        ), said
+        assert not any(line.startswith("Python ") for line in said.splitlines()), said
+        assert not (await _call(session, "use", name="main"))[0]
 
         # 申请一个孩子，默认随之换到孩子；往主 kernel 交一格写 --kernel，不换默认。
         refused, said = await _call(session, "use", name="kid", create=True, parent="main")

@@ -1,10 +1,16 @@
-"""守护者拉起每一生时交给它的名字与地址（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。
+"""每一生的环境：守护者交给它的名字与地址，kernel 对象上它的版本、此刻的工作目录与起始目录。
+
+见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`、:ref:`kernel 对象只放此刻`。
 
 起真实的守护者与 kernel。
 
-证明的规格：:ref:`对象 daemon`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`。
+证明的规格：:ref:`对象 daemon`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`、:ref:`读者的翻译`。
 """
 
+import platform
+from typing import Any
+
+import IPython
 import pytest
 
 import kernel_wait
@@ -51,3 +57,30 @@ async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: 
             assert (await handle.snapshot())["cwd"] == str(expected)
             woke = await kernel_wait.cell(handle, "import os; print(os.getcwd(), os.environ.get('PYTHONUNBUFFERED'))", timeout=30)
             assert woke.output == f"{expected} 1\n"
+
+
+async def test_each_life_knows_its_versions_and_where_it_stands_now(tmp_path, daemon) -> None:
+    # 版本是这一生答的 kernel_info；工作目录是此刻的，格子里的 %cd、一眼里的 os.chdir 之后读者在结束时读 /proc 跟上，
+    # 起始目录不动；重启回到起始目录。工作目录的事件接在结束事件后面，所以等它落下，不在格子醒来的那一刻读。
+    for sub in ("a", "b"):
+        (tmp_path / sub).mkdir()
+
+    def at(path: object) -> Any:
+        return lambda state: state["cwd"] == str(path)
+
+    async with daemon() as hosted:
+        build = await hosted.kernel(cwd=tmp_path)
+        state = await build.snapshot()
+        assert (state["python"], state["ipython"]) == (platform.python_version(), IPython.__version__)
+        assert state["cwd"] == state["start_dir"] == str(tmp_path)
+
+        await kernel_wait.cell(build, f"%cd {tmp_path / 'a'}", timeout=30)
+        assert (await kernel_wait.wait(build, at(tmp_path / "a"), timeout=10)).reason == "reached"
+        await kernel_wait.look(build, f"import os; os.chdir({str(tmp_path / 'b')!r})", timeout=30)
+        assert (await kernel_wait.wait(build, at(tmp_path / "b"), timeout=10)).reason == "reached"
+        assert (await build.snapshot())["start_dir"] == str(tmp_path)
+
+        await build.restart()
+        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+        state = await build.snapshot()
+        assert (state["launch"], state["cwd"], state["python"]) == (2, str(tmp_path), platform.python_version())

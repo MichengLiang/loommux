@@ -83,4 +83,11 @@ class Notice:
     spoke: tuple[str, ...] = ()
 
 
-type Event = CellRunning | CellOutput | CellFinished | WatchStarted | WatchOutput | WatchFinished | Notice
+@dataclass(frozen=True)
+class WorkingDirectory:
+    """进程此刻的工作目录。不出自消息：读者在一格、一眼或一个监视结束时读 ``/proc/<进程号>/cwd``，接在那个结束事件后面交来。"""
+
+    path: str
+
+
+type Event = CellRunning | CellOutput | CellFinished | WatchStarted | WatchOutput | WatchFinished | Notice | WorkingDirectory

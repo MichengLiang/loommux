@@ -2,6 +2,9 @@
 
 kernel 发来的消息是外部输入：kernel 里跑的是使用者的代码，它能往 IOPub 发任何形状的消息。所以读者逐条防着，一条译不了
 就跳过它、写进日志，接着读下一条，与 kernel 里记录器的 ``_guarded`` 同一个做法（:ref:`一台出错，只淹这一台`）。
+
+一格、一眼或一个监视结束时，读者顺带读一次进程此刻的工作目录，接在结束事件后面交出（:ref:`kernel 对象只放此刻`）：
+``%cd`` 与 ``os.chdir`` 改的是进程的事实，没有消息说它。
 """
 
 from __future__ import annotations
@@ -15,14 +18,16 @@ from jupyter_client.asynchronous.client import AsyncKernelClient
 from jupyter_client.channels import AsyncZMQSocketChannel
 
 from kernel_wait.contract import logs
-from kernel_wait.contract.events import Event
+from kernel_wait.contract.events import CellFinished, Event, WatchFinished, WorkingDirectory
 from kernel_wait.contract.translator import Message, Translator
 
 _log = logging.getLogger(__name__)
 
 
-async def pump(client: AsyncKernelClient, translator: Translator, events: MemoryObjectSendStream[Event]) -> None:
-    """读两个通道，直到被取消；每条消息译出的事件依次送出。"""
+async def pump(
+    client: AsyncKernelClient, translator: Translator, events: MemoryObjectSendStream[Event], cwd: Callable[[], str | None]
+) -> None:
+    """读两个通道，直到被取消；每条消息译出的事件依次送出。``cwd`` 读进程此刻的工作目录，进程不在时为 None。"""
 
     async def read(channel: AsyncZMQSocketChannel, name: str, translate: Callable[[Message], list[Event]]) -> None:
         while True:
@@ -34,6 +39,8 @@ async def pump(client: AsyncKernelClient, translator: Translator, events: Memory
                 continue
             for event in translated:
                 events.send_nowait(event)
+            if any(isinstance(event, CellFinished | WatchFinished) for event in translated) and (path := cwd()) is not None:
+                events.send_nowait(WorkingDirectory(path))
 
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(read, client.iopub_channel, "iopub", translator.iopub)

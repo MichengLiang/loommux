@@ -113,7 +113,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
         """声明这个会话用哪台 kernel：申请一台新的并设为默认，把一台已有的设为默认，或者换一台。
 
         之后 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 不写 kernel 时都交给它。交回时它已经启动好
-        （至多等一分钟），接着就能交格子。
+        （至多等一分钟），接着就能交格子；交回这台 kernel 的开场白：Python 与 IPython 的版本、解释器、此刻的工作目录。
         """
 
         if name is None:
@@ -270,8 +270,22 @@ async def _use(sessions: Sessions, runtime: Runtime, name: str, *, create: bool,
             # 等它启动好是这扇门自己的事，不是使用者的一次 wait：直接用 Hypermorph 的等，不记请求的结局。
             await hypermorph.wait(handle, main_shell_settled(), timeout=_START_SECONDS, silence=_START_SECONDS)
             state = await _state(handle)
+        python = (await _state(await client.get(DAEMON_ID)))["python"]
     made = "申请了" if create else "设为默认："
-    return f"{made}{name}（{_status(state)}，{state['cwd']}）。这个会话的 cell、look、wait 不写 --kernel 时交给它。"
+    return f"{made}{name}（{_status(state)}）。这个会话的 cell、look、wait 不写 --kernel 时交给它。\n\n{_opening(state, python)}"
+
+
+def _opening(state: dict[str, Any], python: str) -> str:
+    """换到一台 kernel 时说的开场白：人从 IPython 的开场白读到的，加上人因为在场就知道的（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+
+    版本与工作目录是 kernel 对象的此刻，解释器是 ``daemon`` 对象上的常量：每一生都用守护者自己的解释器拉起。"""
+
+    lines = [] if state["python"] is None else [f"Python {state['python']} · IPython {state['ipython']}"]
+    lines.append(f"解释器    {python}")
+    # 重启以后相对路径按起始目录算：此刻在别处时说出来。
+    where = state["cwd"] if state["cwd"] == state["start_dir"] else f"{state['cwd']}（开在 {state['start_dir']}，重启回到那里）"
+    lines.append(f"工作目录  {where}")
+    return "\n".join(lines)
 
 
 async def _state(handle: ObjectHandle[Any]) -> dict[str, Any]:
