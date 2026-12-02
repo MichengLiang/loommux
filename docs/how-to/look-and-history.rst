@@ -32,8 +32,9 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
    Outputs[7].splitlines()[-40:]
    [line for line in Outputs[7].splitlines() if "FAILED" in line]
 
-醒来那一页说输出已省略时就这样读。在格子里读，读出来的照样按交付的规矩交到眼前，要整段就在那一格写 ``--full-output``；前台
-正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。
+醒来那一页说输出已省略时就这样读。读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼（或那一格）第一行写
+``%%loommux --full-output``；前台正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。一个监视的输出不在 ``Outputs`` 里，
+读它是 ``await watches["名字"].output()``，规则相同。
 
 ``Outputs[7]`` 是看得见的字，一张图在那里是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的 ``text/plain``）。图本身在
 ``Outputs.raw(7)`` 里：那一格原样的一串，字是 ``str``（带着转义码），图是 IPython 的 ``RichOutput``，会显示自己：

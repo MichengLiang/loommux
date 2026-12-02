@@ -33,13 +33,21 @@ def test_a_prompt_counts_lines_letters_and_size_of_the_visible_text() -> None:
     assert delivery.omitted_glance("x").splitlines()[0].startswith("输出已省略：1 行，1 字，1 B；")
 
 
-def test_a_cell_prompt_points_at_its_history_or_at_the_slot_when_it_has_no_number() -> None:
-    assert "Outputs[7]" in delivery.omitted_cell("x", 7) and "history(7, 7)" in delivery.omitted_cell("x", 7)
+def test_a_cell_prompt_gives_one_ready_action_per_situation_or_points_at_the_slot_without_a_number() -> None:
+    assert delivery.omitted_cell("x", 7).splitlines()[1:] == [
+        "原文都在 Outputs[7] 里，不用重跑这一格。",
+        "如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print(Outputs[7])。",
+        '如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 Outputs[7].splitlines()[-40:]、[l for l in Outputs[7].splitlines() if "Error" in l]，'
+        "再读需要的那一段。",
+        "如果事先就知道要完整读：交格子时第一行写 %%loommux --full-output。",
+    ]
     assert "kernel 对象的 output 上" in delivery.omitted_cell("x", None)
 
 
-def test_a_watch_prompt_says_how_to_register_it_for_full_output() -> None:
+def test_a_watch_prompt_reads_the_watch_itself_and_says_how_to_register_it_for_full_output() -> None:
     assert delivery.omitted_watch("x", "test").splitlines()[1:] == [
-        '原文在 kernel 对象的 watches["test"]["output"] 上，同名的新监视登记时覆盖它。',
-        '要一次读完，登记时写 watches.start("test", …, full_output=True)。',
+        '原文都在 await watches["test"].output() 里，不用重新登记。',
+        '如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print(await watches["test"].output())。',
+        '如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 (await watches["test"].output()).splitlines()[-40:]，再读需要的那一段。',
+        '如果事先就知道要完整读：登记时写 watches.start("test", …, full_output=True)。',
     ]

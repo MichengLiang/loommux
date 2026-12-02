@@ -94,7 +94,7 @@ def test_over_the_limit_the_whole_cell_with_its_pictures_becomes_the_notice() ->
     lines = repr(woke).splitlines()
     assert lines[1].startswith("输出已省略：6,001 行") and "1 张图" in lines[1], lines[1]
     assert any("Outputs.raw(4)" in line for line in lines), lines
-    assert lines[-1] == "要一次读完（连字带图），交格子时第一行写 %%loommux --full-output（程序里 full_output=True）。"
+    assert lines[-1] == "如果事先就知道要完整读（连字带图）：交格子时第一行写 %%loommux --full-output。"
     # --full-output：整格连图交出。
     whole = page([rows, FIGURE, rows], full_output=True).blocks()
     assert [type(block).__name__ for block in whole] == ["str", "Picture", "str"]
@@ -103,7 +103,7 @@ def test_over_the_limit_the_whole_cell_with_its_pictures_becomes_the_notice() ->
 def test_a_notice_without_pictures_reads_as_before() -> None:
     text = "row 1\n" * 3000
     assert delivery.omitted_cell(delivery.visible(text), 4).splitlines()[-1] == (
-        "要一次读完，交格子时第一行写 %%loommux --full-output（程序里 full_output=True）。"
+        "如果事先就知道要完整读：交格子时第一行写 %%loommux --full-output。"
     )
 
 

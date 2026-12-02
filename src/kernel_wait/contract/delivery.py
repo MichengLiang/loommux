@@ -109,49 +109,56 @@ def _both(pictures: int) -> str:
 def omitted_cell(text: str, number: int | None, pictures: int = 0) -> str:
     """一格的输出超了上界时交出的提示语；``text`` 是看得见的字，``number`` 是它的格子号，``pictures`` 是它有几张图。
 
-    整格换成提示语，图也在被换掉的那一格里（:ref:`交付：一格整段去留`）；有图时指向取回它们的地方。
+    整格换成提示语，图也在被换掉的那一格里（:ref:`交付：一格整段去留`）；有图时指向取回它们的地方。按读的人此刻的处境分路，
+    每条路一个现成的动作，都走看一眼（:ref:`交付：产出原样，交到读的人眼前那一次有上界`）。
     """
 
     if number is None:
         # 没有格子号的一格没开始执行过，不在这一生的历史里；原文只在槽位上。
-        where = "这一格不在这一生的历史里：原文在 kernel 对象的 output 上（Wakeup.output），下一格会覆盖它。"
-    else:
-        where = (
-            f"原文在这一生的历史里：kernel 里读 Outputs[{number}]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、"
-            f"不进历史），kernel 外面 history({number}, {number})。"
-        )
-    lines = [_summary(text, pictures), where]
-    if pictures and number is not None:
+        lines = [_summary(text, pictures), "这一格不在这一生的历史里：原文在 kernel 对象的 output 上（Wakeup.output），下一格会覆盖它。"]
+        if pictures:
+            lines.append("图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。")
+        lines.append(f"如果事先就知道要完整读{_both(pictures)}：交格子时第一行写 %%loommux --full-output。")
+        return "\n".join(lines)
+    read = f"Outputs[{number}]"
+    lines = [
+        _summary(text, pictures),
+        f"原文都在 {read} 里，不用重跑这一格。",
+        f"如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print({read})。",
+    ]
+    if pictures:
         lines.append(f"图在 Outputs.raw({number}) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。")
-    elif pictures:
-        lines.append("图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。")
-    lines.append(f"要一次读完{_both(pictures)}，交格子时第一行写 %%loommux --full-output（程序里 full_output=True）。")
+    lines += [
+        f"如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 {read}.splitlines()[-40:]、"
+        f'[l for l in {read}.splitlines() if "Error" in l]，再读需要的那一段。',
+        f"如果事先就知道要完整读{_both(pictures)}：交格子时第一行写 %%loommux --full-output。",
+    ]
     return "\n".join(lines)
 
 
 def omitted_glance(text: str, pictures: int = 0) -> str:
-    """一眼的输出超了上界时交出的提示语。"""
+    """一眼的输出超了上界时交出的提示语。一眼是查询，再看一眼没有代价，要完整读就再看一眼。"""
 
-    where = "这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。"
-    if pictures:
-        where = "这一眼不进历史：原文连同图在 kernel 对象的 glance_output 上（Wakeup.parts），下一眼会覆盖它。"
     return "\n".join(
         (
             _summary(text, pictures),
-            where,
-            f"要一次读完{_both(pictures)}，看的时候第一行写 %%loommux --full-output（程序里 full_output=True）。",
+            f"如果要完整读{_both(pictures)}：再看一眼，第一行写 %%loommux --full-output。",
+            "如果不确定要不要全读：在这一眼的代码里只取需要的那一段，切片、搜索用 Python。",
         )
     )
 
 
 def omitted_watch(text: str, name: str, pictures: int = 0) -> str:
-    """一个监视的输出超了上界时交出的提示语。"""
+    """一个监视的输出超了上界时交出的提示语；原文在 ``watches[name].output()``，路照一格的走。"""
 
-    what = "原文连同图" if pictures else "原文"
+    read = f'await watches["{name}"].output()'
     return "\n".join(
         (
             _summary(text, pictures),
-            f'{what}在 kernel 对象的 watches["{name}"]["output"] 上，同名的新监视登记时覆盖它。',
-            f'要一次读完{_both(pictures)}，登记时写 watches.start("{name}", …, full_output=True)。',
+            f"原文都在 {read} 里，不用重新登记。",
+            f"如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print({read})"
+            + ("（图处是占位符）。" if pictures else "。"),
+            f"如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 ({read}).splitlines()[-40:]，再读需要的那一段。",
+            f'如果事先就知道要完整读{_both(pictures)}：登记时写 watches.start("{name}", …, full_output=True)。',
         )
     )

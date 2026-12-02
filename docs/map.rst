@@ -27,7 +27,7 @@
    :F: kernel-wait：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``cli.py`` [M]
@@ -67,6 +67,13 @@
    :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, test_groups.py, test_kernel.py, test_recycling.py, test_selection.py
    :S: ``-``
 
+``segments.py`` [S]
+   :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
+   :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
+   :R: → ``-``
+   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, test_kernel.py, test_pictures.py, test_reader.py
+   :S: ``-``
+
 ``names.py`` [T]
    :F: 守护者、kernel 与命令行共用的几个名字：两个环境变量与三个固定的对象身份。
    :A: NAME_VARIABLE, URL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID
@@ -74,18 +81,11 @@
    :R: ← cli.py, attendance.py, tools.py, kernels.py, application.py, process.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py
    :S: ``-``
 
-``segments.py`` [S]
-   :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
-   :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
-   :R: → ``-``
-   :R: ← events.py, translator.py, history.py, kernel.py, state.py, conditions.py, page.py, test_kernel.py, test_pictures.py, test_reader.py
-   :S: ``-``
-
 ``delivery.py`` [S]
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
    :R: → ``-``
-   :R: ← history.py, in_kernel/sideband.py, notices.py, page.py, test_delivery.py, test_kernel.py, test_pictures.py
+   :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, test_kernel.py, test_pictures.py, test_waiting.py
    :S: ``-``
 
 ``contract/header.py`` [M]
@@ -255,10 +255,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``watches.py`` [S]
+``watches.py`` [M]
    :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.watches``）。
    :A: Watch, Watches, load_ipython_extension
-   :R: → in_kernel/sideband.py
+   :R: → delivery.py, segments.py, in_kernel/sideband.py
    :R: ← ``-``
    :S: ``-``
 
@@ -534,6 +534,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``test_omitted.py`` [T]
+   :F: 输出超了上界时的提示语，照它写的做就拿得回原文（:ref:`交付：产出原样，交到读的人眼前那一次有上界`）。
+   :A: ``-``
+   :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
 ``test_organization.py`` [S]
    :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
    :A: ``-``
@@ -635,7 +642,7 @@
 ``test_waiting.py`` [L]
    :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`kernel-wait 规格::观察者的等`）。
    :A: ``-``
-   :R: → events.py, kernel.py, conditions.py, waiting.py
+   :R: → delivery.py, events.py, kernel.py, conditions.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 

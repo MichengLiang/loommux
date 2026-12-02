@@ -13,6 +13,7 @@ import pytest
 from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runtime, modifies
 from IPython.core.history import HistoryAccessor
 
+from kernel_wait.contract import delivery
 from kernel_wait.contract.events import CellFinished, CellRunning, WatchFinished, WatchOutput, WatchStarted
 from kernel_wait.keeper.kernel import Kernel
 from kernel_wait.observer import conditions, waiting
@@ -266,8 +267,7 @@ def test_a_watch_over_the_limit_is_delivered_as_its_prompt_unless_it_was_registe
         "cell-1",
         "watch test · RuntimeError: boom:",
         "输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
-        '原文在 kernel 对象的 watches["test"]["output"] 上，同名的新监视登记时覆盖它。',
-        '要一次读完，登记时写 watches.start("test", …, full_output=True)。',
+        *delivery.omitted_watch(ROWS, "test").splitlines()[1:],
     ]
     state["watches"]["test"]["full_output"] = True
     whole = repr(waiting.Wakeup("reached", state, ticket="cell-1", watches=("test",))).splitlines()
@@ -343,9 +343,7 @@ def test_a_finished_cell_over_the_limit_is_delivered_as_a_prompt_while_its_outpu
     assert repr(woke).splitlines() == [
         "In [4] · ZeroDivisionError: division by zero:",
         "输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
-        "原文在这一生的历史里：kernel 里读 Outputs[4]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、不进历史），"
-        "kernel 外面 history(4, 4)。",
-        "要一次读完，交格子时第一行写 %%loommux --full-output（程序里 full_output=True）。",
+        *delivery.omitted_cell(ROWS, 4).splitlines()[1:],
     ]
     assert woke.output == ROWS
 
@@ -433,8 +431,8 @@ def test_a_look_over_the_limit_points_at_its_own_output() -> None:
     }
     assert repr(waiting.Wakeup("reached", state, slot="glance")).splitlines()[1:] == [
         "输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
-        "这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。",
-        "要一次读完，看的时候第一行写 %%loommux --full-output（程序里 full_output=True）。",
+        "如果要完整读：再看一眼，第一行写 %%loommux --full-output。",
+        "如果不确定要不要全读：在这一眼的代码里只取需要的那一段，切片、搜索用 Python。",
     ]
 
 

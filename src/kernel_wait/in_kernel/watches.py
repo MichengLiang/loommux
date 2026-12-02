@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import anyio
 from IPython.display import display
 
+from kernel_wait.contract import delivery, segments
 from kernel_wait.in_kernel import sideband
 
 if TYPE_CHECKING:
@@ -37,13 +38,14 @@ type WatchStatus = Literal["running", "ok", "error", "cancelled"]
 class Watch:
     """一个已登记的监视。``status`` 与 ``result`` 在它结束时写入。"""
 
-    def __init__(self, name: str, awaitable: Awaitable[Any], *, full_output: bool) -> None:
+    def __init__(self, name: str, awaitable: Awaitable[Any], *, full_output: bool, registry: Watches) -> None:
         self.name = name
         self.msg_id = f"watch-{uuid.uuid4().hex}"
         self.full_output = full_output
         self.status: WatchStatus = "running"
         self.result: Any = None
         self._awaitable = awaitable
+        self._registry = registry
         self._scope = anyio.CancelScope()
         # 监视跑在登记它的主壳格子所在的那个事件循环上；取消要送回这个循环。
         self._loop = asyncio.get_running_loop()
@@ -61,6 +63,22 @@ class Watch:
         # selector 上没人叫醒，要等它因为别的事醒来（kernel-wait#010）；call_soon_threadsafe 排进去并叫醒它。
         self._loop.call_soon_threadsafe(self._scope.cancel)
 
+    async def output(self) -> str:
+        """这个监视看得见的全部输出（打印的、展示的与不为 None 的返回值），一个字符串；与 ``Outputs[n]`` 同一条规则：图处是它的占位符。
+
+        醒来那一页说它的输出已省略时，就这样读；读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼第一行写
+        ``%%loommux --full-output``::
+
+            %%loommux --full-output
+            print(await watches["test"].output())
+
+        还在跑的也读得到，是它此刻攒下的。它连回守护者去取，所以要 ``await``；主壳、监视与看一眼里都能读。
+
+        :raises LookupError: 这个名字下已经是后来登记的监视，它的输出取代了这一个的。
+        :raises RuntimeError: 守护者没有交出地址，连不回去。
+        """
+        return await self._registry._output_of(self)
+
     def __repr__(self) -> str:
         return f"<Watch {self.name!r} {self.status}>"
 
@@ -74,6 +92,7 @@ class Watches:
         watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
         watches                                     # 各监视的名字与状态
         watches["test"].status, watches["test"].result
+        print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
         watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
     等它：之后 ``wait`` 点名 ``test``，它结束就醒，已经结束的立即醒；中间照常交别的格子。交登记它的那一格时写
@@ -116,7 +135,7 @@ class Watches:
             if inspect.iscoroutine(awaitable):
                 awaitable.close()  # 不会再有人等它；不关掉，解释器会报"协程从未被等待"
             raise ValueError(f"监视 {name!r} 还在运行：先取消它，或者换一个名字")
-        watch = Watch(name, awaitable, full_output=full_output)
+        watch = Watch(name, awaitable, full_output=full_output, registry=self)
         self._by_name[name] = watch
         # 发在登记它的那一格的父消息头下：读者凭它认出是哪一格登记的（格子头的 --watch 只认这一格登记的那一个）。
         sideband.send({"event": "registered", "name": name, "msg_id": watch.msg_id, "full_output": full_output})
@@ -162,6 +181,16 @@ class Watches:
 
     def __getitem__(self, name: str) -> Watch:
         return self._by_name[name]
+
+    async def _output_of(self, watch: Watch) -> str:
+        # 监视不进这一生的历史，输出在守护者那一侧这个 kernel 对象的槽里（:ref:`监视：格子只启动，活儿在事件循环上跑::推出的形状`）。
+        # 那里每个名字一个槽，同名的新登记取代旧的；这里的登记处按同一个顺序取代（start 先换登记处里的，再同步发出登记的
+        # 旁路消息），所以名字下还是它，槽里就是它的输出。
+        if self._by_name.get(watch.name) is not watch:
+            raise LookupError(f"监视 {watch.name!r} 的名字下已经是后来登记的那一个，守护者那里只留着它的输出")
+        kernels = self._shell.user_ns["Kernels"]
+        state = (await (await kernels.get(kernels.name)).snapshot()).to_dict()
+        return delivery.visible(segments.terminal(state["watches"][watch.name]["output"]))
 
     def __iter__(self) -> Iterator[Watch]:
         return iter(self._by_name.values())

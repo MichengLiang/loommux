@@ -910,39 +910,41 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   字盖掉这一行原来的，回车之后没写字就保留原来的；末尾没到齐的半截转义丢掉。规则与页面画终端输出相同，也是
   ``Outputs[n]`` 的规则。
 * 提示语，``<行数>``、``<字数>``、``<大小>`` 是看得见的字的（大小是 UTF-8 字节，写成 ``404 KiB`` 这样）。这一段有图时，第一行
-  的大小后面多 ``，<张数> 张图``，“要一次读完”写成“要一次读完（连字带图）”，另有下面写明的那一句：
+  的大小后面多 ``，<张数> 张图``，“要完整读”写成“要完整读（连字带图）”，另有下面写明的那一句：
 
   * 一格：
 
     .. code-block:: text
 
        输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
-       原文在这一生的历史里：kernel 里读 Outputs[<格子号>]（看得见的字；切片、搜索用 Python，看一眼去读不占前台、不进历史），kernel 外面 history(<格子号>, <格子号>)。
-       要一次读完，交格子时第一行写 %%loommux --full-output（程序里 full_output=True）。
+       原文都在 Outputs[<格子号>] 里，不用重跑这一格。
+       如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print(Outputs[<格子号>])。
+       如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 Outputs[<格子号>].splitlines()[-40:]、[l for l in Outputs[<格子号>].splitlines() if "Error" in l]，再读需要的那一段。
+       如果事先就知道要完整读：交格子时第一行写 %%loommux --full-output。
 
-    有图时在第二行之后多一行 ``图在 Outputs.raw(<格子号>) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。``
+    有图时在第三行之后多一行 ``图在 Outputs.raw(<格子号>) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。``
     没有格子号的一格（还没开始执行）第二行是 ``这一格不在这一生的历史里：原文在 kernel 对象的 output 上（Wakeup.output），下一格会覆盖它。``，
-    有图时接着一行 ``图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。``
+    有图时接着一行 ``图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。``，最后一行是“如果事先就知道要完整读”那一句。
 
   * 一眼：
 
     .. code-block:: text
 
        输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
-       这一眼不进历史：原文在 kernel 对象的 glance_output 上（Wakeup.output），下一眼会覆盖它。
-       要一次读完，看的时候第一行写 %%loommux --full-output（程序里 full_output=True）。
-
-    有图时第二行是 ``这一眼不进历史：原文连同图在 kernel 对象的 glance_output 上（Wakeup.parts），下一眼会覆盖它。``
+       如果要完整读：再看一眼，第一行写 %%loommux --full-output。
+       如果不确定要不要全读：在这一眼的代码里只取需要的那一段，切片、搜索用 Python。
 
   * 一个监视：
 
     .. code-block:: text
 
        输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
-       原文在 kernel 对象的 watches["<名字>"]["output"] 上，同名的新监视登记时覆盖它。
-       要一次读完，登记时写 watches.start("<名字>", …, full_output=True)。
+       原文都在 await watches["<名字>"].output() 里，不用重新登记。
+       如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print(await watches["<名字>"].output())。
+       如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 (await watches["<名字>"].output()).splitlines()[-40:]，再读需要的那一段。
+       如果事先就知道要完整读：登记时写 watches.start("<名字>", …, full_output=True)。
 
-    有图时第二行开头写“原文连同图”。
+    有图时第三行的 ``print(…)`` 后面多“（图处是占位符）”。
 
 * 环境的话：``notices`` 不为空时，最后是 ``<notice>`` 一行、每条一段（报告是多行的）、``</notice>`` 一行。只在画
   最近一格的那一页上有：一眼的那一页、画取回的那一格的那一页都没有，那时的 ``notices`` 属于别的格子。

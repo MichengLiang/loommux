@@ -197,8 +197,9 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
    Outputs[7].splitlines()[-40:]
    [line for line in Outputs[7].splitlines() if "FAILED" in line]
 
-醒来那一页说输出已省略时就这样读。在格子里读，读出来的照样按交付的规矩交到眼前，要整段就在那一格写 ``--full-output``；前台
-正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。
+醒来那一页说输出已省略时就这样读。读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼（或那一格）第一行写
+``%%loommux --full-output``；前台正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。一个监视的输出不在 ``Outputs`` 里，
+读它是 ``await watches["名字"].output()``，规则相同。
 
 ``Outputs[7]`` 是看得见的字，一张图在那里是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的 ``text/plain``）。图本身在
 ``Outputs.raw(7)`` 里：那一格原样的一串，字是 ``str``（带着转义码），图是 IPython 的 ``RichOutput``，会显示自己：
@@ -275,6 +276,7 @@ kernel 的命名空间里有 ``watches``：
        watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
        watches                                     # 各监视的名字与状态
        watches["test"].status, watches["test"].result
+       print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
        watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
    等它：之后 ``wait`` 点名 ``test``，它结束就醒，已经结束的立即醒；中间照常交别的格子。交登记它的那一格时写
@@ -316,7 +318,8 @@ kernel 的命名空间里有 ``watches``：
        [line for line in Outputs[12].splitlines() if "FAILED" in line]  # 找一个词
        Outputs.raw(12)[3]                                               # 作为最后一个表达式：那张图再显示一次
 
-   醒来那一页说输出太长、换成了提示语时，就这样读；读出来的照样按交付的规矩交到眼前，要整段就在那一格写 ``--full-output``。
+   醒来那一页说输出太长、换成了提示语时，就这样读；读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼（或那一格）
+   第一行写 ``%%loommux --full-output``。
 
    看得见的字与醒来那一页同一条规则：图处是它的 ``text/plain`` 占位符，转义与控制字符丢掉，回车之后再写的字盖掉这一行
    原来的（进度条只留最后一版）。正在跑的那一格也读得到，是它此刻攒下的；主壳与看一眼里都能读。只有这一生的格子：一眼
