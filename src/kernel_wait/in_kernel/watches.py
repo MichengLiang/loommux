@@ -33,6 +33,7 @@ from kernel_wait.in_kernel import sideband
 
 if TYPE_CHECKING:
     from ipykernel.zmqshell import ZMQInteractiveShell
+    from IPython.core.interactiveshell import ExecutionInfo, ExecutionResult
 
 type WatchStatus = Literal["running", "ok", "error", "cancelled"]
 
@@ -78,7 +79,7 @@ class Watch:
 
         还在跑的也读得到，是它此刻攒下的。它连回守护者去取，所以要 ``await``；主壳、监视与看一眼里都能读。
 
-        :raises LookupError: 这个名字下已经是后来登记的监视，它的输出取代了这一个的。
+        :raises LookupError: 它结束以后过了一格、已经退场；或者这个名字下已经是后来登记的监视，它的输出取代了这一个的。
         :raises RuntimeError: 守护者没有交出地址，连不回去。
         """
         return await self._registry._output_of(self)
@@ -95,13 +96,17 @@ class Watches:
         watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
         watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
         watches                                     # 各监视的名字与状态
-        watches["test"].status, watches["test"].result
+        test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
+        test.status, test.result
         print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
         watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
     等它：登记它的那一格就在等它，跑完就回来，闹钟先响就带着最后几行回来；之后 ``wait`` 点名 ``test`` 接着等，它结束就醒，
     已经结束的立即醒，中间照常交别的格子。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开，等它的那一页上
-    它单独一段；返回值也在 ``watches["test"].result``。
+    它单独一段；返回值也在交回的 Watch 上（``test.result``）。
+
+    结束的监视归它结束时正在跑的那一格，两格之间结束的归下一格；那一格过去、再交进来一格时，它从 ``watches`` 与守护者那里
+    一起退场，名字空出来。要结局，留着 ``start`` 交回的 Watch；要它结束时说一声，在它的代码里 ``kernel_wait.notify``。
 
     监视是 kernel 事件循环上的任务，与前台的格子共用这个事件循环。长时间的同步工作（``time.sleep``、一个跑很久的同步函数），
     不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。外部命令（测试、构建、训练）
@@ -125,6 +130,12 @@ class Watches:
         self._by_name: dict[str, Watch] = {}
         self._send, self._receive = anyio.create_memory_object_stream[Watch](math.inf)
         self._root: asyncio.Task[None] | None = None
+        # 退场与守护者同一条规矩（:ref:`kernel 对象只放此刻`）：格子里结束的，下一格开始时退场；两格之间结束的，再下一格。
+        # “格子在跑”这里看主壳的 pre_run_cell 到 post_run_cell。守护者看的是这一格的回复与 idle 都到了才算结束，比这里晚一点：
+        # 恰好落在两者之间结束的，这里多留一格，守护者那里已经退场，读它的输出时 _output_of 照实说。
+        self._running = False
+        self._leaving: list[Watch] = []
+        self._staying: list[Watch] = []
 
     def start(self, name: str, awaitable: Awaitable[Any], *, full_output: bool = False) -> Watch:
         """登记并启动一个监视，立即返回。在主壳的格子里调用。
@@ -191,22 +202,44 @@ class Watches:
                     start = frames.tb_next if frames is not None and frames.tb_next is not None else frames
                     traceback.print_exception(type(exception), exception, start)
             watch.status = outcome
+            (self._leaving if self._running else self._staying).append(watch)
             sideband.send({"event": "done", "name": watch.name, "status": outcome, "error": error})
         finally:
             self._shell.reset_thread_parent(tokens)
 
+    def _cell_starts(self, info: ExecutionInfo) -> None:
+        # 看一眼在子壳的线程里也触发 pre_run_cell，不进历史；开机文件的 exec_lines 也不进历史。守护者都不把它们算一格。
+        if threading.current_thread() is not threading.main_thread() or not info.store_history:
+            return
+        for watch in self._leaving:
+            if self._by_name.get(watch.name) is watch:
+                del self._by_name[watch.name]
+        self._leaving, self._staying = self._staying, []
+        self._running = True
+
+    def _cell_ends(self, result: ExecutionResult) -> None:
+        if threading.current_thread() is threading.main_thread() and result.info is not None and result.info.store_history:
+            self._running = False
+
     def __getitem__(self, name: str) -> Watch:
-        return self._by_name[name]
+        try:
+            return self._by_name[name]
+        except KeyError:
+            raise KeyError(f"没有叫 {name!r} 的监视：还没有登记，或结束以后过了一格已经退场；结局在 start 交回的 Watch 上") from None
 
     async def _output_of(self, watch: Watch) -> str:
         # 监视不进这一生的历史，输出在守护者那一侧这个 kernel 对象的槽里（:ref:`监视：格子只启动，活儿在事件循环上跑::推出的形状`）。
         # 那里每个名字一个槽，同名的新登记取代旧的；这里的登记处按同一个顺序取代（start 先换登记处里的，再同步发出登记的
         # 旁路消息），所以名字下还是它，槽里就是它的输出。
+        if watch.name not in self._by_name:
+            raise LookupError(f"监视 {watch.name!r} 结束以后过了一格，已经退场，守护者那里不再留着它的输出")
         if self._by_name.get(watch.name) is not watch:
             raise LookupError(f"监视 {watch.name!r} 的名字下已经是后来登记的那一个，守护者那里只留着它的输出")
         kernels = self._shell.user_ns["Kernels"]
         state = (await (await kernels.get(kernels.name)).snapshot()).to_dict()
-        return delivery.visible(segments.terminal(state["watches"][watch.name]["output"]))
+        if (slot := state["watches"].get(watch.name)) is None:
+            raise LookupError(f"监视 {watch.name!r} 结束以后过了一格，已经退场，守护者那里不再留着它的输出")
+        return delivery.visible(segments.terminal(slot["output"]))
 
     def __iter__(self) -> Iterator[Watch]:
         return iter(self._by_name.values())
@@ -222,4 +255,7 @@ def _root_ended(root: asyncio.Task[None]) -> None:
 
 
 def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
-    shell.push({"watches": Watches(shell)})
+    watches = Watches(shell)
+    shell.events.register("pre_run_cell", watches._cell_starts)
+    shell.events.register("post_run_cell", watches._cell_ends)
+    shell.push({"watches": watches})

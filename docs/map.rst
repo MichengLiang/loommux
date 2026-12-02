@@ -429,7 +429,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_cell_watches.py`` [T]
+``test_cell_watches.py`` [S]
    :F: cell 等这一格登记的监视、格子头（:ref:`格子头：提交与等待写在一起`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/

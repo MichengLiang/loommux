@@ -98,7 +98,12 @@ class Kernel(LiveObject):
         default_factory=list
     )
     watches: Annotated[
-        dict[WatchName, Watch], Title("监视"), Description("每个名字一个槽，同名的新监视覆盖旧的"), UpdateMode("mapping")
+        dict[WatchName, Watch],
+        Title("监视"),
+        Description(
+            "每个名字一个槽，同名的新监视覆盖旧的。结束的归它结束时正在跑的那一格，两格之间结束的归下一格；那一格过去、再交进来一格时退场"
+        ),
+        UpdateMode("mapping"),
     ] = state_field(default_factory=dict)
     notices: Annotated[
         list[Annotated[str, Multiline()]],
@@ -130,13 +135,15 @@ class Kernel(LiveObject):
         self._between = Ledger()
         # notices 末尾有几条是两格之间说的：交下一格时只留它们。
         self._held = 0
+        # 两格之间结束的监视（重启时丢了的也是）：它们归下一格，交下一格时留着，再下一格才退场。
+        self._carried: set[str] = set()
         # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
         # 碰头；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
         self._numbers: dict[str, int] = {}
         # 这一生的历史库：监督在这一生就绪时交来。路径由监督在事务外建的目录定，所以不在打开对象时给。
         self._history: Path | None = None
 
-    @modifies("cell", "output", "notices", "status", "touched")
+    @modifies("cell", "output", "notices", "watches", "status", "touched")
     def submit(
         self,
         source: Annotated[str, MinLen(1), Title("代码"), Language("python")],
@@ -145,6 +152,7 @@ class Kernel(LiveObject):
         """交一格。
 
         这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。环境的话只留两格之间说的那几句，随这一格交出去。
+        结束的监视退场，只留两格之间结束的，它们归这一格。
 
         第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
         ``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。
@@ -167,6 +175,11 @@ class Kernel(LiveObject):
         self.output = []
         self.notices = self.notices[len(self.notices) - self._held :]
         self._ledger, self._between, self._held = self._between, Ledger(), 0
+        # 退场的监视的结局与输出已经在等它的人醒来的那一页上，结局也在登记它的人留着的 Watch 上（kernel-wait 的
+        # :ref:`kernel 对象只放此刻`）；作业号这样不重名的名字，留着只会越积越多。
+        for name in [name for name, watch in self.watches.items() if watch["status"] != "running" and name not in self._carried]:
+            del self.watches[name]
+        self._carried = set()
         self.status = "busy"
         self.touched = wall_clock()
         logs.event(
@@ -411,6 +424,8 @@ class Kernel(LiveObject):
     def _watch_event(self, event: WatchStarted | WatchOutput | WatchFinished) -> None:
         match event:
             case WatchStarted(name, ticket, full_output, at):
+                # 名字下换成了新的：两格之间结束过的那一个已被取代，新的何时退场照它自己结束的时候算。
+                self._carried.discard(name)
                 self.watches[name] = Watch(
                     status="running", output=[], error=None, ticket=ticket, full_output=full_output, started=at, finished=None
                 )
@@ -430,7 +445,7 @@ class Kernel(LiveObject):
 
         格子跑着时说的归这一格；没有格子在跑时（两格之间、重启之后还没交格子）说的接在板的末尾，留到下一格。"""
 
-        if self.cell is not None and self.cell["status"] in _UNFINISHED:
+        if self._cell_running():
             ledger = self._ledger
             self.notices = ledger.hear(self.notices, notice)
         else:
@@ -460,7 +475,8 @@ class Kernel(LiveObject):
         self._history = history
         self.error = None
         # 新的一生还没交过格子：上一生留下的最近一格、最近一眼与它们的输出不是此刻（kernel-wait#011）。按票号等它们的人在按下
-        # 重启时已经醒来；读得慢、跳过了那一版的，读到空槽位，那一页照样说它丢了。监视按名字留着：点名等的人读得到它丢了。
+        # 重启时已经醒来；读得慢、跳过了那一版的，读到空槽位，那一页照样说它丢了。监视按名字留着：点名等的人读得到它丢了，
+        # 过了新一生的第一格才退场。
         # 环境的话只留两格之间说的（kernel-wait#021）：它们还没送到谁眼前，留给新一生的第一格；上一格跑着时说的随它过去了。
         self.cell = None
         self.output = []
@@ -529,8 +545,16 @@ class Kernel(LiveObject):
             )
 
     def _watch_ended(self, name: str, watch: Watch) -> None:
+        # 两格之间结束的归下一格：交下一格时留着。重启时丢了的也在这里，_lose 先把那一格记为丢了，所以它们同样归新一生的
+        # 第一格，点名等它的人在那之前读得到它随上一生丢了。
+        if not self._cell_running():
+            self._carried.add(name)
         seconds = _seconds(watch["started"], watch["finished"])
         logs.event(_log, "watch.finished", kernel=self._name, name=name, ticket=watch["ticket"], status=watch["status"], seconds=seconds)
+
+    def _cell_running(self) -> bool:
+        """此刻有没有格子在跑：看最近一格的槽位，不看 ``status``（重启中与刚就绪一样没有格子在跑）。环境的话与监视的结局按它归一格。"""
+        return self.cell is not None and self.cell["status"] in _UNFINISHED
 
     def _current(self, ticket: str) -> Cell | None:
         return self.cell if self.cell is not None and self.cell["ticket"] == ticket else None

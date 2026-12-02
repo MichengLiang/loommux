@@ -275,13 +275,17 @@ kernel 的命名空间里有 ``watches``：
        watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
        watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
        watches                                     # 各监视的名字与状态
-       watches["test"].status, watches["test"].result
+       test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
+       test.status, test.result
        print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
        watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
    等它：登记它的那一格就在等它，跑完就回来，闹钟先响就带着最后几行回来；之后 ``wait`` 点名 ``test`` 接着等，它结束就醒，
    已经结束的立即醒，中间照常交别的格子。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开，等它的那一页上
-   它单独一段；返回值也在 ``watches["test"].result``。
+   它单独一段；返回值也在交回的 Watch 上（``test.result``）。
+
+   结束的监视归它结束时正在跑的那一格，两格之间结束的归下一格；那一格过去、再交进来一格时，它从 ``watches`` 与守护者那里
+   一起退场，名字空出来。要结局，留着 ``start`` 交回的 Watch；要它结束时说一声，在它的代码里 ``kernel_wait.notify``。
 
    监视是 kernel 事件循环上的任务，与前台的格子共用这个事件循环。长时间的同步工作（``time.sleep``、一个跑很久的同步函数），
    不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。外部命令（测试、构建、训练）

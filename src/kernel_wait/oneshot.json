@@ -92,7 +92,7 @@
     "commands": [
       {
         "cli": "submit",
-        "help": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。环境的话只留两格之间说的那几句，随这一格交出去。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。\n\n交回：这一格的票号，例如 ``cell-3``。\n\n会抛出：\n    ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n这条命令只改动 cell、output、notices、status、touched。",
+        "help": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。环境的话只留两格之间说的那几句，随这一格交出去。\n结束的监视退场，只留两格之间结束的，它们归这一格。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。\n\n交回：这一格的票号，例如 ``cell-3``。\n\n会抛出：\n    ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n这条命令只改动 cell、output、notices、watches、status、touched。",
         "name": "submit",
         "parameters": [
           {

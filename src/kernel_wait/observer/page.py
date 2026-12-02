@@ -42,7 +42,7 @@ class Wakeup:
 
     ``cell`` 等监视（``watches``：点名的那几个，没点名时是这一格登记的全部）时，这一格之后为每个画一段，照它登记时说的
     ``full_output`` 交付；点名的这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait``
-    点名监视时只画监视：它们不认登记它的格子，名字下的那一个就画它，还没有登记时如实说。
+    点名监视时只画监视：它们不认登记它的格子，名字下的那一个就画它，名字下没有（还没有登记，或已经退场）时如实说。
 
     耗时：结束了的是 kernel 打下的结束减开始，还在跑的是醒来那一刻（``at``）减开始，所以这一页画的总是醒来时的样子。
 
@@ -200,7 +200,7 @@ class Wakeup:
     def _watch(self, name: str, pictures: bool) -> list[Item]:
         watch = self.state["watches"].get(name)
         if watch is None and self.ticket is None:
-            return [f"watch {name} · 还没有登记"]
+            return [f"watch {name} · 没有这个监视：还没有登记，或已经退场"]
         if watch is None or (self.ticket is not None and watch["ticket"] != self.ticket):
             return [f"watch {name} · 这一格没有登记它"]
         return self._section(f"watch {name}", watch, partial(delivery.omitted_watch, name=name), pictures)

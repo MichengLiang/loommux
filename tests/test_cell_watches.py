@@ -34,6 +34,30 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
         assert repr(again).splitlines()[-1] == "watch test · 这一格没有登记它"
 
 
+async def test_a_finished_watch_leaves_the_kernel_object_and_the_registry_together(idle_kernel) -> None:
+    # 结束的监视过了它那一格退场，守护者那一侧的槽与 kernel 里的登记处一起；登记的人留着句柄，结局照旧在（:ref:`kernel 对象只放此刻`）。
+    async with idle_kernel() as build:
+        # 格子里结束：这一格等它结束才往下走。cell 在 quick 结束时就醒（wait -n），那一格还在睡，等它空闲。
+        quick = "import anyio\nasync def quick():\n    return 7\nshort = watches.start('quick', quick())\nawait anyio.sleep(0.5)"
+        await kernel_wait.cell(build, quick, timeout=20)
+        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=20)).state["watches"]["quick"]["status"] == "ok"
+        # 两格之间结束：这一格登记完就结束，它半秒以后才结束。quick 归上一格，这一格交进来就退场。
+        late = "async def late():\n    await anyio.sleep(0.5)\n    return 42\nkept = watches.start('late', late());"
+        woke = await kernel_wait.cell(build, late, timeout=20)
+        assert sorted(woke.state["watches"]) == ["late"] and woke.state["watches"]["late"]["status"] == "ok", woke
+
+        woke = await kernel_wait.cell(build, "print(sorted(w.name for w in watches), kept.result, short.result)", timeout=20)
+        # late 在两格之间结束，归这一格，还在；kernel 里的登记处与守护者一致。
+        assert sorted(woke.state["watches"]) == ["late"], woke.state["watches"]
+        assert woke.output == "['late'] 42 7\n", woke
+
+        woke = await kernel_wait.cell(build, "print([w.name for w in watches], kept.status, kept.result)", timeout=20)
+        assert woke.state["watches"] == {}, woke.state["watches"]
+        assert woke.output == "[] ok 42\n", woke
+        woke = await kernel_wait.cell(build, "watches['late']", timeout=20)
+        assert "已经退场" in woke.output, woke
+
+
 async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_kernel) -> None:
     async with idle_kernel() as build:
         source = "import anyio\nasync def job():\n    await anyio.sleep(1.5)\n    print('done')\nwatches.start('test', job());"

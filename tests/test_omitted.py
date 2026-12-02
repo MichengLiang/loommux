@@ -74,7 +74,8 @@ async def test_a_watch_replaced_under_its_name_says_so_instead_of_reading_the_ne
         first = "async def say(word):\n    print(word)\nold = watches.start('w', say('old'));"
         await kernel_wait.cell(build, first, watches=("w",), timeout=30, silence=30)
         await kernel_wait.cell(build, "watches.start('w', say('new'));", watches=("w",), timeout=30, silence=30)
-        woke = await kernel_wait.cell(
+        # 在看一眼里读：再交一格，结束的 w 可能随之退场（它在那一格里结束时）；看一眼不交格子。
+        woke = await kernel_wait.look(
             build,
             "print(await watches['w'].output(), end='')\ntry:\n    await old.output()\nexcept LookupError as e:\n    print(e)",
             timeout=30,

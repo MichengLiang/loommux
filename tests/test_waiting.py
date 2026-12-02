@@ -811,7 +811,7 @@ async def test_wait_on_a_named_watch_draws_it_and_looks_at_it_alone() -> None:
 def test_a_page_of_a_plain_wait_draws_the_watch_under_the_name_whichever_cell_registered_it() -> None:
     state = kernel_state(cell_status="ok", watches={"test": watch("ok", ticket="cell-0", output="done\n")})
     woke = waiting.Wakeup("reached", state, watches=("test", "never"))
-    assert repr(woke).splitlines() == ["watch test:", "done", "watch never · 还没有登记"]
+    assert repr(woke).splitlines() == ["watch test:", "done", "watch never · 没有这个监视：还没有登记，或已经退场"]
 
 
 async def test_wait_takes_the_condition_in_one_place() -> None:

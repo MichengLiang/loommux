@@ -316,6 +316,59 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
         }
 
 
+async def test_a_watch_that_ends_while_a_cell_runs_leaves_when_the_next_cell_comes_in() -> None:
+    # 结局归它结束时正在跑的那一格；那一格过去、再交进来一格时退场（:ref:`kernel 对象只放此刻`）。
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        await runtime.submit(instance._accept, 1, WatchStarted("quick", "cell-1", False))
+        await runtime.submit(instance._accept, 1, WatchStarted("slow", "cell-1", False))
+        await runtime.submit(instance._accept, 1, WatchFinished("quick", "ok", None))
+        await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
+        assert sorted((await state(handle))["watches"]) == ["quick", "slow"]
+        await handle.submit("b")
+        # 还在跑的照旧留着。
+        assert sorted((await state(handle))["watches"]) == ["slow"]
+
+
+async def test_a_watch_that_ends_between_cells_stays_for_the_next_cell_and_leaves_after_it() -> None:
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        await runtime.submit(instance._accept, 1, WatchStarted("late", "cell-1", False))
+        await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
+        await runtime.submit(instance._accept, 1, WatchFinished("late", "ok", None))
+        await handle.submit("b")
+        assert (await state(handle))["watches"]["late"]["status"] == "ok"
+        await runtime.submit(instance._accept, 1, CellFinished("cell-2", "ok", None))
+        await handle.submit("c")
+        assert (await state(handle))["watches"] == {}
+
+        # 同名的新监视在两格之间结束过的那个名字下登记、在格子里结束：它归这一格，下一格就退场。
+        await runtime.submit(instance._accept, 1, WatchStarted("late", "cell-3", False))
+        await runtime.submit(instance._accept, 1, CellFinished("cell-3", "ok", None))
+        await runtime.submit(instance._accept, 1, WatchFinished("late", "ok", None))
+        await handle.submit("d")
+        await runtime.submit(instance._accept, 1, WatchStarted("late", "cell-4", False))
+        await runtime.submit(instance._accept, 1, WatchFinished("late", "ok", None))
+        await runtime.submit(instance._accept, 1, CellFinished("cell-4", "ok", None))
+        await handle.submit("e")
+        assert (await state(handle))["watches"] == {}
+
+
+async def test_a_watch_lost_to_a_restart_stays_for_the_new_lifes_first_cell() -> None:
+    # 重启时还在跑的记为丢了：那时没有格子在跑，同样过了下一格才退场，点名等它的人在那之前读得到它随上一生丢了。
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        await runtime.submit(instance._accept, 1, WatchStarted("slow", "cell-1", False))
+        await handle.restart()
+        await runtime.submit(instance._ready, 2, 4343, HISTORY, ("3.13", "9.0"), None)
+        assert (await state(handle))["watches"]["slow"]["status"] == "lost"
+        await handle.submit("b")
+        assert (await state(handle))["watches"]["slow"]["status"] == "lost"
+        await runtime.submit(instance._accept, 2, CellFinished("cell-2", "ok", None))
+        await handle.submit("c")
+        assert (await state(handle))["watches"] == {}
+
+
 async def test_a_restart_loses_what_had_not_finished_at_once_and_the_new_life_starts_with_no_cell() -> None:
     # 重启与回收一样是使用者结束这一生的决定：按下的那一刻没跑完的就丢了，等它们的人随即醒来。新一生就绪时“最近一格”
     # 与“最近一眼”清空：这一生还没交过格子（kernel-wait#011）。监视按名字留着，状态是 lost，点名等它的人读得到它丢了。
