@@ -1,4 +1,4 @@
-/* 环境对使用者说的话（体征这类开机装进 kernel 的工具）：格子跑着时说的归这一格，两格之间说的留到下一格。 */
+/* 环境对使用者说的话（体征这类开机装进 kernel 的工具），归最近一格；没有格子在跑时说的在信箱里，交下一格时送进它。 */
 import type { FieldView } from '@hypermorph/view'
 
 import { TerminalLine } from '@/components/live/ansi'

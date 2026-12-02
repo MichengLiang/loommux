@@ -236,40 +236,44 @@ async def test_a_new_cell_clears_the_slot_and_late_words_of_the_old_one_are_drop
         assert (now["cell"]["ticket"], now["output"], now["notices"]) == ("cell-2", [], [])
 
 
-async def test_words_said_between_cells_wait_for_the_next_cell() -> None:
-    # 话归说出时正在跑的那一格；两格之间说的留到下一格，再交进来一格才擦掉（kernel-wait#021）。
+async def test_words_said_while_no_cell_runs_wait_in_the_mailbox_for_the_next_cell() -> None:
+    # 话归说出时正在跑的那一格；没有格子在跑时说的放进信箱，交下一格时整批送进那一格，再交进来一格才擦掉（kernel-wait#021）。
     async with kernel() as (runtime, instance, handle):
         await handle.submit("a")
         await runtime.submit(instance._accept, 1, Notice("a 跑着时说的"))
         await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
         await runtime.submit(instance._accept, 1, Notice("两格之间说的"))
-        # 此刻的板上两句都在：读最近一格那一页的人也看得到。
-        assert (await state(handle))["notices"] == ["a 跑着时说的", "两格之间说的"]
+        # 信不在上一格的板上：回头读那一页的人看到的是它跑着时的样子。
+        now = await state(handle)
+        assert (now["notices"], now["mailbox"]) == (["a 跑着时说的"], ["两格之间说的"])
         await handle.submit("b")
-        assert (await state(handle))["notices"] == ["两格之间说的"]
+        now = await state(handle)
+        assert (now["notices"], now["mailbox"]) == (["两格之间说的"], [])
         await runtime.submit(instance._accept, 1, Notice("b 跑着时说的"))
         assert (await state(handle))["notices"] == ["两格之间说的", "b 跑着时说的"]
         await runtime.submit(instance._accept, 1, CellFinished("cell-2", "ok", None))
         await handle.submit("c")
-        assert (await state(handle))["notices"] == []
+        now = await state(handle)
+        assert (now["notices"], now["mailbox"]) == ([], [])
 
 
-async def test_words_kept_for_the_next_cell_count_against_its_budget_not_the_last_ones() -> None:
+async def test_words_from_the_mailbox_count_against_the_next_cells_budget_not_the_last_ones() -> None:
     async with kernel() as (runtime, instance, handle):
         await handle.submit("a")
         await runtime.submit(instance._accept, 1, Notice(" z" * 8000, spoke=HOOK))
         await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
-        # 两格之间另起一本账：上一格说过的不算进来。
+        # 信箱另起一本账：上一格说过的不算进来。
         await runtime.submit(instance._accept, 1, Notice(" a" * 8000, spoke=HOOK))
-        assert (await state(handle))["notices"] == [" z" * 8000, " a" * 8000]
+        now = await state(handle)
+        assert (now["notices"], now["mailbox"]) == ([" z" * 8000], [" a" * 8000])
         await handle.submit("b")
-        # 留过来的算进下一格。
+        # 送过来的算进这一格。
         await runtime.submit(instance._accept, 1, Notice(" b" * 300, spoke=HOOK))
         (report,) = (await state(handle))["notices"]
         assert report.startswith("⚠ 环境的话越过上界：没有登记的说话者在这一格说了 8,300 token"), report
 
 
-async def test_words_said_between_cells_before_a_restart_wait_for_the_new_lifes_first_cell() -> None:
+async def test_the_mailbox_outlives_a_restart_and_goes_to_the_new_lifes_first_cell() -> None:
     async with kernel() as (runtime, instance, handle):
         await handle.submit("a")
         await runtime.submit(instance._accept, 1, Notice("a 跑着时说的"))
@@ -277,16 +281,19 @@ async def test_words_said_between_cells_before_a_restart_wait_for_the_new_lifes_
         await runtime.submit(instance._accept, 1, Notice("重启之前、两格之间说的"))
         await handle.restart()
         await runtime.submit(instance._ready, 2, 4343, HISTORY, ("3.13", "9.0"), None)
-        assert (await state(handle))["notices"] == ["重启之前、两格之间说的"]
+        now = await state(handle)
+        assert (now["notices"], now["mailbox"]) == ([], ["重启之前、两格之间说的"])
         await runtime.submit(instance._accept, 2, Notice("新一生就绪以后、第一格之前说的"))
         await handle.submit("b")
-        assert (await state(handle))["notices"] == ["重启之前、两格之间说的", "新一生就绪以后、第一格之前说的"]
+        now = await state(handle)
+        assert (now["notices"], now["mailbox"]) == (["重启之前、两格之间说的", "新一生就绪以后、第一格之前说的"], [])
 
         # 格子跑着时按下重启：那一格说的随它丢了。
         await runtime.submit(instance._accept, 2, Notice("b 跑着时说的"))
         await handle.restart()
         await runtime.submit(instance._ready, 3, 4444, HISTORY, ("3.13", "9.0"), None)
-        assert (await state(handle))["notices"] == []
+        now = await state(handle)
+        assert (now["notices"], now["mailbox"]) == ([], [])
 
 
 async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old() -> None:

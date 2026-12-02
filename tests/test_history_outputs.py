@@ -98,7 +98,8 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
         assert (await kernel_wait.cell(build, breaking, timeout=30)).state["cell"]["status"] == "ok"
 
         def reported(state: Any) -> bool:
-            return any("没记全" in str(notice) and "disk said no" in str(notice) for notice in state["notices"])
+            # 记录线程在那一格之后写库：它结束以后才说的那句在信箱里，交下一格时送到。
+            return any("没记全" in str(notice) and "disk said no" in str(notice) for notice in [*state["notices"], *state["mailbox"]])
 
         assert (await kernel_wait.wait(build, reported, timeout=10)).reason == "reached"
         await kernel_wait.cell(build, 'print("kept_cell")', timeout=30)

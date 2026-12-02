@@ -48,7 +48,7 @@ def send(payload: Payload) -> None:
 def notify(text: str) -> None:
     """环境对使用者说一句话：它进入 kernel 对象的 ``notices``，不混进格子的输出。在 kernel 里调用。
 
-    格子跑着时说的，在那一格的那一页上；两格之间说的（例如监视在你没去等它时结束），留到下一格的那一页。
+    格子跑着时说的，在那一格的那一页上；没有格子在跑时说的（例如监视在你没去等它时结束）放进信箱，在下一格的那一页上。
 
     发的是 workbench 的 notice 约定，附着同一行 ``text/plain``；不在 IPython 里时只能 print。没有登记：越过上界时按
     说话的地方认出它，上界 8,192 token；要说长话，用 :func:`speaker` 登记。

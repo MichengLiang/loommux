@@ -278,15 +278,18 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
    * - ``notices``
      - ``list[str]``
      - 环境说的话（见"kernel 里"），一句一条，按到达的顺序；一个说话者在这一格越过上界时，它说的话换成一条报告（见
-       “环境的话的上界”）。格子跑着时说的归这一格；没有格子在跑时说的接在末尾，留到下一格：新一格交进来时只留这几句，
-       它们算进新一格的上界
+       “环境的话的上界”）。归最近一格：它跑着时说的，加上交它时从 ``mailbox`` 送来的；新一格交进来时换成信箱里的
+   * - ``mailbox``
+     - ``list[str]``
+     - 信箱：没有格子在跑时环境说的话，规矩同 ``notices``，另记一本上界的账。不在上一格的那一页上；新一格交进来时整批
+       成为它的 ``notices``，信箱清空，送过去的算进那一格的上界；重启完成时留着，交给新一生的第一格
    * - ``error``
      - ``str | None``
      - 进程为什么起不来或为什么不在了
 
 每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、起始目录、进程号、Python、
-IPython、最近一格、第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、进程的问题。``watches`` 的键的标题是“名字”。``notices`` 的
-每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 里字那一支标了文法 ``ansi``
+IPython、最近一格、第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、信箱、进程的问题。``watches`` 的键的标题是“名字”。``notices``
+与 ``mailbox`` 的每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 里字那一支标了文法 ``ansi``
 （终端输出，带着程序自己的颜色；检查器画不出字与图的并集，这三个字段在检查器里是原始的 JSON）；``Cell`` 的 ``source`` 标了文法 ``python``。
 
 ``Cell`` 的字段：``ticket``（``"cell-3"``，同一个 kernel 对象里从 1 起递增，重启不归零）、``number``（格子号，
@@ -376,7 +379,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 * ``submit`` 使 ``idle → busy``；这一格结束（不论成败）使 ``busy → idle``。
 * ``restart`` 使状态变成 ``restarting``、``launch`` 加一，还没结束的格子、没看完的一眼与 ``running`` 的监视当场记为
   ``lost``（与 ``recycle`` 同一个道理）；旧一生派生的全部进程随之收掉，旧一生的历史随之删掉。重启完成 ``→ idle``，
-  最近一格、最近一眼与它们的输出清空：新的一生还没交过格子；环境的话只留两格之间说的，留给新一生的第一格；监视按名字
+  最近一格、最近一眼、它们的输出与环境的话清空：新的一生还没交过格子；信箱留着，交给新一生的第一格；监视按名字
   留着，过了新一生的第一格才退场。重启时进程起不来 ``→ failed``。
 * 进程自己退出 ``→ dead``，还没结束的格子、没看完的一眼与 ``running`` 的监视记为 ``lost``，``error`` 写明退出码。
   这一生派生的进程不收，留到 ``restart`` 或 ``recycle``。
@@ -400,7 +403,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
      - 做什么
      - 守卫的原因
    * - ``submit(source: str, full_output: bool = False) -> str``
-     - 交一格：读格子头（见“格子头”），发一张票号，``cell`` 换成这一格（``queued``；参数或格子头说了要全文时 ``full_output`` 为 True），清空 ``output`` 与 ``notices``，状态变 ``busy``；交回票号
+     - 交一格：读格子头（见“格子头”），发一张票号，``cell`` 换成这一格（``queued``；参数或格子头说了要全文时 ``full_output`` 为 True），清空 ``output``，``notices`` 换成 ``mailbox`` 里的、``mailbox`` 清空，状态变 ``busy``；交回票号
      - ``kernel 还在启动``；``正在执行 cell-3，等它结束再交``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
    * - ``look(source: str, full_output: bool = False) -> str``
      - 看一眼：读格子头，发一张票号，``glance`` 换成这一眼（``queued``，``full_output`` 同 ``submit``），清空 ``glance_output``；交回票号。监督把它发进这一生的子壳，以 ``store_history=False`` 执行：不进 ``In``，不推进执行计数，``_`` 不变，最后一行的值照常显示。前台忙着照样能看；中断打不断它
@@ -678,7 +681,7 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
    说 = speaker("训练进度", budget=50_000)   # 登记：名字、这一格至多说多少 token；登记的地方记下
    说("epoch 3/10 …")
 
-这一句进入 kernel 对象的 ``notices``，不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
+这一句进入 kernel 对象的 ``notices``（格子跑着时）或 ``mailbox``（没有格子在跑时），不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
 类型 ``application/vnd.workbench.notice``，内容是这一行，同一个 bundle 附着 ``text/plain``。环境的代码不必导入
 kernel-wait，照约定发这条消息就行（体征就是这样做的，loommux 也照同一条约定读）；附着的 ``text/plain`` 让不认得
 notice 的前端照样显示这一行。

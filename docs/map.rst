@@ -513,7 +513,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_isolation.py`` [T]
+``test_isolation.py`` [S]
    :F: 一台出错，只淹这一台：kernel 发来的消息逐条防着，读者与看护里没想到的错只结束那一台的这一生。
    :A: ``-``
    :R: → kernel_wait/, supervision.py, process.py
