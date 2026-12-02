@@ -37,6 +37,14 @@ class HeaderError(ValueError):
     """格子头的语法不对；消息说出哪里不对。"""
 
 
+class KernelMismatchError(ValueError):
+    """格子头的 ``--kernel`` 指的与别处指的不是同一台。"""
+
+
+class SaidTwiceError(ValueError):
+    """同一个说法参数与格子头都写了。"""
+
+
 @dataclass(frozen=True)
 class Header:
     """一个格子头说了什么；没说的为 None 或空：没有格子头的一格什么都没说。"""
@@ -141,11 +149,11 @@ def same_kernel(said: Header, name: str, *, named_by: str) -> None:
     同一台就没有两个说法。MCP 门照格子头挑出 kernel 再交给它，挑的与核的读的是同一行。要挡的是一格写着交给一台、却落到
     另一台。
 
-    :raises ValueError: 两处指的不是同一台，消息写明各指哪一台。
+    :raises KernelMismatchError: 两处指的不是同一台，消息写明各指哪一台。
     """
 
     if said.kernel is not None and said.kernel != name:
-        raise ValueError(f"--kernel 写的是 {said.kernel}，{named_by}是 {name}：两处指的不是同一台")
+        raise KernelMismatchError(f"--kernel 写的是 {said.kernel}，{named_by}是 {name}：两处指的不是同一台")
 
 
 def options_help(reader: Reader = "cell") -> str:

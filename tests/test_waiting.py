@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import anyio
@@ -637,7 +638,12 @@ async def test_cell_says_its_cell_is_gone_when_the_life_ended(tmp_path: Path) ->
 
 
 class _Untouched:
-    """一个什么都不该被调用的句柄：说法冲突时 cell 与 look 在交之前就报错。"""
+    """一个只交得出自己是谁的句柄：说法冲突时 cell 与 look 在交之前就报错，别的都不该被调用。
+
+    身份是本地的（不经网络）：请求的那一行结局要写是哪台 kernel（docs/explanation/logs.rst）。
+    """
+
+    descriptor = SimpleNamespace(object_id="build")
 
     def __getattr__(self, name: str) -> Any:
         raise AssertionError(f"不该调用 {name}")

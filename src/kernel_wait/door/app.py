@@ -13,9 +13,10 @@ MCP 门（:mod:`kernel_wait.door.mcp`）调的也是这三个函数。进程入�
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import anyio
 from fastapi import FastAPI, Request
@@ -24,8 +25,9 @@ from fastapi.staticfiles import StaticFiles
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
 from hypermorph.http.application import create_app as create_runtime_app
 from pydantic import BaseModel, Field
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+from kernel_wait.contract import logs
 from kernel_wait.door.attendance import attending, until_gone
 from kernel_wait.door.lookup import NoKernelError, find_kernel
 from kernel_wait.observer import waiting
@@ -38,6 +40,25 @@ BROWSER = Path(__file__).parents[1] / "browser"
 """页面工程的构建产物（``just web``）；不进 Git，构建以前不存在。"""
 
 type Seconds = Annotated[float | None, Field(gt=0)]
+
+# 三条交回那一页的路由与按住；其余的路径（对象协议、检查器、页面）都是对象协议那扇门。
+_ROUTE = re.compile(r"/kernels/.+/(cell|look|wait|attend)")
+
+
+class _Door:
+    """按路径把这次请求走的是哪扇门放进上下文：命令里、观察者里写的日志都带上它（:doc:`/explanation/logs`）。
+
+    纯 ASGI，不经 Starlette 的 BaseHTTPMiddleware：那会把路由放进另一个任务，上下文传不过去。MCP 的工具在会话自己的任务里
+    执行，不从这里继承，它在工具里自己设。
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            logs.DOOR.set("route" if _ROUTE.fullmatch(scope["path"]) else "protocol")
+        await self._app(scope, receive, send)
 
 
 class CellRequest(BaseModel):
@@ -79,6 +100,7 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
     """
 
     app = create_runtime_app(runtime)
+    app.add_middleware(_Door)
     app.mount("/inspector", create_runtime_app(runtime, inspector=True), name="inspector")
     if mcp is not None:
         app.mount("/mcp", mcp.app, name="mcp")
@@ -91,7 +113,7 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
                 handle, body.source, full_output=body.full_output, watches=body.watches, timeout=body.timeout, silence=body.silence
             )
 
-        return await _page(runtime, request, name, wait)
+        return await _page(runtime, request, name, "cell", wait)
 
     async def look(name: str, body: LookRequest, request: Request) -> Response:
         """看一眼并等，交回醒来那一页。"""
@@ -99,7 +121,7 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
         def wait(handle: ObjectHandle[Any]) -> Awaitable[Wakeup]:
             return waiting.look(handle, body.source, full_output=body.full_output, timeout=body.timeout, silence=body.silence)
 
-        return await _page(runtime, request, name, wait)
+        return await _page(runtime, request, name, "look", wait)
 
     async def keep_waiting(name: str, body: WaitRequest, request: Request) -> Response:
         """接着等主壳此刻的这一格或点名的监视，交回醒来那一页。"""
@@ -112,7 +134,7 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
                 silence=waiting.DEFAULT_SECONDS if body.silence is None else body.silence,
             )
 
-        return await _page(runtime, request, name, wait)
+        return await _page(runtime, request, name, "wait", wait)
 
     async def attend(name: str) -> Response:
         """按住：连接开着，这个 kernel 所在的一家就算有人在；断开就算走了。kernel 被回收时以 ended 结束。"""
@@ -139,7 +161,13 @@ def _mount_page(app: FastAPI, browser: Path) -> None:
     app.add_api_route("/", page, methods=["GET"], include_in_schema=False)
 
 
-async def _page(runtime: Runtime, request: Request, name: str, wait: Callable[[ObjectHandle[Any]], Awaitable[Wakeup]]) -> Response:
+async def _page(
+    runtime: Runtime,
+    request: Request,
+    name: str,
+    kind: Literal["cell", "look", "wait"],
+    wait: Callable[[ObjectHandle[Any]], Awaitable[Wakeup]],
+) -> Response:
     """在门里替读的人等：取这个名字的 kernel，等它醒来，交回那一页；读的人走开，这次等待随之取消。
 
     交回的正文是那一页，响应头写着这一页是哪一格的、为什么醒（:func:`_page_headers`）：正文由 Python 画，读的人要
@@ -150,6 +178,7 @@ async def _page(runtime: Runtime, request: Request, name: str, wait: Callable[[O
         try:
             handle = await find_kernel(client, name)
         except NoKernelError as missing:
+            waiting.refused_at_door(kind, name, "missing", "route")
             return PlainTextResponse(str(missing), status_code=404)
         try:
             woke = await _unless_gone(request, lambda: wait(handle))

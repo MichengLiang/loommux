@@ -61,6 +61,7 @@ def configure_logging(level: str) -> None:
 
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(logs.TerminalFormatter("守护者"))
+    handler.addFilter(logs.Context())
     root = logging.getLogger()
     root.addHandler(handler)
     root.setLevel(level.upper())

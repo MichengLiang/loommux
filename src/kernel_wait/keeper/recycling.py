@@ -16,6 +16,7 @@ from datetime import datetime
 import anyio
 from hypermorph import CommandUnavailableError, ObjectNotFoundError, PythonClient, Runtime
 
+from kernel_wait.contract import logs
 from kernel_wait.contract.refusals import OperatedSinceError
 from kernel_wait.keeper.selection import Filter, Group, Sight, due, sights_of, until_next
 from kernel_wait.keeper.state import wall_clock
@@ -43,6 +44,8 @@ async def recycle_idle(runtime: Runtime, *, board: str, daemon: str, now: Callab
 
     sights: dict[str, Sight] = {}
     policy: Mapping[Group, Filter] = {}
+    # 回收器按下的回收，经由它起的命令记下的事件都写着是自动回收。
+    logs.DOOR.set("auto")
     bell = _Bell()
     # 交过的（名字, 那一刻的最后操作）：被拒以后看板的投影还没跟上时，不对同一份所见一收再收。
     tried: set[tuple[str, datetime]] = set()

@@ -37,7 +37,7 @@ from IPython.core.history import HistoryAccessor
 
 from kernel_wait.contract import header, segments
 from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Event, Notice, WatchFinished, WatchOutput, WatchStarted
-from kernel_wait.contract.refusals import OperatedSinceError
+from kernel_wait.contract.refusals import OperatedSinceError, refusal
 from kernel_wait.keeper.notices import Ledger
 from kernel_wait.keeper.state import Cell, Entry, KernelStatus, Output, Watch, WatchName, wall_clock
 
@@ -272,32 +272,20 @@ class Kernel(LiveObject):
     @guard(submit)
     def _accepting(self) -> str | None:
         if self.status == "busy":
-            return f"正在执行 {self._ticket()}，等它结束再交"
+            return refusal("busy", busy_with=self._ticket())
         return self._unreachable()
 
     @guard(look)
     def _lookable(self) -> str | None:
         # 前台忙不碍事：一眼走子壳。槽位只有一个，后来的一眼没有地方显示，与忙时拒收同一个道理。
         if self.glance is not None and self.glance["status"] in _UNFINISHED and self.status in ("idle", "busy"):
-            return f"正在看 {self.glance['ticket']}，等它看完再看"
+            return refusal("glance_busy", busy_with=self.glance["ticket"])
         return None if self.status == "busy" else self._unreachable()
 
     def _unreachable(self) -> str | None:
         """进程此刻接不了代码的原因；空闲时为 None。"""
 
-        match self.status:
-            case "idle" | "busy":
-                return None
-            case "starting":
-                return "kernel 还在启动"
-            case "restarting":
-                return "kernel 正在重启"
-            case "stopping":
-                return "kernel 正在回收"
-            case "dead":
-                return "kernel 的进程已经退出：restart 或 recycle"
-            case "failed":
-                return "kernel 没能启动：restart 或 recycle"
+        return None if self.status in ("idle", "busy") else refusal(self.status)
 
     @guard(interrupt)
     def _interruptible(self) -> str | None:
@@ -311,27 +299,15 @@ class Kernel(LiveObject):
     @guard(history)
     def _browsable(self) -> str | None:
         # 进程自己退出（dead）以后照样能翻：这一生的历史留到重启或回收。
-        match self.status:
-            case "starting":
-                return "kernel 还在启动"
-            case "restarting":
-                return "kernel 正在重启"
-            case "stopping":
-                return "kernel 正在回收"
-            case "failed":
-                return "kernel 没能启动：restart 或 recycle"
-            case _:
-                return None
+        return refusal(self.status) if self.status in ("starting", "restarting", "stopping", "failed") else None
 
     @guard(restart)
     def _restartable(self) -> str | None:
         match self.status:
-            case "starting":
-                return "kernel 还在启动"
+            case "starting" | "stopping":
+                return refusal(self.status)
             case "restarting":
                 return "已经在重启"
-            case "stopping":
-                return "kernel 正在回收"
             case _:
                 return None
 

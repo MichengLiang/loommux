@@ -115,9 +115,19 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 一次请求只写一次。
 
 ``outcome`` 的取值：``reached``、``ended``、``quiet``、``timeout``（醒来的原因，照 Hypermorph）；``refused``（带 ``reason``）；
-``abandoned``（等的人在拿到那一页之前走开：连接断了、MCP 取消、Ctrl+C）。
+``abandoned``（等的人在拿到那一页之前走开：连接断了、MCP 取消、Ctrl+C）；``failed``（别的错交回了调用方，例如连不上守护者）。
 
-``reason`` 的取值（拒收的代码，随拒收一起由抛出的一方给出，``contract/refusals.py`` 已经装着守护者对外的公开错误）：
+写法：观察者的三个入口各包着一个私有的函数体（``_cell``、``_look``、``_wait``），入口在 ``finally`` 里写这一行，函数体一路
+把闹钟的有效值与票号填进去；``cell`` 与 ``look`` 内部等的是 ``_wait``，所以一次请求只有一行。没有醒来就结束的，按接住的
+异常定结局：``CommandUnavailableError`` 是 ``refused``，代码照拒收的那句话认回；格子头的三种错各是一个类型（``HeaderError``、
+``KernelMismatchError``、``SaidTwiceError``，都在 ``contract/header.py``，经对象协议到了调用方照样认得出类型）；取消与
+``KeyboardInterrupt`` 是 ``abandoned``。MCP ``use`` 等新申请的 kernel 启动好，是门自己的事，不是使用者的一次 ``wait``：
+它直接用 Hypermorph 的 ``wait``，不记。
+
+``reason`` 的取值。守卫的拒收经 Hypermorph 交到调用方时只剩一句话（``CommandUnavailableError.reason``，没有代码），经 HTTP
+到了别的进程也只有这句话；所以交一格、看一眼被拒的那几句话连同代码只写在 ``contract/refusals.py`` 一处：守卫照代码说话
+（``refusal("busy", busy_with=…)``），接住的地方照同一份模板认回代码与细节（``refused(那句话)``）。门在交给观察者之前就拒的，
+由门用观察者的 ``refused_at_door`` 记同一种请求行。
 
 .. list-table::
    :header-rows: 1
@@ -239,13 +249,18 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 
 ### 哪台 kernel、走哪扇门：上下文自动带上
 
-记录里的 kernel、launch 与 door 放在 ``contextvars`` 里，守护者的 logging 过滤器把它们填进每一条记录，不靠每处手传：
+记录里的 kernel、launch 与 door 放在 ``contextvars`` 里（``contract/logs.py`` 的 ``KERNEL``、``LAUNCH``、``DOOR``），不靠每处手传：
+``logs.event`` 写的那一刻把它们并进字段（手写的同名字段优先）；依赖库的记录由守护进程出口上的 ``logs.Context`` 过滤器在写出的
+那一刻带上。取的都是写日志那个任务此刻的上下文。
 
 * kernel 与 launch：看护任务开始时放 kernel；``launch`` 在每次拉起时更新（监督的重新拉起），不能在任务开头放一次就不管。
-  kernel 对象的命令执行时也放（对象知道自己的名字）。Hypermorph 在这台 kernel 的任务里说的话，也就带上了名字。
-* door：``protocol``（对象协议，IPython 与 ``Kernels`` 走它）、``route``（三条路由，命令行与页面走它）、``mcp``、``auto``（自动回收）。
-  一个 ASGI 中间件按路径设 ``protocol`` 与 ``route``（评审实测：HTTP 与本地客户端都把它带进命令，Hypermorph 起任务时复制调用者的
-  上下文）；MCP 门在工具处理里设；回收器设 ``auto``。观察者在别的进程里时，它记的 door 就是它自己走的那一扇。
+  kernel 对象的命令里写的事件手写 ``kernel=``（对象知道自己的名字，命令在调用者的任务里执行，上下文里是门）。Hypermorph 在这台
+  kernel 的看护任务里说的话，也就带上了名字。kernel 管道交来的记录由读线程补上 kernel 名。
+* door：``protocol``（对象协议：IPython 里的 ``kernel_wait`` 与 ``Kernels``、页面、检查器）、``route``（三条交回那一页的路由与按住）、
+  ``mcp``、``auto``（自动回收）。门上一个纯 ASGI 的中间件按路径设 ``route`` 或 ``protocol``（评审实测：HTTP 与本地客户端都把它带进
+  命令，Hypermorph 起任务时复制调用者的上下文；不用 Starlette 的 ``BaseHTTPMiddleware``，它把路由放进另一个任务）；MCP 的工具在会话
+  自己的任务里执行、不经中间件，``_page``、``_press``、``_use`` 自己设；回收器设 ``auto``。观察者在别的进程里时上下文里没有门，它记
+  ``protocol``：它走的就是对象协议。
 * MCP 的会话号只在 ``mcp.*`` 那几条里：会话是 MCP 门里真有的东西，记着它的默认 kernel；它不是名字，也不进每一条使用的记录。
 
 ### 两种进程，汇成一条流

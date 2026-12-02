@@ -155,6 +155,8 @@ async def _tend(
     """
 
     cwd = str((await runtime.snapshot(name))["cwd"])
+    # 这个任务与它起的读者、退出监听里写的日志都带上是哪台 kernel（Hypermorph 起任务时复制调用者的上下文）。
+    logs.KERNEL.set(name)
     process = KernelProcess(name=name, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)))
     tending = _Tending(runtime, lives, kernel, name, process)
     try:
@@ -216,6 +218,8 @@ class _Tending:
 
     async def _relaunch(self, launch: int, tasks: TaskGroup) -> None:
         self._launched = launch
+        # 在这之后起的读者与退出监听带上这一次拉起：同一台 kernel 重启以后，旧一生迟到的话与新一生的分得开。
+        logs.LAUNCH.set(launch)
         self.forget()
         if self._listening is not None:
             await self._listening.stop()

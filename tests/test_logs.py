@@ -19,14 +19,18 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+import doors
 import httpx
 import pytest
 from anyio.abc import ByteReceiveStream
 from anyio.streams.buffered import BufferedByteReceiveStream
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
+from hypermorph import CommandUnavailableError
 
 import kernel_wait
 from kernel_wait import serving
-from kernel_wait.contract import logs
+from kernel_wait.contract import header, logs, refusals
 from kernel_wait.in_kernel import logs as in_kernel_logs
 
 SOURCE = Path(__file__).parents[1] / "src" / "kernel_wait"
@@ -55,7 +59,8 @@ def test_every_event_written_in_the_source_is_in_the_catalog_with_its_fields() -
             case _:
                 pytest.fail(f"{where}：事件名要写成字面的字符串，测试才扫得到")
         assert name in logs.CATALOG and name != "log", f"{where}：{name} 不在目录里"
-        written = {keyword.arg for keyword in call.keywords} - {"error"}
+        # ** 展开的字段（观察者的请求行）这里看不见，由请求行的测试拿真记录核对。
+        written = {keyword.arg for keyword in call.keywords if keyword.arg is not None} - {"error"}
         assert written <= set(logs.CATALOG[name].fields), f"{where}：{name} 的字段 {written - set(logs.CATALOG[name].fields)} 不在目录里"
 
 
@@ -344,3 +349,141 @@ async def test_the_log_level_option_sets_where_the_terminal_starts() -> None:
                 errors = await _all(server.stderr)
     assert code == 0
     assert "daemon.listening" not in errors and "Running on" not in errors, errors
+
+
+def test_a_refusal_said_by_the_guard_is_heard_back_with_its_code() -> None:
+    for code in ("starting", "restarting", "stopping", "dead", "failed"):
+        assert refusals.refused(refusals.refusal(code)) == {"reason": code}
+    assert refusals.refused(refusals.refusal("busy", busy_with="cell-3")) == {"reason": "busy", "busy_with": "cell-3"}
+    assert refusals.refused(refusals.refusal("glance_busy", busy_with="look-2")) == {"reason": "glance_busy", "busy_with": "look-2"}
+    # 别的守卫说的话没有代码：记成没有 reason 的 refused。
+    assert refusals.refused("没有正在执行的格子") == {}
+
+
+def _requests(caplog: pytest.LogCaptureFixture) -> list[tuple[str, dict[str, Any]]]:
+    lines = [(record.event, record.fields) for record in caplog.records if str(getattr(record, "event", "")).endswith(".request")]  # pyright: ignore[reportAttributeAccessIssue]
+    # 请求行的字段经 ** 展开写下，扫源码看不见：拿真记录核对它们与取值都在目录里。
+    for name, fields in lines:
+        entry = logs.CATALOG[name]
+        assert set(fields) <= set(entry.fields), (name, fields)
+        for field, allowed in entry.values.items():
+            assert fields.get(field) in (None, *allowed), (name, field, fields)
+    return lines
+
+
+def _without_seconds(fields: dict[str, Any]) -> dict[str, Any]:
+    assert isinstance(fields["seconds"], float) and fields["seconds"] >= 0
+    return {key: value for key, value in fields.items() if key != "seconds"}
+
+
+async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(idle_kernel: Any, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    async with idle_kernel() as build:
+        # 夹具等它空闲的那一次 wait 也记了一行：只看这里起的请求。
+        caplog.clear()
+        await kernel_wait.cell(build, "%%loommux --wait 20 --silence 15\n1 + 1")
+        assert (await kernel_wait.cell(build, "import time\ntime.sleep(3)", timeout=0.5)).reason == "timeout"
+        with pytest.raises(CommandUnavailableError):
+            await kernel_wait.cell(build, "2")
+        await kernel_wait.look(build, "3")
+        assert (await kernel_wait.wait(build, timeout=10)).reason == "reached"
+        with pytest.raises(header.HeaderError):
+            await kernel_wait.cell(build, "%%loommux --wait abc\n1")
+        with pytest.raises(header.SaidTwiceError):
+            await kernel_wait.cell(build, "%%loommux --wait 5\n1", timeout=5)
+        with pytest.raises(header.KernelMismatchError):
+            await kernel_wait.cell(build, "%%loommux --kernel other\n1")
+    seen = [(name, _without_seconds(fields)) for name, fields in _requests(caplog)]
+    on_build = {"kernel": "build", "door": "protocol"}
+    assert seen == [
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 2,
+                "timeout": 20.0,
+                "silence": 15.0,
+                "watches": None,
+                "full_output": None,
+                "ticket": "cell-1",
+                "outcome": "reached",
+            },
+        ),
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 2,
+                "timeout": 0.5,
+                "silence": 10.0,
+                "watches": None,
+                "full_output": None,
+                "ticket": "cell-2",
+                "outcome": "timeout",
+            },
+        ),
+        # 一次请求一行：被拒的不交，没有票号；拒收的那句话认回代码，忙着的是哪一格另记。
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 1,
+                "timeout": 10.0,
+                "silence": 10.0,
+                "watches": None,
+                "full_output": None,
+                "outcome": "refused",
+                "reason": "busy",
+                "busy_with": "cell-2",
+            },
+        ),
+        (
+            "look.request",
+            {**on_build, "lines": 1, "timeout": 10.0, "silence": 10.0, "full_output": None, "ticket": "look-1", "outcome": "reached"},
+        ),
+        ("wait.request", {**on_build, "watches": None, "timeout": 10, "silence": 10, "outcome": "reached"}),
+        ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_syntax"}),
+        ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_twice"}),
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 2,
+                "timeout": 10.0,
+                "silence": 10.0,
+                "watches": None,
+                "full_output": None,
+                "outcome": "refused",
+                "reason": "header_kernel",
+            },
+        ),
+    ]
+
+
+@pytest.mark.integration
+async def test_the_doors_say_which_door_and_what_they_refused_themselves(
+    daemon: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    door = kernel_wait.McpDoor()
+    async with daemon(mcp=door) as hosted:
+        await hosted.kernel()
+        caplog.clear()
+        app = kernel_wait.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
+        async with doors.serving(hosted.runtime, app) as url:
+            async with httpx.AsyncClient(trust_env=False, timeout=30) as http:
+                assert (await http.post(f"{url}/kernels/nope/cell", json={"source": "1"})).status_code == 404
+                assert (await http.post(f"{url}/kernels/build/cell", json={"source": "1"})).status_code == 200
+            async with Client(StreamableHttpTransport(f"{url}/mcp/"), timeout=60) as session:
+                assert (await session.call_tool("look", {"source": "1"}, raise_on_error=False)).is_error
+                assert (await session.call_tool("cell", {"source": "%%loommux --wait\n1"}, raise_on_error=False)).is_error
+                await session.call_tool("use", {"name": "build"})
+                await session.call_tool("look", {"source": "1"})
+    seen = [(name, fields.get("door"), fields.get("kernel"), fields["outcome"], fields.get("reason")) for name, fields in _requests(caplog)]
+    assert seen == [
+        ("cell.request", "route", "nope", "refused", "missing"),
+        ("cell.request", "route", "build", "reached", None),
+        ("look.request", "mcp", None, "refused", "no_default"),
+        ("cell.request", "mcp", None, "refused", "header_syntax"),
+        ("look.request", "mcp", "build", "reached", None),
+    ]

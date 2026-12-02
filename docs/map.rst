@@ -53,6 +53,13 @@
 
 ## src/kernel_wait/contract
 
+``refusals.py`` [T]
+   :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
+   :A: refusal, refused, NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
+   :R: → ``-``
+   :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_groups.py, test_kernel.py, test_logs.py, test_recycling.py, test_selection.py
+   :S: ``-``
+
 ``events.py`` [T]
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
    :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice
@@ -60,11 +67,11 @@
    :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
 
-``refusals.py`` [T]
-   :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
-   :A: NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
+``contract/logs.py`` [M]
+   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
+   :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
    :R: → ``-``
-   :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, test_groups.py, test_kernel.py, test_recycling.py, test_selection.py
+   :R: ← app.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, watches.py, process.py, recycling.py, supervision.py, waiting.py, serving.py, test_logs.py
    :S: ``-``
 
 ``names.py`` [T]
@@ -88,18 +95,11 @@
    :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, test_kernel.py, test_pictures.py, test_waiting.py
    :S: ``-``
 
-``contract/logs.py`` [M]
-   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
-   :A: Event, OUTCOMES, REASONS, CATALOG, event, TerminalFormatter, JsonFormatter, record_from_json
-   :R: → ``-``
-   :R: ← history.py, lifeline.py, in_kernel/logs.py, watches.py, process.py, supervision.py, serving.py, test_logs.py
-   :S: ``-``
-
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
-   :A: MAGIC, PREFIX, HeaderError, Header, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, HELP
+   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, HELP
    :R: → ``-``
-   :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py
+   :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
    :S: ``-``
 
 ``translator.py`` [S]
@@ -142,7 +142,7 @@
 ``app.py`` [M]
    :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，三条交回醒来那一页的路由，与一条按住的路由。
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
-   :R: → attendance.py, lookup.py, waiting.py, page.py, door.py
+   :R: → contract/logs.py, attendance.py, lookup.py, waiting.py, page.py, door.py
    :R: ← serving.py
    :S: ``-``
 
@@ -172,7 +172,7 @@
 ``tools.py`` [M]
    :F: MCP 的工具表：只投管自己 kernel 的几样；``cell``、``look``、``wait`` 调观察者的同一组函数，交回同一页。
    :A: server
-   :R: → kernel_wait/, contract/header.py, names.py, lookup.py, sessions.py, kernel.py, waiting.py, page.py
+   :R: → kernel_wait/, contract/header.py, contract/logs.py, names.py, lookup.py, sessions.py, kernel.py, waiting.py, conditions.py, page.py
    :R: ← door.py, test_mcp.py
    :S: ``-``
 
@@ -351,7 +351,7 @@
 ``recycling.py`` [T]
    :F: 自动回收：守护者里的一位客户端，照存下来的筛选（``daemon`` 的 ``recycle_when``，每组至多一条）用 ``recycle(seen=)`` 收。
    :A: ``-``
-   :R: → refusals.py, selection.py, state.py
+   :R: → contract/logs.py, refusals.py, selection.py, state.py
    :R: ← application.py, test_recycling.py
    :S: ``-``
 
@@ -378,11 +378,18 @@
 
 ## src/kernel_wait/observer
 
-``waiting.py`` [M]
+``waiting.py`` [L]
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
-   :A: DEFAULT_SECONDS
-   :R: → contract/header.py, conditions.py, page.py
+   :A: DEFAULT_SECONDS, refused_at_door
+   :R: → contract/header.py, contract/logs.py, refusals.py, conditions.py, page.py
    :R: ← app.py, tools.py, test_cli.py, test_door.py, test_mcp.py, test_waiting.py
+   :S: ``-``
+
+``conditions.py`` [S]
+   :F: 唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
+   :A: as_text, main_shell_part, main_shell_settled, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :R: → segments.py
+   :R: ← tools.py, page.py, waiting.py, test_waiting.py
    :S: ``-``
 
 ``page.py`` [M]
@@ -390,13 +397,6 @@
    :A: Wakeup, format_duration
    :R: → delivery.py, segments.py, conditions.py
    :R: ← app.py, tools.py, waiting.py, test_pictures.py
-   :S: ``-``
-
-``conditions.py`` [S]
-   :F: 唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
-   :A: as_text, main_shell_part, main_shell_settled, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, glance_finished, watch_finished, cell_part, watch_part, glance_part
-   :R: → segments.py
-   :R: ← page.py, waiting.py, test_waiting.py
    :S: ``-``
 
 ``observer/`` [T]
@@ -527,10 +527,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_logs.py`` [M]
+``test_logs.py`` [L]
    :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
    :A: ``-``
-   :R: → kernel_wait/, serving.py, contract/logs.py, in_kernel/logs.py
+   :R: → kernel_wait/, serving.py, contract/header.py, contract/logs.py, refusals.py, in_kernel/logs.py
    :R: ← ``-``
    :S: ``-``
 

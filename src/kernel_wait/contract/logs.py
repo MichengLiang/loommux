@@ -11,8 +11,19 @@ import logging
 import time
 import unicodedata
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
+
+# 哪台 kernel、第几次拉起、走哪扇门：由开始做这件事的地方放进上下文（看护任务、重新拉起、门的中间件与工具、回收器），
+# 写日志的地方不手传；Hypermorph 起任务时复制调用者的上下文，命令里写的事件也带上（:doc:`/explanation/logs`）。
+KERNEL: ContextVar[str | None] = ContextVar("kernel_wait_kernel", default=None)
+LAUNCH: ContextVar[int | None] = ContextVar("kernel_wait_launch", default=None)
+DOOR: ContextVar[str | None] = ContextVar("kernel_wait_door", default=None)
+# protocol：对象协议（IPython 的 kernel_wait 与 Kernels、页面、检查器）；route：三条交回那一页的路由（命令行、curl）；
+# mcp：MCP 门；auto：自动回收。
+DOORS = ("protocol", "route", "mcp", "auto")
+_FIRST = {"kernel": 0, "launch": 1, "door": 2}
 
 
 @dataclass(frozen=True)
@@ -26,8 +37,9 @@ class Event:
     values: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
 
-# 醒来的原因照 Hypermorph 的 WaitReason；refused 与 abandoned 是请求自己的结局（等的人在拿到那一页之前走开）。
-OUTCOMES = ("reached", "ended", "quiet", "timeout", "refused", "abandoned")
+# 醒来的原因照 Hypermorph 的 WaitReason；refused、abandoned（等的人在拿到那一页之前走开）与 failed（别的错交回了调用方，
+# 例如连不上守护者）是请求自己的结局。
+OUTCOMES = ("reached", "ended", "quiet", "timeout", "refused", "abandoned", "failed")
 # 拒收的代码：调用方收到的是一句中文，复盘要数的是这一个值。
 REASONS = (
     "busy",
@@ -58,7 +70,7 @@ _REQUEST = (
     "full_output",
     "lines",
 )
-_REQUEST_VALUES = {"outcome": OUTCOMES, "reason": REASONS}
+_REQUEST_VALUES = {"outcome": OUTCOMES, "reason": REASONS, "door": DOORS}
 _CELL_STATUS = {"status": ("ok", "error", "aborted", "lost")}
 
 INFO, WARNING, ERROR = logging.INFO, logging.WARNING, logging.ERROR
@@ -139,7 +151,24 @@ def event(logger: logging.Logger, name: str, /, *, error: BaseException | None =
     level = entry.level if known is not None else WARNING
     sentence = entry.sentence if known is not None else f"目录里没有的事件 {name}"
     # stacklevel=2：记录的出处（文件与行）是调用的那一处，不是这里。
-    logger.log(level, sentence, exc_info=error, extra={"event": entry.name, "fields": fields}, stacklevel=2)
+    said = {**_context(), **fields}
+    # 是哪台、第几次拉起、走哪扇门总在最前：终端上一眼对得齐，其余照写的顺序。
+    ordered = {key: said[key] for key in sorted(said, key=lambda key: _FIRST.get(key, len(_FIRST)))}
+    logger.log(level, sentence, exc_info=error, extra={"event": entry.name, "fields": ordered}, stacklevel=2)
+
+
+def _context() -> dict[str, object]:
+    said = {"kernel": KERNEL.get(), "launch": LAUNCH.get(), "door": DOOR.get()}
+    return {key: value for key, value in said.items() if value is not None}
+
+
+class Context(logging.Filter):
+    """给依赖库的记录带上此刻的上下文：Hypermorph 在一台 kernel 的任务里说的话，也写得出是哪一台。"""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if getattr(record, "event", None) is None and not hasattr(record, "context"):
+            record.context = _context()
+        return True
 
 
 def _parts(record: logging.LogRecord) -> tuple[str, str, dict[str, object]]:
@@ -147,7 +176,7 @@ def _parts(record: logging.LogRecord) -> tuple[str, str, dict[str, object]]:
 
     name = getattr(record, "event", None)
     if name is None:
-        return "log", record.getMessage(), {"logger": record.name}
+        return "log", record.getMessage(), {"logger": record.name, **getattr(record, "context", {})}
     return name, record.getMessage(), dict(getattr(record, "fields", {}))
 
 
@@ -224,7 +253,8 @@ def record_from_json(line: str, origin: str) -> logging.LogRecord:
 
     try:
         data = json.loads(line)
-        created = datetime.fromisoformat(data["time"]).timestamp()
+        written = datetime.fromisoformat(data["time"])
+        created, msecs = written.timestamp(), written.microsecond // 1000
         level = logging.getLevelName(data["level"])
         attributes = {
             "name": data["logger"],
@@ -238,8 +268,10 @@ def record_from_json(line: str, origin: str) -> logging.LogRecord:
         }
     except (ValueError, KeyError, TypeError):
         created = time.time()
+        msecs = int(created * 1000) % 1000
         attributes = {"name": "kernel_wait", "levelno": WARNING, "levelname": "WARNING", "msg": line, "event": None}
     record = logging.makeLogRecord({**attributes, "args": None, "origin": origin})
-    # makeLogRecord 先按此刻建记录再换上字段：时间要连同毫秒一起换成写下它的那一刻。
-    record.created, record.msecs = created, (created - int(created)) * 1000
+    # makeLogRecord 先按此刻建记录再换上字段：时间要连同毫秒一起换成写下它的那一刻。毫秒取自时间本身，不由浮点的小数部分
+    # 乘出来：.633 乘出来是 632.99…，取整就差了一毫秒。
+    record.created, record.msecs = created, float(msecs)
     return record

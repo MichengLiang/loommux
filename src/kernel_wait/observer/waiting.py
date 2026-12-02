@@ -9,16 +9,18 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import anyio
 import hypermorph
-from hypermorph import CommandUnavailableError, ObjectHandle
+from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError
 
-from kernel_wait.contract import header
+from kernel_wait.contract import header, logs, refusals
 from kernel_wait.observer.conditions import (
     State,
     cell_part,
@@ -35,6 +37,8 @@ from kernel_wait.observer.page import Wakeup
 
 # 两个闹钟都没人说时的长度：直接调用 cell 最多这么久就带着原因回来，格子在 kernel 里照常跑。
 DEFAULT_SECONDS = 10.0
+
+_log = logging.getLogger(__name__)
 
 
 # timeout 不是取消，是观察者的闹钟：到点是一种醒来，要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，
@@ -80,6 +84,25 @@ async def wait(
     :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
     """
 
+    request = _Request(handle, watches=list(watches) or None, timeout=timeout, silence=silence)
+    try:
+        return request.woke(await _wait(handle, until, watches=watches, timeout=timeout, silence=silence, on=on))
+    except BaseException as error:
+        request.failed(error)
+        raise
+    finally:
+        logs.event(_log, "wait.request", **request.fields())
+
+
+async def _wait(
+    handle: ObjectHandle[Any],
+    until: Callable[[State], bool] | None,
+    *,
+    watches: Sequence[str],
+    timeout: float,
+    silence: float,
+    on: Callable[[State], object] | None = None,
+) -> Wakeup:
     named = tuple(watches)
     if until is not None and named:
         raise ValueError("until 与 watches 都说了醒的条件：只在一处说")
@@ -174,21 +197,44 @@ async def cell(
     :raises ValueError: 格子头写错；同一个说法参数与格子头都写了；或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
     """
 
+    request = _Request(handle, lines=len(source.splitlines()))
+    try:
+        return request.woke(
+            await _cell(handle, source, request, full_output=full_output, watches=watches, timeout=timeout, silence=silence)
+        )
+    except BaseException as error:
+        request.failed(error)
+        raise
+    finally:
+        logs.event(_log, "cell.request", **request.fields())
+
+
+async def _cell(
+    handle: ObjectHandle[Any],
+    source: str,
+    request: _Request,
+    *,
+    full_output: bool,
+    watches: Sequence[str],
+    timeout: float | None,
+    silence: float | None,
+) -> Wakeup:
     said = header.read(source)
     timeout = _one_of("timeout", timeout, "--wait", said.wait)
     silence = _one_of("silence", silence, "--silence", said.silence)
     if watches and said.watches:
-        raise ValueError("watches 与格子头的 --watch 都说了等哪些监视：只在一处说")
+        raise header.SaidTwiceError("watches 与格子头的 --watch 都说了等哪些监视：只在一处说")
     named = tuple(watches) or said.watches
     full_output = full_output or said.full_output
+    request.said(timeout=timeout, silence=silence, watches=list(named) or None, full_output=full_output or None)
     deadline = anyio.current_time() + timeout
-    ticket = str(await handle.submit(source, full_output=full_output))
+    ticket = request.ticket(await handle.submit(source, full_output=full_output))
 
     def part(state: State) -> object:
         return (cell_part(state), *(watch_part(name)(state) for name in named))
 
     woke = replace(
-        await wait(handle, cell_settled(ticket, named), timeout=timeout, silence=silence, on=part),
+        await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part),
         ticket=ticket,
         full_output=full_output,
         watches=named,
@@ -260,11 +306,25 @@ async def look(
     :raises ValueError: 格子头写错、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都写了。
     """
 
+    request = _Request(handle, lines=len(source.splitlines()))
+    try:
+        return request.woke(await _look(handle, source, request, full_output=full_output, timeout=timeout, silence=silence))
+    except BaseException as error:
+        request.failed(error)
+        raise
+    finally:
+        logs.event(_log, "look.request", **request.fields())
+
+
+async def _look(
+    handle: ObjectHandle[Any], source: str, request: _Request, *, full_output: bool, timeout: float | None, silence: float | None
+) -> Wakeup:
     said = header.read(source, "look")
     timeout = _one_of("timeout", timeout, "--wait", said.wait)
     silence = _one_of("silence", silence, "--silence", said.silence)
-    ticket = str(await handle.look(source, full_output=full_output))
-    woke = await wait(handle, glance_finished(ticket), timeout=timeout, silence=silence, on=glance_part)
+    request.said(timeout=timeout, silence=silence, full_output=(full_output or said.full_output) or None)
+    ticket = request.ticket(await handle.look(source, full_output=full_output))
+    woke = await _wait(handle, glance_finished(ticket), watches=(), timeout=timeout, silence=silence, on=glance_part)
     return replace(woke, slot="glance", ticket=ticket)
 
 
@@ -272,7 +332,71 @@ def _one_of(parameter: str, given: float | None, option: str, said: float | None
     """一个闹钟的长度：参数与格子头只能有一处说；都没说时 10 秒。"""
 
     if given is not None and said is not None:
-        raise ValueError(f"{parameter} 与格子头的 {option} 都说了：只在一处说")
+        raise header.SaidTwiceError(f"{parameter} 与格子头的 {option} 都说了：只在一处说")
     if given is not None:
         return given
     return DEFAULT_SECONDS if said is None else said
+
+
+class _Request:
+    """一次请求的结局（:doc:`/explanation/logs` 的“每一次请求一行结局”）：入口在 ``finally`` 里把它写成一行。
+
+    闹钟的有效值只有观察者知道（``Kernel.submit`` 只收源码），所以与结局写在同一行：复盘数得出“闹钟响得准不准”。
+    """
+
+    def __init__(self, handle: ObjectHandle[Any], **fields: object) -> None:
+        self._started = time.monotonic()
+        # 别的进程里的观察者（IPython 里的 kernel_wait、Kernels）走的是对象协议；守护者里的由门放进上下文。
+        self._fields: dict[str, object] = {"kernel": handle.descriptor.object_id, "door": logs.DOOR.get() or "protocol", **fields}
+
+    def said(self, **alarms: object) -> None:
+        self._fields |= alarms
+
+    def ticket(self, ticket: object) -> str:
+        self._fields["ticket"] = str(ticket)
+        return str(ticket)
+
+    def woke(self, woke: Wakeup) -> Wakeup:
+        self._fields["outcome"] = woke.reason
+        return woke
+
+    def failed(self, error: BaseException) -> None:
+        self._fields |= _outcome(error)
+
+    def fields(self) -> dict[str, Any]:
+        return {**self._fields, "seconds": round(time.monotonic() - self._started, 3)}
+
+
+def _outcome(error: BaseException) -> dict[str, object]:
+    """请求没有醒来就结束时的结局：被拒（带代码）、等的人走开，或别的错交回了调用方。"""
+
+    match error:
+        case CommandUnavailableError():
+            return {"outcome": "refused", **refusals.refused(error.reason)}
+        case header.HeaderError():
+            return {"outcome": "refused", "reason": "header_syntax"}
+        case header.KernelMismatchError():
+            return {"outcome": "refused", "reason": "header_kernel"}
+        case header.SaidTwiceError():
+            return {"outcome": "refused", "reason": "header_twice"}
+        case ObjectNotFoundError():
+            return {"outcome": "refused", "reason": "missing"}
+        # 读的人断开（路由取消这次等待）、MCP 取消、IPython 里 Ctrl+C：格子照常跑，那一页没人拿到。
+        case KeyboardInterrupt():
+            return {"outcome": "abandoned"}
+        case _ if isinstance(error, anyio.get_cancelled_exc_class()):
+            return {"outcome": "abandoned"}
+        case _:
+            return {"outcome": "failed"}
+
+
+def refused_at_door(kind: Literal["cell", "look", "wait"], kernel: str | None, reason: str, door: str) -> None:
+    """门在交给观察者之前就拒了（没有这个 kernel、MCP 会话没有默认、格子头写错）：照样记一行这一类请求的结局。"""
+
+    match kind:
+        case "cell":
+            logs.event(_log, "cell.request", kernel=kernel, door=door, outcome="refused", reason=reason)
+        case "look":
+            logs.event(_log, "look.request", kernel=kernel, door=door, outcome="refused", reason=reason)
+        case "wait":
+            logs.event(_log, "wait.request", kernel=kernel, door=door, outcome="refused", reason=reason)

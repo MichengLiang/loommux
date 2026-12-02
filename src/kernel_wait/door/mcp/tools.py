@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
+import hypermorph
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError, PythonClient, Runtime
@@ -17,12 +18,13 @@ from mcp.types import ContentBlock, ImageContent, TextContent
 from pydantic import Field
 
 import kernel_wait
-from kernel_wait.contract import header
+from kernel_wait.contract import header, logs
 from kernel_wait.contract.names import BOARD_ID, DAEMON_ID
 from kernel_wait.door.lookup import NoKernelError, find_kernel
 from kernel_wait.door.mcp.sessions import Default, Sessions
 from kernel_wait.keeper.kernel import Kernel
 from kernel_wait.observer import waiting
+from kernel_wait.observer.conditions import main_shell_settled
 from kernel_wait.observer.page import Wakeup
 
 # Claude Code 把超过 50,000 字的工具结果存成文件，除非工具声明自己的上限（loommux 的 mcp/factory.py）：交回那一页的工具
@@ -122,14 +124,14 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
         source: Annotated[str, Field(min_length=1, description="整格源码；交给谁、等多久都写在第一行的格子头里")],
     ) -> list[ContentBlock]:
         said = _header(source, "cell")
-        return await _page(sessions, runtime, said.kernel, lambda handle: waiting.cell(handle, source))
+        return await _page(sessions, runtime, said.kernel, "cell", lambda handle: waiting.cell(handle, source))
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.look, _LOOK))
     async def look(
         source: Annotated[str, Field(min_length=1, description="要看的代码；第一行可以是格子头")],
     ) -> list[ContentBlock]:
         said = _header(source, "look")
-        return await _page(sessions, runtime, said.kernel, lambda handle: waiting.look(handle, source))
+        return await _page(sessions, runtime, said.kernel, "look", lambda handle: waiting.look(handle, source))
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.wait, _WAIT))
     async def wait(
@@ -143,6 +145,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             sessions,
             runtime,
             kernel,
+            "wait",
             lambda handle: waiting.wait(
                 handle,
                 watches=watches,
@@ -166,16 +169,28 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     return server
 
 
+class _UnreachedError(ToolError):
+    """门上就拒了：没有这台、会话没有默认、默认的已经不在、格子头写错；``reason`` 是记进日志的代码。"""
+
+    def __init__(self, message: str, *, kernel: str | None, reason: str) -> None:
+        super().__init__(message)
+        self.kernel = kernel
+        self.reason = reason
+
+
 async def _target(sessions: Sessions, client: PythonClient, kernel: str | None) -> ObjectHandle[Any]:
-    """这次调用交给哪一台：写了名字就是它，没写用会话的默认。"""
+    """这次调用交给哪一台：写了名字就是它，没写用会话的默认。
+
+    :raises _UnreachedError: 取不到那一台。
+    """
 
     if kernel is not None:
         return await _kernel(client, kernel)
     session = sessions.caller()
     default = None if session is None else session.default
     if default is None:
-        raise ToolError("这个会话还没有默认，格子头也没写 --kernel：先 use")
-    gone = ToolError(f"默认的那一台（{default.name}）已经不在了，先 use")
+        raise _UnreachedError("这个会话还没有默认，格子头也没写 --kernel：先 use", kernel=None, reason="no_default")
+    gone = _UnreachedError(f"默认的那一台（{default.name}）已经不在了，先 use", kernel=default.name, reason="default_gone")
     try:
         handle = await find_kernel(client, default.name)
     except NoKernelError:
@@ -186,7 +201,11 @@ async def _target(sessions: Sessions, client: PythonClient, kernel: str | None) 
 
 
 async def _page(
-    sessions: Sessions, runtime: Runtime, kernel: str | None, wait: Callable[[ObjectHandle[Any]], Awaitable[Wakeup]]
+    sessions: Sessions,
+    runtime: Runtime,
+    kernel: str | None,
+    kind: Literal["cell", "look", "wait"],
+    wait: Callable[[ObjectHandle[Any]], Awaitable[Wakeup]],
 ) -> list[ContentBlock]:
     """交给那一台、等它醒来，交回按块的那一页（:ref:`取：各扇门各取所需`）；拒绝交回门交回的那句原因。
 
@@ -194,8 +213,14 @@ async def _page(
     相同。注解写内容块的列表，FastMCP 就不另生成一份 ``structuredContent``：图的 base64 不交两遍。
     """
 
+    # 工具在会话自己的任务里执行，不经门的中间件：观察者与命令里记的事件由这里说是 MCP。
+    logs.DOOR.set("mcp")
     async with PythonClient.local(runtime) as client:
-        handle = await _target(sessions, client, kernel)
+        try:
+            handle = await _target(sessions, client, kernel)
+        except _UnreachedError as unreached:
+            waiting.refused_at_door(kind, unreached.kernel, unreached.reason, "mcp")
+            raise
         try:
             woke = await wait(handle)
         except (CommandUnavailableError, ValueError) as refused:
@@ -207,6 +232,8 @@ async def _page(
 
 
 async def _press(sessions: Sessions, runtime: Runtime, kernel: str | None, command: str, done: str) -> str:
+    # 工具在会话自己的任务里执行，不经门的中间件：按下的命令里记的事件由这里说是 MCP。
+    logs.DOOR.set("mcp")
     async with PythonClient.local(runtime) as client:
         handle = await _target(sessions, client, kernel)
         try:
@@ -220,6 +247,7 @@ async def _use(sessions: Sessions, runtime: Runtime, name: str, *, create: bool,
     """申请或挑一台，设为这个会话的默认，等它启动好。要不要新申请由调用的一方说，这里不替它猜。"""
 
     session = sessions.caller()
+    logs.DOOR.set("mcp")
     async with PythonClient.local(runtime) as client:
         if create:
             try:
@@ -235,7 +263,8 @@ async def _use(sessions: Sessions, runtime: Runtime, name: str, *, create: bool,
             session.default = Default(name, handle.descriptor.life)
             sessions.settle(session)
         if state["status"] in ("starting", "restarting"):
-            await waiting.wait(handle, timeout=_START_SECONDS, silence=_START_SECONDS)
+            # 等它启动好是这扇门自己的事，不是使用者的一次 wait：直接用 Hypermorph 的等，不记请求的结局。
+            await hypermorph.wait(handle, main_shell_settled(), timeout=_START_SECONDS, silence=_START_SECONDS)
             state = await _state(handle)
     made = "申请了" if create else "设为默认："
     return f"{made}{name}（{_status(state)}，{state['cwd']}）。这个会话的 cell、look、wait 不写 --kernel 时交给它。"
@@ -249,6 +278,8 @@ def _header(source: str, reader: header.Reader) -> header.Header:
     try:
         return header.read(source, reader)
     except header.HeaderError as wrong:
+        # 读格子头是为了挑 kernel，还没交给观察者：门上拒的照样记一行这一类请求的结局。
+        waiting.refused_at_door(reader, None, "header_syntax", "mcp")
         raise ToolError(str(wrong)) from None
 
 
@@ -256,7 +287,7 @@ async def _kernel(client: PythonClient, name: str) -> ObjectHandle[Any]:
     try:
         return await find_kernel(client, name)
     except NoKernelError as missing:
-        raise ToolError(str(missing)) from None
+        raise _UnreachedError(str(missing), kernel=name, reason="missing") from None
 
 
 def _status(state: dict[str, Any]) -> str:
