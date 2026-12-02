@@ -25,7 +25,13 @@ from configs import config_dir
 from testguards.tiers import tier
 
 import kernel_wait
-from kernel_wait import cli
+
+# serving 在这里导入，不用它：serve 与生成帮助的脚本要导入守护进程的入口，它经 fastmcp → jsonref → requests 带进 urllib3，urllib3 导入时开一个 AF_INET6
+# 套接字探 IPv6（urllib3/util/connection.py 的 HAS_IPV6）：在收集时导入，这个套接字不记在哪条单元测试头上。
+from kernel_wait import (
+    cli,
+    serving,  # noqa: F401
+)
 from kernel_wait.contract import config, header
 from kernel_wait.contract.names import NAME_VARIABLE, URL_VARIABLE
 from kernel_wait.observer import waiting

@@ -73,7 +73,8 @@ kernel 里没有地址。
 
 ``serve`` 用的配置目录：``--config DIR`` 点名的那个；没点名时，从工作目录往上第一个是目录的 ``.loommux``；都没有时不用配置
 目录，每项取默认、没有开机文件、日志只写终端。启动时记一条 ``daemon.config``（``directory``：目录的路径或 None；``how``：
-``named``、``found`` 或 ``none``）。目录里读两样，都在启动时读一次（``kernel_wait/contract/config.py``）：
+``named``、``found`` 或 ``none``）。目录里读两样，在启动时读一次（``kernel_wait/contract/config.py``）；开机文件交给每一生的是路径，
+文件的内容由那一生的 IPython 在开机时读：
 
 * ``config.py``：执行一次，模块级的名字里，以 ``_`` 开头的、模块、类与函数（``inspect.isroutine``）不读，其余每个都要是下表
   的一项，值要合它的校验；执行时抛错、有不认识的名字、值不对，``serve`` 不启动：原因（文件、名字、为什么）一行写到 stderr，
@@ -105,7 +106,7 @@ kernel 里没有地址。
        - 日志文件的目录，相对路径按配置目录解析；``None`` 不落盘。文件是 ``<log_dir>/daemon.jsonl``
      * - ``log_keep_days``
        - ``30``
-       - 日志文件留几天，至少 1
+       - 今天这一份之外再留几份旧的日志文件（``backupCount``），至少 1
 
 * ``startup/``：名字以 ``.py``、``.ipy`` 结尾、不以 ``.`` 开头的文件，按名字排序，就是开机文件（``daemon`` 的 ``startup``）。
 

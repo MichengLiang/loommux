@@ -66,8 +66,9 @@ import kernel_wait；句柄由 Kernels.get、Kernels.create 交回）。命令�
 退出码：0 拿到了那一页（格子里的错误是那一页的内容）；1 没有这个 kernel、此刻不能交、连不上守护者，原因在 stderr；
 2 用法错；130 Ctrl+C，只是不等了，格子照常跑。
 
-领 kernel、翻历史、看全局：kernel-wait daemon create、kernel-wait kernel NAME history、kernel-wait board snapshot，
-用法见各自的 --help。daemon create 按下就返回，kernel 这时还在启动：接着 kernel-wait wait NAME，醒来就能交格子。""",
+领 kernel、翻历史、看全局：kernel-wait daemon create --name NAME、kernel-wait kernel NAME history、kernel-wait board snapshot，
+用法见各自的 --help。daemon create 不写 --cwd 时，kernel 开在守护者的工作目录，不是敲命令的这个目录；它按下就返回，
+kernel 这时还在启动：接着 kernel-wait wait NAME，醒来就能交格子。""",
     "cell": """\
 当前是终端：NAME 是这一格交给的那台，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码从
 stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（kernel-wait cell build --wait 52 --silence 35 <<'EOF'），

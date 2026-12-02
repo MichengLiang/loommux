@@ -30,18 +30,18 @@
    :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
+``serving.py`` [M]
+   :F: ``kernel-wait serve``：守护进程的入口。
+   :A: configure_logging, serve, parser, main
+   :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py
+   :R: ← cli.py, test_cli.py, test_logs.py
+   :S: ``-``
+
 ``cli.py`` [M]
    :F: 命令行 ``kernel-wait``：一位信使，每次调用一个请求。
    :A: parser, main
    :R: → config.py, contract/header.py, names.py, serving.py
    :R: ← __main__.py, test_cli.py
-   :S: ``-``
-
-``serving.py`` [M]
-   :F: ``kernel-wait serve``：守护进程的入口。
-   :A: configure_logging, serve, parser, main
-   :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py
-   :R: ← cli.py, test_logs.py
    :S: ``-``
 
 ``__main__.py`` [T]
@@ -439,7 +439,7 @@
 ``test_cli.py`` [L]
    :F: 命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
    :A: ``-``
-   :R: → kernel_wait/, cli.py, config.py, contract/header.py, names.py, waiting.py
+   :R: → kernel_wait/, cli.py, serving.py, config.py, contract/header.py, names.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 

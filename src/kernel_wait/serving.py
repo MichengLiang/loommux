@@ -130,8 +130,8 @@ def serve(
     kernel-wait init 建一个带注释的目录。配置写错了（不认识的名字、不对的值），守护进程不启动，原因写在 stderr，以 2 退出。
 
     地址上装的是 kernel_wait.create_app 的全部：根地址是页面，/inspector 是检查器，三条路由交回醒来那一页，/mcp/ 是 MCP 门。
-    日志写在标准错误上，一行一件事：时间、级别、哪个进程、事件名、一句话、字段；配置给了日志目录时，同样的记录以 JSON 一行
-    写进 daemon.jsonl，按天滚动。
+    日志写在标准错误上，一行一件事：时间、级别、哪个进程、事件名、一句话、字段。同样的记录默认还以 JSON 一行写进
+    .loommux/logs/daemon.jsonl，按天滚动（config.py 的 log_dir 改位置，设 None 关掉）；没有配置目录时只写标准错误。
     """
 
     configure_logging(log_level, log_file, log_keep_days)
@@ -180,7 +180,9 @@ def parser() -> argparse.ArgumentParser:
         prog="kernel-wait serve", description=inspect.getdoc(serve), formatter_class=argparse.RawDescriptionHelpFormatter
     )
     options.add_argument("--config", metavar="DIR", help="用哪个配置目录（一个 .loommux/），不再往上找；相对路径按工作目录解析。")
-    options.add_argument("--announce", action=argparse.BooleanOptionalAction, default=False, help="开始听以后往标准输出报一行实际地址。")
+    options.add_argument(
+        "--announce", action=argparse.BooleanOptionalAction, default=False, help="开始听以后往标准输出报一行实际地址；默认不报。"
+    )
     return options
 
 
