@@ -27,7 +27,7 @@
    :F: kernel-wait：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -57,7 +57,7 @@
    :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
    :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
    :R: → ``-``
-   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, recycling.py, supervision.py, page.py, waiting.py, serving.py, test_logs.py
+   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, recycling.py, supervision.py, page.py, waiting.py, serving.py, test_logs.py
    :S: ``-``
 
 ``refusals.py`` [T]
@@ -313,6 +313,13 @@
    :R: ← application.py, keepers.py, test_groups.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
+``process.py`` [M]
+   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
+   :A: READY_SECONDS, SETTLE_SECONDS, SCOPE, KernelProcess
+   :R: → contract/logs.py, names.py
+   :R: ← supervision.py, test_isolation.py, test_lifeline.py, test_organization.py, test_reaping.py
+   :S: ``-``
+
 ``board.py`` [M]
    :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（:ref:`对象 board`）。
    :A: Usage, Summary, Row, Machine, Round, Board, summary_of
@@ -320,11 +327,11 @@
    :R: ← application.py, readings.py, test_board.py, test_recycling.py
    :S: ``-``
 
-``process.py`` [M]
-   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
-   :A: READY_SECONDS, SETTLE_SECONDS, SCOPE, KernelProcess
-   :R: → contract/logs.py, names.py
-   :R: ← supervision.py, test_lifeline.py, test_organization.py, test_reaping.py
+``supervision.py`` [M]
+   :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
+   :A: ``-``
+   :R: → contract/logs.py, events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
+   :R: ← application.py, test_groups.py, test_isolation.py, test_recycling.py
    :S: ``-``
 
 ``application.py`` [S]
@@ -339,13 +346,6 @@
    :A: BOARD_SECONDS, Life
    :R: → board.py, state.py
    :R: ← application.py, supervision.py, test_board.py
-   :S: ``-``
-
-``supervision.py`` [M]
-   :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
-   :A: ``-``
-   :R: → contract/logs.py, events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
-   :R: ← application.py, test_groups.py, test_recycling.py
    :S: ``-``
 
 ``recycling.py`` [T]
@@ -365,7 +365,7 @@
 ``reader.py`` [T]
    :F: 读者：读一个 kernel 的 iopub 与 shell 两个通道，经翻译器交出事件。
    :A: ``-``
-   :R: → events.py, translator.py
+   :R: → contract/logs.py, events.py, translator.py
    :R: ← supervision.py
    :S: ``-``
 
@@ -496,6 +496,13 @@
    :F: 中断只打前台（:ref:`中断只打前台`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → kernel_wait/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_isolation.py`` [T]
+   :F: 一台出错，只淹这一台：kernel 发来的消息逐条防着，读者与看护里没想到的错只结束那一台的这一生。
+   :A: ``-``
+   :R: → kernel_wait/, supervision.py, process.py
    :R: ← ``-``
    :S: ``-``
 

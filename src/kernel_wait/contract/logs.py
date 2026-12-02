@@ -124,6 +124,8 @@ CATALOG: dict[str, Event] = {
         Event("mcp.session.forgotten", INFO, "MCP 会话空闲太久，忘掉", ("session", "idle")),
         Event("mcp.default", INFO, "会话的默认", ("session", "kernel")),
         Event("history.unrecorded", WARNING, "这一格的输出没记全", ("number",)),
+        # 守护者这一侧的同一件事：kernel 发来一条译不了的消息（使用者代码能发任何形状的消息），跳过它接着读。
+        Event("reader.skipped", WARNING, "读者译不了一条消息，跳过它", ("kernel", "launch", "channel", "msg_type")),
         Event(
             "lifeline.absent",
             WARNING,

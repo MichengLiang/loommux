@@ -405,7 +405,8 @@ class Kernel(LiveObject):
     def _ready(self, launch: int, pid: int, history: Path) -> None:
         """进程启动或重启完成，这一生的历史库在 ``history``。重启前还没结束的格子与监视随旧进程消失。"""
 
-        if launch != self.launch:
+        # 这一次拉起已经记为没了（进程在就绪之前就退出，或守护者读它的消息出了错）：就绪来得晚，不复活它。
+        if launch != self.launch or self.status == "dead":
             return
         self._lose()
         self.pid = pid

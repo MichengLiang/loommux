@@ -5,6 +5,8 @@ from __future__ import annotations
 import contextlib
 import logging
 import math
+import os
+import signal
 import tempfile
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
@@ -170,7 +172,10 @@ async def _tend(
                     await tending.retire()
                     await objects.close(name)
                     return
-                await tending.follow(plan, tasks)
+                try:
+                    await tending.follow(plan, tasks)
+                except Exception as error:  # noqa: BLE001 - 舱壁：只结束这一台的这一生，看护接着跑（:ref:`一台出错，只淹这一台`）
+                    await tending.broken(error)
     finally:
         tending.forget()
         with anyio.CancelScope(shield=True):
@@ -204,6 +209,15 @@ class _Tending:
         if self._listening is not None:
             await self._listening.stop()
         await self._process.stop()
+
+    async def broken(self, error: Exception) -> None:
+        """看护这一台时出了没想到的错：只结束它此刻的这一生；看护接着看计划，restart 与 recycle 照常可用。"""
+
+        # 先撤下退出监听：进程是这里杀的，结束的原因只写这里这一份。
+        if self._listening is not None:
+            await self._listening.stop()
+            self._listening = None
+        await _end(self._runtime, self._kernel, self._launched, self._process, "看护它", error)
 
     async def follow(self, plan: _Plan, tasks: TaskGroup) -> None:
         """照一份已经提交的状态办事：该拉起就拉起，有排着、还没发出去的格子或一眼就发。"""
@@ -287,6 +301,8 @@ class _Listening:
                 async with anyio.create_task_group() as tasks:
                     tasks.start_soon(pump, process.client, self.translator, events)
                     tasks.start_soon(self._watch_exit, runtime, kernel, launch, process)
+        except Exception as error:  # noqa: BLE001 - 舱壁：读者出错只结束这一台的这一生，不冒进守护者的任务组
+            await _end(runtime, kernel, launch, process, "读这一生的消息", error)
         finally:
             self._done.set()
 
@@ -303,6 +319,27 @@ class _Listening:
         self._scope.cancel()
         await self._done.wait()
         await self._source.wait()
+
+
+async def _end(runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess, doing: str, error: Exception) -> None:
+    """守护者自己在一台 kernel 上出了错：记下回溯，杀掉它的进程，对象记为这一生没了，原因写给读那一页的人。
+
+    不留着进程：没有读者，它交出的输出与结局没有人收，前台与监视都成了看不见的东西。杀掉以后状态与事实一致（进程不在了），
+    restart 起新的一生，recycle 收掉；它派生的进程随这一生的 cgroup 在那时收掉，与进程自己退出一样。
+    """
+
+    logs.event(_log, "crash", where=doing, error=error)
+    if process.started:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(process.pid, signal.SIGKILL)
+    await runtime.submit(kernel._died, launch, f"守护者{doing}时出错（{_innermost(error)}），结束了这一生：restart 或 recycle")
+
+
+def _innermost(error: BaseException) -> str:
+    # 任务组把异常包成 ExceptionGroup；读那一页的人要的是里面那一个。
+    while isinstance(error, BaseExceptionGroup) and error.exceptions:
+        error = error.exceptions[0]
+    return f"{type(error).__name__}: {error}"
 
 
 async def _drain(delivered: MemoryObjectReceiveStream[Event]) -> AsyncIterator[Event]:

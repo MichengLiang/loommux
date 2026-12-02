@@ -238,6 +238,11 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - WARNING
      - kernel 里的记录线程（``_guarded``）
      - number（不知道是哪一格时为空）、回溯。它同时用环境的话告诉了读那一页的 Agent（kernel-wait#016）；两条各给各的读者
+   * - ``reader.skipped``
+     - WARNING
+     - 守护者的读者（``keeper/reader.py``）收到一条译不了的消息
+     - kernel、launch、channel（``iopub``、``shell``）、msg_type、回溯。kernel 里跑的是使用者的代码，消息形状不对时跳过这一条
+       接着读（:ref:`一台出错，只淹这一台`）；读那一页的 Agent 由记录器的 ``history.unrecorded`` 那句环境的话知道
    * - ``lifeline.absent``
      - WARNING
      - kernel 里的守夜人没起来的那两处
@@ -250,7 +255,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        看不到，不记
    * - ``crash``
      - ERROR
-     - 两种进程的钩子；守护进程的入口
+     - 两种进程的钩子；守护进程的入口；舱壁接住一台 kernel 的读者或看护出的错（这时这一台的这一生随之结束）
      - 哪条线程或哪个任务（任务名里有 kernel 名），回溯
    * - ``log.dropped``
      - WARNING
