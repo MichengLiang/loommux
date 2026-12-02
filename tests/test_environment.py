@@ -8,7 +8,6 @@
 """
 
 import platform
-from typing import Any
 
 import IPython
 import pytest
@@ -61,12 +60,9 @@ async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: 
 
 async def test_each_life_knows_its_versions_and_where_it_stands_now(tmp_path, daemon) -> None:
     # 版本是这一生答的 kernel_info；工作目录是此刻的，格子里的 %cd、一眼里的 os.chdir 之后读者在结束时读 /proc 跟上，
-    # 起始目录不动；重启回到起始目录。工作目录的事件接在结束事件后面，所以等它落下，不在格子醒来的那一刻读。
+    # 起始目录不动；重启回到起始目录。工作目录排在结束事件前面：格子、一眼交回的那一刻读到的就已经是此刻的。
     for sub in ("a", "b"):
         (tmp_path / sub).mkdir()
-
-    def at(path: object) -> Any:
-        return lambda state: state["cwd"] == str(path)
 
     async with daemon() as hosted:
         build = await hosted.kernel(cwd=tmp_path)
@@ -75,10 +71,10 @@ async def test_each_life_knows_its_versions_and_where_it_stands_now(tmp_path, da
         assert state["cwd"] == state["start_dir"] == str(tmp_path)
 
         await kernel_wait.cell(build, f"%cd {tmp_path / 'a'}", timeout=30)
-        assert (await kernel_wait.wait(build, at(tmp_path / "a"), timeout=10)).reason == "reached"
+        assert (await build.snapshot())["cwd"] == str(tmp_path / "a")
         await kernel_wait.look(build, f"import os; os.chdir({str(tmp_path / 'b')!r})", timeout=30)
-        assert (await kernel_wait.wait(build, at(tmp_path / "b"), timeout=10)).reason == "reached"
-        assert (await build.snapshot())["start_dir"] == str(tmp_path)
+        state = await build.snapshot()
+        assert (state["cwd"], state["start_dir"]) == (str(tmp_path / "b"), str(tmp_path))
 
         await build.restart()
         assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"

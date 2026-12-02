@@ -701,8 +701,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
      - ``Notice(text, speaker, budget, registered, spoke)``，后四样取自约定的 metadata（见“kernel 里”）；同一个 bundle
        里的 ``text/plain`` 不另成输出
-   * - 不是消息：译出 ``CellFinished`` 或 ``WatchFinished`` 之后
-     - ``WorkingDirectory(path)``，读者读 ``/proc/<进程号>/cwd``；进程已经不在、读不到时不出
+   * - 不是消息：译出 ``CellFinished`` 或 ``WatchFinished`` 时
+     - ``WorkingDirectory(path)``，读者读 ``/proc/<进程号>/cwd``，排在那个结束事件前面：一格、一眼、一个监视交回时
+       ``cwd`` 已经是此刻的；进程已经不在、读不到时不出
 
 父消息号对不上任何地址的消息（例如就绪探测的 ``kernel_info``）丢弃；notice 不看父消息号。
 

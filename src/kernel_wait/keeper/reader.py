@@ -3,7 +3,7 @@
 kernel 发来的消息是外部输入：kernel 里跑的是使用者的代码，它能往 IOPub 发任何形状的消息。所以读者逐条防着，一条译不了
 就跳过它、写进日志，接着读下一条，与 kernel 里记录器的 ``_guarded`` 同一个做法（:ref:`一台出错，只淹这一台`）。
 
-一格、一眼或一个监视结束时，读者顺带读一次进程此刻的工作目录，接在结束事件后面交出（:ref:`kernel 对象只放此刻`）：
+一格、一眼或一个监视结束时，读者顺带读一次进程此刻的工作目录，在结束事件前面交出（:ref:`kernel 对象只放此刻`）：
 ``%cd`` 与 ``os.chdir`` 改的是进程的事实，没有消息说它。
 """
 
@@ -37,10 +37,12 @@ async def pump(
             except Exception as error:  # noqa: BLE001 - 一条消息的形状不对只跳过它；读这一页的 Agent 由记录器报“没记全”（同一份翻译）
                 logs.event(_log, "reader.skipped", channel=name, msg_type=message.get("header", {}).get("msg_type"), error=error)
                 continue
-            for event in translated:
-                events.send_nowait(event)
+            # 工作目录先于结束事件交：等这一格的人醒来时它已经是此刻的。结束事件要两条收尾消息都到才译出，读的那一刻那一格
+            # 已经执行完，先读后读是同一个事实。
             if any(isinstance(event, CellFinished | WatchFinished) for event in translated) and (path := cwd()) is not None:
                 events.send_nowait(WorkingDirectory(path))
+            for event in translated:
+                events.send_nowait(event)
 
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(read, client.iopub_channel, "iopub", translator.iopub)
