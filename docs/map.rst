@@ -178,6 +178,13 @@
 
 ## src/kernel_wait/in_kernel
 
+``in_kernel/sideband.py`` [S]
+   :F: kernel 里说话：监视对守护者说的控制话，以及环境的话。
+   :A: FRAMES, send, notify, speaker, here, load_ipython_extension
+   :R: → delivery.py, contract/sideband.py
+   :R: ← history.py, watches.py
+   :S: ``-``
+
 ``in_kernel/header.py`` [T]
    :F: kernel 里：化掉格子头，并在写错时说出怎样写（语法在 :mod:`kernel_wait.contract.header`）。
    :A: dissolve, load_ipython_extension
@@ -190,13 +197,6 @@
    :A: Kernels, load_ipython_extension
    :R: → names.py, refusals.py
    :R: ← test_kernels.py
-   :S: ``-``
-
-``in_kernel/sideband.py`` [S]
-   :F: kernel 里说话：监视对守护者说的控制话，以及环境的话。
-   :A: FRAMES, send, notify, speaker, here, load_ipython_extension
-   :R: → delivery.py, contract/sideband.py
-   :R: ← watches.py
    :S: ``-``
 
 ``underscore.py`` [T]
@@ -223,7 +223,7 @@
 ``history.py`` [M]
    :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
    :A: READ_SECONDS, Outputs, load_ipython_extension
-   :R: → delivery.py, segments.py, events.py, translator.py
+   :R: → delivery.py, segments.py, events.py, translator.py, in_kernel/sideband.py
    :R: ← ``-``
    :S: ``-``
 

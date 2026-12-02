@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, cast
 from kernel_wait.contract import delivery, segments
 from kernel_wait.contract.events import CellFinished, CellOutput
 from kernel_wait.contract.translator import Message, Translator
+from kernel_wait.in_kernel import sideband
 
 if TYPE_CHECKING:
     from ipykernel.zmqshell import ZMQInteractiveShell
@@ -36,6 +37,9 @@ if TYPE_CHECKING:
 
 type Key = tuple[int, int]
 """历史库里一格的钥匙：（会话, 格子号）。"""
+
+type Packer = Callable[[object], bytes]
+type Unpacker = Callable[[bytes], object]
 
 # 记录线程处理一次读请求通常只要几毫秒；等这么久还没回音，是记录线程出了事，不是它慢。
 READ_SECONDS = 5.0
@@ -153,7 +157,13 @@ def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
         inbox.put(message)
 
     kernel.session.send = _after(kernel.session.send, keep)
-    threading.Thread(target=_record, args=(inbox, str(history.hist_file)), name="kernel-wait history", daemon=True).start()
+    # 打包器取自这个 session：它发出消息时用的就是这一对（:ref:`这一生的历史`）。
+    threading.Thread(
+        target=_record,
+        args=(inbox, str(history.hist_file), kernel.session.pack, kernel.session.unpack),
+        name="kernel-wait history",
+        daemon=True,
+    ).start()
     # IPython 导入 IPython.core.history 时登记了 fork 之前停保存线程的钩子；before 钩子按登记的逆序调用，这一个登记得晚，
     # 先跑：输入写下以后，IPython 再停线程。上游修好（https://github.com/ipython/ipython/issues/15495）就删掉它。
     os.register_at_fork(before=_write_inputs(history))
@@ -189,7 +199,7 @@ def _after[**P](send: Callable[P, Message | None], keep: Callable[[Message], Non
     return sending
 
 
-def _record(inbox: queue.SimpleQueue[_Line | _Read | Message], path: str) -> None:
+def _record(inbox: queue.SimpleQueue[_Line | _Read | Message], path: str, pack: Packer, unpack: Unpacker) -> None:
     """记录线程：照读者的规则把消息归到格子，一格结束时写下它；结束以后迟到的，等队列空下来再拼上。
 
     正在跑的格子不写：它的输出在 kernel 对象的“最近一格”上；进程死在这一格时也还在那里，直到重启连同历史一起删掉。
@@ -198,19 +208,23 @@ def _record(inbox: queue.SimpleQueue[_Line | _Read | Message], path: str) -> Non
     """
 
     # SQLite 的连接只能在建它的线程里用：记录器在记录线程里建。
-    _Recorder(path).run(inbox)
+    _Recorder(path, pack, unpack).run(inbox)
 
 
 class _Recorder:
-    """记录线程手上的东西：翻译器、格子号、还没写下的输出、已经结束与有迟到输出的格子。"""
+    """记录线程手上的东西：翻译器、格子号、还没写下的输出、已经结束与有迟到输出的格子、已经说过没记全的格子。"""
 
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, pack: Packer, unpack: Unpacker) -> None:
         self._translator = Translator()
+        self._pack = pack
+        self._unpack = unpack
         self._keys: dict[str, Key] = {}
+        self._parents: dict[str, Key] = {}
         self._seen: set[Key] = set()
         self._pending: dict[Key, list[segments.Segment]] = {}
         self._finished: set[Key] = set()
         self._late: set[Key] = set()
+        self._reported: set[Key | None] = set()
         self._connection = sqlite3.connect(path, timeout=30)
         self._connection.execute("PRAGMA synchronous=OFF")
 
@@ -219,23 +233,40 @@ class _Recorder:
             try:
                 item = inbox.get_nowait() if self._late else inbox.get()
             except queue.Empty:
-                _write(self._connection, self._pending, self._late)
-                self._late.clear()
+                late, self._late = self._late, set()
+                self._guarded(next(iter(late), None), _write, self._connection, self._pending, late)
                 continue
             if isinstance(item, _Line):
                 self._expect(item)
             elif isinstance(item, _Read):
                 _answer(item, self._connection, self._seen, self._pending)
             else:
-                self._translate(item)
+                parent = item["parent_header"].get("msg_id", "")
+                self._guarded(self._parents.get(parent), self._translate, item)
+
+    def _guarded[*A](self, key: Key | None, step: Callable[[*A], None], *args: *A) -> None:
+        # 记录线程是这一生历史唯一的写者：一条消息出错就停下，余下的格子都不进历史，也没有人知道（kernel-wait#016）。
+        # 所以出错的那一格说一次没记全，接着处理下一条。
+        try:
+            step(*args)
+        except Exception as error:  # noqa: BLE001 - 任何一条消息都不能让记录线程停下
+            if key in self._reported:
+                return
+            self._reported.add(key)
+            which = "一格" if key is None else f"In[{key[1]}]"
+            sideband.notify(f"这一生的历史没记全 {which} 的输出：{type(error).__name__}: {error}。之后的格子照常记。")
 
     def _expect(self, line: _Line) -> None:
         ticket = f"{line.key[0]}/{line.key[1]}"
         self._keys[ticket] = line.key
+        self._parents[line.msg_id] = line.key
         self._seen.add(line.key)
         self._translator.expect(line.msg_id, ticket)
 
     def _translate(self, message: Message) -> None:
+        # send 上接到的消息还没打包，图是 bytes；照线上的样子打包一遍，存的与前端、守护者收到的同一份（:ref:`这一生的历史`）。
+        # header 不动：守护者那一侧反序列化时把其中的日期还原成 datetime，翻译器读的就是那样的。
+        message = {**message, "content": self._unpack(self._pack(message["content"]))}
         for event in self._translator.iopub(message) + self._translator.shell(message):
             match event:
                 case CellOutput(ticket, piece):

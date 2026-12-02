@@ -11,14 +11,12 @@ test('一格 display 的图画在卡片上，与前后的字按先后；翻回�
 }) => {
   const name = 'easel'
   await kernel(request, name)
-  // 先打印、再 display 一张 4×4 的红图（只带 PNG 与 text/plain）、再打印：图在两段字中间（docs/explanation/output.rst）。
+  // 先打印、再 display 一张 4×4 的红图、再打印：图在两段字中间（docs/explanation/output.rst）。出图照真实的写法用 PIL：
+  // 它交给展示的图是 bytes，打包发出时才编成 base64；手写 base64 的 bundle 绕开了这条路，历史因此坏过（kernel-wait#016）。
   const drawn = [
-    'import base64, io',
     'from PIL import Image',
-    'from IPython.display import display',
-    "b = io.BytesIO(); Image.new('RGB', (4, 4), 'red').save(b, 'PNG')",
     "print('before')",
-    "display({'image/png': base64.b64encode(b.getvalue()).decode(), 'text/plain': '<red>'}, raw=True)",
+    "display(Image.new('RGB', (4, 4), 'red'))",
     "print('after')",
   ].join('\n')
   await submit(request, name, 1, drawn)
@@ -26,7 +24,8 @@ test('一格 display 的图画在卡片上，与前后的字按先后；翻回�
   await page.goto('/#/kernels')
   const card = page.getByRole('article', { name: `kernel ${name}` })
   const output = card.getByRole('region', { name: '输出' })
-  const picture = output.getByRole('img', { name: '<red>' })
+  // 图的名字取自它的 text/plain：PIL 写的是 <PIL.Image.Image image mode=RGB size=4x4>。
+  const picture = output.getByRole('img', { name: /PIL\.Image\.Image/ })
   await expect(picture).toBeVisible()
   expect(
     await picture.evaluate((img: unknown) => (img as { naturalWidth: number }).naturalWidth),
@@ -50,6 +49,6 @@ test('一格 display 的图画在卡片上，与前后的字按先后；翻回�
   await card.getByRole('button', { name: '第 1 格' }).click()
   await expect(card.getByRole('heading', { name: /取自历史/ })).toBeVisible()
   await expect(
-    card.getByRole('region', { name: '输出' }).getByRole('img', { name: '<red>' }),
+    card.getByRole('region', { name: '输出' }).getByRole('img', { name: /PIL\.Image\.Image/ }),
   ).toBeVisible()
 })

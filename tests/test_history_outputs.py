@@ -63,6 +63,46 @@ async def test_each_cell_keeps_the_same_output_as_the_kernel_object(idle_kernel)
             assert await _stored(path, mark, until=woke.output[-8:]) == woke.parts, number
 
 
+async def test_pictures_from_pil_and_matplotlib_go_into_the_history_and_later_cells_follow(idle_kernel) -> None:
+    # PIL 与 matplotlib 交给展示的图是 bytes，打包发出时才编成 base64：记录线程照线上的样子打包，存下的与 kernel 对象上的
+    # 同一份，之后的格子照常进历史（kernel-wait#016：原来第一张图就让记录线程死掉）。
+    cells = [
+        'from PIL import Image\nprint("pil_before")\ndisplay(Image.new("RGB", (6, 4), "orange"))',
+        '%matplotlib inline\nimport matplotlib.pyplot as plt\nplt.plot([1, 3, 2]); plt.show()\nprint("plot_after")',
+        'print("text_after_pictures")',
+    ]
+    async with _build(idle_kernel) as (build, path):
+        for number, source in enumerate(cells, start=1):
+            woke = await kernel_wait.cell(build, source, timeout=60)
+            assert woke.state["cell"]["status"] == "ok", woke
+            assert await _stored(path, source.splitlines()[-1], until="") == woke.parts, number
+        pictures = [part for _, _, output in _rows(path) for part in output or [] if isinstance(part, dict)]
+        assert len(pictures) == 2, pictures
+        assert all(isinstance(part["data"]["image/png"], str) for part in pictures), pictures
+
+
+async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_kept(idle_kernel) -> None:
+    # 写库失败一次（打桩）：记录线程不停，环境的话说一次哪一格没记全，下一格照常进历史（kernel-wait#016）。
+    breaking = (
+        "import kernel_wait.in_kernel.history as recorder\n"
+        "real = recorder._write\n"
+        "def once(*args):\n"
+        "    recorder._write = real\n"
+        '    raise RuntimeError("disk said no")\n'
+        "recorder._write = once\n"
+        'print("lost_cell")'
+    )
+    async with _build(idle_kernel) as (build, path):
+        assert (await kernel_wait.cell(build, breaking, timeout=30)).state["cell"]["status"] == "ok"
+
+        def reported(state: Any) -> bool:
+            return any("没记全" in str(notice) and "disk said no" in str(notice) for notice in state["notices"])
+
+        assert (await kernel_wait.wait(build, reported, timeout=10)).reason == "reached"
+        await kernel_wait.cell(build, 'print("kept_cell")', timeout=30)
+        assert await _stored(path, "kept_cell", until="kept_cell") == ["kept_cell\n"]
+
+
 async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_kernel) -> None:
     async with _build(idle_kernel) as (build, path):
         assert (await kernel_wait.look(build, 'print("look_out"); 7', timeout=30)).state["glance"]["status"] == "ok"
