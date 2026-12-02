@@ -103,7 +103,10 @@ class Kernel(LiveObject):
     notices: Annotated[
         list[Annotated[str, Multiline()]],
         Title("环境的话"),
-        Description("开机文件装进 kernel 的环境对使用者说的话；一个说话者每格至多 8,192 token，越过时它的话换成一条报告"),
+        Description(
+            "开机文件装进 kernel 的环境对使用者说的话；格子跑着时说的归这一格，两格之间说的留到下一格。"
+            "一个说话者每格至多 8,192 token，越过时它的话换成一条报告"
+        ),
         UpdateMode("collection"),
     ] = state_field(default_factory=list)
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
@@ -121,8 +124,12 @@ class Kernel(LiveObject):
         self._cells = 0
         # 看过几眼；一眼的票号另起一个序列，与格子的分得开。
         self._looks = 0
-        # 环境的话的账：上界按格计，交新的一格时换一本新的。
+        # 环境的话的账，上界按格计。格子跑着时说的记进这一格的账；两格之间说的另记一本，交下一格时它就是那一格的账：
+        # 留过来的话算进下一格（kernel-wait#021）。
         self._ledger = Ledger()
+        self._between = Ledger()
+        # notices 末尾有几条是两格之间说的：交下一格时只留它们。
+        self._held = 0
         # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
         # 碰头；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
         self._numbers: dict[str, int] = {}
@@ -137,7 +144,7 @@ class Kernel(LiveObject):
     ) -> str:
         """交一格。
 
-        这一格成为最近一格，输出与环境的话清空，kernel 进入执行中；它结束时回到空闲。
+        这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。环境的话只留两格之间说的那几句，随这一格交出去。
 
         第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
         ``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。
@@ -158,8 +165,8 @@ class Kernel(LiveObject):
             ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output, started=None, finished=None
         )
         self.output = []
-        self.notices = []
-        self._ledger = Ledger()
+        self.notices = self.notices[len(self.notices) - self._held :]
+        self._ledger, self._between, self._held = self._between, Ledger(), 0
         self.status = "busy"
         self.touched = wall_clock()
         logs.event(
@@ -419,11 +426,21 @@ class Kernel(LiveObject):
                     self._watch_ended(name, watch)
 
     def _hear(self, notice: Notice) -> None:
-        """留下环境的一句话，照它的说话者在这一格的上界（:class:`kernel_wait.keeper.notices.Ledger`）。"""
+        """留下环境的一句话，照它的说话者在这一格的上界（:class:`kernel_wait.keeper.notices.Ledger`）。
 
-        self.notices = self._ledger.hear(self.notices, notice)
+        格子跑着时说的归这一格；没有格子在跑时（两格之间、重启之后还没交格子）说的接在板的末尾，留到下一格。"""
+
+        if self.cell is not None and self.cell["status"] in _UNFINISHED:
+            ledger = self._ledger
+            self.notices = ledger.hear(self.notices, notice)
+        else:
+            ledger = self._between
+            kept = len(self.notices) - self._held
+            between = ledger.hear(self.notices[kept:], notice)
+            self.notices = [*self.notices[:kept], *between]
+            self._held = len(between)
         # 只记越线的那一刻：体征每一格都说话，按次数记会刷满日志；内容不记。
-        if (crossing := self._ledger.crossing) is not None:
+        if (crossing := ledger.crossing) is not None:
             speaker, tokens, budget = crossing
             logs.event(_log, "notice.over_budget", kernel=self._name, speaker=speaker, over=tokens - budget)
 
@@ -444,9 +461,10 @@ class Kernel(LiveObject):
         self.error = None
         # 新的一生还没交过格子：上一生留下的最近一格、最近一眼与它们的输出不是此刻（kernel-wait#011）。按票号等它们的人在按下
         # 重启时已经醒来；读得慢、跳过了那一版的，读到空槽位，那一页照样说它丢了。监视按名字留着：点名等的人读得到它丢了。
+        # 环境的话只留两格之间说的（kernel-wait#021）：它们还没送到谁眼前，留给新一生的第一格；上一格跑着时说的随它过去了。
         self.cell = None
         self.output = []
-        self.notices = []
+        self.notices = self.notices[len(self.notices) - self._held :]
         self._ledger = Ledger()
         self.glance = None
         self.glance_output = []

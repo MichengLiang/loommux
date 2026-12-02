@@ -51,3 +51,23 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(i
         # 上界以内的话照常留下，一句一条。
         quiet = await kernel_wait.cell(build, 'say = speaker("短话", budget=100)\nsay("一")\nsay("二")', timeout=30)
         assert quiet.notices == ["一", "二"], quiet
+
+
+async def test_a_watch_that_speaks_between_cells_is_heard_on_the_next_page(idle_kernel) -> None:
+    # 后台的活常在两格之间说话：监视结束时，交它的人多半正在想下一步（kernel-wait#021）。
+    async with idle_kernel() as build:
+        source = (
+            "import anyio, kernel_wait\n"
+            "async def late():\n    await anyio.sleep(1)\n    kernel_wait.notify('📬 late 结束')\n"
+            "watches.start('late', late());"
+        )
+        # 登记完不等它；它在这一格之后、下一格之前结束。
+        await kernel_wait.cell(build, source, timeout=0.3)
+        await kernel_wait.wait(build, kernel_wait.watch_finished("late"), timeout=10)
+        heard = await kernel_wait.cell(build, "1 + 1", timeout=30)
+        assert heard.output == "2\n" and heard.notices == ["📬 late 结束"], heard
+        assert repr(heard).splitlines()[-3:] == ["<notice>", "📬 late 结束", "</notice>"], repr(heard)
+        after = await kernel_wait.cell(build, "kernel_wait.notify('这一格说的')", timeout=30)
+        assert after.notices == ["这一格说的"], after
+        again = await kernel_wait.cell(build, "2 + 2", timeout=30)
+        assert again.notices == [], again
