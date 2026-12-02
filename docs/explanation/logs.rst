@@ -1,0 +1,348 @@
+# 日志：发生过什么，写给看守的人与复盘的人
+
+kernel 对象与看板给的是此刻（:ref:`各归其位`）；日志给经过：守护者与每一生从起来到此刻发生过什么、为什么，每一次请求的
+结局。这一篇推它的形状：写什么、一条记录长什么样、两种进程怎样汇成一条流、出口怎样配。落盘留给下一步，形状先为它备好。
+
+
+## 服务于谁
+
+* 看守守护进程的人：终端前的人，或托管它的一方（shellwork、小汤）。现场排查：kernel 为什么起不来、它是被按了回收还是被
+  自动回收、后台哪里崩了、某台 kernel 上刚才撞上了什么。
+* 复盘的人：隔一个周期，把一段时间的记录拿来看 Agent 实际怎样用（小亮 2026-12-02 定下的目的）：哪些请求被拒、为什么；
+  闹钟响得准不准；输出被省略以后有没有走对路；格子头写错几次；等的人有没有在拿到那一页之前走开；哪台 kernel 卡在哪里。
+  读的是很多天、很多个 Agent 的记录，先按事件、按 kernel 分组计数，再挑出一台 kernel 的一段顺着读。
+
+日志不替另外三位读者说话，他们各有自己的家：调用方要这一下成没成（异常、HTTP 错误、退出码）；读醒来那一页的 Agent 要
+环境里的动静（``<notice>``，:ref:`环境的话：信封、上界与来源`）；看页面的人要此刻（对象状态）。
+
+
+## 约束
+
+下面每一条都出自实测或源码，推出的形状由它们推出。标“2026-12-02 评审实测”的，原型与记录在那次方案评审的回信里（ipykernel 7.4.0、
+jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - 事实
+     - 对设计的约束
+   * - kernel-wait 原来一行日志也没有，``serve`` 不配置 ``logging``。Hypermorph 照惯例各模块 ``getLogger(__name__)``、由宿主配置
+       （它自己的 ``daemon/__main__.py`` 里 ``basicConfig``）；没配时 INFO 丢掉，WARNING 以上走 ``logging`` 的兜底处理器，只剩一句话，
+       没有时间与出处。服务器库（Anycorn）自带错误日志的处理器：根上再配一个，它的每一句打两遍；把它的 ``errorlog`` 换成
+       ``logging.getLogger("anycorn.error")`` 只出一遍；访问日志 Hypermorph 已经关了（2026-12-02 评审实测）
+     - 守护进程的入口配置一次；依赖库说的话收进同一条流、同一个格式
+   * - kernel 里的 ``sys.stderr`` 是 ipykernel 的 ``OutStream``：写进去的走 IOPub，进格子的输出，不到进程的 fd 2。kernel 里的线程崩了，
+       回溯进的是此刻那一格的输出，格子结束以后崩的进上一格的历史；kernel 里一个写 ``sys.stderr`` 的 logging 处理器，写的也是格子
+       输出。写 fd 2 的（``os.write(2, …)``、子进程的 stderr、ipykernel 自己的应用日志）既到守护者继承来的 stderr，也被 ipykernel 的
+       fd 捕获收进格子输出（2026-12-02 评审实测）
+     - kernel 的日志另开一条通道，不走 stderr：走 stderr，要么进了格子的输出，要么同时污染格子的输出与 Agent 读到的那一页
+   * - 守护者给 kernel 一根专用管道（``os.pipe``，写端经 ``pass_fds`` 交给 kernel，fd 号放进环境）：经 ``systemd-run --scope`` 拉起
+       照样通；重启时旧管道读到结尾、新管道接上；读端消失时写端得到 EPIPE，kernel 不卡。接 fd 2 当管道则不行：读端消失以后
+       ipykernel 的 fd 捕获线程卡住，之后每一格都超时（2026-12-02 评审实测）
+     - kernel 的记录走专用管道；fd 2 照旧继承，不接管道
+   * - 失败现在只写进对象状态的一句话（kernel 对象的 ``error``，只有 ``_failed`` 与 ``_died`` 两处写），回溯只在监督的 ``_launch``
+       里还在（``keeper/supervision.py``）
+     - 对象说此刻；经过与回溯在事情发生、回溯还在的地方另记
+   * - 后台有活儿没人等：每个 kernel 的看护与读者、目录、自动回收、MCP 会话的清理；kernel 里的记录线程、监视、守夜人。几处
+       ``except`` 悄悄吞掉：自动回收被拒（``keeper/recycling.py``）、等不到这一生的 scope（``keeper/process.py`` 的
+       ``_settled_scope``）、守夜人没起（``in_kernel/lifeline.py`` 两处 ``return``）
+     - 没有调用方的失败写进日志，悄悄吞掉的改成说一行。Hypermorph 的规矩相同：来源以错误结束、那一刻没有等待者时写进日志，
+       收束时的失败以 ERROR 写下（Hypermorph 的 ``docs/explanation/design-direction.rst``）
+   * - 复盘要分组计数：按事件、kernel、时间窗
+     - 一条记录是稳定的事件名加字段，一句话只给人看；事件名、字段与取值登记在一处，复盘的查询照它写
+   * - 复盘要串起一段工作的经过。业务里的单位是 kernel：大家各领自己的 kernel，申请时名字写描述这次任务的一个短语；Agent
+       没有稳定的名字，分身、伙伴各是一个临时的化名，kernel-wait 的命令也从不收调用方（小亮 2026-12-02）
+     - 记录带上 kernel、第几次拉起、哪一格（票号）与门；不记调用方：记下的只是化名，数不出意义
+   * - 观察者在调用方的进程里跑：MCP 与路由的在守护者里，IPython 里 ``kernel_wait.cell`` 的在调它的那个进程里
+       （:ref:`等待属于观察者`）。闹钟（``timeout``、``silence``、点名的监视）只有观察者知道：``Kernel.submit`` 只收源码与
+       ``full_output``；格子头里的闹钟由观察者读（``observer/waiting.py``）
+     - 每一次请求的结局与闹钟的有效值，由观察者在它所在的进程里记；守护者一侧记它收到的提交与这一格最后怎样
+   * - 拒收的原因现在是中文的一句话，没有代码值（``keeper/kernel.py`` 的守卫：忙着、``starting``、``restarting``、``stopping``、
+       ``dead``、``failed``；一眼另有“上一眼还在看”）；格子头的错有三种：语法不对、``--kernel`` 指的不是这一台、同一个说法写了两处。
+       守卫在每次事务提交时重新求值（Hypermorph ``runtime/object.py``）；对象协议上的拒收，是 Hypermorph 在进入方法之前抛给调用方的
+     - 拒收带一个稳定的代码值；在接住它的地方记（观察者、门的 ``except``），守卫里不写日志
+   * - 醒来的原因是 Hypermorph 的 ``WaitReason``：``reached``、``ended``、``quiet``、``timeout``；一格的成败（``ok``、``error``、
+       ``aborted``、``lost``）在它的状态里，不在醒来的原因里
+     - 记录照实用这几个值，成败另一个字段
+   * - 那一页省略输出、换成提示语，是画页时才判的（``observer/page.py`` 的 ``_delivered``），各扇门各画一次
+     - 省略是一个单独的事件，在判的那一处写
+   * - 观察者在交一格以后每 50 毫秒问一次历史（``observer/waiting.py``）；在场的心跳半分钟一次；体征每一格说一次话
+     - 这几样按次数记会刷满日志：轮询不记，心跳不记，环境的话只记越过上界的
+   * - stdout 有主：``--announce`` 的第一行是托管方读的地址（:ref:`守护者是一个宿主持有的应用`）
+     - 日志写 stderr
+   * - ``contract`` 只用标准库与几个纯库（:doc:`architecture`）
+     - 记录的形状、事件目录与两种写法放 ``contract``，标准库的 ``logging`` 就够
+   * - 以后要落盘、滚动，按周期复盘（小亮 2026-12-02：先不落盘）；守护者不存状态（:ref:`各归其位`）
+     - 记录流的出口由宿主配置；现在一个终端出口，以后加一个文件出口，记录本身不变。kernel 里的记录汇进守护者这一条流，
+       才落得进同一处
+   * - 格子的源码与输出在这一生的历史里，随这一生删掉（:ref:`这一生的历史`）
+     - 日志不装内容：装进去就多了一份，落盘以后活得比历史长。只记大小、行数与格子头的选项
+   * - ruff 现在没有开 ``BLE``、``LOG``、``G``（``pyproject.toml`` 的 ``select``）；源码里已有的 ``# noqa: BLE001`` 还没有生效
+     - 开这三组规则，让写法由检查守着
+
+
+## 推出的形状
+
+### 一条记录：事件名、字段、一句话
+
+一条记录有：时间（带时区）、级别、进程（守护者，或 ``kernel <名字>``）、事件名、一句话、字段（键值），出错时连同回溯。
+
+事件名是 ``范围.事件``，例如 ``kernel.launched``。事件登记在 ``contract/logs.py`` 的一张目录里：事件名、级别、一句话、字段名，
+有取值表的字段连同取值。写日志的地方只给事件名与字段（``logs.event(logger, "kernel.launched", kernel=…, launch=…, pid=…)``），
+级别与那一句话从目录里取。目录里没有的名字，运行时不抛（命令里抛会让事务回滚、把使用者的格子拒掉），记成 ``log``；
+一条测试扫源码里每一处 ``logs.event``，名字都要在目录里。所以事件只有一份说法：复盘的查询、终端上的那句话、写日志的地方都照这一张目录。
+
+依赖库自己说的话（Hypermorph、Anycorn、jupyter_client）没有事件名，记为 ``log``，带上它的 logger 名与原话。
+
+同一条记录有两种写法：终端上人读的一行；JSON 一行，kernel 往守护者交、以后的文件出口都用它。两种写法都在 ``contract/logs.py``。
+
+.. code-block:: text
+
+   14:07:31.204 INFO  守护者      kernel.launched   拉起  kernel=build launch=1 pid=41233 seconds=0.8
+   14:07:40.016 INFO  守护者      cell.request      拒收  kernel=build door=mcp outcome=refused reason=busy busy_with=cell-3
+   14:09:02.511 WARNING kernel build history.unrecorded  这一格的输出没记全  number=3
+   Traceback (most recent call last): …
+
+### 写什么：事件目录的初版
+
+**每一次请求一行结局。**观察者的三个入口（``cell``、``look``、``wait``）各在结束时写一行 ``cell.request``、``look.request``、
+``wait.request``：一次请求一行，带全部字段（Brandur Leach 的 canonical log line）。成的、被拒的、等的人走开的都算：被拒与走开
+正是复盘要数的“Agent 遇到了什么”。调用方已经收到的拒绝，不写回溯，只记代码。``cell`` 与 ``look`` 内部也等，写在对外的入口，
+一次请求只写一次。
+
+``outcome`` 的取值：``reached``、``ended``、``quiet``、``timeout``（醒来的原因，照 Hypermorph）；``refused``（带 ``reason``）；
+``abandoned``（等的人在拿到那一页之前走开：连接断了、MCP 取消、Ctrl+C）。
+
+``reason`` 的取值（拒收的代码，随拒收一起由抛出的一方给出，``contract/refusals.py`` 已经装着守护者对外的公开错误）：
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 74
+
+   * - reason
+     - 什么时候
+   * - ``busy``
+     - 主壳正在执行另一格（另记 ``busy_with``：那一格的票号）
+   * - ``glance_busy``
+     - 上一眼还在看
+   * - ``starting``、``restarting``、``stopping``、``dead``、``failed``
+     - kernel 不在能交的状态
+   * - ``header_syntax``、``header_kernel``、``header_twice``
+     - 格子头语法不对；``--kernel`` 指的不是这一台；同一个说法格子头与参数都写了
+   * - ``missing``
+     - 没有这个 kernel
+   * - ``no_default``、``default_gone``
+     - MCP：会话还没有默认；默认的那台已经不在
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 9 24 45
+
+   * - 事件
+     - 级别
+     - 在哪里写
+     - 字段
+   * - ``cell.request``、``look.request``、``wait.request``
+     - INFO
+     - 观察者的三个对外入口；门上先拒的（MCP 读格子头挑 kernel、命令行本地解析选项、路由的 404）在门上写同一个事件
+     - kernel、door、ticket、outcome、reason、seconds、闹钟的有效值（timeout、silence）、点名的监视、full_output、源码的行数。
+       通用的 ``kernel_wait.wait(handle, until)`` 等的不一定是 kernel，kernel 与 ticket 可以为空
+   * - ``page.omitted``
+     - INFO
+     - ``observer/page.py`` 判省略的那一处
+     - kernel、ticket（或一眼、监视名）、看得见的字有多少 token；同一页在 IPython 里重显时会再写，复盘按票号去重
+   * - ``cell.submitted``、``look.submitted``
+     - INFO
+     - kernel 对象的 ``submit``、``look``
+     - kernel、ticket、door、full_output、源码的行数；任何一扇门、任何一个进程来的提交都在这里
+   * - ``cell.finished``、``look.finished``
+     - INFO
+     - kernel 对象（``_finished``、``_lose``）
+     - kernel、ticket、格子号、status（``ok``、``error``、``aborted``、``lost``）、seconds
+   * - ``watch.registered``、``watch.finished``
+     - INFO
+     - kernel 对象（监视的旁路事件，``_watch_event``；票号只有这里有）
+     - kernel、name、登记它的票号、status（含 ``lost``）、seconds
+   * - ``kernel.created``、``kernel.create_refused``
+     - INFO
+     - daemon 对象的 ``create``
+     - kernel、parent、cwd；被拒的另记 reason（``name_taken``、``slash_in_name``、``no_parent``）
+   * - ``kernel.launched``、``kernel.restarted``
+     - INFO
+     - 监督（``launch`` 在每次拉起时更新，见下一节）
+     - kernel、launch、pid、seconds
+   * - ``kernel.launch_failed``
+     - WARNING
+     - 监督的 ``_launch``（回溯只在这里）
+     - kernel、launch、原因与回溯；过了时的那一次（已经有新的拉起）标 ``stale``
+   * - ``kernel.died``
+     - WARNING
+     - 监督（进程自己退出）
+     - kernel、launch、退出码
+   * - ``kernel.scope_missing``
+     - WARNING
+     - ``keeper/process.py`` 的 ``_settled_scope`` 等不到
+     - kernel、launch：找不到这一生的 cgroup，回收时可能漏进程
+   * - ``kernel.interrupted``、``kernel.recycled``
+     - INFO
+     - kernel 对象；父 kernel 走了跟着回收的子 kernel，在监督的 ``_follow_parent``
+     - kernel、door；子 kernel 各一行，``cause=parent_gone``
+   * - ``recycle.policy``、``recycle.auto``、``recycle.skipped``
+     - INFO
+     - daemon 对象（``set_recycle_when``）与 ``serve`` 的选项；``keeper/recycling.py``
+     - 每一组的筛选；收了哪台、命中哪条；没收的那台与原因（例如回收之前有人操作过它）
+   * - ``presence.held``、``presence.released``
+     - INFO
+     - 在场簿的按住（门上的 ``attend``、MCP 门替会话按的）
+     - kernel 所在的那一家；心跳不记。复盘“为什么被自动回收”看它
+   * - ``notice.over_budget``
+     - INFO
+     - kernel 对象里环境的话的账
+     - kernel、说话者、超了多少；没越线的话不记，内容不记
+   * - ``mcp.session.opened``、``mcp.session.forgotten``、``mcp.default``
+     - INFO
+     - MCP 门
+     - session；空闲多久以后忘掉（会话没有显式的结束，门在空闲以后才删它）；``use`` 设的默认 kernel
+   * - ``history.unrecorded``
+     - WARNING
+     - kernel 里的记录线程（``_guarded``）
+     - number（不知道是哪一格时为空）、回溯。它同时用环境的话告诉了读那一页的 Agent（kernel-wait#016）；两条各给各的读者
+   * - ``lifeline.absent``
+     - WARNING
+     - kernel 里的守夜人没起来的那两处
+     - 缘由：守护者不在时这一生没有人收
+   * - ``daemon.listening``、``daemon.stopping``、``daemon.stopped``
+     - INFO
+     - ``serving.py``、守护者的装配
+     - 地址与开着的门；收掉了几台 kernel。信号由 Hypermorph 接走，收尾的缘由看不到，不记
+   * - ``crash``
+     - ERROR
+     - 两种进程的钩子；守护进程的入口
+     - 哪条线程或哪个任务（任务名里有 kernel 名），回溯
+
+目录是初版：动手时照实际的代码补，补的写进目录；名字一旦有了记录，复盘的查询就依赖它，改名照“不兼容”的规矩一次改完，旧名不留。
+DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令（观察者自己的轮询不算）。
+
+### 哪台 kernel、走哪扇门：上下文自动带上
+
+记录里的 kernel、launch 与 door 放在 ``contextvars`` 里，守护者的 logging 过滤器把它们填进每一条记录，不靠每处手传：
+
+* kernel 与 launch：看护任务开始时放 kernel；``launch`` 在每次拉起时更新（监督的重新拉起），不能在任务开头放一次就不管。
+  kernel 对象的命令执行时也放（对象知道自己的名字）。Hypermorph 在这台 kernel 的任务里说的话，也就带上了名字。
+* door：``protocol``（对象协议，IPython 与 ``Kernels`` 走它）、``route``（三条路由，命令行与页面走它）、``mcp``、``auto``（自动回收）。
+  一个 ASGI 中间件按路径设 ``protocol`` 与 ``route``（评审实测：HTTP 与本地客户端都把它带进命令，Hypermorph 起任务时复制调用者的
+  上下文）；MCP 门在工具处理里设；回收器设 ``auto``。观察者在别的进程里时，它记的 door 就是它自己走的那一扇。
+* MCP 的会话号只在 ``mcp.*`` 那几条里：会话是 MCP 门里真有的东西，记着它的默认 kernel；它不是名字，也不进每一条使用的记录。
+
+### 两种进程，汇成一条流
+
+* 守护者：``serve`` 配置根 logger，一个终端出口（stderr，人读的那一行），级别由 ``serve --log-level`` 定，默认 ``info``；构造
+  ``RuntimeServer`` 以后把 Anycorn 的 ``errorlog`` 换成 ``logging.getLogger("anycorn.error")``，它的话只出一遍。钩子：
+  ``threading.excepthook``、``sys.unraisablehook``、事件循环的异常处理器（在 ``anyio.run`` 里面、循环起来以后设），都写成
+  ``crash``。后台任务的异常一路冒出 ``anyio.run``、守护进程随之退出时，入口接住它写成 ``crash`` 再退出（Hypermorph 的
+  ``daemon/__main__.py`` 也这样）：不然它只是 Python 打在 stderr 上的回溯，进不了以后的文件出口。
+* kernel：一个新的开机扩展，登记在 ``--ext`` 清单的第一个，接得住后面几个扩展的崩溃。它配置这个进程的 ``logging``：一个
+  处理器把记录写成 JSON 一行，写进守护者给的那根管道；级别随守护者。管道的 fd 号与级别经两个环境变量交给每一生，名字
+  与别的环境变量一起登记在 ``contract/names.py``。
+
+  * 写法：一条记录一次完整写入，加锁（超过 ``PIPE_BUF`` 的写入不再是原子的）；写端设成非阻塞，管道满了这一条丢掉、记一个数，
+    下一条带上丢了几条：宁可丢记录，不让 kernel 卡在写日志上。读端没了（守护者不在）得到 EPIPE，同样丢掉；这时守夜人正在
+    收这一生（:ref:`守护者不在了，这一生自己收掉`）。
+  * 钩子接在原来的后面，只收 kernel-wait 自己的线程与任务（名字以 ``kernel-wait`` 开头的，例如记录线程）：使用者自己的线程崩了，
+    回溯照旧进格子的输出，那是格子的内容，不是系统的崩溃。
+  * ipykernel 自己的应用日志（``IPKernelApp``）不往上传，它的处理器直接写原来的 stderr，到守护者的终端；不并进这一条流。
+
+* 汇流：守护者拉起每一生时开一根管道，一条线程（不是事件循环上的任务：事件循环卡住时照样读）一直读：每一行还原成记录，
+  补上 kernel 名，交给守护者的日志。读到结尾就停；重启是新的一生，新的一根管道（评审实测旧的读到结尾、新的接上）。
+* 观察者在守护者以外的进程里（别处的 IPython 调 ``kernel_wait``）：它的 ``*.request`` 写在它自己的进程里，那里怎样配置归那个宿主；
+  守护者这一侧照样有 ``cell.submitted`` 与 ``cell.finished``。kernel-wait 的 kernel 里的观察者，经上面那根管道汇进来；测试断言
+  kernel 一侧的事件时，要等它经管道到达。
+
+### 级别与出口
+
+* INFO：里程碑，与每一次请求的结局。默认就有，终端上看得见，以后的文件里也全在。
+* WARNING：出了事，有人接着管：起不来、进程死掉、找不到 cgroup、守夜人没起、历史没记全。
+* ERROR：没有调用方的崩溃，带回溯。
+* DEBUG：留给以后更细的事件，默认不出。
+* 出口现在一个：终端。以后加文件出口（JSON 一行，按天或按大小滚动，存在哪里由 ``serve`` 的一个选项给），记录不变，复盘直接读 JSON 行。
+* 加了 ``serve --log-level``，命令行的生成物照例重写（``just terminal``）。
+
+### 加一条日志
+
+* 先在目录里登记事件：名、级别、一句话、字段与取值；再在事情发生的地方 ``logs.event(…)``；测试用 ``caplog`` 核对它出现、字段对。
+* 拒收在接住它的地方记（观察者、门的 ``except``），守卫里不写：守卫每次提交都重新求值。
+* 笼统的 ``except Exception`` 要么交回调用方，要么写日志，不悄悄吞掉；ruff 开 ``BLE``（笼统的 ``except``）、``LOG``（logger 的取法）
+  与 ``G``（日志的消息不用 f-string 拼），已有的 ``# noqa: BLE001`` 随之生效。
+
+
+## 边界
+
+* 守护者以外的进程里的观察者，它的请求记录不在守护者的流里。
+* 命令行是一次调用一个进程，它自己的诊断（连不上、用法错）写在它自己的 stderr 上；它的请求在守护者这一侧有记录。
+* 守夜人收尾时守护者已经不在，它说的话没有出口。
+* 写 fd 2 的东西（ipykernel 自己的应用日志、kernel 里子进程的 stderr）直接到守护者的终端，不在这一条流里，以后的文件里也没有。
+* kernel 的记录在管道满时会丢，丢了几条随下一条记下。
+* 不记内容：复盘要看某一格写了什么，这一生还在就翻历史，不在了就看不到；日志里只有它的大小与格子头。
+* 终端出口照实打：一台 kernel 反复死，就反复有那一行，不去重。
+
+
+## 考虑过、因何不取
+
+**记下调用方。**初稿给命令声明 Hypermorph 的 ``Caller`` 参数、给路由加署名头，把命令行的 ``--caller``、kernel 的 ``KERNEL_WAIT_NAME``
+写进每一条记录。可 Agent 没有稳定的名字，分身与伙伴各是一个临时的化名；业务里从来没有问过“是谁”，命令也从不收调用方。业务的
+单位是 kernel，名字就是这一段工作的短语，按它串起经过就够；记化名，复盘数不出意义，还要改协议。
+
+**kernel 用 ``logging`` 写 stderr，守护者把 kernel 的 stderr 接成管道读。**初稿这样定。评审实测走不通：kernel 里的 ``sys.stderr`` 是
+ipykernel 的 ``OutStream``，记录进了格子的输出；改写 fd 2，又被 ipykernel 的 fd 捕获收进格子输出；接 fd 2 当管道，读端没了 kernel 就卡住。
+
+**kernel 写到继承来的终端，守护者不读。**更早的一版：kernel 自报名字，守护者卡住时 kernel 照样说得出话。目的推到落盘复盘以后，
+记录要在一处，这条路进不了守护者的出口；而且同样撞上 ``OutStream``。
+
+**kernel 的记录经旁路消息送给守护者。**旁路自己坏了时，没有人报它坏了；专用管道不经过 kernel 的消息系统。
+
+**把 kernel 的 fd 2 也读成 ``kernel.stderr`` 事件。**使用者的子进程（测试、训练）的 stderr 也走 fd 2，全会变成日志，与“不记内容”冲突，
+还会刷满日志。
+
+**在提交时记闹钟。**``Kernel.submit`` 不收闹钟，闹钟只在观察者那里；结局与闹钟在同一行，才数得出“闹钟响得准不准”。
+
+**目录里没有的名字当场报错。**写日志的地方在命令里，抛出会让事务回滚、拒了使用者的格子；改成测试里扫源码核对。
+
+**只在出错时写，使用的经过放 DEBUG、默认关。**复盘要的是比例：拒收占几成、闹钟响得准不准，只记出错的数不出分母；默认关着，
+复盘时就什么都没有。
+
+**每次翻历史、每次心跳、每句环境的话都记。**观察者 50 毫秒问一次历史，心跳半分钟一次，体征每格一句：按次数记会刷满日志。
+
+**structlog、loguru。**第二套 API。依赖的库（Hypermorph、jupyter_client、Anycorn）说的都是标准库的 ``logging``，一套就全收进来。
+
+**Rich 的 RichHandler。**好看；可 kernel 那一侧要同一种写法，``contract`` 只用标准库。颜色以后只给级别上色就够。
+
+**一句话的日志，不要事件名。**人读得懂，查询数不了：同一件事换个说法就是两类。
+
+**记源码与输出。**内容在这一生的历史里；落盘的日志活得比历史长，多一份内容，也把日志撑大。
+
+
+## 借了谁的认识
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 32 38
+
+   * - 这里的
+     - 来自
+     - 取了什么
+   * - 对象是此刻，日志是经过
+     - Jay Kreps 的 The Log（2013）与 Martin Kleppmann 的 *Designing Data-Intensive Applications* 第 11 章（Hypermorph 的设计方向已引）
+     - 表与日志的分工：活对象交付此刻，经过另成一条日志
+   * - 守护者像 ``/proc``，日志是它的 ``dmesg``
+     - Linux
+     - ``/proc`` 读的那一刻给现在；``dmesg`` 是走到现在的事件
+   * - 记录写成往外流的事件，存不存、往哪送由宿主定
+     - The Twelve-Factor App 第十一条 Logs（Adam Wiggins，2011）
+     - 应用把日志当事件流写出、不管路由与存储；这里写 stderr，因为 stdout 被 ``--announce`` 占了
+   * - 每一次请求一行带全部字段的结局
+     - Brandur Leach，Canonical Log Lines（Stripe，2019）
+     - 一行就能分组计数，不必拼几行日志
+   * - 库只取 logger，宿主配置；没有等待者的失败写日志
+     - Hypermorph 的惯例与设计方向
+     - kernel-wait 站在它上面，同一条规矩

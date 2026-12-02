@@ -47,6 +47,9 @@
    * - 说给用的人的话：整套工具的摘要、每个操作的用法、各门追加的那几句
      - ``__init__.py`` 与 ``cell``、``look``、``wait`` 的 docstring，``cli.py`` 与 ``door/mcp/tools.py`` 的追加段
      - :doc:`/explanation/guidance`
+   * - 日志：记录的形状、事件目录、两种进程的配置、读 kernel 的管道
+     - ``contract/logs.py``、``serving.py``、``in_kernel`` 的开机扩展、``keeper`` 里读管道的那一处；事件写在各自发生的地方
+     - :doc:`/explanation/logs`
    * - 守护进程的入口
      - ``serving.py``
      - :ref:`守护者是一个宿主持有的应用`
@@ -119,6 +122,10 @@
 ``:ref:`` 指到设计文档的那一节：引用的主语是包住它的那个容器，quire 也这样记。读代码读不出、又错不得的约束，照 docparts 的约束
 写法写：行内的 ``# constraint:``（改了那一行就要重新签收），对象级的 ``:constraint:`` 配一行指向能反驳它的测试
 ``:constraint-test:``；它们出现在地图上那个文件的约束一栏里。
+
+日志照 :doc:`/explanation/logs` 写：先在 ``contract/logs.py`` 的事件目录里登记事件（名、级别、一句话、字段），再在事情发生的地方
+``logs.event(…)``，测试用 ``caplog`` 核对。不记格子的源码与输出（它们在这一生的历史里），不记调用方（业务里的单位是 kernel）。
+笼统的 ``except Exception`` 要么交回调用方，要么写日志，不悄悄吞掉。
 
 ## 工具链的说明书
 
