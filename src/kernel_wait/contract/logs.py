@@ -201,7 +201,8 @@ def _pad(text: str, columns: int) -> str:
 
 
 def _value(value: object) -> str:
-    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    # 字典与列表写成不带空格的 JSON：带了空格就要再套一层引号，读的人看到的是转义过两次的字。
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str, separators=(",", ":"))
     # 空的、带空白或等号的值加引号：一行按空白切开仍是一个个 键=值。
     if not text or any(character.isspace() or character == "=" for character in text):
         return json.dumps(text, ensure_ascii=False)

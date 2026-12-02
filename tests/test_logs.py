@@ -115,6 +115,15 @@ def test_values_with_spaces_stay_one_pair_and_tracebacks_follow(caplog: pytest.L
     assert json.loads(logs.JsonFormatter("守护者").format(record))["traceback"].endswith("RuntimeError: 起不来")
 
 
+def test_a_mapping_value_is_one_pair_of_compact_json(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        logs.event(
+            logging.getLogger("kernel_wait.test"), "recycle.policy", group="undeclared", filter={"idle_minutes": 1, "away_minutes": None}
+        )
+    line = logs.TerminalFormatter("守护者").format(_record(caplog))
+    assert line.endswith('group=undeclared filter={"idle_minutes":1,"away_minutes":null}'), line
+
+
 def test_a_name_missing_from_the_catalog_is_written_not_raised(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO):
         logs.event(logging.getLogger("kernel_wait.test"), "kernel.vanished", kernel="build")

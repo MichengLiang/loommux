@@ -271,8 +271,9 @@ def _relay(reading: int, name: str) -> None:
     with open(reading, "rb") as pipe:
         for raw in pipe:
             record = logs.record_from_json(raw.decode(errors="replace").rstrip("\n"), f"kernel {name}")
-            if isinstance(fields := getattr(record, "fields", None), dict):
-                fields.setdefault("kernel", name)
+            # kernel 名排在最前，与守护者这一侧的记录一样（logs.event 把 kernel、launch、door 排在前面）。
+            if isinstance(fields := getattr(record, "fields", None), dict) and "kernel" not in fields:
+                record.fields = {"kernel": name, **fields}
             if dropped := getattr(record, "dropped", 0):
                 logs.event(_log, "log.dropped", kernel=name, count=dropped)
             # 照记录上的 logger 名交出去：级别在 kernel 那一侧已经筛过，这里只经过滤器与处理器。

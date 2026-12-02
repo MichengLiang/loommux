@@ -102,10 +102,17 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
 .. code-block:: text
 
-   14:07:31.204 INFO  守护者      kernel.launched   拉起  kernel=build launch=1 pid=41233 seconds=0.8
-   14:07:40.016 INFO  守护者      cell.request      拒收  kernel=build door=mcp outcome=refused reason=busy busy_with=cell-3
-   14:09:02.511 WARNING kernel build history.unrecorded  这一格的输出没记全  number=3
+   16:04:05.286 INFO    守护者      kernel.launched     拉起  kernel=验收 launch=1 pid=462648 seconds=0.562
+   16:04:06.602 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=3 timeout=1.0 silence=5.0 ticket=cell-2 outcome=timeout seconds=1.004
+   16:04:06.661 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=1 timeout=10.0 silence=10.0 outcome=refused reason=busy busy_with=cell-2 seconds=0.001
+   16:04:18.956 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=2 timeout=30.0 silence=10.0 ticket=cell-4 outcome=abandoned seconds=0.95
+   16:04:21.152 WARNING kernel 验收 history.unrecorded  这一格的输出没记全  kernel=验收 number=5
    Traceback (most recent call last): …
+   16:04:21.291 WARNING 守护者      kernel.died         进程自己退出了  kernel=验收 launch=1 code=-9
+
+这几行取自 2026-12-02 实现以后的验收：起一个真守护进程，用命令行交格子、让一格被拒、让闹钟先响、让等的人走开（命令行在等的
+时候被杀，那一格照常跑完）、让记录线程写库失败一次、``SIGKILL`` 一台 kernel、重启、回收、收掉守护进程，终端上每一行逐条对过
+下面的目录。
 
 ### 写什么：事件目录的初版
 
