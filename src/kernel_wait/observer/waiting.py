@@ -29,6 +29,7 @@ from kernel_wait.observer.conditions import (
     glance_part,
     main_shell_part,
     main_shell_settled,
+    registered_by,
     watch_part,
     watch_parts,
     watches_settled,
@@ -139,7 +140,7 @@ async def cell(
     两个闹钟，对应 HTTP 客户端的总超时与 read timeout（CI 里是 job timeout 与 no_output_timeout）：
 
     * ``--wait SECONDS``：这一次最多等多久；
-    * ``--silence SECONDS``：连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时。只看这一格与它点名的
+    * ``--silence SECONDS``：连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时。只看这一格与它要等的
       监视，别的监视在打印不算。
 
     到点只是先回来，这一格照常在跑：那一页写着 ``还在跑`` 与最后几行，接着 ``wait``（同样两个闹钟），或看一眼、中断。
@@ -157,19 +158,18 @@ async def cell(
 
     * ``--full-output``：这一格的输出整段交回，不受 8,192 token 的上限；明确要完整读一份文件、资料时用，免得读两遍。
     * ``--kernel NAME``：这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``<父 kernel 的名字>/build``。
-    * ``--watch NAME``：交了这一格，接着等它登记的这个监视，可以写几个（见下）。
+    * ``--watch NAME``：只等这一格登记的这几个监视，可以写几个；不写时等它登记的全部（见下）。
 
     **什么时候登记监视、开子 kernel 呢？**
 
-    1. 跑测试、构建、训练，跑的时候还要接着交别的格子：登记成监视，格子立即结束，主壳空出来接着交别的。登记的那一格不写
-       ``--watch``::
+    1. 跑测试、构建、训练，跑的时候还要接着交别的格子：登记成监视，主壳空出来接着交别的::
 
            watches.start("train", train());   # 分号：不显示交回的 Watch
 
-       接着交分析的格子。想看它走到哪，``wait`` 点名 ``train``、闹钟写短：还在跑时它那一段写着 ``还在跑``，下面是最后几行。
-       要等它结束，``wait`` 点名它，闹钟估大一点不要紧：它一结束就醒，已经结束的立即醒。它的返回值在等它的那一页上它那一段
-       里，也在 ``watches["train"].result``。带 ``--watch train`` 交登记的那一格，这一次调用要等它结束或闹钟响才回来：只想等
-       结果、中间不交别的时才这样写。
+       登记它的那一格像普通的格子一样等它：跑完就回来；没跑完，闹钟响时带着它最后几行回来，它照常跑。接着交分析的格子。
+       想看它走到哪，``wait`` 点名 ``train``、闹钟写短：还在跑时它那一段写着 ``还在跑``，下面是最后几行。要等它结束，
+       ``wait`` 点名它，闹钟估大一点不要紧：它一结束就醒，已经结束的立即醒。它的返回值在等它的那一页上它那一段里，也在
+       ``watches["train"].result``。只想登记、立刻回来接着交别的，那一格写 ``--wait 1``。
 
        监视与前台的格子共用 kernel 的事件循环：前台一格同步地跑很久，监视停住等它；监视里长时间的同步计算（async 函数里
        同步算很久也一样）同样占住它，放进线程或子进程。外部命令（测试、构建）怎样放进监视、怎样取消，见 ``watches?``。
@@ -230,15 +230,14 @@ async def _cell(
     deadline = anyio.current_time() + timeout
     ticket = request.ticket(await handle.submit(source, full_output=full_output))
 
-    def part(state: State) -> object:
-        return (cell_part(state), *(watch_part(name)(state) for name in named))
+    def waited(state: State) -> tuple[str, ...]:
+        return named or registered_by(ticket, state)
 
-    woke = replace(
-        await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part),
-        ticket=ticket,
-        full_output=full_output,
-        watches=named,
-    )
+    def part(state: State) -> object:
+        return (cell_part(state), *(watch_part(name)(state) for name in waited(state)))
+
+    woke = await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part)
+    woke = replace(woke, ticket=ticket, full_output=full_output, watches=waited(woke.state))
     if woke.reason != "reached" or woke.overtaken_by is None:
         return woke
     return replace(woke, entry=await _recall(handle, ticket, deadline))

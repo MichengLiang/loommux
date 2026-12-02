@@ -100,8 +100,9 @@ def cell_settled(ticket: str, watches: Sequence[str] = ()) -> Callable[[State], 
     """``cell`` 等的那件事有了着落：
 
     - 这一格以 error、aborted、lost 结束：醒。监视也许根本没登记上。
-    - 这一格登记的、点名的监视里任何一个不在运行：醒（bash 的 ``wait -n``）。
-    - 这一格结束了（或槽位已经被后来的格子占了），而没有点名监视，或点名的某个监视它没有登记：醒，没有可等的。
+    - 这一格要等的监视里任何一个不在运行：醒（bash 的 ``wait -n``）。没有点名（``watches`` 为空）时，要等的是这一格登记的
+      全部（:func:`registered_by`）；点名了，只等点名的那几个。
+    - 这一格结束了（或槽位已经被后来的格子占了），而它没有要等的监视，或点名的某个监视它没有登记：醒，没有可等的。
 
     名字下旧的那个监视不算：它是别的格子登记的，早已结束，认它就会一提交就醒；所以认登记它的那一格（``ticket``）。
     登记的旁路消息在这一格收尾之前到，所以这一格结束时，它登记的监视已经在状态里。
@@ -113,15 +114,24 @@ def cell_settled(ticket: str, watches: Sequence[str] = ()) -> Callable[[State], 
         current = state["cell"]
         if current is not None and current["ticket"] == ticket and current["status"] in ("error", "aborted", "lost"):
             return True
-        mine = [state["watches"].get(name) for name in named]
+        waited = named or registered_by(ticket, state)
+        mine = [state["watches"].get(name) for name in waited]
         if any(watch is not None and watch["ticket"] == ticket and watch["status"] != "running" for watch in mine):
             return True
         # 槽位被后来的格子占了：kernel 一次只执行一格，这一格必然已经结束。
         if not cell_finished(ticket)(state):
             return False
-        return not named or any(watch is None or watch["ticket"] != ticket for watch in mine)
+        return not waited or any(watch is None or watch["ticket"] != ticket for watch in mine)
 
     return settled
+
+
+def registered_by(ticket: str, state: State) -> tuple[str, ...]:
+    """这一格登记的监视的名字，照状态里的先后：``cell`` 没有点名时等的就是它们，静默看的与那一页画的也是它们。
+
+    每一刻现找：这一格还在跑时，后面还可能再登记。"""
+
+    return tuple(name for name, watch in state["watches"].items() if watch["ticket"] == ticket)
 
 
 def glance_finished(ticket: str) -> Callable[[State], bool]:

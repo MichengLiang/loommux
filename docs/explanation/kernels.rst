@@ -56,7 +56,7 @@ kernel 缺的是两样它自己不知道的事实：守护者在哪，自己叫�
 几件事的含义随之确定，都与 loommux 不同：
 
 * **在一格里等另一个 kernel，这个 kernel 就是观察者。**它的主壳在这一格里忙着，与在格子里等任何东西一样。要它空着，
-  就把等待登记成监视：``watches.start("build", kernel_wait.cell(build, source));`` 这一格马上结束，等的人写 ``--watch build``；
+  就把等待登记成监视：``watches.start("build", kernel_wait.cell(build, source));`` 这一格马上结束，交它的那次调用照样等这个监视；
   ``cell`` 交回的那一页是监视的返回值，进了监视的输出。格子只启动，一层套一层也成立。
 * **中断这一格只是走开。**取消一次等待只结束观察（:ref:`等待属于观察者`），被等的 kernel 照常跑；要停下它，
   ``await build.interrupt()``。loommux 把中断转发给目标（``ForwardedInterrupt``）；这里不想等了与停下那一格是两件事

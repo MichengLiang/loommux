@@ -34,6 +34,25 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
         assert repr(again).splitlines()[-1] == "watch test · 这一格没有登记它"
 
 
+async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_kernel) -> None:
+    async with idle_kernel() as build:
+        source = "import anyio\nasync def job():\n    await anyio.sleep(1.5)\n    print('done')\nwatches.start('test', job());"
+        woke = await kernel_wait.cell(build, source, timeout=20, silence=10)
+        assert woke.reason == "reached", woke
+        assert woke.state["watches"]["test"]["status"] == "ok", woke
+        assert woke.watches == ("test",)
+        assert repr(woke).splitlines()[-2].startswith("watch test · "), repr(woke)
+        assert repr(woke).splitlines()[-1] == "done", repr(woke)
+
+        # 监视比闹钟慢：带着进度回来，监视照常跑。
+        slow = "async def slow():\n    print('step 1')\n    await anyio.sleep(30)\nwatches.start('slow', slow());"
+        early = await kernel_wait.cell(build, slow, timeout=2, silence=10)
+        assert early.reason == "timeout", early
+        assert early.state["watches"]["slow"]["status"] == "running", early
+        assert "还在跑" in repr(early).splitlines()[-2], repr(early)
+        assert repr(early).splitlines()[-1] == "step 1", repr(early)
+
+
 async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_the_cell(idle_kernel) -> None:
     async with idle_kernel() as build:
         # 格子头不交给 IPython 解释：正文就是这一格本身，顶层 await 照常。

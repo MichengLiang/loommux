@@ -93,7 +93,7 @@ class Watch(TypedDict):
     ticket: Annotated[
         str | None,
         Title("登记它的格子"),
-        Description("登记它的那一格的票号；开机文件里登记的、认不出的为空。格子头的 --watch 只等这一格登记的那一个"),
+        Description("登记它的那一格的票号；开机文件里登记的、认不出的为空。cell 只等这一格登记的监视，不认名字下旧的那一个"),
     ]
     full_output: Annotated[
         bool,

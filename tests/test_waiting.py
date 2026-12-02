@@ -199,11 +199,19 @@ def watch(status: str = "running", *, ticket: str | None = "cell-1", output: str
     return {"status": status, "output": [output] if output else [], "error": None, "ticket": ticket, "full_output": full_output}
 
 
-def test_cell_settled_without_watches_is_cell_finished() -> None:
+def test_cell_settled_without_naming_waits_for_the_watches_the_cell_registered() -> None:
     settled = waiting.cell_settled("cell-1")
     assert not settled(kernel_state(cell_status="running"))
     assert settled(kernel_state(cell_status="ok"))
     assert settled(kernel_state(ticket="cell-2", cell_status="running"))
+    # 不写 --watch：这一格登记的，就是它要等的。
+    assert not settled(kernel_state(cell_status="ok", watches={"test": watch()}))
+    assert settled(kernel_state(cell_status="ok", watches={"test": watch("ok")}))
+    assert settled(kernel_state(cell_status="ok", watches={"a": watch(), "b": watch("cancelled")}))
+    assert not settled(kernel_state(ticket="cell-2", watches={"test": watch()}))
+    # 别的格子登记的不算：还在跑的不拖住这一格，早已结束的不一提交就把人叫醒。
+    assert settled(kernel_state(cell_status="ok", watches={"other": watch(ticket="cell-0")}))
+    assert not settled(kernel_state(cell_status="running", watches={"old": watch("ok", ticket="cell-0")}))
 
 
 def test_cell_settled_waits_for_a_watch_the_cell_registered() -> None:

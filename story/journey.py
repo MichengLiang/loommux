@@ -187,21 +187,20 @@ async def act_2_kernels(bench: Workbench, daemon: ObjectHandle[Any], work: str) 
 
 
 async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
-    act("第三幕 格子只启动：登记三个监视，格子随即结束；格子头把提交与等待写在一起")
-    woke = await kernel_wait.cell(build, PIPELINE)
+    act("第三幕 格子只启动：登记三个监视，格子随即结束；这一次调用等它登记的，格子头只写闹钟")
+    woke = await kernel_wait.cell(build, PIPELINE, timeout=20, silence=20)
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok", woke
     assert woke.state["status"] == "idle"
-    assert {name: watch["status"] for name, watch in woke.state["watches"].items()} == dict.fromkeys(
-        ("pipeline", "ready", "halfway"), "running"
-    )
-    tell(f"{woke.state['cell']['ticket']} 已结束，kernel 空闲；三个监视在跑：{sorted(woke.state['watches'])}")
-    # 格子头：这一格登记完监视就结束，这一次调用等到它登记的监视结束才回来。
+    # 三个都是这一格登记的，任何一个结束就醒（wait -n）：ready 0.6 秒就结束；pipeline 等批准，一直在跑。halfway 的进度
+    # 看机器快慢，不断言。
+    assert woke.watches == ("pipeline", "ready", "halfway"), woke.watches
+    assert woke.state["watches"]["ready"]["status"] == "ok" and woke.state["watches"]["pipeline"]["status"] == "running", woke
+    tell(f"{woke.state['cell']['ticket']} 已结束，kernel 空闲；这一次调用等到它登记的 ready 先结束才回来，pipeline 还在跑")
+    # 格子头只写闹钟：这一格登记完监视就结束，这一次调用等到它登记的监视结束才回来。
     began = time.perf_counter()
     woke = await kernel_wait.cell(
         build,
-        "%%loommux --watch nap --wait 20 --silence 20\n"
-        "async def nap():\n    await anyio.sleep(1.2)\n    print('rested')\n"
-        "watches.start('nap', nap())",
+        "%%loommux --wait 20 --silence 20\nasync def nap():\n    await anyio.sleep(1.2)\n    print('rested')\nwatches.start('nap', nap())",
     )
     took = time.perf_counter() - began
     nap = woke.state["watches"]["nap"]
@@ -209,7 +208,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
     assert nap["ticket"] == woke.ticket and took >= 1.2, (nap, took)
     page = repr(woke).splitlines()
     assert any(line.startswith("watch nap · ") for line in page) and "rested" in page, repr(woke)
-    tell(f"%%loommux --watch nap：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap 与它的输出")
+    tell(f"%%loommux --wait 20：{woke.ticket} 登记完就结束，这一次调用 {took:.2f} s 等到 nap 结束；那一页画着 watch nap 与它的输出")
 
 
 async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any], work: str) -> None:
@@ -279,6 +278,7 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
         "import os\nasync def chatter():\n    line = 0\n"
         f"    while not os.path.exists({str(chatting)!r}):\n        print('chatter', line)\n        line += 1\n        await anyio.sleep(0.25)\n"
         "watches.start('chatter', chatter())",
+        timeout=1,
     )
     talked = await kernel_wait.wait(
         build, lambda state: kernel_wait.as_text(state["watches"]["chatter"]["output"]).count("\n") >= 2, timeout=10
@@ -502,7 +502,7 @@ async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -
     assert "Traceback" in kernel_wait.as_text(broken["output"])
     tell(f"监视自己抛异常：{broken['status']}，{broken['error']!r}，回溯在它的输出里")
 
-    await kernel_wait.cell(build, "watches.start('forever', anyio.sleep_forever())")
+    await kernel_wait.cell(build, "watches.start('forever', anyio.sleep_forever())", timeout=1)
     await kernel_wait.cell(build, "watches['forever'].cancel()")
     woke = await kernel_wait.wait(build, kernel_wait.watch_finished("forever"), timeout=10)
     assert woke.state["watches"]["forever"]["status"] == "cancelled"
@@ -531,7 +531,7 @@ async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -
     assert again.state["cell"]["number"] == 1, again.state["cell"]
     tell(f"重启以后空闲，新进程号 {woke.state['pid']}；旧一生的历史随它删掉，新一格是 In[1]；开机文件又执行了一遍，环境照常说话")
 
-    await kernel_wait.cell(build, "watches.start('slow', anyio.sleep_forever())")
+    await kernel_wait.cell(build, "watches.start('slow', anyio.sleep_forever())", timeout=1)
     await build.restart()
     woke = await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30, silence=30)
     assert woke.state["watches"]["slow"]["status"] == "lost", woke.state["watches"]
@@ -630,8 +630,8 @@ await kernel_wait.wait(helper, kernel_wait.is_idle, timeout=30, silence=30)
 print(Kernels.name, helper.descriptor.object_id, (await kernel_wait.cell(helper, "21 * 2")).output, end="")
 """
 
-# 等 helper 登记成监视：这一格马上结束，外面用 --watch 等；helper 醒来那一页是监视的返回值。
-SIBLING_WATCH = """%%loommux --watch helper --wait 60 --silence 60
+# 等 helper 登记成监视：这一格马上结束，交它的调用在外面等它登记的 helper；helper 醒来那一页是监视的返回值。
+SIBLING_WATCH = """%%loommux --wait 60 --silence 60
 watches.start("helper", kernel_wait.cell(helper, "import time; time.sleep(1); print('hi from helper')"));
 """
 
@@ -655,7 +655,7 @@ async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> N
     assert re.match(r"In \[\d+\] · \d+(\.\d)? m?s:\nhi from helper\n", kernel_wait.as_text(watch["output"])), watch["output"]
     page = repr(woke).splitlines()
     assert any(line.startswith("watch helper · ") for line in page) and "hi from helper" in page, repr(woke)
-    tell("等 helper 登记成监视：这一格马上结束，外面写 --watch helper 等；醒来那一页里套着 helper 醒来的那一页")
+    tell("等 helper 登记成监视：这一格马上结束，交它的调用在外面等它；醒来那一页里套着 helper 醒来的那一页")
 
     woke = await kernel_wait.cell(train, NESTED)
     assert woke.state["cell"]["status"] == "ok", woke

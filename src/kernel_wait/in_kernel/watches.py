@@ -99,9 +99,9 @@ class Watches:
         print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
         watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
-    等它：之后 ``wait`` 点名 ``test``，它结束就醒，已经结束的立即醒；中间照常交别的格子。交登记它的那一格时写
-    ``%%loommux --watch test``，是交了就接着等它，这一次调用等到它结束或闹钟响才回来。它打印的、展示的与不为 None 的
-    返回值进它自己的输出，与格子的分开，等它的那一页上它单独一段；返回值也在 ``watches["test"].result``。
+    等它：登记它的那一格就在等它，跑完就回来，闹钟先响就带着最后几行回来；之后 ``wait`` 点名 ``test`` 接着等，它结束就醒，
+    已经结束的立即醒，中间照常交别的格子。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开，等它的那一页上
+    它单独一段；返回值也在 ``watches["test"].result``。
 
     监视是 kernel 事件循环上的任务，与前台的格子共用这个事件循环。长时间的同步工作（``time.sleep``、一个跑很久的同步函数），
     不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。外部命令（测试、构建、训练）
@@ -150,7 +150,7 @@ class Watches:
             raise ValueError(f"监视 {name!r} 还在运行：先取消它，或者换一个名字")
         watch = Watch(name, awaitable, full_output=full_output, registry=self)
         self._by_name[name] = watch
-        # 发在登记它的那一格的父消息头下：读者凭它认出是哪一格登记的（格子头的 --watch 只认这一格登记的那一个）。
+        # 发在登记它的那一格的父消息头下：读者凭它认出是哪一格登记的（cell 只等这一格登记的，不认名字下旧的那一个）。
         sideband.send({"event": "registered", "name": name, "msg_id": watch.msg_id, "full_output": full_output})
         if self._root is None:
             # anyio 的任务组只能在任务里进入，而 ipykernel 的事件循环早已在运行，
