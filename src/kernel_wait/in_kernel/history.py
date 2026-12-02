@@ -16,6 +16,7 @@ https://github.com/ipython/ipython/issues/15495，:ref:`这一生的历史`）�
 from __future__ import annotations
 
 import json
+import logging
 import os
 import queue
 import sqlite3
@@ -25,7 +26,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
-from kernel_wait.contract import delivery, segments
+from kernel_wait.contract import delivery, logs, segments
 from kernel_wait.contract.events import CellFinished, CellOutput
 from kernel_wait.contract.translator import Message, Translator
 from kernel_wait.in_kernel import sideband
@@ -37,6 +38,8 @@ if TYPE_CHECKING:
 
 type Key = tuple[int, int]
 """历史库里一格的钥匙：（会话, 格子号）。"""
+
+_log = logging.getLogger(__name__)
 
 type Packer = Callable[[object], bytes]
 type Unpacker = Callable[[bytes], object]
@@ -253,6 +256,8 @@ class _Recorder:
             if key in self._reported:
                 return
             self._reported.add(key)
+            # 两位读者各给一份：读那一页的 Agent 从环境的话知道这一格没记全，看守的人从日志拿到回溯。
+            logs.event(_log, "history.unrecorded", number=None if key is None else key[1], error=error)
             which = "一格" if key is None else f"In[{key[1]}]"
             sideband.notify(f"这一生的历史没记全 {which} 的输出：{type(error).__name__}: {error}。之后的格子照常记。")
 

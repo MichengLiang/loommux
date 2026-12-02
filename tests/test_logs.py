@@ -6,14 +6,17 @@ kernel-wait 的事件同一个格式、只出一遍（:doc:`/explanation/logs`�
 
 import ast
 import asyncio
+import contextlib
 import json
 import logging
+import os
 import re
 import signal
 import subprocess
 import sys
 import threading
 from pathlib import Path
+from typing import Any
 
 import anyio
 import httpx
@@ -21,8 +24,10 @@ import pytest
 from anyio.abc import ByteReceiveStream
 from anyio.streams.buffered import BufferedByteReceiveStream
 
+import kernel_wait
 from kernel_wait import serving
 from kernel_wait.contract import logs
+from kernel_wait.in_kernel import logs as in_kernel_logs
 
 SOURCE = Path(__file__).parents[1] / "src" / "kernel_wait"
 
@@ -160,6 +165,133 @@ def test_the_entry_writes_what_escapes_the_daemon_as_crash(caplog: pytest.LogCap
         assert serving.serve(port=0) == 1
     crashed = [record for record in caplog.records if getattr(record, "event", None) == "crash"]
     assert [record.fields for record in crashed] == [{"where": "守护进程"}]  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def test_a_json_line_comes_back_as_the_same_record(caplog: pytest.LogCaptureFixture) -> None:
+    try:
+        raise RuntimeError("回溯是文字")
+    except RuntimeError as error:
+        with caplog.at_level(logging.INFO):
+            logs.event(logging.getLogger("kernel_wait.in_kernel.history"), "history.unrecorded", number=3, error=error)
+    line = logs.JsonFormatter("kernel build").format(_record(caplog))
+    back = logs.record_from_json(line, "kernel build")
+    assert (back.name, back.levelno, back.event, back.fields, back.origin) == (  # pyright: ignore[reportAttributeAccessIssue]
+        "kernel_wait.in_kernel.history",
+        logging.WARNING,
+        "history.unrecorded",
+        {"number": 3},
+        "kernel build",
+    )
+    # 还原以后两种写法照样写得出，时间是写下它的那一刻。
+    assert logs.TerminalFormatter("守护者").format(back) == logs.TerminalFormatter("kernel build").format(_record(caplog))
+    assert json.loads(logs.JsonFormatter("守护者").format(back)) == json.loads(line)
+
+
+def test_a_line_that_does_not_parse_is_kept_as_it_is() -> None:
+    back = logs.record_from_json('{"time": "2026-12-02T15:', "kernel build")
+    line = logs.TerminalFormatter("守护者").format(back)
+    assert re.search(r'WARNING kernel build\s+log\s+\{"time": "2026-12-02T15:  logger=kernel_wait$', line), line
+
+
+def _pipe_handler() -> tuple[int, int, logging.Handler]:
+    reading, writing = os.pipe()
+    os.set_blocking(writing, False)
+    return reading, writing, in_kernel_logs._Pipe(writing, "kernel build")
+
+
+def _record_for(message: str) -> logging.LogRecord:
+    return logging.makeLogRecord({"name": "kernel_wait.test", "levelno": logging.INFO, "levelname": "INFO", "msg": message})
+
+
+def test_a_full_pipe_drops_the_record_and_the_next_one_says_how_many() -> None:
+    reading, writing, handler = _pipe_handler()
+    os.set_blocking(reading, False)
+    try:
+        with contextlib.suppress(BlockingIOError):
+            while True:
+                os.write(writing, b"x" * 4096)
+        handler.handle(_record_for("丢掉的一条"))
+        handler.handle(_record_for("又丢一条"))
+        with contextlib.suppress(BlockingIOError):
+            while True:
+                os.read(reading, 1 << 16)
+        handler.handle(_record_for("交到了"))
+        written = json.loads(os.read(reading, 1 << 16))
+        assert (written["message"], written["dropped"]) == ("交到了", 2)
+    finally:
+        os.close(reading)
+        os.close(writing)
+
+
+def test_a_record_longer_than_pipe_buf_arrives_whole() -> None:
+    reading, writing, handler = _pipe_handler()
+    received = bytearray()
+
+    def drain() -> None:
+        # 像守护者的读线程那样一直读：这一条比 PIPE_BUF 大，也比管道的 64 KiB 大。
+        while not received.endswith(b"\n"):
+            received.extend(os.read(reading, 1 << 16))
+
+    try:
+        reader = threading.Thread(target=drain)
+        reader.start()
+        handler.handle(_record_for("长" * 100_000))
+        reader.join(10)
+        assert json.loads(received)["message"] == "长" * 100_000
+    finally:
+        os.close(reading)
+        os.close(writing)
+
+
+def test_a_pipe_nobody_reads_any_more_neither_raises_nor_blocks() -> None:
+    reading, writing, handler = _pipe_handler()
+    os.close(reading)
+    try:
+        handler.handle(_record_for("守护者不在了"))
+        handler.handle(_record_for("之后的也只是丢掉"))
+    finally:
+        os.close(writing)
+
+
+async def _relayed(caplog: pytest.LogCaptureFixture, where: str) -> logging.LogRecord:
+    # kernel 的记录经管道与守护者的读线程异步到达。
+    with anyio.fail_after(10):
+        while True:
+            for record in caplog.records:
+                if getattr(record, "event", None) == "crash" and record.fields["where"] == where:  # pyright: ignore[reportAttributeAccessIssue]
+                    return record
+            await anyio.sleep(0.02)
+
+
+async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(idle_kernel: Any, caplog: pytest.LogCaptureFixture) -> None:
+    source = (
+        "import logging, os, threading\n"
+        "def boom(): raise RuntimeError('kernel-wait 的线程崩了')\n"
+        "def mine(): raise RuntimeError('使用者的线程崩了')\n"
+        "for name, target in (('kernel-wait probe', boom), ('mine', mine)):\n"
+        "    thread = threading.Thread(target=target, name=name); thread.start(); thread.join()\n"
+        "logging.basicConfig(level=logging.INFO)\n"
+        "logging.getLogger('user').info('使用者自己的日志')\n"
+        "print(sorted(k for k in os.environ if k.startswith('KERNEL_WAIT_LOG')))\n"
+    )
+    async with idle_kernel() as build:
+        page = await kernel_wait.cell(build, source, timeout=30)
+        crashed = await _relayed(caplog, "线程 kernel-wait probe")
+        assert (crashed.origin, crashed.fields["kernel"], crashed.levelno) == ("kernel build", "build", logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
+        assert "RuntimeError: kernel-wait 的线程崩了" in str(crashed.exc_text)
+        # 使用者的线程与日志是格子的内容：照旧在那一页上，不进守护者的日志。
+        assert "RuntimeError: 使用者的线程崩了" in page.output
+        assert "kernel-wait 的线程崩了" not in page.output
+        assert "INFO:user:使用者自己的日志" in page.output
+        assert page.output.rstrip().endswith("[]")
+        assert not any("使用者" in record.getMessage() for record in caplog.records)
+
+        # 重启是新的一生、新的一根管道。
+        await build.restart()
+        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+        again = "import threading\ndef boom(): raise RuntimeError('又一生')\nt = threading.Thread(target=boom, name='kernel-wait again'); t.start(); t.join()"
+        await kernel_wait.cell(build, again, timeout=30)
+        assert "RuntimeError: 又一生" in str((await _relayed(caplog, "线程 kernel-wait again")).exc_text)
 
 
 async def _answered(address: str) -> None:

@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -18,7 +20,10 @@ from jupyter_client.asynchronous.client import AsyncKernelClient
 from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 from jupyter_client.manager import AsyncKernelManager
 
-from kernel_wait.contract.names import NAME_VARIABLE, URL_VARIABLE
+from kernel_wait.contract import logs
+from kernel_wait.contract.names import LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, NAME_VARIABLE, URL_VARIABLE
+
+_log = logging.getLogger(__name__)
 
 # 开机文件在这段时间里执行；过了还没就绪，就当作没能启动。
 READY_SECONDS = 30
@@ -49,6 +54,8 @@ class _OwnInterpreter(KernelSpecManager):
 
     def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
         arguments = [
+            # 第一个加载：后面几个扩展说的话与崩溃都经它的管道汇进守护者的日志。
+            *("--ext", "kernel_wait.in_kernel.logs"),
             *(
                 "--ext",
                 "kernel_wait.in_kernel.watches",
@@ -144,7 +151,20 @@ class KernelProcess:
         environment.pop(URL_VARIABLE, None)
         if self._url is not None:
             environment[URL_VARIABLE] = self._url
-        await self._manager.start_kernel(cwd=self._cwd, env=environment)
+        # 每一生一根日志管道（:doc:`/explanation/logs`）：写端经 pass_fds 交给 kernel（systemd-run --scope exec 成 kernel，fd 原样
+        # 带过去），守护者只留读端。重启是新的一生、新的一根：旧的那根在旧进程收掉时读到结尾。
+        reading, writing = os.pipe()
+        environment[LOG_FD_VARIABLE] = str(writing)
+        environment[LOG_LEVEL_VARIABLE] = logging.getLevelName(logging.getLogger().getEffectiveLevel())
+        try:
+            await self._manager.start_kernel(cwd=self._cwd, env=environment, pass_fds=(writing,))
+        except BaseException:
+            os.close(reading)
+            raise
+        finally:
+            os.close(writing)
+        # 线程，不是事件循环上的任务：事件循环卡住时照样读；读不动的管道满了，kernel 那一侧只会丢记录，不会卡住。
+        threading.Thread(target=_relay, args=(reading, self._name), name=f"kernel-wait log {self._name}", daemon=True).start()
 
     def execute(self, source: str) -> str:
         """交一格，交回它的父消息号。"""
@@ -243,6 +263,20 @@ class KernelProcess:
             os.close(descriptor)
         provisioner = self._manager.provisioner
         return None if provisioner is None else await provisioner.poll()
+
+
+def _relay(reading: int, name: str) -> None:
+    """读一生的日志管道直到结尾（这一生的进程都退出了）：每一行还原成记录，补上 kernel 名，交给守护者的日志。"""
+
+    with open(reading, "rb") as pipe:
+        for raw in pipe:
+            record = logs.record_from_json(raw.decode(errors="replace").rstrip("\n"), f"kernel {name}")
+            if isinstance(fields := getattr(record, "fields", None), dict):
+                fields.setdefault("kernel", name)
+            if dropped := getattr(record, "dropped", 0):
+                logs.event(_log, "log.dropped", kernel=name, count=dropped)
+            # 照记录上的 logger 名交出去：级别在 kernel 那一侧已经筛过，这里只经过滤器与处理器。
+            logging.getLogger(record.name).handle(record)
 
 
 def _cgroup_of(pid: int) -> Path:

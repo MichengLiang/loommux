@@ -107,11 +107,20 @@ CATALOG: dict[str, Event] = {
         Event("mcp.session.forgotten", INFO, "MCP 会话空闲太久，忘掉", ("session", "idle")),
         Event("mcp.default", INFO, "会话的默认", ("session", "kernel")),
         Event("history.unrecorded", WARNING, "这一格的输出没记全", ("number",)),
-        Event("lifeline.absent", WARNING, "没有守夜人：守护者不在时这一生没有人收", ("why",)),
+        Event(
+            "lifeline.absent",
+            WARNING,
+            "没有守夜人：守护者不在时这一生没有人收",
+            ("why",),
+            # no_daemon：不知道守护者的进程号；not_own_scope：kernel 不在它自己的 scope 里，写 cgroup.kill 会收错。
+            {"why": ("no_daemon", "not_own_scope")},
+        ),
         Event("daemon.listening", INFO, "开始听", ("url", "level")),
         Event("daemon.stopping", INFO, "收尾", ()),
         Event("daemon.stopped", INFO, "收完", ("kernels",)),
         Event("crash", ERROR, "崩溃", ("where",)),
+        # kernel 的写端是非阻塞的：管道满时那一条丢掉，丢了几条随下一条交过来，守护者记成这一条。
+        Event("log.dropped", WARNING, "kernel 的记录在管道满时丢了几条", ("kernel", "count")),
         # 依赖库（Hypermorph、Anycorn、jupyter_client）自己说的话没有事件名：一句话是它的原话，级别是它给的。
         Event("log", INFO, "", ("logger",)),
     )
@@ -202,4 +211,35 @@ class JsonFormatter(logging.Formatter):
         }
         if (trace := _traceback(self, record)) is not None:
             line["traceback"] = trace
+        if dropped := getattr(record, "dropped", 0):
+            line["dropped"] = dropped
         return json.dumps(line, ensure_ascii=False, default=str)
+
+
+def record_from_json(line: str, origin: str) -> logging.LogRecord:
+    """把 JSON 一行还原成记录，``origin`` 是写它的进程；丢了的条数在 ``dropped`` 上。
+
+    解不开的一行（写到一半的）原样记成 ``log``：读的一方不因为一行坏了停下。
+    """
+
+    try:
+        data = json.loads(line)
+        created = datetime.fromisoformat(data["time"]).timestamp()
+        level = logging.getLevelName(data["level"])
+        attributes = {
+            "name": data["logger"],
+            "levelno": level,
+            "levelname": data["level"],
+            "msg": data["message"],
+            "event": data["event"],
+            "fields": data["fields"],
+            "exc_text": data.get("traceback"),
+            "dropped": data.get("dropped", 0),
+        }
+    except (ValueError, KeyError, TypeError):
+        created = time.time()
+        attributes = {"name": "kernel_wait", "levelno": WARNING, "levelname": "WARNING", "msg": line, "event": None}
+    record = logging.makeLogRecord({**attributes, "args": None, "origin": origin})
+    # makeLogRecord 先按此刻建记录再换上字段：时间要连同毫秒一起换成写下它的那一刻。
+    record.created, record.msecs = created, (created - int(created)) * 1000
+    return record

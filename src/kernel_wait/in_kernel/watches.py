@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 import math
 import traceback
 import uuid
@@ -26,13 +27,15 @@ from typing import TYPE_CHECKING, Any, Literal
 import anyio
 from IPython.display import display
 
-from kernel_wait.contract import delivery, segments
+from kernel_wait.contract import delivery, logs, segments
 from kernel_wait.in_kernel import sideband
 
 if TYPE_CHECKING:
     from ipykernel.zmqshell import ZMQInteractiveShell
 
 type WatchStatus = Literal["running", "ok", "error", "cancelled"]
+
+_log = logging.getLogger(__name__)
 
 
 class Watch:
@@ -143,6 +146,7 @@ class Watches:
             # anyio 的任务组只能在任务里进入，而 ipykernel 的事件循环早已在运行，
             # 所以根任务直接挂到这个循环上；它以内的一切都是 anyio。
             self._root = asyncio.get_running_loop().create_task(self._serve(), name="kernel-wait watches")
+            self._root.add_done_callback(_root_ended)
         self._send.send_nowait(watch)
         return watch
 
@@ -197,6 +201,12 @@ class Watches:
 
     def __repr__(self) -> str:
         return "Watches(" + ", ".join(f"{watch.name}={watch.status}" for watch in self) + ")"
+
+
+def _root_ended(root: asyncio.Task[None]) -> None:
+    # 根任务只在进程收尾时被取消；别的结束都意味着之后登记的监视没有人跑，没有调用方等它，写进日志。
+    if not root.cancelled():
+        logs.event(_log, "crash", where=f"任务 {root.get_name()}", error=root.exception())
 
 
 def load_ipython_extension(shell: ZMQInteractiveShell) -> None:

@@ -36,7 +36,14 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
     app = IPKernelApp.instance()
     # jupyter_client 交的 JPY_PARENT_PID：守护者。systemd-run --scope exec 成 kernel，守护者就是 kernel 的父进程。
     daemon = int(app.parent_handle)
+    # 守夜人跑这个文件时 site-packages 不在路径上，所以 kernel-wait 的模块在扩展里才导入。
+    import logging
+
+    from kernel_wait.contract import logs
+
+    log = logging.getLogger(__name__)
     if not daemon:
+        logs.event(log, "lifeline.absent", why="no_daemon")
         return
     life = _cgroup("self")
     # 与守护者读这一生时同一条规则（keeper/process.py 的 _own_scope）。kernel 读 /proc/self 时 systemd-run 早已 exec 成它，读到的
@@ -47,6 +54,7 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
     except OSError:
         keeper = None
     if not life.endswith(".scope") or life == keeper:
+        logs.event(log, "lifeline.absent", why="not_own_scope")
         return
     # 连接文件所在的目录就是这一生的目录：套接字、连接文件与历史库都在里面（keeper/process.py 的 KernelProcess）。
     home = str(Path(app.connection_file).parent)

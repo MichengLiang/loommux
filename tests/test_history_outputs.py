@@ -6,6 +6,7 @@
 """
 
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -81,8 +82,9 @@ async def test_pictures_from_pil_and_matplotlib_go_into_the_history_and_later_ce
         assert all(isinstance(part["data"]["image/png"], str) for part in pictures), pictures
 
 
-async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_kept(idle_kernel) -> None:
-    # 写库失败一次（打桩）：记录线程不停，环境的话说一次哪一格没记全，下一格照常进历史（kernel-wait#016）。
+async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_kept(idle_kernel, caplog) -> None:
+    # 写库失败一次（打桩）：记录线程不停，环境的话说一次哪一格没记全，下一格照常进历史（kernel-wait#016）；看守的人从
+    # 守护者的日志拿到同一件事与回溯（docs/explanation/logs.rst 的 history.unrecorded）。
     breaking = (
         "import kernel_wait.in_kernel.history as recorder\n"
         "real = recorder._write\n"
@@ -101,6 +103,11 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
         assert (await kernel_wait.wait(build, reported, timeout=10)).reason == "reached"
         await kernel_wait.cell(build, 'print("kept_cell")', timeout=30)
         assert await _stored(path, "kept_cell", until="kept_cell") == ["kept_cell\n"]
+    unrecorded = [record for record in caplog.records if getattr(record, "event", None) == "history.unrecorded"]
+    assert [(record.levelno, record.origin, record.fields["kernel"]) for record in unrecorded] == [
+        (logging.WARNING, "kernel build", "build")
+    ]  # pyright: ignore[reportAttributeAccessIssue]
+    assert "RuntimeError: disk said no" in str(unrecorded[0].exc_text)
 
 
 async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_kernel) -> None:

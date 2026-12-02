@@ -27,13 +27,13 @@
    :F: kernel-wait：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
    :F: ``kernel-wait serve``：守护进程的入口。
    :A: LEVELS, address, reachable, configure_logging, serve, parser, main
-   :R: → logs.py, app.py, door.py, application.py, selection.py
+   :R: → contract/logs.py, app.py, door.py, application.py, selection.py
    :R: ← cli.py, test_cli.py, test_logs.py
    :S: ``-``
 
@@ -67,6 +67,13 @@
    :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, test_groups.py, test_kernel.py, test_recycling.py, test_selection.py
    :S: ``-``
 
+``names.py`` [T]
+   :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量与三个固定的对象身份。
+   :A: NAME_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID
+   :R: → ``-``
+   :R: ← cli.py, attendance.py, tools.py, kernels.py, in_kernel/logs.py, application.py, process.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py
+   :S: ``-``
+
 ``segments.py`` [S]
    :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
    :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
@@ -74,18 +81,18 @@
    :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, test_kernel.py, test_pictures.py, test_reader.py
    :S: ``-``
 
-``names.py`` [T]
-   :F: 守护者、kernel 与命令行共用的几个名字：两个环境变量与三个固定的对象身份。
-   :A: NAME_VARIABLE, URL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID
-   :R: → ``-``
-   :R: ← cli.py, attendance.py, tools.py, kernels.py, application.py, process.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py
-   :S: ``-``
-
 ``delivery.py`` [S]
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
    :R: → ``-``
    :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, test_kernel.py, test_pictures.py, test_waiting.py
+   :S: ``-``
+
+``contract/logs.py`` [M]
+   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
+   :A: Event, OUTCOMES, REASONS, CATALOG, event, TerminalFormatter, JsonFormatter, record_from_json
+   :R: → ``-``
+   :R: ← history.py, lifeline.py, in_kernel/logs.py, watches.py, process.py, supervision.py, serving.py, test_logs.py
    :S: ``-``
 
 ``contract/header.py`` [M]
@@ -100,13 +107,6 @@
    :A: Translator
    :R: → segments.py, contract/sideband.py, events.py
    :R: ← history.py, reader.py, supervision.py, test_reader.py
-   :S: ``-``
-
-``logs.py`` [M]
-   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
-   :A: Event, OUTCOMES, REASONS, CATALOG, event, TerminalFormatter, JsonFormatter
-   :R: → ``-``
-   :R: ← supervision.py, serving.py, test_logs.py
    :S: ``-``
 
 ``contract/sideband.py`` [T]
@@ -206,6 +206,13 @@
    :R: ← test_kernels.py
    :S: ``-``
 
+``in_kernel/logs.py`` [S]
+   :F: kernel 里：kernel-wait 自己的记录写成 JSON 一行，经守护者给的专用管道汇进守护者那一条流。
+   :A: OWN, load_ipython_extension
+   :R: → contract/logs.py, names.py
+   :R: ← test_logs.py
+   :S: ``-``
+
 ``underscore.py`` [T]
    :F: kernel 里：不进历史的执行（看一眼）不改 ``_``，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.underscore``）。
    :A: load_ipython_extension
@@ -230,14 +237,14 @@
 ``history.py`` [M]
    :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
    :A: READ_SECONDS, Outputs, load_ipython_extension
-   :R: → delivery.py, segments.py, events.py, translator.py, in_kernel/sideband.py
+   :R: → delivery.py, contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py
    :R: ← ``-``
    :S: ``-``
 
 ``lifeline.py`` [S]
    :F: kernel 里：守护者不在了，这一生自己收掉。
    :A: load_ipython_extension
-   :R: → ``-``
+   :R: → contract/logs.py
    :R: ← ``-``
    :S: ``-``
 
@@ -265,7 +272,7 @@
 ``watches.py`` [M]
    :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.watches``）。
    :A: Watch, Watches, load_ipython_extension
-   :R: → delivery.py, segments.py, in_kernel/sideband.py
+   :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
    :R: ← ``-``
    :S: ``-``
 
@@ -316,7 +323,7 @@
 ``process.py`` [M]
    :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
    :A: READY_SECONDS, SETTLE_SECONDS, SCOPE, KernelProcess
-   :R: → names.py
+   :R: → contract/logs.py, names.py
    :R: ← supervision.py, test_lifeline.py, test_organization.py, test_reaping.py
    :S: ``-``
 
@@ -337,7 +344,7 @@
 ``supervision.py`` [M]
    :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
    :A: ``-``
-   :R: → logs.py, events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
+   :R: → contract/logs.py, events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
    :R: ← application.py, test_groups.py, test_recycling.py
    :S: ``-``
 
@@ -523,7 +530,7 @@
 ``test_logs.py`` [M]
    :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
    :A: ``-``
-   :R: → serving.py, logs.py
+   :R: → kernel_wait/, serving.py, contract/logs.py, in_kernel/logs.py
    :R: ← ``-``
    :S: ``-``
 
