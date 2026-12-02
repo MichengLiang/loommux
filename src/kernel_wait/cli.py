@@ -220,7 +220,9 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument(
         "--url", help=f"守护者的地址（默认取 {URL_VARIABLE}，没有时是 {URL}）；在守护者没有交出地址的 kernel 里不退回默认值；serve 不读它。"
     )
-    root.add_argument("--caller", help=f"连接的署名（默认取 {NAME_VARIABLE}）；serve 不读它。")
+    root.add_argument(
+        "--caller", help=f"连接的署名：一个关联用的标签，人、程序或一次运行都行，不写也照常（默认取 {NAME_VARIABLE}）；serve 不读它。"
+    )
     root.set_defaults(passes=False, connects=True)
     commands = root.add_subparsers(metavar="COMMAND", required=True)
 

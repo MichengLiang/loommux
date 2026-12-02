@@ -124,7 +124,8 @@
 ``:constraint-test:``；它们出现在地图上那个文件的约束一栏里。
 
 日志照 :doc:`/explanation/logs` 写：先在 ``contract/logs.py`` 的事件目录里登记事件（名、级别、一句话、字段），再在事情发生的地方
-``logs.event(…)``，测试用 ``caplog`` 核对。不记格子的源码与输出（它们在这一生的历史里），不记调用方（业务里的单位是 kernel）。
+``logs.event(…)``，测试用 ``caplog`` 核对。不记格子的源码与输出（它们在这一生的历史里）；记录按 kernel、拉起、票号与门组织，
+不按调用方（业务里的单位是 kernel；连接的署名是留着的关联位，见 :doc:`/explanation/logs` 的“记下调用方”）。
 笼统的 ``except Exception`` 要么交回调用方，要么写日志，不悄悄吞掉。
 
 ## 工具链的说明书
