@@ -115,8 +115,10 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert set(tools["wait"].inputSchema["properties"]) == {"kernel", "watches", "timeout", "silence"}
 
         assert await _call(session, "cell", source="1") == (True, "这个会话还没有默认，格子头也没写 --kernel：先 use")
-        refused, listing = await _call(session, "use")
-        assert not refused and listing.startswith("默认：还没有"), listing
+        # 不给名字只说这个会话自己；还没有默认时说申请的写法。只写了 cwd 是一次没写全的申请，拒收（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+        apply = 'use(name="描述这次任务的一个短语", create=true)'
+        assert await _call(session, "use") == (False, f"还没有默认：申请一台，{apply}；要开在你的项目里，写上 cwd。")
+        assert await _call(session, "use", cwd=str(tmp_path)) == (True, f"cwd 与 parent 只在申请时说：申请写 {apply}，再加上它们")
 
         refused, said = await _call(session, "use", name="main", create=True, cwd=str(tmp_path))
         # 换到一台 kernel，说一遍开场白：版本、解释器（守护者的）、此刻的工作目录（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
@@ -175,14 +177,20 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         refused, page = await _call(session, "cell", source="print('kid')")
         assert not refused and re.match(r"In \[1\]", page) and page.splitlines()[1:] == ["kid"], page
 
-        refused, listing = await _call(session, "use")
-        assert listing.splitlines()[0] == "默认：main/kid" and "  main  idle  " in listing and "  main/kid  idle  " in listing, listing
+        # 问一句此刻的默认：与换到它时同一段，守护者别的 kernel 不在里面。
+        refused, said = await _call(session, "use")
+        assert not refused and said.splitlines()[:-1] == [
+            "默认：main/kid（idle）。这个会话的 cell、look、wait 不写 --kernel 时交给它。",
+            "",
+            *opening,
+        ], said
+        assert said.splitlines()[-1].startswith("工作目录  "), said
 
         assert await _call(session, "cell", source="%%loommux --kernel nobody\n1") == (True, "没有叫 nobody 的 kernel")
         refused, said = await _call(session, "cell", source="%%loommux --wai 5\n1")
         assert refused and "--wai" in said, said
         assert (await _call(session, "use", name="main", create=True))[0]
-        assert await _call(session, "use", name="main", cwd="/") == (True, "cwd 与 parent 只在申请时说：要新申请写 create=true")
+        assert await _call(session, "use", name="main", cwd="/") == (True, f"cwd 与 parent 只在申请时说：申请写 {apply}，再加上它们")
         assert await _call(session, "use", name="nobody") == (True, "没有叫 nobody 的 kernel")
         refused, said = await _call(session, "interrupt")
         assert refused and "没有正在执行的格子" in said, said
@@ -193,6 +201,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert (await kernel_wait.wait(old, lambda _: False, timeout=30)).reason == "ended"
         await (await client.get(DAEMON_ID)).create("kid", parent="main")
         assert await _call(session, "cell", source="1") == (True, "默认的那一台（main/kid）已经不在了，先 use")
+        assert await _call(session, "use") == (False, "默认的那一台（main/kid）已经不在了，先 use")
         assert not (await _call(session, "use", name="main/kid"))[0]
         refused, page = await _call(session, "cell", source="print('again')")
         assert not refused and page.splitlines()[1:] == ["again"], page

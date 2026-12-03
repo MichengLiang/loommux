@@ -1203,9 +1203,11 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
    * - 工具
      - 做什么，交回什么
    * - ``use(name=None, create=False, cwd=None, parent=None)``
-     - 不给 ``name``：第一行 ``默认：NAME``（还没有时 ``默认：还没有，先 use 一台``），第二行 ``守护者此刻的 kernel：``，此后每个
-       kernel 一行 ``  名字  状态  工作目录  最后操作 MM-DD HH:MM``（有 ``error`` 时状态写成 ``状态：error``），一个都没有时一行
-       ``  （没有）``。给了 ``name``：
+     - 没有 ``create`` 却给了 ``cwd`` 或 ``parent``（给不给 ``name`` 都一样）：拒收，``cwd 与 parent 只在申请时说：申请写
+       use(name="描述这次任务的一个短语", create=true)，再加上它们``。不给 ``name``：有默认时交回 ``默认：NAME（状态）。……``，
+       空一行接开场白，与下面换到它时同一段（不等它启动好）；还没有默认时交回 ``还没有默认：申请一台，
+       use(name="描述这次任务的一个短语", create=true)；要开在你的项目里，写上 cwd。``；默认的那一台已经不在了时交回
+       ``默认的那一台（NAME）已经不在了，先 use``。这三样都不是拒绝。给了 ``name``：
        ``create`` 时照 ``daemon`` 的 ``create(name, cwd, parent)`` 申请，身份是 ``parent/name``；把它（名字与那一生）设为这个会话的
        默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了NAME（状态）。……`` 或 ``设为默认：NAME（状态）。……``，
        空一行接开场白：``Python 3.13.16 · IPython 9.19.1``（``python`` 为 None 时没有这一行）、``解释器    <daemon 的 python>``、

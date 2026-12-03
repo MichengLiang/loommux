@@ -14,13 +14,13 @@ from typing import Annotated, Any, Literal, cast
 import hypermorph
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError, PythonClient, Runtime
+from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
 from mcp.types import ContentBlock, ImageContent, TextContent
 from pydantic import Field
 
 import kernel_wait
 from kernel_wait.contract import header, logs
-from kernel_wait.contract.names import BOARD_ID, DAEMON_ID
+from kernel_wait.contract.names import DAEMON_ID
 from kernel_wait.door.lookup import NoKernelError, find_kernel
 from kernel_wait.door.mcp.sessions import Default, Sessions
 from kernel_wait.keeper.kernel import Kernel
@@ -40,12 +40,15 @@ _START_SECONDS = 60
 # interrupt、restart、recycle 共用的参数。在模块层：工具的注解由 pydantic 按模块的名字求值，函数里的局部名字它看不见。
 _Which = Annotated[str | None, Field(description="kernel 的完整身份；不给时是会话的默认，要动子 kernel 一定写它")]
 
+# 申请的写法：还没有默认时，与写了 cwd、parent 却没说要申请时，都照它说。
+_APPLY = 'use(name="描述这次任务的一个短语", create=true)'
+
 # MCP 门自己的那几句，接在正文后面：正文是 IPython 的样子（句柄与参数），这里说工具与它怎样对应，并点明交进去的格子就在
 # IPython 里，正文里 Python 的写法在格子里照样用（:ref:`进了格子就是 IPython`）。
 _OVERVIEW = """\
 **经 MCP。**先 ``use``：申请一台新的（``create=true``；要开在你的项目里就写上 ``cwd``），或把一台已有的设为这个会话的
-默认；``use()`` 不带参数，看此刻的默认与守护者有哪些 kernel。会话记得默认：之后的工具不写 kernel 时都交给它，上下文
-压缩以后它也还在。新申请的名字用描述这次任务的一个短语。
+默认。会话记得默认：之后的工具不写 kernel 时都交给它，上下文压缩以后它也还在；``use()`` 不带参数，交回此刻的默认与它的
+开场白。新申请的名字用描述这次任务的一个短语。
 
 上面的 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 在这里各是一个工具。往别的 kernel 交一格、看一眼，
 在格子头写 ``--kernel <父 kernel 的名字>/build``（完整的身份）：只管这一格，不改默认。回看旧格子、查状态、问守护者，都是
@@ -101,7 +104,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             str | None,
             Field(
                 description="kernel 的完整身份，子 kernel 写 <父 kernel 的名字>/build；新申请时用描述这次任务的一个短语；"
-                "不给时交回此刻的默认与守护者有哪些 kernel"
+                "不给时交回此刻的默认与它的开场白"
             ),
         ] = None,
         create: Annotated[bool, Field(description="申请一台新的；名字已在用时拒收，不接上那台旧的")] = False,
@@ -116,10 +119,11 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
         （至多等一分钟），接着就能交格子；交回这台 kernel 的开场白：Python 与 IPython 的版本、解释器、此刻的工作目录。
         """
 
-        if name is None:
-            return await _listing(sessions, runtime)
+        # 写了申请时的工作目录或组，是一次没写全的申请：先拒，不当成别的问题来答。
         if not create and (cwd is not None or parent is not None):
-            raise ToolError("cwd 与 parent 只在申请时说：要新申请写 create=true")
+            raise ToolError(f"cwd 与 parent 只在申请时说：申请写 {_APPLY}，再加上它们")
+        if name is None:
+            return await _mine(sessions, runtime)
         return await _use(sessions, runtime, name, create=create, cwd=cwd, parent=parent)
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.cell, _CELL))
@@ -272,6 +276,30 @@ async def _use(sessions: Sessions, runtime: Runtime, name: str, *, create: bool,
             state = await _state(handle)
         python = (await _state(await client.get(DAEMON_ID)))["python"]
     made = "申请了" if create else "设为默认："
+    return _standing(made, name, state, python)
+
+
+async def _mine(sessions: Sessions, runtime: Runtime) -> str:
+    """不给名字的 ``use``：这个会话自己在哪，与换到它时说的是同一段（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+
+    只说这个会话自己：接哪一台，名字随接它的理由一起到，守护者那一侧的名单不在这里说。"""
+
+    logs.DOOR.set("mcp")
+    session = sessions.caller()
+    default = None if session is None else session.default
+    if default is None:
+        return f"还没有默认：申请一台，{_APPLY}；要开在你的项目里，写上 cwd。"
+    async with PythonClient.local(runtime) as client:
+        try:
+            handle = await _target(sessions, client, None)
+        except _UnreachedError as unreached:
+            return str(unreached)
+        state = await _state(handle)
+        python = (await _state(await client.get(DAEMON_ID)))["python"]
+    return _standing("默认：", default.name, state, python)
+
+
+def _standing(made: str, name: str, state: dict[str, Any], python: str) -> str:
     return f"{made}{name}（{_status(state)}）。这个会话的 cell、look、wait 不写 --kernel 时交给它。\n\n{_opening(state, python)}"
 
 
@@ -310,23 +338,3 @@ async def _kernel(client: PythonClient, name: str) -> ObjectHandle[Any]:
 
 def _status(state: dict[str, Any]) -> str:
     return state["status"] if state["error"] is None else f"{state['status']}：{state['error']}"
-
-
-async def _listing(sessions: Sessions, runtime: Runtime) -> str:
-    """此刻的默认，与守护者有哪些 kernel：名字、状态、工作目录、最后操作。"""
-
-    session = sessions.caller()
-    default = None if session is None or session.default is None else session.default.name
-    lines = [f"默认：{default}" if default is not None else "默认：还没有，先 use 一台", "守护者此刻的 kernel："]
-    async with PythonClient.local(runtime) as client:
-        rows = (await _state(await client.get(BOARD_ID)))["kernels"]
-        for name in sorted(rows):
-            try:
-                state = await _state(await client.get(name))
-            except ObjectNotFoundError:
-                continue
-            touched = state["touched"].astimezone().strftime("%m-%d %H:%M")
-            lines.append(f"  {name}  {_status(state)}  {state['cwd']}  最后操作 {touched}")
-    if not rows:
-        lines.append("  （没有）")
-    return "\n".join(lines)
