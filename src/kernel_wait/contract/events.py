@@ -76,10 +76,19 @@ class WatchFinished:
 
 @dataclass(frozen=True)
 class WatchReminded:
-    """一个监视改约：``seconds`` 秒以后再看，从 ``at`` 算起。"""
+    """一个监视改约：``seconds`` 秒以后再看，从 ``at`` 算起；``ticket`` 是改约它的那一格（一眼里改的、认不出的为 None）。"""
 
     name: str
     seconds: float
+    at: datetime | None = None
+    ticket: str | None = None
+
+
+@dataclass(frozen=True)
+class WatchCancelling:
+    """有人请求取消一个监视：请求一发出就算处理过，不等取消落地（:ref:`约定与安灯：活过了等待的监视`）。"""
+
+    name: str
     at: datetime | None = None
 
 
@@ -105,5 +114,14 @@ class WorkingDirectory:
 
 
 type Event = (
-    CellRunning | CellOutput | CellFinished | WatchStarted | WatchOutput | WatchFinished | WatchReminded | Notice | WorkingDirectory
+    CellRunning
+    | CellOutput
+    | CellFinished
+    | WatchStarted
+    | WatchOutput
+    | WatchFinished
+    | WatchReminded
+    | WatchCancelling
+    | Notice
+    | WorkingDirectory
 )

@@ -13,6 +13,7 @@ from kernel_wait.contract.events import (
     CellRunning,
     Event,
     Notice,
+    WatchCancelling,
     WatchFinished,
     WatchOutput,
     WatchReminded,
@@ -126,7 +127,10 @@ class Translator:
             case {"event": "done", "name": str() as name, "status": "ok" | "error" | "cancelled" as status}:
                 return [WatchFinished(name, status, payload.get("error"), at)]
             case {"event": "remind", "name": str() as name, "seconds": int() | float() as seconds} if not isinstance(seconds, bool):
-                return [WatchReminded(name, float(seconds), at)]
+                # 改约的那一格的那一页上不亮：那一格刚把它交代过。
+                return [WatchReminded(name, float(seconds), at, self._cells.get(parent))]
+            case {"event": "cancelling", "name": str() as name}:
+                return [WatchCancelling(name, at)]
             case _:
                 return []
 

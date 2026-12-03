@@ -27,6 +27,8 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
             "remind": woke.state["cell"]["finished"],
             "belongs": None,
             "delivered": False,
+            "reminded_by": None,
+            "cancelling": False,
         }
         watch = woke.state["watches"]["test"]
         assert watch["started"] is not None and watch["finished"] > watch["started"]

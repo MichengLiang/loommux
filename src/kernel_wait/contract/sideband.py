@@ -44,14 +44,21 @@ class Done(TypedDict):
 
 
 class Remind(TypedDict):
-    """一个监视改约：``seconds`` 秒以后再看。在哪里发都行，读者不看它的父消息头。"""
+    """一个监视改约：``seconds`` 秒以后再看。发在改约它的那一格（或那一眼）的父消息头下：读者凭它认出是哪一格改的约。"""
 
     event: Literal["remind"]
     name: str
     seconds: float
 
 
-type Payload = Registered | Done | Remind
+class Cancelling(TypedDict):
+    """有人请求取消一个监视。在请求的那一刻发，不等取消在事件循环上落地；在哪里发都行，读者不看它的父消息头。"""
+
+    event: Literal["cancelling"]
+    name: str
+
+
+type Payload = Registered | Done | Remind | Cancelling
 
 
 def payload_in(data: dict[str, Any]) -> Payload | None:

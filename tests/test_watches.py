@@ -146,8 +146,13 @@ async def test_a_watch_kept_for_later_does_not_hold_its_cell_and_can_be_kept_aga
             # 改约到此刻：从下一页起它就是待处理，每一页都亮 ⏰。
             moved = await kernel_wait.cell(build, "watches['later'].remind(0)", timeout=8)
             assert moved.state["cell"]["status"] == "ok", moved
+            # 改约它的那一格刚把它交代过，那一页上不亮。
+            assert "⏰" not in repr(moved), moved
             nudged = await kernel_wait.cell(build, "1 + 1", timeout=8)
             assert "⏰ watch later" in repr(nudged), nudged
+            # 在一格里取消：取消要等这一格跑完才落地，可请求一发出就算处理过，那一页上不亮。
+            stopped = await kernel_wait.cell(build, "watches['later'].cancel()", timeout=8)
+            assert "⏰" not in repr(stopped), stopped
         finally:
             held.open()
         refused = (

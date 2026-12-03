@@ -59,7 +59,14 @@ class Watch:
         self._loop = asyncio.get_running_loop()
 
     def cancel(self) -> None:
-        """取消这个监视；它以 ``cancelled`` 结束，等它的人随即醒来。格子与看一眼里都可以调用。"""
+        """取消这个监视；它以 ``cancelled`` 结束，等它的人随即醒来。格子与看一眼里都可以调用。
+
+        取消要等事件循环转到它才落地；请求一发出，它就算处理过，不再亮 ⏰，也不以 ``📬`` 送它的结局。
+        """
+        if self.status == "running":
+            # 取消要等事件循环转到它才落地，在一格里调用时那是这一格跑完以后；请求此刻就告诉守护者，
+            # 那一页上它不再亮 ⏰（:ref:`约定与安灯：活过了等待的监视`）。
+            sideband.send({"event": "cancelling", "name": self.name})
         try:
             here = asyncio.get_running_loop()
         except RuntimeError:
@@ -83,7 +90,7 @@ class Watch:
             raise ValueError(f"监视 {self.name!r} 是服务：服务不会成为待处理，不需要约")
         if self.status != "running":
             raise ValueError(f"监视 {self.name!r} 已经结束（{self.status}），不需要再约")
-        # 读者不看这条消息的父消息头，从看一眼的线程里发也认得出是谁。
+        # 发在调用者的父消息头下：读者凭它认出是哪一格改的约，那一格的那一页上不亮；从看一眼里发的对不上格子。
         sideband.send({"event": "remind", "name": self.name, "seconds": seconds})
 
     async def output(self) -> str:

@@ -603,6 +603,15 @@ def test_a_watch_does_not_light_before_its_time_nor_where_it_is_already_drawn_no
     assert page(andon(web=due | {"kind": "service", "remind": None}), 30, ticket="cell-2") == ["In [2]"]
 
 
+def test_a_watch_does_not_light_on_the_page_of_the_cell_that_moved_it_nor_once_its_cancel_was_asked_for() -> None:
+    # 那一格刚把它交代过：改约它的那一页不亮，下一页照常亮；取消从请求那一刻起就算处理过（2026-12-03 走一遍实测）。
+    due = watch(ticket="cell-1", output=EPOCHS) | {"kind": "appointment", "remind": T0, "started": T0, "reminded_by": "cell-2"}
+    assert page(andon(train=due), 30, ticket="cell-2") == ["In [2]"]
+    assert "⏰ watch train" in "\n".join(page(andon(3, train=due), 30, ticket="cell-3"))
+    asked = due | {"reminded_by": None, "cancelling": True}
+    assert page(andon(3, train=asked), 30, ticket="cell-3") == ["In [3]"]
+
+
 def test_a_watch_that_ended_by_itself_is_delivered_once_as_a_letter_on_the_page_of_its_cell() -> None:
     ended = {"started": T0, "finished": T0 + timedelta(seconds=70), "kind": "appointment"}
     state = andon(

@@ -26,6 +26,7 @@ from kernel_wait.contract.events import (
     CellOutput,
     CellRunning,
     Notice,
+    WatchCancelling,
     WatchFinished,
     WatchOutput,
     WatchReminded,
@@ -322,6 +323,8 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
             "remind": None,
             "belongs": None,
             "delivered": False,
+            "reminded_by": None,
+            "cancelling": False,
         }
         # 新登记的同名监视换掉旧的：登记它的格子与它的约定都是新的。
         await runtime.submit(instance._accept, 1, WatchStarted("test", None, False))
@@ -337,6 +340,8 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
             "remind": None,
             "belongs": None,
             "delivered": False,
+            "reminded_by": None,
+            "cancelling": False,
         }
 
 
@@ -476,6 +481,25 @@ async def test_a_new_appointment_moves_the_time_and_leaves_services_and_ended_wa
         assert (watches["plain"]["kind"], watches["plain"]["remind"]) == ("appointment", t5 + timedelta(seconds=60))
         assert (watches["web"]["kind"], watches["web"]["remind"]) == ("service", None)
         assert (watches["done"]["kind"], watches["done"]["remind"]) == ("plain", None)
+
+
+async def test_a_new_appointment_remembers_its_cell_and_a_cancel_request_marks_a_running_watch_handled() -> None:
+    # :ref:`约定与安灯：活过了等待的监视`：改约它的那一格的那一页上不亮；取消从请求那一刻起就算处理过，不等它落地。
+    t0 = datetime(2026, 12, 3, 12, 0, 0, tzinfo=UTC)
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        for event in (
+            WatchStarted("train", "cell-1", False, t0),
+            WatchStarted("done", "cell-1", False, t0),
+            WatchFinished("done", "ok", None, t0),
+        ):
+            await runtime.submit(instance._accept, 1, event)
+        await runtime.submit(instance._accept, 1, WatchReminded("train", 0, t0, "cell-1"))
+        assert (await state(handle))["watches"]["train"]["reminded_by"] == "cell-1"
+        for name in ("train", "done"):
+            await runtime.submit(instance._accept, 1, WatchCancelling(name, t0))
+        watches = (await state(handle))["watches"]
+        assert (watches["train"]["cancelling"], watches["done"]["cancelling"]) == (True, False)
 
 
 async def test_the_ending_of_a_watch_belongs_to_the_cell_it_ended_in_or_else_to_the_next_cell() -> None:

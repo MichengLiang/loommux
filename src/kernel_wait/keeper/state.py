@@ -130,6 +130,16 @@ class Watch(TypedDict):
         Title("结局已送到"),
         Description("它的结局已经画在某一页上（等它的那次调用醒来时画的）：信不再送"),
     ]
+    reminded_by: Annotated[
+        str | None,
+        Title("改约它的格子"),
+        Description("最近一次改约它的那一格的票号；一眼里改的、没改过的为空。那一格的那一页上不亮 ⏰：那一格刚把它交代过"),
+    ]
+    cancelling: Annotated[
+        bool,
+        Title("已请求取消"),
+        Description("有人请求取消它，取消还没落地：请求一发出就算处理过，不再亮 ⏰"),
+    ]
 
 
 class Entry(TypedDict):

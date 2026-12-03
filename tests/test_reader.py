@@ -14,6 +14,7 @@ from kernel_wait.contract.events import (
     CellOutput,
     CellRunning,
     Notice,
+    WatchCancelling,
     WatchFinished,
     WatchOutput,
     WatchReminded,
@@ -142,6 +143,16 @@ def test_a_watch_says_at_registration_whether_it_is_kept_for_later_or_a_service_
     t1 = datetime(2026, 12, 3, 12, 0, 1, tzinfo=UTC)
     again = side("look-1", {"event": "remind", "name": "check", "seconds": 60})
     assert translator.iopub(again | {"header": {"msg_type": "display_data", "date": t1}}) == [WatchReminded("check", 60, t1)]
+
+
+def test_a_new_appointment_says_which_cell_made_it_and_a_cancel_request_is_heard_at_once(translator: Translator) -> None:
+    # :ref:`约定与安灯：活过了等待的监视`：改约它的那一格的那一页上不亮；取消从请求那一刻起就算处理过。
+    t1 = datetime(2026, 12, 3, 12, 0, 1, tzinfo=UTC)
+    stamped = {"header": {"msg_type": "display_data", "date": t1}}
+    moved = side("m1", {"event": "remind", "name": "check", "seconds": 0})
+    assert translator.iopub(moved | stamped) == [WatchReminded("check", 0, t1, "cell-1")]
+    cancel = side("look-1", {"event": "cancelling", "name": "check"})
+    assert translator.iopub(cancel | stamped) == [WatchCancelling("check", t1)]
 
 
 def test_messages_of_unknown_parents_are_dropped(translator: Translator) -> None:

@@ -171,7 +171,7 @@ class Wakeup:
     def _lamps(self, own: str | None) -> list[Item]:
         """过了约定还在跑、不是服务的监视：画它还在跑的那一段，第一行标 ⏰。
 
-        这一页已经画了的、登记它的那一格（``own``）的那一页上不亮。"""
+        这一页已经画了的、登记它或改约它的那一格（``own``）的那一页上不亮；有人已经请求取消的不亮。"""
 
         now = self.at or datetime.now(UTC)
         items: list[Item] = []
@@ -180,10 +180,11 @@ class Wakeup:
             if (
                 watch["status"] != "running"
                 or watch.get("kind", "plain") == "service"
+                or watch.get("cancelling")
                 or remind is None
                 or remind > now
                 or name in self.watches
-                or (own is not None and watch.get("ticket") == own)
+                or (own is not None and own in (watch.get("ticket"), watch.get("reminded_by")))
             ):
                 continue
             head = [f"⏰ watch {name}"]
