@@ -36,8 +36,8 @@ def test_a_prompt_counts_lines_letters_and_size_of_the_visible_text() -> None:
 def test_a_cell_prompt_gives_one_ready_action_per_situation_or_points_at_the_slot_without_a_number() -> None:
     assert delivery.omitted_cell("x", 7).splitlines()[1:] == [
         "原文都在 Outputs[7] 里，不用重跑这一格。",
-        "如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print(Outputs[7])。",
-        '如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 Outputs[7].splitlines()[-40:]、[l for l in Outputs[7].splitlines() if "Error" in l]，'
+        "如果这一次就要完整读：交一格，第一行写 %%loommux --full-output，下面 print(Outputs[7])。",
+        '如果不确定要不要全读：先交一格用 Python 找位置，例如 Outputs[7].splitlines()[-40:]、[l for l in Outputs[7].splitlines() if "Error" in l]，'
         "再读需要的那一段。",
         "如果事先就知道要完整读：交格子时第一行写 %%loommux --full-output。",
     ]
@@ -47,6 +47,7 @@ def test_a_cell_prompt_gives_one_ready_action_per_situation_or_points_at_the_slo
 def test_a_watch_prompt_reads_the_watch_itself_and_says_how_to_register_it_for_full_output() -> None:
     assert delivery.omitted_watch("x", "test").splitlines()[1:] == [
         '原文都在 await watches["test"].output() 里，不用重新登记。',
+        "再交一格它就退场、读不到了，所以读它走看一眼；结局也在登记它的人手里（start 交回的 Watch 的 result）。",
         '如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print(await watches["test"].output())。',
         '如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 (await watches["test"].output()).splitlines()[-40:]，再读需要的那一段。',
         '如果事先就知道要完整读：登记时写 watches.start("test", …, full_output=True)。',

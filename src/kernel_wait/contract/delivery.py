@@ -110,7 +110,7 @@ def omitted_cell(text: str, number: int | None, pictures: int = 0) -> str:
     """一格的输出超了上界时交出的提示语；``text`` 是看得见的字，``number`` 是它的格子号，``pictures`` 是它有几张图。
 
     整格换成提示语，图也在被换掉的那一格里（:ref:`交付：一格整段去留`）；有图时指向取回它们的地方。按读的人此刻的处境分路，
-    每条路一个现成的动作，都走看一眼（:ref:`交付：产出原样，交到读的人眼前那一次有上界`）。
+    每条路一个现成的动作；提示语出现时那一格已经跑完，主壳空着，路都走交一格（:ref:`交付：产出原样，交到读的人眼前那一次有上界`）。
     """
 
     if number is None:
@@ -124,12 +124,12 @@ def omitted_cell(text: str, number: int | None, pictures: int = 0) -> str:
     lines = [
         _summary(text, pictures),
         f"原文都在 {read} 里，不用重跑这一格。",
-        f"如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print({read})。",
+        f"如果这一次就要完整读：交一格，第一行写 %%loommux --full-output，下面 print({read})。",
     ]
     if pictures:
-        lines.append(f"图在 Outputs.raw({number}) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。")
+        lines.append(f"图在 Outputs.raw({number}) 里，照先后与字排在一起；在一格里把要看的那一张作为最后一个表达式，它就再显示一次。")
     lines += [
-        f"如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 {read}.splitlines()[-40:]、"
+        f"如果不确定要不要全读：先交一格用 Python 找位置，例如 {read}.splitlines()[-40:]、"
         f'[l for l in {read}.splitlines() if "Error" in l]，再读需要的那一段。',
         f"如果事先就知道要完整读{_both(pictures)}：交格子时第一行写 %%loommux --full-output。",
     ]
@@ -149,13 +149,16 @@ def omitted_glance(text: str, pictures: int = 0) -> str:
 
 
 def omitted_watch(text: str, name: str, pictures: int = 0) -> str:
-    """一个监视的输出超了上界时交出的提示语；原文在 ``watches[name].output()``，路照一格的走。"""
+    """一个监视的输出超了上界时交出的提示语；原文在 ``watches[name].output()``。
+
+    路走看一眼：再交一格，结束的监视就退场，退场以后它的原文读不到了（:ref:`kernel 对象只放此刻`）。"""
 
     read = f'await watches["{name}"].output()'
     return "\n".join(
         (
             _summary(text, pictures),
             f"原文都在 {read} 里，不用重新登记。",
+            "再交一格它就退场、读不到了，所以读它走看一眼；结局也在登记它的人手里（start 交回的 Watch 的 result）。",
             f"如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print({read})"
             + ("（图处是占位符）。" if pictures else "。"),
             f"如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 ({read}).splitlines()[-40:]，再读需要的那一段。",
