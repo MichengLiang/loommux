@@ -21,12 +21,17 @@ class NoticeFields(TypedDict, total=False):
 
 
 class Registered(TypedDict):
-    """一个监视登记了；它此后的输出以 ``msg_id`` 作父消息号。发在登记它的那一格的父消息头下；``full_output`` 是登记时说的。"""
+    """一个监视登记了；它此后的输出以 ``msg_id`` 作父消息号。
+
+    发在登记它的那一格的父消息头下；``full_output``、``remind``（约的秒数）与 ``service`` 是登记时说的。
+    """
 
     event: Literal["registered"]
     name: str
     msg_id: str
     full_output: bool
+    remind: float | None
+    service: bool
 
 
 class Done(TypedDict):
@@ -38,7 +43,15 @@ class Done(TypedDict):
     error: str | None
 
 
-type Payload = Registered | Done
+class Remind(TypedDict):
+    """一个监视改约：``seconds`` 秒以后再看。在哪里发都行，读者不看它的父消息头。"""
+
+    event: Literal["remind"]
+    name: str
+    seconds: float
+
+
+type Payload = Registered | Done | Remind
 
 
 def payload_in(data: dict[str, Any]) -> Payload | None:

@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Literal
 
@@ -25,6 +25,9 @@ _log = logging.getLogger(__name__)
 
 # 画法里的一项：一行字，或一张图。终端那一页只有行。
 type Item = str | Picture
+
+# 服务每隔这么多格巡检一次：学体征的平安报，按格数而不按钟表，20 也是它的默认间隔（:ref:`约定与安灯：活过了等待的监视`）。
+PATROL_EVERY = 20
 
 
 @dataclass(frozen=True)
@@ -139,9 +142,71 @@ class Wakeup:
             lines = _appended(lines, "kernel 已被回收")
         # 环境的话不随输出省略：输出换成提示语时，越线的那一句往往正属于那一格（loommux 为同一个原因给 notice 单独一条
         # 通道）。信封放在最后，读的人分得清哪些是这一格打的、哪些是环境说的；它的上界由 kernel 对象守着。
-        if self.slot == "cell" and not watches_only and self.overtaken_by is None and self.notices:
-            lines += ["<notice>", *self.notices, "</notice>"]
+        if self.slot == "cell" and self.overtaken_by is None and (envelope := self._envelope(watches_only, pictures)):
+            lines += ["<notice>", *envelope, "</notice>"]
         return lines
+
+    def _envelope(self, watches_only: bool, pictures: bool) -> list[Item]:
+        """信封里的几样：环境的话，与本子的话（:ref:`约定与安灯：活过了等待的监视`）。
+
+        环境的话、信与巡检属于最近一格，只在画它的那一页上；⏰ 是此刻的事实，``wait`` 点名监视的那一页上同样亮。"""
+
+        cell = None if watches_only else self.state.get("cell")
+        own = None if cell is None else cell["ticket"]
+        if own is None:
+            return self._lamps(None)
+        return [*self.notices, *self._letters(own, pictures), *self._lamps(own), *self._patrol()]
+
+    def _letters(self, own: str, pictures: bool) -> list[Item]:
+        """自己结束、结局归这一格的监视，各画一段结束时的样子，第一行标 📬；这一页已经画了的不再送。"""
+
+        items: list[Item] = []
+        for name, watch in (self.state.get("watches") or {}).items():
+            if watch.get("belongs") != own or watch["status"] not in ("ok", "error") or watch.get("delivered") or name in self.watches:
+                continue
+            section = self._section(f"watch {name}", watch, partial(delivery.omitted_watch, name=name), pictures)
+            items += [f"📬 {section[0]}", *section[1:]]
+        return items
+
+    def _lamps(self, own: str | None) -> list[Item]:
+        """过了约定还在跑、不是服务的监视：画它还在跑的那一段，第一行标 ⏰。
+
+        这一页已经画了的、登记它的那一格（``own``）的那一页上不亮。"""
+
+        now = self.at or datetime.now(UTC)
+        items: list[Item] = []
+        for name, watch in (self.state.get("watches") or {}).items():
+            remind = _moment(watch.get("remind"))
+            if (
+                watch["status"] != "running"
+                or watch.get("kind", "plain") == "service"
+                or remind is None
+                or remind > now
+                or name in self.watches
+                or (own is not None and watch.get("ticket") == own)
+            ):
+                continue
+            head = [f"⏰ watch {name}"]
+            if (took := self._took(watch)) is not None:
+                head.append(took)
+            head.append("待处理")
+            items += _section(head, _progress(segments.terminal(watch["output"])))
+        return items
+
+    def _patrol(self) -> list[Item]:
+        """格子号是 :data:`PATROL_EVERY` 的倍数时，一行列出还开着的服务与各跑了多久。"""
+
+        cell = self.state.get("cell")
+        number = None if cell is None else cell.get("number")
+        if number is None or number % PATROL_EVERY:
+            return []
+        running = []
+        for name, watch in (self.state.get("watches") or {}).items():
+            if watch.get("kind") != "service" or watch["status"] != "running":
+                continue
+            took = self._took(watch)
+            running.append(f"watch {name}" if took is None else f"watch {name} 跑了 {took}")
+        return [f"· 服务｜{' · '.join(running)}"] if running else []
 
     def _glance(self, pictures: bool) -> list[Item]:
         """看一眼那一段：最近一眼；按票号等的这一眼被重启清掉时，说它丢了。"""

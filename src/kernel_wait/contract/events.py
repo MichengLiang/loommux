@@ -45,12 +45,17 @@ class CellFinished:
 
 @dataclass(frozen=True)
 class WatchStarted:
-    """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的，``at`` 是登记那条旁路消息头里的时刻。"""
+    """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的，``at`` 是登记那条旁路消息头里的时刻。
+
+    ``remind`` 是登记时约的秒数（带约定的监视），``service`` 说它是服务；两样都没有的是普通监视（:ref:`约定与安灯：活过了等待的监视`）。
+    """
 
     name: str
     ticket: str | None
     full_output: bool
     at: datetime | None = None
+    remind: float | None = None
+    service: bool = False
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,15 @@ class WatchFinished:
     name: str
     status: Literal["ok", "error", "cancelled"]
     error: str | None
+    at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class WatchReminded:
+    """一个监视改约：``seconds`` 秒以后再看，从 ``at`` 算起。"""
+
+    name: str
+    seconds: float
     at: datetime | None = None
 
 
@@ -90,4 +104,6 @@ class WorkingDirectory:
     path: str
 
 
-type Event = CellRunning | CellOutput | CellFinished | WatchStarted | WatchOutput | WatchFinished | Notice | WorkingDirectory
+type Event = (
+    CellRunning | CellOutput | CellFinished | WatchStarted | WatchOutput | WatchFinished | WatchReminded | Notice | WorkingDirectory
+)

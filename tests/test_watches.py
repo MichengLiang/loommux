@@ -129,3 +129,34 @@ async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_clos
             held.open()
         done = await kernel_wait.wait(build, watches=["w"], timeout=20, silence=20)
         assert done.reason == "reached" and done.state["watches"]["w"]["status"] == "ok", done
+
+
+async def test_a_watch_kept_for_later_does_not_hold_its_cell_and_can_be_kept_again(idle_kernel, gate) -> None:
+    # :ref:`约定与安灯：活过了等待的监视`：带约定的此刻不等，登记它的那一格照常回来；改约与服务在 kernel 里说。
+    held = gate("held")
+    body = "\n".join(f"    {line}" for line in held.awaits.splitlines())
+    async with idle_kernel() as build:
+        try:
+            woke = await kernel_wait.cell(
+                build, f"async def job():\n{body}\nwatches.start('later', job(), remind=90);", timeout=8, silence=8
+            )
+            # 普通监视会让这一格等到闹钟响；带约定的不拖住它。
+            assert woke.reason == "reached", woke
+            assert woke.state["watches"]["later"]["kind"] == "appointment", woke
+            # 改约到此刻：从下一页起它就是待处理，每一页都亮 ⏰。
+            moved = await kernel_wait.cell(build, "watches['later'].remind(0)", timeout=8)
+            assert moved.state["cell"]["status"] == "ok", moved
+            nudged = await kernel_wait.cell(build, "1 + 1", timeout=8)
+            assert "⏰ watch later" in repr(nudged), nudged
+        finally:
+            held.open()
+        refused = (
+            "async def nothing():\n    pass\n"
+            "for kwargs in ({'remind': 1, 'service': True}, {'remind': -1}, {'remind': float('inf')}):\n"
+            "    try:\n        watches.start('bad', nothing(), **kwargs)\n"
+            "    except ValueError as error:\n        print(type(error).__name__)\n"
+            "try:\n    watches.start('svc', nothing(), service=True).remind(5)\n"
+            "except ValueError as error:\n    print('service', type(error).__name__)"
+        )
+        said = await kernel_wait.cell(build, refused, timeout=8)
+        assert said.output == "ValueError\nValueError\nValueError\nservice ValueError\n", said

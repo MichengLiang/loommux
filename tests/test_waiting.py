@@ -248,6 +248,15 @@ def test_cell_settled_after_being_overtaken_looks_at_the_watches() -> None:
     assert settled(kernel_state(ticket="cell-2"))
 
 
+def test_a_cell_does_not_wait_for_the_appointments_and_services_it_registered() -> None:
+    # 登记它们就是说此刻不等（:ref:`约定与安灯：活过了等待的监视`）。
+    settled = waiting.cell_settled("cell-1")
+    kept = {"later": watch() | {"kind": "appointment"}, "web": watch() | {"kind": "service"}}
+    assert settled(kernel_state(cell_status="ok", watches=kept))
+    assert not settled(kernel_state(cell_status="ok", watches=kept | {"test": watch() | {"kind": "plain"}}))
+    assert conditions.registered_by("cell-1", kernel_state(watches=kept | {"test": watch() | {"kind": "plain"}})) == ("test",)
+
+
 def test_a_page_draws_each_named_watch_after_the_cell() -> None:
     state = kernel_state(cell_status="ok") | {"output": ["registered\n"]}
     state["watches"] = {
@@ -550,6 +559,90 @@ def test_a_watch_section_says_how_it_ended() -> None:
         "watch e:",
         "Traceback",
     ]
+
+
+def andon(number: int = 2, **watches: dict[str, Any]) -> dict[str, Any]:
+    """第 ``number`` 格刚跑完、没有输出的那一页的状态，带着这些监视。"""
+
+    state = kernel_state(cell_status="ok", ticket=f"cell-{number}") | {"output": []}
+    state["cell"]["number"] = number
+    state["watches"] = watches
+    return state
+
+
+def page(state: dict[str, Any], seconds: float, **said: Any) -> list[str]:  # noqa: ANN401
+    return repr(waiting.Wakeup("reached", state, at=T0 + timedelta(seconds=seconds), **said)).splitlines()
+
+
+EPOCHS = "".join(f"epoch {i}\n" for i in range(9))
+
+
+def test_a_watch_past_its_time_lights_on_every_page_until_someone_handles_it() -> None:
+    pending = watch(ticket="cell-1", output=EPOCHS) | {"kind": "plain", "remind": T0, "started": T0}
+    assert page(andon(train=pending), 30, ticket="cell-2") == [
+        "In [2]",
+        "<notice>",
+        "⏰ watch train · 30.0 s · 待处理:",
+        *(f"epoch {i}" for i in range(4, 9)),
+        "</notice>",
+    ]
+    # wait 等来的那一页（只画点名的监视）也亮：画页面的人顺带看一眼本子。
+    state = andon(train=pending, test=watch("ok", ticket="cell-2", output="3 passed\n"))
+    drawn = page(state, 30, watches=("test",))
+    assert "⏰ watch train · 30.0 s · 待处理:" in drawn and drawn[-1] == "</notice>", drawn
+
+
+def test_a_watch_does_not_light_before_its_time_nor_where_it_is_already_drawn_nor_on_the_page_of_its_cell() -> None:
+    later = watch(ticket="cell-1", output=EPOCHS) | {"kind": "appointment", "remind": T0 + timedelta(seconds=90), "started": T0}
+    assert page(andon(later=later), 30, ticket="cell-2") == ["In [2]"]
+    due = later | {"remind": T0}
+    # 点名等它的那一页本来就画它；登记它的那一格的那一页刚把它交出去。
+    assert "⏰" not in "\n".join(page(andon(later=due), 30, watches=("later",)))
+    assert page(andon(1, later=due), 30, ticket="cell-1") == ["In [1]"]
+    # 服务不会成为待处理。
+    assert page(andon(web=due | {"kind": "service", "remind": None}), 30, ticket="cell-2") == ["In [2]"]
+
+
+def test_a_watch_that_ended_by_itself_is_delivered_once_as_a_letter_on_the_page_of_its_cell() -> None:
+    ended = {"started": T0, "finished": T0 + timedelta(seconds=70), "kind": "appointment"}
+    state = andon(
+        check=watch("ok", ticket="cell-1", output="FAILED test_a\n1 failed\n") | ended | {"belongs": "cell-2"},
+        boom=watch("error", ticket="cell-1", output="Traceback\n") | ended | {"belongs": "cell-2", "error": "RuntimeError: x"},
+        gone=watch("cancelled", ticket="cell-1") | ended | {"belongs": "cell-2"},
+        old=watch("ok", ticket="cell-1", output="stale\n") | ended | {"belongs": "cell-1"},
+    )
+    state["notices"] = ["· 体征｜平静"]
+    assert page(state, 80, ticket="cell-2") == [
+        "In [2]",
+        "<notice>",
+        "· 体征｜平静",
+        "📬 watch check · 70.0 s:",
+        "FAILED test_a",
+        "1 failed",
+        "📬 watch boom · 70.0 s:",
+        "Traceback",
+        "</notice>",
+    ]
+    # 这一页已经画了它：信不再送一次。
+    drawn = page(state | {"watches": {"check": state["watches"]["check"]}}, 80, ticket="cell-2", watches=("check",))
+    assert "📬" not in "\n".join(drawn)
+    # 等它的那次调用已经画过它（守护者记着送到了）：同样不送。
+    seen = state | {"watches": {"check": state["watches"]["check"] | {"delivered": True}}}
+    assert "📬" not in "\n".join(page(seen, 80, ticket="cell-2"))
+
+
+def test_every_twentieth_cell_lists_the_services_still_running() -> None:
+    services = {
+        "web": watch(ticket="cell-3") | {"kind": "service", "started": T0},
+        "api": watch(ticket="cell-4") | {"kind": "service", "started": T0 + timedelta(seconds=600)},
+        "dead": watch("error", ticket="cell-4") | {"kind": "service", "started": T0, "belongs": "cell-9"},
+    }
+    assert page(andon(20, **services), 7200, ticket="cell-20")[-3:] == [
+        "<notice>",
+        "· 服务｜watch web 跑了 7200.0 s · watch api 跑了 6600.0 s",
+        "</notice>",
+    ]
+    assert page(andon(19, **services), 7200, ticket="cell-19") == ["In [19]"]
 
 
 def _library(path: Path, rows: list[tuple[int, str, list[Any] | None]]) -> Path:

@@ -22,6 +22,11 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
             "full_output": False,
             "started": woke.state["watches"]["test"]["started"],
             "finished": woke.state["watches"]["test"]["finished"],
+            # 普通监视：约定是登记它的那一格结束的时刻；它在两格之间结束，结局归下一格；这一页画了它，随后才记下送到了。
+            "kind": "plain",
+            "remind": woke.state["cell"]["finished"],
+            "belongs": None,
+            "delivered": False,
         }
         watch = woke.state["watches"]["test"]
         assert watch["started"] is not None and watch["finished"] > watch["started"]
@@ -68,7 +73,7 @@ async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_ke
         assert repr(woke).splitlines()[-2].startswith("watch test · "), repr(woke)
         assert repr(woke).splitlines()[-1] == "done", repr(woke)
 
-        # 监视比闹钟慢：带着进度回来，监视照常跑。
+        # 监视比闹钟慢：带着进度回来，监视照常跑。上一个监视的结局已经画在上一页上，这一页不再以信送一次。
         slow = "async def slow():\n    print('step 1')\n    await anyio.sleep(30)\nwatches.start('slow', slow());"
         early = await kernel_wait.cell(build, slow, timeout=2, silence=10)
         assert early.reason == "timeout", early

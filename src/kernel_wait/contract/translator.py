@@ -15,6 +15,7 @@ from kernel_wait.contract.events import (
     Notice,
     WatchFinished,
     WatchOutput,
+    WatchReminded,
     WatchStarted,
 )
 
@@ -118,10 +119,14 @@ class Translator:
         match payload:
             case {"event": "registered", "name": str() as name, "msg_id": str() as msg_id, "full_output": bool() as full_output}:
                 self._watches[msg_id] = name
+                remind = payload.get("remind")
+                service = payload.get("service") is True
                 # 登记的旁路消息发在登记它的那一格的父消息头下：对上一格，就是那一格登记的。
-                return [WatchStarted(name, self._cells.get(parent), full_output, at)]
+                return [WatchStarted(name, self._cells.get(parent), full_output, at, _seconds(remind), service)]
             case {"event": "done", "name": str() as name, "status": "ok" | "error" | "cancelled" as status}:
                 return [WatchFinished(name, status, payload.get("error"), at)]
+            case {"event": "remind", "name": str() as name, "seconds": int() | float() as seconds} if not isinstance(seconds, bool):
+                return [WatchReminded(name, float(seconds), at)]
             case _:
                 return []
 
@@ -139,3 +144,9 @@ def _date(message: Message) -> datetime | None:
 
     moment = message["header"].get("date")
     return moment if isinstance(moment, datetime) else None
+
+
+def _seconds(value: object) -> float | None:
+    """约的秒数；不是数的当作没约。"""
+
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None

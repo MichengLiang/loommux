@@ -67,9 +67,9 @@
    :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_groups.py, test_kernel.py, test_logs.py, test_recycling.py, test_selection.py
    :S: ``-``
 
-``events.py`` [T]
+``events.py`` [S]
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
-   :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, Notice, WorkingDirectory
+   :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, WatchReminded, Notice, WorkingDirectory
    :R: → segments.py
    :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
@@ -118,7 +118,7 @@
 
 ``contract/sideband.py`` [T]
    :F: 旁路消息与环境的话在消息里的样子：kernel 里发、读者读，两边照这一份。
-   :A: MIME, NOTICE_MIME, NoticeFields, Registered, Done, payload_in, notice_in, notice_fields
+   :A: MIME, NOTICE_MIME, NoticeFields, Registered, Done, Remind, payload_in, notice_in, notice_fields
    :R: → ``-``
    :R: ← translator.py, in_kernel/sideband.py, test_reader.py
    :S: ``-``
@@ -399,9 +399,9 @@
    :R: ← tools.py, page.py, waiting.py, test_waiting.py
    :S: ``-``
 
-``page.py`` [M]
+``page.py`` [L]
    :F: 醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
-   :A: Wakeup, format_duration
+   :A: PATROL_EVERY, Wakeup, format_duration
    :R: → delivery.py, contract/logs.py, segments.py, conditions.py
    :R: ← app.py, tools.py, waiting.py, test_pictures.py
    :S: ``-``

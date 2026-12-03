@@ -58,6 +58,16 @@ type WatchStatus = Annotated[
 
 type WatchName = Annotated[str, Title("名字")]
 
+type WatchKind = Annotated[
+    Literal["plain", "appointment", "service"],
+    ValueTitles(plain="普通", appointment="带约定", service="服务"),
+    ValueDescriptions(
+        plain="此刻就等：登记它的那一格等它；那一格结束时它还在跑，过了那一页就是待处理",
+        appointment="此刻不等，约好什么时候再看：到点还在跑就是待处理",
+        service="不会自己结束的东西：不成为待处理，按格数巡检",
+    ),
+]
+
 # 一格的输出：一串分段，字与图按先后（:ref:`存：一串分段`）。追加声明挂在字那一支上：末段是字时接着长推导成那一段的追加，
 # 新一段推导成列表的追加，观察者都只收新长出来的一截。contract 不认识 Hypermorph，注解在这里包上。
 type Output = Annotated[list[Annotated[str, UpdateMode("append"), Language("ansi")] | Display], UpdateMode("append")]
@@ -102,6 +112,24 @@ class Watch(TypedDict):
     ]
     started: Annotated[datetime | None, Title("开始"), Description("登记的时刻")]
     finished: Annotated[datetime | None, Title("结束"), Description("结束的时刻；还在运行时为空，丢了时是守护者记下它丢了的那一刻")]
+    kind: Annotated[WatchKind, Title("等不等")]
+    remind: Annotated[
+        datetime | None,
+        Title("约好的时刻"),
+        Description(
+            "过了这一刻还在跑就是待处理，每一页都亮 ⏰。带约定的是登记或改约的时刻加上秒数；普通的是登记它的那一格结束的时刻；服务没有"
+        ),
+    ]
+    belongs: Annotated[
+        str | None,
+        Title("结局归哪一格"),
+        Description("它结束时正在跑的那一格；没有格子在跑时结束的，归交进来的下一格。自己结束的，信送到那一格的那一页上"),
+    ]
+    delivered: Annotated[
+        bool,
+        Title("结局已送到"),
+        Description("它的结局已经画在某一页上（等它的那次调用醒来时画的）：信不再送"),
+    ]
 
 
 class Entry(TypedDict):

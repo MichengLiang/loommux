@@ -307,7 +307,11 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 
 ``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，一串分段，同 ``output``，整段）、``error``、``ticket``（登记它的那一格的
 票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完）、``started``、``finished``（登记与
-结束那两条旁路消息头里的 ``date``；``lost`` 时同上），标题依次是状态、输出、错误、登记它的格子、完整输出、开始、结束。
+结束那两条旁路消息头里的 ``date``；``lost`` 时同上）、``kind``（``plain`` 普通：此刻就等；``appointment`` 带约定：此刻不等；
+``service`` 服务）、``remind``（约好的时刻：带约定的是登记或改约那条旁路消息的 ``date`` 加上秒数，普通的是登记它的那一格结束的
+时刻，服务与开机文件里登记的普通监视为 None）、``belongs``（结局归哪一格：结束时正在跑的那一格的票号；没有格子在跑时结束的
+先为 None，下一格交进来时写成它的票号）、``delivered``（它的结局已经画在某一页上，见 ``delivered``），标题依次是状态、输出、
+错误、登记它的格子、完整输出、开始、结束、等不等、约好的时刻、结局归哪一格、结局已送到。
 
 输出不裁：``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 都是 ``Annotated[list[Annotated[str, UpdateMode("append"),
 Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 ``Output``，监视的嵌在 ``watches`` 里）：末段是字、
@@ -411,6 +415,10 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
    * - ``history(first: int = 1, last: int | None = None, *, ticket: str | None = None) -> list[Entry]``
      - 翻这一生的历史（见“历史”）。只读，不改状态；结果只交给调用的一方
      - ``kernel 还在启动``；``kernel 正在重启``；``kernel 正在回收``；``kernel 没能启动：restart 或 recycle``
+   * - ``delivered(names: list[str]) -> None``
+     - 这几个监视的结局已经画在一页上：已经结束的写下 ``delivered``，还在跑的与没有的名字不理。``cell`` 与 ``wait`` 画完一页时调用
+       （见“醒来那一页”）
+     - （无）
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时什么都不做。写下 ``touched``
      - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
@@ -422,7 +430,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
      - ``已经在回收``
 
 ``submit``、``look``、``interrupt``、``restart`` 与 ``recycle`` 被接受时都把 ``touched`` 写成此刻；被守卫拒绝、或
-``recycle`` 因 ``seen`` 对不上而拒绝时不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
+``recycle`` 因 ``seen`` 对不上而拒绝时不写；``delivered`` 是读的人看了一页，不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
 ``seen`` 的标题是“看到的最后操作”，说明写着留空就是无条件回收、填看板或卡片上的最后操作则那以后有人用过就不收。页面上的
 回收（kernel 卡片与批量）都带上它：卡片在打开确认的那一刻取它显示的 ``touched``，批量取看板那一行的。
 
@@ -568,6 +576,9 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
    watches.start("pipeline", pipeline.run())         # 登记一个监视，立即返回 Watch
    watches.start("ready", pipeline.ready.wait())     # 等一个事件
    watches.start("test", run_tests(), full_output=True);  # 醒来那一页整段交付它的输出；分号让 IPython 不显示交回的 Watch
+   watches.start("check", run_check(), remind=90);   # 此刻不等：登记它的那一格不等它，九十秒以后还在跑就亮 ⏰
+   watches.start("web", dev_server(), service=True); # 服务：登记它的那一格不等它，不亮 ⏰，每 20 格巡检
+   watches["check"].remind(300)                      # 改约：再过五分钟看；普通的约过以后成为带约定的
    watches["ready"].cancel()                         # 取消；它以 cancelled 结束（格子与看一眼里都可以）
    watches                                            # 各监视的名字与状态
 
@@ -581,6 +592,9 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   ``error`` 是 ``类型: 消息``，回溯进入 ``output``，从被登记的那段代码起，不含登记处自己 ``await`` 它的那一帧；被取消为
   ``cancelled``。
 * ``full_output`` 随 ``registered`` 旁路消息交给守护者，记在 ``Watch.full_output`` 上。
+* ``remind``（零或正的有限秒数）与 ``service`` 也随 ``registered`` 交过去；两样同时给、``remind`` 不合法时 ``ValueError``，
+  不登记，交来的协程关掉。``Watch.remind(seconds)`` 发一条 ``remind`` 旁路消息，格子与看一眼里都可以调用；对服务、对已经
+  结束的监视、秒数不合法时 ``ValueError``。规矩见 :ref:`约定与安灯：活过了等待的监视`。
 * 长时间的同步工作放进线程或子进程，再以线程安全的方式置位事件：同步阻塞会占住事件循环，所有监视随之停住。
 
 每个 kernel 开机时还加载 ``kernel_wait.in_kernel.wakeup``（IPython 扩展），它在主线程上的第一格执行之前（``pre_run_cell``）登记
@@ -706,12 +720,15 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - 内容
      - 发在谁的父消息头下
      - 含义
-   * - ``{"event": "registered", "name": …, "msg_id": …, "full_output": …}``
+   * - ``{"event": "registered", "name": …, "msg_id": …, "full_output": …, "remind": …, "service": …}``
      - 登记它的那一格
-     - 一个监视登记了；它此后的输出用 ``msg_id`` 作父消息号；``full_output`` 是登记时说的
+     - 一个监视登记了；它此后的输出用 ``msg_id`` 作父消息号；``full_output``、``remind``（秒数或 null）与 ``service`` 是登记时说的
    * - ``{"event": "done", "name": …, "status": …, "error": …}``
      - 监视自己
      - 监视结束；``status`` 为 ``ok``、``error`` 或 ``cancelled``
+   * - ``{"event": "remind", "name": …, "seconds": …}``
+     - 不看
+     - 一个监视改约：``seconds`` 秒以后再看
 
 
 ## 读者的翻译
@@ -740,9 +757,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 同上，内容是回溯，原样；父消息是格子时记下 ``ename: evalue``
    * - shell ``execute_reply``、iopub ``status: idle``，父消息是格子
      - 两条都到时 ``CellFinished(ticket, status, error, at)``；``status`` 取自回执，``at`` 是两条头里 ``date`` 较晚的那个
-   * - 旁路 ``registered`` / ``done``
-     - ``WatchStarted(name, ticket, full_output, at)`` / ``WatchFinished(name, status, error, at)``；``ticket`` 是这条消息的
-       父消息对上的格子（一眼、开机文件或认不出时为 None），``at`` 是这条消息头里的 ``date``
+   * - 旁路 ``registered`` / ``done`` / ``remind``
+     - ``WatchStarted(name, ticket, full_output, at, remind, service)`` / ``WatchFinished(name, status, error, at)`` /
+       ``WatchReminded(name, seconds, at)``；``ticket`` 是这条消息的父消息对上的格子（一眼、开机文件或认不出时为 None），
+       ``at`` 是这条消息头里的 ``date``；``remind`` 不是数时当作没约
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
      - ``Notice(text, speaker, budget, registered, spoke)``，后四样取自约定的 metadata（见“kernel 里”）；同一个 bundle
        里的 ``text/plain`` 不另成输出
@@ -814,17 +832,20 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    ``until`` 与 ``watches`` 一起给时 ``ValueError``：唤醒条件只在一处说。那一页画槽位上此刻的那一格，照它交的时候说的
    ``full_output`` 交付；``wait`` 不带这个说法。
 
+   醒来以后，那一页画了结局（``ok``、``error``）的点名监视，调 ``delivered(names)`` 记下送到了；``ended`` 时不调。
+
 ``cell(handle, source, *, full_output=False, watches=(), timeout=None, silence=None) -> Wakeup``
    读 ``source`` 的格子头（见“格子头”），``submit(source, full_output)``，再 ``wait`` 到下面的条件之一：
 
    * 这一格以 ``error``、``aborted``、``lost`` 结束；
    * 这一格要等的监视里任何一个不在运行。要等的：点名了（参数 ``watches`` 或格子头的 ``--watch``）是点名的那几个，
-     没有点名是这一格登记的全部（``ticket`` 是这一格的那些），每一刻照状态现找；
+     没有点名是这一格登记的全部普通监视（``ticket`` 是这一格、``kind`` 是 ``plain`` 的那些），每一刻照状态现找；
    * 这一格结束（或槽位已经被后来的格子占了），而它没有要等的监视，或点名的某个监视它没有登记（``watches`` 里没有
      这个名字，或名字下那一个的 ``ticket`` 不是这一格）。
 
    ``on`` 是这一格的槽位与输出，加上它要等的每个监视（``cell_part`` 与 ``watch_part``）：别的监视、环境在说话都不算动静。
    交回的 ``Wakeup.watches`` 是醒来那一刻它要等的那几个名字，那一页为它们各画一段。
+   那一页画了结局（``ok``、``error``）、由这一格登记的监视，醒来以后调 ``delivered(names)`` 记下送到了。
    ``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。同一个说法参数与格子头
    都给了（``timeout`` 与 ``--wait``、``silence`` 与 ``--silence``、``watches`` 与 ``--watch``），``ValueError``，什么都
    不交；``full_output`` 与 ``--full-output`` 哪一处说了都算。kernel 不能交格子时，守卫的 ``CommandUnavailableError``
@@ -1007,6 +1028,16 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 * 环境的话：``notices`` 不为空时，最后是 ``<notice>`` 一行、每条一段（报告是多行的）、``</notice>`` 一行。只在画
   最近一格的那一页上有：一眼的那一页、画取回的那一格的那一页都没有，那时的 ``notices`` 属于别的格子。
+* 本子（:ref:`约定与安灯：活过了等待的监视`）也在这个信封里，排在环境的话之后：
+
+  * 信：``belongs`` 是这一格、自己结束（``ok``、``error``）、没有 ``delivered``、这一页也没画的监视，各画它结束时的那一段，第一行
+    前加 ``📬 ``。只在画最近一格的那一页上有，规矩同环境的话。
+  * ⏰：还在跑、不是服务、``remind`` 不晚于 ``Wakeup.at``、这一页没画、也不是这一页那一格登记的监视，各画一段：
+    ``⏰ watch <名字> · <耗时> · 待处理:``，下面是最后几行（同还在跑的那一段）。最近一格的那一页与 ``wait`` 点名监视的那一页上都有；
+    一眼的那一页、画取回的那一格的那一页没有。
+  * 巡检：这一页的格子号是 20 的倍数时，一行 ``· 服务｜watch <名字> 跑了 <耗时> · …``，列出还在跑的服务；没有时不写。
+
+  信封里没有任何一样时不画信封。
 
 ## 环境的话的上界
 

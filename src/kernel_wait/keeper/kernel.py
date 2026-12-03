@@ -16,7 +16,7 @@ import json
 import logging
 import os
 import signal
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -45,6 +45,7 @@ from kernel_wait.contract.events import (
     Notice,
     WatchFinished,
     WatchOutput,
+    WatchReminded,
     WatchStarted,
     WorkingDirectory,
 )
@@ -61,6 +62,14 @@ def _seconds(started: datetime | None, finished: datetime | None) -> float | Non
     """从开始到结束过了多少秒；没开始（排队时就丢了、被中止）时没有。"""
 
     return None if started is None or finished is None else round((finished - started).total_seconds(), 3)
+
+
+def _stamp(at: datetime | None) -> datetime:
+    """约定时刻的起点：kernel 打在那条消息上的时刻；不经过消息的事件（测试里直接构造的）用此刻。
+
+    不用 ``wall_clock``：那是“最后操作”的钟，读 kernel 自己的动静不该拨动它。"""
+
+    return datetime.now(UTC) if at is None else at
 
 
 class Kernel(LiveObject):
@@ -186,6 +195,10 @@ class Kernel(LiveObject):
         # :ref:`kernel 对象只放此刻`）；作业号这样不重名的名字，留着只会越积越多。
         for name in [name for name, watch in self.watches.items() if watch["status"] != "running" and name not in self._carried]:
             del self.watches[name]
+        # 两格之间结束的归这一格：它们的信送到这一格的那一页上（:ref:`约定与安灯：活过了等待的监视`）。
+        for name in self._carried:
+            if (watch := self.watches.get(name)) is not None:
+                watch["belongs"] = ticket
         self._carried = set()
         self.status = "busy"
         self.touched = wall_clock()
@@ -270,6 +283,20 @@ class Kernel(LiveObject):
                 for _, line, (source, output) in rows  # pyright: ignore[reportGeneralTypeIssues] -- output=True 时是三元组
             ]
         return sorted(entries, key=lambda entry: entry["number"])
+
+    @modifies("watches")
+    def delivered(self, names: Annotated[list[str], Title("监视的名字")]) -> None:
+        """醒来那一页画了这几个监视的结局：它们的信不再送。
+
+        等待的一方（``cell``、``wait``）画完一页时说。只记监视的这一个事实，不记谁读、有几个人读；读的人看了一页，不是对
+        kernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。
+
+        :param names: 那一页画了结局的监视。
+        """
+
+        for name in names:
+            if (watch := self.watches.get(name)) is not None and watch["status"] != "running":
+                watch["delivered"] = True
 
     @modifies("touched")
     def interrupt(self) -> None:
@@ -394,7 +421,7 @@ class Kernel(LiveObject):
                 self._output(ticket, piece)
             case CellFinished():
                 self._finished(event)
-            case WatchStarted() | WatchOutput() | WatchFinished():
+            case WatchStarted() | WatchOutput() | WatchFinished() | WatchReminded():
                 self._watch_event(event)
             case Notice():
                 self._hear(event)
@@ -424,17 +451,32 @@ class Kernel(LiveObject):
         cell["error"] = event.error
         cell["finished"] = event.at
         self._ended(cell, glance=self._current(event.ticket) is None)
+        # 普通监视此刻就等，等它的是登记它的那一格：那一格结束的时刻就是它的约定，过了那一页还在跑就是待处理。
+        if self._current(event.ticket) is not None:
+            for watch in self.watches.values():
+                if watch["ticket"] == event.ticket and watch["kind"] == "plain" and watch["remind"] is None:
+                    watch["remind"] = _stamp(event.at)
         # 一眼看完不动 status：它与前台这一格无关。
         if self._current(event.ticket) is not None and self.status == "busy":
             self.status = "idle"
 
-    def _watch_event(self, event: WatchStarted | WatchOutput | WatchFinished) -> None:
+    def _watch_event(self, event: WatchStarted | WatchOutput | WatchFinished | WatchReminded) -> None:
         match event:
-            case WatchStarted(name, ticket, full_output, at):
+            case WatchStarted(name, ticket, full_output, at, remind, service):
                 # 名字下换成了新的：两格之间结束过的那一个已被取代，新的何时退场照它自己结束的时候算。
                 self._carried.discard(name)
                 self.watches[name] = Watch(
-                    status="running", output=[], error=None, ticket=ticket, full_output=full_output, started=at, finished=None
+                    status="running",
+                    output=[],
+                    error=None,
+                    ticket=ticket,
+                    full_output=full_output,
+                    started=at,
+                    finished=None,
+                    kind="service" if service else "plain" if remind is None else "appointment",
+                    remind=None if remind is None or service else _stamp(at) + timedelta(seconds=remind),
+                    belongs=None,
+                    delivered=False,
                 )
                 logs.event(_log, "watch.registered", kernel=self._name, name=name, ticket=ticket)
             case WatchOutput(name, piece):
@@ -446,6 +488,12 @@ class Kernel(LiveObject):
                     watch["error"] = error
                     watch["finished"] = at
                     self._watch_ended(name, watch)
+            case WatchReminded(name, seconds, at):
+                watch = self.watches.get(name)
+                # 服务没有约定；结束了的不再需要。普通的改约以后就是带约定的：不再拖住格子，到点才亮。
+                if watch is not None and watch["status"] == "running" and watch["kind"] != "service":
+                    watch["kind"] = "appointment"
+                    watch["remind"] = _stamp(at) + timedelta(seconds=seconds)
 
     def _hear(self, notice: Notice) -> None:
         """留下环境的一句话，照它的说话者在这一格的上界（:class:`kernel_wait.keeper.notices.Ledger`）。
@@ -552,7 +600,9 @@ class Kernel(LiveObject):
     def _watch_ended(self, name: str, watch: Watch) -> None:
         # 两格之间结束的归下一格：交下一格时留着。重启时丢了的也在这里，_lose 先把那一格记为丢了，所以它们同样归新一生的
         # 第一格，点名等它的人在那之前读得到它随上一生丢了。
-        if not self._cell_running():
+        if (cell := self.cell) is not None and cell["status"] in _UNFINISHED:
+            watch["belongs"] = cell["ticket"]
+        else:
             self._carried.add(name)
         seconds = _seconds(watch["started"], watch["finished"])
         logs.event(_log, "watch.finished", kernel=self._name, name=name, ticket=watch["ticket"], status=watch["status"], seconds=seconds)

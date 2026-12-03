@@ -127,11 +127,11 @@ def cell_settled(ticket: str, watches: Sequence[str] = ()) -> Callable[[State], 
 
 
 def registered_by(ticket: str, state: State) -> tuple[str, ...]:
-    """这一格登记的监视的名字，照状态里的先后：``cell`` 没有点名时等的就是它们，静默看的与那一页画的也是它们。
+    """这一格登记的普通监视的名字，照状态里的先后：``cell`` 没有点名时等的就是它们，静默看的与那一页画的也是它们。
 
-    每一刻现找：这一格还在跑时，后面还可能再登记。"""
+    带约定的与服务不在其中：登记它们就是说此刻不等（:ref:`约定与安灯：活过了等待的监视`）。每一刻现找：这一格还在跑时，后面还可能再登记。"""
 
-    return tuple(name for name, watch in state["watches"].items() if watch["ticket"] == ticket)
+    return tuple(name for name, watch in state["watches"].items() if watch["ticket"] == ticket and watch.get("kind", "plain") == "plain")
 
 
 def glance_finished(ticket: str) -> Callable[[State], bool]:

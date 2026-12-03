@@ -9,7 +9,16 @@ from typing import Any
 import pytest
 
 from kernel_wait.contract import sideband
-from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
+from kernel_wait.contract.events import (
+    CellFinished,
+    CellOutput,
+    CellRunning,
+    Notice,
+    WatchFinished,
+    WatchOutput,
+    WatchReminded,
+    WatchStarted,
+)
 from kernel_wait.contract.segments import Display
 from kernel_wait.contract.translator import Translator
 
@@ -123,6 +132,16 @@ def test_a_watch_registered_outside_any_cell_has_no_ticket(translator: Translato
     # 开机文件里登记的，父消息对不上任何格子。
     registered = side("startup", {"event": "registered", "name": "pulse", "msg_id": "w2", "full_output": False})
     assert translator.iopub(registered) == [WatchStarted("pulse", None, False)]
+
+
+def test_a_watch_says_at_registration_whether_it_is_kept_for_later_or_a_service_and_may_be_kept_again(translator: Translator) -> None:
+    later = side("m1", {"event": "registered", "name": "check", "msg_id": "w3", "full_output": False, "remind": 90, "service": False})
+    assert translator.iopub(later) == [WatchStarted("check", "cell-1", False, remind=90)]
+    web = side("m1", {"event": "registered", "name": "web", "msg_id": "w4", "full_output": False, "remind": None, "service": True})
+    assert translator.iopub(web) == [WatchStarted("web", "cell-1", False, service=True)]
+    t1 = datetime(2026, 12, 3, 12, 0, 1, tzinfo=UTC)
+    again = side("look-1", {"event": "remind", "name": "check", "seconds": 60})
+    assert translator.iopub(again | {"header": {"msg_type": "display_data", "date": t1}}) == [WatchReminded("check", 60, t1)]
 
 
 def test_messages_of_unknown_parents_are_dropped(translator: Translator) -> None:

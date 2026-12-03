@@ -55,10 +55,11 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(i
 
 async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_page(idle_kernel) -> None:
     # 后台的活常在没有格子在跑时说话：监视结束时，交它的人多半正在想下一步（kernel-wait#021）。信放进信箱，交下一格时送到，只送一次。
+    # 没人等到它的结局，本子也在下一页上送一封 📬（:ref:`约定与安灯：活过了等待的监视`）。
     async with idle_kernel() as build:
         source = (
             "import anyio, kernel_wait\n"
-            "async def late():\n    await anyio.sleep(1)\n    kernel_wait.notify('📬 late 结束')\n"
+            "async def late():\n    await anyio.sleep(1)\n    kernel_wait.notify('late 说完了')\n"
             "watches.start('late', late());"
         )
         # 闹钟先响，不等它；它在这一格之后、下一格之前结束。
@@ -66,11 +67,13 @@ async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_
         await kernel_wait.wait(build, kernel_wait.watch_finished("late"), timeout=10)
         # 回头读上一格的那一页：信不在上面，那一格已经过去了。
         back = await kernel_wait.wait(build, timeout=10)
-        assert back.reason == "reached" and back.notices == [] and "📬 late 结束" not in repr(back), repr(back)
+        assert back.reason == "reached" and back.notices == [] and "late" not in repr(back), repr(back)
         heard = await kernel_wait.cell(build, "1 + 1", timeout=30)
-        assert heard.output == "2\n" and heard.notices == ["📬 late 结束"], heard
-        assert repr(heard).splitlines()[-3:] == ["<notice>", "📬 late 结束", "</notice>"], repr(heard)
+        assert heard.output == "2\n" and heard.notices == ["late 说完了"], heard
+        lines = repr(heard).splitlines()
+        assert lines[lines.index("<notice>") + 1 :] == ["late 说完了", lines[-2], "</notice>"], repr(heard)
+        assert lines[-2].startswith("📬 watch late · "), repr(heard)
         after = await kernel_wait.cell(build, "kernel_wait.notify('这一格说的')", timeout=30)
-        assert after.notices == ["这一格说的"], after
+        assert after.notices == ["这一格说的"] and "📬" not in repr(after), repr(after)
         again = await kernel_wait.cell(build, "2 + 2", timeout=30)
         assert again.notices == [], again

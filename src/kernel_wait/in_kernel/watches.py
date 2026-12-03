@@ -6,11 +6,13 @@
     watches.start("pipeline", pipeline.run())        # 活儿本身可以是监视
     watches.start("ready", pipeline.ready.wait())    # 一个条件也可以是监视
     watches.start("test", run_tests(), full_output=True)   # 醒来那一页整段交付它的输出
+    watches.start("check", run_check(), remind=90)   # 此刻不等，九十秒以后再看
+    watches.start("web", dev_server(), service=True) # 不会自己结束的服务
     watches["ready"].cancel()
 
 监视打印、展示与返回的内容以监视自己的父消息头发布；登记与结束各用一条旁路消息告知守护者（:mod:`kernel_wait.in_kernel.sideband`）。
 
-见 :ref:`交付：产出原样，交到读的人眼前那一次有上界`。
+见 :ref:`交付：产出原样，交到读的人眼前那一次有上界`、:ref:`约定与安灯：活过了等待的监视`。
 """
 
 from __future__ import annotations
@@ -43,10 +45,11 @@ _log = logging.getLogger(__name__)
 class Watch:
     """一个已登记的监视。``status`` 与 ``result`` 在它结束时写入。"""
 
-    def __init__(self, name: str, awaitable: Awaitable[Any], *, full_output: bool, registry: Watches) -> None:
+    def __init__(self, name: str, awaitable: Awaitable[Any], *, full_output: bool, service: bool, registry: Watches) -> None:
         self.name = name
         self.msg_id = f"watch-{uuid.uuid4().hex}"
         self.full_output = full_output
+        self.service = service
         self.status: WatchStatus = "running"
         self.result: Any = None
         self._awaitable = awaitable
@@ -68,6 +71,21 @@ class Watch:
         # selector 上没人叫醒，要等它因为别的事醒来（kernel-wait#010）；call_soon_threadsafe 排进去并叫醒它。
         self._loop.call_soon_threadsafe(self._scope.cancel)
 
+    def remind(self, seconds: float) -> None:
+        """约好再过 ``seconds`` 秒看它：在那之前它不亮 ⏰；到点还在跑，每一页都亮，直到再约、取消或它结束。
+
+        普通的监视约过以后不再拖住任何格子。``0`` 是“现在就该拍板”。格子与看一眼里都可以调用。
+
+        :raises ValueError: 它是服务（服务不需要约）、已经结束，或 ``seconds`` 不是零或正的有限秒数。
+        """
+        seconds = _seconds(seconds)
+        if self.service:
+            raise ValueError(f"监视 {self.name!r} 是服务：服务不会成为待处理，不需要约")
+        if self.status != "running":
+            raise ValueError(f"监视 {self.name!r} 已经结束（{self.status}），不需要再约")
+        # 读者不看这条消息的父消息头，从看一眼的线程里发也认得出是谁。
+        sideband.send({"event": "remind", "name": self.name, "seconds": seconds})
+
     async def output(self) -> str:
         """这个监视看得见的全部输出（打印的、展示的与不为 None 的返回值），一个字符串；与 ``Outputs[n]`` 同一条规则：图处是它的占位符。
 
@@ -88,6 +106,16 @@ class Watch:
         return f"<Watch {self.name!r} {self.status}>"
 
 
+def _seconds(value: object) -> float:
+    """约的秒数：零或正的有限实数。"""
+
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"约的秒数要一个零或正的有限实数，收到 {value!r}")
+    if not (math.isfinite(value) and value >= 0):
+        raise ValueError(f"约的秒数要一个零或正的有限实数，收到 {value!r}")
+    return float(value)
+
+
 class Watches:
     """kernel 里的监视：登记在后台跑的活，格子登记完就结束，主壳空出来接着用。
 
@@ -95,15 +123,23 @@ class Watches:
 
         watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
         watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
+        watches.start("check", external("just", "check"), remind=90);   # 此刻不等：登记它的那一格照常回来，九十秒以后再看
+        watches.start("web", external("pnpm", "dev"), service=True);    # 服务：不会自己结束
         watches                                     # 各监视的名字与状态
         test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
         test.status, test.result
         print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
+        watches["train"].remind(300)                # 再约：五分钟以后再看
         watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
     等它：登记它的那一格就在等它，跑完就回来，闹钟先响就带着最后几行回来；之后 ``wait`` 点名 ``test`` 接着等，它结束就醒，
     已经结束的立即醒，中间照常交别的格子。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开，等它的那一页上
     它单独一段；返回值也在交回的 Watch 上（``test.result``）。
+
+    活过了等待的监视有人提醒。普通的监视，登记它的那一格回来时它还在跑，从下一页起它是待处理：每一页末尾的信封里亮着
+    ``⏰``，带着它的最后几行，直到你 ``wait`` 点名它、``remind`` 再约，或取消它。登记时写 ``remind=秒`` 是说此刻不等：
+    登记它的那一格不等它，到点还在跑才亮。``service=True`` 是不会自己结束的服务：不亮 ⏰，每 20 格提一句它还开着。
+    没人等到的结局，在它结束以后的那一页上以 ``📬`` 送一次；被取消的不送。
 
     结束的监视归它结束时正在跑的那一格，两格之间结束的归下一格；那一格过去、再交进来一格时，它从 ``watches`` 与守护者那里
     一起退场，名字空出来。要结局，留着 ``start`` 交回的 Watch；要它结束时说一声，在它的代码里 ``kernel_wait.notify``。
@@ -137,7 +173,15 @@ class Watches:
         self._leaving: list[Watch] = []
         self._staying: list[Watch] = []
 
-    def start(self, name: str, awaitable: Awaitable[Any], *, full_output: bool = False) -> Watch:
+    def start(
+        self,
+        name: str,
+        awaitable: Awaitable[Any],
+        *,
+        full_output: bool = False,
+        remind: float | None = None,
+        service: bool = False,
+    ) -> Watch:
         """登记并启动一个监视，立即返回。在主壳的格子里调用。
 
         名字在监视运行期间唯一；结束以后同名可以再登记，新的取代旧的。
@@ -145,8 +189,12 @@ class Watches:
         ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
         有几个人在等，怎样交付跟着产出它的这一方。
 
+        ``remind`` 说此刻不等、约好再过多少秒看它：登记它的那一格不等它，到点还在跑就每一页亮 ⏰。``service`` 说它是不会
+        自己结束的服务：登记它的那一格不等它，它不亮 ⏰。两样都不写，就是此刻等它：登记它的那一格等它，那一格回来时它还在跑，
+        从下一页起亮 ⏰。
+
         :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
-        :raises ValueError: 这个名字下的监视还在运行。
+        :raises ValueError: 这个名字下的监视还在运行；``remind`` 与 ``service`` 同时给了；``remind`` 不是零或正的有限秒数。
         """
         # 看一眼在子壳的线程里跑，那里有自己的事件循环。第一次登记若落在那里，根任务就挂到子壳的循环上，此后主壳登记的
         # 监视都没有地方跑（kernel-wait#020）；所以在做任何事之前拒绝。
@@ -154,15 +202,26 @@ class Watches:
             if inspect.iscoroutine(awaitable):
                 awaitable.close()  # 不会再有人等它；不关掉，解释器会报"协程从未被等待"
             raise RuntimeError("监视只能在主壳的格子里登记：看一眼在子壳的线程里跑，在这里登记的监视没有地方跑")
+        try:
+            if remind is not None:
+                if service:
+                    raise ValueError("remind 与 service 只给一个：服务不会成为待处理，不需要约")
+                remind = _seconds(remind)
+        except ValueError:
+            if inspect.iscoroutine(awaitable):
+                awaitable.close()
+            raise
         current = self._by_name.get(name)
         if current is not None and current.status == "running":
             if inspect.iscoroutine(awaitable):
                 awaitable.close()  # 不会再有人等它；不关掉，解释器会报"协程从未被等待"
             raise ValueError(f"监视 {name!r} 还在运行：先取消它，或者换一个名字")
-        watch = Watch(name, awaitable, full_output=full_output, registry=self)
+        watch = Watch(name, awaitable, full_output=full_output, service=service, registry=self)
         self._by_name[name] = watch
         # 发在登记它的那一格的父消息头下：读者凭它认出是哪一格登记的（cell 只等这一格登记的，不认名字下旧的那一个）。
-        sideband.send({"event": "registered", "name": name, "msg_id": watch.msg_id, "full_output": full_output})
+        sideband.send(
+            {"event": "registered", "name": name, "msg_id": watch.msg_id, "full_output": full_output, "remind": remind, "service": service}
+        )
         if self._root is None:
             # anyio 的任务组只能在任务里进入，而 ipykernel 的事件循环早已在运行，
             # 所以根任务直接挂到这个循环上；它以内的一切都是 anyio。

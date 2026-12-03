@@ -168,6 +168,21 @@
         ]
       },
       {
+        "cli": "delivered",
+        "help": "醒来那一页画了这几个监视的结局：它们的信不再送。\n\n等待的一方（``cell``、``wait``）画完一页时说。只记监视的这一个事实，不记谁读、有几个人读；读的人看了一页，不是对\nkernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。\n\n这条命令只改动 watches。",
+        "name": "delivered",
+        "parameters": [
+          {
+            "help": "监视的名字：那一页画了结局的监视。",
+            "kind": "positional_or_keyword",
+            "mode": "JSON",
+            "name": "names",
+            "option": "--names",
+            "required": true
+          }
+        ]
+      },
+      {
         "cli": "interrupt",
         "help": "中断正在执行的格子。\n\n只停前台这一格：监视与它们起的子进程照常跑；要停一个监视，在看一眼里 ``watches[\"名字\"].cancel()``。\n\n这条命令只改动 touched。",
         "name": "interrupt",
@@ -195,7 +210,7 @@
         ]
       }
     ],
-    "contract": "0c63c29c9b53d07d9584d402637c8c881b62bb87199a045c518f49f042f00221",
+    "contract": "2c11d1726709e1c460596e42f9b8322e2df2f103469cfbf49e2699e81ece258a",
     "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``kernel_wait`` 的 ``cell``、``look``、``wait``。"
   },
   "Presence": {

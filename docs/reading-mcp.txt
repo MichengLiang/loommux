@@ -259,15 +259,23 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
        watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
        watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
+       watches.start("check", external("just", "check"), remind=90);   # 此刻不等：登记它的那一格照常回来，九十秒以后再看
+       watches.start("web", external("pnpm", "dev"), service=True);    # 服务：不会自己结束
        watches                                     # 各监视的名字与状态
        test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
        test.status, test.result
        print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
+       watches["train"].remind(300)                # 再约：五分钟以后再看
        watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
    等它：登记它的那一格就在等它，跑完就回来，闹钟先响就带着最后几行回来；之后 ``wait`` 点名 ``test`` 接着等，它结束就醒，
    已经结束的立即醒，中间照常交别的格子。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开，等它的那一页上
    它单独一段；返回值也在交回的 Watch 上（``test.result``）。
+
+   活过了等待的监视有人提醒。普通的监视，登记它的那一格回来时它还在跑，从下一页起它是待处理：每一页末尾的信封里亮着
+   ``⏰``，带着它的最后几行，直到你 ``wait`` 点名它、``remind`` 再约，或取消它。登记时写 ``remind=秒`` 是说此刻不等：
+   登记它的那一格不等它，到点还在跑才亮。``service=True`` 是不会自己结束的服务：不亮 ⏰，每 20 格提一句它还开着。
+   没人等到的结局，在它结束以后的那一页上以 ``📬`` 送一次；被取消的不送。
 
    结束的监视归它结束时正在跑的那一格，两格之间结束的归下一格；那一格过去、再交进来一格时，它从 ``watches`` 与守护者那里
    一起退场，名字空出来。要结局，留着 ``start`` 交回的 Watch；要它结束时说一声，在它的代码里 ``kernel_wait.notify``。
@@ -288,7 +296,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    退出码是返回值，在它输出的最后一行。不在线程里跑 ``subprocess.run`` 再打印：起它的那一格结束以后，线程的打印归到最近
    一次请求（后来的一格，或一眼），不进这个监视。
 
-   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False) -> Watch
+   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, remind: float | None = None, service: bool = False) -> Watch
 
       登记并启动一个监视，立即返回。在主壳的格子里调用。
 
@@ -297,8 +305,12 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
       有几个人在等，怎样交付跟着产出它的这一方。
 
+      ``remind`` 说此刻不等、约好再过多少秒看它：登记它的那一格不等它，到点还在跑就每一页亮 ⏰。``service`` 说它是不会
+      自己结束的服务：登记它的那一格不等它，它不亮 ⏰。两样都不写，就是此刻等它：登记它的那一格等它，那一格回来时它还在跑，
+      从下一页起亮 ⏰。
+
       :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
-      :raises ValueError: 这个名字下的监视还在运行。
+      :raises ValueError: 这个名字下的监视还在运行；``remind`` 与 ``service`` 同时给了；``remind`` 不是零或正的有限秒数。
 
 .. py:class:: kernel_wait.in_kernel.history.Outputs
 

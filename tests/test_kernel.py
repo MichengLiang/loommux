@@ -21,7 +21,16 @@ from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runt
 from testguards.tiers import tier
 
 from kernel_wait.contract import delivery
-from kernel_wait.contract.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
+from kernel_wait.contract.events import (
+    CellFinished,
+    CellOutput,
+    CellRunning,
+    Notice,
+    WatchFinished,
+    WatchOutput,
+    WatchReminded,
+    WatchStarted,
+)
 from kernel_wait.contract.refusals import OperatedSinceError
 from kernel_wait.contract.segments import Display
 from kernel_wait.keeper import kernel as kernel_module
@@ -309,6 +318,10 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
             "full_output": True,
             "started": None,
             "finished": None,
+            "kind": "plain",
+            "remind": None,
+            "belongs": None,
+            "delivered": False,
         }
         # 新登记的同名监视换掉旧的：登记它的格子与它的约定都是新的。
         await runtime.submit(instance._accept, 1, WatchStarted("test", None, False))
@@ -320,6 +333,10 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
             "full_output": False,
             "started": None,
             "finished": None,
+            "kind": "plain",
+            "remind": None,
+            "belongs": None,
+            "delivered": False,
         }
 
 
@@ -417,6 +434,78 @@ async def test_the_slots_keep_the_kernel_stamped_times() -> None:
         now = await state(handle)
         assert (now["cell"]["started"], now["cell"]["finished"]) == (t0, t1)
         assert (now["watches"]["w"]["started"], now["watches"]["w"]["finished"]) == (t0, t2)
+
+
+async def test_a_watch_records_whether_it_is_waited_for_now_kept_for_later_or_a_service() -> None:
+    # :ref:`约定与安灯：活过了等待的监视`：普通的此刻就等，它的约定时刻是登记它的那一格结束的时刻；带约定的约在登记时刻
+    # 加上秒数；服务没有约定。
+    t0 = datetime(2026, 12, 3, 12, 0, 0, tzinfo=UTC)
+    t1 = t0 + timedelta(seconds=2)
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        await runtime.submit(instance._accept, 1, WatchStarted("plain", "cell-1", False, t0))
+        await runtime.submit(instance._accept, 1, WatchStarted("later", "cell-1", False, t0, remind=90))
+        await runtime.submit(instance._accept, 1, WatchStarted("web", "cell-1", False, t0, service=True))
+        watches = (await state(handle))["watches"]
+        assert [(watches[name]["kind"], watches[name]["remind"]) for name in ("plain", "later", "web")] == [
+            ("plain", None),
+            ("appointment", t0 + timedelta(seconds=90)),
+            ("service", None),
+        ]
+        await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None, t1))
+        watches = (await state(handle))["watches"]
+        assert [watches[name]["remind"] for name in ("plain", "later", "web")] == [t1, t0 + timedelta(seconds=90), None]
+
+
+async def test_a_new_appointment_moves_the_time_and_leaves_services_and_ended_watches_alone() -> None:
+    t0 = datetime(2026, 12, 3, 12, 0, 0, tzinfo=UTC)
+    t5 = t0 + timedelta(seconds=5)
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        for event in (
+            WatchStarted("plain", "cell-1", False, t0),
+            WatchStarted("web", "cell-1", False, t0, service=True),
+            WatchStarted("done", "cell-1", False, t0),
+            WatchFinished("done", "ok", None, t0),
+        ):
+            await runtime.submit(instance._accept, 1, event)
+        for name in ("plain", "web", "done"):
+            await runtime.submit(instance._accept, 1, WatchReminded(name, 60, t5))
+        watches = (await state(handle))["watches"]
+        # 普通的改约以后就是带约定的：它不再拖住格子，到点才亮。
+        assert (watches["plain"]["kind"], watches["plain"]["remind"]) == ("appointment", t5 + timedelta(seconds=60))
+        assert (watches["web"]["kind"], watches["web"]["remind"]) == ("service", None)
+        assert (watches["done"]["kind"], watches["done"]["remind"]) == ("plain", None)
+
+
+async def test_the_ending_of_a_watch_belongs_to_the_cell_it_ended_in_or_else_to_the_next_cell() -> None:
+    # 结束的信送到哪一页，与结局归哪一格是同一条规矩（:ref:`kernel 对象只放此刻`）。
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        await runtime.submit(instance._accept, 1, WatchStarted("quick", "cell-1", False))
+        await runtime.submit(instance._accept, 1, WatchStarted("late", "cell-1", False, remind=30))
+        await runtime.submit(instance._accept, 1, WatchFinished("quick", "ok", None))
+        await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
+        await runtime.submit(instance._accept, 1, WatchFinished("late", "error", "boom"))
+        watches = (await state(handle))["watches"]
+        assert (watches["quick"]["belongs"], watches["late"]["belongs"]) == ("cell-1", None)
+        await handle.submit("b")
+        assert (await state(handle))["watches"]["late"]["belongs"] == "cell-2"
+
+
+async def test_a_page_that_drew_an_ending_says_so_and_only_endings_are_marked() -> None:
+    # 等它的那次调用已经把结局画在读的人眼前：信不再送第二次（:ref:`约定与安灯：活过了等待的监视`）。
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        await runtime.submit(instance._accept, 1, WatchStarted("done", "cell-1", False))
+        await runtime.submit(instance._accept, 1, WatchStarted("busy", "cell-1", False))
+        await runtime.submit(instance._accept, 1, WatchFinished("done", "ok", None))
+        touched = (await state(handle))["touched"]
+        await handle.delivered(["done", "busy", "never"])
+        now = await state(handle)
+        assert (now["watches"]["done"]["delivered"], now["watches"]["busy"]["delivered"]) == (True, False)
+        # 读的人看了一页，不是对 kernel 做了什么。
+        assert now["touched"] == touched
 
 
 async def test_conclusions_and_events_of_an_earlier_launch_are_dropped() -> None:

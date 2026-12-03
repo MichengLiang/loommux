@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Literal, cast
@@ -87,7 +88,7 @@ async def wait(
 
     request = _Request(handle, watches=list(watches) or None, timeout=timeout, silence=silence)
     try:
-        return request.woke(await _wait(handle, until, watches=watches, timeout=timeout, silence=silence, on=on))
+        return request.woke(await _delivered(handle, await _wait(handle, until, watches=watches, timeout=timeout, silence=silence, on=on)))
     except BaseException as error:
         request.failed(error)
         raise
@@ -113,6 +114,28 @@ async def _wait(
             on = watch_parts(named) if named else main_shell_part
     woke = await hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=on)
     return Wakeup(woke.reason, woke.snapshot.to_dict(), watches=named, silence=silence, at=datetime.now(UTC))
+
+
+async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:
+    """这一页画了结局的监视，告诉守护者已经送到：本子不再以信把它们送一次（:ref:`约定与安灯：活过了等待的监视`）。
+
+    只有画页面的这一方知道一段结局有没有已经在读的人眼前：普通监视在两格之间结束，等它的那次调用醒来画了它，
+    守护者却把它的结局归给下一格。kernel 已被回收（``ended``）时对象已经结束，不再说。"""
+
+    watches = woke.state.get("watches") or {}
+    drawn = [
+        name
+        for name in woke.watches
+        if (watch := watches.get(name)) is not None
+        and watch["status"] in ("ok", "error")
+        and not watch.get("delivered")
+        and (woke.ticket is None or watch["ticket"] == woke.ticket)
+    ]
+    if drawn and woke.reason != "ended":
+        # 对象恰好在这之间被回收：没有信可送了。
+        with suppress(CommandUnavailableError, ObjectNotFoundError):
+            await handle.delivered(drawn)
+    return woke
 
 
 async def cell(
@@ -238,7 +261,7 @@ async def _cell(
         return (cell_part(state), *(watch_part(name)(state) for name in waited(state)))
 
     woke = await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part)
-    woke = replace(woke, ticket=ticket, full_output=full_output, watches=waited(woke.state))
+    woke = await _delivered(handle, replace(woke, ticket=ticket, full_output=full_output, watches=waited(woke.state)))
     if woke.reason != "reached" or woke.overtaken_by is None:
         return woke
     return replace(woke, entry=await _recall(handle, ticket, deadline))
