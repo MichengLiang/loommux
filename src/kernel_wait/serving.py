@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
 import faulthandler
 import inspect
 import logging
 import logging.handlers
+import os
 import signal
 import socket
 import sys
@@ -135,6 +137,9 @@ def serve(
     日志写在标准错误上，一行一件事：时间、级别、哪个进程、事件名、一句话、字段。同样的记录默认还以 JSON 一行写进
     .loommux/logs/daemon.jsonl，按天滚动（config.py 的 log_dir 改位置，设 None 关掉）；没有配置目录时只写标准错误。
     卡住时 kill -USR1 <pid>：把所有线程的栈打到标准错误，进程照常跑。
+
+    退出码：0，照请求停下了（Ctrl+C 或 SIGTERM，不论来得多早）；1，起不来（端口绑不上，原因一句写在 stderr，多半是同一个
+    配置已经有一台在听）或崩了；2，配置不成立，没有启动。
     """
 
     configure_logging(log_level, log_file, log_keep_days)
@@ -145,10 +150,22 @@ def serve(
     logs.event(_log, "daemon.config", directory=None if directory is None else str(directory), how=how)
     # WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读报出的那一行，不去探端口。
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
-    listener = socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
+    try:
+        listener = socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
+    except OSError as unbound:
+        # 绑不上不是程序的错，是环境此刻的样子（最常见的是同一个配置已经有一台在听）：读的人要的是该怎么办，不是回溯。
+        url = address(host, port)
+        # create_server 把地址拼进了 strerror；地址这一行已经说了，原因只取系统的那句。
+        reason = os.strerror(unbound.errno) if unbound.errno else str(unbound)
+        logs.event(_log, "daemon.unbound", url=url, reason=reason)
+        likely = "（多半是另一台守护进程在听）" if unbound.errno == errno.EADDRINUSE else ""
+        print(f"听不了 {url}：{reason}{likely}", file=sys.stderr)
+        return 1
     port = listener.getsockname()[1]
-    # 地址报出以后，托管的一方随时可能要它停，而服务器要到开始服务时才接管信号：这段时间里的 Ctrl+C 与运行时的一样，
-    # 安静地以 130 退出；装配本身出的错也由入口写成 crash。
+    # 地址报出以后，托管的一方随时可能要它停，而服务器要到开始服务时才接管 SIGINT 与 SIGTERM：这段时间里由入口接住两种信号，
+    # 结局与运行时一样，照请求停下、以 0 退出（:ref:`守护者是一个宿主持有的应用`）。SIGTERM 借 SIGINT 的处理，同样抛
+    # KeyboardInterrupt；服务器开始服务时换上自己的处理，收尾以后还原成默认，离开这里再还原成原来的。装配本身出的错由入口写成 crash。
+    stopping = signal.signal(signal.SIGTERM, signal.default_int_handler)
     with listener:
         try:
             if announce:
@@ -173,10 +190,13 @@ def serve(
             # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。
             anyio.run(serving, backend="asyncio")
         except KeyboardInterrupt:
-            return 130
+            # 起步那一段的停下请求；Hypermorph 收尾时再按第三次 Ctrl+C（前两次由它接住）也落在这里，同样是人要它停。
+            return 0
         except (Exception, BaseExceptionGroup) as error:  # noqa: BLE001 - 写成 crash，带回溯：不然它只是 Python 打在 stderr 上的回溯，进不了以后的文件出口
             logs.event(_log, "crash", where="守护进程", error=error)
             return 1
+        finally:
+            signal.signal(signal.SIGTERM, stopping)
     return 0
 
 

@@ -9,6 +9,7 @@
 
 import re
 import signal
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -64,17 +65,32 @@ async def test_the_entry_announces_the_address_it_already_listens_on(tmp_path: P
 
 
 @pytest.mark.integration
-async def test_a_stop_right_after_the_address_is_announced_is_quiet(tmp_path: Path) -> None:
-    # 地址报出以后、服务器接管信号以前按下的 Ctrl+C：托管的一方读到地址就可能马上要它停。原来打出一段 KeyboardInterrupt 的
-    # 回溯、以 -2 退出；现在与运行时按下的一样，以 130 退出。
+@pytest.mark.parametrize("request_to_stop", [signal.SIGINT, signal.SIGTERM], ids=["SIGINT", "SIGTERM"])
+async def test_a_stop_right_after_the_address_is_announced_is_quiet(tmp_path: Path, request_to_stop: signal.Signals) -> None:
+    # 地址报出以后、服务器接管信号以前的停下请求：托管的一方读到地址就可能马上要它停。结局与运行时（上一条测试的收尾）一样，
+    # 照请求停下、以 0 退出、不打回溯（:ref:`守护者是一个宿主持有的应用`）。曾经是 SIGINT 打回溯以 -2、修过以后 130，SIGTERM 以 -15。
     command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         with anyio.fail_after(30):
             await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)
-        server.send_signal(signal.SIGINT)
+        server.send_signal(request_to_stop)
         with anyio.fail_after(30):
             code = await server.wait()
             errors = b"".join([chunk async for chunk in server.stderr]).decode()
-    assert code == 130, errors
+    assert code == 0, errors
     assert "Traceback" not in errors, errors
+
+
+@pytest.mark.integration
+async def test_a_port_already_in_use_is_said_in_one_line(tmp_path: Path) -> None:
+    # 同一个配置再起一台：绑不上，说一句人话、记一条日志、以 1 退出，不打回溯（:ref:`守护者是一个宿主持有的应用`）。
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = taken.getsockname()[1]
+        command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path, port=port)), "--announce"]
+        with anyio.fail_after(30):
+            done = await anyio.run_process(command, check=False)
+    errors = done.stderr.decode()
+    assert done.returncode == 1 and done.stdout == b"", errors
+    assert f"听不了 http://127.0.0.1:{port}：" in errors and "（多半是另一台守护进程在听）" in errors, errors
+    assert "daemon.unbound" in errors and "Traceback" not in errors, errors
