@@ -27,7 +27,7 @@
    :F: kernel-wait：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -464,10 +464,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_entry.py`` [T]
+``test_entry.py`` [S]
    :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
    :A: ``-``
-   :R: → ``-``
+   :R: → kernel_wait/
    :R: ← ``-``
    :S: ``-``
 

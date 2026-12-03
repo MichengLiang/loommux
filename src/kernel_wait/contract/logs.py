@@ -142,6 +142,8 @@ CATALOG: dict[str, Event] = {
         Event("daemon.unbound", ERROR, "听不了，不启动", ("url", "reason")),
         Event("daemon.stopping", INFO, "收尾", ()),
         Event("daemon.stopped", INFO, "收完", ("kernels",)),
+        # 收尾途中第三次停下请求：Hypermorph 接住前两次，第三次落回默认处理，收尾没有走完，入口以 130 退出。
+        Event("daemon.forced", WARNING, "强行打断，收尾没走完", ()),
         Event("crash", ERROR, "崩溃", ("where",)),
         # kernel 的写端是非阻塞的：管道满时那一条丢掉，丢了几条随下一条交过来，守护者记成这一条。
         Event("log.dropped", WARNING, "kernel 的记录在管道满时丢了几条", ("kernel", "count")),

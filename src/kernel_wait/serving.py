@@ -49,6 +49,9 @@ if TYPE_CHECKING:
 
 _log = logging.getLogger(__name__)
 
+# asyncio.Runner 关门时，把被取消的任务连带冒出的异常交给事件循环的异常处理器，用的是这句话（asyncio/runners.py）。
+_RUNNER_SHUTDOWN = "unhandled exception during asyncio.run() shutdown"
+
 
 def configure_logging(level: str, file: Path | None = None, keep_days: int = 30) -> None:
     """根上装一个终端出口，级别照 ``level``；给了 ``file`` 时再装一个文件出口；没有调用方的崩溃经线程与 unraisable 两个钩子写成 ``crash``。
@@ -107,6 +110,11 @@ def _unraisable(unraisable: UnraisableHookArgs) -> None:
 
 def _loop_crashed(_loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
     # 没人取结果的任务、回调里抛的异常：事件循环只把它们交给这里。任务名里有 kernel 名（每个 kernel 的看护任务以它命名）。
+    # 强行打断时（收尾途中第三次 Ctrl+C），KeyboardInterrupt 从 asyncio 收尾的半路穿出来，asyncio.Runner 关门时取消剩下的任务，
+    # 把它们连带冒出的异常以这句话交到这里，那时 KeyboardInterrupt 正在被处理（2026-12-03 实测）。那是人催出来的，入口记
+    # daemon.forced；两个条件都对上才不记，别的 crash 照记（:ref:`守护者是一个宿主持有的应用`）。
+    if isinstance(sys.exception(), KeyboardInterrupt) and context.get("message") == _RUNNER_SHUTDOWN:
+        return
     task = context.get("task") or context.get("future")
     where = context.get("message", "事件循环")
     if task is not None and hasattr(task, "get_name"):
@@ -138,8 +146,9 @@ def serve(
     .loommux/logs/daemon.jsonl，按天滚动（config.py 的 log_dir 改位置，设 None 关掉）；没有配置目录时只写标准错误。
     卡住时 kill -USR1 <pid>：把所有线程的栈打到标准错误，进程照常跑。
 
-    退出码：0，照请求停下了（Ctrl+C 或 SIGTERM，不论来得多早）；1，起不来（端口绑不上，原因一句写在 stderr，多半是同一个
-    配置已经有一台在听）或崩了；2，配置不成立，没有启动。
+    退出码：0，照请求停下了（Ctrl+C 或 SIGTERM，不论来得多早；收尾途中再按一次是催它快走，也是 0）；1，起不来（端口绑不上，
+    原因一句写在 stderr，多半是同一个配置已经有一台在听）或崩了；2，配置不成立，没有启动；130，收尾途中第三次 Ctrl+C，
+    强行打断，收尾没走完。
     """
 
     configure_logging(log_level, log_file, log_keep_days)
@@ -166,6 +175,8 @@ def serve(
     # 结局与运行时一样，照请求停下、以 0 退出（:ref:`守护者是一个宿主持有的应用`）。SIGTERM 借 SIGINT 的处理，同样抛
     # KeyboardInterrupt；服务器开始服务时换上自己的处理，收尾以后还原成默认，离开这里再还原成原来的。装配本身出的错由入口写成 crash。
     stopping = signal.signal(signal.SIGTERM, signal.default_int_handler)
+    # 开始服务以前的 KeyboardInterrupt 是起步那一段的停下请求；之后只有 Hypermorph 的接收器退了（收尾途中第三次）才会有。
+    began = False
     with listener:
         try:
             if announce:
@@ -182,6 +193,8 @@ def serve(
             logs.event(_log, "daemon.listening", url=address(host, port), level=log_level)
 
             async def serving() -> None:
+                nonlocal began
+                began = True
                 # 事件循环的异常处理器只能在循环起来以后设。
                 asyncio.get_running_loop().set_exception_handler(_loop_crashed)
                 await server.serve_signals([listener])
@@ -190,8 +203,11 @@ def serve(
             # 守护者在 trio 里第一次停 kernel 就会失败。所以同一个带信号的入口放到 asyncio 上跑。
             anyio.run(serving, backend="asyncio")
         except KeyboardInterrupt:
-            # 起步那一段的停下请求；Hypermorph 收尾时再按第三次 Ctrl+C（前两次由它接住）也落在这里，同样是人要它停。
-            return 0
+            if not began:
+                return 0
+            # 收尾途中的第三次：Hypermorph 接住前两次（第二次催它快走），第三次落回默认处理，收尾没有走完。
+            logs.event(_log, "daemon.forced")
+            return 130
         except (Exception, BaseExceptionGroup) as error:  # noqa: BLE001 - 写成 crash，带回溯：不然它只是 Python 打在 stderr 上的回溯，进不了以后的文件出口
             logs.event(_log, "crash", where="守护进程", error=error)
             return 1
