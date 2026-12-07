@@ -14,9 +14,9 @@ dist/
 # 页面工程：依赖由 pnpm-lock.yaml 锁定、安装出来的不进历史；构建产物由 just web 现场构建；SDK 的链接由 just web 指向已安装的
 # hypermorph 包，换一个环境就指向别处；Playwright 失败时留下的截图与跟踪，看完即弃。
 node_modules/
-src/kernel_wait/browser/
-src/kernel_wait/web/hypermorph
-src/kernel_wait/web/test-results/
+src/loommux/browser/
+src/loommux/web/hypermorph
+src/loommux/web/test-results/
 
 # quire 投影的缓存：从源码与配置算出，删了只是重投。
 .quire/cache/

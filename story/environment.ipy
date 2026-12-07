@@ -2,7 +2,7 @@
 # 一格跑了一秒以上，就经旁路说一句：像体征那样，环境自己说话，进 kernel 对象的 notices，不混进格子的输出。
 import time as _time
 
-from kernel_wait import notify as _notify
+from loommux import notify as _notify
 
 
 class _Stopwatch:

@@ -1,5 +1,5 @@
 {
-  "name": "kernel-wait",
+  "name": "loommux",
   "private": true,
-  "description": "kernel-wait 的 Node 侧：一个 pnpm 工作区，页面工程 src/kernel_wait/web 是其中一个包；锁在这里。"
+  "description": "loommux 的 Node 侧：一个 pnpm 工作区，页面工程 src/loommux/web 是其中一个包；锁在这里。"
 }

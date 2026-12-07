@@ -15,7 +15,7 @@
      - 对设计的约束
    * - IPython 把输入写进历史库：SQLite，一格一行，主键是（会话, 格子号）；库里还有一张 ``output_history`` 表，``db_log_output`` 为 False（默认）时 IPython 不往里写；``HistoryAccessor`` 在别的进程里也读得到它。不指定 ``hist_file`` 时，库是 ``IPYTHONDIR`` 下默认 profile 的 ``history.sqlite``（通常是 ``~/.ipython/profile_default/``），这个用户的所有 IPython 共用
      - 历史有现成的库：每一生指定自己的文件，完整输出写进 ``output_history``
-   * - IPython 在 fork 之前停掉历史的保存线程（``os.register_at_fork(before=…)``），线程醒来见到停止就返回，不写出缓存：``!cmd`` 那一格的输入行要等下一格才写下，机器忙时常常如此（kernel-wait#005，实测；https://github.com/ipython/ipython/issues/15495）
+   * - IPython 在 fork 之前停掉历史的保存线程（``os.register_at_fork(before=…)``），线程醒来见到停止就返回，不写出缓存：``!cmd`` 那一格的输入行要等下一格才写下，机器忙时常常如此（loommux#005，实测；https://github.com/ipython/ipython/issues/15495）
      - kernel 里的扩展在 fork 之前先把输入缓存写进库
    * - 格子号每一生从 1 数起；``In``、``Out`` 随重启清空
      - 历史以格子号为钥匙，它属于这一生
@@ -23,7 +23,7 @@
      - 完整输出不取自它
    * - kernel 里的 kernel、展示、displayhook、标准输出与标准错误共用一个 ``Session``。实测包上它的 ``send`` 以后，主线程、IOPub 线程、子壳线程发出的每一条消息都经过它，``!``、``%%bash``、监视与迟到的线程都在
      - 完整输出在 ``send`` 上接，用读者的同一个 ``Translator`` 翻译
-   * - ``send`` 上接到的是打包之前的消息：PIL、matplotlib 交给展示的 bundle 里图是 ``bytes``（实测 ``image/png``、``image/jpeg``），jupyter_client 打包发出时才编成 base64，前端与守护者收到的是字符串。记录线程拿它直接 ``json.dumps`` 写库抛 ``TypeError``，循环没接住，线程死掉，这一生余下的每一格都不进历史，没有人知道（kernel-wait#016）
+   * - ``send`` 上接到的是打包之前的消息：PIL、matplotlib 交给展示的 bundle 里图是 ``bytes``（实测 ``image/png``、``image/jpeg``），jupyter_client 打包发出时才编成 base64，前端与守护者收到的是字符串。记录线程拿它直接 ``json.dumps`` 写库抛 ``TypeError``，循环没接住，线程死掉，这一生余下的每一格都不进历史，没有人知道（loommux#016）
      - 记录线程先照线上的样子打包（jupyter_client 的 JSON 打包器）再翻译，库里与 kernel 对象上是同一份；一条消息出错不让线程停下，记不全的那一格说出来
    * - ``execute_input`` 带着格子号，在执行这次请求的线程里发出，那时 ``kernel.get_parent()`` 交回的就是这次请求；一眼带的号与下一格相同（实测）
      - 格子号取自源头；记不记，凭请求的 ``store_history``
@@ -53,13 +53,13 @@
 
 输入由 IPython 的保存线程异步写，而 IPython 在每次 fork 之前停掉这个线程，停下时缓存里还没写的不写（:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）。``!cmd`` 经
 fork 起子进程，这一格的输入行于是要等下一格才写下；下一格之前 kernel 退出，它就永远不在这一生的历史里。所以
-``kernel_wait.in_kernel.history`` 也在 fork 之前登记一个钩子，把输入缓存当场写进库。``os.register_at_fork`` 的 ``before`` 钩子按登记的
+``loommux.in_kernel.history`` 也在 fork 之前登记一个钩子，把输入缓存当场写进库。``os.register_at_fork`` 的 ``before`` 钩子按登记的
 逆序调用，扩展比 IPython 晚登记，它的钩子先跑，写出发生在 IPython 停线程之前。
 
 完整输出从哪里来：IPython 9 自己在内存里按格子号收输出（``history_manager.outputs``），可它在 ipykernel 里收不全
 （:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）。完整的那一份，是前端实际收到的那些消息。kernel 里的 kernel、展示、displayhook、标准输出与标准错误
 共用一个 ``Session``，不论哪个线程，每一条消息都经它的 ``send`` 发出。所以每个 kernel 开机时加载
-``kernel_wait.in_kernel.history``：它包住这个 session 的 ``send``，把每条消息放进一个队列就返回；一个记录线程从队列里取，用
+``loommux.in_kernel.history``：它包住这个 session 的 ``send``，把每条消息放进一个队列就返回；一个记录线程从队列里取，用
 读者的同一个 ``Translator`` 翻译。库里一格的输出因此与 kernel 对象上的 ``output`` 是同一份：同一条按父消息号归属
 的规则，原样带着颜色，环境的话与监视的输出都不在里面。
 翻译之前，记录线程先照线上的样子把消息打包一遍（jupyter_client 的 JSON 打包器，``Session`` 发出时用的那一个）：``send``
@@ -67,7 +67,7 @@ fork 起子进程，这一格的输入行于是要等下一格才写下；下一
 写库的 ``json.dumps`` 也会在第一张图上失败。
 
 记录线程是这一生历史唯一的写者：它停下，余下的格子都不进历史，页面翻历史、``Outputs[n]`` 与 ``history`` 命令一起读不到，
-而且没有人知道。所以一条消息翻译或写库出错时，它不停：用环境的话（``kernel_wait.notify``）说一次哪一格的输出没记全、为什么，
+而且没有人知道。所以一条消息翻译或写库出错时，它不停：用环境的话（``loommux.notify``）说一次哪一格的输出没记全、为什么，
 接着处理下一条。同一格出错几次只说一次，环境的话跟着下一页的 ``<notice>`` 交到读的人眼前。
 
 记哪几格：``execute_input`` 带着格子号；它在执行这次请求的线程里发出，那时 ``kernel.get_parent()`` 交回的就是这次
@@ -118,7 +118,7 @@ fork 起子进程，这一格的输入行于是要等下一格才写下；下一
    [line for line in Outputs[7].splitlines() if "FAILED" in line]
 
 在格子里读，或看一眼去读（不占前台、不进历史）都行。读出来的东西照样按交付规则交到眼前：要整段，那一格写
-``--full-output``（:ref:`交付 <交付：产出原样，交到读的人眼前那一次有上界>`、:ref:`格子头 <格子头：提交与等待写在一起>`）。所以不另造 ``read_output``、``search_output``：loommux 要它们，是因为它的记录在
+``--full-output``（:ref:`交付 <交付：产出原样，交到读的人眼前那一次有上界>`、:ref:`格子头 <格子头：提交与等待写在一起>`）。所以不另造 ``read_output``、``search_output``：loommux 0.4 要它们，是因为它的记录在
 守护者里，kernel 读不到；这里原文就在 kernel 自己的历史库里，Python 就是读它、切它、搜它的工具。
 
 * 名字照 IPython 的 ``In``、``Out``：大写开头的历史容器。``Out`` 只有表达式的结果，``Outputs`` 是全部输出。不叫
@@ -153,7 +153,7 @@ fork 起子进程，这一格的输入行于是要等下一格才写下；下一
 ``Translator``；订阅的一方跟不上时，PUB 会悄悄丢消息；每条消息还要再反序列化、验一次签名。
 
 **历史按名字长期留着（放进 ``~/.local/state``，重启以后接着写，回收再开同名的也接着写）。**格子号
-随这一生重数，跟着名字走就要再用会话一层去分；留不留是领它的人的事，想留就导出。:ref:`规格的“收束与所有权” <kernel-wait 规格::收束与所有权>`本来就这样写着：
+随这一生重数，跟着名字走就要再用会话一层去分；留不留是领它的人的事，想留就导出。:ref:`规格的“收束与所有权” <loommux 规格::收束与所有权>`本来就这样写着：
 这一生的历史属于这一生，要留下，在那之前自己导出。
 
 **正在跑的那一格定期写库，每次 fsync。**为的是硬杀时不丢正在跑那一格的尾巴。可硬杀发生在重启与回收，这时整个历史

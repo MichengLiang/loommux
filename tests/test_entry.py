@@ -4,7 +4,7 @@
 
 见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
 
-证明的规格：:ref:`MCP 门 <kernel-wait 规格::MCP 门>`（``kernel-wait serve`` 总带着它）。
+证明的规格：:ref:`MCP 门 <loommux 规格::MCP 门>`（``loommux serve`` 总带着它）。
 """
 
 import re
@@ -23,7 +23,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import PythonClient
 
-import kernel_wait
+import loommux
 
 RECYCLE = {
     "undeclared": {"idle_minutes": 60, "away_minutes": None, "running": "include"},
@@ -34,7 +34,7 @@ RECYCLE = {
 @pytest.mark.integration
 async def test_the_entry_announces_the_address_it_already_listens_on(tmp_path: Path) -> None:
     home = config_dir(tmp_path, recycle_when=RECYCLE)
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(home), "--announce"]
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(home), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=None) as server:
         assert server.stdout is not None
         try:
@@ -71,7 +71,7 @@ async def test_the_entry_announces_the_address_it_already_listens_on(tmp_path: P
 async def test_a_stop_right_after_the_address_is_announced_is_quiet(tmp_path: Path, request_to_stop: signal.Signals) -> None:
     # 地址报出以后、服务器接管信号以前的停下请求：托管的一方读到地址就可能马上要它停。结局与运行时（上一条测试的收尾）一样，
     # 照请求停下、以 0 退出、不打回溯（:ref:`守护者是一个宿主持有的应用`）。曾经是 SIGINT 打回溯以 -2、修过以后 130，SIGTERM 以 -15。
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         with anyio.fail_after(30):
@@ -89,7 +89,7 @@ async def test_a_port_already_in_use_is_said_in_one_line(tmp_path: Path) -> None
     # 同一个配置再起一台：绑不上，说一句人话、记一条日志、以 1 退出，不打回溯（:ref:`守护者是一个宿主持有的应用`）。
     with socket.create_server(("127.0.0.1", 0)) as taken:
         port = taken.getsockname()[1]
-        command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path, port=port)), "--announce"]
+        command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path, port=port)), "--announce"]
         with anyio.fail_after(30):
             done = await anyio.run_process(command, check=False)
     errors = done.stderr.decode()
@@ -102,14 +102,14 @@ async def test_a_port_already_in_use_is_said_in_one_line(tmp_path: Path) -> None
 async def test_a_third_stop_during_wind_down_is_forced(tmp_path: Path) -> None:
     # 收尾途中连按三次：前两次 Hypermorph 接住（第二次催它快走），第三次落回默认处理，收尾没走完。强行打断以 130 退出、记
     # daemon.forced，被打断的收尾连带冒出的取消不记成 crash（:ref:`守护者是一个宿主持有的应用`）。有一台 kernel 在，收尾才有得收。
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         with anyio.fail_after(60):
             address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
             async with httpx.AsyncClient(trust_env=False) as http, PythonClient.remote(address, client=http) as client:
                 await (await client.get("daemon")).create("build")
-                await kernel_wait.wait(await client.get("build"), kernel_wait.is_idle, timeout=50)
+                await loommux.wait(await client.get("build"), loommux.is_idle, timeout=50)
         for _ in range(3):
             server.send_signal(signal.SIGINT)
             await anyio.sleep(0.05)

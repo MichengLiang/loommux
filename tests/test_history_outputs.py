@@ -1,4 +1,4 @@
-"""kernel 里的记录器（``kernel_wait.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
+"""kernel 里的记录器（``loommux.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
 
 设计见 :ref:`这一生的历史`、:ref:`回看：Outputs`。
 
@@ -16,13 +16,13 @@ import anyio
 from hypermorph import ObjectHandle
 from IPython.core.history import HistoryAccessor
 
-import kernel_wait
+import loommux
 
 
 @asynccontextmanager
 async def _build(idle_kernel: Any) -> AsyncIterator[tuple[ObjectHandle[Any], Path]]:
     async with idle_kernel() as build:
-        woke = await kernel_wait.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
+        woke = await loommux.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
         yield build, Path(woke.output.strip())
 
 
@@ -40,7 +40,7 @@ async def _stored(path: Path, mark: str, *, until: str | None = None) -> list[An
     with anyio.fail_after(10):
         while True:
             found = [output for _, source, output in _rows(path) if mark in source]
-            if found and (until is None or (found[0] is not None and until in kernel_wait.as_text(found[0]))):
+            if found and (until is None or (found[0] is not None and until in loommux.as_text(found[0]))):
                 return found[0]
             # 等的是 kernel 里另一个线程写下的文件，没有可以等的事件。
             await anyio.sleep(0.05)
@@ -57,7 +57,7 @@ async def test_each_cell_keeps_the_same_output_as_the_kernel_object(idle_kernel)
     ]
     async with _build(idle_kernel) as (build, path):
         for number, source in enumerate(cells, start=1):
-            woke = await kernel_wait.cell(build, source, timeout=30)
+            woke = await loommux.cell(build, source, timeout=30)
             assert woke.state["cell"]["status"] in ("ok", "error"), woke
             assert woke.output, woke
             mark = source.splitlines()[-1]
@@ -66,7 +66,7 @@ async def test_each_cell_keeps_the_same_output_as_the_kernel_object(idle_kernel)
 
 async def test_pictures_from_pil_and_matplotlib_go_into_the_history_and_later_cells_follow(idle_kernel) -> None:
     # PIL 与 matplotlib 交给展示的图是 bytes，打包发出时才编成 base64：记录线程照线上的样子打包，存下的与 kernel 对象上的
-    # 同一份，之后的格子照常进历史（kernel-wait#016：原来第一张图就让记录线程死掉）。
+    # 同一份，之后的格子照常进历史（loommux#016：原来第一张图就让记录线程死掉）。
     cells = [
         'from PIL import Image\nprint("pil_before")\ndisplay(Image.new("RGB", (6, 4), "orange"))',
         '%matplotlib inline\nimport matplotlib.pyplot as plt\nplt.plot([1, 3, 2]); plt.show()\nprint("plot_after")',
@@ -74,7 +74,7 @@ async def test_pictures_from_pil_and_matplotlib_go_into_the_history_and_later_ce
     ]
     async with _build(idle_kernel) as (build, path):
         for number, source in enumerate(cells, start=1):
-            woke = await kernel_wait.cell(build, source, timeout=60)
+            woke = await loommux.cell(build, source, timeout=60)
             assert woke.state["cell"]["status"] == "ok", woke
             assert await _stored(path, source.splitlines()[-1], until="") == woke.parts, number
         pictures = [part for _, _, output in _rows(path) for part in output or [] if isinstance(part, dict)]
@@ -83,10 +83,10 @@ async def test_pictures_from_pil_and_matplotlib_go_into_the_history_and_later_ce
 
 
 async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_kept(idle_kernel, caplog) -> None:
-    # 写库失败一次（打桩）：记录线程不停，环境的话说一次哪一格没记全，下一格照常进历史（kernel-wait#016）；看守的人从
+    # 写库失败一次（打桩）：记录线程不停，环境的话说一次哪一格没记全，下一格照常进历史（loommux#016）；看守的人从
     # 守护者的日志拿到同一件事与回溯（docs/explanation/logs.rst 的 history.unrecorded）。
     breaking = (
-        "import kernel_wait.in_kernel.history as recorder\n"
+        "import loommux.in_kernel.history as recorder\n"
         "real = recorder._write\n"
         "def once(*args):\n"
         "    recorder._write = real\n"
@@ -95,14 +95,14 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
         'print("lost_cell")'
     )
     async with _build(idle_kernel) as (build, path):
-        assert (await kernel_wait.cell(build, breaking, timeout=30)).state["cell"]["status"] == "ok"
+        assert (await loommux.cell(build, breaking, timeout=30)).state["cell"]["status"] == "ok"
 
         def reported(state: Any) -> bool:
             # 记录线程在那一格之后写库：它结束以后才说的那句在信箱里，交下一格时送到。
             return any("没记全" in str(notice) and "disk said no" in str(notice) for notice in [*state["notices"], *state["mailbox"]])
 
-        assert (await kernel_wait.wait(build, reported, timeout=10)).reason == "reached"
-        await kernel_wait.cell(build, 'print("kept_cell")', timeout=30)
+        assert (await loommux.wait(build, reported, timeout=10)).reason == "reached"
+        await loommux.cell(build, 'print("kept_cell")', timeout=30)
         assert await _stored(path, "kept_cell", until="kept_cell") == ["kept_cell\n"]
     unrecorded = [record for record in caplog.records if getattr(record, "event", None) == "history.unrecorded"]
     assert [(record.levelno, record.origin, record.fields["kernel"]) for record in unrecorded] == [
@@ -113,22 +113,22 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
 
 async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_kernel) -> None:
     async with _build(idle_kernel) as (build, path):
-        assert (await kernel_wait.look(build, 'print("look_out"); 7', timeout=30)).state["glance"]["status"] == "ok"
+        assert (await loommux.look(build, 'print("look_out"); 7', timeout=30)).state["glance"]["status"] == "ok"
         source = (
-            "from kernel_wait import notify\n"
+            "from loommux import notify\n"
             "async def w():\n"
             '    print("watch_says")\n'
             'watches.start("w", w())\n'
             'notify("env_says")\n'
             'print("cell_says")'
         )
-        woke = await kernel_wait.cell(build, source, timeout=30)
+        woke = await loommux.cell(build, source, timeout=30)
         assert woke.notices == ["env_says"], woke
-        assert (await kernel_wait.wait(build, kernel_wait.watch_finished("w"), timeout=30)).reason == "reached"
+        assert (await loommux.wait(build, loommux.watch_finished("w"), timeout=30)).reason == "reached"
         assert await _stored(path, "cell_says", until="cell_says") == ["cell_says\n"]
         rows = _rows(path)
-        assert not any("look_out" in f"{source}{kernel_wait.as_text(output or [])}" for _, source, output in rows), rows
-        assert not any("watch_says" in kernel_wait.as_text(output or []) for _, _, output in rows), rows
+        assert not any("look_out" in f"{source}{loommux.as_text(output or [])}" for _, source, output in rows), rows
+        assert not any("watch_says" in loommux.as_text(output or []) for _, _, output in rows), rows
 
 
 async def test_output_arriving_after_the_cell_finished_is_appended(idle_kernel, gate) -> None:
@@ -137,7 +137,7 @@ async def test_output_arriving_after_the_cell_finished_is_appended(idle_kernel, 
     body = "".join(f"    {line}\n" for line in late.holds.splitlines())
     source = f'import threading\ndef late():\n{body}    print("late_7")\nthreading.Thread(target=late).start()\nprint("early_7")'
     async with _build(idle_kernel) as (build, path):
-        woke = await kernel_wait.cell(build, source, timeout=30)
+        woke = await loommux.cell(build, source, timeout=30)
         assert woke.output == "early_7\n", woke
         late.open()
         # 之后不交新的请求：线程的打印归到最近一次请求，也就是这一格。迟到的接在末段的字上，不出两段相邻的字。
@@ -149,19 +149,19 @@ async def test_a_running_cell_is_written_only_when_it_finishes(idle_kernel, gate
     held = gate("running")
     async with _build(idle_kernel) as (build, path):
         ticket = str(await build.submit('print("started_8", flush=True)\n' + held.holds + 'print("ended_8")'))
-        woke = await kernel_wait.wait(build, lambda state: "started_8" in kernel_wait.as_text(state["output"]), timeout=30)
+        woke = await loommux.wait(build, lambda state: "started_8" in loommux.as_text(state["output"]), timeout=30)
         assert woke.reason == "reached", woke
         try:
             assert await _stored(path, "started_8") is None
         finally:
             held.open()
-        assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=30)).reason == "reached"
+        assert (await loommux.wait(build, loommux.cell_finished(ticket), timeout=30)).reason == "reached"
         assert await _stored(path, "started_8", until="ended_8") == ["started_8\nended_8\n"]
 
 
 async def test_a_cell_that_prints_nothing_keeps_an_empty_output(idle_kernel) -> None:
     async with _build(idle_kernel) as (build, path):
-        await kernel_wait.cell(build, "quiet_9 = 1", timeout=30)
+        await loommux.cell(build, "quiet_9 = 1", timeout=30)
         assert await _stored(path, "quiet_9", until="") == []
 
 
@@ -174,7 +174,7 @@ async def test_a_picture_is_stored_in_its_place_among_the_words(idle_kernel) -> 
         "print('after_10')"
     )
     async with _build(idle_kernel) as (build, path):
-        woke = await kernel_wait.cell(build, source, timeout=30)
+        woke = await loommux.cell(build, source, timeout=30)
         stored = await _stored(path, "after_10", until="after_10")
         assert stored == woke.parts, woke
         assert stored is not None and len(stored) == 3

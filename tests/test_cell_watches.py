@@ -5,13 +5,13 @@
 
 import re
 
-import kernel_wait
+import loommux
 
 
 async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for_the_watch(idle_kernel) -> None:
     async with idle_kernel() as build:
         source = "import anyio\nasync def job():\n    await anyio.sleep(1.5)\n    print('done')\nwatches.start('test', job())"
-        woke = await kernel_wait.cell(build, source, watches=("test",), timeout=20, silence=10)
+        woke = await loommux.cell(build, source, watches=("test",), timeout=20, silence=10)
         assert woke.reason == "reached", woke
         assert woke.state["cell"]["status"] == "ok"
         assert woke.state["watches"]["test"] == {
@@ -36,7 +36,7 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
         assert repr(woke).splitlines()[-2].endswith(" s:") and repr(woke).splitlines()[-1] == "done", repr(woke)
 
         # 同一个名字下已经有结束了的那一个：再交一格不登记新的，它不能把人叫醒成“结束了”，只能说没有登记。
-        again = await kernel_wait.cell(build, "1", watches=("test",), timeout=10)
+        again = await loommux.cell(build, "1", watches=("test",), timeout=10)
         assert again.reason == "reached", again
         assert repr(again).splitlines()[-1] == "watch test · 这一格没有登记它"
 
@@ -46,29 +46,29 @@ async def test_a_finished_watch_leaves_the_kernel_object_and_the_registry_togeth
     async with idle_kernel() as build:
         # 格子里结束：这一格等它结束才往下走。cell 在 quick 结束时就醒（wait -n），那一格还在睡，等它空闲。
         quick = "import anyio\nasync def quick():\n    return 7\nshort = watches.start('quick', quick())\nawait anyio.sleep(0.5)"
-        await kernel_wait.cell(build, quick, timeout=20)
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=20)).state["watches"]["quick"]["status"] == "ok"
+        await loommux.cell(build, quick, timeout=20)
+        assert (await loommux.wait(build, loommux.is_idle, timeout=20)).state["watches"]["quick"]["status"] == "ok"
         # 两格之间结束：这一格登记完就结束，它半秒以后才结束。quick 归上一格，这一格交进来就退场。
         late = "async def late():\n    await anyio.sleep(0.5)\n    return 42\nkept = watches.start('late', late());"
-        woke = await kernel_wait.cell(build, late, timeout=20)
+        woke = await loommux.cell(build, late, timeout=20)
         assert sorted(woke.state["watches"]) == ["late"] and woke.state["watches"]["late"]["status"] == "ok", woke
 
-        woke = await kernel_wait.cell(build, "print(sorted(w.name for w in watches), kept.result, short.result)", timeout=20)
+        woke = await loommux.cell(build, "print(sorted(w.name for w in watches), kept.result, short.result)", timeout=20)
         # late 在两格之间结束，归这一格，还在；kernel 里的登记处与守护者一致。
         assert sorted(woke.state["watches"]) == ["late"], woke.state["watches"]
         assert woke.output == "['late'] 42 7\n", woke
 
-        woke = await kernel_wait.cell(build, "print([w.name for w in watches], kept.status, kept.result)", timeout=20)
+        woke = await loommux.cell(build, "print([w.name for w in watches], kept.status, kept.result)", timeout=20)
         assert woke.state["watches"] == {}, woke.state["watches"]
         assert woke.output == "[] ok 42\n", woke
-        woke = await kernel_wait.cell(build, "watches['late']", timeout=20)
+        woke = await loommux.cell(build, "watches['late']", timeout=20)
         assert "已经退场" in woke.output, woke
 
 
 async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_kernel) -> None:
     async with idle_kernel() as build:
         source = "import anyio\nasync def job():\n    await anyio.sleep(1.5)\n    print('done')\nwatches.start('test', job());"
-        woke = await kernel_wait.cell(build, source, timeout=20, silence=10)
+        woke = await loommux.cell(build, source, timeout=20, silence=10)
         assert woke.reason == "reached", woke
         assert woke.state["watches"]["test"]["status"] == "ok", woke
         assert woke.watches == ("test",)
@@ -77,7 +77,7 @@ async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_ke
 
         # 监视比闹钟慢：带着进度回来，监视照常跑。上一个监视的结局已经画在上一页上，这一页不再以信送一次。
         slow = "async def slow():\n    print('step 1')\n    await anyio.sleep(30)\nwatches.start('slow', slow());"
-        early = await kernel_wait.cell(build, slow, timeout=2, silence=10)
+        early = await loommux.cell(build, slow, timeout=2, silence=10)
         assert early.reason == "timeout", early
         assert early.state["watches"]["slow"]["status"] == "running", early
         assert "还在跑" in repr(early).splitlines()[-2], repr(early)
@@ -96,7 +96,7 @@ async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_
             "    print('done')\n"
             "watches.start('test', job())"
         )
-        woke = await kernel_wait.cell(build, source)
+        woke = await loommux.cell(build, source)
         assert woke.reason == "reached", woke
         assert woke.state["cell"]["status"] == "ok" and woke.state["watches"]["test"]["status"] == "ok", woke
         assert re.fullmatch(r"watch test · (\d+ ms|\d+\.\d s):", repr(woke).splitlines()[-2]), repr(woke)
@@ -105,5 +105,5 @@ async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_
         # In[n] 里格子头是一个空行，行号仍按写下的格子数；进历史的原文带着它。
         number = woke.state["cell"]["number"]
         raw = f"get_ipython().history_manager.input_hist_raw[{number}]"
-        seen = await kernel_wait.cell(build, f"print(repr(In[{number}].splitlines()[0]))\nprint({raw} == {source!r})")
+        seen = await loommux.cell(build, f"print(repr(In[{number}].splitlines()[0]))\nprint({raw} == {source!r})")
         assert seen.output == "''\nTrue\n", seen

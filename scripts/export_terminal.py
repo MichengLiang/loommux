@@ -21,23 +21,23 @@ from pathlib import Path
 from hypermorph.objects.reflection import describe_type
 from hypermorph.oneshot.spec import oneshot_spec
 
-import kernel_wait
-from kernel_wait import serving
-from kernel_wait.contract import config
-from kernel_wait.keeper.board import Board
-from kernel_wait.keeper.daemon_object import Daemon
-from kernel_wait.keeper.kernel import Kernel
-from kernel_wait.keeper.presence import Presence
-from kernel_wait.observer import waiting
+import loommux
+from loommux import serving
+from loommux.contract import config
+from loommux.keeper.board import Board
+from loommux.keeper.daemon_object import Daemon
+from loommux.keeper.kernel import Kernel
+from loommux.keeper.presence import Presence
+from loommux.observer import waiting
 
-PACKAGE = Path(__file__).resolve().parents[1] / "src/kernel_wait"
+PACKAGE = Path(__file__).resolve().parents[1] / "src/loommux"
 
 
 def rendered() -> dict[str, str]:
     """两份生成物的全文，按文件名。"""
 
     words = {
-        "kernel-wait": inspect.getdoc(kernel_wait),
+        "loommux": inspect.getdoc(loommux),
         "cell": inspect.getdoc(waiting.cell),
         "look": inspect.getdoc(waiting.look),
         "wait": inspect.getdoc(waiting.wait),

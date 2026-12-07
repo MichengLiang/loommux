@@ -2,7 +2,7 @@
 
 一眼走这一生的子壳：前台占着主线程时照样回答，不进 ``In``，``_`` 不变；子壳里先跑的一眼不夺走主线程的唤醒登记。
 
-证明的规格：:ref:`命令 <kernel 对象::命令>`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`。
+证明的规格：:ref:`命令 <kernel 对象::命令>`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`。
 """
 
 import re
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import anyio
 
-import kernel_wait
+import loommux
 
 # 开机文件：带记号的格子在 pre_run_cell 里停住，等测试开门；这时它还没走到 run_cell 把 displayhook.exec_result 换成自己的那一步。
 _HELD_BEFORE_RUNNING = """
@@ -28,28 +28,28 @@ get_ipython().events.register("pre_run_cell", _held)
 async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_leaves_no_trace(idle_kernel, gate) -> None:
     held = gate("foreground")
     async with idle_kernel() as build:
-        assert (await kernel_wait.cell(build, "x = 41\nx")).output == "41\n"
+        assert (await loommux.cell(build, "x = 41\nx")).output == "41\n"
         # 前台一直占着主线程，直到测试放行：“一眼不排在它后面”于是是一个先后事实，不是秒数。一眼若走主壳，它要等前台
         # 结束，而前台等门开：时限到点也回不来。
         foreground = held.holds
         ticket = str(await build.submit(foreground))
-        running = await kernel_wait.wait(build, lambda state: state["cell"]["status"] == "running", timeout=10)
+        running = await loommux.wait(build, lambda state: state["cell"]["status"] == "running", timeout=10)
         assert running.reason == "reached", running
         try:
-            seen = await kernel_wait.look(build, "x + 1", timeout=20, silence=20)
+            seen = await loommux.look(build, "x + 1", timeout=20, silence=20)
             assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
             assert seen.output == "42\n" and seen.state["status"] == "busy" and seen.state["cell"]["status"] == "running", seen
             assert re.fullmatch(r"看一眼 · \d+ ms:", repr(seen).splitlines()[0]) and repr(seen).splitlines()[1] == "42", repr(seen)
         finally:
             held.open()
-        assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)).reason == "reached"
-        after = await kernel_wait.cell(build, "print([line for line in In[1:-1]], repr(_))")
+        assert (await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)).reason == "reached"
+        after = await loommux.cell(build, "print([line for line in In[1:-1]], repr(_))")
         expected = ["x = 41\nx", foreground.rstrip("\n")]
         assert after.output == f"{expected!r} 41\n", after
 
 
 async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_leaves_no_underscore(tmp_path: Path, daemon, gate) -> None:
-    """kernel-wait#008：前台一格还在 run_cell 的准备阶段时一眼开始执行，前台随后把 displayhook 共用的 exec_result 换成自己的，
+    """loommux#008：前台一格还在 run_cell 的准备阶段时一眼开始执行，前台随后把 displayhook 共用的 exec_result 换成自己的，
     一眼的值填进前台的结果。一眼的 _ 仍要换回去。
 
     这个交错由几扇门确定地造出来：一眼先走到它的代码（开 looking），前台再走过准备阶段（开 prepared）、走到它的代码（开
@@ -61,14 +61,14 @@ async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_l
     startup.write_text(_HELD_BEFORE_RUNNING.format(door=str(prepared.path)))
     async with daemon(startup=[startup]) as hosted:
         build = await hosted.kernel()
-        assert (await kernel_wait.cell(build, "x = 41\nx")).output == "41\n"
+        assert (await loommux.cell(build, "x = 41\nx")).output == "41\n"
         foreground = f"# held before running\nopen({str(foreground_ran.path)!r}, 'w').close()\n" + done.holds
         ticket = str(await build.submit(foreground))
         glance = f"open({str(looking.path)!r}, 'w').close()\n" + foreground_ran.holds + "x + 1"
-        seen: list[kernel_wait.Wakeup] = []
+        seen: list[loommux.Wakeup] = []
 
         async def look() -> None:
-            seen.append(await kernel_wait.look(build, glance, timeout=20, silence=20))
+            seen.append(await loommux.look(build, glance, timeout=20, silence=20))
 
         try:
             async with anyio.create_task_group() as tasks:
@@ -83,8 +83,8 @@ async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_l
         finally:
             prepared.open()
             done.open()
-        assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)).reason == "reached"
-        after = await kernel_wait.cell(build, "print(repr(_))")
+        assert (await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)).reason == "reached"
+        after = await loommux.cell(build, "print(repr(_))")
         assert after.output == "41\n", after
 
 
@@ -95,9 +95,9 @@ async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_th
     """
 
     async with idle_kernel() as build:
-        assert (await kernel_wait.look(build, "1")).output == "1\n"
+        assert (await loommux.look(build, "1")).output == "1\n"
         ticket = str(await build.submit("import anyio\nprint('parked', flush=True)\nawait anyio.sleep_forever()"))
-        parked = await kernel_wait.wait(build, lambda state: "parked" in kernel_wait.as_text(state["output"]), timeout=10)
+        parked = await loommux.wait(build, lambda state: "parked" in loommux.as_text(state["output"]), timeout=10)
         assert parked.reason == "reached", parked
         # 让事件循环安静一会儿再中断：没有唤醒时，中断要等循环被别的事叫醒；格子刚打印完，循环还有事在办，中断照样很快
         # 生效，缺陷现不了形（2026-12-01 实测：去掉唤醒扩展，打印完立刻中断 0.15 s 生效，安静 0.5 s 后卡满时限）。这段窗口是
@@ -105,45 +105,45 @@ async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_th
         await anyio.sleep(0.5)
         await build.interrupt()
         # 格子永远等着：没有唤醒，中断就一直生效不了。时限只防挂住，正确的实现约 0.15 s。
-        woke = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10, silence=10)
+        woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10, silence=10)
         assert woke.reason == "reached", woke
         assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
 
 
 async def test_a_looks_semicolon_is_its_own_not_the_last_cells(idle_kernel) -> None:
-    """一眼的值显示与否只看这一眼自己的分号；IPython 读历史里最后一格，一眼不进历史，读到的是上一格前台格子（kernel-wait#009）。"""
+    """一眼的值显示与否只看这一眼自己的分号；IPython 读历史里最后一格，一眼不进历史，读到的是上一格前台格子（loommux#009）。"""
 
     async with idle_kernel() as build:
-        assert (await kernel_wait.cell(build, "x = 1;")).state["cell"]["status"] == "ok"
-        assert (await kernel_wait.look(build, "1 + 1")).output == "2\n"
-        assert (await kernel_wait.cell(build, "x = 2")).state["cell"]["status"] == "ok"
-        assert (await kernel_wait.look(build, "1 + 1;")).output == ""
+        assert (await loommux.cell(build, "x = 1;")).state["cell"]["status"] == "ok"
+        assert (await loommux.look(build, "1 + 1")).output == "2\n"
+        assert (await loommux.cell(build, "x = 2")).state["cell"]["status"] == "ok"
+        assert (await loommux.look(build, "1 + 1;")).output == ""
         # 前台格子照旧：以分号结尾不显示；魔法命令转换以后才是 Python，分词不出错。
-        assert (await kernel_wait.cell(build, "3;")).output == ""
-        assert (await kernel_wait.look(build, "%pwd")).output.endswith("'\n")
+        assert (await loommux.cell(build, "3;")).output == ""
+        assert (await loommux.look(build, "%pwd")).output.endswith("'\n")
 
 
 async def test_a_look_leaves_the_foregrounds_figures_to_the_foreground(idle_kernel, gate) -> None:
     """前台画了图、还没结束时看一眼：图不进这一眼，前台的图也不被关掉，前台结束时由它冲出；一眼里 ``display(fig)`` 照常出图
-    （kernel-wait#013）。"""
+    （loommux#013）。"""
 
     held = gate("foreground")
     async with idle_kernel() as build:
-        assert (await kernel_wait.cell(build, "import matplotlib.pyplot as plt", timeout=30)).state["cell"]["status"] == "ok"
+        assert (await loommux.cell(build, "import matplotlib.pyplot as plt", timeout=30)).state["cell"]["status"] == "ok"
         # 画完图再报一声，测试等到这一声才看：一眼开始时前台一定已经画了图，判据不靠前台跑得快慢。
         drawing = "fig = plt.figure(); plt.plot([1, 2, 3])\nprint('drawn', flush=True)\n" + held.holds + "print('open', plt.get_fignums())"
         ticket = str(await build.submit(drawing))
-        drawn = await kernel_wait.wait(build, lambda state: "drawn" in kernel_wait.as_text(state["output"]), timeout=20)
+        drawn = await loommux.wait(build, lambda state: "drawn" in loommux.as_text(state["output"]), timeout=20)
         assert drawn.reason == "reached", drawn
         try:
-            seen = await kernel_wait.look(build, "1 + 1", timeout=20, silence=20)
+            seen = await loommux.look(build, "1 + 1", timeout=20, silence=20)
             assert seen.parts == ["2\n"], seen
-            shown = await kernel_wait.look(build, "display(fig)", timeout=20, silence=20)
+            shown = await loommux.look(build, "display(fig)", timeout=20, silence=20)
             (picture,) = [part for part in shown.parts if not isinstance(part, str)]
             assert picture["data"]["image/png"].startswith("iVBOR"), shown
         finally:
             held.open()
-        done = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=20, silence=20)
+        done = await loommux.wait(build, loommux.cell_finished(ticket), timeout=20, silence=20)
         assert done.reason == "reached", done
         # 前台的图还开着，前台这一格结束时由主线程冲出，进它自己的输出。
         words, figure = done.parts

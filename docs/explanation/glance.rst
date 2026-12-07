@@ -18,13 +18,13 @@
      - 不交格子地看 kernel 里面，走子壳
    * - ``store_history=False`` 的执行不进 ``In``、不推进执行计数，最后一行的值照常作为 ``execute_result`` 交回；但 displayhook 照样把这个值设成 ``_``。IPython 的 ``pre_run_cell``、``post_run_cell`` 照样触发，``info.store_history`` 是 False（实测）
      - 看一眼以 ``store_history=False`` 执行；``_`` 由 kernel 里恢复；挂在这两个事件上的环境凭 ``store_history`` 认出它不是一格（体征本来就这样认）
-   * - IPython 的 displayhook 是整个 shell 共用的一个对象：``run_cell`` 在执行用户代码之前把 ``displayhook.exec_result`` 设成这一次的结果，displayhook 往里填值。前台一格还在 ``run_cell`` 的准备阶段时一眼开始执行，前台随后换掉它，一眼的值就填进前台的结果，一眼的 ``result`` 是 None（kernel-wait#008，实测）
+   * - IPython 的 displayhook 是整个 shell 共用的一个对象：``run_cell`` 在执行用户代码之前把 ``displayhook.exec_result`` 设成这一次的结果，displayhook 往里填值。前台一格还在 ``run_cell`` 的准备阶段时一眼开始执行，前台随后换掉它，一眼的值就填进前台的结果，一眼的 ``result`` 是 None（loommux#008，实测）
      - 认“是不是这一眼设的 ``_``”，看 displayhook 设它的那一刻是哪个线程，不看执行结果
    * - SIGINT 打不断子壳里的执行（实测卡 4 秒的一眼，发 SIGINT 后照样睡完）；``signal.set_wakeup_fd`` 只能在主线程调用
      - 卡住的一眼只能重启；唤醒描述符只在主线程上登记
    * - matplotlib 的 inline 后端把 ``flush_figures`` 挂在 IPython 的 ``post_execute`` 上：画过图以后，它把所有开着的图展示出去、
        再关掉。子壳里的执行同样触发 ``post_execute``：前台一格画了图、还没结束时看一眼，图进了那一眼的输出，前台的图被关掉
-       （kernel-wait#013，实测）。它在后端第一次被解析时才挂上（``plt.figure()``、导入 ``backend_inline``），可能晚于开机；
+       （loommux#013，实测）。它在后端第一次被解析时才挂上（``plt.figure()``、导入 ``backend_inline``），可能晚于开机；
        ``%matplotlib inline`` 再执行一次会再挂（``configure_inline_support`` 照函数本身查它在不在，读码）
      - 触发 ``post_execute`` 的那一刻按线程分：子壳的线程上不跑 inline 后端的回调，不论它是什么时候挂上的
    * - 一个进程里的线程共用 GIL。实测前台纯 Python 死算时子壳 0.2 秒才答，前台一次整段握着 GIL 的 C 调用（排序）时等它结束；前台 ``sleep``、等 IO 时子壳照常
@@ -52,20 +52,20 @@
 
 看一眼不留痕迹、只听自己的：不进 ``In``、不推进执行计数是 ``store_history=False`` 本身给的；剩下四处由 kernel 里补上：
 
-* displayhook 仍会把这一眼的值设成 ``_``。kernel 开机时加载 ``kernel_wait.in_kernel.underscore``：不进历史的执行结束时，若
+* displayhook 仍会把这一眼的值设成 ``_``。kernel 开机时加载 ``loommux.in_kernel.underscore``：不进历史的执行结束时，若
   最后一次设 ``_`` 的正是这一眼，就把 ``_``、``__``、``___`` 换回这一眼之前的样子。核对“最后一次是不是这一眼”，是为了
   不误伤恰好在这时结束的前台格子刚设好的 ``_``。它在 displayhook 设 ``_`` 的那一刻按线程记下，不看执行结果：执行结果
   经 displayhook 共用的 ``exec_result`` 填值，两个线程同时执行时会填错地方（:ref:`约束 <看一眼：不走格子的一扇门::约束>`）。
 * displayhook 判断“以分号结尾就不显示值”时读历史里最后一格，一眼不进历史，读到的是上一格前台格子：上一格以分号结尾，
-  这一眼的值就交回空页（kernel-wait#009）。``kernel_wait.in_kernel.quiet`` 按线程记下这一眼转换以后的源码，判断时用它。
+  这一眼的值就交回空页（loommux#009）。``loommux.in_kernel.quiet`` 按线程记下这一眼转换以后的源码，判断时用它。
   上游改过一次又撤回（ipython#14163、#14198：读的是没转换的源码，魔法命令那一行分词出错），所以用转换以后的。
 * ``pre_run_cell`` 在子壳的线程里也会触发，唤醒的登记只在主线程上做（:ref:`中断只打前台`）。
-* 前台画的图不归这一眼：``kernel_wait.in_kernel.figures`` 包住这个 shell 的事件触发，``post_execute`` 在主线程以外的线程上触发时，
+* 前台画的图不归这一眼：``loommux.in_kernel.figures`` 包住这个 shell 的事件触发，``post_execute`` 在主线程以外的线程上触发时，
   跳过 matplotlib inline 后端的回调（按它所在的模块认）。前台的图照常留到前台这一格结束、由主线程冲出，进前台这一格的输出；
   一眼要看一张图，写 ``display(fig)``。扩展开机时不导入 matplotlib。
 
 环境挂在 ``pre_run_cell``、``post_run_cell`` 上的代码，凭 ``info.store_history`` 认出这不是一格；体征本来就这样认，
-它为 loommux 的开机文件写下了这一条。
+它为 loommux 0.4 的开机文件写下了这一条。
 
 中断打不断一眼：SIGINT 只落在主线程，而一眼跑在子壳的线程里。这扇门是用来看的：看一个变量、一张命名空间、一份
 体征，转眼就回来。谁在这里写了死循环，那一眼就停在“正在看”，再看被拒，出路是重启。不为它加拦截：一段代码是读还是
@@ -75,15 +75,15 @@
 子壳属于这一生，由监督持有；人的“看一眼”是它的第一个用户。守护者以后要在格子之外问 kernel 别的事时，另开一个
 子壳：子壳里的请求一条接一条地执行，各用各的，人卡住的那一眼就挡不住守护者自己的事。
 
-观察者那一侧，``kernel_wait.look(handle, source)`` 与 ``cell`` 是同一颗糖：交一眼，再等这一眼看完，静默只看这一眼
+观察者那一侧，``loommux.look(handle, source)`` 与 ``cell`` 是同一颗糖：交一眼，再等这一眼看完，静默只看这一眼
 （``glance_part``）；醒来的那一页画的是这一眼。
 
 
 ## 边界
 
 * 一眼与前台一格在时间上交错时，IPython 在内存里收标准输出的那份捕获（给 ``%notebook`` 用）摘不掉，此后每次打印都
-  在前台那一格名下多存一份（:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）。这是 IPython 的缺陷（https://github.com/ipython/ipython/issues/15490），kernel-wait 不在本地改它。
-* 一台 kernel 只有一个看一眼的槽位，几个会话同时看同一台，后来的被拒（kernel-wait#003）；kernel 死了没有子壳，看一眼用不了，
+  在前台那一格名下多存一份（:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）。这是 IPython 的缺陷（https://github.com/ipython/ipython/issues/15490），loommux 不在本地改它。
+* 一台 kernel 只有一个看一眼的槽位，几个会话同时看同一台，后来的被拒（loommux#003）；kernel 死了没有子壳，看一眼用不了，
   它这一生的历史在别的 kernel 里经 ``Kernels`` 读（``history``）。
 * 一眼里写 ``plt.show()``，inline 后端照它自己的规矩把所有开着的图都展示出去并关掉，连前台的；要看一张，写 ``display(fig)``。
   一眼自己画了图又没展示，它留着，等前台下一格结束时由主线程冲出，归那一格。
@@ -103,7 +103,7 @@ kernel 里的事，大家都看得到；交给问的人的，是醒来的那一�
 
 **拦下会写东西的一眼。**一段代码是读还是写，从代码上分不出来；拦也拦不住，徒增一层规矩。
 
-**把挂上的 ``flush_figures`` 换成只在主线程执行的那一个（kernel-wait#013 的原型）。**原型里管用，可挂的时机不归 kernel-wait：
+**把挂上的 ``flush_figures`` 换成只在主线程执行的那一个（loommux#013 的原型）。**原型里管用，可挂的时机不归 loommux：
 后端第一次被解析时才挂，扩展开机时还没有它；``%matplotlib inline`` 再执行一次又把原版挂回来，那以后一眼照旧抢图。在触发的那一刻
 按线程分，挂了几次、什么时候挂的都一样。
 

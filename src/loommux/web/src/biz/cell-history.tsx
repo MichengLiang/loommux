@@ -1,0 +1,368 @@
+/*
+ * “最近一格”那一块还能往回翻：这一生每一格的代码与原文（kernel 对象的只读命令 history；docs/explanation/doors.rst 的“Agent
+ * 那扇门与自己的页面”）。槽位是覆盖式的，后来的格子一来，上一格在页面上就没有了；门那一侧早就在被覆盖时替 Agent 从历史里
+ * 取回那一格（observer/page.py 的 _recalled），人这一侧到这次才有同一个出口。
+ *
+ * 索引不取数：格子号是连续的 1..N，N 就是槽位上的 cell.number（卡片上 In [n] 用的同一个数），这一生有哪几格由它推出来，
+ * 不必先把格子取回来。history 交回的却是每一格的完整输出——整条命一次取回时，一格打印了两千行就是上万字节（实测三格
+ * 19,156 字节；只取一格 69 字节）。所以点哪一格才取哪一格（first=n, last=n），同一个号取了就不再取；翻开面板不取。
+ *
+ * 槽位上的号属于哪一生，看 kernel 的状态就知道，不必去问：新一生就绪时守护者清空槽位（loommux#011，keeper/kernel.py 的
+ * _ready），所以只有在重启中、或重启没能起来（failed）时，槽位上挂着的才是上一生的格子，这时 history 也被守卫拒收；进程
+ * 自己退出（dead）时槽位那一格与留下的历史同属一生。原先这里每次翻开先发一次 history(n, n) 探测，前提是重启不清槽位。
+ */
+import type { FieldView } from '@hypermorph/view'
+import { useState } from 'react'
+
+import type { Live } from '@/components/live/use-live'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+
+import { CellBlock, type CellSource } from './cell-block'
+import type { Cell, Entry } from './kernel'
+import { type Looked, lookedAt, useLook } from './look'
+
+/** 槽位上挂着的是上一生的格子：重启中，或重启没能起来。第一次拉起没能起来时槽位是空的，不会走到这里。 */
+const BETWEEN_LIVES = new Set(['restarting', 'failed'])
+
+/** 索引一次画几格：N 上万也不能画 N 个按钮。 */
+const WINDOW = 20
+
+/**
+ * 说明那一行：格子号只在一条命里唯一（重启以后 IPython 从 In [1] 重数），历史随这一生，重启与回收就删掉。不写这一句，
+ * 人会以为这是永久档案，拿着 In [3] 去找一条别的命里的格子。
+ *
+ * 区间一开始就是全的：两头都不必等取数——格子号从 1 到槽位上的 N 是连续的，第几个号就是第几格；N 来自槽位，不是取回来
+ * 的历史。只有一格时写 In[1]：In[1]–In[1] 是在同一个号上写两遍。
+ *
+ * 包成有名字的 section（有名字的 section 就是 region）：卡片头部也写着第几次拉起，两处说同一句话，钉在整张卡上的断言
+ * 在说明行丢了这句时照样绿——所以这一段要有自己的名字，断言才钉得住。
+ */
+function Caption({ launch, latest }: { launch: number | null; latest: number | null }) {
+  return (
+    <section
+      aria-label="这一生的历史"
+      className="text-muted-foreground flex flex-wrap gap-x-2 text-sm"
+    >
+      {launch === null ? null : <span>第 {launch} 次拉起</span>}
+      {latest === null ? null : <span>{latest === 1 ? 'In[1]' : `In[1]–In[${latest}]`}</span>}
+      <span>重启或回收时删掉</span>
+    </section>
+  )
+}
+
+/** 直接给号：跳到那一格，并且把它取回来。 */
+function Jump({ onJump }: { onJump: (number: number) => void }) {
+  const [wanted, setWanted] = useState('')
+  return (
+    <form
+      className="flex items-center gap-1"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const number = Number.parseInt(wanted, 10)
+        if (Number.isInteger(number)) onJump(number)
+        setWanted('')
+      }}
+    >
+      <Input
+        aria-label="跳到第几格"
+        inputMode="numeric"
+        className="h-7 w-16"
+        value={wanted}
+        onChange={(event) => setWanted(event.target.value)}
+      />
+      <Button type="submit" variant="ghost" size="sm">
+        跳到
+      </Button>
+    </form>
+  )
+}
+
+/**
+ * 索引：这一生的格子号，一次一窗（[start, end]）。“更早”“更新”各移一窗，“跳到”直接给号；N 上万也只是这些按钮。
+ *
+ * “此刻”只标槽位里这一格：窗口退到从前时一个都没有；槽位里那一格没有号（还排着队、被中止）时整排都不画，也一个都没有。
+ */
+function Index({ history }: { history: History }) {
+  const {
+    latest,
+    chosen,
+    start,
+    end,
+    busy,
+    note,
+    refreshable,
+    choose,
+    earlier,
+    later,
+    jump,
+    refresh,
+  } = history
+  if (latest === null) return <p className="text-muted-foreground text-sm">{note}</p>
+  const numbers = Array.from({ length: end - start + 1 }, (_, offset) => start + offset)
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <Button variant="ghost" size="sm" disabled={start === 1} onClick={earlier}>
+        更早
+      </Button>
+      {numbers.map((number) => {
+        const looking = number === (chosen ?? latest)
+        return (
+          <Button
+            key={number}
+            variant={looking ? 'secondary' : 'ghost'}
+            size="sm"
+            aria-pressed={looking}
+            aria-label={`第 ${number} 格`}
+            onClick={() => choose(number)}
+          >
+            In [{number}]
+            {number === latest ? <span className="text-muted-foreground">此刻</span> : null}
+          </Button>
+        )
+      })}
+      <Button variant="ghost" size="sm" disabled={end === latest} onClick={later}>
+        更新
+      </Button>
+      <Jump onJump={jump} />
+      <Button variant="ghost" size="sm" disabled={busy || !refreshable} onClick={refresh}>
+        刷新
+      </Button>
+    </div>
+  )
+}
+
+/** 翻开以后在代码块上方的那一段：说明、失败的原话、索引。 */
+function Panel({ history }: { history: History }) {
+  return (
+    <div className="space-y-2">
+      <Caption launch={history.launch} latest={history.latest} />
+      {history.failure === null ? null : (
+        <p role="alert" className="text-destructive text-sm">
+          {history.failure}
+        </p>
+      )}
+      <Index history={history} />
+    </div>
+  )
+}
+
+/** 标题行右端：翻历史，与正看着某一格历史时的“回到此刻”。 */
+function Actions({
+  open,
+  historical,
+  onToggle,
+  onNow,
+}: {
+  open: boolean
+  historical: boolean
+  onToggle: () => void
+  onNow: () => void
+}) {
+  return (
+    <>
+      <Button variant="ghost" size="sm" aria-expanded={open} onClick={onToggle}>
+        历史
+      </Button>
+      {historical ? (
+        <Button variant="ghost" size="sm" onClick={onNow}>
+          回到此刻
+        </Button>
+      ) : null}
+    </>
+  )
+}
+
+/** 索引的窗口：anchor 是窗口的最后一格，null 是跟着槽位走。 */
+function useWindow(latest: number | null, jumpTo: (number: number) => void) {
+  const [anchor, setAnchor] = useState<number | null>(null)
+  const end = latest === null ? 0 : Math.min(anchor ?? latest, latest)
+  const start = Math.max(1, end - WINDOW + 1)
+  return {
+    start,
+    end,
+    /** 往回移一窗。 */
+    earlier: () => setAnchor(Math.max(1, end - WINDOW)),
+    /** 往前移一窗；移到头以后跟着槽位走。 */
+    later: () => {
+      if (latest === null) return
+      const next = end + WINDOW
+      setAnchor(next >= latest ? null : next)
+    },
+    /** 直接给号：窗口挪到那一格收尾，并把它取回来。 */
+    jump: (number: number) => {
+      if (latest === null) return
+      const wanted = Math.max(1, Math.min(number, latest))
+      setAnchor(wanted)
+      jumpTo(wanted)
+    },
+  }
+}
+
+/**
+ * 这一生的历史在这个页面里的状态：翻开、点了哪一格、屏幕上画着哪一格、窗口退到哪儿、取回来过哪几格。取数一次只取一格
+ * （history 的 first 与 last 都是那一格），按号缓存在这里；索引由槽位的格子号推出，只问一次“这个号属于这一生吗”。
+ *
+ * 点了哪一格与画着哪一格是两件事（见 look.ts）：点的那个立刻由索引回答，这一块等新的那一格到了才整块换掉。取数的这
+ * 一段只报 aria-busy——读屏知道在取，屏幕不动。
+ *
+ * 它的返回就是这一块要的一切（哪一次拉起也在里面）：说明行与索引拿整份看，不再逐字段抄成 props——抄一遍之后，多一个
+ * 字段要改三处，少一个字段也没人敢删。
+ */
+function useHistory(
+  live: Live,
+  launch: number | null,
+  status: string | null,
+  slotNumber: number | null,
+) {
+  const [open, setOpen] = useState(false)
+  const { here, point, at, begin, land, miss, say } = useLook(launch)
+  const command = live.view?.commands.find((candidate) => candidate.name === 'history')
+  const { invoke } = live
+  const previousLife = status !== null && BETWEEN_LIVES.has(status)
+  /** 这一生画得出来的最后一个号：槽位上的号属于这一生时才画得出来。 */
+  const latest = previousLife ? null : slotNumber
+
+  const load = async (number: number) => {
+    if (command === undefined) {
+      say('对象上没有 history 命令，翻不了历史')
+      return
+    }
+    begin(number)
+    const outcome = await invoke(command, { first: number, last: number })
+    // 落定的这一刻读者可能已经点了别的格：换屏幕、说错话、收起 busy 都只认此刻要的那一格（守卫在 look.ts 的 updater
+    // 里）。慢的请求回来时它只剩一件事可做——把数据放进按号的缓存。
+    if (!outcome.ok) return miss(number, outcome.message)
+    // 屏幕与缓存同一次写：先换屏幕、等缓存再来，就是那一帧占位。
+    land(number, (outcome.value as Entry[])[0] ?? null)
+  }
+
+  const choose = (number: number) => {
+    // 槽位里这一格就是此刻：点它就是回到此刻，不能当成历史里的另一格去取——历史库要等它结束才写输出。
+    if (number === latest) {
+      at(null)
+      return
+    }
+    // 取回来过：索引与屏幕同一帧一起换，不必再问一次。
+    if (here.byNumber.has(number)) {
+      at(number)
+      return
+    }
+    // 没取过：索引立刻动（高亮与 aria-pressed 就是点的那一下的回答），屏幕等那一格到了再整块换掉。
+    point(number)
+    void load(number)
+  }
+
+  const window = useWindow(latest, choose)
+  return {
+    launch,
+    open,
+    failure: here.failure,
+    busy: here.pending !== null,
+    latest,
+    chosen: here.chosen,
+    looked: lookedAt(here.showing, here.byNumber),
+    start: window.start,
+    end: window.end,
+    /** 槽位上这个号没法画成索引的那一句话：还没有号，或者只属于上一生。 */
+    note: previousLife ? '槽位上还是上一生的格子，这一生还没交过格子' : '这一格还没有格子号',
+    /** 刷新：正看着某一格时重取它（当时可能还在跑、输出没写完）。 */
+    refreshable: here.chosen !== null,
+    toggle: () => {
+      if (!open) {
+        setOpen(true)
+        return
+      }
+      setOpen(false)
+      at(null)
+    },
+    choose,
+    now: () => at(null),
+    earlier: window.earlier,
+    later: window.later,
+    jump: window.jump,
+    /** 刷新是“再来一次”：重取正看着的那一格。没在看哪一格时按钮是灰的（refreshable）。 */
+    refresh: () => {
+      if (here.chosen !== null) void load(here.chosen)
+    },
+  }
+}
+
+/** 这一块要的一切；形状就是 useHistory 的返回。 */
+type History = ReturnType<typeof useHistory>
+
+/**
+ * 这一块现在按哪条来路画：屏幕上那一格是历史里的一格就是它；那个号这一生没有、或者没取回来，都是空的一格，只是说法
+ * 不同；没有翻历史时是槽位里此刻这一格，槽位上还没有格子就什么都不画。
+ *
+ * 看的是 showing（屏幕上画着哪一格），不是 chosen（读者点了哪一格）：点了没取过的那一格以后、它到之前，画的仍是原来
+ * 那一格。那一格到了才整块换成新的，中间不画占位。
+ */
+function sourceOf({
+  looked,
+  slot,
+  output,
+  cell,
+}: {
+  looked: Looked | null
+  slot: FieldView | undefined
+  output: FieldView | undefined
+  cell: Cell | null
+}): CellSource | null {
+  if (looked === null) {
+    if (cell === null) return null
+    return { kind: 'live', slot, output }
+  }
+  if (looked.kind === 'entry') return { kind: 'entry', entry: looked.entry }
+  if (looked.kind === 'missing') return { kind: 'away', number: looked.number, why: 'absent' }
+  return { kind: 'away', number: looked.number, why: 'failed' }
+}
+
+/**
+ * 最近一格与它的历史：标题行右端一个“历史”，翻开以后在代码块上方是这一生的索引与说明；点某一格，这一块换成那一格
+ * （代码与原文，头部写取自历史），再点“回到此刻”回到槽位里的那一格。
+ *
+ * 点下去到那一格到之间屏幕不动：点的反馈在索引上（高亮与 aria-pressed 立刻动），这一块等新的整块换掉。快的时候，
+ * 把整块换成一句“正在取”本身就是那一次闪。
+ */
+export function RecentCell({
+  live,
+  slot,
+  output,
+  launch,
+  status,
+}: {
+  live: Live
+  slot: FieldView | undefined
+  output: FieldView | undefined
+  launch: number | null
+  /** kernel 的状态字段：重启中、重启没能起来时，槽位上挂着的是上一生的格子。 */
+  status: FieldView | undefined
+}) {
+  const cell = (slot?.value ?? null) as Cell | null
+  /** 槽位上的格子号：索引由它推出，也由它认出“此刻”。 */
+  const current = cell?.number ?? null
+  const history = useHistory(
+    live,
+    launch,
+    typeof status?.value === 'string' ? status.value : null,
+    current,
+  )
+  const aside = (
+    <Actions
+      open={history.open}
+      historical={history.looked !== null}
+      onToggle={history.toggle}
+      onNow={history.now}
+    />
+  )
+  const above = !history.open ? null : <Panel history={history} />
+  const source = sourceOf({
+    looked: history.looked,
+    slot,
+    output,
+    cell,
+  })
+  if (source === null) return null
+  return <CellBlock source={source} busy={history.busy} aside={aside} above={above} />
+}

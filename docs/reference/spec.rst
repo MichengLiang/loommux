@@ -1,6 +1,6 @@
-# kernel-wait 规格
+# loommux 规格
 
-kernel-wait 每一处的准确含义：守护者怎样托管，两种活对象的状态与命令，kernel 里的监视与旁路消息，读者怎样翻译
+loommux 每一处的准确含义：守护者怎样托管，两种活对象的状态与命令，kernel 里的监视与旁路消息，读者怎样翻译
 Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 :doc:`../explanation/design`。
 
 
@@ -10,12 +10,12 @@ Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为�
 
 .. code-block:: python
 
-   kernel_wait.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None, mcp=None, board_seconds=2.0)
+   loommux.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None, mcp=None, board_seconds=2.0)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
-结束。应用函数住在 ``kernel_wait/keeper/application.py``，公开的名字是 ``kernel_wait.daemon``。``startup``
+结束。应用函数住在 ``loommux/keeper/application.py``，公开的名字是 ``loommux.daemon``。``startup``
 是开机文件（``.py`` 或 ``.ipy``）的路径，每个 kernel 开机与重启时依次执行；要绑定它，用
-``functools.partial(kernel_wait.daemon, startup=[...])``。
+``functools.partial(loommux.daemon, startup=[...])``。
 ``recycle_when`` 是自动回收的初值：组（``"declared"``、``"undeclared"``）到筛选的映射（见对象 ``daemon`` 的“自动回收”），
 每条必须写时间，否则抛 ``TimelessPolicyError``；给没声明的一组写了离开多久抛 ``AwayUndeclaredError``；没写的组不自动收，
 None 是全关。同样用 ``partial`` 绑定。
@@ -25,7 +25,7 @@ None 是全关。同样用 ``partial`` 绑定。
 收 kernel 之前退出；None（默认）时没有 MCP 门。同样用 ``partial`` 绑定。
 ``board_seconds`` 是看板读一轮的间隔（见对象 ``board``）。默认 2 秒是给看的人的节奏；测试等读数时给短的。
 守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
-``kernel_wait.in_kernel.lifeline``）。
+``loommux.in_kernel.lifeline``）。
 
 在 IPython 里，交给 Workbench 托管，守护者跨格子存活：
 
@@ -34,30 +34,30 @@ None 是全关。同样用 ``partial`` 绑定。
    from functools import partial
 
    from hypermorph import Workbench
-   import kernel_wait
+   import loommux
 
    bench = await Workbench.start()
-   door = await bench.serve(port=8811, app=kernel_wait.create_app)   # 门：页面、Agent 那扇门、检查器与对象协议
-   await bench.enter(partial(kernel_wait.daemon, url=door.address))  # 门的地址交给守护者，kernel 里的 Kernels 连它
+   door = await bench.serve(port=8811, app=loommux.create_app)   # 门：页面、Agent 那扇门、检查器与对象协议
+   await bench.enter(partial(loommux.daemon, url=door.address))  # 门的地址交给守护者，kernel 里的 Kernels 连它
 
-门可以开在守护者之前：门上的路由与对象协议在请求到来时才去目录里找对象。不开门时写 ``await bench.enter(kernel_wait.daemon)``，
+门可以开在守护者之前：门上的路由与对象协议在请求到来时才去目录里找对象。不开门时写 ``await bench.enter(loommux.daemon)``，
 kernel 里没有地址。
 
 要 MCP 门时，造一个，同一个对象交给门与守护者两边：
 
 .. code-block:: python
 
-   mcp = kernel_wait.McpDoor()
-   door = await bench.serve(port=8811, app=partial(kernel_wait.create_app, mcp=mcp))
-   await bench.enter(partial(kernel_wait.daemon, url=door.address, mcp=mcp))
+   mcp = loommux.McpDoor()
+   door = await bench.serve(port=8811, app=partial(loommux.create_app, mcp=mcp))
+   await bench.enter(partial(loommux.daemon, url=door.address, mcp=mcp))
 
 作为独立的守护进程：
 
 .. code-block:: console
 
-   kernel-wait serve
+   loommux serve
 
-``python -m kernel_wait serve`` 是同一个入口（见“命令行”）。值都从配置目录来（下一节），参数只有两个：
+``python -m loommux serve`` 是同一个入口（见“命令行”）。值都从配置目录来（下一节），参数只有两个：
 
 ``--config DIR``
    用哪个配置目录，不再往上找；相对路径按工作目录解析。不存在或不是目录时，在绑端口之前以 2 退出。
@@ -85,7 +85,7 @@ kernel 里没有地址。
 
 ``serve`` 用的配置目录：``--config DIR`` 点名的那个；没点名时，从工作目录往上第一个是目录的 ``.loommux``；都没有时不用配置
 目录，每项取默认、没有开机文件、日志只写终端。启动时记一条 ``daemon.config``（``directory``：目录的路径或 None；``how``：
-``named``、``found`` 或 ``none``）。目录里读两样，在启动时读一次（``kernel_wait/contract/config.py``）；开机文件交给每一生的是路径，
+``named``、``found`` 或 ``none``）。目录里读两样，在启动时读一次（``loommux/contract/config.py``）；开机文件交给每一生的是路径，
 文件的内容由那一生的 IPython 在开机时读：
 
 * ``config.py``：执行一次，模块级的名字里，以 ``_`` 开头的、模块、类与函数（``inspect.isroutine``）不读，其余每个都要是下表
@@ -126,8 +126,8 @@ kernel 里没有地址。
 ``backupCount=log_keep_days``，UTF-8；记录照 ``JsonFormatter`` 写成 JSON 一行，级别 INFO；过零点滚成 ``daemon.jsonl.YYYY-MM-DD``。
 根 logger 的级别取终端与文件里低的那一个，kernel 里的级别随它（:doc:`/explanation/logs`）。目录不存在时建出。
 
-``kernel_wait.init(directory=".")``，命令行 ``kernel-wait init [DIR]``：在 ``directory`` 里建 ``.loommux/``（``directory`` 不存在时
-一并建出）、它下面的 ``startup/``；写 ``config.py``（``kernel_wait.contract.config.render()``：模块说明，每一项设置一段，意思一行、
+``loommux.init(directory=".")``，命令行 ``loommux init [DIR]``：在 ``directory`` 里建 ``.loommux/``（``directory`` 不存在时
+一并建出）、它下面的 ``startup/``；写 ``config.py``（``loommux.contract.config.render()``：模块说明，每一项设置一段，意思一行、
 注释掉的 ``名字 = 默认值`` 一行，有例子的再接意思与注释掉的赋值各一行；字符串写成双引号）与 ``.gitignore``（``logs/``、
 ``__pycache__/``）。已经在的文件不覆盖。交回每个文件一行：``新建 <路径>`` 或 ``原来就在 <路径>``，最后一行是开机文件的目录。
 
@@ -201,7 +201,7 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 
 ### 筛选
 
-``Filter``（``kernel_wait/keeper/selection.py``）是一个值，三个字段都要写（不按的时间写 None），人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
+``Filter``（``loommux/keeper/selection.py``）是一个值，三个字段都要写（不按的时间写 None），人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
 （``Group``）：``declared`` 是有人声明过在场的一家，``undeclared`` 是没有的（见对象 ``presence``）；一行在哪一组，看它那一行的
 ``last_seen`` 是不是 None。
 
@@ -222,7 +222,7 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 
 ### 自动回收
 
-回收器是守护者里的一位普通客户端（``kernel_wait/keeper/recycling.py``），与人在页面上做的一样，用 kernel 对象的
+回收器是守护者里的一位普通客户端（``loommux/keeper/recycling.py``），与人在页面上做的一样，用 kernel 对象的
 ``recycle(seen=)`` 收：
 
 * ``recycle_when`` 里每一组的那一条，这一组里合它的 kernel 就收（见“筛选”）。``dead`` 与 ``failed`` 照同一条算。
@@ -333,7 +333,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 监视的 ``status``：``running``（运行中；在 kernel 的事件循环上跑）、``ok``（成功）、``error``（出错）、
 ``cancelled``（已取消；被 ``cancel()`` 取消）、``lost``（丢失；进程重启或退出时还在运行）。
 
-``output`` 是一串分段（``kernel_wait/contract/segments.py``，:ref:`存：一串分段`）：
+``output`` 是一串分段（``loommux/contract/segments.py``，:ref:`存：一串分段`）：
 
 * 字（``str``）：这一格的标准输出与标准错误、不带位图的表达式结果与展示内容的 ``text/plain`` 加一个换行（没有
   ``text/plain`` 的不留字）、出错时的回溯，都原样，带着程序写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的
@@ -459,7 +459,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 ### 历史
 
 每一生一个历史库：IPython 的历史库（SQLite），放在这个 kernel 在守护者临时目录里的子目录下，名为
-``history.sqlite``。输入由 IPython 写进 ``history`` 表；每一格的完整输出由 kernel 里的 ``kernel_wait.in_kernel.history`` 写进
+``history.sqlite``。输入由 IPython 写进 ``history`` 表；每一格的完整输出由 kernel 里的 ``loommux.in_kernel.history`` 写进
 ``output_history`` 表（见“kernel 里”）。一生一个文件，会话总是一个。
 
 * 只记进历史的格子（``store_history`` 为真，经 ``submit`` 交的都是）；一眼不进历史。
@@ -547,7 +547,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 ## 对象 ``presence``
 
-在场簿：使用者对守护者说“我还在，别收”的地方（``kernel_wait/keeper/presence.py``）。身份固定为 ``presence``。它是给管理员的信号，
+在场簿：使用者对守护者说“我还在，别收”的地方（``loommux/keeper/presence.py``）。身份固定为 ``presence``。它是给管理员的信号，
 不是正确性的合同：没有人声明时一切照旧，回收的 ``seen`` 不核它。声明不问是谁、怎么踩，两种：
 
 * 点一下：公开命令 ``heartbeat(name)``；
@@ -582,7 +582,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 ## kernel 里
 
-每个 kernel 开机时加载监视登记处（IPython 扩展 ``kernel_wait.in_kernel.watches``），用户命名空间里有 ``watches``：
+每个 kernel 开机时加载监视登记处（IPython 扩展 ``loommux.in_kernel.watches``），用户命名空间里有 ``watches``：
 
 .. code-block:: python
 
@@ -612,23 +612,23 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   时那是这一格跑完以后，请求此刻就告诉守护者。
 * 长时间的同步工作放进线程或子进程，再以线程安全的方式置位事件：同步阻塞会占住事件循环，所有监视随之停住。
 
-每个 kernel 开机时还加载 ``kernel_wait.in_kernel.wakeup``（IPython 扩展），它在主线程上的第一格执行之前（``pre_run_cell``）登记
+每个 kernel 开机时还加载 ``loommux.in_kernel.wakeup``（IPython 扩展），它在主线程上的第一格执行之前（``pre_run_cell``）登记
 一次：一对 socket，一端以 ``signal.set_wakeup_fd`` 登记，另一端挂在主线程的事件循环上读走。子壳线程里触发的
 ``pre_run_cell`` 不登记，也不摘掉钩子。没有它，异步格子被中断时，处理函数要等事件循环因为别的事醒来才运行。它不改
 任何信号的处理方式。
 
-以及 ``kernel_wait.in_kernel.underscore``（IPython 扩展）：不进历史的执行（``info.store_history`` 为 False，例如看一眼）结束时，
+以及 ``loommux.in_kernel.underscore``（IPython 扩展）：不进历史的执行（``info.store_history`` 为 False，例如看一眼）结束时，
 若 ``_`` 正是这次执行的结果，把 ``_``、``__``、``___`` 换回执行之前的值；``_`` 已经被别处（例如恰好结束的前台格子）
 换掉时不动。
 
-以及 ``kernel_wait.in_kernel.quiet``（IPython 扩展）：不进历史的执行，最后一行的值显示与否只看它自己转换以后的源码是否以
+以及 ``loommux.in_kernel.quiet``（IPython 扩展）：不进历史的执行，最后一行的值显示与否只看它自己转换以后的源码是否以
 分号结尾；进历史的执行照 IPython 读历史里最后一格，那正是它自己。
 
-以及 ``kernel_wait.in_kernel.pager``（IPython 扩展）：``obj?``、``obj??`` 的说明（IPython 的 ``show_in_pager`` 钩子）直接打印到
+以及 ``loommux.in_kernel.pager``（IPython 扩展）：``obj?``、``obj??`` 的说明（IPython 的 ``show_in_pager`` 钩子）直接打印到
 标准输出，取它的 ``text/plain``，不分页；它于是是那一格或那一眼的输出。ipykernel 原来把它写成 ``execute_reply`` 的 page payload，
 不经 IOPub。
 
-以及 ``kernel_wait.in_kernel.history``（IPython 扩展）：把每一格的完整输出写进这一生的历史库。
+以及 ``loommux.in_kernel.history``（IPython 扩展）：把每一格的完整输出写进这一生的历史库。
 
 * 加载时包住 kernel 的 ``session.send``（kernel、展示、displayhook、标准输出与标准错误共用这一个 session）：交出
   原来的结果之前，把这条消息放进一个队列，此外什么都不做。
@@ -653,7 +653,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   该写的都已经写下。``n`` 不是这一生进了历史的格子（一眼、还没开始执行、属于上一生）时 ``KeyError``。主壳与子壳里
   都能读。
 
-以及 ``kernel_wait.in_kernel.header``（IPython 扩展）：在 IPython 的输入转换（``input_transformers_cleanup``）里化掉第一行的
+以及 ``loommux.in_kernel.header``（IPython 扩展）：在 IPython 的输入转换（``input_transformers_cleanup``）里化掉第一行的
 格子头（见“格子头”）。
 
 * 第一行是语法正确的格子头、第二行不是另一个格子头时，第一行换成一个空行，回溯的行号仍按写下的格子数；第二行以
@@ -662,24 +662,24 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   同名的魔法，它只报 ``UsageError``，说清格子头要怎样写。
 * 它是纯函数：IPython 可能对同一格转换不止一次。
 
-以及 ``kernel_wait.in_kernel.sideband``（IPython 扩展）：环境的话带上说话的地方。它包住 ``shell.display_pub.publish``：数据里有
+以及 ``loommux.in_kernel.sideband``（IPython 扩展）：环境的话带上说话的地方。它包住 ``shell.display_pub.publish``：数据里有
 notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈，滤掉框架的帧（见“环境的话的上界”），写进
 ``metadata[NOTICE_MIME]["spoke"]``，其余原样交出。
 
-以及 ``kernel_wait.in_kernel.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。
+以及 ``loommux.in_kernel.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。
 
 * 它在 ipykernel 的 ``initialize()`` 里加载，那时父进程轮询还没启动。守护者的进程号取 ``IPKernelApp.parent_handle``
   （jupyter_client 交的 ``JPY_PARENT_PID``）；为 0 时什么都不做。这一生的 cgroup 取 ``/proc/self/cgroup``；它不是一个
   scope，或与守护者的 cgroup 相同时，什么都不做。这一生的目录是连接文件所在的目录（套接字、连接文件、历史库）。
 * ``os.pidfd_open`` 守护者，再核对 ``os.getppid()`` 仍是守护者。打不开（进程已经不在）或核对不成立：删掉这一生的目录，
   守护者的临时目录空了也删掉，再对 cgroup 写 ``cgroup.kill``。
-* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``kernel_wait/in_kernel/lifeline.py`` 这个文件，参数是 pidfd、
+* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``loommux/in_kernel/lifeline.py`` 这个文件，参数是 pidfd、
   cgroup 目录与这一生的目录；pidfd 经 ``pass_fds`` 交给它，标准输入输出接 ``/dev/null``。kernel 随即关掉自己那份 pidfd。
   拉起以后才把 ``app.poller`` 设为 None：ipykernel 自己的父进程轮询不再启动。没拉起来时什么都不改。
 * 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录、空了的守护者临时目录，最后对 cgroup 写 ``cgroup.kill``
   （它自己也在里面）。
 
-以及 ``kernel_wait.in_kernel.kernels``（IPython 扩展）：连回守护者，管别的 kernel。它把 ``Kernels`` 放进用户命名空间（``%who``
+以及 ``loommux.in_kernel.kernels``（IPython 扩展）：连回守护者，管别的 kernel。它把 ``Kernels`` 放进用户命名空间（``%who``
 不列它）：
 
 .. code-block:: python
@@ -688,7 +688,7 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
    build = await Kernels.get("build")     # 守护者目录里任何对象的句柄：kernel、daemon、board
    Kernels.name                           # 这个 kernel 的名字
 
-* ``name`` 取环境里的 ``KERNEL_WAIT_NAME``，``url`` 取 ``KERNEL_WAIT_URL``（没有时为 None），见“kernel 进程”。
+* ``name`` 取环境里的 ``LOOMMUX_KERNEL``，``url`` 取 ``LOOMMUX_URL``（没有时为 None），见“kernel 进程”。
 * 模块顶层只导入标准库。第一次 ``get`` 或 ``create`` 时才导入 Hypermorph，用 ``Workbench.connect(url, caller=name, http=…)``
   连上，连接池 ``trust_env=False``。只连一次：并发的第一次共用这一次；等它的那一位被取消只是它走开，连接照样建成；没连上
   （抛异常）时腾空，下一次用时再连。主壳、监视与子壳（看一眼）里都能用，第一次连可以发生在其中任何一处。
@@ -703,29 +703,29 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
 
 .. code-block:: python
 
-   from kernel_wait import notify
+   from loommux import notify
    notify("⚠ 可用内存跌破 2G")
 
-   from kernel_wait import speaker
+   from loommux import speaker
    说 = speaker("训练进度", budget=50_000)   # 登记：名字、这一格至多说多少 token；登记的地方记下
    说("epoch 3/10 …")
 
 这一句进入 kernel 对象的 ``notices``（格子跑着时）或 ``mailbox``（没有格子在跑时），不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
 类型 ``application/vnd.workbench.notice``，内容是这一行，同一个 bundle 附着 ``text/plain``。环境的代码不必导入
-kernel-wait，照约定发这条消息就行（体征就是这样做的，loommux 也照同一条约定读）；附着的 ``text/plain`` 让不认得
+loommux，照约定发这条消息就行（体征就是这样做的，loommux 0.4 也照同一条约定读）；附着的 ``text/plain`` 让不认得
 notice 的前端照样显示这一行。
 
 约定的 metadata（都可以省略）：``metadata["application/vnd.workbench.notice"]`` 是一个字典，``speaker``（名字）、
 ``budget``（这个说话者每格至多说多少 token，省略时 8,192）、``registered`` 与 ``spoke``（登记的地方、说话的地方：
 traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面的在最后）。``speaker()`` 交回的函数每句都带上
-前三样；``spoke`` 由 ``kernel_wait.in_kernel.sideband`` 补上。
+前三样；``spoke`` 由 ``loommux.in_kernel.sideband`` 补上。
 开机文件执行时说的话发生在守护者开始听这个 kernel 之前（就绪探测会读掉这段时间的消息），读不到；环境要说的话，
 从开机以后的格子开始说（例如挂在 IPython 的 ``post_run_cell`` 事件上）。
 
 
 ## 旁路消息
 
-监视对守护者说的控制话，是 MIME 类型为 ``application/vnd.kernel-wait+json`` 的展示消息（``display_data``，
+监视对守护者说的控制话，是 MIME 类型为 ``application/vnd.loommux.watch+json`` 的展示消息（``display_data``，
 ``raw=True``），内容是一个 JSON 对象。环境的话不在这里，它走 workbench 的 notice 约定（见"kernel 里"）。
 
 .. list-table::
@@ -791,11 +791,11 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ## kernel 进程
 
-* 命令行：``systemd-run --user --scope --quiet --collect --description="kernel-wait <名字>"``，后接守护者的解释器运行
-  ``ipykernel_launcher``，参数 ``--ext kernel_wait.in_kernel.watches``、``--ext kernel_wait.in_kernel.wakeup``、``--ext kernel_wait.in_kernel.underscore``、``--ext kernel_wait.in_kernel.quiet``、
-  ``--ext kernel_wait.in_kernel.figures``、``--ext kernel_wait.in_kernel.pager``、
-  ``--ext kernel_wait.in_kernel.history``、``--ext kernel_wait.in_kernel.lifeline``、``--ext kernel_wait.in_kernel.header``、``--ext kernel_wait.in_kernel.sideband``、
-  ``--ext kernel_wait.in_kernel.kernels``、
+* 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <名字>"``，后接守护者的解释器运行
+  ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.watches``、``--ext loommux.in_kernel.wakeup``、``--ext loommux.in_kernel.underscore``、``--ext loommux.in_kernel.quiet``、
+  ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.pager``、
+  ``--ext loommux.in_kernel.history``、``--ext loommux.in_kernel.lifeline``、``--ext loommux.in_kernel.header``、``--ext loommux.in_kernel.sideband``、
+  ``--ext loommux.in_kernel.kernels``、
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。
@@ -811,8 +811,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   systemd-run 的话，kernel 对象的 ``error`` 是 ``RuntimeError: systemd-run 开不了 scope：<它的原话>``，例如
   ``Failed to connect to bus: No such file or directory``。只在没等到就绪时这样做。
 * 环境变量继承守护者，另加 ``PYTHONUNBUFFERED=1``：输出按块缓冲时，静默闹钟会把正常打印的进程看成沉默。
-* 环境里还有守护者交给这一生的两样事实，拉起与重启时都写：``KERNEL_WAIT_NAME`` 是这个 kernel 的名字；守护者有地址
-  （``daemon`` 的 ``url``）时 ``KERNEL_WAIT_URL`` 是它，没有时从继承来的环境里去掉 ``KERNEL_WAIT_URL``：守护者可能开在另一个
+* 环境里还有守护者交给这一生的两样事实，拉起与重启时都写：``LOOMMUX_KERNEL`` 是这个 kernel 的名字；守护者有地址
+  （``daemon`` 的 ``url``）时 ``LOOMMUX_URL`` 是它，没有时从继承来的环境里去掉 ``LOOMMUX_URL``：守护者可能开在另一个
   守护者的 kernel 里，这一生不连到祖辈那里去。
 * 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除，来不及
   删时由每一生的守夜人删掉自己那个子目录，最后一个删掉整个目录。
@@ -918,8 +918,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``--kernel NAME`` 说这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``<父 kernel 的名字>/build``。别处已经指了名（IPython 的句柄、
   路由的路径、命令行的 ``NAME``、对象命令所在的 kernel）时只核对：是同一台照常，不是就拒，原因是“``--kernel`` 写的是 X，
   ……是 Y：两处指的不是同一台”。MCP 门照它挑 kernel（见“MCP 门”）。
-* 语法只在 ``kernel_wait/contract/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``；kernel 里的
-  ``kernel_wait.in_kernel.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；命令行的 ``cell``、``look``、
+* 语法只在 ``loommux/contract/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``；kernel 里的
+  ``loommux.in_kernel.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；命令行的 ``cell``、``look``、
   ``wait`` 把自己收到的选项交给它（见“命令行”）。每个选项的说明也写在这里的解析器上，命令行的帮助读它。
 * 按读者收选项：``look`` 不认 ``--watch``，命令行的 ``wait`` 不认 ``--full-output``；写了就是语法不对。
 * 原文连同格子头交给 kernel、进这一生的历史（``history`` 的 ``source``、``Outputs`` 对应的那一格的输入都带着它）；
@@ -1076,8 +1076,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        File "/home/t103o/work/train.py", line 12, in <module>
 
   没登记的写“没有登记的说话者”、上界后写“（默认）”，没有“登记的地方”一段；``spoke`` 为空时“说话的地方”写“不知道”。
-* 说话的地方取自 ``kernel_wait.in_kernel.sideband`` 补上的调用栈：去掉文件在 IPython、ipykernel、traitlets、zmq、tornado、
-  jupyter_client、asyncio、threading 与 kernel_wait 包里的帧，以及 ``<frozen …>`` 与 ``ipykernel_launcher.py`` 的帧，留
+* 说话的地方取自 ``loommux.in_kernel.sideband`` 补上的调用栈：去掉文件在 IPython、ipykernel、traitlets、zmq、tornado、
+  jupyter_client、asyncio、threading 与 loommux 包里的帧，以及 ``<frozen …>`` 与 ``ipykernel_launcher.py`` 的帧，留
   最里面的至多 6 帧。``speaker()`` 记登记的地方用同一条规则。
 * 数 token 的规则同醒来那一页：看得见的字、``o200k_base``。
 
@@ -1086,9 +1086,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: python
 
-   kernel_wait.create_app(runtime, *, browser=BROWSER, mcp=None) -> fastapi.FastAPI
+   loommux.create_app(runtime, *, browser=BROWSER, mcp=None) -> fastapi.FastAPI
 
-装配一个地址（``kernel_wait/door/app.py``）：
+装配一个地址（``loommux/door/app.py``）：
 
 .. list-table::
    :header-rows: 1
@@ -1101,7 +1101,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - ``/inspector``
      - Hypermorph 的检查器
    * - ``/``、``/assets``
-     - kernel-wait 的页面（``browser`` 目录里的构建产物）；目录不存在时不挂
+     - loommux 的页面（``browser`` 目录里的构建产物）；目录不存在时不挂
    * - ``POST /kernels/{name}/cell``
      - 交一格并等，交回醒来那一页
    * - ``POST /kernels/{name}/look``
@@ -1122,7 +1122,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 回答：
 
-* ``200``，``text/plain; charset=utf-8``：醒来那一页，与 IPython 里 ``repr(await kernel_wait.cell(...))`` 逐字相同（终端那一页，
+* ``200``，``text/plain; charset=utf-8``：醒来那一页，与 IPython 里 ``repr(await loommux.cell(...))`` 逐字相同（终端那一页，
   图处是占位符）。
 * ``404``：没有叫这个名字的 kernel。``{name}`` 收下整段身份，组里的写 ``/kernels/a/build/cell``。
 * ``409``：kernel 此刻不能交（守卫的原因，例如正在执行另一格），正文是原因。
@@ -1131,10 +1131,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 交回一页时，响应头还写着这一页是哪一格的、为什么醒（``404``、``409``、``422`` 交回的是一句原因，没有页，也就不带）：
 
-* ``X-Kernel-Wait-Slot``：``cell`` 或 ``look``。
-* ``X-Kernel-Wait-Ticket``：那一格的票号，例如 ``cell-3``。接着等主壳的那一页、一眼的那一页没有这一项（一眼不进历史，
+* ``Loommux-Slot``：``cell`` 或 ``look``。
+* ``Loommux-Ticket``：那一格的票号，例如 ``cell-3``。接着等主壳的那一页、一眼的那一页没有这一项（一眼不进历史，
   票号在它自己的那边）。
-* ``X-Kernel-Wait-Reason``：为什么醒：``reached`` 等到了，``quiet`` 静默了提前回来，``timeout`` 到点了，``ended``
+* ``Loommux-Reason``：为什么醒：``reached`` 等到了，``quiet`` 静默了提前回来，``timeout`` 到点了，``ended``
   kernel 被回收。
 
 连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。
@@ -1152,33 +1152,33 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ## 命令行
 
-``kernel-wait``（``kernel_wait/cli.py``；``python -m kernel_wait`` 是同一组命令）是一位信使：每次调用一个请求，打守护者的门，
-交回门的回答。入口模块只导入标准库、Hypermorph 的一次性运行器（``hypermorph.oneshot.runner``）、``kernel_wait.contract.header``
-与 ``kernel_wait.contract.names``；命令树与帮助读随包的两份生成物 ``kernel_wait/oneshot.json``、``kernel_wait/help.json``
+``loommux``（``loommux/cli.py``；``python -m loommux`` 是同一组命令）是一位信使：每次调用一个请求，打守护者的门，
+交回门的回答。入口模块只导入标准库、Hypermorph 的一次性运行器（``hypermorph.oneshot.runner``）、``loommux.contract.header``
+与 ``loommux.contract.names``；命令树与帮助读随包的两份生成物 ``loommux/oneshot.json``、``loommux/help.json``
 （``scripts/export_terminal.py`` 写出，``just terminal`` 重写，测试核对它们与源码一致）：
 
 .. code-block:: text
 
-   kernel-wait serve [--config DIR] [--announce]
-   kernel-wait init [DIR]
-   kernel-wait [--url URL] [--caller NAME] daemon {create,set-recycle-when,snapshot,watch} ...
-   kernel-wait [--url URL] [--caller NAME] board {select,snapshot,watch} ...
-   kernel-wait [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
-   kernel-wait [--url URL] [--caller NAME] kernel NAME {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
-   kernel-wait [--url URL] cell NAME [--source TEXT] [--kernel NAME] [--full-output] [--wait S] [--silence S] [--watch W]...
-   kernel-wait [--url URL] look NAME [--source TEXT] [--kernel NAME] [--full-output] [--wait S] [--silence S]
-   kernel-wait [--url URL] wait NAME [--kernel NAME] [--watch W]... [--wait S] [--silence S]
-   kernel-wait [--url URL] attend NAME
+   loommux serve [--config DIR] [--announce]
+   loommux init [DIR]
+   loommux [--url URL] [--caller NAME] daemon {create,set-recycle-when,snapshot,watch} ...
+   loommux [--url URL] [--caller NAME] board {select,snapshot,watch} ...
+   loommux [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
+   loommux [--url URL] [--caller NAME] kernel NAME {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
+   loommux [--url URL] cell NAME [--source TEXT] [--kernel NAME] [--full-output] [--wait S] [--silence S] [--watch W]...
+   loommux [--url URL] look NAME [--source TEXT] [--kernel NAME] [--full-output] [--wait S] [--silence S]
+   loommux [--url URL] wait NAME [--kernel NAME] [--watch W]... [--wait S] [--silence S]
+   loommux [--url URL] attend NAME
 
-* ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。走到它时才导入 ``kernel_wait.serving``，选项与
+* ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。走到它时才导入 ``loommux.serving``，选项与
   帮助由那里的解析器给出。
-* ``init``：建配置目录（见“配置目录”），不连服务；帮助是 ``kernel_wait.init`` 的 docstring（随包的 ``help.json``）。
-* ``--url``：守护者的地址，默认取环境里的 ``KERNEL_WAIT_URL``；没有时从工作目录往上找最近的 ``.loommux/``，取它 ``config.py``
+* ``init``：建配置目录（见“配置目录”），不连服务；帮助是 ``loommux.init`` 的 docstring（随包的 ``help.json``）。
+* ``--url``：守护者的地址，默认取环境里的 ``LOOMMUX_URL``；没有时从工作目录往上找最近的 ``.loommux/``，取它 ``config.py``
   的 ``host``、``port``（通配地址换成回环）；再没有是 ``http://127.0.0.1:8811``。那份 ``config.py`` 不成立、或它的 ``port`` 是 0
   时，原因一行写到 stderr，以 1 退出，什么都不连。``--caller``：连接的署名，
-  默认取 ``KERNEL_WAIT_NAME``，没有时不署名。守护者拉起每一生时写这两个变量（见“kernel 进程”），所以在 kernel 里起的
+  默认取 ``LOOMMUX_KERNEL``，没有时不署名。守护者拉起每一生时写这两个变量（见“kernel 进程”），所以在 kernel 里起的
   命令行连托管它的守护者、署这个 kernel 的名字；命令行上写了的以写的为准。
-  环境里有 ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``（这个 kernel 的守护者没有交出地址）、命令行上又没写 ``--url`` 时，
+  环境里有 ``LOOMMUX_KERNEL`` 而没有 ``LOOMMUX_URL``（这个 kernel 的守护者没有交出地址）、命令行上又没写 ``--url`` 时，
   不读配置目录，也不退回 ``http://127.0.0.1:8811``：选好命令以后、连任何地址之前，把原因一行写到 stderr，以 1 退出，什么都不连、不交。
   空的环境变量当作没设。帮助不连，也不判它。
 * ``daemon``、``board``、``presence``、``kernel NAME``：Hypermorph 的一次性终端投影（``OneShotProjection``）从 ``Daemon``、看板、
@@ -1207,11 +1207,11 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: python
 
-   kernel_wait.McpDoor()
+   loommux.McpDoor()
 
-宿主只会说 MCP 的 Agent 经它管自己的 kernel（``kernel_wait/door/mcp/``）。宿主造一个，同一个对象交给两边：
+宿主只会说 MCP 的 Agent 经它管自己的 kernel（``loommux/door/mcp/``）。宿主造一个，同一个对象交给两边：
 ``create_app(runtime, mcp=door)`` 把它挂在 ``/mcp``，客户端连 ``http://HOST:PORT/mcp/``；``daemon(…, mcp=door)`` 进入它的
-会话管理（见“托管”）。会话管理进入期间它回答，之外 ``/mcp`` 回 ``503``。``kernel-wait serve`` 总带着它。传输是 MCP 的
+会话管理（见“托管”）。会话管理进入期间它回答，之外 ``/mcp`` 回 ``503``。``loommux serve`` 总带着它。传输是 MCP 的
 Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工具怎样配合。
 
 .. list-table::
@@ -1231,7 +1231,7 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
        空一行接开场白：``Python 3.13.16 · IPython 9.19.1``（``python`` 为 None 时没有这一行）、``解释器    <daemon 的 python>``、
        ``工作目录  <cwd>``，``cwd`` 与 ``start_dir`` 不同时后面接 ``（开在 <start_dir>，重启回到那里）``
    * - ``cell(source)``、``look(source)``
-     - 交给格子头 ``--kernel`` 指的那一台，不写时交给会话的默认；照 ``kernel_wait.cell``、``look`` 交并等，交回醒来那一页，
+     - 交给格子头 ``--kernel`` 指的那一台，不写时交给会话的默认；照 ``loommux.cell``、``look`` 交并等，交回醒来那一页，
        照 ``Wakeup.blocks()`` 的块交出：文字块是 ``TextContent``，图是 ``ImageContent``（``data`` 是 base64 原样，``mimeType``
        是挑中的那一种），按先后；没有图时只有一个文字块，与 ``POST /kernels/{name}/cell``、``/look`` 交回的逐字相同。说法都写在
        格子头里（见“格子头”）

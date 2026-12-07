@@ -1,0 +1,81 @@
+/*
+ * e2e 的服务：每条测试在自己的临时目录里起一个守护进程，kernel 的工作目录就是那里，不碰日常的 8811 与开发用的 8812。
+ *
+ * 每条一个，不共用：看板的筛选、自动回收的策略、目录里排第一的 kernel 都是守护者的全局状态，共用一个守护者时一条测试的
+ * 结论取决于别的测试做过什么；同一个 worker 一个也一样，只是换成同一个 worker 里的前后几条互相影响
+ * （docs/explanation/testing.rst 的“门禁”）。守护者起来约 0.8 s，几个 worker 分摊。
+ *
+ * 地址绑 ::1：WSL 对没人监听的 IPv4 本机端口不回 RST，连错了要白等两分钟；::1 当场拒绝。端口给 0，守护进程开始听以后
+ * 由 --announce 报出实际地址。页面由 pnpm e2e 先构建到 ../browser，守护进程的门把它挂在根地址。
+ *
+ * 这些值写在临时目录里的 .loommux/config.py，再 --config 点名：serve 的值只从配置目录来，往上找会找到 loommux 自己那一份
+ * （开发用，听 8812，docs/explanation/config.rst 的“找到它”）。
+ */
+import { test as base } from '@playwright/test'
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+
+export { expect } from '@playwright/test'
+
+const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const PROJECT = resolve(WEB, '../../..')
+const KERNELS = join(PROJECT, 'tmp/e2e-kernels')
+// 与 justfile 同一个解释器：workbench 的共享 .venv（项目在 workbench/projects/loommux）。
+const PYTHON = resolve(PROJECT, '../../.venv/bin/python')
+// 等它报出地址、等它收完 kernel 退出：只防挂住，正常各一秒上下。
+const START_MS = 30_000
+const STOP_MS = 20_000
+
+export const test = base.extend<{ daemon: URL }>({
+  daemon: [
+    // Playwright 从第一个参数的解构认出这个夹具依赖谁：不依赖别的夹具，就写空的解构（它的文档也这样写）。
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, provide) => {
+      mkdirSync(KERNELS, { recursive: true })
+      const cwd = mkdtempSync(join(KERNELS, 'daemon-'))
+      const config = join(cwd, '.loommux')
+      mkdirSync(config)
+      writeFileSync(join(config, 'config.py'), 'host = "::1"\nport = 0\nlog_dir = None\n')
+      const server = spawn(PYTHON, ['-m', 'loommux', 'serve', '--config', config, '--announce'], {
+        cwd,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      // 它说的话先收着：几个 worker 各起几十个守护进程，原样转到终端会淹没测试报告；起不来时随错误交出去。
+      let said = ''
+      server.stderr.on('data', (chunk: Buffer) => {
+        said = (said + chunk.toString()).slice(-4000)
+      })
+      const exited = new Promise<number | null>((done) => server.once('exit', done))
+      try {
+        const address = await new Promise<string>((ready, failed) => {
+          const timer = setTimeout(
+            () => failed(new Error(`守护进程 ${START_MS} ms 没有报出地址：\n${said}`)),
+            START_MS,
+          )
+          createInterface({ input: server.stdout }).once('line', (line) => {
+            clearTimeout(timer)
+            ready(line.trim())
+          })
+          void exited.then((code) =>
+            failed(new Error(`守护进程还没报出地址就以 ${code} 退出：\n${said}`)),
+          )
+        })
+        await provide(new URL(address))
+      } finally {
+        // Ctrl+C：守护进程先收掉它领的全部 kernel，再关网络。
+        server.kill('SIGINT')
+        const stopped = await Promise.race([
+          exited.then(() => true),
+          new Promise((done) => setTimeout(() => done(false), STOP_MS)),
+        ])
+        if (!stopped) server.kill('SIGKILL')
+        rmSync(cwd, { recursive: true, force: true })
+      }
+    },
+    { auto: true },
+  ],
+  baseURL: async ({ daemon }, provide) => provide(daemon.origin),
+})

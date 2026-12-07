@@ -1,6 +1,6 @@
 # 代码住在哪里：按进程分包，合同守着方向
 
-:doc:`design` 推出了 kernel-wait 的形状：观察者、守护者与 kernel 三个地方，加上守护者对外的门。这一篇往下推一层：每一行代码
+:doc:`design` 推出了 loommux 的形状：观察者、守护者与 kernel 三个地方，加上守护者对外的门。这一篇往下推一层：每一行代码
 住在哪个包里，包与包之间谁能认识谁，由什么检查守着。
 
 
@@ -23,7 +23,7 @@
        命令行进程；观察者在任何一个进程里（IPython、门里、MCP 里），只握对象句柄（:ref:`等待属于观察者`）
      - 一个模块在哪个进程里跑，决定它能碰什么状态、开机花多少；路径要说出这一点
    * - kernel 开机有预算：kernel 里的扩展实测 64 毫秒，Hypermorph 的客户端 166 毫秒，所以 ``Kernels`` 推迟到第一次用（:ref:`约束 <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪::约束>`）。
-       命令行一次调用只许加载标准库与 Hypermorph 的一次性运行器（kernel-wait#002）
+       命令行一次调用只许加载标准库与 Hypermorph 的一次性运行器（loommux#002）
      - kernel 里与命令行里的代码不认识守护者一侧的模块；开机实际加载了什么另有运行时的检查
    * - 几样东西被几处照同一份说话：格子头的语言（kernel 里化掉，kernel 对象、观察者、命令行各读一部分）；旁路消息的线路格式（kernel 发，
        守护者的读者解）；Jupyter 消息到事件的翻译（守护者的读者与 kernel 里的记录器用同一条，:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）；交付的上界；
@@ -46,7 +46,7 @@
 
 .. code-block:: text
 
-   kernel_wait/
+   loommux/
        __init__.py、__init__.pyi   公开名字的目录：名字只写在存根里，lazy_loader 按它在用到时加载
        __main__.py、cli.py         命令行这位信使
        serving.py                  守护进程的入口：唯一同时认识守护者与门的装配处
@@ -74,7 +74,7 @@
    名字说它是什么。这个项目重构时在 ``poc/kernel-wait`` 另开一处写成，那时用过代号 kernel-wait；代号不留，意思本来就是“等一个
    kernel”的，照意思这么叫。问题记录是快照，里面的 kernel-wait 说的是写下它的那个时候。
 ``keeper``
-   守护者。公开的应用叫 ``kernel_wait.daemon``，它打开的对象叫 ``Daemon``，包若也叫 ``daemon`` 就会盖掉那个应用；代码里本来就管
+   守护者。公开的应用叫 ``loommux.daemon``，它打开的对象叫 ``Daemon``，包若也叫 ``daemon`` 就会盖掉那个应用；代码里本来就管
    守护者叫 keeper（``keeper/application.py`` 里打开 daemon 对象的那个变量、测试里托管守护者的 ``keepers.py``）。
 ``in_kernel``
    这些模块的说明本来就以“kernel 里：”开头。

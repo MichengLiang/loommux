@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from kernel_wait.contract import config
+from loommux.contract import config
 
 
 def test_the_nearest_directory_counts_and_a_named_one_is_not_searched(tmp_path: Path) -> None:

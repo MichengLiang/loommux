@@ -27,7 +27,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
    * - 事实
      - 对设计的约束
-   * - kernel-wait 原来一行日志也没有，``serve`` 不配置 ``logging``。Hypermorph 照惯例各模块 ``getLogger(__name__)``、由宿主配置
+   * - loommux 原来一行日志也没有，``serve`` 不配置 ``logging``。Hypermorph 照惯例各模块 ``getLogger(__name__)``、由宿主配置
        （它自己的 ``daemon/__main__.py`` 里 ``basicConfig``）；没配时 INFO 丢掉，WARNING 以上走 ``logging`` 的兜底处理器，只剩一句话，
        没有时间与出处。服务器库（Anycorn）自带错误日志的处理器：根上再配一个，它的每一句打两遍；把它的 ``errorlog`` 换成
        ``logging.getLogger("anycorn.error")`` 只出一遍；访问日志 Hypermorph 已经关了（2026-12-02 评审实测）
@@ -52,10 +52,10 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - 复盘要分组计数：按事件、kernel、时间窗
      - 一条记录是稳定的事件名加字段，一句话只给人看；事件名、字段与取值登记在一处，复盘的查询照它写
    * - 复盘要串起一段工作的经过。业务里的单位是 kernel：大家各领自己的 kernel，申请时名字写描述这次任务的一个短语；Agent
-       没有稳定的名字，分身、伙伴各是一个临时的化名，kernel-wait 的命令也从不收调用方（小亮 2026-12-02）
+       没有稳定的名字，分身、伙伴各是一个临时的化名，loommux 的命令也从不收调用方（小亮 2026-12-02）
      - 记录按 kernel、第几次拉起、哪一格（票号）与门组织，这几样是复盘的分组键；连接上的署名是留着的关联位，眼下没有接进
        记录（“考虑过、因何不取”的“记下调用方”）
-   * - 观察者在调用方的进程里跑：MCP 与路由的在守护者里，IPython 里 ``kernel_wait.cell`` 的在调它的那个进程里
+   * - 观察者在调用方的进程里跑：MCP 与路由的在守护者里，IPython 里 ``loommux.cell`` 的在调它的那个进程里
        （:ref:`等待属于观察者`）。闹钟（``timeout``、``silence``、点名的监视）只有观察者知道：``Kernel.submit`` 只收源码与
        ``full_output``；格子头里的闹钟由观察者读（``observer/waiting.py``）
      - 每一次请求的结局与闹钟的有效值，由观察者在它所在的进程里记；守护者一侧记它收到的提交与这一格最后怎样
@@ -74,7 +74,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - 日志写 stderr
    * - kernel 进程的根 logger 是使用者的：根上一旦有处理器，格子里的 ``logging.basicConfig`` 什么都不做，使用者的 ``logging.info``
        也会顺着根流出去（标准库 ``logging`` 的语义）
-     - kernel 里的出口只挂在 ``kernel_wait`` 这一支 logger 上、不往上传；根不碰
+     - kernel 里的出口只挂在 ``loommux`` 这一支 logger 上、不往上传；根不碰
    * - ``contract`` 只用标准库与几个纯库（:doc:`architecture`）
      - 记录的形状、事件目录与两种写法放 ``contract``，标准库的 ``logging`` 就够
    * - 要落盘、滚动，按周期复盘（小亮 2026-12-02）；守护者不存状态（:ref:`各归其位`）
@@ -168,7 +168,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - INFO
      - 观察者的三个对外入口；门上先拒的（MCP 读格子头挑 kernel、命令行本地解析选项、路由的 404）在门上写同一个事件
      - kernel、door、ticket、outcome、reason、seconds、闹钟的有效值（timeout、silence）、点名的监视、full_output、源码的行数。
-       通用的 ``kernel_wait.wait(handle, until)`` 等的不一定是 kernel，kernel 与 ticket 可以为空
+       通用的 ``loommux.wait(handle, until)`` 等的不一定是 kernel，kernel 与 ticket 可以为空
    * - ``page.omitted``
      - INFO
      - ``observer/page.py`` 判省略的那一处（``_delivered``）
@@ -239,7 +239,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``history.unrecorded``
      - WARNING
      - kernel 里的记录线程（``_guarded``）
-     - number（不知道是哪一格时为空）、回溯。它同时用环境的话告诉了读那一页的 Agent（kernel-wait#016）；两条各给各的读者
+     - number（不知道是哪一格时为空）、回溯。它同时用环境的话告诉了读那一页的 Agent（loommux#016）；两条各给各的读者
    * - ``reader.skipped``
      - WARNING
      - 守护者的读者（``keeper/reader.py``）收到一条译不了的消息
@@ -290,7 +290,7 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 * kernel 与 launch：看护任务开始时放 kernel；``launch`` 在每次拉起时更新（监督的重新拉起），不能在任务开头放一次就不管。
   kernel 对象的命令里写的事件手写 ``kernel=``（对象知道自己的名字，命令在调用者的任务里执行，上下文里是门）。Hypermorph 在这台
   kernel 的看护任务里说的话，也就带上了名字。kernel 管道交来的记录由读线程补上 kernel 名。
-* door：``protocol``（对象协议：IPython 里的 ``kernel_wait`` 与 ``Kernels``、页面、检查器）、``route``（三条交回那一页的路由与按住）、
+* door：``protocol``（对象协议：IPython 里的 ``loommux`` 与 ``Kernels``、页面、检查器）、``route``（三条交回那一页的路由与按住）、
   ``mcp``、``auto``（自动回收）。门上一个纯 ASGI 的中间件按路径设 ``route`` 或 ``protocol``（评审实测：HTTP 与本地客户端都把它带进
   命令，Hypermorph 起任务时复制调用者的上下文；不用 Starlette 的 ``BaseHTTPMiddleware``，它把路由放进另一个任务）；MCP 的工具在会话
   自己的任务里执行、不经中间件，``_page``、``_press``、``_use`` 自己设；回收器设 ``auto``。观察者在别的进程里时上下文里没有门，它记
@@ -301,14 +301,14 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 
 * 守护者：``serve`` 配置根 logger，一个终端出口（stderr，人读的那一行），级别由配置的 ``log_level`` 定，默认 ``info``；配置给了
   日志目录时再一个文件出口（JSON 一行，从 INFO 记起，按天滚动，:doc:`config` 的“日志落盘”），根取两者里低的那一级。
-  MCP 库（``mcp`` 这一支 logger）每次调用说一行 INFO，会话与调用 kernel-wait 已经在 ``mcp.session.*``、``*.request`` 里记了，所以
+  MCP 库（``mcp`` 这一支 logger）每次调用说一行 INFO，会话与调用 loommux 已经在 ``mcp.session.*``、``*.request`` 里记了，所以
   这一支压到 WARNING，它的警告与错误照收；mcp 1.30.0 正常关会话时以 ERROR 报的那一条 ``ClosedResourceError``（“Error in standalone
   SSE writer”，https://github.com/modelcontextprotocol/python-sdk/issues/3833）什么都没坏，只滤掉这一条，修好以后删掉过滤器。构造
   ``RuntimeServer`` 以后把 Anycorn 的 ``errorlog`` 换成 ``logging.getLogger("anycorn.error")``，它的话只出一遍。钩子：
   ``threading.excepthook``、``sys.unraisablehook``、事件循环的异常处理器（在 ``anyio.run`` 里面、循环起来以后设），都写成
   ``crash``。后台任务的异常一路冒出 ``anyio.run``、守护进程随之退出时，入口接住它写成 ``crash`` 再退出（Hypermorph 的
   ``daemon/__main__.py`` 也这样）：不然它只是 Python 打在 stderr 上的回溯，进不了以后的文件出口。
-* kernel：一个开机扩展（``in_kernel/logs.py``），登记在 ``--ext`` 清单的第一个，接得住后面几个扩展的崩溃。它给 ``kernel_wait``
+* kernel：一个开机扩展（``in_kernel/logs.py``），登记在 ``--ext`` 清单的第一个，接得住后面几个扩展的崩溃。它给 ``loommux``
   这一支 logger 装一个处理器、不往上传：记录写成 JSON 一行，写进守护者给的那根管道；级别随守护者（拉起那一刻根的有效级别）。
   根是使用者的，不碰（约束表）。管道的 fd 号与级别经两个环境变量交给每一生，名字与别的环境变量一起登记在
   ``contract/names.py``；扩展读完就从环境里拿掉，写端设成不可继承：使用者的子进程拿不到这根管道。
@@ -316,17 +316,17 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
   * 写法：一条记录一次完整写入，加锁（超过 ``PIPE_BUF`` 的写入不再是原子的）；写端设成非阻塞，管道满了这一条丢掉、记一个数，
     下一条带上丢了几条：宁可丢记录，不让 kernel 卡在写日志上。读端没了（守护者不在）得到 EPIPE，同样丢掉；这时守夜人正在
     收这一生（:ref:`守护者不在了，这一生自己收掉`）。
-  * 线程的钩子接在原来的前面，只收 kernel-wait 自己的线程（名字以 ``kernel-wait`` 开头的，例如记录线程），别的交还原来的钩子：
+  * 线程的钩子接在原来的前面，只收 loommux 自己的线程（名字以 ``loommux`` 开头的，例如记录线程），别的交还原来的钩子：
     使用者自己的线程崩了，回溯照旧进格子的输出，那是格子的内容，不是系统的崩溃。kernel 里的事件循环是 ipykernel 的，
-    不另设异常处理器；kernel-wait 在它上面只有一个长住的任务（监视的根任务），它挂一个结束回调，非正常结束写 ``crash``。
+    不另设异常处理器；loommux 在它上面只有一个长住的任务（监视的根任务），它挂一个结束回调，非正常结束写 ``crash``。
   * ipykernel 自己的应用日志（``IPKernelApp``）不往上传，它的处理器直接写原来的 stderr，到守护者的终端；不并进这一条流。
 
 * 汇流：守护者拉起每一生时开一根管道，一条线程（不是事件循环上的任务：事件循环卡住时照样读）一直读：每一行还原成记录
   （``contract/logs.py`` 的 ``record_from_json``，进程名换成 ``kernel <名字>``），补上 kernel 名，照记录上的 logger 名交给守护者的
   日志；带着丢了几条的，先记一条 ``log.dropped``；解不开的一行原样记成 ``log``。读到结尾就停；重启是新的一生，新的一根管道
   （评审实测旧的读到结尾、新的接上，2026-12-02 实现时又在真守护者上看过）。
-* 观察者在守护者以外的进程里（别处的 IPython 调 ``kernel_wait``）：它的 ``*.request`` 写在它自己的进程里，那里怎样配置归那个宿主；
-  守护者这一侧照样有 ``cell.submitted`` 与 ``cell.finished``。kernel-wait 的 kernel 里的观察者，经上面那根管道汇进来；测试断言
+* 观察者在守护者以外的进程里（别处的 IPython 调 ``loommux``）：它的 ``*.request`` 写在它自己的进程里，那里怎样配置归那个宿主；
+  守护者这一侧照样有 ``cell.submitted`` 与 ``cell.finished``。loommux 的 kernel 里的观察者，经上面那根管道汇进来；测试断言
   kernel 一侧的事件时，要等它经管道到达。
 
 ### 级别与出口
@@ -357,7 +357,7 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 * kernel 的记录在管道满时会丢，丢了几条随下一条记下。
 * 不记内容：复盘要看某一格写了什么，这一生还在就翻历史，不在了就看不到；日志里只有它的大小与格子头。
 * 终端出口照实打：一台 kernel 反复死，就反复有那一行，不去重。
-* 监视里抛 ``SystemExit`` 会让整台 kernel 进程退出（kernel-wait#018，实现时验证评审的推断发现的）：kernel 里来不及写什么，
+* 监视里抛 ``SystemExit`` 会让整台 kernel 进程退出（loommux#018，实现时验证评审的推断发现的）：kernel 里来不及写什么，
   守护者一侧的 ``kernel.died`` 是唯一的一行。
 
 
@@ -372,7 +372,7 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 要追一段工作时凭它串起散在各处的动作。一个临时的化名在它自己那一段运行里照样是好的关联键，像只活一次的 trace id。它眼下
 没有接进记录，是因为还取不到：署名随每条命令到了 Hypermorph 的 Runtime（``Command.caller``），却只填进声明了 ``Caller`` 的命令；
 门上的路由与 MCP 用的是守护者里的本地客户端，也不带它。要用的那一天，这一步在 Hypermorph 那一层做（让执行中的命令取得到它，
-例如放进上下文），kernel-wait 再像 ``DOOR`` 一样把它并进字段；不在 kernel-wait 里给每条命令加参数。
+例如放进上下文），loommux 再像 ``DOOR`` 一样把它并进字段；不在 loommux 里给每条命令加参数。
 
 **kernel 用 ``logging`` 写 stderr，守护者把 kernel 的 stderr 接成管道读。**初稿这样定。评审实测走不通：kernel 里的 ``sys.stderr`` 是
 ipykernel 的 ``OutStream``，记录进了格子的输出；改写 fd 2，又被 ipykernel 的 fd 捕获收进格子输出；接 fd 2 当管道，读端没了 kernel 就卡住。
@@ -383,7 +383,7 @@ ipykernel 的 ``OutStream``，记录进了格子的输出；改写 fd 2，又被
 **kernel 的记录经旁路消息送给守护者。**旁路自己坏了时，没有人报它坏了；专用管道不经过 kernel 的消息系统。
 
 **kernel 里配置根 logger。**初稿写“配置这个进程的 ``logging``”。根是使用者的：根上有了处理器，格子里的 ``logging.basicConfig``
-悄悄不生效，使用者自己的 ``logging.info`` 流进守护者的日志，而那是格子的内容。kernel-wait 自己的代码都在 ``kernel_wait`` 下面
+悄悄不生效，使用者自己的 ``logging.info`` 流进守护者的日志，而那是格子的内容。loommux 自己的代码都在 ``loommux`` 下面
 取 logger，出口挂在这一支上就全收到了。
 
 **把 kernel 的 fd 2 也读成 ``kernel.stderr`` 事件。**使用者的子进程（测试、训练）的 stderr 也走 fd 2，全会变成日志，与“不记内容”冲突，
@@ -430,4 +430,4 @@ ipykernel 的 ``OutStream``，记录进了格子的输出；改写 fd 2，又被
      - 一行就能分组计数，不必拼几行日志
    * - 库只取 logger，宿主配置；没有等待者的失败写日志
      - Hypermorph 的惯例与设计方向
-     - kernel-wait 站在它上面，同一条规矩
+     - loommux 站在它上面，同一条规矩

@@ -1,11 +1,11 @@
 ..
    配方：只有一个 Bash、用命令行的 Agent 与人动手之前读的一页。几种读者各拼一份、为什么这样分，见 docs/reading.rst 开头的注释。
 
-# kernel-wait：只有一个 Bash
+# loommux：只有一个 Bash
 
 ## 总览
 
-.. automodule:: kernel_wait
+.. automodule:: loommux
 
 ## 操作指南
 
@@ -30,7 +30,7 @@
 
 ## API
 
-.. autoclass:: kernel_wait.in_kernel.watches.Watches()
+.. autoclass:: loommux.in_kernel.watches.Watches()
    :members: start
 
-.. autoclass:: kernel_wait.in_kernel.history.Outputs()
+.. autoclass:: loommux.in_kernel.history.Outputs()

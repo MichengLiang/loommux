@@ -32,7 +32,7 @@ def cgroup(pid: int) -> Path:
 
 
 def scopes(names: Collection[str]) -> list[str]:
-    """systemd 用户实例里描述是 ``kernel-wait <名字>`` 的 scope。"""
+    """systemd 用户实例里描述是 ``loommux <名字>`` 的 scope。"""
 
     listed = subprocess.run(
         ["systemctl", "--user", "list-units", "--type=scope", "--all", "--no-legend", "--plain"],
@@ -40,7 +40,7 @@ def scopes(names: Collection[str]) -> list[str]:
         text=True,
         check=True,
     ).stdout
-    wanted = {f"kernel-wait {name}" for name in names}
+    wanted = {f"loommux {name}" for name in names}
     return [line.split()[0] for line in listed.splitlines() if " ".join(line.split()[4:]) in wanted]
 
 

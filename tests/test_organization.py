@@ -4,7 +4,7 @@
 
 见 :ref:`代码住在哪里：按进程分包，合同守着方向::推出的形状`。
 
-证明的规格：:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`。
+证明的规格：:ref:`kernel 进程 <loommux 规格::kernel 进程>`。
 """
 
 from __future__ import annotations
@@ -18,10 +18,10 @@ from pathlib import Path
 
 import pytest
 
-from kernel_wait.keeper.process import _OwnInterpreter
+from loommux.keeper.process import _OwnInterpreter
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "src/kernel_wait"
+PACKAGE = ROOT / "src/loommux"
 
 
 def test_page_comments_point_at_sections_that_exist() -> None:
@@ -60,18 +60,18 @@ def _extensions() -> list[str]:
 
 def test_the_extensions_are_exactly_the_modules_in_the_kernel() -> None:
     defined = {
-        f"kernel_wait.in_kernel.{path.stem}"
+        f"loommux.in_kernel.{path.stem}"
         for path in (PACKAGE / "in_kernel").glob("*.py")
         if any(isinstance(node, ast.FunctionDef) and node.name == "load_ipython_extension" for node in ast.parse(path.read_text()).body)
     }
-    modules = {f"kernel_wait.in_kernel.{path.stem}" for path in (PACKAGE / "in_kernel").glob("*.py") if path.stem != "__init__"}
+    modules = {f"loommux.in_kernel.{path.stem}" for path in (PACKAGE / "in_kernel").glob("*.py") if path.stem != "__init__"}
     assert set(_extensions()) == defined == modules
 
 
-# 入口 -> (它之后不得出现的 kernel_wait 子包, 不得出现的第三方包)
+# 入口 -> (它之后不得出现的 loommux 子包, 不得出现的第三方包)
 _BOUNDARIES = {
-    "kernel_wait": (("cli", "serving", "contract", "observer", "keeper", "door", "in_kernel"), ("hypermorph",)),
-    "kernel_wait.cli": (
+    "loommux": (("cli", "serving", "contract", "observer", "keeper", "door", "in_kernel"), ("hypermorph",)),
+    "loommux.cli": (
         ("serving", "observer", "keeper", "door", "in_kernel"),
         ("anyio", "pydantic", "IPython", "jupyter_client", "fastapi"),
     ),
@@ -80,11 +80,11 @@ _BOUNDARIES = {
         # matplotlib：figures 认 inline 后端的回调只看模块名，开机不为它导入（:ref:`看一眼：不走格子的一扇门`）。
         ("hypermorph", "fastapi", "fastmcp", "psutil", "pydantic", "matplotlib"),
     ),
-    "kernel_wait.observer.waiting": (
+    "loommux.observer.waiting": (
         ("keeper", "door", "in_kernel", "serving"),
         ("jupyter_client", "fastapi", "fastmcp", "psutil", "IPython"),
     ),
-    "kernel_wait.keeper.application": (("door", "in_kernel", "observer", "serving"), ("fastapi", "fastmcp")),
+    "loommux.keeper.application": (("door", "in_kernel", "observer", "serving"), ("fastapi", "fastmcp")),
 }
 
 
@@ -97,7 +97,7 @@ def test_what_an_entry_loads(entry: str, boundary: tuple[tuple[str, ...], tuple[
     done = subprocess.run([sys.executable, "-c", program, entry], capture_output=True, text=True, timeout=60, check=True)
     loaded = set(json.loads(done.stdout))
     inside, outside = boundary
-    assert not [m for m in loaded if m.split(".")[:1] == ["kernel_wait"] and len(m.split(".")) > 1 and m.split(".")[1] in inside]
+    assert not [m for m in loaded if m.split(".")[:1] == ["loommux"] and len(m.split(".")) > 1 and m.split(".")[1] in inside]
     assert not sorted(set(outside) & loaded)
 
 
@@ -114,8 +114,8 @@ def test_public_names_come_from_one_catalogue_and_shadow_no_submodule() -> None:
     assert sorted(registered) == sorted(submodules)
     assert len(names) == len(set(names))
     assert not set(names) & submodules
-    import kernel_wait
+    import loommux
 
-    assert sorted(names + registered) == sorted(kernel_wait.__all__)
+    assert sorted(names + registered) == sorted(loommux.__all__)
     for name in names + registered:
-        getattr(kernel_wait, name)
+        getattr(loommux, name)

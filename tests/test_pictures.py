@@ -8,10 +8,10 @@ from typing import Any
 import IPython.display
 import pytest
 
-import kernel_wait
-from kernel_wait.contract import delivery, segments
-from kernel_wait.contract.segments import Display, Picture
-from kernel_wait.observer.page import Wakeup
+import loommux
+from loommux.contract import delivery, segments
+from loommux.contract.segments import Display, Picture
+from loommux.observer.page import Wakeup
 
 FIGURE = Display(data={"image/png": "iVBOR", "text/plain": "<Figure size 640x480 with 1 Axes>"})
 PIL = Display(data={"image/jpeg": "/9j/", "image/png": "iVBOR", "text/plain": "<PIL.Image.Image image mode=RGB size=8x8>"})
@@ -45,7 +45,7 @@ def test_the_terminal_writes_each_picture_as_its_text_and_blocks_split_only_wher
     assert segments.terminal([bare]) == "<image/webp>\n"
     assert segments.blocks([bare]) == [Picture("image/webp", "UklG", "<image/webp>")]
     assert segments.pictures(parts) == 2
-    assert kernel_wait.as_text(parts) == segments.terminal(parts)
+    assert loommux.as_text(parts) == segments.terminal(parts)
 
 
 def page(output: list[Any], **cell: Any) -> Wakeup:

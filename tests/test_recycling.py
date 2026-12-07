@@ -23,18 +23,18 @@ import anyio
 import pytest
 from hypermorph import ObjectHandle, PublicValueError, PythonClient, Runtime
 
-from kernel_wait.contract.events import CellRunning, WatchStarted
-from kernel_wait.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
-from kernel_wait.contract.refusals import AwayUndeclaredError, NotAKernelError, TimelessPolicyError
-from kernel_wait.keeper.application import _kernel_life
-from kernel_wait.keeper.board import Board, summary_of
-from kernel_wait.keeper.daemon_object import Daemon
-from kernel_wait.keeper.kernel import Kernel
-from kernel_wait.keeper.presence import Arrived, Left, Presence
-from kernel_wait.keeper.recycling import _recycle, recycle_idle
-from kernel_wait.keeper.selection import Filter, Group
-from kernel_wait.keeper.state import wall_clock
-from kernel_wait.keeper.supervision import _follow_parent
+from loommux.contract.events import CellRunning, WatchStarted
+from loommux.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
+from loommux.contract.refusals import AwayUndeclaredError, NotAKernelError, TimelessPolicyError
+from loommux.keeper.application import _kernel_life
+from loommux.keeper.board import Board, summary_of
+from loommux.keeper.daemon_object import Daemon
+from loommux.keeper.kernel import Kernel
+from loommux.keeper.presence import Arrived, Left, Presence
+from loommux.keeper.recycling import _recycle, recycle_idle
+from loommux.keeper.selection import Filter, Group
+from loommux.keeper.state import wall_clock
+from loommux.keeper.supervision import _follow_parent
 
 HISTORY = Path("/nonexistent/history.sqlite")
 

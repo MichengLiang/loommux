@@ -44,8 +44,8 @@
        类型与 bundle，在 ipykernel 里收不全（:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）
      - 回看一格由 ``Outputs`` 照先后交出分段，图段用 IPython 自己的 ``RichOutput``
    * - ``obj?``、``obj??`` 的说明由 IPython 的 ``show_in_pager`` 钩子交出；ipykernel 把它写成 ``execute_reply`` 的 ``payload``（``source`` 为
-       ``page``），不经 IOPub，Jupyter 的前端放进 pager。kernel-wait 的翻译器在 shell 通道上只读回复的状态，记录器只记 IOPub：实测
-       ``watches?`` 交回空的一页，``help(Kernels)`` 照常（kernel-wait#014）。终端里的 IPython 没有 pager 时把说明直接打印出来
+       ``page``），不经 IOPub，Jupyter 的前端放进 pager。loommux 的翻译器在 shell 通道上只读回复的状态，记录器只记 IOPub：实测
+       ``watches?`` 交回空的一页，``help(Kernels)`` 照常（loommux#014）。终端里的 IPython 没有 pager 时把说明直接打印出来
      - ``?`` 的说明在 kernel 里变成普通的输出流：不经守护者另读一份 payload，kernel 对象、这一生的历史与 ``Outputs`` 照常拿到同一串
 
 
@@ -68,7 +68,7 @@
 存的是原始数据，不翻译成任何一位读者的方言：不把图编成终端的转义序列，也不先挑一种表示。读的人有几种，挑法就有几种，
 存的只有一份。
 
-``obj?``、``obj??`` 的说明也是这一格的输出：人在 IPython 前敲 ``?`` 看得到说明，经 kernel-wait 的读者也要看得到。kernel 里的扩展把
+``obj?``、``obj??`` 的说明也是这一格的输出：人在 IPython 前敲 ``?`` 看得到说明，经 loommux 的读者也要看得到。kernel 里的扩展把
 ``show_in_pager`` 换成直接打印它的 ``text/plain``，像终端里没有 pager 的 IPython 那样；不分页，不等回答（Agent 没有键盘）。它于是
 是标准输出上的字，归它所在的那一格或那一眼，按先后并进这一串，每一位读者照常读到。
 
@@ -144,7 +144,7 @@ SQL 的字符串拼接（:ref:`这一生的历史`）。``Outputs`` 交回“库
 * 一格 ``display`` 上千张图，状态里的列表随之变长，每次提交的代价随列表长度长（:ref:`约束 <一格的输出：一串分段，各扇门各取所需::约束>`）。
 * 只有 Bash 的 Agent 看不到图：终端那一页上是占位符。命令行的 ``history`` 与 ``snapshot`` 交的是原文，图是整段 base64。
 * 检查器里，输出、一眼的输出与监视的输出按每一段自己的形状画（Hypermorph 的检查器认得并集，Hypermorph#157）：字是一块终端输出，
-  图那一段是一条记录，里面的位图是 base64 原文。看图在 kernel-wait 自己的页面上。
+  图那一段是一条记录，里面的位图是 base64 原文。看图在 loommux 自己的页面上。
 * Claude Code（2.1.333，实测）照先后收下交错的文字块与图片块，每张图之后自己插一行文字，写它把原图存在哪里；模型读到的就是
   这一串。只画在图上、不打印的随机数与颜色，haiku 照图读对了。别的宿主怎样排，看它自己的规矩。
 

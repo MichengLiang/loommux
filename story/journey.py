@@ -1,4 +1,4 @@
-"""kernel-wait 的旅程：用 Workbench 托管真实的守护者，把故事走一遍，每一幕带断言；尾声把同一个守护者托在进程里再走一小段，再看它被 SIGKILL 时每一生自己收掉。
+"""loommux 的旅程：用 Workbench 托管真实的守护者，把故事走一遍，每一幕带断言；尾声把同一个守护者托在进程里再走一小段，再看它被 SIGKILL 时每一生自己收掉。
 
 运行：``just story``。这里的调用就是 IPython 里会敲的那一组（README 的"手感"），只是每一格换成了一个函数。
 任何一条断言不成立，脚本以非零状态退出。
@@ -26,7 +26,7 @@ import httpx
 from anyio.streams.buffered import BufferedByteReceiveStream
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Workbench
 
-import kernel_wait
+import loommux
 
 ENVIRONMENT = Path(__file__).with_name("environment.ipy")
 # 体征：workbench 里每个 kernel 的环境（.aktant/vitals_ipython），越线时经 notice 说话，每 every 个格子报一次平安。
@@ -36,7 +36,7 @@ VITALS = Path("/home/t103o/workbench/.aktant/vitals_ipython/api.py")
 def config_dir(root: Path, *startup: Path) -> Path:
     """守护进程用的配置目录：端口由系统挑、日志不落盘，``startup/`` 里是给的开机文件（:doc:`/explanation/config`）。
 
-    ``serve`` 的值只从配置目录来；在项目里往上找，找到的是 kernel-wait 自己那一份（开发用，听 8812），开发时常开着它。
+    ``serve`` 的值只从配置目录来；在项目里往上找，找到的是 loommux 自己那一份（开发用，听 8812），开发时常开着它。
     测试里有同样的一件（tests/support/configs.py）。
     """
 
@@ -149,7 +149,7 @@ async def act_1_opening(bench: Workbench, door: str) -> ObjectHandle[Any]:
     # 门先开，它的地址交给守护者：拉起每一生时写进那一生的环境，kernel 里的 Kernels 连它（第十三幕）。
     assert state["url"] == door, state["url"]
     files = "、".join(Path(path).name for path in state["startup"])
-    # 门交入的是 kernel_wait.create_app：检查器挪到了 /inspector（根地址是页面，构建过才有）。
+    # 门交入的是 loommux.create_app：检查器挪到了 /inspector（根地址是页面，构建过才有）。
     async with httpx.AsyncClient(base_url=door, trust_env=False) as http:
         assert (await http.get("/inspector/")).status_code == 200
     tell(
@@ -166,20 +166,20 @@ async def act_2_kernels(bench: Workbench, daemon: ObjectHandle[Any], work: str) 
     build, train = await bench.client.get("build"), await bench.client.get("train")
     async with anyio.create_task_group() as tasks:
         for handle in (build, train):
-            tasks.start_soon(partial(kernel_wait.wait, handle, kernel_wait.is_idle, timeout=60, silence=60))
+            tasks.start_soon(partial(loommux.wait, handle, loommux.is_idle, timeout=60, silence=60))
     assert sorted(await directory(bench.client)) == ["board", "build", "daemon", "presence", "train"]
     pids = [(await snapshot(handle))["pid"] for handle in (build, train)]
     tell(f"build 与 train 都空闲了，进程号 {pids}；目录里就是它们")
     for name in ("build", "daemon"):
         try:
             await daemon.create(name)
-        except kernel_wait.NameTakenError as refused:
+        except loommux.NameTakenError as refused:
             tell(f"再要一个 {name}：{refused}")
         else:
             raise AssertionError(f"{name} 应当被拒绝")
     await daemon.create("astray", cwd=str(Path(work) / "nowhere"))
     astray = await bench.client.get("astray")
-    woke = await kernel_wait.wait(astray, lambda state: state["status"] == "failed", timeout=30, silence=30)
+    woke = await loommux.wait(astray, lambda state: state["status"] == "failed", timeout=30, silence=30)
     assert woke.reason == "reached" and "nowhere" in woke.state["error"], woke
     tell(f"工作目录不存在的 kernel：{woke.state['status']}，{woke.state['error'][:60]}…")
     await astray.recycle()
@@ -188,7 +188,7 @@ async def act_2_kernels(bench: Workbench, daemon: ObjectHandle[Any], work: str) 
 
 async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
     act("第三幕 格子只启动：登记三个监视，格子随即结束；这一次调用等它登记的，格子头只写闹钟")
-    woke = await kernel_wait.cell(build, PIPELINE, timeout=20, silence=20)
+    woke = await loommux.cell(build, PIPELINE, timeout=20, silence=20)
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok", woke
     assert woke.state["status"] == "idle"
     # 三个都是这一格登记的，任何一个结束就醒（wait -n）：ready 0.6 秒就结束；pipeline 等批准，一直在跑。halfway 的进度
@@ -198,7 +198,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
     tell(f"{woke.state['cell']['ticket']} 已结束，kernel 空闲；这一次调用等到它登记的 ready 先结束才回来，pipeline 还在跑")
     # 格子头只写闹钟：这一格登记完监视就结束，这一次调用等到它登记的监视结束才回来。
     began = time.perf_counter()
-    woke = await kernel_wait.cell(
+    woke = await loommux.cell(
         build,
         "%%loommux --wait 20 --silence 20\nasync def nap():\n    await anyio.sleep(1.2)\n    print('rested')\nwatches.start('nap', nap())",
     )
@@ -213,7 +213,7 @@ async def act_3_cells_only_start(build: ObjectHandle[Any]) -> None:
 
 async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[Any], remote_build: ObjectHandle[Any], work: str) -> None:
     act("第四幕 各等各的：两个本地函数、一个隔着门的观察者，另一个 kernel 照常干活")
-    woken: dict[str, kernel_wait.Wakeup] = {}
+    woken: dict[str, loommux.Wakeup] = {}
     began = time.perf_counter()
     at: dict[str, float] = {}
 
@@ -225,15 +225,15 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
         on: Callable[[Mapping[str, Any]], object] | None = None,
         **alarms: float,
     ) -> None:
-        woken[label] = await kernel_wait.wait(handle, until, on=on, **alarms)
+        woken[label] = await loommux.wait(handle, until, on=on, **alarms)
         at[label] = time.perf_counter() - began
 
     async def remote() -> None:
         # 隔着门的观察者先等到管线停在等批准，再用 1.5 秒的静默闹钟等它结束：管线这时一声不吭，静默必然先响。直接从头等，
         # 处理途中两次打印的间隔（0.25～0.6 秒）在慢机器上可能拉过 1.5 秒，闹钟就在它停下之前响了。
-        stalled = await kernel_wait.wait(
+        stalled = await loommux.wait(
             remote_build,
-            lambda state: "waiting for approval" in kernel_wait.as_text(state["watches"]["pipeline"]["output"]),
+            lambda state: "waiting for approval" in loommux.as_text(state["watches"]["pipeline"]["output"]),
             timeout=30,
             silence=30,
         )
@@ -241,60 +241,58 @@ async def act_4_each_waits_alone(build: ObjectHandle[Any], train: ObjectHandle[A
         await waiter(
             "远程 pipeline",
             remote_build,
-            kernel_wait.watch_finished("pipeline"),
+            loommux.watch_finished("pipeline"),
             timeout=30,
             silence=1.5,
-            on=kernel_wait.watch_part("pipeline"),
+            on=loommux.watch_part("pipeline"),
         )
 
     async with anyio.create_task_group() as tasks:
-        tasks.start_soon(partial(waiter, "ready", build, kernel_wait.watch_finished("ready"), timeout=30, silence=30))
-        tasks.start_soon(partial(waiter, "halfway", build, kernel_wait.watch_finished("halfway"), timeout=30, silence=30))
+        tasks.start_soon(partial(waiter, "ready", build, loommux.watch_finished("ready"), timeout=30, silence=30))
+        tasks.start_soon(partial(waiter, "halfway", build, loommux.watch_finished("halfway"), timeout=30, silence=30))
         tasks.start_soon(remote)
-        woken["train"] = await kernel_wait.cell(train, "sum(range(10**6))")
+        woken["train"] = await loommux.cell(train, "sum(range(10**6))")
         at["train"] = time.perf_counter() - began
 
     assert woken["train"].reason == "reached" and woken["train"].output == "499999500000\n", woken["train"]
     assert woken["ready"].reason == "reached" and woken["halfway"].reason == "reached"
-    assert "4 items processed" in kernel_wait.as_text(woken["halfway"].state["watches"]["halfway"]["output"])
+    assert "4 items processed" in loommux.as_text(woken["halfway"].state["watches"]["halfway"]["output"])
     remote = woken["远程 pipeline"]
     assert remote.reason == "quiet", remote
-    assert kernel_wait.as_text(remote.state["watches"]["pipeline"]["output"]).splitlines()[-1] == "waiting for approval to publish"
+    assert loommux.as_text(remote.state["watches"]["pipeline"]["output"]).splitlines()[-1] == "waiting for approval to publish"
     for label in ("train", "ready", "halfway", "远程 pipeline"):
         tell(f"{label}：{at[label]:.2f} s 醒来，{woken[label].reason}")
     tell("隔着门的观察者看到管线停在：waiting for approval to publish")
 
-    await kernel_wait.cell(build, "pipeline.approval.set()")
-    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("pipeline"), timeout=10)
+    await loommux.cell(build, "pipeline.approval.set()")
+    woke = await loommux.wait(build, loommux.watch_finished("pipeline"), timeout=10)
     assert woke.reason == "reached" and woke.state["watches"]["pipeline"]["status"] == "ok"
-    assert "{'processed': 8}" in kernel_wait.as_text(woke.state["watches"]["pipeline"]["output"])
+    assert "{'processed': 8}" in loommux.as_text(woke.state["watches"]["pipeline"]["output"])
     tell("批准以后 pipeline 结束，返回值 {'processed': 8}")
 
     # 静默是等的那件事的动静：一个监视每 0.25 秒说一句，前台一格一声不吭；等这一格的人照样在静默闹钟处醒来。监视与前台
     # 这一格都停在旅程打开的门上：静默响的时候它们一定都还在，用时只说给看的人，不断言。
     chatting, hushed = Path(work) / "gate-chatter", Path(work) / "gate-hushed"
-    await kernel_wait.cell(
+    await loommux.cell(
         build,
         "import os\nasync def chatter():\n    line = 0\n"
         f"    while not os.path.exists({str(chatting)!r}):\n        print('chatter', line)\n        line += 1\n        await anyio.sleep(0.25)\n"
         "watches.start('chatter', chatter())",
         timeout=1,
     )
-    talked = await kernel_wait.wait(
-        build, lambda state: kernel_wait.as_text(state["watches"]["chatter"]["output"]).count("\n") >= 2, timeout=10
-    )
+    talked = await loommux.wait(build, lambda state: loommux.as_text(state["watches"]["chatter"]["output"]).count("\n") >= 2, timeout=10)
     assert talked.reason == "reached", talked.state["watches"]
     began = time.perf_counter()
-    woke = await kernel_wait.cell(build, awaited_until(hushed), timeout=20, silence=1)
+    woke = await loommux.cell(build, awaited_until(hushed), timeout=20, silence=1)
     quiet_after = time.perf_counter() - began
     assert woke.reason == "quiet", woke
     chatter = woke.state["watches"]["chatter"]
-    assert chatter["status"] == "running" and kernel_wait.as_text(chatter["output"]).count("\n") >= 2, chatter
+    assert chatter["status"] == "running" and loommux.as_text(chatter["output"]).count("\n") >= 2, chatter
     tell(f"监视 chatter 在说话，前台一格不出声：{quiet_after:.2f} s 报 quiet（静默只看这一格）")
     hushed.touch()
     chatting.touch()
-    assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=10)).reason == "reached"
-    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("chatter"), timeout=10, on=kernel_wait.watch_part("chatter"))
+    assert (await loommux.wait(build, loommux.is_idle, timeout=10)).reason == "reached"
+    woke = await loommux.wait(build, loommux.watch_finished("chatter"), timeout=10, on=loommux.watch_part("chatter"))
     assert woke.reason == "reached", woke
 
 
@@ -311,7 +309,7 @@ finally:
 async def act_5_board(bench: Workbench, train: ObjectHandle[Any]) -> None:
     act("第五幕 看板：一张 top，守护者不交格子就知道每个 kernel 在干什么、占多少")
     board = await bench.client.get("board")
-    woke = await kernel_wait.wait(
+    woke = await loommux.wait(
         board,
         lambda state: all(state["kernels"].get(name, {}).get("memory_mib") is not None for name in ("build", "train")),
         timeout=10,
@@ -321,7 +319,7 @@ async def act_5_board(bench: Workbench, train: ObjectHandle[Any]) -> None:
     available = woke.state["machine"]["available_mib"]
     tell(f"看板上 build {rows['build']['memory_mib']} MiB、train {rows['train']['memory_mib']} MiB；这台机器可用 {available} MiB")
     ticket = str(await train.submit(HOG))
-    woke = await kernel_wait.wait(board, lambda state: (state["kernels"].get("train", {}).get("memory_mib") or 0) > 300, timeout=15)
+    woke = await loommux.wait(board, lambda state: (state["kernels"].get("train", {}).get("memory_mib") or 0) > 300, timeout=15)
     assert woke.reason == "reached", woke.state
     now = await snapshot(train)
     assert (now["status"], now["cell"]["ticket"]) == ("busy", ticket), now
@@ -333,7 +331,7 @@ async def act_5_board(bench: Workbench, train: ObjectHandle[Any]) -> None:
         f"读到这一生的 cgroup（连同格子起的子进程）{row['memory_mib']} MiB；格子槽位仍是 {ticket}"
     )
     await train.interrupt()
-    finished = await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=10)
+    finished = await loommux.wait(train, loommux.cell_finished(ticket), timeout=10)
     assert finished.state["cell"]["status"] == "error", finished
 
 
@@ -347,15 +345,15 @@ async def act_6_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
         tell(f"再交一格：{str(refused).split(': ', 1)[1]}")
     else:
         raise AssertionError("忙时应当拒收")
-    running = await kernel_wait.wait(train, lambda state: state["cell"]["status"] == "running", timeout=10)
+    running = await loommux.wait(train, lambda state: state["cell"]["status"] == "running", timeout=10)
     assert running.reason == "reached", running
     await train.interrupt()
-    woke = await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=10)
+    woke = await loommux.wait(train, loommux.cell_finished(ticket), timeout=10)
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
     assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
     tell(f"{ticket} 开始执行以后中断：{woke.state['cell']['error']!r}，kernel 回到 {woke.state['status']}")
     # 输出是终端的原料：程序写的颜色原样留在状态里（检查器照它画），醒来的那一页剥成看得见的字。
-    colored = await kernel_wait.cell(train, r'print("\x1b[31mred\x1b[0m and plain")', timeout=10)
+    colored = await loommux.cell(train, r'print("\x1b[31mred\x1b[0m and plain")', timeout=10)
     assert "\x1b[31mred\x1b[0m and plain" in colored.output, colored.output
     assert "red and plain" in repr(colored).splitlines() and "\x1b" not in repr(colored), repr(colored)
     tell("交一格打印红字：状态里留着转义码，醒来的那一页是“red and plain”")
@@ -363,12 +361,12 @@ async def act_6_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
 
 async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     act("第七幕 覆盖与历史：槽位只放此刻，这一生的历史在 kernel 里，守护者在外面翻")
-    failed = await kernel_wait.cell(build, "print('before the error')\n1/0")
+    failed = await loommux.cell(build, "print('before the error')\n1/0")
     assert failed.state["cell"]["status"] == "error", failed
     failed_ticket, failed_number = failed.state["cell"]["ticket"], failed.state["cell"]["number"]
     # 一格打印的都是它的产出：多长都整段在状态里；醒来的那一页交付有上界，超了换成提示语。
     rows, width = 12_000, len("row 00000 " + "." * 40 + "\n")
-    woke = await kernel_wait.cell(build, "for i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
+    woke = await loommux.cell(build, "for i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
     assert woke.reason == "reached" and woke.state["cell"]["status"] == "ok", woke
     assert len(woke.output) == rows * width, len(woke.output)
     assert woke.output.startswith("row 00000 ") and woke.output.endswith("row 11999 " + "." * 40 + "\n"), woke.output[-80:]
@@ -377,10 +375,10 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     # 原文还在：紧接着在 kernel 里读它（读之前经记录器的收件箱放路标，上一格一定已经写下）。
     number = woke.state["cell"]["number"]
     assert f"Outputs[{number}]" in repr(woke), repr(woke)
-    tail = await kernel_wait.cell(build, f"print(*Outputs[{number}].splitlines()[-2:], sep='\\n')")
+    tail = await loommux.cell(build, f"print(*Outputs[{number}].splitlines()[-2:], sep='\\n')")
     assert tail.output == "".join(f"row {i:05d} {'.' * 40}\n" for i in (11998, 11999)), tail.output
     tell(f"提示语指向 Outputs[{number}]：紧接着交一格读它的末尾两行，原文都在")
-    whole = await kernel_wait.cell(build, "%%loommux --full-output\nfor i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
+    whole = await loommux.cell(build, "%%loommux --full-output\nfor i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
     assert whole.state["cell"]["full_output"] and len(whole.output) == rows * width, whole.state["cell"]
     # 只数输出行：一格跑过一秒，旅程的秒表会在信封里说一句。
     page = repr(whole).splitlines()
@@ -391,7 +389,7 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     # 报错的那一格已经被覆盖：槽位上是后来那一格，它打印的与回溯在这一生的历史里。
     entry = await written(build, failed_ticket)
     assert entry["number"] == failed_number and entry["source"] == "print('before the error')\n1/0", entry
-    printed = kernel_wait.as_text(entry["output"])
+    printed = loommux.as_text(entry["output"])
     assert printed.startswith("before the error\n") and "ZeroDivisionError" in printed, printed[-200:]
     tell(
         f"被覆盖的 {failed_ticket} 是 In[{failed_number}]：history(ticket=…) 翻回它打印的一行与回溯，"
@@ -424,26 +422,26 @@ def training(done: Path) -> str:
 async def act_8_a_look(train: ObjectHandle[Any], work: str) -> None:
     act("第八幕 看一眼：走子壳，前台忙着照样看，不进历史")
     trained, looked = Path(work) / "gate-trained", Path(work) / "gate-looked"
-    await kernel_wait.cell(train, "progress = 'epoch 0/5'\n'before the looks'")
+    await loommux.cell(train, "progress = 'epoch 0/5'\n'before the looks'")
     ticket = str(await train.submit(training(trained)))
-    running = await kernel_wait.wait(train, lambda state: "epoch 1/5" in kernel_wait.as_text(state["output"]), timeout=10)
+    running = await loommux.wait(train, lambda state: "epoch 1/5" in loommux.as_text(state["output"]), timeout=10)
     assert running.reason == "reached", running
     began = time.perf_counter()
-    seen = await kernel_wait.look(train, "progress", timeout=5)
+    seen = await loommux.look(train, "progress", timeout=5)
     took = time.perf_counter() - began
     assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
     assert seen.output.startswith("'epoch ") and seen.state["status"] == "busy", seen
     tell(f"train 正在执行 {ticket}（同步训练），看一眼 progress：{seen.output.strip()}，{took:.2f} s 回来；kernel 仍是 busy")
     # 正在跑的那一格还没写进历史，记录器手上攒着它：看一眼读 Outputs，就是它此刻打到的地方。
     number = running.state["cell"]["number"]
-    printed = await kernel_wait.look(train, f"Outputs[{number}].splitlines()[-1]", timeout=5)
+    printed = await loommux.look(train, f"Outputs[{number}].splitlines()[-1]", timeout=5)
     assert printed.reason == "reached" and printed.output.startswith("'epoch "), printed
     tell(f"看一眼读正在跑的 In[{number}]：Outputs[{number}] 的最后一行是 {printed.output.strip()}")
     entries = await browse(train)
     assert (entries[-1]["ticket"], entries[-1]["output"]) == (ticket, None), entries[-1]
     assert entries[-2]["output"] == ["'before the looks'\n"], entries[-2]
     tell(f"kernel 忙着照样翻历史：正在跑的 {ticket} 是 In[{entries[-1]['number']}]，输出还没写进历史，在槽位上；前一格的输出在")
-    names = await kernel_wait.look(train, "%who str", timeout=5)
+    names = await loommux.look(train, "%who str", timeout=5)
     assert "progress" in names.output, names
     tell(f"再看一眼命名空间（%who str）：{names.output.strip()}")
     # 一眼卡住时槽位停在“正在看”，再看被拒；中断只落在主线程，管不到它。等它自己看完：它停在旅程打开的门上。
@@ -455,11 +453,11 @@ async def act_8_a_look(train: ObjectHandle[Any], work: str) -> None:
     else:
         raise AssertionError("上一眼没看完，下一眼却交进来了")
     looked.touch()
-    woke = await kernel_wait.wait(train, kernel_wait.glance_finished(slow), timeout=10, on=kernel_wait.glance_part)
+    woke = await loommux.wait(train, loommux.glance_finished(slow), timeout=10, on=loommux.glance_part)
     assert woke.reason == "reached" and woke.state["glance"]["status"] == "ok", woke
     trained.touch()
-    assert (await kernel_wait.wait(train, kernel_wait.cell_finished(ticket), timeout=15)).reason == "reached"
-    traces = await kernel_wait.cell(train, "print(repr(_), [line for line in In if line in ('progress', '%who str')])")
+    assert (await loommux.wait(train, loommux.cell_finished(ticket), timeout=15)).reason == "reached"
+    traces = await loommux.cell(train, "print(repr(_), [line for line in In if line in ('progress', '%who str')])")
     assert traces.output == "'before the looks' []\n", traces
     assert not any(entry["source"] in ("progress", "%who str") for entry in await browse(train)), "一眼进了历史"
     tell(f"训练结束以后看痕迹：_ 仍是 {traces.output.split(' [')[0]}，In 与这一生的历史里都没有那几眼")
@@ -467,7 +465,7 @@ async def act_8_a_look(train: ObjectHandle[Any], work: str) -> None:
 
 async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     act("第九幕 环境的话：开机文件装进的环境（旅程的秒表、体征）经 notice 说话，不混进输出")
-    woke = await kernel_wait.cell(build, "import time\ntime.sleep(1.2)\nprint('slept')")
+    woke = await loommux.cell(build, "import time\ntime.sleep(1.2)\nprint('slept')")
     assert woke.output == "slept\n", woke
     # 体征越线时随时会开口，所以按说话人认，不数条数。秒表说的是下界：这一格至少睡了 1.2 秒，机器慢只会更长。
     stopwatch = [notice for notice in woke.state["notices"] if notice.startswith("这一格跑了")]
@@ -475,8 +473,8 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     said = re.fullmatch(r"这一格跑了 (\d+\.\d) 秒", stopwatch[0])
     assert said is not None and float(said[1]) >= 1.2, stopwatch
     tell(f"输出 {woke.output.strip()!r}；秒表说：{stopwatch[0]}")
-    await kernel_wait.cell(build, "vitals.every = 1")
-    woke = await kernel_wait.cell(build, "1 + 1")
+    await loommux.cell(build, "vitals.every = 1")
+    woke = await loommux.cell(build, "1 + 1")
     pulse = [notice for notice in woke.state["notices"] if notice.startswith("· 体征｜")]
     assert woke.output == "2\n" and pulse, woke.state
     # 醒来时看到的那一页上就有它，不必去翻 state。
@@ -484,7 +482,7 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     assert pulse[0] in page[page.index("<notice>") :], repr(woke)
     tell(f"体征每格报一次平安：{pulse[0][:48]}…；输出只有 {woke.output.strip()!r}")
     # 环境的话有上界：一个说话者每格至多说多少 token。说超了是异常，换成一份指出说话与登记地方的报告。
-    woke = await kernel_wait.cell(build, "from kernel_wait import speaker\nsay = speaker('长话', budget=50)\nsay('一句很长的话 ' * 60)")
+    woke = await loommux.cell(build, "from loommux import speaker\nsay = speaker('长话', budget=50)\nsay('一句很长的话 ' * 60)")
     reports = [notice for notice in woke.state["notices"] if notice.startswith("⚠ 环境的话越过上界：「长话」")]
     assert len(reports) == 1 and "上界 50（登记时给的）" in reports[0], woke.state["notices"]
     assert "说话的地方：" in reports[0] and "登记的地方：" in reports[0] and "line 3" in reports[0], reports[0]
@@ -495,21 +493,21 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
 
 async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -> None:
     act("第十幕 意外：监视出错、被取消，进程自己退出，重启")
-    await kernel_wait.cell(build, "broken = Pipeline(items=6, needs_approval=False, break_at=2)\nwatches.start('broken', broken.run())")
-    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("broken"), timeout=10)
+    await loommux.cell(build, "broken = Pipeline(items=6, needs_approval=False, break_at=2)\nwatches.start('broken', broken.run())")
+    woke = await loommux.wait(build, loommux.watch_finished("broken"), timeout=10)
     broken = woke.state["watches"]["broken"]
     assert (broken["status"], broken["error"]) == ("error", "RuntimeError: item 2 is malformed")
-    assert "Traceback" in kernel_wait.as_text(broken["output"])
+    assert "Traceback" in loommux.as_text(broken["output"])
     tell(f"监视自己抛异常：{broken['status']}，{broken['error']!r}，回溯在它的输出里")
 
-    await kernel_wait.cell(build, "watches.start('forever', anyio.sleep_forever())", timeout=1)
-    await kernel_wait.cell(build, "watches['forever'].cancel()")
-    woke = await kernel_wait.wait(build, kernel_wait.watch_finished("forever"), timeout=10)
+    await loommux.cell(build, "watches.start('forever', anyio.sleep_forever())", timeout=1)
+    await loommux.cell(build, "watches['forever'].cancel()")
+    woke = await loommux.wait(build, loommux.watch_finished("forever"), timeout=10)
     assert woke.state["watches"]["forever"]["status"] == "cancelled"
     tell("在格子里取消监视：cancelled")
 
     old_pid = (await snapshot(train))["pid"]
-    woke = await kernel_wait.cell(train, "import os\nos._exit(3)")
+    woke = await loommux.cell(train, "import os\nos._exit(3)")
     assert (woke.reason, woke.state["status"], woke.state["cell"]["status"]) == ("reached", "dead", "lost"), woke
     assert woke.state["error"] == "进程自己退出了，退出码 3"
     tell(f"进程自己退出：kernel {woke.state['status']}，这一格 {woke.state['cell']['status']}，{woke.state['error']}")
@@ -523,19 +521,19 @@ async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -
     else:
         raise AssertionError("进程不在时应当拒收")
     await train.restart()
-    woke = await kernel_wait.wait(train, kernel_wait.is_idle, timeout=30, silence=30)
+    woke = await loommux.wait(train, loommux.is_idle, timeout=30, silence=30)
     assert woke.reason == "reached" and woke.state["pid"] not in (None, old_pid)
     assert await browse(train) == [], "重启以后旧一生的历史应当删掉"
-    again = await kernel_wait.cell(train, "import time\ntime.sleep(1.1)")
+    again = await loommux.cell(train, "import time\ntime.sleep(1.1)")
     assert any(notice.startswith("这一格跑了") for notice in again.state["notices"]), again.state
     assert again.state["cell"]["number"] == 1, again.state["cell"]
     tell(f"重启以后空闲，新进程号 {woke.state['pid']}；旧一生的历史随它删掉，新一格是 In[1]；开机文件又执行了一遍，环境照常说话")
 
-    await kernel_wait.cell(build, "watches.start('slow', anyio.sleep_forever())", timeout=1)
+    await loommux.cell(build, "watches.start('slow', anyio.sleep_forever())", timeout=1)
     await build.restart()
-    woke = await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30, silence=30)
+    woke = await loommux.wait(build, loommux.is_idle, timeout=30, silence=30)
     assert woke.state["watches"]["slow"]["status"] == "lost", woke.state["watches"]
-    again = await kernel_wait.cell(build, "print(type(watches).__name__)")
+    again = await loommux.cell(build, "print(type(watches).__name__)")
     assert again.output == "Watches\n"
     tell("重启丢掉正在跑的监视：slow 记为 lost；新进程里登记处已经回来")
 
@@ -548,7 +546,7 @@ async def act_11_the_door(door: str, build: ObjectHandle[Any]) -> None:
         assert answer.status_code == 200 and answer.headers["content-type"].startswith("text/plain"), answer.text[:300]
         ticket = (await snapshot(build))["cell"]["ticket"]
         # 同一刻在 IPython 里等这一格，显示出来的就是门交回的那一页：那一页只由 Python 画一处。
-        here = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket))
+        here = await loommux.wait(build, loommux.cell_finished(ticket))
         assert answer.text == repr(here), (answer.text[:300], repr(here)[:300])
         assert "输出已省略：" in answer.text and len(here.output.splitlines()) == rows, answer.text[:300]
         tell(f"POST /kernels/build/cell：交回 text/plain 的那一页，与 repr(Wakeup) 逐字相同；{rows:,} 行超了上界，换成提示语")
@@ -565,11 +563,11 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     board = await bench.client.get("board")
     await daemon.create("stale", cwd=work)
     stale = await bench.client.get("stale")
-    assert (await kernel_wait.wait(stale, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
+    assert (await loommux.wait(stale, loommux.is_idle, timeout=30, silence=30)).reason == "reached"
     opened = (await snapshot(stale))["touched"]
 
     async def row_until(check: Callable[[Mapping[str, Any]], bool]) -> dict[str, Any]:
-        woke = await kernel_wait.wait(board, lambda state: check(state["kernels"].get("stale", {})), timeout=10)
+        woke = await loommux.wait(board, lambda state: check(state["kernels"].get("stale", {})), timeout=10)
         assert woke.reason == "reached", woke.state["kernels"].get("stale")
         return woke.state["kernels"]["stale"]
 
@@ -582,16 +580,16 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     running = await row_until(lambda row: row.get("running") is True)
     assert running["touched"] > opened and running["cell"] == ticket, running
     ran.touch()
-    finished = await kernel_wait.wait(stale, kernel_wait.cell_finished(ticket), timeout=10)
+    finished = await loommux.wait(stale, loommux.cell_finished(ticket), timeout=10)
     seen = (await row_until(lambda row: row.get("running") is False))["touched"]
     assert seen == finished.state["touched"] == running["touched"], (seen, finished.state["touched"])
     tell(f"交一格：最后操作走到 {seen:%H:%M:%S}，跑着时看板那一行 running；格子跑完不改最后操作")
 
     # 页面勾选以后、按下回收之前，有人看了一眼：带着先前看到的那一刻去收，kernel 拒绝，什么都不改。
-    await kernel_wait.look(stale, "1 + 1", timeout=10)
+    await loommux.look(stale, "1 + 1", timeout=10)
     try:
         await stale.recycle(seen=seen)
-    except kernel_wait.OperatedSinceError as refused:
+    except loommux.OperatedSinceError as refused:
         tell(f"看到以后有人看了一眼，带着旧的那一刻回收：{refused}")
     else:
         raise AssertionError("最后操作已经变了，回收应当被拒")
@@ -603,7 +601,7 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     pick = next(pick for pick in picks if pick["name"] == "stale")
     assert pick["touched"] == current, (pick, current)
     await stale.recycle(seen=pick["touched"])
-    gone = await kernel_wait.wait(board, lambda state: "stale" not in state["kernels"], timeout=10)
+    gone = await loommux.wait(board, lambda state: "stale" not in state["kernels"], timeout=10)
     assert gone.reason == "reached" and "stale" not in await directory(bench.client), gone.state
     tell("照筛选挑出 stale（board.select），带着它交回的那一刻回收：收掉了，目录与看板上都没有 stale")
 
@@ -612,7 +610,7 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
     assert (await snapshot(daemon))["recycle_when"] == {"undeclared": policy}
     try:
         await daemon.set_recycle_when("undeclared", {"idle_minutes": None, "away_minutes": None, "running": "exclude"})
-    except kernel_wait.TimelessPolicyError as refused:
+    except loommux.TimelessPolicyError as refused:
         timeless = str(refused)
     else:
         raise AssertionError("没有时间的筛选存不成自动回收")
@@ -624,15 +622,15 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
 
 # train 里的一格：领一个 kernel 放进自己的组（train/helper），等它启动好，交一格。用的是 kernel 里的 Kernels 与原来那一套函数。
 SIBLING = """%%loommux --wait 60 --silence 60
-import kernel_wait
+import loommux
 helper = await Kernels.create("helper", parent=Kernels.name)
-await kernel_wait.wait(helper, kernel_wait.is_idle, timeout=30, silence=30)
-print(Kernels.name, helper.descriptor.object_id, (await kernel_wait.cell(helper, "21 * 2")).output, end="")
+await loommux.wait(helper, loommux.is_idle, timeout=30, silence=30)
+print(Kernels.name, helper.descriptor.object_id, (await loommux.cell(helper, "21 * 2")).output, end="")
 """
 
 # 等 helper 登记成监视：这一格马上结束，交它的调用在外面等它登记的 helper；helper 醒来那一页是监视的返回值。
 SIBLING_WATCH = """%%loommux --wait 60 --silence 60
-watches.start("helper", kernel_wait.cell(helper, "import time; time.sleep(1); print('hi from helper')"));
+watches.start("helper", loommux.cell(helper, "import time; time.sleep(1); print('hi from helper')"));
 """
 
 # helper 的组里再开一个：组可以套组，身份是 train/helper/probe。
@@ -641,29 +639,29 @@ NESTED = "probe = await Kernels.create('probe', parent=helper.descriptor.object_
 
 async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> None:
     act("第十三幕 kernel 里管别的 kernel：守护者把名字与地址交给每一生，Kernels 连回来")
-    woke = await kernel_wait.cell(train, SIBLING)
+    woke = await loommux.cell(train, SIBLING)
     assert woke.state["cell"]["status"] == "ok" and woke.output == "train train/helper 42\n", woke
     helper = await bench.client.get("train/helper")
     assert (await snapshot(helper))["cwd"] == (await snapshot(train))["cwd"]
     tell("train 里 Kernels.create('helper', parent=Kernels.name)：领到一台放进自己的组，身份 train/helper，工作目录随 train，交回 42")
 
-    woke = await kernel_wait.cell(train, SIBLING_WATCH)
+    woke = await loommux.cell(train, SIBLING_WATCH)
     cell, watch = woke.state["cell"], woke.state["watches"]["helper"]
     assert cell["status"] == "ok" and watch["status"] == "ok", woke
     # 这一格在 helper 跑完之前就结束了，train 的主壳随即空着；helper 那一页进了监视的输出。
     assert cell["finished"] < watch["finished"], (cell, watch)
-    assert re.match(r"In \[\d+\] · \d+(\.\d)? m?s:\nhi from helper\n", kernel_wait.as_text(watch["output"])), watch["output"]
+    assert re.match(r"In \[\d+\] · \d+(\.\d)? m?s:\nhi from helper\n", loommux.as_text(watch["output"])), watch["output"]
     page = repr(woke).splitlines()
     assert any(line.startswith("watch helper · ") for line in page) and "hi from helper" in page, repr(woke)
     tell("等 helper 登记成监视：这一格马上结束，交它的调用在外面等它；醒来那一页里套着 helper 醒来的那一页")
 
-    woke = await kernel_wait.cell(train, NESTED)
+    woke = await loommux.cell(train, NESTED)
     assert woke.state["cell"]["status"] == "ok", woke
     probe = await bench.client.get("train/helper/probe")
-    await kernel_wait.cell(train, "await helper.recycle()")
+    await loommux.cell(train, "await helper.recycle()")
     # 回收 helper 带走它整组：probe 随之回收，不必一台台去收。
-    assert (await kernel_wait.wait(probe, lambda _state: False, timeout=30, silence=30)).reason == "ended"
-    gone = await kernel_wait.wait(
+    assert (await loommux.wait(probe, lambda _state: False, timeout=30, silence=30)).reason == "ended"
+    gone = await loommux.wait(
         await bench.client.get("board"), lambda state: not any(name.startswith("train/") for name in state["kernels"]), timeout=10
     )
     assert gone.reason == "reached" and sorted(await directory(bench.client)) == ["board", "build", "daemon", "presence", "train"], (
@@ -675,7 +673,7 @@ async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> N
 async def act_14_closing(bench: Workbench, build: ObjectHandle[Any], remote_build: ObjectHandle[Any]) -> int:
     act("第十四幕 收摊：回收一个 kernel，再关掉守护者")
     # 开发服务器式的进程：新会话里的 shell 再派生一个。它逃出了 kernel 的进程组，从前回收以后还活着。
-    server = await kernel_wait.cell(
+    server = await loommux.cell(
         build, "import subprocess\nprint(subprocess.Popen(['sh', '-c', 'sleep 600 & wait'], start_new_session=True).pid)"
     )
     server_pid = int(server.output)
@@ -687,18 +685,18 @@ async def act_14_closing(bench: Workbench, build: ObjectHandle[Any], remote_buil
         watching_now.set()
         return False
 
-    woken: list[kernel_wait.Wakeup] = []
+    woken: list[loommux.Wakeup] = []
     async with anyio.create_task_group() as tasks:
 
         async def watching() -> None:
-            woken.append(await kernel_wait.wait(remote_build, never_but_noted, timeout=60, silence=60))
+            woken.append(await loommux.wait(remote_build, never_but_noted, timeout=60, silence=60))
 
         tasks.start_soon(watching)
         await watching_now.wait()
         await build.recycle()
     assert woken[0].reason == "ended", woken
     assert sorted(await directory(bench.client)) == ["board", "daemon", "presence", "train"]
-    gone = await kernel_wait.wait(await bench.client.get("board"), lambda state: "build" not in state["kernels"], timeout=10)
+    gone = await loommux.wait(await bench.client.get("board"), lambda state: "build" not in state["kernels"], timeout=10)
     assert gone.reason == "reached", gone.state
     try:
         with anyio.fail_after(5):
@@ -713,8 +711,8 @@ async def act_14_closing(bench: Workbench, build: ObjectHandle[Any], remote_buil
 async def epilogue_daemon_process() -> None:
     act("尾声 守护进程：同一个守护者托在进程里，隔着门用同样的句柄")
     # 服务器的日志写进一个临时文件：不搅进旁白，守护进程异常退出时随断言一起交出来。
-    with tempfile.TemporaryFile() as log, tempfile.TemporaryDirectory(prefix="kernel-wait-story-") as root:
-        command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(Path(root), ENVIRONMENT)), "--announce"]
+    with tempfile.TemporaryFile() as log, tempfile.TemporaryDirectory(prefix="loommux-story-") as root:
+        command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(Path(root), ENVIRONMENT)), "--announce"]
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
             # 收掉守护进程放在 finally：任何一条断言失败都先收掉它再浮出来；否则 Process.aclose 一直等一个没人叫它退出的进程。
             try:
@@ -722,15 +720,15 @@ async def epilogue_daemon_process() -> None:
                 # 端口由系统挑，地址由守护进程报出来；报出来时它已经在听，所以不去探端口。
                 with anyio.fail_after(30):
                     address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
-                tell(f"kernel-wait serve --config（port = 0）--announce：报出地址 {address}")
+                tell(f"loommux serve --config（port = 0）--announce：报出地址 {address}")
                 async with (
                     httpx.AsyncClient(trust_env=False) as http,
                     PythonClient.remote(address, client=http) as client,
                 ):
                     await (await client.get("daemon")).create("lab")
                     lab = await client.get("lab")
-                    assert (await kernel_wait.wait(lab, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
-                    woke = await kernel_wait.cell(lab, "import os\nprint(os.getpid())")
+                    assert (await loommux.wait(lab, loommux.is_idle, timeout=30, silence=30)).reason == "reached"
+                    woke = await loommux.cell(lab, "import os\nprint(os.getpid())")
                     assert woke.state["cell"]["status"] == "ok", woke
                     kernel_pid = int(woke.output)
                 await only_bash(address)
@@ -743,17 +741,17 @@ async def epilogue_daemon_process() -> None:
     try:
         os.kill(kernel_pid, 0)
     except ProcessLookupError:
-        tell(f"kernel-wait serve：远程申请 lab、交一格；Ctrl+C 以后进程以 {code} 退出，lab 的进程 {kernel_pid} 随之不在")
+        tell(f"loommux serve：远程申请 lab、交一格；Ctrl+C 以后进程以 {code} 退出，lab 的进程 {kernel_pid} 随之不在")
     else:
         raise AssertionError(f"守护进程退出以后 lab 的进程 {kernel_pid} 还活着")
 
 
 async def only_bash(address: str) -> None:
-    """只有一个 Bash 的 Agent：每一步都是一条 kernel-wait 命令、一个新进程，什么都不留，每次带上地址与名字。"""
+    """只有一个 Bash 的 Agent：每一步都是一条 loommux 命令、一个新进程，什么都不留，每次带上地址与名字。"""
 
     async def run(*args: str, stdin: str | None = None) -> tuple[int, str]:
         done = await anyio.run_process(
-            [sys.executable, "-m", "kernel_wait", "--url", address, *args],
+            [sys.executable, "-m", "loommux", "--url", address, *args],
             input=None if stdin is None else stdin.encode(),
             check=False,
         )
@@ -765,7 +763,7 @@ async def only_bash(address: str) -> None:
     code, page = await run("wait", "shell", "--wait", "30", "--silence", "30")
     assert code == 0 and page.startswith("kernel 空闲，这一生还没交过格子"), page
     # 闹钟先响：那一页说还在跑，命令照样以 0 回来；接着等不带票号。这一格停在旅程打开的门上，闹钟一定先响。
-    with tempfile.TemporaryDirectory(prefix="kernel-wait-story-gate-") as gates:
+    with tempfile.TemporaryDirectory(prefix="loommux-story-gate-") as gates:
         door = Path(gates) / "done"
         code, page = await run("cell", "shell", "--wait", "0.5", stdin=held_until(door) + "print('done')\n")
         assert code == 0 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", page.splitlines()[0]), page
@@ -782,8 +780,8 @@ async def only_bash(address: str) -> None:
 
 async def epilogue_daemon_killed() -> None:
     act("尾声 守护进程被 SIGKILL：来不及收尾，每一生自己收掉")
-    with tempfile.TemporaryFile() as log, tempfile.TemporaryDirectory(prefix="kernel-wait-story-") as root:
-        command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(Path(root))), "--announce"]
+    with tempfile.TemporaryFile() as log, tempfile.TemporaryDirectory(prefix="loommux-story-") as root:
+        command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(Path(root))), "--announce"]
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=log) as server:
             assert server.stdout is not None
             with anyio.fail_after(30):
@@ -794,8 +792,8 @@ async def epilogue_daemon_killed() -> None:
             ):
                 await (await client.get("daemon")).create("orphan")
                 orphan = await client.get("orphan")
-                assert (await kernel_wait.wait(orphan, kernel_wait.is_idle, timeout=30, silence=30)).reason == "reached"
-                woke = await kernel_wait.cell(
+                assert (await loommux.wait(orphan, loommux.is_idle, timeout=30, silence=30)).reason == "reached"
+                woke = await loommux.cell(
                     orphan,
                     "import os, subprocess\nprint(os.getpid(), subprocess.Popen(['sleep', '300'], start_new_session=True).pid)",
                 )
@@ -818,12 +816,12 @@ async def epilogue_daemon_killed() -> None:
 async def main() -> None:
     began = time.perf_counter()
     before = {path.name for path in Path.cwd().iterdir()}
-    with tempfile.TemporaryDirectory(prefix="kernel-wait-story-") as work:
+    with tempfile.TemporaryDirectory(prefix="loommux-story-") as work:
         bench = await Workbench.start()
         try:
             # 先开门，再把门的地址交给守护者（docs/how-to/host.rst）：kernel 里的 Kernels 连它。
-            door = (await bench.serve(port=0, app=kernel_wait.create_app)).address
-            await bench.enter(partial(kernel_wait.daemon, startup=[VITALS, ENVIRONMENT], url=door))
+            door = (await bench.serve(port=0, app=loommux.create_app)).address
+            await bench.enter(partial(loommux.daemon, startup=[VITALS, ENVIRONMENT], url=door))
             # 回环地址直连：不读环境里的代理设置。
             connection = await Workbench.connect(door, http=lambda: httpx.AsyncClient(trust_env=False))
             remote_build: ObjectHandle[Any] | None = None

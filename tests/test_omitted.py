@@ -3,14 +3,14 @@
 提示语按读的人的处境分路，“这一次就要完整读”那一句写着一段现成的代码。这里起真实的守护者、门与 kernel，从醒来那一页的
 提示语里把那段代码与它指的门（交一格、看一眼）原样抠出来，照它做，核对交回的是全文：提示语改了措辞、指错了地方，这几条当场失败。
 
-证明的规格：:ref:`醒来那一页 <kernel-wait 规格::醒来那一页>`。
+证明的规格：:ref:`醒来那一页 <loommux 规格::醒来那一页>`。
 """
 
 import re
 
 import pytest
 
-import kernel_wait
+import loommux
 
 # 3,000 行、每行四十多个字：远超 8,192 token，一定换成提示语。照提示语 print 出来的原文，末尾多 print 自己的一个换行。
 BIG = 'for i in range(3000): print(f"line {i:04d} " + "x" * 40)'
@@ -35,14 +35,14 @@ async def test_a_cell_over_the_limit_is_read_whole_by_the_cell_its_prompt_gives(
     # 提示语出现时那一格已经跑完，主壳空着：路走交一格，读它的这一格进历史也无妨。
     async with daemon() as hosted:
         build = await hosted.kernel()
-        page = repr(await kernel_wait.cell(build, BIG, timeout=30, silence=30))
+        page = repr(await loommux.cell(build, BIG, timeout=30, silence=30))
         assert "输出已省略：3,000 行" in page, page
         door, code = _this_time(page)
         assert door == "交一格", page
-        woke = await kernel_wait.cell(build, code, timeout=30, silence=30)
+        woke = await loommux.cell(build, code, timeout=30, silence=30)
         assert woke.output == WHOLE + "\n"
         # 只读 Outputs[n]、不写格子头，交回的那一页又被换成提示语：两样要写在一起。
-        again = repr(await kernel_wait.cell(build, "print(Outputs[1])", timeout=30, silence=30))
+        again = repr(await loommux.cell(build, "print(Outputs[1])", timeout=30, silence=30))
         assert "输出已省略" in again, again
 
 
@@ -50,11 +50,11 @@ async def test_a_cell_over_the_limit_is_read_whole_by_the_cell_its_prompt_gives(
 async def test_a_look_over_the_limit_is_read_whole_by_looking_again_as_its_prompt_says(daemon) -> None:
     async with daemon() as hosted:
         build = await hosted.kernel()
-        page = repr(await kernel_wait.look(build, BIG, timeout=30, silence=30))
+        page = repr(await loommux.look(build, BIG, timeout=30, silence=30))
         assert "输出已省略：3,000 行" in page, page
         door, header = _this_time(page)
         assert (door, header) == ("再看一眼", "%%loommux --full-output")
-        woke = await kernel_wait.look(build, f"{header}\n{BIG}", timeout=30, silence=30)
+        woke = await loommux.look(build, f"{header}\n{BIG}", timeout=30, silence=30)
         assert woke.output == WHOLE
 
 
@@ -64,12 +64,12 @@ async def test_a_watch_over_the_limit_is_read_whole_through_the_watch_itself(dae
     async with daemon(door=True) as hosted:
         build = await hosted.kernel()
         start = f"async def chatty():\n    {BIG}\nwatches.start('chatty', chatty());"
-        page = repr(await kernel_wait.cell(build, start, watches=("chatty",), timeout=30, silence=30))
+        page = repr(await loommux.cell(build, start, watches=("chatty",), timeout=30, silence=30))
         assert "watch chatty" in page and "输出已省略：3,000 行" in page, page
         # 再交一格它就退场，原文读不到了：路走看一眼。
         door, code = _this_time(page)
         assert door == "看一眼", page
-        woke = await kernel_wait.look(build, code, timeout=30, silence=30)
+        woke = await loommux.look(build, code, timeout=30, silence=30)
         assert woke.output == WHOLE + "\n"
 
 
@@ -78,10 +78,10 @@ async def test_a_watch_replaced_under_its_name_says_so_instead_of_reading_the_ne
     async with daemon(door=True) as hosted:
         build = await hosted.kernel()
         first = "async def say(word):\n    print(word)\nold = watches.start('w', say('old'));"
-        await kernel_wait.cell(build, first, watches=("w",), timeout=30, silence=30)
-        await kernel_wait.cell(build, "watches.start('w', say('new'));", watches=("w",), timeout=30, silence=30)
+        await loommux.cell(build, first, watches=("w",), timeout=30, silence=30)
+        await loommux.cell(build, "watches.start('w', say('new'));", watches=("w",), timeout=30, silence=30)
         # 在看一眼里读：再交一格，结束的 w 可能随之退场（它在那一格里结束时）；看一眼不交格子。
-        woke = await kernel_wait.look(
+        woke = await loommux.look(
             build,
             "print(await watches['w'].output(), end='')\ntry:\n    await old.output()\nexcept LookupError as e:\n    print(e)",
             timeout=30,

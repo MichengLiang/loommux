@@ -12,11 +12,11 @@ from typing import Any
 import anyio
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
-from kernel_wait.contract.names import PRESENCE_ID
-from kernel_wait.door.attendance import attending, until_gone
-from kernel_wait.keeper.application import _kernel_life
-from kernel_wait.keeper.kernel import Kernel
-from kernel_wait.keeper.presence import Arrived, Left, Presence
+from loommux.contract.names import PRESENCE_ID
+from loommux.door.attendance import attending, until_gone
+from loommux.keeper.application import _kernel_life
+from loommux.keeper.kernel import Kernel
+from loommux.keeper.presence import Arrived, Left, Presence
 
 
 async def until(handle: ObjectHandle[Any], predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
@@ -54,7 +54,7 @@ async def test_a_declaration_ends_with_its_life_and_a_new_life_starts_undeclared
 
 async def test_attending_lets_go_however_the_stretch_ends_and_until_gone_says_why() -> None:
     # 按住的人各有各的传输：attend 的连接断开、MCP 门的流合上或换默认都是取消；“走了”在每一种结束里都投
-    # （kernel_wait/door/attendance.py）。
+    # （loommux/door/attendance.py）。
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         presence = objects.open(PRESENCE_ID, Presence(life_of=partial(_kernel_life, runtime, objects)))
         runtime.attach(runtime.directory(), into=presence._directory)

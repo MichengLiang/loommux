@@ -1,8 +1,8 @@
-# kernel-wait
+# loommux
 
 ## 总览
 
-kernel-wait：IPython 的 Agent 前端。
+loommux：IPython 的 Agent 前端。
 
 人坐在 IPython 前用它：敲一格，看着它跑，随手查一个变量，往回翻旧输出，图就画在眼前。你经工具调用用它，节奏不同：
 组织好一个意图，交一格，读交回来的那一页，更新你对状态的认识，再行动。kernel 还是那台持久的 IPython kernel，变量、
@@ -30,7 +30,7 @@ Ctrl+C
 另开一本笔记本做实验
    开一个子 kernel（kernel 里的 ``Kernels``），在那里做，用完回收。
 余光里的动静
-   环境有话说时（例如内存紧），装在 ``<notice>`` 里，跟在那一页最后；kernel 里的代码要对你说话，用 ``kernel_wait.notify``。
+   环境有话说时（例如内存紧），装在 ``<notice>`` 里，跟在那一页最后；kernel 里的代码要对你说话，用 ``loommux.notify``。
    活过了等待、没人拍板的监视也在这里亮 ``⏰``，直到你等它、再约或取消；没人等到的结局在这里以 ``📬`` 送一次。
 
 **醒来那一页。**一格一段，第一行是它的全部元信息：
@@ -42,48 +42,48 @@ Ctrl+C
 
 等的监视各一段，第一行是 ``watch <名字> · <耗时>``。
 
-细节在对象上：``watches?``、``Outputs?``、``help(Kernels)``；守护者那一侧的命令，``import kernel_wait`` 以后
-``help(kernel_wait.Kernel)``、``help(kernel_wait.Daemon)``。
+细节在对象上：``watches?``、``Outputs?``、``help(Kernels)``；守护者那一侧的命令，``import loommux`` 以后
+``help(loommux.Kernel)``、``help(loommux.Daemon)``。
 
 ## 操作指南
 
 ### 托管守护者，领 kernel
 
 守护者是一个宿主持有的应用。在 IPython 里交给 Hypermorph 的 Workbench 托管：它住在 Workbench 自己的线程里，跨格子活着，托管它的
-kernel 跑一个阻塞的格子，它照常读消息、照常回答。kernel-wait 是 workbench 工作区的成员，任何一个 workbench kernel 里都能直接托管。
+kernel 跑一个阻塞的格子，它照常读消息、照常回答。loommux 是 workbench 工作区的成员，任何一个 workbench kernel 里都能直接托管。
 
 .. code-block:: python
 
    from functools import partial
 
    from hypermorph import Workbench
-   import kernel_wait
+   import loommux
 
    bench = await Workbench.start()
-   door = await bench.serve(port=8811, app=kernel_wait.create_app)
-   await bench.enter(partial(kernel_wait.daemon, url=door.address))
+   door = await bench.serve(port=8811, app=loommux.create_app)
+   await bench.enter(partial(loommux.daemon, url=door.address))
 
-门的地址上装的是 ``kernel_wait.create_app`` 的全部：根地址是 kernel-wait 的页面（先 ``just web`` 构建），``/inspector`` 是
+门的地址上装的是 ``loommux.create_app`` 的全部：根地址是 loommux 的页面（先 ``just web`` 构建），``/inspector`` 是
 Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent
 读到的那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
-宿主只会说 MCP 的 Agent 要连 ``/mcp/`` 时，造一个 MCP 门，同一个对象交给门与守护者两边（``kernel-wait serve`` 总带着它；
+宿主只会说 MCP 的 Agent 要连 ``/mcp/`` 时，造一个 MCP 门，同一个对象交给门与守护者两边（``loommux serve`` 总带着它；
 怎样连见下文“让只会说 MCP 的宿主连上”，Agent 怎样用见“宿主只会说 MCP 时：MCP 门”）：
 
 .. code-block:: python
 
-   mcp = kernel_wait.McpDoor()
-   door = await bench.serve(port=8811, app=partial(kernel_wait.create_app, mcp=mcp))
-   await bench.enter(partial(kernel_wait.daemon, url=door.address, mcp=mcp))
+   mcp = loommux.McpDoor()
+   door = await bench.serve(port=8811, app=partial(loommux.create_app, mcp=mcp))
+   await bench.enter(partial(loommux.daemon, url=door.address, mcp=mcp))
 
 门先开，它的地址（``door.address``）绑给守护者：守护者拉起每个 kernel 时把地址与 kernel 的名字写进它的环境，kernel 里连回
-守护者、管别的 kernel 就靠它们。不需要门时写 ``await bench.enter(kernel_wait.daemon)``，kernel 里就没有地址。
+守护者、管别的 kernel 就靠它们。不需要门时写 ``await bench.enter(loommux.daemon)``，kernel 里就没有地址。
 
 每个 kernel 开机与重启时都要执行的文件（例如体征），用 ``functools.partial`` 绑给 ``daemon`` 的 ``startup``：
 
 .. code-block:: python
 
-   await bench.enter(partial(kernel_wait.daemon, url=door.address, startup=["/home/t103o/workbench/.aktant/vitals_ipython/api.py"]))
+   await bench.enter(partial(loommux.daemon, url=door.address, startup=["/home/t103o/workbench/.aktant/vitals_ipython/api.py"]))
 
 #### 领一个 kernel
 
@@ -92,7 +92,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
    daemon = await bench.client.get("daemon")
    await daemon.create("build", cwd="/home/t103o/workbench/projects/x")
    build = await bench.client.get("build")     # 名字就是身份
-   await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)
+   await loommux.wait(build, loommux.is_idle, timeout=30)
 
 ``create`` 立即返回，kernel 这时在启动中；等到空闲再交格子。进程起不来时 kernel 变成“没能启动”，原因在它的 ``error`` 里。
 
@@ -117,13 +117,13 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
 #### 隔着网络用同一个守护者
 
-守护进程是 ``kernel-wait serve``（或 ``python -m kernel_wait serve``）。它的值写在配置目录里：从工作目录往上找最近的
-``.loommux/``，或 ``--config DIR`` 点名一个；没有时听 ``127.0.0.1:8811``。``kernel-wait init`` 建一个带注释的：
+守护进程是 ``loommux serve``（或 ``python -m loommux serve``）。它的值写在配置目录里：从工作目录往上找最近的
+``.loommux/``，或 ``--config DIR`` 点名一个；没有时听 ``127.0.0.1:8811``。``loommux init`` 建一个带注释的：
 
 .. code-block:: sh
 
-   kernel-wait init            # 在这里建 .loommux/：config.py（每一项都注释着）、startup/、.gitignore
-   kernel-wait serve           # 往上找到它
+   loommux init            # 在这里建 .loommux/：config.py（每一项都注释着）、startup/、.gitignore
+   loommux serve           # 往上找到它
 
 ``config.py`` 里写听在哪里（``host``、``port``）、自动回收的初值（``recycle_when``）、终端日志的级别与日志文件的去处
 （``log_level``、``log_dir``、``log_keep_days``，文件默认在 ``.loommux/logs/daemon.jsonl``，按天滚动）；``startup/`` 里放开机文件。
@@ -140,17 +140,17 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 
 #### 让只会说 MCP 的宿主连上
 
-守护者开着（``kernel-wait serve``，默认听 ``127.0.0.1:8811``，MCP 门总带着）。在 Claude Code 里登记它：
+守护者开着（``loommux serve``，默认听 ``127.0.0.1:8811``，MCP 门总带着）。在 Claude Code 里登记它：
 
 .. code-block:: sh
 
-   claude mcp add --transport http kernel-wait http://127.0.0.1:8811/mcp/
+   claude mcp add --transport http loommux http://127.0.0.1:8811/mcp/
 
 或者写进项目的 ``.mcp.json``：
 
 .. code-block:: json
 
-   {"mcpServers": {"kernel-wait": {"type": "http", "url": "http://127.0.0.1:8811/mcp/"}}}
+   {"mcpServers": {"loommux": {"type": "http", "url": "http://127.0.0.1:8811/mcp/"}}}
 
 IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两边（本篇开头）。
 
@@ -179,7 +179,7 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
    for pick in await board.select("undeclared", idle):    # 没人声明过在场的一组；另一组见下文“在场”
        try:
            await (await bench.client.get(pick["name"])).recycle(seen=pick["touched"])
-       except kernel_wait.OperatedSinceError as refused:
+       except loommux.OperatedSinceError as refused:
            print(pick["name"], refused)   # 你看到以后又有人用过它
 
 ``seen`` 带上你看到的最后操作：这期间有人用过它，kernel 拒绝回收（``OperatedSinceError``），什么都不改。不给 ``seen`` 就是
@@ -198,11 +198,11 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
    away = {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}   # 这一家没人按住、离开超过 30 分钟
    await board.select("declared", away)
 
-``away_minutes`` 只对 ``declared`` 一组：对 ``undeclared`` 写了它，守护者拒收（``kernel_wait.AwayUndeclaredError``）。两项时间
+``away_minutes`` 只对 ``declared`` 一组：对 ``undeclared`` 写了它，守护者拒收（``loommux.AwayUndeclaredError``）。两项时间
 都写是“且”。
 
 常驻的参与者（MCP 门、挂在后台的进程）不必定时点：按住门上的 ``POST /kernels/{name}/attend``，连接开着就算有人在，断开的
-那一刻就算走了，不用它说一声“松开”。命令行是 ``kernel-wait attend build &``，curl 是
+那一刻就算走了，不用它说一声“松开”。命令行是 ``loommux attend build &``，curl 是
 ``curl -N -X POST http://127.0.0.1:8811/kernels/build/attend``。kernel 被回收时，按住的一方收到一条 ``ended``，连接随之结束。
 
 有组的 kernel 按整组判：收掉它会带走整组，所以它的最后操作取组里最晚的那一次，组里有一个在跑就算在跑。主刀的主 kernel
@@ -211,10 +211,10 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 ##### 自动回收
 
 自动回收就是把筛选存下来，每组至多一条，由守护者一直照着收，默认关。托管时打开：
-``partial(kernel_wait.daemon, recycle_when={"undeclared": {"idle_minutes": 180, "away_minutes": None, "running": "exclude"}, "declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}})``，
+``partial(loommux.daemon, recycle_when={"undeclared": {"idle_minutes": 180, "away_minutes": None, "running": "exclude"}, "declared": {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}})``，
 或守护进程的 ``config.py`` 里写同一个字典 ``recycle_when = {…}``；运行中
 ``await daemon.set_recycle_when("declared", 筛选)`` 换掉一组的那一条，``await daemon.set_recycle_when("declared")`` 关掉它。
-存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``kernel_wait.TimelessPolicyError``）。守护者
+存下来的筛选必须写时间：没有时间，每个 kernel 一申请就合上，守护者拒收（``loommux.TimelessPolicyError``）。守护者
 用 ``recycle(seen=)`` 去收。没声明的一组只看最后操作：从不踩的 Agent 等人回话时手上的 kernel，到期照收；在场是信号不是
 保证，看到“离开 40 分钟”以后那位 Agent 回来了，照收。电脑睡了一夜，醒来时超过时限的在那一刻被收。
 
@@ -225,7 +225,7 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
 .. code-block:: python
 
-   woke = await kernel_wait.cell(build, "import report; report.build()")
+   woke = await loommux.cell(build, "import report; report.build()")
    woke                                         # 醒来那一页
 
 下面格子头的每个说法，在程序里都有对应的参数：
@@ -264,7 +264,7 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
 .. code-block:: python
 
-   woke = await kernel_wait.cell(build, '%%loommux --wait 900 --silence 120\nwatches.start("test", run_tests());')
+   woke = await loommux.cell(build, '%%loommux --wait 900 --silence 120\nwatches.start("test", run_tests());')
 
 这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。不写 ``--watch``，等的是这一格登记的全部，任何一个结束就醒；
 登记了几个、只想等其中几个，在格子头点名。这一格出错，或者点名的那个它没有登记，立刻醒。只认这一格登记的：同名的旧监视
@@ -275,8 +275,8 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
 .. code-block:: python
 
-   woke = await kernel_wait.wait(
-       build, kernel_wait.watch_finished("test"), timeout=3600, silence=600, on=kernel_wait.watch_part("test"),
+   woke = await loommux.wait(
+       build, loommux.watch_finished("test"), timeout=3600, silence=600, on=loommux.watch_part("test"),
    )
 
 格子头只说得出名字；唤醒条件要写成 Python、或者等的不是这一格登记的东西（别的格子登记的监视、kernel 空闲）时，用 ``wait``，
@@ -293,7 +293,7 @@ kernel 正在执行一格时，再交一格被拒（``CommandUnavailableError``�
 
 .. code-block:: python
 
-   seen = await kernel_wait.look(build, "progress")
+   seen = await loommux.look(build, "progress")
 
 前台正在执行一格、交不进格子时，用它看 kernel 里面：一个变量、一张命名空间（``%who``）、一份体征。醒来那一页画的是这一眼，
 交付的规矩同一格，格子头认 ``--full-output``、``--wait``、``--silence``。这扇门是用来看的：在这里写死循环，只能重启。
@@ -338,11 +338,11 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
 
 要裁一块细看，从 bundle 解出来：``PIL.Image.open(io.BytesIO(base64.b64decode(parts[3].data["image/png"])))``。
 
-醒来条件里读 kernel 对象状态上的输出，用 ``kernel_wait.as_text``：状态上的 ``output`` 是一串分段，不是字符串。
+醒来条件里读 kernel 对象状态上的输出，用 ``loommux.as_text``：状态上的 ``output`` 是一串分段，不是字符串。
 
 .. code-block:: python
 
-   await kernel_wait.wait(build, lambda state: "epoch 3" in kernel_wait.as_text(state["output"]), timeout=600)
+   await loommux.wait(build, lambda state: "epoch 3" in loommux.as_text(state["output"]), timeout=600)
 
 ### kernel 里：监视、环境的话与别的 kernel
 
@@ -396,7 +396,7 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   from kernel_wait import notify, speaker
+   from loommux import notify, speaker
 
    notify("⚠ 可用内存跌破 2G")
    say = speaker("训练进度", budget=50_000)
@@ -404,20 +404,20 @@ kernel 的命名空间里有 ``watches``：
 
 说的话进 kernel 对象的 ``notices``，醒来那一页装在 ``<notice>`` 信封里，不混进格子的输出。一个说话者在一格里默认至多说 8,192
 token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它在这一格说的话换成一份报告，像 traceback 一样列出说话与登记的地方。
-环境的代码也可以不导入 kernel-wait，照 workbench 的 notice 约定发一条展示消息（MIME 类型 ``application/vnd.workbench.notice``），
+环境的代码也可以不导入 loommux，照 workbench 的 notice 约定发一条展示消息（MIME 类型 ``application/vnd.workbench.notice``），
 体征就是这样发的。
 
 #### 管别的 kernel：Kernels
 
-kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护者。用的还是那一套句柄与 ``kernel_wait.cell``、``look``、``wait``：
+kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护者。用的还是那一套句柄与 ``loommux.cell``、``look``、``wait``：
 
 .. code-block:: python
 
-   import kernel_wait
+   import loommux
 
    build = await Kernels.create("build")                   # 工作目录省略时取这个 kernel 此刻的
-   await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)
-   woke = await kernel_wait.cell(build, "import pytest; pytest.main(['-q'])")
+   await loommux.wait(build, loommux.is_idle, timeout=30)
+   woke = await loommux.cell(build, "import pytest; pytest.main(['-q'])")
    board = await Kernels.get("board")
    Kernels.name                                            # 这个 kernel 自己的名字
 
@@ -425,7 +425,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. code-block:: python
 
-   watches.start("build", kernel_wait.cell(build, "import pytest; pytest.main(['-q'])", timeout=900, silence=120));
+   watches.start("build", loommux.cell(build, "import pytest; pytest.main(['-q'])", timeout=900, silence=120));
 
 ``build`` 醒来那一页就是这个监视的输出；交这一格的调用就在等这个监视，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
@@ -439,11 +439,11 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 它进了这个 kernel 的组：这个 kernel 被回收时它随之回收，重启时不受影响；别的 kernel 也开一个 ``build`` 不会撞名，因为
 那是另一组。访问它写完整的身份（``await Kernels.get(f"{Kernels.name}/build")``），在命令行上也一样。``Kernels`` 要守护者
-交出了地址：``kernel-wait serve`` 总会交，IPython 里托管时见“托管守护者，领 kernel”。
+交出了地址：``loommux serve`` 总会交，IPython 里托管时见“托管守护者，领 kernel”。
 
 ## API
 
-.. py:function:: kernel_wait.observer.waiting.cell(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, watches: Sequence[str] = (), timeout: float | None = None, silence: float | None = None) -> Wakeup
+.. py:function:: loommux.observer.waiting.cell(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, watches: Sequence[str] = (), timeout: float | None = None, silence: float | None = None) -> Wakeup
    :async:
 
    交一格，等它结束，交回醒来那一页。
@@ -501,12 +501,12 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       监视的输出要整段交回，登记时写 ``watches.start(..., full_output=True)``。
    2. 想要干净的命名空间做探索、尝试、测试：开一个子 kernel，在那里做，用完回收::
 
-          import kernel_wait
+          import loommux
           build = await Kernels.create("build", parent=Kernels.name)
-          await kernel_wait.wait(build)   # 等它启动好
+          await loommux.wait(build)   # 等它启动好
 
       之后格子头写 ``--kernel <这台的名字>/build`` 交给它；要在这一格里拿它算出的东西，直接交给它：
-      ``answer = (await kernel_wait.cell(build, "21 * 2")).output``。用完 ``await build.recycle()``。
+      ``answer = (await loommux.cell(build, "21 * 2")).output``。用完 ``await build.recycle()``。
 
    要做的事本身就挡着当前任务，就在这一格里直接跑。
 
@@ -521,7 +521,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
    :raises ValueError: 格子头写错；同一个说法参数与格子头都写了；或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
 
-.. py:function:: kernel_wait.observer.waiting.look(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float | None = None, silence: float | None = None) -> Wakeup
+.. py:function:: loommux.observer.waiting.look(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float | None = None, silence: float | None = None) -> Wakeup
    :async:
 
    看一眼：在 kernel 的子壳里执行一段，等它看完，交回醒来那一页。
@@ -556,7 +556,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
    :raises ValueError: 格子头写错、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都写了。
 
-.. py:function:: kernel_wait.observer.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), timeout: float = 10, silence: float = 10, on: Callable[[State], object] | None = None) -> Wakeup
+.. py:function:: loommux.observer.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), timeout: float = 10, silence: float = 10, on: Callable[[State], object] | None = None) -> Wakeup
    :async:
 
    接着等：等主壳此刻的这一格结束，或等点名的监视；交回醒来那一页。
@@ -579,8 +579,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    醒来也是这四种。
 
    :param handle: 等哪个 kernel：``Kernels.get``、``Kernels.create`` 交回的句柄。
-   :param until: 唤醒条件，读对象此刻的状态；第一帧先查一次，已经成立的立即返回。现成的有 ``kernel_wait.is_idle``、
-       ``cell_finished``、``watch_finished``；读状态上的输出用 ``kernel_wait.as_text``。给了它就不再按主壳与监视等，
+   :param until: 唤醒条件，读对象此刻的状态；第一帧先查一次，已经成立的立即返回。现成的有 ``loommux.is_idle``、
+       ``cell_finished``、``watch_finished``；读状态上的输出用 ``loommux.as_text``。给了它就不再按主壳与监视等，
        与 ``watches`` 只给一个。
    :param watches: 同 ``--watch``：等这几个名字的监视，任何一个结束就醒。
    :param timeout: 同 ``--wait``：这一次最多等多久。
@@ -590,7 +590,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
    :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
 
-.. py:class:: kernel_wait.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None)
+.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
@@ -629,25 +629,25 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       醒来时占着槽位的后来那一格的票号；自己那一格还在槽位上，或不知道自己等的是哪张票时为 None。
 
-.. py:function:: kernel_wait.observer.conditions.is_idle(state: State) -> bool
+.. py:function:: loommux.observer.conditions.is_idle(state: State) -> bool
 
    kernel 空闲。
 
-.. py:function:: kernel_wait.observer.conditions.watch_finished(name: str) -> Callable[[State], bool]
+.. py:function:: loommux.observer.conditions.watch_finished(name: str) -> Callable[[State], bool]
 
    这个名字的监视已经登记过，而且不在运行。
 
-.. py:function:: kernel_wait.observer.conditions.watch_part(name: str) -> Callable[[State], object]
+.. py:function:: loommux.observer.conditions.watch_part(name: str) -> Callable[[State], object]
 
    这个名字的监视（状态、输出、错误）；还没登记时为 None。
 
-.. py:function:: kernel_wait.observer.conditions.cell_part(state: State) -> object
+.. py:function:: loommux.observer.conditions.cell_part(state: State) -> object
 
    最近一格：槽位（票号、状态、错误）与它的输出。环境的话不算：体征说内存越线，不说明这一格在往前走。
 
-.. py:class:: kernel_wait.keeper.kernel.Kernel
+.. py:class:: loommux.keeper.kernel.Kernel
 
-   一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``kernel_wait`` 的 ``cell``、``look``、``wait``。
+   一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。
 
    .. py:method:: submit(source: Annotated[str, MinLen(1), Title('代码'), Language('python')], full_output: Annotated[bool, Title('完整输出')] = False) -> str
 
@@ -714,19 +714,19 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
           批量）与自动回收看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。
       :raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。
 
-.. py:exception:: kernel_wait.contract.refusals.OperatedSinceError
+.. py:exception:: loommux.contract.refusals.OperatedSinceError
 
    Bases: ``ValueError``
 
    回收时带上的 ``seen`` 已经不是这个 kernel 的最后操作：调用的一方看到以后，又有人操作过它。
 
-.. py:class:: kernel_wait.keeper.state.Entry
+.. py:class:: loommux.keeper.state.Entry
 
    Bases: ``TypedDict``
 
    这一生的历史里的一格。
 
-.. py:function:: kernel_wait.keeper.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None, mcp: Serving | None = None, board_seconds: float = BOARD_SECONDS) -> AsyncIterator[Daemon]
+.. py:function:: loommux.keeper.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None, mcp: Serving | None = None, board_seconds: float = BOARD_SECONDS) -> AsyncIterator[Daemon]
    :async:
 
    守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
@@ -734,18 +734,18 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param runtime: 宿主的 Runtime。
    :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
    :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
-   :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``kernel_wait.keeper.selection.Filter``），
+   :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``loommux.keeper.selection.Filter``），
        每条必须写时间；没写的组不自动收，None 是全关。运行中用 daemon 对象的 ``set_recycle_when`` 改。
    :raises TimelessPolicyError: ``recycle_when`` 里有一条没有时间。
    :raises AwayUndeclaredError: 给没声明的一组写了离开多久。
    :param url: kernel 连回守护者的地址，宿主开的那扇门：拉起每一生时写进它的环境，kernel 里的 ``Kernels`` 连它。
-       None 时 kernel 里用不了 ``Kernels``。``kernel-wait serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
+       None 时 kernel 里用不了 ``Kernels``。``loommux serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
    :param mcp: 挂在门上的 MCP 门，与交给 ``create_app`` 的是同一个对象。守护者在打开自己的对象以后进入它的会话管理，
        收 kernel 之前退出：各个会话先结束，松开它们的按住。
    :param board_seconds: 看板读一轮 cgroup 的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
        面向人的节奏走。
 
-.. py:class:: kernel_wait.keeper.daemon_object.Daemon
+.. py:class:: loommux.keeper.daemon_object.Daemon
 
    守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。
 
@@ -774,43 +774,43 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises TimelessPolicyError: 筛选没有时间：每个 kernel 一申请就合上，存下来就是一开就收。
       :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
 
-.. py:exception:: kernel_wait.contract.refusals.NameTakenError
+.. py:exception:: loommux.contract.refusals.NameTakenError
 
    Bases: ``ValueError``
 
    这个名字已经有一个对象在用。
 
-.. py:exception:: kernel_wait.contract.refusals.SlashInNameError
+.. py:exception:: loommux.contract.refusals.SlashInNameError
 
    Bases: ``ValueError``
 
    名字里有 ``/``：``/`` 只由组生出来（``a/build`` 是在 a 下面开 build），名字自己不能带。
 
-.. py:exception:: kernel_wait.contract.refusals.NoParentError
+.. py:exception:: loommux.contract.refusals.NoParentError
 
    Bases: ``ValueError``
 
    要放进的组不在：没有这个名字的 kernel，或它正在回收。
 
-.. py:exception:: kernel_wait.contract.refusals.TimelessPolicyError
+.. py:exception:: loommux.contract.refusals.TimelessPolicyError
 
    Bases: ``ValueError``
 
    要存成自动回收的筛选没有时间：每个 kernel 一申请就合上它，存下来就是一开就收。
 
-.. py:class:: kernel_wait.keeper.selection.Filter
+.. py:class:: loommux.keeper.selection.Filter
 
    Bases: ``TypedDict``
 
    一个筛选：最后操作超过多少分钟，离开超过多少分钟，在跑的怎样对待。正在回收的不论怎样写都不选：它已经在收了。
 
-.. py:exception:: kernel_wait.contract.refusals.AwayUndeclaredError
+.. py:exception:: loommux.contract.refusals.AwayUndeclaredError
 
    Bases: ``ValueError``
 
    筛选对没声明的一组写了离开多久：那一组从没有人声明过在场，没有离开的时刻。
 
-.. py:class:: kernel_wait.keeper.board.Board
+.. py:class:: loommux.keeper.board.Board
 
    看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。
 
@@ -826,7 +826,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :returns: 合筛选的各行。
       :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
 
-.. py:class:: kernel_wait.keeper.presence.Presence
+.. py:class:: loommux.keeper.presence.Presence
 
    在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。
 
@@ -835,19 +835,19 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       我还在，别收。
 
       点一下：记下此刻见到了人。它是给管理员的信号，回收不因它被拒；不问是谁、怎么踩。从这一刻起这个 kernel 所在的一家
-      属于“有声明的”一组，按离开多久判。常驻的参与者改用门上的按住（kernel-wait attend），断开的那一刻就知道人走了。
+      属于“有声明的”一组，按离开多久判。常驻的参与者改用门上的按住（loommux attend），断开的那一刻就知道人走了。
       筛选以分钟计，半分钟点一下就够；点得更勤不出错，只是看板一直在动。
 
       :param name: kernel 的名字（组里的写完整身份）。
       :raises NotAKernelError: 不是此刻开着的 kernel，或它正在回收。
 
-.. py:exception:: kernel_wait.contract.refusals.NotAKernelError
+.. py:exception:: loommux.contract.refusals.NotAKernelError
 
    Bases: ``ValueError``
 
    要声明在场的不是此刻开着的 kernel：没有这个名字，它是守护者、看板或在场簿，或它正在回收。
 
-.. py:class:: kernel_wait.in_kernel.watches.Watches
+.. py:class:: loommux.in_kernel.watches.Watches
 
    kernel 里的监视：登记在后台跑的活，格子登记完就结束，主壳空出来接着用。
 
@@ -874,7 +874,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    没人等到的结局，在它结束以后的那一页上以 ``📬`` 送一次；被取消的不送。
 
    结束的监视归它结束时正在跑的那一格，没有格子在跑时结束的归下一格；那一格过去、再交进来一格时，它从 ``watches`` 与守护者那里
-   一起退场，名字空出来。要结局，留着 ``start`` 交回的 Watch；要它结束时说一声，在它的代码里 ``kernel_wait.notify``。
+   一起退场，名字空出来。要结局，留着 ``start`` 交回的 Watch；要它结束时说一声，在它的代码里 ``loommux.notify``。
 
    监视是 kernel 事件循环上的任务，与前台的格子共用这个事件循环。长时间的同步工作（``time.sleep``、一个跑很久的同步函数），
    不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。外部命令（测试、构建、训练）
@@ -908,7 +908,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
       :raises ValueError: 这个名字下的监视还在运行；``remind`` 与 ``service`` 同时给了；``remind`` 不是零或正的有限秒数。
 
-.. py:class:: kernel_wait.in_kernel.history.Outputs
+.. py:class:: loommux.in_kernel.history.Outputs
 
    这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)`` 是原样的一串分段，图在里面。
 
@@ -941,16 +941,16 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       这一生进了历史、此刻读得到的格子号，从小到大。
 
-.. py:class:: kernel_wait.in_kernel.kernels.Kernels
+.. py:class:: loommux.in_kernel.kernels.Kernels
 
    这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄。
 
    ::
 
-       import kernel_wait
+       import loommux
        build = await Kernels.create("build", parent=Kernels.name)   # 子 kernel，身份是 <这台的名字>/build
-       await kernel_wait.wait(build)                                  # 等它启动好
-       woke = await kernel_wait.cell(build, "import pytest; pytest.main(['-q'])")
+       await loommux.wait(build)                                  # 等它启动好
+       woke = await loommux.cell(build, "import pytest; pytest.main(['-q'])")
        await build.recycle()                                          # 用完回收
        board = await Kernels.get("board")                             # 守护者目录里的对象：kernel、daemon、board
        Kernels.name                                                   # 这台自己的名字
@@ -961,7 +961,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    在一格里等另一个 kernel，这台的主壳就在这一格里忙着。要它空着，把等待登记成监视，再在外面等这个监视::
 
-       watches.start("build", kernel_wait.cell(build, source, timeout=900, silence=120));
+       watches.start("build", loommux.cell(build, source, timeout=900, silence=120));
 
    中断等待的那一格只是不等了，被等的 kernel 照常跑；要停下它，``await build.interrupt()``。第一次 ``get`` 或 ``create`` 时
    连上，连接跨格子活着；主壳、监视与看一眼里都能用。
@@ -979,7 +979,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       申请一个 kernel，交回它的句柄。
 
-      立即返回，kernel 这时在启动中：``await kernel_wait.wait(handle)`` 等它启动好，再交格子。
+      立即返回，kernel 这时在启动中：``await loommux.wait(handle)`` 等它启动好，再交格子。
 
       :param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。
       :param cwd: 它的工作目录；省略时取这个 kernel 此刻的工作目录，相对路径也按它解析。在 kernel 里写下的路径说的是
@@ -991,7 +991,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
       :raises RuntimeError: 守护者没有交出地址。
 
-.. py:function:: kernel_wait.in_kernel.sideband.notify(text: str) -> None
+.. py:function:: loommux.in_kernel.sideband.notify(text: str) -> None
 
    环境对使用者说一句话：它进入 kernel 对象的 ``notices``，不混进格子的输出。在 kernel 里调用。
 
@@ -1000,7 +1000,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    发的是 workbench 的 notice 约定，附着同一行 ``text/plain``；不在 IPython 里时只能 print。没有登记：越过上界时按
    说话的地方认出它，上界 8,192 token；要说长话，用 :func:`speaker` 登记。
 
-.. py:function:: kernel_wait.in_kernel.sideband.speaker(name: str, *, budget: int = delivery.LIMIT) -> Callable[[str], None]
+.. py:function:: loommux.in_kernel.sideband.speaker(name: str, *, budget: int = delivery.LIMIT) -> Callable[[str], None]
 
    登记一个说话者，交回它说话的函数。在 kernel 里调用。
 

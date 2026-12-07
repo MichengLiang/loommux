@@ -1,4 +1,4 @@
-"""kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（:ref:`kernel-wait 规格::kernel 对象`）。
+"""kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（:ref:`loommux 规格::kernel 对象`）。
 
 在本地 Runtime 里打开一个 Kernel，没有监督：命令只改状态，监督的结论与读者的事件由测试经私有入口提交。
 
@@ -20,8 +20,8 @@ import pytest
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime, StateUpdate
 from testguards.tiers import tier
 
-from kernel_wait.contract import delivery
-from kernel_wait.contract.events import (
+from loommux.contract import delivery
+from loommux.contract.events import (
     CellFinished,
     CellOutput,
     CellRunning,
@@ -32,10 +32,10 @@ from kernel_wait.contract.events import (
     WatchReminded,
     WatchStarted,
 )
-from kernel_wait.contract.refusals import OperatedSinceError
-from kernel_wait.contract.segments import Display
-from kernel_wait.keeper import kernel as kernel_module
-from kernel_wait.keeper.kernel import Kernel
+from loommux.contract.refusals import OperatedSinceError
+from loommux.contract.segments import Display
+from loommux.keeper import kernel as kernel_module
+from loommux.keeper.kernel import Kernel
 
 # 监督在就绪时交来这一生的历史库；这些测试不翻历史，一个不存在的路径就够。
 HISTORY = Path("/nonexistent/history.sqlite")
@@ -247,7 +247,7 @@ async def test_a_new_cell_clears_the_slot_and_late_words_of_the_old_one_are_drop
 
 
 async def test_words_said_while_no_cell_runs_wait_in_the_mailbox_for_the_next_cell() -> None:
-    # 话归说出时正在跑的那一格；没有格子在跑时说的放进信箱，交下一格时整批送进那一格，再交进来一格才擦掉（kernel-wait#021）。
+    # 话归说出时正在跑的那一格；没有格子在跑时说的放进信箱，交下一格时整批送进那一格，再交进来一格才擦掉（loommux#021）。
     async with kernel() as (runtime, instance, handle):
         await handle.submit("a")
         await runtime.submit(instance._accept, 1, Notice("a 跑着时说的"))
@@ -400,7 +400,7 @@ async def test_a_watch_lost_to_a_restart_stays_for_the_new_lifes_first_cell() ->
 
 async def test_a_restart_loses_what_had_not_finished_at_once_and_the_new_life_starts_with_no_cell() -> None:
     # 重启与回收一样是使用者结束这一生的决定：按下的那一刻没跑完的就丢了，等它们的人随即醒来。新一生就绪时“最近一格”
-    # 与“最近一眼”清空：这一生还没交过格子（kernel-wait#011）。监视按名字留着，状态是 lost，点名等它的人读得到它丢了。
+    # 与“最近一眼”清空：这一生还没交过格子（loommux#011）。监视按名字留着，状态是 lost，点名等它的人读得到它丢了。
     async with kernel() as (runtime, instance, handle):
         await handle.submit("await forever()")
         await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))

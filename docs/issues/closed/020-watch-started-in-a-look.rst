@@ -32,10 +32,10 @@
 
 * 不在主壳线程上调 ``watches.start``，当场报错，说清要到主壳的格子里登记；不登记、不挂根任务。
 * 被拒以后，主壳登记的监视照常跑。
-* 看一眼里 ``cancel()`` 监视照旧生效（kernel-wait#010）。
+* 看一眼里 ``cancel()`` 监视照旧生效（loommux#010）。
 
 ## 解决
 
 :提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/020-watch-started-in-a-look.rst``）
 
-``Watches.start`` 开头先看线程：不在主线程上（看一眼在子壳的线程里）就关掉交来的协程、抛 ``RuntimeError``，说清要到主壳的格子里登记，不登记、不挂根任务。``start`` 的 docstring 补上 ``:raises RuntimeError:`` 与原来就会抛、没写出来的 ``:raises ValueError:``；``docs/explanation/watches.rst`` 的“边界”写明看一眼里调 ``start`` 当场报错与为什么。新增 ``tests/test_watches.py::test_a_watch_started_from_a_look_is_refused_and_the_main_shells_watches_still_run``：看一眼里登记交回 ``RuntimeError``，之后主壳登记的监视照常跑完、输出在，看一眼那个名字不在状态里。修复之前它在第一条断言上失败（一眼的输出为空）。看一眼里取消监视的那条（kernel-wait#010）照常通过。
+``Watches.start`` 开头先看线程：不在主线程上（看一眼在子壳的线程里）就关掉交来的协程、抛 ``RuntimeError``，说清要到主壳的格子里登记，不登记、不挂根任务。``start`` 的 docstring 补上 ``:raises RuntimeError:`` 与原来就会抛、没写出来的 ``:raises ValueError:``；``docs/explanation/watches.rst`` 的“边界”写明看一眼里调 ``start`` 当场报错与为什么。新增 ``tests/test_watches.py::test_a_watch_started_from_a_look_is_refused_and_the_main_shells_watches_still_run``：看一眼里登记交回 ``RuntimeError``，之后主壳登记的监视照常跑完、输出在，看一眼那个名字不在状态里。修复之前它在第一条断言上失败（一眼的输出为空）。看一眼里取消监视的那条（loommux#010）照常通过。

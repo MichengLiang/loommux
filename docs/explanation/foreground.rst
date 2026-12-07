@@ -46,7 +46,7 @@ kernel 正在执行一格时，``submit`` 被守卫拒绝，原因写着正在�
 jupyter_client 的做法是对整个进程组 ``killpg``，像在终端里按 Ctrl+C。可终端的 shell 把后台作业放进别的进程组，
 Ctrl+C 打不到它们；kernel 的进程组里，格子起的与监视起的子进程混在一起。实测整组发会打死监视在某一格执行期间起的
 子进程，两格之间起的却能活下来：kernel 平时把 SIGINT 设为忽略，子进程继承了忽略；执行格子时换上的是 Python 处理
-函数，子进程 ``exec`` 以后复位为默认。kernel-wait 要守住的是“监视不受中断波及”，而且不取决于时机。
+函数，子进程 ``exec`` 以后复位为默认。loommux 要守住的是“监视不受中断波及”，而且不取决于时机。
 
 格子自己起的子进程，由起它的一方收：``subprocess.run`` 被 ``KeyboardInterrupt`` 打断时杀掉子进程，IPython 的 ``!``
 也自己收（实测 0.3 秒、0.16 秒）。收不干净的有两种，涉及的都只是这一格自己起的进程，它们仍在这一生的 cgroup 里，
@@ -62,7 +62,7 @@ Ctrl+C 打不到它们；kernel 的进程组里，格子起的与监视起的子
 异步格子的中断还要靠 kernel 里登记的唤醒。ipykernel 把中断变成一次取消，这件事由一个 Python 层的处理函数做；
 Python 的信号处理函数只在主线程执行字节码时运行，而这时主线程睡在事件循环的等待里，kernel 又没有登记唤醒描述符：
 信号叫不醒它，中断要等别的事情把循环叫醒（实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停；https://github.com/ipython/ipykernel/issues/881 自
-2022 年开着）。所以每个 kernel 开机时加载 ``kernel_wait.in_kernel.wakeup``：一对 socket，一端登记为唤醒描述符，另一端挂在
+2022 年开着）。所以每个 kernel 开机时加载 ``loommux.in_kernel.wakeup``：一对 socket，一端登记为唤醒描述符，另一端挂在
 事件循环上读走，与 asyncio 的 ``add_signal_handler`` 用的是同一个办法。登记以后，异步格子的中断 0.2 秒以内生效；
 kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以后新进程再登记一遍。
 

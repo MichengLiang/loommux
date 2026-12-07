@@ -4,7 +4,7 @@
 
 .. code-block:: python
 
-   seen = await kernel_wait.look(build, "progress")
+   seen = await loommux.look(build, "progress")
 
 前台正在执行一格、交不进格子时，用它看 kernel 里面：一个变量、一张命名空间（``%who``）、一份体征。醒来那一页画的是这一眼，
 交付的规矩同一格，格子头认 ``--full-output``、``--wait``、``--silence``。这扇门是用来看的：在这里写死循环，只能重启。
@@ -49,8 +49,8 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
 
 要裁一块细看，从 bundle 解出来：``PIL.Image.open(io.BytesIO(base64.b64decode(parts[3].data["image/png"])))``。
 
-醒来条件里读 kernel 对象状态上的输出，用 ``kernel_wait.as_text``：状态上的 ``output`` 是一串分段，不是字符串。
+醒来条件里读 kernel 对象状态上的输出，用 ``loommux.as_text``：状态上的 ``output`` 是一串分段，不是字符串。
 
 .. code-block:: python
 
-   await kernel_wait.wait(build, lambda state: "epoch 3" in kernel_wait.as_text(state["output"]), timeout=600)
+   await loommux.wait(build, lambda state: "epoch 3" in loommux.as_text(state["output"]), timeout=600)

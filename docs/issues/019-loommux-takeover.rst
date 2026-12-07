@@ -33,10 +33,13 @@ jupyter_client 的异步 API 与 Hypermorph 的活对象重写。为了写起来
 5. 推送：叠好的 ``main`` 是 ``origin/main`` 的快进（老 ``main`` 本来就领先远端 6 个提交），不用 force。远端两条 dependabot 分支关掉；
    老仓库 ``tmp/release-verification-clean`` 那个 worktree 已经失效，``git worktree prune``。远端与 PyPI 照旧更新：发版要的 LICENSE、
    README、CI 与发布流程、CHANGELOG 由新的这边自己写，老实现的那几份随归档走。
-6. 搬目录：``poc/kernel-wait`` 连同它的 ``.git`` 退场，工作在 ``projects/loommux`` 接着做；根 ``pyproject.toml`` 去掉成员
-   ``poc/kernel-wait`` 与依赖 ``kernel-wait``（``loommux`` 的成员与依赖从此指新的这一个），``uv lock``，``uv sync --all-packages``。
+6. 工作在 ``projects/loommux`` 接着做。``poc/kernel-wait`` 原地留着，连同它在共享环境里的安装：正在跑的守护者是从它起的进程，
+   要它的文件直到这一生自然结束（下一次电脑重启）。改名以后它叫 ``kernel-wait``、这里叫 ``loommux``，不再同名，留作成员也不挡谁。
+   守护者换代以后，根 ``pyproject.toml`` 去掉成员 ``poc/kernel-wait`` 与依赖 ``kernel-wait``，``uv sync --all-packages``，删掉目录。
 7. 改名：见“名字”。
-8. 迁移用户，与 6、7 同一天，每个项目各自提交：见“还连着老 loommux 的地方”。
+8. 迁移用户，每个项目各自提交：见“还连着老 loommux 的地方”。不跟正在跑的守护者说话的（自己起临时服务的测试、对 8801 的
+   ``LeaseAwareClient`` 用法、哈希与地址）改名以后就迁；跟守护者一起换代的（kernel 里的体征、shellwork 的交接、开机文件、提示词与
+   阅读文档教的写法）等新名字的守护者起来以后迁：先迁，它们在老守护者起的 kernel 里就对不上名字。
 9. 验收：一个隔离的 Claude Code 会话加 hora 走一遍：开桌、派伙伴、看体征。
 
 彩排（2026-12-07，在老仓库的一份克隆上走 2–4）：一条直线 521 个提交；老实现的 275 个哈希与 19 个标签不变（``v0.4.0`` 仍是
@@ -111,7 +114,7 @@ Hypermorph 的检查报地址找不到）、docparts#039、``projects/shellwork/
      - ``.aktant/notifications/upstream.py``、体征的提示语（``.aktant/vitals_ipython/_vitals_impl.py:465``、``:1114``）、agora 的
        ``docs/explanation/buddies.rst``、hora 的阅读文档、``.claude/skills/3d-modeling-craft/SKILL.md:106``
      - ``notify`` 有；``recycle``、``kernels()`` 走 ``Kernels`` 与句柄；``self`` 是 ``Kernels.name`` 与 ``Kernels.get(Kernels.name)``；
-       ``rename`` 是守护者还没有的一项普通功能，排在 kernel-wait#022。体征那条“主 kernel 还没有名字，离开后不会保留”的提示服务的是
+       ``rename`` 是守护者还没有的一项普通功能，排在 loommux#022。体征那条“主 kernel 还没有名字，离开后不会保留”的提示服务的是
        老实现的保留规则（只留有名字的主 kernel），这里每个 kernel 在 ``create`` 时就有名字，提示随老的一支删掉
    * - kernel 里的 HTTP 客户端 ``loommux.daemon``：``Daemon``、``DaemonError``、``Kernel``
      - 体征（``.aktant/vitals_ipython/api.py:178``、``_vitals_impl.py:369``）、Hypermorph 的 ``examples/kernel_desk``
@@ -142,7 +145,8 @@ Hypermorph 的检查报地址找不到）、docparts#039、``projects/shellwork/
 * 叠回以后，问题记录的 ``代码版本``、``复测`` 与解决一节的 ``提交`` 都认得出（``docparts check`` 的 issues 一步）；工作区里没有一处
   7 位以上的十六进制串还指着 kernel-wait 仓库旧的提交（照 commit-map 扫）。
 * 没有一处 ``loommux#`` 的地址悄悄指错：指老记录的都指向归档。
-* 老实现退出工作区、改名与用户迁移在同一天做完：还在 import 老 ``loommux`` 公开面的用户会在这之间坏掉。
+* 正在跑的守护者不为这件事重启：改名不改行为，它要的 ``poc/kernel-wait`` 与 ``kernel_wait`` 一直在，直到它自然结束。
+* 跟守护者一起换代的用户与守护者同时换：老守护者起的 kernel 里照旧名字说话，新守护者起的 kernel 里照新名字说话。
 
 ## 小亮定下的（2026-12-07）
 
@@ -153,4 +157,5 @@ Hypermorph 的检查报地址找不到）、docparts#039、``projects/shellwork/
 * 名字照意思起：意思是“等一个 kernel”的可以这么叫，代号不因为已经在那里就留着。
 * Windows：有等价的就保留，没有的就不要；主场景是 Linux。
 * 用户不用先问“还用不用”：它们用到的是公开面，照上表迁。
-* 老实现有、这里还没有的功能（例如给 kernel 改名）是一项普通功能，排期在后，不挡叠回：kernel-wait#022。
+* 老实现有、这里还没有的功能（例如给 kernel 改名）是一项普通功能，排期在后，不挡叠回：loommux#022。
+* 不安排重启：改名不改行为，正在跑的守护者照常服务，下一次电脑重启时自然换成新名字。

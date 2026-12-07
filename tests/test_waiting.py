@@ -1,4 +1,4 @@
-"""等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`kernel-wait 规格::观察者的等`）。"""
+"""等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`loommux 规格::观察者的等`）。"""
 
 import json
 import sqlite3
@@ -14,10 +14,10 @@ import pytest
 from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runtime, modifies
 from IPython.core.history import HistoryAccessor
 
-from kernel_wait.contract import delivery
-from kernel_wait.contract.events import CellFinished, CellRunning, WatchFinished, WatchOutput, WatchStarted
-from kernel_wait.keeper.kernel import Kernel
-from kernel_wait.observer import conditions, waiting
+from loommux.contract import delivery
+from loommux.contract.events import CellFinished, CellRunning, WatchFinished, WatchOutput, WatchStarted
+from loommux.keeper.kernel import Kernel
+from loommux.observer import conditions, waiting
 
 
 class Lamp(LiveObject):
@@ -502,7 +502,7 @@ def timed(cell_status: str, **times: float) -> dict[str, Any]:
 
 
 def test_the_first_line_carries_how_long_it_took() -> None:
-    # 写法同 loommux：不到一秒写毫秒，一秒以上一位小数的秒，不换算成分钟。
+    # 写法同 loommux 0.4：不到一秒写毫秒，一秒以上一位小数的秒，不换算成分钟。
     assert repr(waiting.Wakeup("reached", timed("ok", started=0, finished=1.234))).splitlines()[0] == "In [3] · 1.2 s:"
     assert repr(waiting.Wakeup("reached", timed("ok", started=0, finished=0.012))).splitlines()[0] == "In [3] · 12 ms:"
     assert repr(waiting.Wakeup("reached", timed("ok", started=0, finished=600))).splitlines()[0] == "In [3] · 600.0 s:"
@@ -861,7 +861,7 @@ async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() ->
 
 async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_again() -> None:
     async with _kernel() as (runtime, kernel, handle):
-        # 上一生交过一格：重启以后等主壳，等的是新一生，不是上一生留下的那一格（kernel-wait#011）。
+        # 上一生交过一格：重启以后等主壳，等的是新一生，不是上一生留下的那一格（loommux#011）。
         ticket = str(await handle.submit("x"))
         await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
         await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))

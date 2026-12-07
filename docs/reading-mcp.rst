@@ -1,11 +1,11 @@
 ..
    配方：经 MCP 管自己 kernel 的 Agent 动手之前读的一页。几种读者各拼一份、为什么这样分，见 docs/reading.rst 开头的注释。
 
-# kernel-wait：经 MCP
+# loommux：经 MCP
 
 ## 总览
 
-.. automodule:: kernel_wait
+.. automodule:: loommux
 
 ## 操作指南
 
@@ -34,11 +34,11 @@
 
 ## API
 
-.. autoclass:: kernel_wait.in_kernel.watches.Watches()
+.. autoclass:: loommux.in_kernel.watches.Watches()
    :members: start
 
-.. autoclass:: kernel_wait.in_kernel.history.Outputs()
+.. autoclass:: loommux.in_kernel.history.Outputs()
 
-.. autoclass:: kernel_wait.in_kernel.kernels.Kernels()
+.. autoclass:: loommux.in_kernel.kernels.Kernels()
    :members: get, create
    :member-order: bysource

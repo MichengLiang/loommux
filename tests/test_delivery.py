@@ -1,6 +1,6 @@
 """交付规则：看得见的字、o200k 的 token 数与上界、提示语（:ref:`醒来那一页`）。"""
 
-from kernel_wait.contract import delivery
+from loommux.contract import delivery
 
 
 def test_the_limit_is_8192_o200k_tokens_inclusive() -> None:

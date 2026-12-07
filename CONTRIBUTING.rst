@@ -1,6 +1,6 @@
 # 贡献指南
 
-这一篇给改 kernel-wait 的人。kernel-wait 的一次贡献同时维护代码、文档与证据：代码是此刻的样子，设计文档说它为什么是这个形状，
+这一篇给改 loommux 的人。loommux 的一次贡献同时维护代码、文档与证据：代码是此刻的样子，设计文档说它为什么是这个形状，
 测试与旅程是它守住承诺的证据，三样说的是同一件事。
 
 ## 先读什么
@@ -60,7 +60,7 @@
      - ``tests/``
      - :doc:`/explanation/testing`
 
-代码路径以 ``src/kernel_wait/`` 为基准。新写的代码落在哪个包，问它在哪个进程里跑；几处都照它说话的，进 ``contract``。
+代码路径以 ``src/loommux/`` 为基准。新写的代码落在哪个包，问它在哪个进程里跑；几处都照它说话的，进 ``contract``。
 
 ## 工作台
 
@@ -68,13 +68,13 @@
 
 .. code-block:: text
 
-   %run /home/t103o/workbench/poc/kernel-wait/maintenance/workbench.ipy
+   %run /home/t103o/workbench/projects/loommux/maintenance/workbench.ipy
 
-它重建路径、命令对象、受检提交（门禁是 ``just check``）与上游订阅。订阅的是 kernel-wait 还在等的上游讨论串：修好以后这里有
+它重建路径、命令对象、受检提交（门禁是 ``just check``）与上游订阅。订阅的是 loommux 还在等的上游讨论串：修好以后这里有
 东西要删或要改的那几个，每一条为什么在等写在配方里。哪一个有了动静，单元格末尾提醒一行，并指到引用它的地方，所以文档与
 代码里引用上游写完整链接。
 
-主 kernel 不 import 正在改的 ``kernel_wait``：已经加载的类对不上改过的模块。试改过的代码走新进程（``just check``、``just story``）
+主 kernel 不 import 正在改的 ``loommux``：已经加载的类对不上改过的模块。试改过的代码走新进程（``just check``、``just story``）
 或子 kernel。
 
 ## 命令
@@ -89,7 +89,7 @@
    just map       # 改了源码以后重算 docs/map.rst
    just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
    just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
-   just web       # 构建页面到 src/kernel_wait/browser（不进 Git）
+   just web       # 构建页面到 src/loommux/browser（不进 Git）
    just serve     # 先构建页面，再起守护进程：读项目自己的 .loommux/（听 8812），http://127.0.0.1:8812/ 是页面，/inspector 是检查器
 
 测试分几层、写新测试用哪个夹具、怎样等、什么时候跑什么，见 :doc:`/explanation/testing`。门禁专用的 pytest 参数（并行与覆盖率）
@@ -99,13 +99,13 @@
 ## 写法
 
 文章、问题记录、差距报告与 docstring 都照 docparts 的方言写：井号标题、行内标记紧贴汉字、引用写标题。写法的全文在 docparts 的
-阅读文档里（下一节的表），这里只写 kernel-wait 自己的几条。
+阅读文档里（下一节的表），这里只写 loommux 自己的几条。
 
 引用一律写成 reST，检查认得它、quire 的图上连得上它：
 
 * 一节写 ``:ref:``，写它的标题全文；标题重名、检查报歧义时，照诊断往上补一级，用 ``::`` 隔开，中间的层不跳过。
 * 一篇写 ``:doc:``；一个 Python 对象写 py 角色（``:func:``、``:class:``、``:meth:``……），名字写全名或所在模块里的短名。
-* 一份问题记录写 ``名字#编号``：``kernel-wait#004``、``Hypermorph#112``；上游的讨论串写完整链接（工作台的订阅凭它找到引用处）。
+* 一份问题记录写 ``名字#编号``：``loommux#004``、``Hypermorph#112``；上游的讨论串写完整链接（工作台的订阅凭它找到引用处）。
 
 不写“design.rst 的‘在场’”这种自由文字：它不受检，标题一改就悄悄断了，图上也看不见它。写成 reST，门禁就查它：文档里的 ``:ref:`` 与
 ``:doc:`` 由文章检查查，docstring 里的由 ``docparts check`` 文档车道的 ``docstrings`` 一步在 quire 的图上查，都要恰好对上一处。
@@ -133,7 +133,7 @@
 
 ## 工具链的说明书
 
-kernel-wait 站在几件工作区的工具上。各自的用法只在它们自己的阅读文档里写一份；要用哪件，就读哪一份：
+loommux 站在几件工作区的工具上。各自的用法只在它们自己的阅读文档里写一份；要用哪件，就读哪一份：
 
 .. list-table::
    :header-rows: 1
@@ -163,7 +163,7 @@ kernel-wait 站在几件工作区的工具上。各自的用法只在它们自�
    * - 包之间的方向写成合同
      - https://import-linter.readthedocs.io/en/stable/
      - import-linter
-   * - 活对象、Runtime、客户端、门与 MCP 投影：kernel-wait 站在它上面
+   * - 活对象、Runtime、客户端、门与 MCP 投影：loommux 站在它上面
      - ``/home/t103o/workbench/playground/Hypermorph/docs/reading.txt``
      - Hypermorph
    * - 一次工作的桌面、受检提交、分身与伙伴
@@ -172,7 +172,7 @@ kernel-wait 站在几件工作区的工具上。各自的用法只在它们自�
 
 ## 用图查交叉信息
 
-项目根的 ``.quire/config.toml`` 把 kernel-wait 投影成一张 RDF 1.2 的图：Python 前端读代码与 docstring，reST 前端读文档与问题记录，
+项目根的 ``.quire/config.toml`` 把 loommux 投影成一张 RDF 1.2 的图：Python 前端读代码与 docstring，reST 前端读文档与问题记录，
 每个模块、类、函数与每一节都是一个容器，导入、调用、引用都是图上的边，边上记着写在哪一个文件的哪一行。代码、测试与文档在同一张图上
 互相指着，跨几种文字的问题就是一条 SPARQL。词与查询的写法见 quire 的阅读文档；下面几条是在这个项目上常问的。
 
@@ -273,7 +273,7 @@ spec 的每一节是一份承诺，每一份都有测试指着它，或指着它
 
 ## 页面工程
 
-页面工程在 ``src/kernel_wait/web``，是项目根 pnpm 工作区里的一个包，锁文件在项目根。``just web`` 建一条符号链接
+页面工程在 ``src/loommux/web``，是项目根 pnpm 工作区里的一个包，锁文件在项目根。``just web`` 建一条符号链接
 ``web/hypermorph`` 指向已安装的 hypermorph 包里的 ``javascript/``（``@hypermorph/view``、``@hypermorph/state`` 与渲染组件的
 registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 
@@ -282,7 +282,7 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 
 .. code-block:: sh
 
-   # 在 src/kernel_wait/web 执行
+   # 在 src/loommux/web 执行
    node scripts/vendor.mjs . --commit <reui-poc 的提交>   # 壳跟到来源的这个提交；SDK 的组件按当前装着的包同步
    node scripts/vendor.mjs . --check                       # 离线核对副本与账本一致（just check 里也跑）
 
@@ -291,10 +291,10 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 
 ## 环境
 
-kernel-wait 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
+loommux 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
 守护者的解释器启动，经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）。只在 Linux（WSL2）上跑过。
 
 ## 仓库
 
-kernel-wait 有自己的 git 仓库，提交、门禁与历史都在这里；在这个项目上干活只管这一个仓库。外层的 workbench 仓库怎样对待
+loommux 有自己的 git 仓库，提交、门禁与历史都在这里；在这个项目上干活只管这一个仓库。外层的 workbench 仓库怎样对待
 ``poc/`` 不归这个项目管，收尾时不去那里登记或提交。

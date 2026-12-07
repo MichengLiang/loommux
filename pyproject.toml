@@ -2,8 +2,9 @@
 # 项目元数据
 # ========================================
 [project]
-name = "kernel-wait"
-version = "0.1.0"
+name = "loommux"
+# 接着 PyPI 上 0.4.0 那一系：这一版是不兼容的重构，在 0.x 里进一位小版本；还没发布，所以带 .dev0，发版时再定。
+version = "0.5.0.dev0"
 description = "IPython 的 Agent 前端：人在 IPython 前看得见、摸得着的，经工具调用干活的 Agent 也拿得到；建在 Hypermorph 上"
 readme = "README.md"
 authors = [
@@ -26,9 +27,9 @@ dependencies = [
 # ========================================
 # CLI 命令入口
 # ========================================
-# 命令行：python -m kernel_wait 的同一组命令；kernel-wait serve 起守护进程。
+# 命令行：python -m loommux 的同一组命令；loommux serve 起守护进程。
 [project.scripts]
-kernel-wait = "kernel_wait.cli:main"
+loommux = "loommux.cli:main"
 
 # ========================================
 # 构建系统
@@ -50,14 +51,14 @@ source-include = [
 # 页面工程里安装出来的依赖、指向本机 hypermorph 包的链接与 Playwright 失败时的截图都不是源码：依赖由锁文件重建，链接由
 # just web 按当时的环境重建。
 source-exclude = [
-    "src/kernel_wait/web/node_modules",
-    "src/kernel_wait/web/hypermorph",
-    "src/kernel_wait/web/test-results",
+    "src/loommux/web/node_modules",
+    "src/loommux/web/hypermorph",
+    "src/loommux/web/test-results",
 ]
 wheel-exclude = [
-    "kernel_wait/web/node_modules",
-    "kernel_wait/web/hypermorph",
-    "kernel_wait/web/test-results",
+    "loommux/web/node_modules",
+    "loommux/web/hypermorph",
+    "loommux/web/test-results",
 ]
 
 # Hypermorph 是工作区成员，以可编辑的方式用它：两个项目常常一起改。
@@ -167,7 +168,7 @@ max-complexity = 10
     "C901",   # McCabe 圈复杂度
 ]
 # wait 与 cell 的 timeout 是观察者的闹钟，到点是一种结果（理由写在 waiting.py 的 wait 上方）。
-"src/kernel_wait/observer/waiting.py" = ["ASYNC109"]
+"src/loommux/observer/waiting.py" = ["ASYNC109"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -200,17 +201,17 @@ anyio_mode = "auto"
 # 共用的夹具与辅助住在 tests/support（keepers、doors、procfs），测试文件与 conftest 按名字导入它们。
 pythonpath = ["tests/support"]
 # 资源守卫按告警的位置判：落在这两处的 ResourceWarning 是本项目的写法让资源被丢下，一定能修。
-# 不写 tier_programs：kernel-wait 只分单元与集成两层，子进程都算集成（docs/explanation/testing.rst 的“两层”）。
-own_code = ["src/kernel_wait", "tests"]
+# 不写 tier_programs：loommux 只分单元与集成两层，子进程都算集成（docs/explanation/testing.rst 的“两层”）。
+own_code = ["src/loommux", "tests"]
 # 线程里没接住的异常让那条测试失败：pytest 默认只记一条警告，jupyter_client 心跳线程的空转就这样被当成警告放过了一段时间
-# （kernel-wait#007；docs/explanation/testing.rst 的“守卫”）。
+# （loommux#007；docs/explanation/testing.rst 的“守卫”）。
 filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
 
 
 [tool.coverage.run]
 # 写路径，不写模块名：kernel 处理 .pth、开始量的时候，可编辑安装的路径还没加上 sys.path，按模块名量不到 kernel 里的代码
 # （docs/explanation/testing.rst 的“覆盖率”）。配置交给子进程时路径已经解析成绝对的，kernel 在测试的 tmp_path 里也量得到。
-source = ["src/kernel_wait"]
+source = ["src/loommux"]
 # 子进程也量：kernel、守护进程、命令行、旅程。kernel 最后收到的是 SIGKILL，还要 tests/support/kernel_coverage 的钩子趁它活着写下。
 patch = ["subprocess"]
 
@@ -243,55 +244,55 @@ readings = ["reading", "reading-cli", "reading-mcp"]
 # ========================================
 # 方向的设计在 docs/explanation/architecture.rst 的“由什么守着”；tests/test_organization.py 跑 lint-imports，所以它在门禁里。
 [tool.importlinter]
-root_package = "kernel_wait"
+root_package = "loommux"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "分层：入口 > 门 > 守护者 · kernel 里 · 观察者（互不相识） > 约定"
 type = "layers"
-containers = ["kernel_wait"]
+containers = ["loommux"]
 layers = ["__main__", "cli", "serving", "door", "keeper | in_kernel | observer", "contract"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
 name = "门不进 kernel：kernel 里的代码只经 --ext 与公开名字被用到"
 type = "forbidden"
-source_modules = ["kernel_wait.cli", "kernel_wait.serving", "kernel_wait.door"]
-forbidden_modules = ["kernel_wait.in_kernel"]
+source_modules = ["loommux.cli", "loommux.serving", "loommux.door"]
+forbidden_modules = ["loommux.in_kernel"]
 
 [[tool.importlinter.contracts]]
 name = "命令行是信使：除了走到 serve 的那一条，导入链上没有守护者、观察者与门"
 type = "forbidden"
-source_modules = ["kernel_wait.cli"]
-forbidden_modules = ["kernel_wait.door", "kernel_wait.keeper", "kernel_wait.observer", "kernel_wait.in_kernel"]
-ignore_imports = ["kernel_wait.cli -> kernel_wait.serving"]
+source_modules = ["loommux.cli"]
+forbidden_modules = ["loommux.door", "loommux.keeper", "loommux.observer", "loommux.in_kernel"]
+ignore_imports = ["loommux.cli -> loommux.serving"]
 
 [[tool.importlinter.contracts]]
 name = "约定只靠标准库与惰性的轻依赖"
 type = "forbidden"
-source_modules = ["kernel_wait.contract"]
+source_modules = ["loommux.contract"]
 forbidden_modules = ["anyio", "hypermorph", "jupyter_client", "ipykernel", "fastapi", "fastmcp", "starlette", "psutil", "pydantic"]
 
 [[tool.importlinter.contracts]]
 name = "观察者只经对象句柄说话：不认得 kernel 协议、网络框架与主机读数"
 type = "forbidden"
-source_modules = ["kernel_wait.observer"]
+source_modules = ["loommux.observer"]
 forbidden_modules = ["jupyter_client", "ipykernel", "fastapi", "fastmcp", "starlette", "psutil"]
 
 [[tool.importlinter.contracts]]
 name = "守护者看不见门：网络框架只在门里"
 type = "forbidden"
-source_modules = ["kernel_wait.keeper"]
+source_modules = ["loommux.keeper"]
 forbidden_modules = ["fastapi", "fastmcp", "starlette", "mcp"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "kernel 里不带守护者与门的依赖"
 type = "forbidden"
-source_modules = ["kernel_wait.in_kernel"]
+source_modules = ["loommux.in_kernel"]
 forbidden_modules = ["fastapi", "fastmcp", "starlette", "psutil"]
 
 [[tool.importlinter.contracts]]
 name = "每一层里没有环"
 type = "acyclic_siblings"
-ancestors = ["kernel_wait"]
+ancestors = ["loommux"]

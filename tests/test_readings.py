@@ -14,7 +14,7 @@ from typing import Any
 
 from hypermorph import ObjectHandle
 
-import kernel_wait
+import loommux
 
 # 看板读一轮的间隔。
 _ROUND_SECONDS = 0.1
@@ -45,9 +45,7 @@ async def _kernel(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[ObjectHand
 
 
 async def _row(board: ObjectHandle[Any], until: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
-    woke = await kernel_wait.wait(
-        board, lambda state: until(state["kernels"].get("build") or {}), timeout=_WAIT_SECONDS, silence=_WAIT_SECONDS
-    )
+    woke = await loommux.wait(board, lambda state: until(state["kernels"].get("build") or {}), timeout=_WAIT_SECONDS, silence=_WAIT_SECONDS)
     assert woke.reason == "reached", woke.state
     return woke.state["kernels"]["build"]
 
@@ -57,7 +55,7 @@ def _read(row: dict[str, Any]) -> bool:
 
 
 async def _ran(build: ObjectHandle[Any], source: str) -> None:
-    woke = await kernel_wait.cell(build, source, timeout=30)
+    woke = await loommux.cell(build, source, timeout=30)
     assert woke.state["cell"]["status"] == "ok", woke
 
 

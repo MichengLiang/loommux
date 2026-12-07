@@ -18,8 +18,8 @@ import httpx
 import pytest
 from hypermorph import ObjectHandle
 
-import kernel_wait
-from kernel_wait.observer import waiting
+import loommux
+from loommux.observer import waiting
 
 
 @asynccontextmanager
@@ -28,7 +28,7 @@ async def _door(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[httpx.AsyncC
 
     async with daemon() as hosted:
         build = await hosted.kernel()
-        app = kernel_wait.create_app(hosted.runtime, browser=tmp_path / "unbuilt")
+        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt")
         # 回环地址直连：不读环境里的代理设置。
         async with doors.serving(hosted.runtime, app) as url, httpx.AsyncClient(base_url=url, trust_env=False, timeout=30) as http:
             yield http, build
@@ -40,14 +40,14 @@ async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tm
         assert answer.status_code == 200, answer.text
         assert answer.headers["content-type"].startswith("text/plain")
         # 这一页是哪一格的、为什么醒：正文由 Python 画，这几样也由它说在响应头上。
-        assert answer.headers["x-kernel-wait-slot"] == "cell"
-        assert answer.headers["x-kernel-wait-ticket"] == "cell-1"
-        assert answer.headers["x-kernel-wait-reason"] == "reached"
+        assert answer.headers["loommux-slot"] == "cell"
+        assert answer.headers["loommux-ticket"] == "cell-1"
+        assert answer.headers["loommux-reason"] == "reached"
         page = answer.text
         assert re.fullmatch(r"In \[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]), page
         assert "输出已省略" in page and "x" * 40 not in page
         # 同一刻在 IPython 里等这一格，显示出来的就是这一页。
-        here = await kernel_wait.wait(build, kernel_wait.cell_finished("cell-1"))
+        here = await loommux.wait(build, loommux.cell_finished("cell-1"))
         assert repr(here) == page
         # 原文照旧整段留在状态里。
         assert here.output.count("\n") == 4000
@@ -62,9 +62,9 @@ async def test_the_look_route_hands_back_the_glance(tmp_path: Path, daemon) -> N
         answer = await http.post("/kernels/build/look", json={"source": "1 + 1"})
         assert answer.status_code == 200, answer.text
         # 一眼的那一页：槽是 look，没有票（一眼不进历史）。
-        assert answer.headers["x-kernel-wait-slot"] == "look"
-        assert "x-kernel-wait-ticket" not in answer.headers
-        assert answer.headers["x-kernel-wait-reason"] == "reached"
+        assert answer.headers["loommux-slot"] == "look"
+        assert "loommux-ticket" not in answer.headers
+        assert answer.headers["loommux-reason"] == "reached"
         assert re.fullmatch(r"看一眼 · (\d+ ms|\d+\.\d s):", answer.text.splitlines()[0]) and answer.text.splitlines()[1:] == ["2"], (
             answer.text
         )
@@ -77,14 +77,14 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(t
         early = await http.post("/kernels/build/cell", json={"source": held.holds + "print('done')", "timeout": 0.3})
         assert early.status_code == 200 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
-        assert early.headers["x-kernel-wait-slot"] == "cell"
-        assert early.headers["x-kernel-wait-ticket"] == "cell-1"
-        assert early.headers["x-kernel-wait-reason"] == "timeout"
+        assert early.headers["loommux-slot"] == "cell"
+        assert early.headers["loommux-ticket"] == "cell-1"
+        assert early.headers["loommux-reason"] == "timeout"
         held.open()
         # 交回“还在跑”以后接着等：不带票号，等的是主壳此刻的这一格。
         later = await http.post("/kernels/build/wait", json={"timeout": 30, "silence": 30})
         assert later.status_code == 200 and later.text.splitlines()[1:] == ["done"], later.text
-        assert later.headers["x-kernel-wait-reason"] == "reached" and "x-kernel-wait-ticket" not in later.headers, later.headers
+        assert later.headers["loommux-reason"] == "reached" and "loommux-ticket" not in later.headers, later.headers
 
         source = "import anyio\nasync def run():\n    await anyio.sleep(1)\n    print('3 passed')\nwatches.start('test', run())"
         registered = await http.post("/kernels/build/cell", json={"source": source})
@@ -103,11 +103,11 @@ async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon, gate)
             missing = await http.post(f"/kernels/{name}/cell", json={"source": "1"})
             assert missing.status_code == 404 and name in missing.text, missing.text
             # 没有页，也就没有这一页的那几样。
-            assert "x-kernel-wait-slot" not in missing.headers
+            assert "loommux-slot" not in missing.headers
 
         wrong = await http.post("/kernels/build/cell", json={"source": "%%loommux --wait\n1"})
         assert wrong.status_code == 422, wrong.text
-        assert "x-kernel-wait-slot" not in wrong.headers
+        assert "loommux-slot" not in wrong.headers
         twice = await http.post("/kernels/build/cell", json={"source": "%%loommux --wait 5\n1", "timeout": 5})
         assert twice.status_code == 422 and "--wait" in twice.text, twice.text
         elsewhere = await http.post("/kernels/build/cell", json={"source": "%%loommux --kernel other\n1"})
@@ -119,8 +119,8 @@ async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon, gate)
         busy = await http.post("/kernels/build/cell", json={"source": "1"})
         held.open()
         assert busy.status_code == 409 and ticket in busy.text, busy.text
-        assert "x-kernel-wait-slot" not in busy.headers
-        assert (await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)).reason == "reached"
+        assert "loommux-slot" not in busy.headers
+        assert (await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)).reason == "reached"
 
 
 async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
@@ -143,13 +143,13 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
         # 读者在格子跑着的时候走开：看到它在跑，再取消这次请求，不靠请求的超时与格子睡多久比快慢。
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(lambda: http.post("/kernels/build/cell", json={"source": source, "timeout": 30, "silence": 30}))
-            running = await kernel_wait.wait(build, lambda state: (state["cell"] or {}).get("status") == "running", timeout=30)
+            running = await loommux.wait(build, lambda state: (state["cell"] or {}).get("status") == "running", timeout=30)
             assert running.reason == "reached", running
             tasks.cancel_scope.cancel()
         with anyio.fail_after(5):
             await abandoned.wait()
         held.open()
-        woke = await kernel_wait.wait(build, kernel_wait.cell_finished("cell-1"), timeout=10)
+        woke = await loommux.wait(build, loommux.cell_finished("cell-1"), timeout=10)
         assert woke.reason == "reached" and woke.output == "done\n", woke
 
 

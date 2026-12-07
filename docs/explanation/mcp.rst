@@ -17,13 +17,13 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
      - 对设计的约束
    * - MCP 宿主在会话开始时向服务器取一张工具表，每个工具的名字、说明与 schema 交给模型（Hypermorph 的 ``docs/explanation/ui-projection.rst`` 的“MCP：给模型宿主的工具也从描述生成”）
      - 工具少、说明说到用法为止；只投 Agent 手上要用的几样
-   * - Claude Code 把超过 50,000 字的工具结果存成文件，除非工具声明自己的上限 ``anthropic/maxResultSizeChars``（loommux 的 ``mcp/factory.py`` 的注释；这里没有另测）
+   * - Claude Code 把超过 50,000 字的工具结果存成文件，除非工具声明自己的上限 ``anthropic/maxResultSizeChars``（loommux 0.4 的 ``mcp/factory.py`` 的注释；这里没有另测）
      - 交回那一页的工具声明 200,000 字：这以内的全文直接到模型眼前
    * - FastMCP 3.4.7 的 ``ctx.set_state`` 按会话记、跨请求留、存在内存里，每写一次续 24 小时；它的中间件只有消息一级的钩子（``on_initialize``、``on_call_tool`` 等），没有会话结束的钩子。mcp 1.30 的会话管理在客户端发 ``DELETE``、30 分钟里既没有请求在跑也没有 ``GET`` 流开着、会话自己崩掉或会话管理退出时结束一个会话，结束的那一步是私有的（``_discard_session``）；结束以后这个会话 ID 一律不认（读源码）
      - 会话里人还在不在，不从会话管理的结束取；门为会话记下的东西，照会话管理丢掉会话的条件删
    * - FastMCP 3.4.7 的 ``ctx.session_id`` 平时等于请求头 ``Mcp-Session-Id``；在 ``on_initialize`` 里读过一次以后，它换成一个新生成的 uuid，此后与请求头不再相同（实测：一个中间件在 ``on_initialize`` 里读它，再调工具比较两者）
      - 门为会话记东西，钥匙用请求头，ASGI 那一层与工具读的是同一个
-   * - Claude Code 2.1.303 在 ``notifications/initialized`` 之后开一条 ``GET`` 推送流，开着不 ping，退出不发 ``DELETE``，``/exit`` 或 ``kill -9`` 后约一秒流断（loommux 的 ``docs/kernel-resource-daemon-design.md`` 第 5 节实测）；它内嵌的 MCP TypeScript SDK 断流以后最多重开两次，间隔 1 秒、1.5 秒（同一处转述 SDK 的行为）。规范里会话的每个请求都带着 ``Mcp-Session-Id``，重开的 ``GET`` 也是
+   * - Claude Code 2.1.303 在 ``notifications/initialized`` 之后开一条 ``GET`` 推送流，开着不 ping，退出不发 ``DELETE``，``/exit`` 或 ``kill -9`` 后约一秒流断（loommux 0.4 的 ``docs/kernel-resource-daemon-design.md`` 第 5 节实测）；它内嵌的 MCP TypeScript SDK 断流以后最多重开两次，间隔 1 秒、1.5 秒（同一处转述 SDK 的行为）。规范里会话的每个请求都带着 ``Mcp-Session-Id``，重开的 ``GET`` 也是
      - 会话里人还在不在看它的 ``GET`` 流开没开；会话记下的东西按会话 ID 留着，不随流断丢掉
    * - mcp 1.30 的服务端在连接断开、宿主没有发 ``notifications/cancelled`` 时不打断正在跑的工具调用，它一直跑到自己结束（Hypermorph 的 ``docs/explanation/ui-projection.rst`` 的实测）
      - MCP 里挂着的 ``wait`` 只由它自己的闹钟结束；它只占着一次观察，格子与 kernel 不受影响
@@ -38,7 +38,7 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
 ## 推出的形状
 
 **挂在门上。**只走网络：``create_app`` 把 MCP 门挂在 ``/mcp``，与对象协议、三条路由、按住同一个进程、同一个地址。工具调用
-``kernel_wait.cell``、``look``、``wait``，与门上的路由是同一组函数，交回同一页（:ref:`Agent 那扇门 <Agent 那扇门与自己的页面>`）。会话管理由守护者进入
+``loommux.cell``、``look``、``wait``，与门上的路由是同一组函数，交回同一页（:ref:`Agent 那扇门 <Agent 那扇门与自己的页面>`）。会话管理由守护者进入
 （:ref:`约束 <MCP 那扇门：管自己的 kernel，会话记得默认::约束>`）：宿主造一个 MCP 门，同一个对象一边交给 ``create_app`` 挂上，一边交给守护者进入，与地址由宿主交给守护者是同一个
 做法（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。守护者收尾时先结束各个会话，松开它们的按住，再收 kernel，网络随后排空。一个守护者服务
 许多会话，每个会话的流在门上开合，在场就从这里取（下文“按住”）。MCP 的包只在守护者那一侧导入：命令行的入口与 kernel
@@ -67,12 +67,12 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
      - 不写代码；领 kernel 的人收自己领的那一份（:ref:`各归其位`），``use`` 申请得到，就收得掉
 
 看板、守护者的设置、在场簿与自动回收的策略不投：那是管理员在页面上做的事；Agent 真要碰它们，在 kernel 里用 ``Kernels``，
-那里是原生的 Python（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。loommux 的 ``status``、``execution_status``、``read_output``、``search_output``
+那里是原生的 Python（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。loommux 0.4 的 ``status``、``execution_status``、``read_output``、``search_output``
 也不要：都是看一眼。读一格的结尾是 ``look`` 一段 ``Outputs[12].splitlines()[-40:]``，在输出里找一个词是一行列表推导，状态是一次反射，
-守护者那边的事经 ``Kernels`` 去问。loommux 为每种问法开一个工具，因为它手里只有那几种问法；这里手里是整个 Python。
+守护者那边的事经 ``Kernels`` 去问。loommux 0.4 为每种问法开一个工具，因为它手里只有那几种问法；这里手里是整个 Python。
 
 **输入的形状跟着写的是什么。**``cell``、``look`` 写的是 Python，工具只收一段文字：模型写一格，说法都在格子头里，只有一处
-可写（loommux 的 ``run_cell`` 也只收一段）。``wait`` 不写代码，让它写一行格子头，是在没有文字的地方造一段文字，所以给它
+可写（loommux 0.4 的 ``run_cell`` 也只收一段）。``wait`` 不写代码，让它写一行格子头，是在没有文字的地方造一段文字，所以给它
 结构化参数。参数的说明取自 ``contract/header.py`` 的解析器，与格子头的选项、命令行的 ``--help`` 是同一处：``watches`` 对 ``--watch``，
 ``timeout`` 对 ``--wait``，``silence`` 对 ``--silence``，``kernel`` 对 ``--kernel``；名字随门上的路由，意思随格子头。
 
@@ -87,7 +87,7 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
 理由：是自己开的，是小亮说的，是伙伴交来的；每一种，名字都和“为什么要接它”一起到（:ref:`约束 <MCP 那扇门：管自己的 kernel，会话记得默认::约束>`）。守护者那一侧的
 名单只有名字，没有理由：读的人不知道一台 kernel 里有什么、是谁的、能不能动，说不出接它做什么，名单摆在那里却在问“要不要
 挑一台”，挑中的是别人的命名空间。所以会话问的只有自己的事；守护者有哪些 kernel 是管守护者的人的事，在页面与
-``kernel-wait board snapshot`` 上，Agent 真要看，在格子里经 ``Kernels`` 问守护者。
+``loommux board snapshot`` 上，Agent 真要看，在格子里经 ``Kernels`` 问守护者。
 
 **换一台，说一遍开场白。**人在终端起 IPython，先看到一段开场白（:ref:`约束 <MCP 那扇门：管自己的 kernel，会话记得默认::约束>`），jupyter console 连上一台已有的 kernel 也说
 一遍。开场白只写版本，因为别的人本来就知道：那条命令是他在那个目录、那个环境里敲的。Agent 没敲过那条命令，kernel 是
@@ -100,7 +100,7 @@ Agent 不在场所以不知道的。申请新的与设一台已有的为默认�
 
    Python 3.13.16 · IPython 9.19.1
    解释器    /home/t103o/workbench/.venv/bin/python
-   工作目录  /home/t103o/workbench/poc/kernel-wait
+   工作目录  /home/t103o/workbench/projects/loommux
 
 几行都是投影：版本与工作目录是 kernel 对象的此刻，解释器是 ``daemon`` 对象上的常量（:ref:`kernel 对象只放此刻`），
 页面、命令行与 Python 的句柄读的是同一份。工作目录是此刻的；与申请时定下的不同，后面补一句“开在 …，重启回到那里”：
@@ -114,7 +114,7 @@ Agent 不在场所以不知道的。申请新的与设一台已有的为默认�
 那一台里写 ``await Kernels.create(…, parent=Kernels.name)``。
 
 默认不是占有：守护者不知道它，别的会话、命令行与 IPython 照样用这台 kernel，几个会话把同一台设成默认也一样，没有什么可
-限制；换默认只换指向，什么都不回收（loommux 用 ``--attach`` 换主 kernel 时回收旧的，那里 kernel 归会话所有，这里不归任何人）。
+限制；换默认只换指向，什么都不回收（loommux 0.4 用 ``--attach`` 换主 kernel 时回收旧的，那里 kernel 归会话所有，这里不归任何人）。
 它只有一处作用到别人看得见的地方：设为默认，就是声明“我在用它”，MCP 门替会话按住它（下文“按住”）。只想看一眼别人的
 kernel，不设默认，在格子头写 ``--kernel``：看不算用（:ref:`最后操作与回收`）。
 
@@ -133,7 +133,7 @@ kernel，不设默认，在格子头写 ``--kernel``：看不算用（:ref:`最�
 
 **按住：流开着，就替会话按住默认的那一台。**设为默认是在说“我在用它”；会话里人还在不在，只有 ``GET`` 流说得及时（:ref:`约束 <MCP 那扇门：管自己的 kernel，会话记得默认::约束>`）：
 门在 ASGI 那一层看带 ``Mcp-Session-Id`` 的 ``GET``，回应以 200 与 ``text/event-stream`` 开始算开，回应结束算合，只依赖 MCP
-规范（loommux 的 ``mcp/stream_presence.py`` 也这样看）。流开着、会话有默认，就按住那一台；换默认，松开旧的、按住新的；流断
+规范（loommux 0.4 的 ``mcp/stream_presence.py`` 也这样看）。流开着、会话有默认，就按住那一台；换默认，松开旧的、按住新的；流断
 了松开，重开再按；那一台被回收，按住随之结束。不要宽限：在场是按分钟看的信号，重开的那一两秒只是按住的数跳一下。``use``
 在流开着时就按住，在这个会话往它交第一格之前，“在场”的分组靠的时序照样成立。宿主不开 ``GET`` 流，就没有按住，这一家照
 没声明的一组判（:ref:`在场 <在场：有人一直踩，就别收>` 的“没声明过，就是没有信号”）。
@@ -149,7 +149,7 @@ kernel，不设默认，在格子头写 ``--kernel``：看不算用（:ref:`最�
 只有 MCP 里会说：会话还没有默认、格子头也没写 ``--kernel``，先 ``use``；默认的那一台已经不在了，先 ``use``。``interrupt``、
 ``restart``、``recycle`` 交回对哪一台做了什么，被守卫拒时交回守卫的原因。
 
-**说明取自同一份正文。**服务器的 ``instructions`` 是整套工具的摘要：``kernel_wait`` 包的 docstring，后面接 MCP 的追加段（先
+**说明取自同一份正文。**服务器的 ``instructions`` 是整套工具的摘要：``loommux`` 包的 docstring，后面接 MCP 的追加段（先
 ``use``，会话记得默认，往别的 kernel 交一格写 ``--kernel``）；``cell``、``look``、``wait`` 的工具描述是同名函数的 docstring
 加 MCP 的一句（只收 ``source``，或 ``kernel`` 不写时是默认）；``wait`` 的参数说明取自格子头的选项表。哪一层写什么、为什么不在
 门里另写一份，见 :doc:`guidance`。
@@ -170,13 +170,13 @@ kernel，不设默认，在格子头写 ``--kernel``：看不算用（:ref:`最�
 **MCP 门直接用 Hypermorph 的 MCP 投影（``hypermorph.mcp`` 的 ``McpProjection``）。**它一个服务器投一个固定的对象，每条命令
 一个工具，回答是 ``{"value": …}``。这里要的对象按会话选，只投几样，交回那一页文字，记得会话的默认，还要知道会话的流开没开。
 让它都做得到，要开四个口子：按会话选对象、挑命令、加自己的工具、换掉回答；此刻每一个都只有这一家用。Hypermorph 的设计也
-写着投谁由应用决定。所以 kernel-wait 用它的公开构件（``PythonClient``、``wait``、FastMCP）自己写这扇门，与命令行手写
+写着投谁由应用决定。所以 loommux 用它的公开构件（``PythonClient``、``wait``、FastMCP）自己写这扇门，与命令行手写
 ``cell``、``look``、``wait`` 同一个做法；写成以后，再按“这段代码知道什么”看哪一段是任何应用都会照抄的，回到 SDK。
 
 **MCP 服务器做成宿主拉起的子进程，走 stdio。**每个会话一个进程，再各自连守护者，就是又一个信使；会话还在不在要从进程活着
 推。挂在门上，一个守护者服务所有会话，流在门上开合，在场直接从那里取。
 
-**照 loommux 投 ``status``、``execution_status``、``read_output``、``search_output``。**它们是看一眼的几种固定问法；每多一个
+**照 loommux 0.4 投 ``status``、``execution_status``、``read_output``、``search_output``。**它们是看一眼的几种固定问法；每多一个
 工具，说明就多一段一直占着上下文。
 
 **投看板、守护者的设置与自动回收的策略。**那是管理员的事，在页面上做；Agent 要碰，在 kernel 里用 ``Kernels``。
@@ -208,7 +208,7 @@ JupyterHub 上打开 IPython 的人，也不知道 ``startup/`` 在哪里，打�
 
 **``wait`` 也收一行格子头。**它不写代码，那一行是为了统一造出来的文字；结构化参数各有名字、类型与说明。
 
-**会话占有它的 kernel：一个 kernel 只做一个会话的默认，换默认时回收旧的（loommux 的主 kernel 绑定与租约）。**这里 kernel
+**会话占有它的 kernel：一个 kernel 只做一个会话的默认，换默认时回收旧的（loommux 0.4 的主 kernel 绑定与租约）。**这里 kernel
 不归任何人，组只是名字，在场是另一份声明；默认是会话为了少写几个字记下的，与 IPython 里留着的句柄一样，守护者没有理由
 知道它，更没有理由限制它。它唯一作用到别人的，是 MCP 门替它按住，那是会话自己声明的“我在用”。
 
@@ -223,10 +223,10 @@ JupyterHub 上打开 IPython 的人，也不知道 ``startup/`` 在哪里，打�
 忘了第二样，人还在却算走了。只想看一眼别人的 kernel，写 ``--kernel``，不设默认。
 
 **MCP 专属的格子头写法：只在 MCP 里认的选项，或者按会话的默认解析的相对名字（``--kernel build`` 指“默认那台的 build”，
-loommux 现在就是这样）。**一个语法几个读者，写在一处；相对名字要一条“相对谁”的规则，而 kernel 的身份一律写全
+loommux 0.4 就是这样）。**一个语法几个读者，写在一处；相对名字要一条“相对谁”的规则，而 kernel 的身份一律写全
 （:ref:`一组 kernel <一组 kernel：名字就是组，回收带走子树>`）；同一行在 MCP 里与在命令行里指的不同，复制过去就交错了地方。
 
-**按住给一段宽限（loommux 的连接租约 60 秒）。**loommux 的宽限决定告警与租约何时放开，这里的在场是按分钟看的信号，重开的
+**按住给一段宽限（loommux 0.4 的连接租约 60 秒）。**loommux 0.4 的宽限决定告警与租约何时放开，这里的在场是按分钟看的信号，重开的
 那一两秒只是按住的数跳一下。
 
 **会话结束时才松开：等 MCP 的会话管理结束它（``DELETE`` 或 30 分钟没有动静）。**Claude Code 不发 ``DELETE``，30 分钟太晚，
@@ -243,13 +243,13 @@ loommux 现在就是这样）。**一个语法几个读者，写在一处；相�
      - 来自
      - 取了什么
    * - MCP 门只投管自己 kernel 的几样，查状态与读旧输出都是看一眼
-     - loommux 的八个工具，它的 ``run_cell`` 只收一段 cell；Hypermorph 的 MCP 投影（投谁由应用决定，合适投成 MCP 的是控制面）
+     - loommux 0.4 的八个工具，它的 ``run_cell`` 只收一段 cell；Hypermorph 的 MCP 投影（投谁由应用决定，合适投成 MCP 的是控制面）
      - 格子头写在源码里；工具表小而稳；每个结果带上环境的话；宿主的结果上限
    * - 会话记得默认
      - 偏函数（``functools.partial``）；kubectl 的 context（``current-context``，``--namespace`` 只覆盖这一次）；SQL 的 ``USE``
      - 先说一次常用的几项，此后每条命令省掉，写了只覆盖这一次
    * - 会话还在不在看 ``GET`` 流
-     - loommux 的 ``mcp/stream_presence.py``
+     - loommux 0.4 的 ``mcp/stream_presence.py``
      - 只依赖 MCP 规范，在 ASGI 那一层看带会话 ID 的 ``GET`` 回应的开始与结束
    * - 换一台，说一遍开场白
      - IPython 的 banner；Jupyter 的 ``kernel_info_reply`` 与 jupyter console 连上时打印它

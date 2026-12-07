@@ -27,4 +27,4 @@ def _flush(measuring: coverage.Coverage) -> None:
 # pytest-cov 自己的那一份，别的线程去碰它会出错。
 _measuring = getattr(coverage.process_startup, "coverage", None)
 if _measuring is not None and "ipykernel_launcher" in sys.orig_argv:
-    threading.Thread(target=_flush, args=(_measuring,), name="kernel-wait test coverage", daemon=True).start()
+    threading.Thread(target=_flush, args=(_measuring,), name="loommux test coverage", daemon=True).start()

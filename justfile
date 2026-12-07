@@ -3,7 +3,7 @@ default:
     @just --list
 
 python := justfile_directory() / "../../.venv/bin/python"
-web_dir := justfile_directory() / "src/kernel_wait/web"
+web_dir := justfile_directory() / "src/loommux/web"
 
 # 上次失败的先跑；不量覆盖率（docs/explanation/testing.rst 的时刻表）。
 # 改代码中：不给路径跑单元层，串行，几秒；给路径跑这些路径里的全部测试，8 个 worker。
@@ -29,11 +29,11 @@ stress *args:
 story:
     uv run python story/journey.py
 
-# 开发用的守护进程，读项目自己的 .loommux/：http://127.0.0.1:8812/ 是 kernel-wait 的页面，/inspector 是检查器（先构建页面）
+# 开发用的守护进程，读项目自己的 .loommux/：http://127.0.0.1:8812/ 是 loommux 的页面，/inspector 是检查器（先构建页面）
 serve *args: web
-    uv run kernel-wait serve {{args}}
+    uv run loommux serve {{args}}
 
-# 构建页面到 src/kernel_wait/browser（不进 Git）
+# 构建页面到 src/loommux/browser（不进 Git）
 web: _web-deps
     cd {{web_dir}} && pnpm build
 
@@ -42,7 +42,7 @@ web: _web-deps
 # 一行、不重跑。它从 workbench 根运行，用的是工作区共享的环境。
 # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、壳与组件副本的离线核对，与起真守护进程的浏览器冒烟。
 check: _web-deps
-    cd {{justfile_directory()}}/../.. && uv run --package kernel-wait docparts check {{justfile_directory()}}
+    cd {{justfile_directory()}}/../.. && uv run --package loommux docparts check {{justfile_directory()}}
     cd {{web_dir}} && pnpm check
 
 # 改了领域类或 cell、look、wait、serve 的 docstring 以后重写命令行随包的两份生成物（测试核对它们与源码一致）
@@ -51,11 +51,11 @@ terminal:
 
 # 改了源码以后重算地图 docs/map.rst（check 会核对它与源码一致）
 map:
-    cd {{justfile_directory()}}/../.. && uv run --package kernel-wait docparts map {{justfile_directory()}}
+    cd {{justfile_directory()}}/../.. && uv run --package loommux docparts map {{justfile_directory()}}
 
 # 改了操作指南或 docstring 以后重写阅读文档 docs/reading.txt（check 会核对它与文档源一致）
 reading:
-    cd {{justfile_directory()}}/../.. && uv run --package kernel-wait docparts reading {{justfile_directory()}}
+    cd {{justfile_directory()}}/../.. && uv run --package loommux docparts reading {{justfile_directory()}}
 
 # SDK 的 JavaScript 随 hypermorph 包分发：链接指向已安装包的 javascript/，包装在哪里由 Python 环境说了算。
 # pnpm 经 socks 代理会卡住或断开，安装时去掉 ALL_PROXY；项目根的 pnpm-workspace.yaml 让 pnpm 停在这里。

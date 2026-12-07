@@ -1,6 +1,6 @@
 # 看 Agent 读到的那一页
 
-醒来那一页只在等的那一方画出来：IPython 里是 ``await kernel_wait.cell(...)`` 交回的 ``Wakeup``。命令行的 ``cell``、``look``、
+醒来那一页只在等的那一方画出来：IPython 里是 ``await loommux.cell(...)`` 交回的 ``Wakeup``。命令行的 ``cell``、``look``、
 ``wait`` 把它打到 stdout；隔着网络的读者从门上的三条路由拿到它；交回的文字与 IPython 里显示的逐字相同。守护者与对象协议
 交出的状态里，输出始终是原文。
 
@@ -23,7 +23,7 @@
         -H 'content-type: application/json' \
         -d '{"source": "for i in range(5000): print(i)"}'
 
-交回 ``text/plain`` 的那一页。请求体的字段与 ``kernel_wait.cell`` 的参数同名：``source``、``full_output``、``watches``、
+交回 ``text/plain`` 的那一页。请求体的字段与 ``loommux.cell`` 的参数同名：``source``、``full_output``、``watches``、
 ``timeout``、``silence``；``/look`` 没有 ``watches``。这几样也可以写在 ``source`` 第一行的格子头里，同一个说法只在一处说。
 ``/wait`` 接着等主壳此刻的这一格，或点名的监视：字段是 ``watches``、``timeout``、``silence``。
 

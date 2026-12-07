@@ -17,9 +17,9 @@ import pytest
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
 from IPython.core.history import HistoryAccessor
 
-import kernel_wait
-from kernel_wait.contract.events import CellFinished, CellRunning
-from kernel_wait.keeper.kernel import Kernel
+import loommux
+from loommux.contract.events import CellFinished, CellRunning
+from loommux.keeper.kernel import Kernel
 
 
 def _library(path: Path, rows: list[tuple[int, str, list[Any] | None]]) -> Path:
@@ -129,7 +129,7 @@ async def test_the_daemon_reads_the_life_it_runs(idle_kernel) -> None:
     async with idle_kernel() as build:
         tickets = []
         for source in ("a = 41", 'print("a is", a)', "a + 1"):
-            woke = await kernel_wait.cell(build, source, timeout=30)
+            woke = await loommux.cell(build, source, timeout=30)
             assert woke.state["cell"]["status"] == "ok", woke
             tickets.append(woke.state["cell"]["ticket"])
         # 记录线程在 kernel 里写库，与读者各收一份收尾消息，谁先谁后不定：cell() 醒来时这一格可能还没写下。
@@ -148,24 +148,20 @@ async def test_the_daemon_reads_the_life_it_runs(idle_kernel) -> None:
 
         # 正在跑的一格还没写进历史；kernel 忙着照样能翻。
         running = str(await build.submit('import time\nprint("started", flush=True)\ntime.sleep(30)'))
-        assert (
-            await kernel_wait.wait(build, lambda state: "started" in kernel_wait.as_text(state["output"]), timeout=30)
-        ).reason == "reached"
+        assert (await loommux.wait(build, lambda state: "started" in loommux.as_text(state["output"]), timeout=30)).reason == "reached"
         (entry,) = await _history(build, ticket=running)
         assert entry["number"] == 4 and entry["output"] is None
 
         # 进程死了：这一生的历史留着，照样能翻。当场退出的那一格自己的输入不一定在：IPython 在另一个线程里写输入，
         # 进程退得比它快。
         await build.interrupt()
-        assert (await kernel_wait.wait(build, kernel_wait.cell_finished(running), timeout=30)).reason == "reached"
+        assert (await loommux.wait(build, loommux.cell_finished(running), timeout=30)).reason == "reached"
         await build.submit("import os\nos._exit(3)")
-        assert (await kernel_wait.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
+        assert (await loommux.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
         assert [entry["number"] for entry in await _history(build, 1, 4)] == [1, 2, 3, 4]
 
         # 重启：旧一生的历史随它删掉，新的一生从第 1 格数起。
         await build.restart()
-        assert (
-            await kernel_wait.wait(build, lambda state: state["launch"] == 2 and state["status"] == "idle", timeout=30)
-        ).reason == "reached"
+        assert (await loommux.wait(build, lambda state: state["launch"] == 2 and state["status"] == "idle", timeout=30)).reason == "reached"
         assert await _history(build) == []
         assert await _history(build, ticket=tickets[0]) == []

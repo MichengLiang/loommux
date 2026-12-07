@@ -2,7 +2,7 @@
 
 起真实的守护者、kernel 与 HTTP 服务器，用 FastMCP 的客户端连 ``/mcp/``：它与 Claude Code 一样在初始化以后开一条 ``GET`` 流。
 
-证明的规格：:ref:`MCP 门 <kernel-wait 规格::MCP 门>`。
+证明的规格：:ref:`MCP 门 <loommux 规格::MCP 门>`。
 """
 
 import inspect
@@ -23,22 +23,22 @@ from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import ObjectHandle, PythonClient, Runtime
 from keepers import nobody_stops
 
-import kernel_wait
-from kernel_wait.contract.names import DAEMON_ID, PRESENCE_ID
-from kernel_wait.door.mcp import tools as mcp_tools
-from kernel_wait.door.mcp.sessions import Default, Sessions
-from kernel_wait.keeper.kernel import Kernel
-from kernel_wait.keeper.presence import Arrived, Left, Presence
-from kernel_wait.observer import waiting
+import loommux
+from loommux.contract.names import DAEMON_ID, PRESENCE_ID
+from loommux.door.mcp import tools as mcp_tools
+from loommux.door.mcp.sessions import Default, Sessions
+from loommux.keeper.kernel import Kernel
+from loommux.keeper.presence import Arrived, Left, Presence
+from loommux.observer import waiting
 
 
 @asynccontextmanager
 async def _door(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[str, PythonClient]]:
     """守护者与挂着 MCP 门的服务器；交回 MCP 的地址与一个本地客户端。"""
 
-    door = kernel_wait.McpDoor()
+    door = loommux.McpDoor()
     async with daemon(mcp=door) as hosted:
-        app = kernel_wait.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
+        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
         async with doors.serving(hosted.runtime, app) as url:
             yield f"{url}/mcp/", hosted.client
 
@@ -92,7 +92,7 @@ async def test_the_words_are_the_shared_text_then_the_doors_own() -> None:
     async with Client(mcp_tools.server(Sessions(), cast("Runtime", None))) as session:
         instructions = session.initialize_result.instructions if session.initialize_result else None
         described = {tool.name: tool.description or "" for tool in await session.list_tools()}
-    assert instructions is not None and instructions.startswith(f"{inspect.getdoc(kernel_wait)}\n\n**经 MCP。**")
+    assert instructions is not None and instructions.startswith(f"{inspect.getdoc(loommux)}\n\n**经 MCP。**")
     bodies: dict[str, object] = {
         "cell": waiting.cell,
         "look": waiting.look,
@@ -198,7 +198,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         # 默认记的是那一生：回收以后同名再开的一台不是它。
         old = await client.get("main/kid")
         assert await _call(session, "recycle") == (False, "main/kid 在回收")
-        assert (await kernel_wait.wait(old, lambda _: False, timeout=30)).reason == "ended"
+        assert (await loommux.wait(old, lambda _: False, timeout=30)).reason == "ended"
         await (await client.get(DAEMON_ID)).create("kid", parent="main")
         assert await _call(session, "cell", source="1") == (True, "默认的那一台（main/kid）已经不在了，先 use")
         assert await _call(session, "use") == (False, "默认的那一台（main/kid）已经不在了，先 use")
@@ -228,16 +228,16 @@ async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path:
 
 
 async def test_a_recycled_default_is_not_held_again_and_a_stale_default_holds_nothing(tmp_path: Path, daemon) -> None:
-    door = kernel_wait.McpDoor()
+    door = loommux.McpDoor()
     async with daemon(mcp=door) as hosted:
-        app = kernel_wait.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
+        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
         async with doors.serving(hosted.runtime, app) as url, _session(f"{url}/mcp/") as session:
             assert not (await _call(session, "use", name="a", create=True, cwd=str(tmp_path)))[0]
             await _attendees(hosted.client, lambda kernels: _held(kernels, "a") == 1)
             stale = Default("a", hosted.runtime.describe("a").life)
             old = await hosted.client.get("a")
             await old.recycle()
-            assert (await kernel_wait.wait(old, lambda _: False, timeout=30)).reason == "ended"
+            assert (await loommux.wait(old, lambda _: False, timeout=30)).reason == "ended"
             # 同名再开的是新的一生。会话的流还开着、默认记的是旧的一生：按住随回收结束，不落到新的一生上。
             await hosted.kernel("a")
             await anyio.wait_all_tasks_blocked()
@@ -264,7 +264,7 @@ async def test_leaving_the_daemon_lets_go_of_holds_while_the_kernels_are_still_o
 ) -> None:
     """守护者收尾时 MCP 门先结束会话、松开按住，再收 kernel：在场簿收到“走了”的那一刻，那一台还开着、不在回收。
 
-    服务器在守护者外面，与 ``kernel-wait serve`` 一样：应用先退出，网络后排空，守护者收尾时会话的流还开着。在场簿处理“走了”
+    服务器在守护者外面，与 ``loommux serve`` 一样：应用先退出，网络后排空，守护者收尾时会话的流还开着。在场簿处理“走了”
     的那一刻，用它自己同步问的 ``_life_of`` 读那一台，次序就不取决于观察者赶不赶得上看到中间那一版。
     """
 
@@ -278,12 +278,12 @@ async def test_leaving_the_daemon_lets_go_of_holds_while_the_kernels_are_still_o
 
     monkeypatch.setattr(Presence, "_receive", receiving)
     async with Runtime() as runtime, PythonClient.local(runtime) as client:
-        door = kernel_wait.McpDoor()
-        app = kernel_wait.create_app(runtime, browser=tmp_path / "unbuilt", mcp=door)
+        door = loommux.McpDoor()
+        app = loommux.create_app(runtime, browser=tmp_path / "unbuilt", mcp=door)
         with anyio.fail_after(60):
             # 客户端在守护者外层：门先关，它后结束（发 DELETE 得到 503，只记一条日志）。
             async with doors.serving(runtime, app) as url, AsyncExitStack() as outside:
-                async with kernel_wait.daemon(runtime, nobody_stops, mcp=door):
+                async with loommux.daemon(runtime, nobody_stops, mcp=door):
                     session = await outside.enter_async_context(_session(f"{url}/mcp/"))
                     assert not (await _call(session, "use", name="a", create=True, cwd=str(tmp_path)))[0]
                     await _attendees(client, lambda kernels: _held(kernels, "a") == 1)

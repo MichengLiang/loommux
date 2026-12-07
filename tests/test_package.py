@@ -10,12 +10,12 @@ import pytest
 # 子进程：包按需导入公开的名字，这条测试要看的是一个从未导入过子模块的解释器。
 _SAME_APPLICATION_EVERY_TIME = """
 import importlib
-import kernel_wait
+import loommux
 
-first = kernel_wait.daemon
-second = kernel_wait.daemon
+first = loommux.daemon
+second = loommux.daemon
 importlib.import_module(first.__module__)
-third = kernel_wait.daemon
+third = loommux.daemon
 assert first is second is third, (first, second, third)
 assert callable(first) and first.__name__ == "daemon", first
 """

@@ -16,14 +16,14 @@
    * - 事实
      - 对设计的约束
    * - 工具从启动的目录往上找自己的配置，最近的那个算：git 找 ``.git``，just 找 ``justfile``，Ruff 与 pytest 找 ``pyproject.toml``，
-       Claude Code 找 ``CLAUDE.md`` 与 ``.claude/``；IPython 的 profile 目录里是 ``ipython_config.py`` 与 ``startup/``。老 loommux 照这些
-       定过 ``.loommux/``（``projects/loommux/docs/kernel-environment-design.md`` 第 4、5 节），workbench 根上的 ``.loommux/`` 里已经有
+       Claude Code 找 ``CLAUDE.md`` 与 ``.claude/``；IPython 的 profile 目录里是 ``ipython_config.py`` 与 ``startup/``。loommux 0.4 照这些
+       定过 ``.loommux/``（它的 ``docs/kernel-environment-design.md`` 第 4、5 节），workbench 根上的 ``.loommux/`` 里已经有
        ``config.py`` 与 ``startup/``（体征、agy 的环境）
      - 一个目录装配置与开机文件，从启动的目录往上找最近的，也可以点名
-   * - 守护进程由它的主人在自己的目录树里起；kernel 跑的本来就是这个人写的代码（老 loommux 第 4.1 节：在一个目录里起程序，
+   * - 守护进程由它的主人在自己的目录树里起；kernel 跑的本来就是这个人写的代码（loommux 0.4 第 4.1 节：在一个目录里起程序，
        就是信任它，just 之于 ``justfile``、pytest 之于 ``conftest.py`` 都是这样）
      - 配置文件可以是一段 Python，执行它不是新的信任
-   * - 一个值能在两处设，读其中一处的人就不知道它是多少（老 loommux 第 4.3 节）。这里有一位具体的读者：命令行要知道守护者
+   * - 一个值能在两处设，读其中一处的人就不知道它是多少（loommux 0.4 第 4.3 节）。这里有一位具体的读者：命令行要知道守护者
        听在哪里
      - 每项设置只有一个入口：配置文件；``serve`` 的选项不另设一份
    * - 命令行的入口只导入标准库，每次调用一个新进程（:ref:`命令行：每一样公共能力一条命令`）
@@ -49,7 +49,7 @@
 ``git rev-parse --show-toplevel`` 回答“我在哪个仓库里”。
 
 最近的那个算，所以一棵树里可以有几层：workbench 根上的那一份给每天用的守护者，一个项目自己放一份，在项目里起的找到它自己的
-（kernel-wait 自己的 ``.loommux/`` 就是开发用的那一份，听 8812；每天用的那一台在 workbench 根上，听默认的 8811），像嵌套的 git 仓库。
+（loommux 自己的 ``.loommux/`` 就是开发用的那一份，听 8812；每天用的那一台在 workbench 根上，听默认的 8811），像嵌套的 git 仓库。
 
 目录里只读两样，别的东西（笔记、开机文件要读的数据）放着不碍事：
 
@@ -105,7 +105,7 @@
 ``serve`` 只剩两个选项：``--config DIR`` 说用哪个目录，``--announce`` 是托管它的程序要的那一行地址（:ref:`守护者是一个宿主持有的应用`）。
 测试与旅程要别的值（``port = 0``、一个开机文件），各写一个临时的 ``.loommux/`` 再点名。
 
-托管在 IPython 里的守护者（``kernel_wait.daemon``）不读配置：宿主是那段 Python，值由它交给 ``daemon`` 的参数。配置是 ``serve``
+托管在 IPython 里的守护者（``loommux.daemon``）不读配置：宿主是那段 Python，值由它交给 ``daemon`` 的参数。配置是 ``serve``
 这位宿主取值的地方。
 
 ### startup/：开机文件
@@ -125,7 +125,7 @@ INFO。文件名不带产品的名字：它在 ``.loommux/`` 里，已经说了�
 
 ### init：生成一个带注释的目录
 
-``kernel_wait.init(directory=".")`` 与 ``kernel-wait init [DIR]`` 在那里建 ``.loommux/``：``config.py`` 里每一项设置都在，
+``loommux.init(directory=".")`` 与 ``loommux init [DIR]`` 在那里建 ``.loommux/``：``config.py`` 里每一项设置都在，
 注释掉，上面一行是它的意思，写的是默认值；``startup/`` 是空的；``.gitignore`` 写 ``logs/`` 与 ``__pycache__/``。已经在的文件一个
 不覆盖，交回哪些是新建的、哪些原来就在。示例由设置的声明生成，与校验同一处，所以不会与代码对不上（Jupyter 的
 ``--generate-config`` 也是这样：每个选项注释着，上面是它的说明，取自 traitlets 的声明）。
@@ -135,7 +135,7 @@ INFO。文件名不带产品的名字：它在 ``.loommux/`` 里，已经说了�
 守护者读全部；命令行读它的地址。这是 git 的另一半：在这棵树里敲哪一条命令，都找得到这个“仓库”。命令行连哪里，依次是：
 
 1. ``--url``；
-2. 环境里的 ``KERNEL_WAIT_URL``：在 kernel 里，它是托管这一生的守护者，最准；
+2. 环境里的 ``LOOMMUX_URL``：在 kernel 里，它是托管这一生的守护者，最准；
 3. 在一个 kernel 里、而它的守护者没交出地址（有名字、没有地址）：不往下退，没写 ``--url`` 就报错；
 4. 最近的 ``.loommux/`` 里的 ``host``、``port``（通配地址换成回环，与 ``serve`` 交给 kernel 的相同）；
 5. ``http://127.0.0.1:8811``。
@@ -157,11 +157,11 @@ INFO。文件名不带产品的名字：它在 ``.loommux/`` 里，已经说了�
 算出的路径；守护者是主人在自己的树里起的，执行它不是新的信任（:ref:`约束 <配置：往上找最近的 .loommux/::约束>`）。
 
 **只看启动的目录，不往上找；或者只认 ``--config``。**在项目里起的找不到工作区的那一份；只认点名，是拿主人的树防主人自己
-（老 loommux 第 4.1 节走过这条路，又改回往上找）。
+（loommux 0.4 第 4.1 节走过这条路，又改回往上找）。
 
 **``serve`` 的选项留着，盖过配置。**一个值两个入口：``serve --port 9000`` 起的守护者，这棵树里的命令行照配置连 8811。
 
-**环境变量作第二层。**同上；老 loommux 删掉了它的八个 ``LOOMMUX_*`` 设置变量（第 4.3 节）。``KERNEL_WAIT_URL`` 不是设置，是守护者
+**环境变量作第二层。**同上；loommux 0.4 删掉了它的八个 ``LOOMMUX_*`` 设置变量（第 4.3 节）。``LOOMMUX_URL`` 不是设置，是守护者
 告诉一生“我在哪里”，留着。
 
 **页面上改的回收策略写回 ``config.py``。**配置是人写的代码，机器往里写会冲掉注释与手写的计算。
@@ -186,7 +186,7 @@ INFO。文件名不带产品的名字：它在 ``.loommux/`` 里，已经说了�
      - 来自
      - 取了什么
    * - 往上找最近的 ``.loommux/``，可以点名
-     - git 的 ``.git``、just、Ruff 与 pytest 的配置发现；老 loommux 的 ``kernel-environment-design.md``
+     - git 的 ``.git``、just、Ruff 与 pytest 的配置发现；loommux 0.4 的 ``kernel-environment-design.md``
      - 最近的算；启动时说清用的是哪一个
    * - ``config.py`` 与 ``startup/``，普通名字是设置，写错不启动
      - IPython 的 profile 目录、Sphinx 的 ``conf.py``；argparse 与 Ruff 拒绝不认识的选项

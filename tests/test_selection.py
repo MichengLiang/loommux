@@ -10,8 +10,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from kernel_wait.contract.refusals import AwayUndeclaredError
-from kernel_wait.keeper.selection import Filter, Household, Sight, household, matching, sights_of, until_next
+from loommux.contract.refusals import AwayUndeclaredError
+from loommux.keeper.selection import Filter, Household, Sight, household, matching, sights_of, until_next
 
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
 

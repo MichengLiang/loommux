@@ -1,6 +1,6 @@
 # 说明：一份正文，各扇门各自读
 
-kernel-wait 交给用的人的话有三层：整套工具的摘要、每个操作的用法、每个选项的意思。读它们的有三扇门：IPython 里反射的人与
+loommux 交给用的人的话有三层：整套工具的摘要、每个操作的用法、每个选项的意思。读它们的有三扇门：IPython 里反射的人与
 Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是同一份，差的只是各门自己的那几句。所以每层只写一份正文，
 各门读它，只在末尾追加自己的。三扇门不是三个并列的环境：从哪扇门进来，交进去的格子都在同一台 IPython 里。
 
@@ -18,15 +18,15 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
    * - 经 MCP 的 Agent 读到的只有服务器交出的东西：工具的名字、描述、参数的 schema 与 server instructions（Claude Code 把
        instructions 放进开场的一段 system-reminder，“# MCP Server Instructions”）；项目的阅读文档要有人另外注入才到得了它眼前
      - 说明本身撑得起使用：用法写全，不指望读者另读一份文档
-   * - 只有 Bash 的 Agent 读 ``kernel-wait --help`` 与 ``kernel-wait <命令> --help``；IPython 里读 ``kernel_wait.cell?``、
-       ``help(kernel_wait)``
+   * - 只有 Bash 的 Agent 读 ``loommux --help`` 与 ``loommux <命令> --help``；IPython 里读 ``loommux.cell?``、
+       ``help(loommux)``
      - 三扇门要的是同一份用法，只差各门自己的那几句：句柄与参数、会话的默认、终端的 stdin 与退出码
    * - IPython 的读者会反射：``?``、``help()`` 读 docstring；经 MCP 与命令行的 Agent 交一段 Python 给 ``look`` 或 ``cell``，
        照样反射得到
-     - 细节放在对象上，说明只做入口（loommux 的工具说明也这样：``loommux?``、``help(loommux)``，projects/loommux 的提交 941d81d）
-   * - 每扇门交进去的格子都在 kernel-wait 的 kernel 里跑，kernel 里有 ``kernel_wait`` 的 Python 接口与 ``Kernels``：
+     - 细节放在对象上，说明只做入口（loommux 0.4 的工具说明也这样：``loommux?``、``help(loommux)``，提交 941d81d）
+   * - 每扇门交进去的格子都在 loommux 的 kernel 里跑，kernel 里有 ``loommux`` 的 Python 接口与 ``Kernels``：
        ``tests/test_kernels.py`` 的 ``test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it`` 交进 kernel 的那一格里写着
-       ``Kernels.create``、``kernel_wait.wait(b, kernel_wait.is_idle)``、``kernel_wait.cell(b, ...)``。终端与 MCP 的命令是从外面
+       ``Kernels.create``、``loommux.wait(b, loommux.is_idle)``、``loommux.cell(b, ...)``。终端与 MCP 的命令是从外面
        进门的路
      - 正文里 Python 的写法（句柄、``until``、``on``，``:param``、``:returns``、``:raises``）对每扇门都用得上：读的人在格子里
        操控 kernel 时写的就是它。正文整段交给每扇门，不切字段；终端与 MCP 的追加段点明“进了格子就是 IPython”
@@ -45,7 +45,7 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
      - 整套工具的摘要放进 instructions：模型开场就知道这组工具是做什么的
    * - 工作区的宿主把《关于Ipython工具的思考与践行》注入系统提示（``.claude/render-system-prompt.py``）
      - 说明不另带一份，照它的意思写
-   * - 读者照着示例写；说出 IPython 本来的样子，读者会当成“这里不一样、要小心”（loommux 的提交 834a015、c4a813d）
+   * - 读者照着示例写；说出 IPython 本来的样子，读者会当成“这里不一样、要小心”（loommux 0.4 的提交 834a015、c4a813d）
      - 示例写推荐的写法，示例里的数有依据；只写与 IPython、与 Jupyter 不同的地方
 
 
@@ -53,7 +53,7 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
 
 ### 从读的人站的地方写起
 
-说明是写给用的人的：人在屏幕前看得见、摸得着的，在这里换成你经工具拿得到的样子（:ref:`服务于谁 <kernel-wait 的设计：为什么是这个形状::服务于谁>`）。
+说明是写给用的人的：人在屏幕前看得见、摸得着的，在这里换成你经工具拿得到的样子（:ref:`服务于谁 <loommux 的设计：为什么是这个形状::服务于谁>`）。
 所以摘要从“人在 IPython 前怎样，你在这里怎样”写起，不从守护者怎样拉起 kernel、观察者怎样等写起；那些是维护者的事，在设计
 文档里。管理员的事（看板、回收策略、在场）也不进说明：Agent 设默认、写 ``--kernel`` 的理由不靠它们也成立。
 
@@ -69,14 +69,14 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
      - 命令行
      - MCP
    * - 整套工具
-     - ``kernel_wait`` 包的 docstring
-     - ``kernel_wait?``
-     - ``kernel-wait --help``
+     - ``loommux`` 包的 docstring
+     - ``loommux?``
+     - ``loommux --help``
      - server instructions
    * - 每个操作
      - ``cell``、``look``、``wait`` 的 docstring
-     - ``kernel_wait.cell?``
-     - ``kernel-wait cell --help``
+     - ``loommux.cell?``
+     - ``loommux cell --help``
      - 工具描述
    * - 每个选项
      - ``contract/header.py`` 的选项表
@@ -100,18 +100,18 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
 
 ### 进了格子就是 IPython
 
-终端与 MCP 的命令是从外面进门的路：交一格、看一眼、接着等，交进去的源码在 kernel-wait 的 kernel 里跑，那里是一台完整的
-IPython，``kernel_wait`` 的 Python 接口与 ``Kernels`` 都在手边。读的人进了门，要在格子里开子 kernel、按条件等、往别的 kernel
+终端与 MCP 的命令是从外面进门的路：交一格、看一眼、接着等，交进去的源码在 loommux 的 kernel 里跑，那里是一台完整的
+IPython，``loommux`` 的 Python 接口与 ``Kernels`` 都在手边。读的人进了门，要在格子里开子 kernel、按条件等、往别的 kernel
 交一格，写的就是正文里 Python 的那一套。所以正文对每扇门都是用得上的话：句柄、``until``、``on`` 与 ``:raises``，在 IPython
 里是调用的写法，在终端与 MCP 里是格子里的写法。
 
-读的人自己不一定想得到这一层。kernel-wait#015 的读者实测里，只读终端帮助的读者把 ``watches.start``、``Kernels.create`` 读成
+读的人自己不一定想得到这一层。loommux#015 的读者实测里，只读终端帮助的读者把 ``watches.start``、``Kernels.create`` 读成
 “要进 kernel 里才有意义”的话，顶层的 ``Outputs``、``watches`` 读成噪声，可她交的格子本来就在 kernel 里。缺的是一座桥：说明
 要点出“进了格子就是 IPython”。桥写在终端与 MCP 的追加段里，IPython 的读者本来就站在桥的那一头。
 
 桥架上以后照同一个情景再测（2026-12-02，另一位只读 ``--help`` 的读者，情景外加一步：在 demo 里开子 kernel，让 demo 的变量拿到
 子 kernel 算出的结果）：她读到“进了格子就是 IPython”就决定把 Python 送进格子，六步都做完，说没有哪段帮助“不是给 Bash 读者的”。
-剩下的摩擦在字段与例子上：``Wakeup`` 怎样取出字（她靠 ``dir()`` 反射才找到 ``output``），``kernel_wait.cell`` 怎样调用（从
+剩下的摩擦在字段与例子上：``Wakeup`` 怎样取出字（她靠 ``dir()`` 反射才找到 ``output``），``loommux.cell`` 怎样调用（从
 ``:param`` 拼出来）。所以三个操作的 ``:returns:`` 指出 ``output`` 与 ``reason``，``cell`` 开子 kernel 的例子补一行在格子里直接交给它
 的写法：字段与正文本来就交给每扇门，补在那里，三扇门一起得到。
 
@@ -122,7 +122,7 @@ IPython，``kernel_wait`` 的 Python 接口与 ``Kernels`` 都在手边。读的
 * MCP：先 ``use``；会话记得默认，工具不写 kernel 时都交给它；往别的 kernel 交一格写 ``--kernel``，只管这一格。格子里正文的
   Python 写法照样用，句柄由 ``Kernels.get``、``Kernels.create`` 交回。
 * 命令行：“当前是终端”：每次调用是一个新进程，``NAME`` 必写；源码走 stdin 或 ``--source``；退出码；地址从
-  ``KERNEL_WAIT_URL`` 来；图在这里是占位符；``daemon create`` 按下就返回，接着 ``wait`` 等它启动好（:ref:`命令行：每一样公共能力一条命令`
+  ``LOOMMUX_URL`` 来；图在这里是占位符；``daemon create`` 按下就返回，接着 ``wait`` 等它启动好（:ref:`命令行：每一样公共能力一条命令`
   早就这样定，帮助里原来没写）；交进去的格子里，正文的 Python 写法照样用。
 * IPython：原生的环境，不追加。
 
@@ -150,13 +150,13 @@ IPython，``kernel_wait`` 的 Python 接口与 ``Kernels`` 都在手边。读的
 
 ## 考虑过、因何不取
 
-**照 loommux 的做法，在 MCP 门里手写工具说明与 instructions。**三扇门各写一份就互不知道：命令行顶层只剩一句标语，MCP 的
+**照 loommux 0.4 的做法，在 MCP 门里手写工具说明与 instructions。**三扇门各写一份就互不知道：命令行顶层只剩一句标语，MCP 的
 ``wait`` 参数说明讲着句柄、路由与命令行的 ``NAME``，那是 MCP 的模型身边没有的东西；改一处，另两处不跟。
 
 **每扇门写一份合身的说明。**用法是同一份，差的只是各门那几句；三份正文迟早说法不一，读者在三处读到三种说法。
 
-**终端与 MCP 切掉字段，只交摘要与解释。**kernel-wait 的提交 ec6d3ed 为终端这样做过（照 Hypermorph 的“说明有结构”），理由是
-``:param``、``:returns``、``:raises`` 说的是 Python 的参数、返回与异常，终端有 NAME、选项与退出码；修 kernel-wait#015 时一度
+**终端与 MCP 切掉字段，只交摘要与解释。**loommux 的提交 ec6d3ed 为终端这样做过（照 Hypermorph 的“说明有结构”），理由是
+``:param``、``:returns``、``:raises`` 说的是 Python 的参数、返回与异常，终端有 NAME、选项与退出码；修 loommux#015 时一度
 也想让 MCP 跟着切。它的前提是三扇门三个环境，可进了格子就是 IPython（:ref:`进了格子就是 IPython`）：切掉的正是读的人在格子
 里操控 kernel 时要写的东西。读者实测的摩擦也不在字段上，在没有人点破这一层。对象命令切字段是另一回事：它的参数一一投成了
 选项。
@@ -165,7 +165,7 @@ IPython，``kernel_wait`` 的 Python 接口与 ``Kernels`` 都在手边。读的
 与“NAME 写在选项前面”相反；选项还要解析两遍，argparse 一遍、格子头的解析器一遍，两份规矩迟早不一。usage 行照选项表写，
 说明照旧只在格子头那一处。
 
-**“当前是终端”挪到正文前面。**kernel-wait#015 的读者说要读到末尾才知道怎么敲。读的模型读完整页再动手，动手前最先读到的是
+**“当前是终端”挪到正文前面。**loommux#015 的读者说要读到末尾才知道怎么敲。读的模型读完整页再动手，动手前最先读到的是
 usage 行；把 usage 行写全，怎么敲在第一行就有了。挪到前面要另立“这扇门的话放在哪”的规矩，换不来别的。
 
 **把 ``--kernel`` 当成 ``cell`` 专有的选项。**它原来的说明是“这一格交给哪个 kernel”，站在 ``cell`` 的位置写，印在 ``look``、
@@ -182,7 +182,7 @@ kernel 操作，意思相同，写一份，说三条共有的那一层。
 **说明从项目的标语“格子只启动，等待在别处”起笔。**那是监视的机制（:doc:`watches`），读的人要知道的是怎样像人坐在 IPython
 前那样用它；机制在摘要里只是其中一行。
 
-**说明里讲在场与按住。**那是给管理员的（:doc:`recycling`）；loommux 也用测试挡住工具说明里资源管理的词（提交 7de3ca5）。
+**说明里讲在场与按住。**那是给管理员的（:doc:`recycling`）；loommux 0.4 也用测试挡住工具说明里资源管理的词（提交 7de3ca5）。
 
 
 ## 借了谁的认识
@@ -195,13 +195,13 @@ kernel 操作，意思相同，写一份，说三条共有的那一层。
      - 来自
      - 取了什么
    * - 说明只做入口，细节在对象上
-     - loommux 的工具说明（提交 941d81d）
-     - ``loommux?``、``help(loommux)``：一个类比代替一串解释，用法的权威在对象上
+     - loommux 0.4 的工具说明（提交 941d81d）
+     - loommux 0.4 的 ``loommux?``、``help(loommux)``：一个类比代替一串解释，用法的权威在对象上
    * - 两个闹钟讲成总超时与 read timeout，示例里的数有依据
-     - loommux 的工具说明（提交 9ea2713、834a015）
+     - loommux 0.4 的工具说明（提交 9ea2713、834a015）
      - 用读者已有的结构讲；示例写推荐的写法，按这次在跑的东西估整数秒
    * - 只写不同于默认的
-     - 布拉格学派的标记理论（loommux 的提交 c4a813d）
+     - 布拉格学派的标记理论（loommux 0.4 的提交 c4a813d）
      - 说出无标记的默认，就成了“这里不一样”的信号
    * - 一份正文，按读者投影
      - docparts 按读者拼阅读文档；Hypermorph 从对象描述投影命令行与 MCP

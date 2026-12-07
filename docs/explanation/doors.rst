@@ -1,6 +1,6 @@
 # 隔着网络的读者：门上的路由、页面与命令行
 
-手里没有 kernel-wait 这个 Python 包的读者——浏览器、curl、只有 Bash 的 Agent 与终端前的人——经门上的路由、页面与命令行拿到与 IPython 里同一页。
+手里没有 loommux 这个 Python 包的读者——浏览器、curl、只有 Bash 的 Agent 与终端前的人——经门上的路由、页面与命令行拿到与 IPython 里同一页。
 
 
 ## 推出的形状
@@ -9,7 +9,7 @@
 
 醒来那一页只在观察者那一侧出生：观察者在自己的进程里调用 ``cell``、``wait``，醒来拿到 ``Wakeup``，显示它的那一刻才照
 交付规则把输出画成一页。守护者、HTTP 协议与检查器交出的都是状态，状态里是原文（实测：curl 读快照，一格 253,890 字整段，
-没有提示语）。这是 :ref:`交付 <交付：产出原样，交到读的人眼前那一次有上界>` 里“上界只在观察者这一侧”的本意，代价也随之而来：手里没有 kernel-wait 这个 Python 包的读者——curl、
+没有提示语）。这是 :ref:`交付 <交付：产出原样，交到读的人眼前那一次有上界>` 里“上界只在观察者这一侧”的本意，代价也随之而来：手里没有 loommux 这个 Python 包的读者——curl、
 浏览器、经 MCP 干活的 Agent——都拿不到那一页。人想调试“Agent 实际读到什么”，只能自己开一个 IPython 去等。
 
 读的人有三种：Agent 每一轮读一页，读的就是那一页；人在浏览器里看 kernel 的此刻，也要看得到 Agent 那一页长什么样，
@@ -27,9 +27,9 @@
 于是等待与画页仍是观察者的事，只是这位观察者住在门里，替隔着网络的读者等：
 
 * ``door/app.py`` 的 ``create_app(runtime)`` 装配同一个地址：Hypermorph 的对象协议；挂在 ``/inspector`` 的检查器；根地址是
-  kernel-wait 自己的页面；三条路由 ``POST /kernels/{name}/cell``、``/look`` 与 ``/wait``。不另起一个服务：同一个
+  loommux 自己的页面；三条路由 ``POST /kernels/{name}/cell``、``/look`` 与 ``/wait``。不另起一个服务：同一个
   进程、同一个端口多几个地址，台镜与 Hypermorph 的管家示例都这样装。
-* 路由在服务端开一个本地客户端，调用 ``kernel_wait.cell``、``look``、``wait``，把醒来那一页原样交回（``text/plain``，图处是
+* 路由在服务端开一个本地客户端，调用 ``loommux.cell``、``look``、``wait``，把醒来那一页原样交回（``text/plain``，图处是
   占位符，:ref:`取：各扇门各取所需`）。
   参数与这三个函数一一对应，格子头照样写在 ``source`` 第一行。IPython 里 ``await`` 它、curl 敲路由、命令行（下一节）、
   MCP 的工具（:ref:`MCP 那扇门 <MCP 那扇门：管自己的 kernel，会话记得默认>`），几扇门调的是同一个函数，交回同一页。
@@ -39,7 +39,7 @@
 
 页面照 Hypermorph 的前端基线分三层（Hypermorph 的 ``docs/explanation/frontend-baseline.rst``）：协议由守护者定；壳与
 工程手艺从 ``poc/reui-poc`` 拷来，账本记着来源的提交，渲染组件从 Hypermorph 的 registry 装进 ``components/live/``；
-页面归 kernel-wait。工程在 ``src/kernel_wait/web``，构建产物在 ``src/kernel_wait/browser``，不进 Git。``@hypermorph/view``
+页面归 loommux。工程在 ``src/loommux/web``，构建产物在 ``src/loommux/browser``，不进 Git。``@hypermorph/view``
 与 ``@hypermorph/state`` 随 hypermorph 包分发、不在 npm 上，``just web`` 建一条符号链接指向已安装的包。这几样都照台镜
 （``projects/benchglass``）：它同样是 Hypermorph 仓库以外的应用。页面两页：
 
@@ -61,7 +61,7 @@
 检查器照它自己的逻辑走：它是 Hypermorph 给“从目录里打开任意对象”的那一页，挪到 ``/inspector``，一行不改。
 
 在 IPython 里托管时，开门要挂得上这个应用。Workbench 开门原先只挂 Hypermorph 默认的协议与检查器，这是 Hypermorph
-那一侧的缺口，补在那里；托管的写法见:ref:`规格的“托管” <kernel-wait 规格::托管>`。
+那一侧的缺口，补在那里；托管的写法见:ref:`规格的“托管” <loommux 规格::托管>`。
 
 ``cell`` 交回“还在跑”那一页以后，接着等用 ``wait``：等主壳此刻的这一格，或点名的监视，用不着票号（下一节）。
 
@@ -72,26 +72,26 @@
 调用是一个新进程，手里什么都留不住，所以每次带上地址、kernel 的名字与这一格要说的话。IPython 里句柄留在命名空间，
 写得短一些；能力是同一份。
 
-所以守护者的每一样公共能力都有一条命令。命令行（``kernel_wait/cli.py``，装好以后是 ``kernel-wait``）是一位信使：每次
+所以守护者的每一样公共能力都有一条命令。命令行（``loommux/cli.py``，装好以后是 ``loommux``）是一位信使：每次
 调用一个新进程，把这一次的话递到守护者的门上，把回答带回来，自己不留也不等。等待与画页住在门里那位观察者身上（上一节）：
 它常驻，模块与词表都是热的，画页调的就是 IPython 里同样的那组函数，规则只有一份。命令行若也在自己的进程里连上守护者、
-等、画页，每次调用都把这一整套从零装一遍（实测一次约 0.7 秒，门交回同一页十几毫秒；复现见 kernel-wait#002）。所以
+等、画页，每次调用都把这一整套从零装一遍（实测一次约 0.7 秒，门交回同一页十几毫秒；复现见 loommux#002）。所以
 命令行的控制模型照它的寿命来：一次调用一个请求，用 Hypermorph 的一次性终端投影（Hypermorph 的
 ``docs/explanation/one-shot-terminal.rst``）。入口模块只导入标准库与它的运行器，包根本来就按需导入。来路三种：
 
 * 对象的命令由 Hypermorph 的 ``hypermorph.oneshot`` 从描述投影：``daemon`` 的 ``create``、``set_recycle_when``，看板的
   ``select``，每个 kernel 的 ``submit``、``look``、``history``、``interrupt``、``restart``、``recycle``，外加 SDK 给每个对象的
   ``snapshot`` 与 ``watch``。子命令名、参数名、说明与输入写法取自描述，也就是 :ref:`在声明处说话` 写下的注解与 docstring；
-  它们只在源码改动时变，所以开发时把 ``Daemon``、``Board``、``Kernel``、``Presence`` 四个类的描述写成生成物 ``kernel_wait/oneshot.json``，
+  它们只在源码改动时变，所以开发时把 ``Daemon``、``Board``、``Kernel``、``Presence`` 四个类的描述写成生成物 ``loommux/oneshot.json``，
   随包发出，测试核对它与源码一致。运行时读它挂到 argparse 树上，帮助不连服务；一条命令取一次描述核对契约，再打一次
   逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
-  ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``KERNEL_WAIT_URL``，没有时照最近的 ``.loommux/``
+  ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``LOOMMUX_URL``，没有时照最近的 ``.loommux/``
   里守护者听的地址，再没有是 ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同；:doc:`config` 的“谁读它”），``--caller`` 署名
-  （默认取 ``KERNEL_WAIT_NAME``）：在 kernel 里
+  （默认取 ``LOOMMUX_KERNEL``）：在 kernel 里
   起的命令行连的是这个 kernel 的守护者，署的是这个 kernel 的名字（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。
-  署名是 Hypermorph 的连接约定：一个不透明的关联标签，眼下 kernel-wait 没有一条命令读它，留着是为了要追一段工作时有处可登记、
+  署名是 Hypermorph 的连接约定：一个不透明的关联标签，眼下 loommux 没有一条命令读它，留着是为了要追一段工作时有处可登记、
   有处可取回（:doc:`logs` 的“记下调用方”）。环境里有
-  ``KERNEL_WAIT_NAME`` 而没有 ``KERNEL_WAIT_URL``，说的是“我在一个 kernel 里，它的守护者没有交出地址”：这时不退回配置里的
+  ``LOOMMUX_KERNEL`` 而没有 ``LOOMMUX_URL``，说的是“我在一个 kernel 里，它的守护者没有交出地址”：这时不退回配置里的
   地址或 8811，那里可能是另一个守护者，也可能没人听；没写 ``--url`` 就报错，说清缘故（实测退回时连上的是 8811 上另一个守护者，
   按下的命令落在别人的 kernel 上）。
 * 观察者那一侧的 ``cell``、``look``、``wait`` 不是对象的命令（:ref:`等待属于观察者`），手写：打门上的三条路由（上一节），
@@ -101,14 +101,14 @@
 
 .. code-block:: text
 
-   kernel-wait serve [--config DIR] [--announce]
-   kernel-wait init [DIR]
-   kernel-wait [--url URL] [--caller NAME] daemon create --name build
-   kernel-wait [--url URL] kernel build interrupt
-   kernel-wait [--url URL] board watch --timeout 60
-   kernel-wait [--url URL] cell build [--source TEXT] [格子头的选项]      # 不给 --source 时读 stdin
-   kernel-wait [--url URL] look build --source 'progress'
-   kernel-wait [--url URL] wait build [--watch NAME]... [--wait SECONDS] [--silence SECONDS]
+   loommux serve [--config DIR] [--announce]
+   loommux init [DIR]
+   loommux [--url URL] [--caller NAME] daemon create --name build
+   loommux [--url URL] kernel build interrupt
+   loommux [--url URL] board watch --timeout 60
+   loommux [--url URL] cell build [--source TEXT] [格子头的选项]      # 不给 --source 时读 stdin
+   loommux [--url URL] look build --source 'progress'
+   loommux [--url URL] wait build [--watch NAME]... [--wait SECONDS] [--silence SECONDS]
 
 **等就是一次工具调用不返回。**站在 Agent 那一侧：命令行这个进程挂在一个请求上，门里那位观察者替它等，守护者与 kernel
 照常跑；几个 Agent 同时等，就是几个这样的请求各自挂着。等到了，那一页交回、打出来，进程退出。两个闹钟默认各 10 秒，所以命令总会回来，早于
@@ -139,10 +139,10 @@ IPython 调的是同一个函数：
 **说明与选项只维护一份。**
 
 * 帮助取自函数本身：手写的命令以同名函数的 docstring（``inspect.getdoc``）整段作帮助，字段在内，后面接终端的追加段，首行作
-  短帮助；``kernel-wait --help`` 是包的 docstring 整段加终端的追加段。字段不切：交进去的格子在 IPython 里，正文的 Python 写法
+  短帮助；``loommux --help`` 是包的 docstring 整段加终端的追加段。字段不切：交进去的格子在 IPython 里，正文的 Python 写法
   在格子里照样用（:doc:`guidance`）。docstring 与对象描述一样
-  只在源码改动时变，开发时与投影的生成物一起写成 ``kernel_wait/help.json``，测试核对它与源码一致；看帮助时不导入
-  ``kernel_wait.observer.waiting``，也不连服务。投影的命令取自对象描述。
+  只在源码改动时变，开发时与投影的生成物一起写成 ``loommux/help.json``，测试核对它与源码一致；看帮助时不导入
+  ``loommux.observer.waiting``，也不连服务。投影的命令取自对象描述。
 * ``cell``、``look``、``wait`` 的选项就是格子头的语法：命令不声明它们，把剩下的参数原样交给 ``contract/header.py`` 的解析器，写错、
   缩写都照格子头的规矩拒。选项的说明写在那个解析器上，命令的帮助读那一处。命令行上写选项与在源码第一行写格子头是同一
   套语法；两处都说了同一件事，``cell`` 照旧报“只在一处说”。同一个解析器按读者收选项：``look`` 不认 ``--watch``，
@@ -153,8 +153,8 @@ IPython 调的是同一个函数：
 * 命令行自己只多一个 ``--source``：要交的文字，与投影出来的 ``submit``、``look`` 同名。不给时读 stdin：Bash 里用 heredoc
   写多行，不和引号较劲。
 
-``serve`` 是原来 ``python -m kernel_wait`` 的那个入口；``python -m kernel_wait`` 现在与 ``kernel-wait`` 是同一组
-命令，起守护进程写 ``kernel-wait serve``。
+``serve`` 是原来 ``python -m loommux`` 的那个入口；``python -m loommux`` 现在与 ``loommux`` 是同一组
+命令，起守护进程写 ``loommux serve``。
 
 
 ## 边界
@@ -171,13 +171,13 @@ IPython 调的是同一个函数：
 
 **给 Agent 另起一个网络服务。**同一件事两个进程、两个地址；门本来就开着，多挂两条路由就够。
 
-**检查器里加一块“Agent 视角”。**检查器是 Hypermorph 给任意对象的一页，不认得 kernel-wait 的交付规则；应用自己的页面
+**检查器里加一块“Agent 视角”。**检查器是 Hypermorph 给任意对象的一页，不认得 loommux 的交付规则；应用自己的页面
 归应用（前端基线的“应用层”）。
 
 **命令行是又一位客户端：在自己的进程里连上守护者、等、画页。**这一条曾经以“命令行手里就有同一组函数，绕一道路由只是
 多一层网络形状的转述”否掉打路由。手里的这组函数并不便宜：每次调用都要导入 Hypermorph 的客户端、jupyter_client、
 IPython，加载 ``o200k_base`` 词表，建一个 HTTPX 客户端，一次约 0.7 秒；门里那位常驻的观察者交回同一页十几毫秒
-（kernel-wait#002）。规则只有一份这件事，靠的是画页只在一个函数里，不靠每位读者在自己身上重做一遍；门调的就是它。
+（loommux#002）。规则只有一份这件事，靠的是画页只在一个函数里，不靠每位读者在自己身上重做一遍；门调的就是它。
 
 **手写的命令用 Hypermorph 的 ``run_application``，或照投影的合同交 ``{"value": 那一页}``。**那一页是给读的，JSON 把
 换行写成 ``\n``；``run_application`` 交出值以后等停止请求，适合“进入一个应用、等它说走”，不是一次等待。路由交回的也是
@@ -186,13 +186,13 @@ IPython，加载 ``o200k_base`` 词表，建一个 HTTPX 客户端，一次约 0
 **在命令行的树上为 ``cell``、``look``、``wait`` 另外声明 ``--wait``、``--silence`` 这些选项。**一个语法两份，迟早对不上，格子头的
 规矩（不缩写、不收位置参数）也得再写一遍。
 
-**看帮助时导入 ``kernel_wait.observer.waiting`` 取 docstring，或用 AST 现读源码。**导入它要装起整套观察者，看一次帮助付一次全价；
+**看帮助时导入 ``loommux.observer.waiting`` 取 docstring，或用 AST 现读源码。**导入它要装起整套观察者，看一次帮助付一次全价；
 AST 现读要随包带源码、每次解析。docstring 只在源码改动时变，开发时写进生成物，测试守着它与源码一致。
 
 **命令行的 ``wait`` 带票号。**主壳此刻只有一格，票号是 ``cell`` 内部的记账；无状态的调用方每次带上 kernel 的名字就够。
 
-**``python -m kernel_wait`` 只起守护进程，命令行另起一个名字。**一个程序一组命令，读一遍 ``--help`` 全看得到；起守护进程
-改写 ``kernel-wait serve``，旧写法一次改掉，不留兼容。
+**``python -m loommux`` 只起守护进程，命令行另起一个名字。**一个程序一组命令，读一遍 ``--help`` 全看得到；起守护进程
+改写 ``loommux serve``，旧写法一次改掉，不留兼容。
 
 **命令行的 ``NAME`` 可省，名字取自格子头的 ``--kernel``。**可省的位置参数在 ``parse_known_args`` 下会把选项的值吞成名字
 （实测：``cell --wait 5`` 得到名字 ``5``，``cell --kernel a/b --wait 5`` 得到名字 ``a/b``）；从源码里读格子头要 IPython 的
@@ -209,7 +209,7 @@ AST 现读要随包带源码、每次解析。docstring 只在源码改动时变
      - 来自
      - 取了什么
    * - 门里替读的人等、交回那一页
-     - Hypermorph 的 MCP 投影里的 ``wait`` 工具；loommux 的 ``run_cell``
+     - Hypermorph 的 MCP 投影里的 ``wait`` 工具；loommux 0.4 的 ``run_cell``
      - 小助手住在门的一侧，一次请求就是一次等待
    * - 同一个地址挂协议、检查器与页面；仓库以外的页面工程
      - 台镜（``projects/benchglass``）与 Hypermorph 的管家示例

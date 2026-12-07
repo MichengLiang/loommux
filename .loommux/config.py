@@ -15,11 +15,11 @@ startup/ 里名字以 .py、.ipy 结尾的文件是开机文件，按名字的�
 
 # 端口；0 由系统挑一个空着的（托管它的程序配 serve --announce 读实际的那一个）。
 # port = 8811
-# 这一份是 kernel-wait 开发用的：每天用的守护者在 workbench 根上，听默认的 8811。
+# 这一份是 loommux 开发用的：每天用的守护者在 workbench 根上，听默认的 8811。
 port = 8812
 
 # 自动回收：组名 → 一条筛选；默认 {}，什么都不自动收。
-# 组名两个："declared" 是有人声明过在场的那几家（MCP 会话、kernel-wait attend、presence heartbeat 踩过的），"undeclared" 是没声明过的。
+# 组名两个："declared" 是有人声明过在场的那几家（MCP 会话、loommux attend、presence heartbeat 踩过的），"undeclared" 是没声明过的。
 # 一条筛选三个键："idle_minutes" 最后操作超过几分钟；"away_minutes" 这一家此刻没人按住、离开超过几分钟，只能写给 "declared"；
 # "running" 在跑的怎样对待："exclude" 不收，"include" 也收，"only" 只收在跑的。
 # 两个时间至少写一个，不按它判的写 None；都写时两个都到了才收。

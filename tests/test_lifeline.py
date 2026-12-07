@@ -5,7 +5,7 @@
 起真实的守护进程与 kernel。守护进程被 SIGKILL 的那一条，现场照最难收的样子摆：一个 kernel 派生三个逃出进程组的进程
 以后正执行一格，一个派生以后自己退出（dead），一个还在启动（开机文件睡 2 秒，守护进程死在这段时间里）。
 
-证明的规格：:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`、:ref:`收束与所有权`。
+证明的规格：:ref:`kernel 进程 <loommux 规格::kernel 进程>`、:ref:`收束与所有权`。
 """
 
 import os
@@ -24,8 +24,8 @@ from anyio.streams.buffered import BufferedByteReceiveStream
 from configs import config_dir
 from hypermorph import PythonClient
 
-import kernel_wait
-from kernel_wait.keeper.process import SCOPE
+import loommux
+from loommux.keeper.process import SCOPE
 
 # 秒数就是记号：每个进程睡一个不会与别人撞上的时长，测试按命令行认出它们（与 test_reaping 的三种派生相同）。
 _ESCAPE = """
@@ -68,7 +68,7 @@ async def test_killing_the_daemon_leaves_no_life_behind(tmp_path: Path) -> None:
     names = [f"lifeline-{os.getpid()}-{part}" for part in ("busy", "dead", "starting")]
     slow = tmp_path / "slow.py"
     slow.write_text("import time\ntime.sleep(2)\n")
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path, startup=[slow])), "--announce"]
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path, startup=[slow])), "--announce"]
     home: Path | None = None
     try:
         async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as server:
@@ -82,16 +82,16 @@ async def test_killing_the_daemon_leaves_no_life_behind(tmp_path: Path) -> None:
                     await daemon.create(name, str(tmp_path))
                 first, second = [await client.get(name) for name in names[:2]]
                 for kernel in (first, second):
-                    assert (await kernel_wait.wait(kernel, kernel_wait.is_idle, timeout=30)).reason == "reached"
-                woke = await kernel_wait.cell(first, "print(get_ipython().history_manager.hist_file)", timeout=30)
+                    assert (await loommux.wait(kernel, loommux.is_idle, timeout=30)).reason == "reached"
+                woke = await loommux.cell(first, "print(get_ipython().history_manager.hist_file)", timeout=30)
                 home = Path(woke.output.strip()).parent
-                woke = await kernel_wait.cell(first, _ESCAPE.format(*busy), timeout=30)
+                woke = await loommux.cell(first, _ESCAPE.format(*busy), timeout=30)
                 assert woke.state["cell"]["status"] == "ok", woke
                 await second.submit(_ESCAPE.format(*dead) + "\nimport time\ntime.sleep(0.5)\nimport os\nos._exit(3)")
-                woke = await kernel_wait.wait(second, lambda state: state["status"] == "dead", timeout=30)
+                woke = await loommux.wait(second, lambda state: state["status"] == "dead", timeout=30)
                 assert woke.reason == "reached", woke
                 await first.submit("import time\ntime.sleep(300)")
-                woke = await kernel_wait.wait(first, lambda state: state["cell"]["status"] == "running", timeout=30)
+                woke = await loommux.wait(first, lambda state: state["cell"]["status"] == "running", timeout=30)
                 assert woke.reason == "reached", woke
                 await daemon.create(names[2], str(tmp_path))
             await procfs.until(lambda: len(procfs.scopes(names)) == 3 and set(procfs.marked(busy + dead)) == set(busy + dead))
@@ -119,8 +119,8 @@ async def test_a_kernel_whose_daemon_is_already_gone_reaps_its_life_at_once(tmp_
     home.mkdir(parents=True)
     command = [
         *SCOPE,
-        f"--description=kernel-wait {name}",
-        *(sys.executable, "-m", "ipykernel_launcher", "-f", str(home / "kernel.json"), "--ext", "kernel_wait.in_kernel.lifeline"),
+        f"--description=loommux {name}",
+        *(sys.executable, "-m", "ipykernel_launcher", "-f", str(home / "kernel.json"), "--ext", "loommux.in_kernel.lifeline"),
     ]
     try:
         # 守护者是 JPY_PARENT_PID 说的那个进程；kernel 真正的父进程是这个测试。
@@ -160,13 +160,11 @@ async def test_each_life_has_one_warden_and_it_goes_with_the_life(idle_kernel) -
         old_life = procfs.cgroup(old["pid"])
         await procfs.until(lambda: len(_wardens(old_life)) == 1)
         await build.restart()
-        restarted = await kernel_wait.wait(
-            build, lambda state: state["launch"] == old["launch"] + 1 and state["status"] == "idle", timeout=30
-        )
+        restarted = await loommux.wait(build, lambda state: state["launch"] == old["launch"] + 1 and state["status"] == "idle", timeout=30)
         assert restarted.reason == "reached", restarted
         new_life = procfs.cgroup(restarted.state["pid"])
         await procfs.until(lambda: not _wardens(old_life))
         await procfs.until(lambda: len(_wardens(new_life)) == 1)
         await build.recycle()
-        assert (await kernel_wait.wait(build, lambda state: False, timeout=30)).reason == "ended"
+        assert (await loommux.wait(build, lambda state: False, timeout=30)).reason == "ended"
         await procfs.until(lambda: not _wardens(new_life))

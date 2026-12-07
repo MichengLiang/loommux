@@ -50,7 +50,7 @@
 
 .. code-block:: python
 
-   """kernel-wait#002 的测量：每条调用跑 7 次取中位数，命令行与 curl 两条路，外加两段子进程里的猴子补丁。
+   """loommux#002 的测量：每条调用跑 7 次取中位数，命令行与 curl 两条路，外加两段子进程里的猴子补丁。
 
    在 workbench 根目录跑：``uv run --package kernel-wait python 002-measure.py``。仓库不改；守护进程与 kernel 跑完收掉。
    """

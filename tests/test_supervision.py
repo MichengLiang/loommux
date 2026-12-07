@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-import kernel_wait
-from kernel_wait.keeper.kernel import Kernel
+import loommux
+from loommux.keeper.kernel import Kernel
 
 
 async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon) -> None:
@@ -32,6 +32,6 @@ async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(tmp_path: 
         after = await runtime.snapshot("build")
         assert (after.version, after["status"], after["cell"]) == (before.version, "idle", None)
 
-        woke = await kernel_wait.cell(build, "print('after')", timeout=30)
+        woke = await loommux.cell(build, "print('after')", timeout=30)
         assert (woke.state["cell"]["status"], woke.output) == ("ok", "after\n")
         assert not (tmp_path / "touched").exists()

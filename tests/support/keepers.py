@@ -16,8 +16,8 @@ import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 from testguards.tiers import tier
 
-import kernel_wait
-from kernel_wait.keeper.daemon_object import Daemon
+import loommux
+from loommux.keeper.daemon_object import Daemon
 
 
 def nobody_stops() -> None:
@@ -39,13 +39,13 @@ class Hosted:
 
         await self.runtime.submit(self.keeper.create, name, str(cwd or self.cwd))
         handle = await self.client.get(name)
-        assert (await kernel_wait.wait(handle, kernel_wait.is_idle, timeout=30)).reason == "reached"
+        assert (await loommux.wait(handle, loommux.is_idle, timeout=30)).reason == "reached"
         return handle
 
 
 @asynccontextmanager
 async def hosted(cwd: Path, *, door: bool = False, **options: Any) -> AsyncIterator[Hosted]:
-    """起一个守护者；``options`` 原样交给 :func:`kernel_wait.daemon`（开机文件、门的地址、MCP 门……）。
+    """起一个守护者；``options`` 原样交给 :func:`loommux.daemon`（开机文件、门的地址、MCP 门……）。
 
     ``door`` 为真时先开门（``create_app``），把门的地址交给守护者：kernel 里的 ``Kernels`` 要连回它。
     """
@@ -54,9 +54,9 @@ async def hosted(cwd: Path, *, door: bool = False, **options: Any) -> AsyncItera
         url = None
         if door:
             url = options["url"] = await stack.enter_async_context(
-                doors.serving(runtime, kernel_wait.create_app(runtime, browser=cwd / "unbuilt"))
+                doors.serving(runtime, loommux.create_app(runtime, browser=cwd / "unbuilt"))
             )
-        keeper = await stack.enter_async_context(kernel_wait.daemon(runtime, nobody_stops, **options))
+        keeper = await stack.enter_async_context(loommux.daemon(runtime, nobody_stops, **options))
         client = await stack.enter_async_context(PythonClient.local(runtime))
         yield Hosted(runtime, keeper, client, cwd, url)
 

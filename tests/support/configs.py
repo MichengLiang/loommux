@@ -1,7 +1,7 @@
 """起守护进程用的临时配置目录（:doc:`/explanation/config`）。
 
 ``serve`` 的值只从配置目录来，测试要的端口 0、开机文件都写进一个临时的 ``.loommux/`` 再 ``--config`` 点名：在项目里往上找，
-找到的是 kernel-wait 自己那一份（开发用，听 8812），开发时常开着它。
+找到的是 loommux 自己那一份（开发用，听 8812），开发时常开着它。
 """
 
 from __future__ import annotations

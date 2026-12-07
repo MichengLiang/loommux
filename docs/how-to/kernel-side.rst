@@ -50,7 +50,7 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   from kernel_wait import notify, speaker
+   from loommux import notify, speaker
 
    notify("⚠ 可用内存跌破 2G")
    say = speaker("训练进度", budget=50_000)
@@ -58,20 +58,20 @@ kernel 的命名空间里有 ``watches``：
 
 说的话进 kernel 对象的 ``notices``，醒来那一页装在 ``<notice>`` 信封里，不混进格子的输出。一个说话者在一格里默认至多说 8,192
 token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它在这一格说的话换成一份报告，像 traceback 一样列出说话与登记的地方。
-环境的代码也可以不导入 kernel-wait，照 workbench 的 notice 约定发一条展示消息（MIME 类型 ``application/vnd.workbench.notice``），
+环境的代码也可以不导入 loommux，照 workbench 的 notice 约定发一条展示消息（MIME 类型 ``application/vnd.workbench.notice``），
 体征就是这样发的。
 
 ## 管别的 kernel：Kernels
 
-kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护者。用的还是那一套句柄与 ``kernel_wait.cell``、``look``、``wait``：
+kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护者。用的还是那一套句柄与 ``loommux.cell``、``look``、``wait``：
 
 .. code-block:: python
 
-   import kernel_wait
+   import loommux
 
    build = await Kernels.create("build")                   # 工作目录省略时取这个 kernel 此刻的
-   await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)
-   woke = await kernel_wait.cell(build, "import pytest; pytest.main(['-q'])")
+   await loommux.wait(build, loommux.is_idle, timeout=30)
+   woke = await loommux.cell(build, "import pytest; pytest.main(['-q'])")
    board = await Kernels.get("board")
    Kernels.name                                            # 这个 kernel 自己的名字
 
@@ -79,7 +79,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. code-block:: python
 
-   watches.start("build", kernel_wait.cell(build, "import pytest; pytest.main(['-q'])", timeout=900, silence=120));
+   watches.start("build", loommux.cell(build, "import pytest; pytest.main(['-q'])", timeout=900, silence=120));
 
 ``build`` 醒来那一页就是这个监视的输出；交这一格的调用就在等这个监视，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
@@ -93,4 +93,4 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 它进了这个 kernel 的组：这个 kernel 被回收时它随之回收，重启时不受影响；别的 kernel 也开一个 ``build`` 不会撞名，因为
 那是另一组。访问它写完整的身份（``await Kernels.get(f"{Kernels.name}/build")``），在命令行上也一样。``Kernels`` 要守护者
-交出了地址：``kernel-wait serve`` 总会交，IPython 里托管时见“托管守护者，领 kernel”。
+交出了地址：``loommux serve`` 总会交，IPython 里托管时见“托管守护者，领 kernel”。

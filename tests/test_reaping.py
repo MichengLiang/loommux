@@ -5,7 +5,7 @@
 起真实的守护者与 kernel。每条测试让 kernel 用三种方式派生进程：新会话里的进程、开发服务器式（新会话里的进程再派生）、
 setsid 双重 fork 以后过继给 init。它们都逃出了 kernel 的进程组，从前回收以后都还活着。
 
-证明的规格：:ref:`进程状态 <kernel 对象::进程状态>`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`、:ref:`收束与所有权`。
+证明的规格：:ref:`进程状态 <kernel 对象::进程状态>`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`、:ref:`收束与所有权`。
 """
 
 import os
@@ -28,10 +28,10 @@ from hypermorph import ObjectHandle, PythonClient, Runtime
 from jupyter_client.channels import HBChannel
 from keepers import nobody_stops
 
-import kernel_wait
-from kernel_wait.keeper import process as kernel_process
-from kernel_wait.keeper.daemon_object import Daemon
-from kernel_wait.keeper.process import KernelProcess
+import loommux
+from loommux.keeper import process as kernel_process
+from loommux.keeper.daemon_object import Daemon
+from loommux.keeper.process import KernelProcess
 
 # 秒数就是记号：三个进程各睡一个不会与别人撞上的时长，测试按命令行认出它们。
 _ESCAPE = """
@@ -53,7 +53,7 @@ async def _keeper(daemon: Any) -> AsyncIterator[tuple[Runtime, Daemon, ObjectHan
 
 
 async def _escape(build: ObjectHandle[Any], marks: Sequence[int]) -> None:
-    woke = await kernel_wait.cell(build, _ESCAPE.format(*marks), timeout=30)
+    woke = await loommux.cell(build, _ESCAPE.format(*marks), timeout=30)
     assert woke.state["cell"]["status"] == "ok", woke
     await procfs.until(lambda: _sleepers(marks) == set(marks))
 
@@ -65,7 +65,7 @@ async def test_recycling_a_kernel_reaps_every_process_it_spawned(daemon) -> None
             await _escape(build, marks)
             life = procfs.cgroup((await build.snapshot()).to_dict()["pid"])
             await build.recycle()
-            assert (await kernel_wait.wait(build, lambda state: False, timeout=30)).reason == "ended"
+            assert (await loommux.wait(build, lambda state: False, timeout=30)).reason == "ended"
             await procfs.until(lambda: not _sleepers(marks))
             await procfs.until(lambda: not life.exists())
     finally:
@@ -80,7 +80,7 @@ async def test_a_restart_reaps_what_the_old_life_spawned(daemon) -> None:
             old = (await build.snapshot()).to_dict()
             old_life = procfs.cgroup(old["pid"])
             await build.restart()
-            restarted = await kernel_wait.wait(
+            restarted = await loommux.wait(
                 build, lambda state: state["launch"] == old["launch"] + 1 and state["status"] == "idle", timeout=30
             )
             assert restarted.reason == "reached", restarted
@@ -110,20 +110,20 @@ async def test_the_daemon_leaving_ends_whoever_waits_and_removes_its_directory(t
     客户端与 Runtime 放在守护者外面：夹具 daemon() 先关客户端再关守护者，在等的人会先因为客户端关了而结束，看不到这一步。
     """
 
-    woke: list[kernel_wait.Wakeup] = []
+    woke: list[loommux.Wakeup] = []
     async with Runtime() as runtime, PythonClient.local(runtime) as client:
         async with anyio.create_task_group() as tasks:
-            async with kernel_wait.daemon(runtime, nobody_stops) as keeper:
+            async with loommux.daemon(runtime, nobody_stops) as keeper:
                 await runtime.submit(keeper.create, "build", str(tmp_path))
                 build = await client.get("build")
-                assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
-                said = await kernel_wait.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
+                assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+                said = await loommux.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
                 history = anyio.Path(said.output.strip())
                 directory = history.parent.parent
-                assert await history.exists() and directory.name.startswith("kernel-wait")
+                assert await history.exists() and directory.name.startswith("loommux")
 
                 async def watch() -> None:
-                    woke.append(await kernel_wait.wait(build, lambda state: False, timeout=60, silence=60))
+                    woke.append(await loommux.wait(build, lambda state: False, timeout=60, silence=60))
 
                 tasks.start_soon(watch)
                 await anyio.wait_all_tasks_blocked()
@@ -142,7 +142,7 @@ async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
     async with daemon() as hosted:
         await hosted.runtime.submit(hosted.keeper.create, "build", str(tmp_path))
         build = await hosted.client.get("build")
-        woke = await kernel_wait.wait(build, lambda state: state["status"] != "starting", timeout=30)
+        woke = await loommux.wait(build, lambda state: state["status"] != "starting", timeout=30)
         assert woke.state["status"] == "failed", woke.state
         assert woke.state["error"].startswith("RuntimeError: systemd-run 开不了 scope："), woke.state["error"]
         assert "bus" in woke.state["error"], woke.state["error"]
@@ -175,7 +175,7 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
     async with daemon() as hosted:
         await hosted.runtime.submit(hosted.keeper.create, name, str(tmp_path))
         handle = await hosted.client.get(name)
-        woke = await kernel_wait.wait(handle, lambda state: state["status"] != "starting", timeout=30)
+        woke = await loommux.wait(handle, lambda state: state["status"] != "starting", timeout=30)
         assert woke.state["status"] == "failed", woke.state
         assert woke.state["error"] == f"RuntimeError: kernel 没有进它自己的 scope：它在 {read_as}", woke.state["error"]
     await procfs.until(lambda: not procfs.scopes([name]), within=10)
@@ -183,7 +183,7 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
 
 
 # systemd-run 与 systemd 握手的窗口在 start() 开始后的几毫秒到几十毫秒之间，随机器快慢移动；按 4 毫秒一档扫过去
-# （kernel-wait#004 的复现：窗口里被杀、没有立刻回收的 systemd-run，留下一个永远不收的空 scope）。
+# （loommux#004 的复现：窗口里被杀、没有立刻回收的 systemd-run，留下一个永远不收的空 scope）。
 @pytest.mark.integration
 @pytest.mark.parametrize("after", [step * 0.004 for step in range(16)], ids=lambda after: f"{after * 1000:.0f}ms")
 async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> None:
@@ -204,7 +204,7 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> No
 
 @pytest.mark.integration
 async def test_stopping_a_life_whose_channels_just_started_leaves_no_spinning_thread(monkeypatch: pytest.MonkeyPatch) -> None:
-    """kernel-wait#007：jupyter_client 的心跳线程在 stop() 落在它第一次建 socket 途中时空转重建 socket，撞满 1023 个以线程异常退出。
+    """loommux#007：jupyter_client 的心跳线程在 stop() 落在它第一次建 socket 途中时空转重建 socket，撞满 1023 个以线程异常退出。
 
     时序用确定的条件造：心跳线程第一次建 socket 慢 0.2 s，就绪一步停住、测试一看到它就取消，stop() 必然落在那 0.2 s 里。
     线程异常在 pytest 配置里升为错误，所以起了心跳通道就以它失败。

@@ -4,7 +4,7 @@
 
 见 :ref:`历史`。
 
-证明的规格：:ref:`进程状态 <kernel 对象::进程状态>`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`、:ref:`收束与所有权`。
+证明的规格：:ref:`进程状态 <kernel 对象::进程状态>`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`、:ref:`收束与所有权`。
 """
 
 import sqlite3
@@ -16,13 +16,13 @@ import anyio
 from hypermorph import ObjectHandle
 from IPython.paths import get_ipython_dir
 
-import kernel_wait
+import loommux
 
 # 不指定历史库时 kernel 写的那一个：IPYTHONDIR 下的默认 profile，所有 IPython 共用。kernel 继承这个进程的环境，
 # 所以照 IPython 自己的算法在这里取。
 _SHARED = Path(get_ipython_dir()) / "profile_default" / "history.sqlite"
 
-# 开机文件：IPython 的保存线程被唤醒以后晚 0.3 s 才往下走，模拟机器忙时它还没轮到 CPU（kernel-wait#005）。换掉的是
+# 开机文件：IPython 的保存线程被唤醒以后晚 0.3 s 才往下走，模拟机器忙时它还没轮到 CPU（loommux#005）。换掉的是
 # 唤醒它的那个 Event：已经在跑的线程与重启出来的新线程都换。
 _SLOW_SAVING_THREAD = """
 import threading, time
@@ -48,7 +48,7 @@ history.HistorySavingThread.__init__ = _slow_init
 
 
 async def _run(build: ObjectHandle[Any], source: str) -> str:
-    woke = await kernel_wait.cell(build, source, timeout=30)
+    woke = await loommux.cell(build, source, timeout=30)
     assert woke.state["cell"]["status"] == "ok", woke
     return woke.output
 
@@ -83,7 +83,7 @@ async def test_a_kernel_writes_its_inputs_into_its_own_history_not_the_shared_on
     async with idle_kernel() as build:
         path = await _history_file(build)
         assert path.name == "history.sqlite"
-        assert path.parent.parent.name.startswith("kernel-wait-"), path
+        assert path.parent.parent.name.startswith("loommux-"), path
         await _run(build, "mark_7401 = 1")
         await _written(path, "mark_7401")
         assert not _in_shared("mark_7401")
@@ -96,7 +96,7 @@ async def test_a_restart_starts_the_new_life_with_an_empty_history(idle_kernel) 
         await _written(path, "mark_7411")
         launch = (await build.snapshot()).to_dict()["launch"]
         await build.restart()
-        woke = await kernel_wait.wait(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30)
+        woke = await loommux.wait(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30)
         assert woke.reason == "reached", woke
         assert await _history_file(build) == path
         await _run(build, "mark_7412 = 1")
@@ -111,20 +111,20 @@ async def test_recycling_removes_the_history(idle_kernel) -> None:
     async with idle_kernel() as build:
         path = await _history_file(build)
         await build.recycle()
-        assert (await kernel_wait.wait(build, lambda state: False, timeout=30)).reason == "ended"
+        assert (await loommux.wait(build, lambda state: False, timeout=30)).reason == "ended"
         assert not list(path.parent.glob("history.sqlite*"))
 
 
 async def test_a_cell_carries_the_number_ipython_gave_it_and_a_new_life_counts_from_one(idle_kernel) -> None:
     async with idle_kernel() as build:
-        first = await kernel_wait.cell(build, "1", timeout=30)
-        second = await kernel_wait.cell(build, "2", timeout=30)
+        first = await loommux.cell(build, "1", timeout=30)
+        second = await loommux.cell(build, "2", timeout=30)
         assert (first.state["cell"]["number"], second.state["cell"]["number"]) == (1, 2)
         launch = (await build.snapshot()).to_dict()["launch"]
         await build.restart()
-        woke = await kernel_wait.wait(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30)
+        woke = await loommux.wait(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30)
         assert woke.reason == "reached", woke
-        assert (await kernel_wait.cell(build, "3", timeout=30)).state["cell"]["number"] == 1
+        assert (await loommux.cell(build, "3", timeout=30)).state["cell"]["number"] == 1
 
 
 async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(idle_kernel) -> None:
@@ -133,15 +133,15 @@ async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(idle_kernel)
         await _run(build, "mark_7421 = 1")
         await _written(path, "mark_7421")
         await build.submit("import os\nos._exit(3)")
-        assert (await kernel_wait.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
+        assert (await loommux.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
         assert any("mark_7421" in source for _, source in _inputs(path))
         await build.recycle()
-        assert (await kernel_wait.wait(build, lambda state: False, timeout=30)).reason == "ended"
+        assert (await loommux.wait(build, lambda state: False, timeout=30)).reason == "ended"
         assert not path.exists()
 
 
 async def test_a_cell_that_forks_is_in_the_history_when_it_finishes_even_if_the_saving_thread_is_late(tmp_path: Path, idle_kernel) -> None:
-    """!cmd 经 fork 起子进程；IPython 在 fork 之前停掉保存线程、不写出缓存，这一格的输入要等下一格才写下（kernel-wait#005）。
+    """!cmd 经 fork 起子进程；IPython 在 fork 之前停掉保存线程、不写出缓存，这一格的输入要等下一格才写下（loommux#005）。
 
     保存线程被唤醒以后晚 0.3 s 才往下走时，没有修复，格子结束的那一刻它的输入行必然还不在库里：这里不等，格子一结束就读。
     """
@@ -150,7 +150,7 @@ async def test_a_cell_that_forks_is_in_the_history_when_it_finishes_even_if_the_
     slow.write_text(_SLOW_SAVING_THREAD)
     async with idle_kernel(startup=[slow]) as build:
         path = await _history_file(build)
-        woke = await kernel_wait.cell(build, "!echo bang_7431", timeout=30)
+        woke = await loommux.cell(build, "!echo bang_7431", timeout=30)
         assert woke.state["cell"]["status"] == "ok" and "bang_7431" in woke.output, woke
         # history 表的 source 是转换后的写法（get_ipython().system(...)），按格子号认。
         inputs = _inputs(path)

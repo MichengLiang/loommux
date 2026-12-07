@@ -15,10 +15,10 @@ from typing import Any
 import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
-import kernel_wait
-from kernel_wait.contract.refusals import NoParentError, SlashInNameError
-from kernel_wait.keeper.daemon_object import Daemon
-from kernel_wait.keeper.supervision import _orphans
+import loommux
+from loommux.contract.refusals import NoParentError, SlashInNameError
+from loommux.keeper.daemon_object import Daemon
+from loommux.keeper.supervision import _orphans
 
 
 @asynccontextmanager
@@ -29,12 +29,12 @@ async def _daemon(daemon: Any) -> AsyncIterator[tuple[Runtime, Daemon, PythonCli
 
 async def _ready(client: PythonClient, name: str) -> ObjectHandle[Any]:
     handle = await client.get(name)
-    assert (await kernel_wait.wait(handle, kernel_wait.is_idle, timeout=30)).reason == "reached"
+    assert (await loommux.wait(handle, loommux.is_idle, timeout=30)).reason == "reached"
     return handle
 
 
 async def _ends(handle: ObjectHandle[Any]) -> bool:
-    return (await kernel_wait.wait(handle, lambda _state: False, timeout=30, silence=30)).reason == "ended"
+    return (await loommux.wait(handle, lambda _state: False, timeout=30, silence=30)).reason == "ended"
 
 
 async def test_the_name_is_the_group_and_recycling_takes_the_subtree(tmp_path: Path, daemon) -> None:
@@ -51,8 +51,8 @@ async def test_the_name_is_the_group_and_recycling_takes_the_subtree(tmp_path: P
         # 重启与进程自己退出都不带走孩子：孩子属于父 kernel 这个对象，不属于它的某一次进程。
         await a.restart()
         await _ready(client, "a")
-        await kernel_wait.cell(a, "import os; os._exit(3)")
-        assert (await kernel_wait.wait(a, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
+        await loommux.cell(a, "import os; os._exit(3)")
+        assert (await loommux.wait(a, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
         assert (await b.snapshot())["status"] == "idle" and (await c.snapshot())["status"] == "idle"
 
         # 回收 a：整棵子树随之回收，顶层的 solo 不受影响。

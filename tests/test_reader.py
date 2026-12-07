@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from kernel_wait.contract import sideband
-from kernel_wait.contract.events import (
+from loommux.contract import sideband
+from loommux.contract.events import (
     CellFinished,
     CellOutput,
     CellRunning,
@@ -20,8 +20,8 @@ from kernel_wait.contract.events import (
     WatchReminded,
     WatchStarted,
 )
-from kernel_wait.contract.segments import Display
-from kernel_wait.contract.translator import Translator
+from loommux.contract.segments import Display
+from loommux.contract.translator import Translator
 
 
 def message(msg_type: str, parent: str | None, **content: Any) -> dict[str, Any]:
@@ -123,7 +123,7 @@ def test_a_notice_carries_the_conventional_fields_and_ignores_what_breaks_the_co
     fields = {"speaker": "训练进度", "budget": 50_000, "registered": ['File "t.py", line 1, in <module>'], "spoke": ["s"]}
     heard = translator.iopub(message("display_data", None, data=said, metadata={sideband.NOTICE_MIME: fields}))
     assert heard == [Notice("epoch 3", "训练进度", 50_000, ('File "t.py", line 1, in <module>',), ("s",))]
-    # 说话的一方不一定是 kernel-wait：不合约定的一样当作没说。
+    # 说话的一方不一定是 loommux：不合约定的一样当作没说。
     junk = {"speaker": 7, "budget": True, "registered": "not a list", "spoke": [1]}
     heard = translator.iopub(message("display_data", None, data=said, metadata={sideband.NOTICE_MIME: junk}))
     assert heard == [Notice("epoch 3")]

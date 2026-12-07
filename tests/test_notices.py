@@ -1,13 +1,13 @@
 """环境的话从哪里来（:ref:`环境的话：信封、上界与来源`）：起真实的守护者与 kernel。
 
-``kernel_wait.in_kernel.sideband`` 在 kernel 里给每一句补上说话的地方；越过上界时，报告凭它指到说话的那段代码。
+``loommux.in_kernel.sideband`` 在 kernel 里给每一句补上说话的地方；越过上界时，报告凭它指到说话的那段代码。
 """
 
 from pathlib import Path
 
-import kernel_wait
+import loommux
 
-# 一个环境工具：挂在 post_run_cell 上的钩子，照约定直接发消息（像体征那样，不导入 kernel-wait）。
+# 一个环境工具：挂在 post_run_cell 上的钩子，照约定直接发消息（像体征那样，不导入 loommux）。
 TOOL = """\
 from IPython import get_ipython
 
@@ -23,23 +23,25 @@ def install():
 async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_place_it_spoke(tmp_path: Path, idle_kernel) -> None:
     (tmp_path / "noisy_tool.py").write_text(TOOL)
     async with idle_kernel() as build:
-        await kernel_wait.cell(build, f"import sys; sys.path.insert(0, {str(tmp_path)!r})\nimport noisy_tool", timeout=30)
-        woke = await kernel_wait.cell(build, "noisy_tool.install()\nprint('hi')", timeout=30)
+        await loommux.cell(build, f"import sys; sys.path.insert(0, {str(tmp_path)!r})\nimport noisy_tool", timeout=30)
+        woke = await loommux.cell(build, "noisy_tool.install()\nprint('hi')", timeout=30)
         assert woke.output == "hi\n", woke
         (report,) = woke.notices
         lines = report.splitlines()
         assert lines[0].startswith("⚠ 环境的话越过上界：没有登记的说话者在这一格说了 9,000 token，上界 8,192（默认）"), report
         assert lines[1] == "说话的地方：" and lines[-1] == f'  File "{tmp_path / "noisy_tool.py"}", line 5, in _say', report
         # 框架的帧不在里面：报告指到工具，不指到 IPython 怎样把这句话送出去。
-        assert not any("site-packages" in line or "kernel_wait" in line for line in lines), report
+        # 包的帧按源码目录认：项目目录也叫 loommux，pytest 的临时目录就在它下面，按词认会把工具的那一帧也算进去。
+        package = str(Path(loommux.__file__).parent)
+        assert not any("site-packages" in line or package in line for line in lines), report
         page = repr(woke).splitlines()
         assert page[page.index("<notice>") + 1] == lines[0], repr(woke)
 
 
 async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(idle_kernel) -> None:
     async with idle_kernel() as build:
-        source = 'from kernel_wait import speaker\nsay = speaker("训练进度", budget=100)\nsay(" x" * 60)\nsay(" y" * 60)'
-        woke = await kernel_wait.cell(build, source, timeout=30)
+        source = 'from loommux import speaker\nsay = speaker("训练进度", budget=100)\nsay(" x" * 60)\nsay(" y" * 60)'
+        woke = await loommux.cell(build, source, timeout=30)
         (report,) = woke.notices
         lines = report.splitlines()
         assert lines[0] == ("⚠ 环境的话越过上界：「训练进度」在这一格说了 120 token，上界 100（登记时给的）；它在这一格说的话没有留下。"), (
@@ -49,31 +51,31 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(i
         assert lines[lines.index("登记的地方：") + 1].endswith(", line 2, in <module>"), report
 
         # 上界以内的话照常留下，一句一条。
-        quiet = await kernel_wait.cell(build, 'say = speaker("短话", budget=100)\nsay("一")\nsay("二")', timeout=30)
+        quiet = await loommux.cell(build, 'say = speaker("短话", budget=100)\nsay("一")\nsay("二")', timeout=30)
         assert quiet.notices == ["一", "二"], quiet
 
 
 async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_page(idle_kernel) -> None:
-    # 后台的活常在没有格子在跑时说话：监视结束时，交它的人多半正在想下一步（kernel-wait#021）。信放进信箱，交下一格时送到，只送一次。
+    # 后台的活常在没有格子在跑时说话：监视结束时，交它的人多半正在想下一步（loommux#021）。信放进信箱，交下一格时送到，只送一次。
     # 没人等到它的结局，本子也在下一页上送一封 📬（:ref:`约定与安灯：活过了等待的监视`）。
     async with idle_kernel() as build:
         source = (
-            "import anyio, kernel_wait\n"
-            "async def late():\n    await anyio.sleep(1)\n    kernel_wait.notify('late 说完了')\n"
+            "import anyio, loommux\n"
+            "async def late():\n    await anyio.sleep(1)\n    loommux.notify('late 说完了')\n"
             "watches.start('late', late());"
         )
         # 闹钟先响，不等它；它在这一格之后、下一格之前结束。
-        await kernel_wait.cell(build, source, timeout=0.3)
-        await kernel_wait.wait(build, kernel_wait.watch_finished("late"), timeout=10)
+        await loommux.cell(build, source, timeout=0.3)
+        await loommux.wait(build, loommux.watch_finished("late"), timeout=10)
         # 回头读上一格的那一页：信不在上面，那一格已经过去了。
-        back = await kernel_wait.wait(build, timeout=10)
+        back = await loommux.wait(build, timeout=10)
         assert back.reason == "reached" and back.notices == [] and "late" not in repr(back), repr(back)
-        heard = await kernel_wait.cell(build, "1 + 1", timeout=30)
+        heard = await loommux.cell(build, "1 + 1", timeout=30)
         assert heard.output == "2\n" and heard.notices == ["late 说完了"], heard
         lines = repr(heard).splitlines()
         assert lines[lines.index("<notice>") + 1 :] == ["late 说完了", lines[-2], "</notice>"], repr(heard)
         assert lines[-2].startswith("📬 watch late · "), repr(heard)
-        after = await kernel_wait.cell(build, "kernel_wait.notify('这一格说的')", timeout=30)
+        after = await loommux.cell(build, "loommux.notify('这一格说的')", timeout=30)
         assert after.notices == ["这一格说的"] and "📬" not in repr(after), repr(after)
-        again = await kernel_wait.cell(build, "2 + 2", timeout=30)
+        again = await loommux.cell(build, "2 + 2", timeout=30)
         assert again.notices == [], again

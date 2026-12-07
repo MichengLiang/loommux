@@ -1,0 +1,45 @@
+// 页面构建到 ../browser，由守护者的门（loommux/door/app.py）在 /assets/ 下与对象协议同源发出；构建产物不进 Git，just web 现场构建。
+// SDK 的两个 JavaScript 包随 hypermorph 包分发、不在 npm 上：just web 建的符号链接 ./hypermorph 指向已安装包的 javascript/，
+// 别名经过它，页面工程不写死 workbench 里的目录层级。
+import { realpathSync } from 'node:fs'
+import { fileURLToPath, URL } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
+
+// 首帧脚本（拷自 reui-poc）：在 React 挂载之前把记住的主题与排版设置写到根元素上，深色页面打开时不先闪白。
+import firstPaint from './build/first-paint.ts'
+
+const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
+export default defineConfig({
+  plugins: [firstPaint(), react(), tailwindcss()],
+  base: '/assets/',
+  // 开发时页面与协议不同源：vite 只发静态文件，对象协议与交回那一页的两条路由在守护进程上（just serve，8811）。
+  // pnpm 的字体资源在工作区根的 node_modules，SDK 的源码在工作区之外；两者都要按真实归属放行。
+  server: {
+    proxy: {
+      '/object': 'http://127.0.0.1:8811',
+      '/objects': 'http://127.0.0.1:8811',
+      '/commands': 'http://127.0.0.1:8811',
+      '/kernels': 'http://127.0.0.1:8811',
+    },
+    fs: {
+      allow: [searchForWorkspaceRoot(local('.')), realpathSync(local('./hypermorph'))],
+    },
+  },
+  resolve: {
+    alias: {
+      '@': local('./src'),
+      '@hypermorph/view': local('./hypermorph/view/index.js'),
+      '@hypermorph/state': local('./hypermorph/state/index.js'),
+    },
+  },
+  build: {
+    outDir: '../browser',
+    emptyOutDir: true,
+    assetsDir: '.',
+    // 页面在本机打开，体积不是考虑因素；只有一个入口，拆包拆不出首屏的收益。
+    chunkSizeWarningLimit: 4096,
+  },
+})

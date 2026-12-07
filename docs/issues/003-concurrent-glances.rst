@@ -21,7 +21,7 @@
 
 .. code-block:: python
 
-   """kernel-wait#003 的复现：kernel 空闲时，四位读者同时看一眼同一个 kernel。
+   """loommux#003 的复现：kernel 空闲时，四位读者同时看一眼同一个 kernel。
 
    在 workbench 根目录跑：``uv run --package kernel-wait python 003-glances.py``。守护进程与 kernel 跑完收掉。
    """
@@ -34,7 +34,7 @@
 
    KERNEL_WAIT = shutil.which("kernel-wait")
 
-   # 读 --announce 报的那一行地址，不先探端口（见 kernel-wait#002 的测量脚本）。
+   # 读 --announce 报的那一行地址，不先探端口（见 loommux#002 的测量脚本）。
    daemon = subprocess.Popen([KERNEL_WAIT, "serve", "--port", "0", "--announce"], stdout=subprocess.PIPE, text=True)
    url = daemon.stdout.readline().strip()
    env = {key: value for key, value in os.environ.items() if key != "KERNEL_WAIT_NAME"} | {"KERNEL_WAIT_URL": url}

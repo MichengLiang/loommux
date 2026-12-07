@@ -14,11 +14,11 @@ import anyio
 import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
-from kernel_wait.contract.events import CellRunning, WatchStarted
-from kernel_wait.keeper.board import Board, Machine, Round, Summary, Usage, summary_of
-from kernel_wait.keeper.kernel import Kernel
-from kernel_wait.keeper.readings import _cgroup_reading
-from kernel_wait.keeper.state import KernelStatus
+from loommux.contract.events import CellRunning, WatchStarted
+from loommux.keeper.board import Board, Machine, Round, Summary, Usage, summary_of
+from loommux.keeper.kernel import Kernel
+from loommux.keeper.readings import _cgroup_reading
+from loommux.keeper.state import KernelStatus
 
 # 监督在就绪时交来这一生的历史库；看板不翻历史，一个不存在的路径就够。
 HISTORY = Path("/nonexistent/history.sqlite")

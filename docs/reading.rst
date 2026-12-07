@@ -14,11 +14,11 @@
    工具的人的事，只在 reading 里。两位没在场的读者照读者的样子读过（2026-12-01），删掉的就是他们读了用不上的。
    “看 Agent 读到的那一页”写给在浏览器里、用 curl 调试那一页的人，不注入谁的提示词，留作文章，不进配方。
 
-# kernel-wait
+# loommux
 
 ## 总览
 
-.. automodule:: kernel_wait
+.. automodule:: loommux
 
 ## 操作指南
 
@@ -39,78 +39,78 @@
 
 ## API
 
-.. autofunction:: kernel_wait.observer.waiting.cell
+.. autofunction:: loommux.observer.waiting.cell
 
-.. autofunction:: kernel_wait.observer.waiting.look
+.. autofunction:: loommux.observer.waiting.look
 
-.. autofunction:: kernel_wait.observer.waiting.wait
+.. autofunction:: loommux.observer.waiting.wait
 
-.. autoclass:: kernel_wait.observer.page.Wakeup
+.. autoclass:: loommux.observer.page.Wakeup
    :members: output, notices, overtaken_by
    :member-order: bysource
 
-.. autofunction:: kernel_wait.observer.conditions.is_idle
+.. autofunction:: loommux.observer.conditions.is_idle
 
-.. autofunction:: kernel_wait.observer.conditions.watch_finished
+.. autofunction:: loommux.observer.conditions.watch_finished
 
-.. autofunction:: kernel_wait.observer.conditions.watch_part
+.. autofunction:: loommux.observer.conditions.watch_part
 
-.. autofunction:: kernel_wait.observer.conditions.cell_part
+.. autofunction:: loommux.observer.conditions.cell_part
 
-.. autoclass:: kernel_wait.keeper.kernel.Kernel()
+.. autoclass:: loommux.keeper.kernel.Kernel()
    :members: submit, look, history, interrupt, restart, recycle
    :member-order: bysource
 
-.. autoexception:: kernel_wait.contract.refusals.OperatedSinceError
+.. autoexception:: loommux.contract.refusals.OperatedSinceError
    :show-inheritance:
 
-.. autoclass:: kernel_wait.keeper.state.Entry
+.. autoclass:: loommux.keeper.state.Entry
    :show-inheritance:
 
-.. autofunction:: kernel_wait.keeper.application.daemon
+.. autofunction:: loommux.keeper.application.daemon
 
-.. autoclass:: kernel_wait.keeper.daemon_object.Daemon()
+.. autoclass:: loommux.keeper.daemon_object.Daemon()
    :members: create, set_recycle_when
    :member-order: bysource
 
-.. autoexception:: kernel_wait.contract.refusals.NameTakenError
+.. autoexception:: loommux.contract.refusals.NameTakenError
    :show-inheritance:
 
-.. autoexception:: kernel_wait.contract.refusals.SlashInNameError
+.. autoexception:: loommux.contract.refusals.SlashInNameError
    :show-inheritance:
 
-.. autoexception:: kernel_wait.contract.refusals.NoParentError
+.. autoexception:: loommux.contract.refusals.NoParentError
    :show-inheritance:
 
-.. autoexception:: kernel_wait.contract.refusals.TimelessPolicyError
+.. autoexception:: loommux.contract.refusals.TimelessPolicyError
    :show-inheritance:
 
-.. autoclass:: kernel_wait.keeper.selection.Filter
+.. autoclass:: loommux.keeper.selection.Filter
    :show-inheritance:
 
-.. autoexception:: kernel_wait.contract.refusals.AwayUndeclaredError
+.. autoexception:: loommux.contract.refusals.AwayUndeclaredError
    :show-inheritance:
 
-.. autoclass:: kernel_wait.keeper.board.Board()
+.. autoclass:: loommux.keeper.board.Board()
    :members: select
 
-.. autoclass:: kernel_wait.keeper.presence.Presence()
+.. autoclass:: loommux.keeper.presence.Presence()
    :members: heartbeat
 
-.. autoexception:: kernel_wait.contract.refusals.NotAKernelError
+.. autoexception:: loommux.contract.refusals.NotAKernelError
    :show-inheritance:
 
-.. autoclass:: kernel_wait.in_kernel.watches.Watches()
+.. autoclass:: loommux.in_kernel.watches.Watches()
    :members: start
 
-.. autoclass:: kernel_wait.in_kernel.history.Outputs()
+.. autoclass:: loommux.in_kernel.history.Outputs()
    :members: raw, numbers
    :member-order: bysource
 
-.. autoclass:: kernel_wait.in_kernel.kernels.Kernels()
+.. autoclass:: loommux.in_kernel.kernels.Kernels()
    :members: get, create
    :member-order: bysource
 
-.. autofunction:: kernel_wait.in_kernel.sideband.notify
+.. autofunction:: loommux.in_kernel.sideband.notify
 
-.. autofunction:: kernel_wait.in_kernel.sideband.speaker
+.. autofunction:: loommux.in_kernel.sideband.speaker

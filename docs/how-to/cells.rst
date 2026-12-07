@@ -5,7 +5,7 @@
 
 .. code-block:: python
 
-   woke = await kernel_wait.cell(build, "import report; report.build()")
+   woke = await loommux.cell(build, "import report; report.build()")
    woke                                         # 醒来那一页
 
 下面格子头的每个说法，在程序里都有对应的参数：
@@ -44,7 +44,7 @@
 
 .. code-block:: python
 
-   woke = await kernel_wait.cell(build, '%%loommux --wait 900 --silence 120\nwatches.start("test", run_tests());')
+   woke = await loommux.cell(build, '%%loommux --wait 900 --silence 120\nwatches.start("test", run_tests());')
 
 这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。不写 ``--watch``，等的是这一格登记的全部，任何一个结束就醒；
 登记了几个、只想等其中几个，在格子头点名。这一格出错，或者点名的那个它没有登记，立刻醒。只认这一格登记的：同名的旧监视
@@ -55,8 +55,8 @@
 
 .. code-block:: python
 
-   woke = await kernel_wait.wait(
-       build, kernel_wait.watch_finished("test"), timeout=3600, silence=600, on=kernel_wait.watch_part("test"),
+   woke = await loommux.wait(
+       build, loommux.watch_finished("test"), timeout=3600, silence=600, on=loommux.watch_part("test"),
    )
 
 格子头只说得出名字；唤醒条件要写成 Python、或者等的不是这一格登记的东西（别的格子登记的监视、kernel 空闲）时，用 ``wait``，

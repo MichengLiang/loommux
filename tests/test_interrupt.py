@@ -12,12 +12,12 @@ from typing import Any
 import anyio
 from hypermorph import ObjectHandle
 
-import kernel_wait
+import loommux
 
 
 async def _running(build: ObjectHandle[Any], source: str) -> str:
     ticket = str(await build.submit(source))
-    running = await kernel_wait.wait(build, lambda state: state["cell"]["status"] == "running", timeout=10)
+    running = await loommux.wait(build, lambda state: state["cell"]["status"] == "running", timeout=10)
     assert running.reason == "reached", running
     return ticket
 
@@ -52,16 +52,16 @@ async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_sta
     child: int | None = None
     try:
         async with idle_kernel() as build:
-            assert (await kernel_wait.cell(build, _WATCH_SPAWNS_DURING_THE_CELL)).state["cell"]["status"] == "ok"
+            assert (await loommux.cell(build, _WATCH_SPAWNS_DURING_THE_CELL)).state["cell"]["status"] == "ok"
             ticket = await _running(
                 build,
                 "spawn_now.set()\nwhile not spawned:\n    await anyio.sleep(0.01)\nprint(spawned[0])\nawait anyio.sleep_forever()",
             )
-            started = await kernel_wait.wait(build, lambda state: kernel_wait.as_text(state["output"]).strip().isdigit(), timeout=10)
+            started = await loommux.wait(build, lambda state: loommux.as_text(state["output"]).strip().isdigit(), timeout=10)
             assert started.reason == "reached", started
             child = int(started.output)
             await build.interrupt()
-            woke = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10)
+            woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
             assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
             assert _untouched_by_sigint(child), "监视起的子进程收到了中断"
             assert (await build.snapshot()).to_dict()["watches"]["helper"]["status"] == "running"
@@ -79,13 +79,13 @@ async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_l
 
     async with idle_kernel() as build:
         ticket = await _running(build, "import anyio\nprint('parked', flush=True)\nawait anyio.sleep_forever()")
-        parked = await kernel_wait.wait(build, lambda state: "parked" in kernel_wait.as_text(state["output"]), timeout=10)
+        parked = await loommux.wait(build, lambda state: "parked" in loommux.as_text(state["output"]), timeout=10)
         assert parked.reason == "reached", parked
         # 让事件循环安静一会儿再中断：格子刚打印完，循环还有事在办，没有唤醒也照样很快生效，缺陷现不了形（2026-12-01 实测：
         # 去掉唤醒扩展，打印完立刻中断 0.15 s 生效，安静 0.5 s 后卡满时限）。这段窗口是被测的条件，不是在等别的任务。
         await anyio.sleep(0.5)
         await build.interrupt()
         # 时限只防挂住：正确的实现约 0.15 s。
-        woke = await kernel_wait.wait(build, kernel_wait.cell_finished(ticket), timeout=10, silence=10)
+        woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10, silence=10)
         assert woke.reason == "reached", woke
         assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke

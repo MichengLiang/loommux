@@ -4,9 +4,9 @@ import threading
 from types import SimpleNamespace
 from typing import Any
 
-from kernel_wait.in_kernel import underscore
+from loommux.in_kernel import underscore
 
-# 执行结果里的值：照实的写法是这一次显示的那个值；kernel-wait#008 那种交错里，它被填进了前台的结果，这一眼的是 None。
+# 执行结果里的值：照实的写法是这一次显示的那个值；loommux#008 那种交错里，它被填进了前台的结果，这一眼的是 None。
 _SHOWN = object()
 
 
@@ -73,7 +73,7 @@ def test_a_foreground_result_that_lands_during_the_look_is_kept() -> None:
 
 
 def test_a_look_whose_value_landed_in_the_foreground_result_is_still_put_back() -> None:
-    # kernel-wait#008：displayhook 共用的 exec_result 被前台换成了它的，这一眼的值填了过去，这一眼的 result 是 None。
+    # loommux#008：displayhook 共用的 exec_result 被前台换成了它的，这一眼的值填了过去，这一眼的 result 是 None。
     shell = loaded()
     shell.run(42, store_history=False, result=None)
     assert underscores(shell) == ["previous", "older", "oldest"]

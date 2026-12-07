@@ -4,7 +4,7 @@
 
 起真实的守护者与 kernel。
 
-证明的规格：:ref:`对象 daemon`、:ref:`kernel 进程 <kernel-wait 规格::kernel 进程>`、:ref:`读者的翻译`。
+证明的规格：:ref:`对象 daemon`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`、:ref:`读者的翻译`。
 """
 
 import platform
@@ -12,9 +12,9 @@ import platform
 import IPython
 import pytest
 
-import kernel_wait
+import loommux
 
-READ = "import os; print(os.environ.get('KERNEL_WAIT_NAME'), os.environ.get('KERNEL_WAIT_URL'))"
+READ = "import os; print(os.environ.get('LOOMMUX_KERNEL'), os.environ.get('LOOMMUX_URL'))"
 
 
 async def test_each_life_is_told_its_name_and_the_daemon_address(daemon) -> None:
@@ -23,21 +23,21 @@ async def test_each_life_is_told_its_name_and_the_daemon_address(daemon) -> None
     async with daemon(url=url) as hosted:
         assert (await hosted.runtime.snapshot("daemon"))["url"] == url
         build = await hosted.kernel()
-        assert (await kernel_wait.cell(build, READ, timeout=30)).output == f"build {url}\n"
+        assert (await loommux.cell(build, READ, timeout=30)).output == f"build {url}\n"
 
         # 重启是新的一生，同样拿到这两样。
         await build.restart()
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
-        assert (await kernel_wait.cell(build, READ, timeout=30)).output == f"build {url}\n"
+        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+        assert (await loommux.cell(build, READ, timeout=30)).output == f"build {url}\n"
 
 
 async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(monkeypatch: pytest.MonkeyPatch, daemon) -> None:
     # 守护者开在另一个守护者的 kernel 里时，它自己的环境里就有祖辈的地址。
-    monkeypatch.setenv("KERNEL_WAIT_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("LOOMMUX_URL", "http://127.0.0.1:9")
     async with daemon() as hosted:
         assert (await hosted.runtime.snapshot("daemon"))["url"] is None
         build = await hosted.kernel()
-        assert (await kernel_wait.cell(build, READ, timeout=30)).output == "build None\n"
+        assert (await loommux.cell(build, READ, timeout=30)).output == "build None\n"
 
 
 async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: pytest.MonkeyPatch, tmp_path, daemon) -> None:
@@ -52,9 +52,9 @@ async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: 
         for name, cwd, expected in (("plain", None, tmp_path), ("nested", "sub", tmp_path / "sub")):
             await hosted.runtime.submit(hosted.keeper.create, name, *(() if cwd is None else (cwd,)))
             handle = await hosted.client.get(name)
-            assert (await kernel_wait.wait(handle, kernel_wait.is_idle, timeout=30)).reason == "reached"
+            assert (await loommux.wait(handle, loommux.is_idle, timeout=30)).reason == "reached"
             assert (await handle.snapshot())["cwd"] == str(expected)
-            woke = await kernel_wait.cell(handle, "import os; print(os.getcwd(), os.environ.get('PYTHONUNBUFFERED'))", timeout=30)
+            woke = await loommux.cell(handle, "import os; print(os.getcwd(), os.environ.get('PYTHONUNBUFFERED'))", timeout=30)
             assert woke.output == f"{expected} 1\n"
 
 
@@ -70,13 +70,13 @@ async def test_each_life_knows_its_versions_and_where_it_stands_now(tmp_path, da
         assert (state["python"], state["ipython"]) == (platform.python_version(), IPython.__version__)
         assert state["cwd"] == state["start_dir"] == str(tmp_path)
 
-        await kernel_wait.cell(build, f"%cd {tmp_path / 'a'}", timeout=30)
+        await loommux.cell(build, f"%cd {tmp_path / 'a'}", timeout=30)
         assert (await build.snapshot())["cwd"] == str(tmp_path / "a")
-        await kernel_wait.look(build, f"import os; os.chdir({str(tmp_path / 'b')!r})", timeout=30)
+        await loommux.look(build, f"import os; os.chdir({str(tmp_path / 'b')!r})", timeout=30)
         state = await build.snapshot()
         assert (state["cwd"], state["start_dir"]) == (str(tmp_path / "b"), str(tmp_path))
 
         await build.restart()
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
+        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
         state = await build.snapshot()
         assert (state["launch"], state["cwd"], state["python"]) == (2, str(tmp_path), platform.python_version())

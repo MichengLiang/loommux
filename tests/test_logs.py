@@ -1,7 +1,7 @@
 """日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
 
 终端上人读的一行与 JSON 一行是同一条记录；线程、事件循环与入口接住的崩溃写成 ``crash``；守护进程的终端上，依赖库的话与
-kernel-wait 的事件同一个格式、只出一遍（:doc:`/explanation/logs`）。
+loommux 的事件同一个格式、只出一遍（:doc:`/explanation/logs`）。
 """
 
 import ast
@@ -30,15 +30,15 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import CommandUnavailableError, Runtime
 
-import kernel_wait
-from kernel_wait import serving
-from kernel_wait.contract import delivery, header, logs, refusals
-from kernel_wait.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchStarted
-from kernel_wait.door.attendance import attending
-from kernel_wait.in_kernel import logs as in_kernel_logs
-from kernel_wait.keeper.kernel import Kernel
+import loommux
+from loommux import serving
+from loommux.contract import delivery, header, logs, refusals
+from loommux.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchStarted
+from loommux.door.attendance import attending
+from loommux.in_kernel import logs as in_kernel_logs
+from loommux.keeper.kernel import Kernel
 
-SOURCE = Path(__file__).parents[1] / "src" / "kernel_wait"
+SOURCE = Path(__file__).parents[1] / "src" / "loommux"
 
 
 def _events() -> list[tuple[Path, int, ast.Call]]:
@@ -81,7 +81,7 @@ def _record(caplog: pytest.LogCaptureFixture) -> logging.LogRecord:
 
 
 def test_one_record_written_two_ways(caplog: pytest.LogCaptureFixture) -> None:
-    logger = logging.getLogger("kernel_wait.test")
+    logger = logging.getLogger("loommux.test")
     with caplog.at_level(logging.INFO):
         logs.event(logger, "kernel.launched", kernel="build", launch=1, pid=41233, seconds=0.8, parent=None)
     record = _record(caplog)
@@ -96,22 +96,22 @@ def test_one_record_written_two_ways(caplog: pytest.LogCaptureFixture) -> None:
     assert written["event"] == "kernel.launched"
     assert written["process"] == "kernel build"
     assert written["level"] == "INFO"
-    assert written["logger"] == "kernel_wait.test"
+    assert written["logger"] == "loommux.test"
     # 空的字段终端上不印，JSON 里照实是 null：复盘数“没有父 kernel 的”要它。
     assert written["fields"] == {"kernel": "build", "launch": 1, "pid": 41233, "seconds": 0.8, "parent": None}
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d", written["time"])
 
 
 def test_values_with_spaces_stay_one_pair_and_tracebacks_follow(caplog: pytest.LogCaptureFixture) -> None:
-    logger = logging.getLogger("kernel_wait.test")
+    logger = logging.getLogger("loommux.test")
     try:
         raise RuntimeError("起不来")
     except RuntimeError as error:
         with caplog.at_level(logging.INFO):
-            logs.event(logger, "crash", where="线程 kernel-wait history", error=error)
+            logs.event(logger, "crash", where="线程 loommux history", error=error)
     record = _record(caplog)
     first, *trace = logs.TerminalFormatter("守护者").format(record).splitlines()
-    assert first.endswith('崩溃  where="线程 kernel-wait history"'), first
+    assert first.endswith('崩溃  where="线程 loommux history"'), first
     assert trace[0] == "Traceback (most recent call last):" and trace[-1] == "RuntimeError: 起不来"
     assert json.loads(logs.JsonFormatter("守护者").format(record))["traceback"].endswith("RuntimeError: 起不来")
 
@@ -119,7 +119,7 @@ def test_values_with_spaces_stay_one_pair_and_tracebacks_follow(caplog: pytest.L
 def test_a_mapping_value_is_one_pair_of_compact_json(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO):
         logs.event(
-            logging.getLogger("kernel_wait.test"), "recycle.policy", group="undeclared", filter={"idle_minutes": 1, "away_minutes": None}
+            logging.getLogger("loommux.test"), "recycle.policy", group="undeclared", filter={"idle_minutes": 1, "away_minutes": None}
         )
     line = logs.TerminalFormatter("守护者").format(_record(caplog))
     assert line.endswith('group=undeclared filter={"idle_minutes":1,"away_minutes":null}'), line
@@ -127,7 +127,7 @@ def test_a_mapping_value_is_one_pair_of_compact_json(caplog: pytest.LogCaptureFi
 
 def test_a_name_missing_from_the_catalog_is_written_not_raised(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO):
-        logs.event(logging.getLogger("kernel_wait.test"), "kernel.vanished", kernel="build")
+        logs.event(logging.getLogger("loommux.test"), "kernel.vanished", kernel="build")
     record = _record(caplog)
     assert (record.levelno, record.event, record.getMessage()) == (logging.WARNING, "log", "目录里没有的事件 kernel.vanished")  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -146,11 +146,11 @@ def test_a_crashed_thread_is_written_as_crash(caplog: pytest.LogCaptureFixture, 
         raise ValueError("线程里崩了")
 
     with caplog.at_level(logging.INFO):
-        thread = threading.Thread(target=boom, name="kernel-wait probe")
+        thread = threading.Thread(target=boom, name="loommux probe")
         thread.start()
         thread.join()
     record = _record(caplog)
-    assert (record.event, record.fields, record.levelno) == ("crash", {"where": "线程 kernel-wait probe"}, logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
+    assert (record.event, record.fields, record.levelno) == ("crash", {"where": "线程 loommux probe"}, logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
     assert record.exc_info is not None and isinstance(record.exc_info[1], ValueError)
 
 
@@ -191,11 +191,11 @@ def test_a_json_line_comes_back_as_the_same_record(caplog: pytest.LogCaptureFixt
         raise RuntimeError("回溯是文字")
     except RuntimeError as error:
         with caplog.at_level(logging.INFO):
-            logs.event(logging.getLogger("kernel_wait.in_kernel.history"), "history.unrecorded", number=3, error=error)
+            logs.event(logging.getLogger("loommux.in_kernel.history"), "history.unrecorded", number=3, error=error)
     line = logs.JsonFormatter("kernel build").format(_record(caplog))
     back = logs.record_from_json(line, "kernel build")
     assert (back.name, back.levelno, back.event, back.fields, back.origin) == (  # pyright: ignore[reportAttributeAccessIssue]
-        "kernel_wait.in_kernel.history",
+        "loommux.in_kernel.history",
         logging.WARNING,
         "history.unrecorded",
         {"number": 3},
@@ -209,7 +209,7 @@ def test_a_json_line_comes_back_as_the_same_record(caplog: pytest.LogCaptureFixt
 def test_a_line_that_does_not_parse_is_kept_as_it_is() -> None:
     back = logs.record_from_json('{"time": "2026-12-02T15:', "kernel build")
     line = logs.TerminalFormatter("守护者").format(back)
-    assert re.search(r'WARNING kernel build\s+log\s+\{"time": "2026-12-02T15:  logger=kernel_wait$', line), line
+    assert re.search(r'WARNING kernel build\s+log\s+\{"time": "2026-12-02T15:  logger=loommux$', line), line
 
 
 def _pipe_handler() -> tuple[int, int, logging.Handler]:
@@ -219,7 +219,7 @@ def _pipe_handler() -> tuple[int, int, logging.Handler]:
 
 
 def _record_for(message: str) -> logging.LogRecord:
-    return logging.makeLogRecord({"name": "kernel_wait.test", "levelno": logging.INFO, "levelname": "INFO", "msg": message})
+    return logging.makeLogRecord({"name": "loommux.test", "levelno": logging.INFO, "levelname": "INFO", "msg": message})
 
 
 def test_a_full_pipe_drops_the_record_and_the_next_one_says_how_many() -> None:
@@ -285,34 +285,34 @@ async def _relayed(caplog: pytest.LogCaptureFixture, where: str) -> logging.LogR
 async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(idle_kernel: Any, caplog: pytest.LogCaptureFixture) -> None:
     source = (
         "import logging, os, threading\n"
-        "def boom(): raise RuntimeError('kernel-wait 的线程崩了')\n"
+        "def boom(): raise RuntimeError('loommux 的线程崩了')\n"
         "def mine(): raise RuntimeError('使用者的线程崩了')\n"
-        "for name, target in (('kernel-wait probe', boom), ('mine', mine)):\n"
+        "for name, target in (('loommux probe', boom), ('mine', mine)):\n"
         "    thread = threading.Thread(target=target, name=name); thread.start(); thread.join()\n"
         "logging.basicConfig(level=logging.INFO)\n"
         "logging.getLogger('user').info('使用者自己的日志')\n"
-        "print(sorted(k for k in os.environ if k.startswith('KERNEL_WAIT_LOG')))\n"
+        "print(sorted(k for k in os.environ if k.startswith('LOOMMUX_LOG')))\n"
     )
     async with idle_kernel() as build:
-        page = await kernel_wait.cell(build, source, timeout=30)
-        crashed = await _relayed(caplog, "线程 kernel-wait probe")
+        page = await loommux.cell(build, source, timeout=30)
+        crashed = await _relayed(caplog, "线程 loommux probe")
         assert (crashed.origin, crashed.fields["kernel"], crashed.levelno) == ("kernel build", "build", logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
-        assert "RuntimeError: kernel-wait 的线程崩了" in str(crashed.exc_text)
+        assert "RuntimeError: loommux 的线程崩了" in str(crashed.exc_text)
         # 使用者的线程与日志是格子的内容：照旧在那一页上，不进守护者的日志。
         # 输出是终端原文：kernel 里 IPython 设了 FORCE_COLOR，Python 3.13 给线程崩溃的回溯上色。比的是读的人看得见的字。
         seen = delivery.visible(page.output)
         assert "RuntimeError: 使用者的线程崩了" in seen
-        assert "kernel-wait 的线程崩了" not in seen
+        assert "loommux 的线程崩了" not in seen
         assert "INFO:user:使用者自己的日志" in seen
         assert seen.rstrip().endswith("[]")
         assert not any("使用者" in record.getMessage() for record in caplog.records)
 
         # 重启是新的一生、新的一根管道。
         await build.restart()
-        assert (await kernel_wait.wait(build, kernel_wait.is_idle, timeout=30)).reason == "reached"
-        again = "import threading\ndef boom(): raise RuntimeError('又一生')\nt = threading.Thread(target=boom, name='kernel-wait again'); t.start(); t.join()"
-        await kernel_wait.cell(build, again, timeout=30)
-        assert "RuntimeError: 又一生" in str((await _relayed(caplog, "线程 kernel-wait again")).exc_text)
+        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+        again = "import threading\ndef boom(): raise RuntimeError('又一生')\nt = threading.Thread(target=boom, name='loommux again'); t.start(); t.join()"
+        await loommux.cell(build, again, timeout=30)
+        assert "RuntimeError: 又一生" in str((await _relayed(caplog, "线程 loommux again")).exc_text)
 
 
 async def _answered(address: str) -> None:
@@ -327,7 +327,7 @@ async def _all(stream: ByteReceiveStream) -> str:
 
 @pytest.mark.integration
 async def test_the_daemon_terminal_has_one_format_and_says_each_thing_once(tmp_path: Path) -> None:
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         try:
@@ -352,7 +352,7 @@ async def test_the_daemon_terminal_has_one_format_and_says_each_thing_once(tmp_p
 
 @pytest.mark.integration
 async def test_the_log_level_setting_sets_where_the_terminal_starts(tmp_path: Path) -> None:
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path, log_level="warning")), "--announce"]
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path, log_level="warning")), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         try:
@@ -371,7 +371,7 @@ async def test_the_log_level_setting_sets_where_the_terminal_starts(tmp_path: Pa
 async def test_the_file_keeps_info_as_json_lines_while_the_terminal_says_less(tmp_path: Path) -> None:
     # 文件出口从 INFO 记起，与终端的级别无关：复盘要的里程碑在这一层（:doc:`/explanation/config` 的“日志落盘”）。
     home = config_dir(tmp_path, log_level="warning", log_dir="logs")
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(home), "--announce"]
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(home), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         try:
@@ -394,8 +394,8 @@ async def test_the_file_keeps_info_as_json_lines_while_the_terminal_says_less(tm
 @pytest.mark.integration
 async def test_the_mcp_library_does_not_fill_the_log(tmp_path: Path) -> None:
     # MCP 库每次调用一行 INFO，正常关会话还以 ERROR 报一段 ClosedResourceError（mcp 1.30.0，python-sdk#3833）：会话与调用
-    # kernel-wait 自己记了，库的这些不进出口（:doc:`/explanation/logs` 的“两种进程，汇成一条流”）。
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    # loommux 自己记了，库的这些不进出口（:doc:`/explanation/logs` 的“两种进程，汇成一条流”）。
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         try:
@@ -418,7 +418,7 @@ async def test_the_mcp_library_does_not_fill_the_log(tmp_path: Path) -> None:
 @pytest.mark.integration
 async def test_sigusr1_prints_every_thread_and_the_daemon_goes_on(tmp_path: Path) -> None:
     # 卡住的守护进程从它的栈查起：kill -USR1 由 faulthandler 在 C 层打出所有线程的栈到 stderr，不经 logging，进程照常跑。
-    command = [sys.executable, "-m", "kernel_wait", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None
         try:
@@ -466,18 +466,18 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(idle_ke
     async with idle_kernel() as build:
         # 夹具等它空闲的那一次 wait 也记了一行：只看这里起的请求。
         caplog.clear()
-        await kernel_wait.cell(build, "%%loommux --wait 20 --silence 15\n1 + 1")
-        assert (await kernel_wait.cell(build, "import time\ntime.sleep(3)", timeout=0.5)).reason == "timeout"
+        await loommux.cell(build, "%%loommux --wait 20 --silence 15\n1 + 1")
+        assert (await loommux.cell(build, "import time\ntime.sleep(3)", timeout=0.5)).reason == "timeout"
         with pytest.raises(CommandUnavailableError):
-            await kernel_wait.cell(build, "2")
-        await kernel_wait.look(build, "3")
-        assert (await kernel_wait.wait(build, timeout=10)).reason == "reached"
+            await loommux.cell(build, "2")
+        await loommux.look(build, "3")
+        assert (await loommux.wait(build, timeout=10)).reason == "reached"
         with pytest.raises(header.HeaderError):
-            await kernel_wait.cell(build, "%%loommux --wait abc\n1")
+            await loommux.cell(build, "%%loommux --wait abc\n1")
         with pytest.raises(header.SaidTwiceError):
-            await kernel_wait.cell(build, "%%loommux --wait 5\n1", timeout=5)
+            await loommux.cell(build, "%%loommux --wait 5\n1", timeout=5)
         with pytest.raises(header.KernelMismatchError):
-            await kernel_wait.cell(build, "%%loommux --kernel other\n1")
+            await loommux.cell(build, "%%loommux --kernel other\n1")
     seen = [(name, _without_seconds(fields)) for name, fields in _requests(caplog)]
     on_build = {"kernel": "build", "door": "protocol"}
     assert seen == [
@@ -550,11 +550,11 @@ async def test_the_doors_say_which_door_and_what_they_refused_themselves(
     daemon: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO)
-    door = kernel_wait.McpDoor()
+    door = loommux.McpDoor()
     async with daemon(mcp=door) as hosted:
         await hosted.kernel()
         caplog.clear()
-        app = kernel_wait.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
+        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
         async with doors.serving(hosted.runtime, app) as url:
             async with httpx.AsyncClient(trust_env=False, timeout=30) as http:
                 assert (await http.post(f"{url}/kernels/nope/cell", json={"source": "1"})).status_code == 404
@@ -628,13 +628,13 @@ async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: Any, caplo
             with pytest.raises(ValueError):
                 await hosted.runtime.submit(hosted.keeper.create, name, str(hosted.cwd))
         # 一页装不下的输出：画页的那一刻换成提示语，写 page.omitted。
-        woke = await kernel_wait.cell(build, "print('x' * 200_000)", timeout=30)
+        woke = await loommux.cell(build, "print('x' * 200_000)", timeout=30)
         assert "输出已省略" in repr(woke)
         async with attending(hosted.runtime, "build"):
             pass
         pid = (await build.snapshot())["pid"]
         os.kill(pid, signal.SIGKILL)
-        assert (await kernel_wait.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
+        assert (await loommux.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
     events = [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None)]  # pyright: ignore[reportAttributeAccessIssue]
 
     def first(name: str) -> dict[str, Any]:

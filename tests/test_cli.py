@@ -24,19 +24,19 @@ import pytest
 from configs import config_dir
 from testguards.tiers import tier
 
-import kernel_wait
+import loommux
 
 # serving 在这里导入，不用它：serve 与生成帮助的脚本要导入守护进程的入口，它经 fastmcp → jsonref → requests 带进 urllib3，urllib3 导入时开一个 AF_INET6
 # 套接字探 IPv6（urllib3/util/connection.py 的 HAS_IPV6）：在收集时导入，这个套接字不记在哪条单元测试头上。
-from kernel_wait import (
+from loommux import (
     cli,
     serving,  # noqa: F401
 )
-from kernel_wait.contract import config, header
-from kernel_wait.contract.names import NAME_VARIABLE, URL_VARIABLE
-from kernel_wait.observer import waiting
+from loommux.contract import config, header
+from loommux.contract.names import NAME_VARIABLE, URL_VARIABLE
+from loommux.observer import waiting
 
-COMMAND = [sys.executable, "-m", "kernel_wait"]
+COMMAND = [sys.executable, "-m", "loommux"]
 # 这个地址上没有人听：帮助与用法错若去连它，测试就会挂住（WSL 里连没人听的回环端口要等约 127 秒）。
 NOWHERE = "http://127.0.0.1:9"
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,15 +133,15 @@ def test_the_page_commands_borrow_their_words(command: str, function: object, re
     for line in header.options_help(reader).splitlines():
         assert line in out
     usage = out[: out.index("\n\n")]
-    assert usage.startswith(f"usage: kernel-wait {command} [-h] NAME"), usage
+    assert usage.startswith(f"usage: loommux {command} [-h] NAME"), usage
     assert header.usage(reader) in " ".join(usage.split()), usage
 
 
 def test_the_program_help_is_the_package_docstring_then_the_terminal(run) -> None:
     code, out, _ = run("--help")
     assert code == 0, out
-    body = inspect.getdoc(kernel_wait) or ""
-    assert body.startswith("kernel-wait：IPython 的 Agent 前端。")
+    body = inspect.getdoc(loommux) or ""
+    assert body.startswith("loommux：IPython 的 Agent 前端。")
     assert body in out
     assert out.index(body) + len(body) < out.index("当前是终端：")
 
@@ -150,7 +150,7 @@ def test_the_shipped_terminal_files_are_what_the_source_writes() -> None:
     # 命令行看帮助、挂命令树时不导入守护者与观察者，读随包的两份生成物；改了源码忘了重写，这里拦下。
     rendered = runpy.run_path(str(ROOT / "scripts/export_terminal.py"))["rendered"]()
     for name, text in rendered.items():
-        assert (ROOT / "src/kernel_wait" / name).read_text(encoding="utf-8") == text, f"{name} 过时了：跑 just terminal"
+        assert (ROOT / "src/loommux" / name).read_text(encoding="utf-8") == text, f"{name} 过时了：跑 just terminal"
 
 
 @pytest.mark.integration
@@ -158,7 +158,7 @@ def test_one_call_loads_no_daemon_or_observer() -> None:
     # 命令行的导入闭包就是每次调用的启动成本：标准库、Hypermorph 的一次性运行器与几个轻模块。
     program = """
 import sys
-import kernel_wait.cli
+import loommux.cli
 heavy = {"httpx", "typer", "anyio", "pydantic", "IPython", "jupyter_client", "tiktoken", "fastapi", "asyncio"}
 print(sorted(heavy & {name.split(".")[0] for name in sys.modules}))
 """
@@ -420,7 +420,7 @@ def test_inside_a_kernel_the_command_line_reaches_its_own_daemon(daemon_url: str
     _create(run, daemon_url, "inside")
     source = (
         "import subprocess, sys\n"
-        "r = subprocess.run([sys.executable, '-m', 'kernel_wait', 'board', 'snapshot'], capture_output=True, text=True, timeout=60)\n"
+        "r = subprocess.run([sys.executable, '-m', 'loommux', 'board', 'snapshot'], capture_output=True, text=True, timeout=60)\n"
         "print(r.returncode, 'inside' in r.stdout)\n"
     )
     code, out, _ = run("--url", daemon_url, "cell", "inside", "--wait", "90", "--silence", "90", stdin=source)

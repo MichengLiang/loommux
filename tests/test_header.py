@@ -1,10 +1,10 @@
-"""格子头：语法、kernel 里的转换（:ref:`kernel-wait 规格::格子头`）。"""
+"""格子头：语法、kernel 里的转换（:ref:`loommux 规格::格子头`）。"""
 
 import pytest
 
-from kernel_wait.contract import header
-from kernel_wait.contract.header import Header, HeaderError
-from kernel_wait.in_kernel import header as kernel_header
+from loommux.contract import header
+from loommux.contract.header import Header, HeaderError
+from loommux.in_kernel import header as kernel_header
 
 
 def test_a_cell_without_a_header_says_nothing() -> None:

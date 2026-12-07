@@ -1,4 +1,4 @@
-# kernel-wait
+# loommux
 
 这份文件是源码的投影，不是一份要同步维护的文档：每一行都从 ``src/`` 与
 ``tests/`` 下的源码读出，重跑 ``docparts map`` 即可重算；与源码不一致时
@@ -21,37 +21,37 @@
 看 ``:S:``，那是不能改错的地方。设计理由与跨模块的推导在
 ``docs/explanation/``，不在这份文件里。
 
-## src/kernel_wait
+## src/loommux
 
-``kernel_wait/`` [T]
-   :F: kernel-wait：IPython 的 Agent 前端。
+``loommux/`` [T]
+   :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
    :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
-   :F: ``kernel-wait serve``：守护进程的入口。
+   :F: ``loommux serve``：守护进程的入口。
    :A: configure_logging, serve, parser, main
    :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py
    :R: ← cli.py, test_cli.py, test_logs.py
    :S: ``-``
 
 ``cli.py`` [M]
-   :F: 命令行 ``kernel-wait``：一位信使，每次调用一个请求。
+   :F: 命令行 ``loommux``：一位信使，每次调用一个请求。
    :A: parser, main
    :R: → config.py, contract/header.py, names.py, serving.py
    :R: ← __main__.py, test_cli.py
    :S: ``-``
 
 ``__main__.py`` [T]
-   :F: ``python -m kernel_wait`` 运行命令行，与 ``kernel-wait`` 是同一组命令。
+   :F: ``python -m loommux`` 运行命令行，与 ``loommux`` 是同一组命令。
    :A: ``-``
    :R: → cli.py
    :R: ← ``-``
    :S: ``-``
 
-## src/kernel_wait/contract
+## src/loommux/contract
 
 ``contract/logs.py`` [M]
    :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
@@ -130,7 +130,7 @@
    :R: ← ``-``
    :S: ``-``
 
-## src/kernel_wait/door
+## src/loommux/door
 
 ``attendance.py`` [T]
    :F: 按住：一位参与者一直在场的那一段，向在场簿成对投“来了一位”“走了一位”。
@@ -147,7 +147,7 @@
    :S: ``-``
 
 ``app.py`` [M]
-   :F: 门：一个地址上的对象协议、检查器、kernel-wait 的页面，三条交回醒来那一页的路由，与一条按住的路由。
+   :F: 门：一个地址上的对象协议、检查器、loommux 的页面，三条交回醒来那一页的路由，与一条按住的路由。
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
    :R: → contract/logs.py, attendance.py, lookup.py, waiting.py, page.py, door.py
    :R: ← serving.py
@@ -160,7 +160,7 @@
    :R: ← ``-``
    :S: ``-``
 
-## src/kernel_wait/door/mcp
+## src/loommux/door/mcp
 
 ``sessions.py`` [S]
    :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
@@ -179,7 +179,7 @@
 ``tools.py`` [M]
    :F: MCP 的工具表：只投管自己 kernel 的几样；``cell``、``look``、``wait`` 调观察者的同一组函数，交回同一页。
    :A: server
-   :R: → kernel_wait/, contract/header.py, contract/logs.py, names.py, lookup.py, sessions.py, kernel.py, waiting.py, conditions.py, page.py
+   :R: → loommux/, contract/header.py, contract/logs.py, names.py, lookup.py, sessions.py, kernel.py, waiting.py, conditions.py, page.py
    :R: ← door.py, test_mcp.py
    :S: ``-``
 
@@ -190,7 +190,7 @@
    :R: ← ``-``
    :S: ``-``
 
-## src/kernel_wait/in_kernel
+## src/loommux/in_kernel
 
 ``in_kernel/sideband.py`` [S]
    :F: kernel 里说话：监视对守护者说的控制话，以及环境的话。
@@ -200,7 +200,7 @@
    :S: ``-``
 
 ``in_kernel/header.py`` [T]
-   :F: kernel 里：化掉格子头，并在写错时说出怎样写（语法在 :mod:`kernel_wait.contract.header`）。
+   :F: kernel 里：化掉格子头，并在写错时说出怎样写（语法在 :mod:`loommux.contract.header`）。
    :A: dissolve, load_ipython_extension
    :R: → contract/header.py
    :R: ← test_header.py
@@ -214,14 +214,14 @@
    :S: ``-``
 
 ``in_kernel/logs.py`` [S]
-   :F: kernel 里：kernel-wait 自己的记录写成 JSON 一行，经守护者给的专用管道汇进守护者那一条流。
+   :F: kernel 里：loommux 自己的记录写成 JSON 一行，经守护者给的专用管道汇进守护者那一条流。
    :A: OWN, load_ipython_extension
    :R: → contract/logs.py, names.py
    :R: ← test_logs.py
    :S: ``-``
 
 ``underscore.py`` [T]
-   :F: kernel 里：不进历史的执行（看一眼）不改 ``_``，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.underscore``）。
+   :F: kernel 里：不进历史的执行（看一眼）不改 ``_``，作为 IPython 扩展加载（``--ext loommux.in_kernel.underscore``）。
    :A: load_ipython_extension
    :R: → ``-``
    :R: ← test_underscore.py
@@ -235,7 +235,7 @@
    :S: ``-``
 
 ``figures.py`` [T]
-   :F: kernel 里：前台画的图不归看一眼，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.figures``）。
+   :F: kernel 里：前台画的图不归看一眼，作为 IPython 扩展加载（``--ext loommux.in_kernel.figures``）。
    :A: load_ipython_extension
    :R: → ``-``
    :R: ← ``-``
@@ -256,34 +256,34 @@
    :S: ``-``
 
 ``pager.py`` [T]
-   :F: kernel 里：``obj?``、``obj??`` 的说明直接打印出来，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.pager``）。
+   :F: kernel 里：``obj?``、``obj??`` 的说明直接打印出来，作为 IPython 扩展加载（``--ext loommux.in_kernel.pager``）。
    :A: load_ipython_extension
    :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 
 ``quiet.py`` [T]
-   :F: kernel 里：看一眼的值显示与否只看它自己的分号，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.quiet``）。
+   :F: kernel 里：看一眼的值显示与否只看它自己的分号，作为 IPython 扩展加载（``--ext loommux.in_kernel.quiet``）。
    :A: load_ipython_extension
    :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 
 ``wakeup.py`` [T]
-   :F: kernel 里：让 SIGINT 叫醒事件循环，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.wakeup``）。
+   :F: kernel 里：让 SIGINT 叫醒事件循环，作为 IPython 扩展加载（``--ext loommux.in_kernel.wakeup``）。
    :A: load_ipython_extension
    :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 
 ``watches.py`` [M]
-   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext kernel_wait.in_kernel.watches``）。
+   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
    :A: Watch, Watches, load_ipython_extension
    :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
    :R: ← ``-``
    :S: ``-``
 
-## src/kernel_wait/keeper
+## src/loommux/keeper
 
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
@@ -383,7 +383,7 @@
    :R: ← ``-``
    :S: ``-``
 
-## src/kernel_wait/observer
+## src/loommux/observer
 
 ``waiting.py`` [L]
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
@@ -432,14 +432,14 @@
 ``test_cell_watches.py`` [S]
    :F: cell 等这一格登记的监视、格子头（:ref:`格子头：提交与等待写在一起`）：起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_cli.py`` [L]
    :F: 命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
    :A: ``-``
-   :R: → kernel_wait/, cli.py, serving.py, config.py, contract/header.py, names.py, waiting.py
+   :R: → loommux/, cli.py, serving.py, config.py, contract/header.py, names.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -460,33 +460,33 @@
 ``test_door.py`` [M]
    :F: 门（:ref:`门`）：三条路由替隔着网络的读者等，交回醒来那一页。
    :A: ``-``
-   :R: → kernel_wait/, waiting.py
+   :R: → loommux/, waiting.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_entry.py`` [S]
    :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_environment.py`` [T]
    :F: 每一生的环境：守护者交给它的名字与地址，kernel 对象上它的版本、此刻的工作目录与起始目录。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_groups.py`` [T]
    :F: 一组 kernel（:ref:`一组 kernel：名字就是组，回收带走子树`）：名字就是组，回收带走子树。
    :A: ``-``
-   :R: → kernel_wait/, refusals.py, daemon_object.py, supervision.py
+   :R: → loommux/, refusals.py, daemon_object.py, supervision.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_header.py`` [S]
-   :F: 格子头：语法、kernel 里的转换（:ref:`kernel-wait 规格::格子头`）。
+   :F: 格子头：语法、kernel 里的转换（:ref:`loommux 规格::格子头`）。
    :A: ``-``
    :R: → contract/header.py, in_kernel/header.py
    :R: ← ``-``
@@ -495,33 +495,33 @@
 ``test_history_command.py`` [S]
    :F: kernel 对象的只读命令 ``history``：翻这一生的历史（:ref:`历史`）。
    :A: ``-``
-   :R: → kernel_wait/, events.py, kernel.py
+   :R: → loommux/, events.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_history_outputs.py`` [S]
-   :F: kernel 里的记录器（``kernel_wait.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
+   :F: kernel 里的记录器（``loommux.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_interrupt.py`` [T]
    :F: 中断只打前台（:ref:`中断只打前台`）：起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
-``test_isolation.py`` [S]
+``test_isolation.py`` [T]
    :F: 一台出错，只淹这一台：kernel 发来的消息逐条防着，读者与看护里没想到的错只结束那一台的这一生。
    :A: ``-``
-   :R: → kernel_wait/, supervision.py, process.py
+   :R: → loommux/, supervision.py, process.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_kernel.py`` [L]
-   :F: kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（:ref:`kernel-wait 规格::kernel 对象`）。
+   :F: kernel 对象：守卫的原话、状态的流转、槽位的覆盖、旧一生的结论（:ref:`loommux 规格::kernel 对象`）。
    :A: ``-``
    :R: → delivery.py, events.py, refusals.py, segments.py, kernel.py
    :R: ← ``-``
@@ -530,70 +530,70 @@
 ``test_kernels.py`` [S]
    :F: kernel 里的 Kernels（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）：连回守护者，管别的 kernel。
    :A: ``-``
-   :R: → kernel_wait/, kernels.py
+   :R: → loommux/, kernels.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_life_history.py`` [S]
    :F: 每一生一个历史库（:ref:`这一生的历史`）：kernel 的输入写进这一生自己的库，这一生结束时删掉。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_lifeline.py`` [S]
    :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
    :A: ``-``
-   :R: → kernel_wait/, process.py
+   :R: → loommux/, process.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_logs.py`` [L]
    :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
    :A: ``-``
-   :R: → kernel_wait/, serving.py, delivery.py, contract/header.py, contract/logs.py, refusals.py, events.py, attendance.py, in_kernel/logs.py, kernel.py
+   :R: → loommux/, serving.py, delivery.py, contract/header.py, contract/logs.py, refusals.py, events.py, attendance.py, in_kernel/logs.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_look.py`` [S]
    :F: 看一眼（:ref:`看一眼：不走格子的一扇门`）：起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_mcp.py`` [M]
    :F: MCP 门（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）：会话记得默认，流开着就替会话按住默认的那一台。
    :A: ``-``
-   :R: → kernel_wait/, names.py, tools.py, sessions.py, kernel.py, presence.py, waiting.py
+   :R: → loommux/, names.py, tools.py, sessions.py, kernel.py, presence.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_notices.py`` [T]
    :F: 环境的话从哪里来（:ref:`环境的话：信封、上界与来源`）：起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_omitted.py`` [T]
    :F: 输出超了上界时的提示语，照它写的做就拿得回原文（:ref:`交付：产出原样，交到读的人眼前那一次有上界`）。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_organization.py`` [S]
    :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
    :A: ``-``
-   :R: → process.py, kernel_wait/
+   :R: → process.py, loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_outputs.py`` [T]
    :F: ``Outputs``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
@@ -605,16 +605,16 @@
    :S: ``-``
 
 ``test_pager.py`` [T]
-   :F: ``obj?`` 与 ``obj??`` 的说明交到那一页（kernel-wait#014）：起真实的守护者与 kernel。
+   :F: ``obj?`` 与 ``obj??`` 的说明交到那一页（loommux#014）：起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_pictures.py`` [S]
    :F: 一格的输出是一串分段：并进的规则、终端与按块的两种取法、醒来那一页的两种样子。
    :A: ``-``
-   :R: → kernel_wait/, delivery.py, segments.py, page.py
+   :R: → loommux/, delivery.py, segments.py, page.py
    :R: ← ``-``
    :S: ``-``
 
@@ -635,14 +635,14 @@
 ``test_readings.py`` [T]
    :F: 看板的读数：这一生的 cgroup 的工作集。起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_reaping.py`` [M]
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
-   :R: → kernel_wait/, process.py, daemon_object.py
+   :R: → loommux/, process.py, daemon_object.py
    :R: ← ``-``
    :S: ``-``
 
@@ -670,7 +670,7 @@
 ``test_supervision.py`` [T]
    :F: 监督看已经提交的状态（:ref:`监督看已经提交的状态`）：起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/, kernel.py
+   :R: → loommux/, kernel.py
    :R: ← ``-``
    :S: ``-``
 
@@ -682,23 +682,23 @@
    :S: ``-``
 
 ``test_waiting.py`` [L]
-   :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`kernel-wait 规格::观察者的等`）。
+   :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
    :R: → delivery.py, events.py, kernel.py, conditions.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_watches.py`` [S]
-   :F: kernel 里的监视（:ref:`kernel-wait 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
+   :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
 ``test_workbench.py`` [T]
-   :F: 在 IPython 里托管守护者：Hypermorph 的 Workbench 进入 ``kernel_wait.daemon``（docs/how-to/host.rst）。
+   :F: 在 IPython 里托管守护者：Hypermorph 的 Workbench 进入 ``loommux.daemon``（docs/how-to/host.rst）。
    :A: ``-``
-   :R: → kernel_wait/
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
@@ -728,7 +728,7 @@
 ``keepers.py`` [T]
    :F: 在测试进程里托管守护者：Runtime、守护者与本地客户端，以及领一台空闲的 kernel。
    :A: ``-``
-   :R: → kernel_wait/, daemon_object.py
+   :R: → loommux/, daemon_object.py
    :R: ← ``-``
    :S: ``-``
 
