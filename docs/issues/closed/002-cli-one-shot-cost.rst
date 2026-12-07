@@ -1,7 +1,7 @@
 # 002 命令行每调用一次约 620 ms，守护者、网络与 kernel 合起来只占十几毫秒
 
 :发现: 2026-11-30，小汤，与小亮量命令行开销、推它的控制模型时
-:代码版本: ``e516e24``
+:代码版本: ``3b4cdea``
 :影响: 只有 Bash 的 Agent 每一轮都走命令行：每次调用多等约 0.6 s，并发时 CPU 被重复的导入占满（32 个同时发 2 s）
 :涉及: ``src/kernel_wait/cli.py:26-37、81-114、228-288``、``src/kernel_wait/delivery.py:65-80``、``src/kernel_wait/kernel.py:36``、``docs/explanation/design.rst:914-984``
 :相关: ``Hypermorph#151 一次性终端投影：对象命令那一半等它``
@@ -45,7 +45,7 @@
 8 个同时发，命令行 ``look`` 约 950 ms、curl 24 ms；32 个同时发，命令行 2.06 s、标准库小客户端 0.16 s（32 核，CPU 被重复的
 导入占满）。32 是这台机器的核数，挑它只为看满载时的样子，不是使用场景里的并发数。
 
-复测（2026-11-30 晚，Hypermorph 的导入合同落地以后：Hypermorph ``2556b667``、kernel-wait ``07286cc``）用下面的脚本，
+复测（2026-11-30 晚，Hypermorph 的导入合同落地以后：Hypermorph ``2556b667``、kernel-wait ``ed1d08d``）用下面的脚本，
 连跑两轮。命令行与 curl 两条路；后两列是子进程里的猴子补丁，仓库不改：字节先判，以及它再加上推迟 ``serve`` 的导入。
 
 .. code-block:: python
@@ -238,15 +238,15 @@
 
 ## 解决
 
-:提交: ``d539bb7``
+:提交: ``0282da7``
 
-修复落在设计上：设计 0c55aec 把命令行从“又一位客户端”改成信使，控制模型照它的寿命：一次调用一个请求，用 Hypermorph 的一次性
-终端投影（Hypermorph#151，hypermorph.oneshot）。实现 d539bb7：入口 kernel_wait/cli.py 只导入标准库、Hypermorph 的一次性运行器、
+修复落在设计上：设计 0fcca85 把命令行从“又一位客户端”改成信使，控制模型照它的寿命：一次调用一个请求，用 Hypermorph 的一次性
+终端投影（Hypermorph#151，hypermorph.oneshot）。实现 0282da7：入口 kernel_wait/cli.py 只导入标准库、Hypermorph 的一次性运行器、
 kernel_wait.header 与 kernel_wait.names；daemon、board、kernel NAME 三组读随包的 oneshot.json 挂上，一条命令取一次描述核对契约、
 再打一次逐命令路由；cell、look、wait 用 post 打门上的三条路由，那一页原样写到 stdout；serve 与 watch 走到时才导入重的部分。
 帮助读随包的 help.json；两份生成物由 scripts/export_terminal.py 写出，测试核对逐字节一致。
 
-改后实测（2026-11-30，kernel-wait d539bb7、Hypermorph 4215f751 之后，本机回环，``--port 0 --announce`` 的真守护进程，
+改后实测（2026-11-30，kernel-wait 0282da7、Hypermorph 4215f751 之后，本机回环，``--port 0 --announce`` 的真守护进程，
 .pyc 已热，各 7 次中位数；空解释器约 10 ms）：
 
 .. list-table::

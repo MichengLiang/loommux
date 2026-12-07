@@ -1,7 +1,7 @@
 # 019 切换的后半：叠回 loommux 的仓库，旧实现归档，改名，工作区里的用户迁过来
 
 :发现: 2026-12-03，小汤，切换 workbench 的守护者时
-:代码版本: ``b59257b``
+:代码版本: ``a0e9a9c``
 :性质: 愿望
 :影响: 老 loommux 不再每天起；工作区里照它的名字与控制模型说话的工具、提示词与记忆在改名与迁移之前对不上
 
@@ -24,7 +24,7 @@ jupyter_client 的异步 API 与 Hypermorph 的活对象重写。为了写起来
    工作区，写一份 ``ARCHIVED.md``（照 ``projects/aktant-archive``），由外层 workbench 仓库跟踪。老仓库里被忽略、没进过历史的 ``tmp/``
    （issue002、hang-repro、stress 的复现与 dist-archive-2026-10-22）随归档带走，或者删掉。
 2. 清场：在 ``projects/loommux`` 的仓库里，``0bda9ae`` 之上一个提交删掉全部文件，正文指向归档与这份记录。
-3. 嫁接：把 kernel-wait 仓库的 ``main`` 取进去，根提交 ``1d627eb`` 的父提交设成清场那一个（``git replace --graft``），``git filter-repo``
+3. 嫁接：把 kernel-wait 仓库的 ``main`` 取进去，根提交 ``2fc26c2`` 的父提交设成清场那一个（``git replace --graft``），``git filter-repo``
    固化。本机的 filter-repo（``ed61b40``）不认 ``--proceed``，给一个原样返回的 ``--message-callback`` 代替。
 4. 哈希：提交日志里的由 filter-repo 自动改；文件里的照 ``.git/filter-repo/commit-map`` 改：kernel-wait 自己 24 个文件 44 处（多是问题
    记录的 ``代码版本``），工作区别处 7 处（Hypermorph#136、Hypermorph#151、Hypermorph#153、docparts#039、

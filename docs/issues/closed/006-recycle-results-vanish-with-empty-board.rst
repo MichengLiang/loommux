@@ -1,7 +1,7 @@
 # 006 回收最后一台 kernel 时，页面上“回收的结果”随看板一起消失
 
 :发现: 2026-12-01，分身，kernel-wait 测试体系第 7 项（浏览器测试每条一个守护者）里只给两个核跑时
-:代码版本: ``3acc008``
+:代码版本: ``1c39e35``
 :影响: 管理员回收最后一台 kernel 时看不到回收的结果，不知道收了没有
 :涉及: ``src/kernel_wait/web/src/pages/kernels/page.tsx:37``、``src/kernel_wait/web/src/biz/recycle-bar.tsx:164``、``src/kernel_wait/web/e2e/smoke.spec.ts``
 

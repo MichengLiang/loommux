@@ -1,10 +1,10 @@
 # 017 一台 kernel 的看护或读者抛错，沿任务组冒上去带走整个守护者（推断）
 
 :发现: 2026-12-02，小汤，日志设计的方案评审里小枫读源码推断
-:代码版本: ``e725376``，写下时项目里有未提交的改动，行号可能与这个提交对不上
+:代码版本: ``0b19a7a``，写下时项目里有未提交的改动，行号可能与这个提交对不上
 :影响: 一台 kernel 的读者或看护抛错时，守护进程退出，全部 kernel 随之收掉（推断）
 :涉及: ``src/kernel_wait/keeper/application.py``、``src/kernel_wait/keeper/supervision.py``、``src/kernel_wait/keeper/reader.py``
-:复测: ``5d4928f`` 上复现，比推断的更容易触发：在 A 里交一格使用者代码 k.session.send(k.iopub_socket, "stream", {"name": "stdout"}, parent=k.get_parent("shell"))，守护者的读者在 contract/translator.py:66 抛 KeyError: 'text'，沿 _Listening._run → _tend → spot 的任务组冒出 anyio.run，守护进程以 1 退出，B 随之没了；终端上有 history.unrecorded（kernel 里的记录器用同一份翻译，接住了）、Hypermorph 的“应用中途退场”与 crash where=守护进程
+:复测: ``a468635`` 上复现，比推断的更容易触发：在 A 里交一格使用者代码 k.session.send(k.iopub_socket, "stream", {"name": "stdout"}, parent=k.get_parent("shell"))，守护者的读者在 contract/translator.py:66 抛 KeyError: 'text'，沿 _Listening._run → _tend → spot 的任务组冒出 anyio.run，守护进程以 1 退出，B 随之没了；终端上有 history.unrecorded（kernel 里的记录器用同一份翻译，接住了）、Hypermorph 的“应用中途退场”与 crash where=守护进程
 
 ## 现象与复现
 

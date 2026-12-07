@@ -1,7 +1,7 @@
 # 021 两格之间说的环境的话，下一格交进来时被擦掉，谁都没读到
 
 :发现: 2026-12-03，小汤，shellwork 与 kernel-wait 联动那一轮试监视结束时报一声
-:代码版本: ``ddef70b``
+:代码版本: ``01e5647``
 :影响: 后台的监视在两格之间结束、notify 一句，这句话谁都读不到；Hora 的钟声这类机关只好自己排队、等下一格结束时再说
 :涉及: ``src/kernel_wait/keeper/kernel.py:132-162、421-424、447-450``、``docs/explanation/waiting.rst:101``、``docs/explanation/keeper.rst:88-98``
 

@@ -1,15 +1,15 @@
 # 015 终端帮助：正文是 Python 视角，终端读者要读到末尾才知道怎么敲；格子头选项不在 argparse 的 options 里
 
 :发现: 2026-12-02，小汤，Hypermorph 打磨一轮的第 7 项读者实测
-:代码版本: ``0eeb127``
+:代码版本: ``ec6d3ed``
 :性质: 愿望
 :影响: 只有 Bash 的 Agent 读帮助时要穿过 Python 的段落才找到终端的写法，对格子头选项能不能写在命令行上没有把握
-:复测: ``4c0a79e`` 上仍复现：cell、look、wait 的 usage 与 options 里没有格子头选项；终端帮助的正文切掉了 :param 等字段，追加段说 until、on 只在 Python 里有；daemon create 之后先 wait 没有直写。
+:复测: ``e7e7dbc`` 上仍复现：cell、look、wait 的 usage 与 options 里没有格子头选项；终端帮助的正文切掉了 :param 等字段，追加段说 until、on 只在 Python 里有；daemon create 之后先 wait 没有直写。
 
 ## 现象
 
 2026-12-02 读者实测（伙伴小柚，只读 kernel-wait 各级 ``--help``，扮只有 Bash 的 Agent，情景：申请 demo、跑一段约 40 秒每 5 秒打印的循环、跑着时看一个变量、
-拿结果、回收）。她只读帮助就做完了整件事，reST 记号原样印着“几乎不妨碍”；摩擦都在内容上（kernel-wait 0eeb127、Hypermorph 2c3282de）：
+拿结果、回收）。她只读帮助就做完了整件事，reST 记号原样印着“几乎不妨碍”；摩擦都在内容上（kernel-wait ec6d3ed、Hypermorph 2c3282de）：
 
 * ``cell``、``look``、``wait`` 的正文是 IPython 的样子：``wait`` 里讲 ``until``、``handle``、``on``、``timeout=170``；``cell`` 整段“什么时候登记监视、开子 kernel”是
   ``watches.start``、``Kernels.create`` 这些 kernel 里的 Python。“当前是终端”那一段（NAME 写在选项前、源码走 stdin、选项可以写在命令行上）是终端读者最要紧的，
@@ -41,7 +41,7 @@ kernel 交一格），写的就是正文里 Python 的那一套：句柄、``unt
 记录里留着的疑问各自这样消掉：
 
 * “正文是 Python 视角”与“顶层的 watches、Outputs、Kernels 是噪声”：不是噪声，缺的是那座桥。正文整段投给每扇门，字段不切
-  （0eeb127 让终端切掉字段，这一刀收回；MCP 本来就是整段）；终端与 MCP 的追加段点明“进了格子就是 IPython，正文里 Python 的写法在格子里
+  （ec6d3ed 让终端切掉字段，这一刀收回；MCP 本来就是整段）；终端与 MCP 的追加段点明“进了格子就是 IPython，正文里 Python 的写法在格子里
   照样用”，取代“until、on 只在 Python 里有”这类把读者挡在门外的话。
 * 格子头选项不在 usage 里：usage 行从 ``contract/header.py`` 的选项表生成，``NAME`` 在前、选项在后。不把它们注册进 argparse：
   argparse 自己写的 usage 把位置参数排在选项后面，教的顺序与“NAME 写在选项前面”相反，还要解析两遍。
@@ -56,7 +56,7 @@ kernel 交一格），写的就是正文里 Python 的那一套：句柄、``unt
 
 :提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/015-terminal-help-python-voice.rst``）
 
-分两个提交修：d8ef236 照采纳的设计改投影（正文整段交给每扇门、字段在内，0eeb127 切字段收回；终端与 MCP 的追加段点明“进了格子就是
+分两个提交修：e913835 照采纳的设计改投影（正文整段交给每扇门、字段在内，ec6d3ed 切字段收回；终端与 MCP 的追加段点明“进了格子就是
 IPython”；usage 行照格子头选项表写，NAME 在前；``--kernel`` 说三条共有的“哪一台 kernel”，MCP ``wait`` 的 ``kernel`` 参数取同一句；终端
 写出 ``daemon create`` 之后接着 ``wait``），tests/test_cli.py 的 test_the_page_commands_borrow_their_words 核对帮助含 docstring 整段、
 usage 以 ``kernel-wait <命令> [-h] NAME`` 开头并列出选项。

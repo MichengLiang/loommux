@@ -1,7 +1,7 @@
 # 001 阅读文档的 API 一节里有给维护者的话与检查器的标注
 
 :发现: 2026-11-28，小汤在 kernel-wait 标准化时读 reading.txt
-:代码版本: ``0519a08``
+:代码版本: ``3db593a``
 :性质: 愿望
 :影响: Agent 读这一页时多读几句打不开的出处与一长串标注，注意被占
 
@@ -18,7 +18,7 @@ API 一节从 docstring 拼来。拼进来的几条 docstring 里有给读源码
   读的人要的只是 ``submit(source: str, full_output: bool = False)``。
 
 复现：``uv run --package kernel-wait docparts reading poc/kernel-wait`` 以后读 ``docs/reading.txt`` 的 API 一节
-（截至 kernel-wait ``0519a08``）。
+（截至 kernel-wait ``3db593a``）。
 
 ## 原因
 

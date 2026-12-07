@@ -1,7 +1,7 @@
 # 007 拉起到一半就收时，jupyter_client 的心跳线程空转重建 socket，撞满 1023 个以 Too many open files 退出
 
 :发现: 2026-12-01，分身，kernel-wait 测试体系第 8 项（复现单进程全量里的 zmq 线程异常）
-:代码版本: ``3acc008``
+:代码版本: ``1c39e35``
 :影响: 拉起到一半就收的那一生，测试进程或守护者里多一条空转建 socket 的线程，最后以线程异常退出；测试里是一条偶发的警告
 :涉及: ``src/kernel_wait/process.py:114-118``、``tests/test_reaping.py``
 

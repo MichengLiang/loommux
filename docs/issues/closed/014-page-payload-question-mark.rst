@@ -1,7 +1,7 @@
 # 014 在 kernel-wait 的格子与一眼里，obj? 的说明交不到那一页
 
 :发现: 2026-12-02，kernel-wait 说明打磨，伙伴小岚的读者实测问到 ?，小汤复现
-:代码版本: ``b311f6a``
+:代码版本: ``77c3d1c``
 :影响: 经 MCP、命令行与 IPython 句柄的读者用 ? 反射拿到空的一页；说明里“细节在对象上：watches?”的导航断了
 :涉及: ``src/kernel_wait/in_kernel/``、``src/kernel_wait/contract/translator.py``
 

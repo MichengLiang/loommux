@@ -1,7 +1,7 @@
 # 005 !cmd 的格子从这一生的历史里缺席：IPython 在 fork 之前停掉历史线程，待写的输入行被丢下
 
 :发现: 2026-12-01，伙伴小宁，kernel-wait 测试体系的背对背推导里只给一两个核压测时；主刀 2026-12-01 在新进程里复现
-:代码版本: ``ff7bb57``
+:代码版本: ``6d98b2e``
 :影响: 最后一格是 !cmd 时，它在这一生的历史里缺席，kernel 随后退出就永久丢；门禁改并行以后机器忙时 test_life_history 会翻出来
 :涉及: ``src/kernel_wait/history.py:109-130``、``tests/test_life_history.py``
 
