@@ -229,3 +229,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    * - 只放此刻，不记过去
      - Linux 的 ``/proc`` 与 ``top``
      - 读的时候给出现在的样子
+
+各篇说的 loommux 0.4，是这个项目重构之前的实现：同步的 jupyter_client 桥、八个 MCP 工具、租约与主 kernel 绑定，PyPI 上的 0.1.0
+到 0.4.0，止于 ``0bda9ae``。它的 git 历史在本仓库里接着往下走；那时的树归档在 workbench 的 ``projects/loommux-archive/``，各篇引它的
+路径（``mcp/factory.py``、``docs/kernel-resource-daemon-design.md`` 等）都在那棵树里。

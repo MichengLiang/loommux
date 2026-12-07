@@ -59,6 +59,20 @@
 
 几个名字的来历：
 
+``loommux``
+   项目、包、命令行的名字，也是它在几处公共命名空间里的前缀。环境变量、HTTP 头、Jupyter 的消息类型与 MIME 类型都是一台机器上
+   各家共用的平铺命名空间，前缀说的是“这是谁家的”，后面那一段说它是什么：
+
+   * ``LOOMMUX_URL`` 是守护者的地址；``LOOMMUX_KERNEL`` 是这一生的完整名字。后者不叫 ``LOOMMUX_NAME``：这一生派生的进程都继承它，
+     读的人看到的会是“loommux 的名字”，它说的却是“我在哪台 kernel 里”。``LOOMMUX_LOG_FD``、``LOOMMUX_LOG_LEVEL`` 是日志的管道与级别。
+   * 门交回一页时带 ``Loommux-Slot``、``Loommux-Ticket``、``Loommux-Reason``，不带 ``X-``：RFC 6648 起新的头不再用这个前缀，它说的
+     “试验中、以后会换名”在这里不成立。
+   * 监视的旁路消息是 ``application/vnd.loommux.watch+json``（RFC 6838 的厂商树）：四种消息说的都是一个监视的登记、提醒、取消与结束。
+     监视发布输出时用的父消息类型是 ``loommux_watch``。
+   * 环境的话的 ``application/vnd.workbench.notice`` 是工作区的约定，体征也照它说，不带产品名。
+
+   名字说它是什么。这个项目重构时在 ``poc/kernel-wait`` 另开一处写成，那时用过代号 kernel-wait；代号不留，意思本来就是“等一个
+   kernel”的，照意思这么叫。问题记录是快照，里面的 kernel-wait 说的是写下它的那个时候。
 ``keeper``
    守护者。公开的应用叫 ``kernel_wait.daemon``，它打开的对象叫 ``Daemon``，包若也叫 ``daemon`` 就会盖掉那个应用；代码里本来就管
    守护者叫 keeper（``keeper/application.py`` 里打开 daemon 对象的那个变量、测试里托管守护者的 ``keepers.py``）。
