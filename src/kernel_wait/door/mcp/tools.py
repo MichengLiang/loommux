@@ -117,7 +117,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
 
         之后 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 不写 kernel 时都交给它。交回时它已经启动好
         （至多等一分钟），接着就能交格子；交回这台 kernel 的开场白：Python 与 IPython 的版本、解释器、此刻的工作目录。
-        
+
         如果是第一次使用，请创建一台新的kernel给自己哟。
         """
 
