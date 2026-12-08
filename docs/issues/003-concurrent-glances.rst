@@ -17,13 +17,14 @@
    200 看一眼 · 303 ms: | 1
    409 look is unavailable: 正在看 look-171，等它看完再看
 
-复现脚本（2026-11-30 晚在 kernel-wait ``ed1d08d`` 上跑过，结果同上，那一眼的编号是 ``look-1``）：
+复现脚本（2026-11-30 晚在 loommux（当时叫 kernel-wait）``ed1d08d`` 上跑过，结果同上，那一眼的编号是 ``look-1``；
+2026-12-08 照现在的命令行与环境变量改写，重跑结果相同）：
 
 .. code-block:: python
 
    """loommux#003 的复现：kernel 空闲时，四位读者同时看一眼同一个 kernel。
 
-   在 workbench 根目录跑：``uv run --package kernel-wait python 003-glances.py``。守护进程与 kernel 跑完收掉。
+   在 workbench 根目录跑：``uv run --package loommux python 003-glances.py``。守护进程开在临时目录里，跑完与 kernel 一起收掉。
    """
 
    import json
@@ -31,16 +32,22 @@
    import shutil
    import signal
    import subprocess
+   import tempfile
+   from pathlib import Path
 
-   KERNEL_WAIT = shutil.which("kernel-wait")
+   LOOMMUX = shutil.which("loommux")
 
-   # 读 --announce 报的那一行地址，不先探端口（见 loommux#002 的测量脚本）。
-   daemon = subprocess.Popen([KERNEL_WAIT, "serve", "--port", "0", "--announce"], stdout=subprocess.PIPE, text=True)
+   # 临时配置目录：端口由系统挑（port = 0），读 --announce 报的那一行地址，不先探端口（见 loommux#002 的测量脚本）。
+   place = Path(tempfile.mkdtemp(prefix="loommux-003-"))
+   (place / ".loommux").mkdir()
+   (place / ".loommux" / "config.py").write_text('host = "127.0.0.1"\nport = 0\nlog_dir = None\n', encoding="utf-8")
+   daemon = subprocess.Popen([LOOMMUX, "serve", "--config", str(place / ".loommux"), "--announce"], cwd=place, stdout=subprocess.PIPE, text=True)
    url = daemon.stdout.readline().strip()
-   env = {key: value for key, value in os.environ.items() if key != "KERNEL_WAIT_NAME"} | {"KERNEL_WAIT_URL": url}
+   # 在 kernel 里跑时命令行先连这台 kernel 的守护者：去掉 LOOMMUX_KERNEL，只认这里给的地址。
+   env = {key: value for key, value in os.environ.items() if key != "LOOMMUX_KERNEL"} | {"LOOMMUX_URL": url}
    try:
-       subprocess.run([KERNEL_WAIT, "daemon", "create", "--name", "perf"], env=env, check=True, capture_output=True)
-       subprocess.run([KERNEL_WAIT, "wait", "perf", "--wait", "60", "--silence", "60"], env=env, check=True, capture_output=True)
+       subprocess.run([LOOMMUX, "daemon", "create", "--name", "perf"], env=env, check=True, capture_output=True)
+       subprocess.run([LOOMMUX, "wait", "perf", "--wait", "60", "--silence", "60"], env=env, check=True, capture_output=True)
        # 每一眼睡 0.3 秒：四个请求几乎同时到，第一眼还没看完，后来的就撞上它。
        body = json.dumps({"source": "import time; time.sleep(0.3); 1"})
        look = ["curl", "-s", "-w", r"\n%{http_code}", "-X", "POST", "-H", "content-type: application/json", "-d", body]

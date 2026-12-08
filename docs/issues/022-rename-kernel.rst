@@ -15,9 +15,9 @@
 
 ## 名字此刻钉在哪里（2026-12-07 读代码得出，没有另测）
 
-* 拉起每一生时写进那一生的环境：``src/kernel_wait/keeper/process.py:163`` 的 ``NAME_VARIABLE``。kernel 里的 ``Kernels.name``
-  （``src/kernel_wait/in_kernel/kernels.py``）、kernel 进程日志的标签（``src/kernel_wait/in_kernel/logs.py:100``）、命令行 ``--caller``
-  的默认（``src/kernel_wait/cli.py``）都读它，这一生派生的进程也继承它。改名时正在跑的这一生，手里还是旧名字。
+* 拉起每一生时写进那一生的环境：``src/loommux/keeper/process.py:163`` 的 ``NAME_VARIABLE``。kernel 里的 ``Kernels.name``
+  （``src/loommux/in_kernel/kernels.py``）、kernel 进程日志的标签（``src/loommux/in_kernel/logs.py:100``）、命令行 ``--caller``
+  的默认（``src/loommux/cli.py``）都读它，这一生派生的进程也继承它。改名时正在跑的这一生，手里还是旧名字。
 * 身份是路径：子 kernel 是 ``<父的名字>/build``，组就是名字（:ref:`一组 kernel：名字就是组，回收带走子树`）。给有孩子的 kernel
   改名，整棵子树的身份都变。
 * 别人按名字握着它：MCP 会话的默认、格子头的 ``--kernel``、``Kernels.get`` 交回的句柄、页面，与日志里按 kernel 记下的记录。
