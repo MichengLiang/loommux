@@ -148,9 +148,9 @@ def test_the_program_help_is_the_package_docstring_then_the_terminal(run) -> Non
 
 def test_the_shipped_terminal_files_are_what_the_source_writes() -> None:
     # 命令行看帮助、挂命令树时不导入守护者与观察者，读随包的两份生成物；改了源码忘了重写，这里拦下。
-    rendered = runpy.run_path(str(ROOT / "scripts/export_terminal.py"))["rendered"]()
-    for name, text in rendered.items():
-        assert (ROOT / "src/loommux" / name).read_text(encoding="utf-8") == text, f"{name} 过时了：跑 just terminal"
+    terminal = runpy.run_path(str(ROOT / "scripts/export_terminal.py"))
+    assert terminal["PROJECTION"].stale() == [], "oneshot.json 过时了：跑 just terminal"
+    assert (ROOT / "src/loommux/help.json").read_text(encoding="utf-8") == terminal["help_text"](), "help.json 过时了：跑 just terminal"
 
 
 @pytest.mark.integration
