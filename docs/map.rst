@@ -234,6 +234,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``environment.py`` [T]
+   :F: kernel 里：子进程的环境不替程序上色，分页写明，作为 IPython 扩展加载（``--ext loommux.in_kernel.environment``）。
+   :A: load_ipython_extension
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ``figures.py`` [T]
    :F: kernel 里：前台画的图不归看一眼，作为 IPython 扩展加载（``--ext loommux.in_kernel.figures``）。
    :A: load_ipython_extension
@@ -471,8 +478,8 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_environment.py`` [T]
-   :F: 每一生的环境：守护者交给它的名字与地址，kernel 对象上它的版本、此刻的工作目录与起始目录。
+``test_environment.py`` [S]
+   :F: 每一生的环境：守护者交给它的名字与地址，颜色与分页那几项，kernel 对象上它的版本、此刻的工作目录与起始目录。
    :A: ``-``
    :R: → loommux/
    :R: ← ``-``

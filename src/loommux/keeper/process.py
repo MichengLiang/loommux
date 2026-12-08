@@ -56,6 +56,8 @@ class _OwnInterpreter(KernelSpecManager):
         arguments = [
             # 第一个加载：后面几个扩展说的话与崩溃都经它的管道汇进守护者的日志。
             *("--ext", "loommux.in_kernel.logs"),
+            # 紧跟着改回 ipykernel 为 notebook 前端写的颜色：要早于守夜人派生进程、早于开机文件（那里有意设的照旧作数）。
+            *("--ext", "loommux.in_kernel.environment"),
             *(
                 "--ext",
                 "loommux.in_kernel.watches",

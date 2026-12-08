@@ -47,6 +47,17 @@
        ``page``），不经 IOPub，Jupyter 的前端放进 pager。loommux 的翻译器在 shell 通道上只读回复的状态，记录器只记 IOPub：实测
        ``watches?`` 交回空的一页，``help(Kernels)`` 照常（loommux#014）。终端里的 IPython 没有 pager 时把说明直接打印出来
      - ``?`` 的说明在 kernel 里变成普通的输出流：不经守护者另读一份 payload，kernel 对象、这一生的历史与 ``Outputs`` 照常拿到同一串
+   * - ipykernel 的 ``init_environment`` 在构造 shell 时改写 ``os.environ``：``FORCE_COLOR=1``、``CLICOLOR_FORCE=1``、``CLICOLOR=1``、
+       ``TERM=xterm-color``、``PAGER=cat``、``GIT_PAGER=cat``，早于 ``--ext`` 的扩展与开机文件；``IPythonKernel.shell_class`` 不是可配置的
+       特性，关不掉。kernel 里起的子进程都继承它们：经管道读输出时，uv、ruff、pytest、Node、tsc 与 Python 3.13 的回溯都带 ESC，去掉前三项
+       就干净（loommux#023 实测）。工作区里三个项目为它各自代偿过（kiteline#085、Hypermorph#162、benchglass#009）
+     - 强制颜色是写给 notebook 前端的方言，交给子进程，管道里的机器输出也被写成了它：kernel 的环境里不留
+   * - 不赋值的 ``!cmd`` 经 pexpect 跑在 pty 里：程序看见终端，自己上色（没有 ``FORCE_COLOR`` 时 ``!pytest`` 照样带颜色）；没有
+       ``PAGER``、``GIT_PAGER`` 时 ``!git log`` 进了 less，一直等到被杀（loommux#023 实测）
+     - 要颜色的地方本来就有颜色；分页要关，理由与 ``?`` 的说明直接打印相同：读的一方没有键盘
+   * - kernel 起来以后，环境里还有 ipykernel 别处设的 ``MPLBACKEND``、``PYDEVD_USE_FRAME_EVAL``，开机文件也会有意加变量、改 ``PATH``
+       （loommux#023 实测）
+     - 只动 ``init_environment`` 写的那几项，不把环境整体还原成拉起时的样子
 
 
 ## 推出的形状
@@ -71,6 +82,23 @@
 ``obj?``、``obj??`` 的说明也是这一格的输出：人在 IPython 前敲 ``?`` 看得到说明，经 loommux 的读者也要看得到。kernel 里的扩展把
 ``show_in_pager`` 换成直接打印它的 ``text/plain``，像终端里没有 pager 的 IPython 那样；不分页，不等回答（Agent 没有键盘）。它于是
 是标准输出上的字，归它所在的那一格或那一眼，按先后并进这一串，每一位读者照常读到。
+
+### 子进程的环境：上不上色由程序定，分页写明
+
+字里的转义码是程序自己写的：它看输出接的是不是终端，决定上不上色。kernel 的环境是守护者交给这一生的那一份
+（:ref:`kernel 进程 <loommux 规格::kernel 进程>`），随这一生派生的每个进程继承下去，所以环境里不能替程序把这件事定死。
+ipykernel 为 notebook 前端改写的六项是两个决定，理由不同，loommux 分开对待：
+
+* 颜色：``FORCE_COLOR``、``CLICOLOR_FORCE``、``CLICOLOR``、``TERM`` 还原成拉起时守护者交来的样子（``/proc/self/environ``），那里
+  没有的就去掉。上不上色于是真由程序定：``!cmd`` 跑在 pty 里，程序看见终端就上色，检查器照样画出 pytest 的红绿，Agent 那一页
+  照样剥成看得见的字；经管道起的子进程（``subprocess``、plumbum、shellwork、``x = !cmd``）交回干净的文字，解析它的代码不必知道
+  自己跑在 Jupyter 里。要颜色的在调用处说：``--color=yes``，或者只给那一个子进程设 ``FORCE_COLOR=1``。
+* 分页：``PAGER=cat``、``GIT_PAGER=cat`` 由 loommux 自己写进去，不靠 ipykernel 恰好设了它们。``!cmd`` 跑在 pty 里，读的一方
+  没有键盘，分页器会一直等下去。
+
+这件事由 kernel 里第一批加载的扩展做：``init_environment`` 关不掉（:ref:`约束 <一格的输出：一串分段，各扇门各取所需::约束>`），
+扩展在构造 shell 之后、开机文件与任何一格之前运行，中间那一刻的环境没有读者。它排在日志扩展之后，崩了有日志接着；排在守夜人
+之前，守夜人派生进程时环境已经是这一份。开机文件在它之后执行，里面有意设的变量（包括 ``FORCE_COLOR``）照旧作数。
 
 ### 取：各扇门各取所需
 
@@ -147,6 +175,9 @@ SQL 的字符串拼接（:ref:`这一生的历史`）。``Outputs`` 交回“库
   图那一段是一条记录，里面的位图是 base64 原文。看图在 loommux 自己的页面上。
 * Claude Code（2.1.333，实测）照先后收下交错的文字块与图片块，每张图之后自己插一行文字，写它把原图存在哪里；模型读到的就是
   这一串。只画在图上、不打印的随机数与颜色，haiku 照图读对了。别的宿主怎样排，看它自己的规矩。
+* 子进程的环境只管 loommux 自己的 kernel。在真正的 Jupyter 里也会跑的库（kiteline 的 Node 子进程）照旧自己定子进程的颜色环境；
+  解析机器输出的代码照旧在调用处钉住格式（``--color never``、``--output-format json``、tsc 的 ``--pretty false``）：同一段代码
+  也跑在终端与门禁里，结论不该取决于环境。
 
 
 ## 考虑过、因何不取
@@ -190,6 +221,21 @@ Anthropic 没有。替读者转交一个它的宿主不认的字段，是借了�
 **守护者的翻译器读 ``execute_reply`` 里的 page payload，交进那一格的输出。**醒来那一页看得到，可这一生的历史与 ``Outputs`` 由 kernel
 里的记录器写，它只记 IOPub：同一份说明一处有、一处没有。在 kernel 里把它变成输出流，存的仍是一串。
 
+**像 loommux 0.4 那样另设 ``NO_COLOR=1``、``PY_COLORS=0``。**那是反方向的强制：替程序决定了读的人不要颜色。``!cmd`` 在 pty 里本来
+有的颜色也没了，检查器画不出 pytest 的红绿；调用处有意设 ``FORCE_COLOR`` 时两者冲突，Node 每次启动都警告（kiteline#070）。
+kernel 的环境不替程序挑颜色，哪一边都不挑。
+
+**环境不动，只在文档里写明这六项。**每一个经管道读输出的地方都得自己知道 Jupyter 的这件事、自己钉格式，工作区里已经有三个项目
+各撞了一次。设置放在大家都要经过的路上，错了就在那里撤掉。
+
+**另写一个 kernel 类换掉 ``shell_class``，让 ``init_environment`` 不写颜色。**改写根本不发生，可 loommux 要为这一件事取代 ipykernel
+的 ``IPythonKernel``，与它的类结构绑在一起。扩展比开机文件与任何一格都早，中间那一刻没有读者；``?`` 的说明也是这样从
+notebook 前端的做法里收回来的。
+
+**把环境整体还原成 ``/proc/self/environ``。**会冲掉 ``MPLBACKEND`` 与开机文件有意加的变量（:ref:`约束 <一格的输出：一串分段，各扇门各取所需::约束>`）。
+
+**分页那两项也还原。**守护者那里多半没有它们，还原以后 ``!git log`` 卡住。
+
 
 ## 借了谁的认识
 
@@ -209,3 +255,6 @@ Anthropic 没有。替读者转交一个它的宿主不认的字段，是借了�
    * - 回看一格的分段
      - IPython 的 ``RichOutput``、``CapturedIO`` 与 IPython 9 的 ``HistoryOutput``
      - 会显示自己的展示对象；照先后存类型与 bundle
+   * - 上不上色由程序看输出是不是终端来定，使用者在一次调用上用环境变量改它
+     - ``isatty`` 的惯例；https://no-color.org 、https://force-color.org 、https://bixense.com/clicolors/
+     - ``NO_COLOR``、``FORCE_COLOR``、``CLICOLOR_FORCE`` 是使用者对一次调用说的话，不是宿主替所有子进程定的默认

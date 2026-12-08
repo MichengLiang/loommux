@@ -299,7 +299,8 @@ async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(
         assert (crashed.origin, crashed.fields["kernel"], crashed.levelno) == ("kernel build", "build", logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
         assert "RuntimeError: loommux 的线程崩了" in str(crashed.exc_text)
         # 使用者的线程与日志是格子的内容：照旧在那一页上，不进守护者的日志。
-        # 输出是终端原文：kernel 里 IPython 设了 FORCE_COLOR，Python 3.13 给线程崩溃的回溯上色。比的是读的人看得见的字。
+        # 输出是终端原文：Python 3.13 给线程崩溃的回溯上不上色，看 kernel 进程的 fd 2 是不是终端（守护者在终端里起时就是）。
+        # 比的是读的人看得见的字。
         seen = delivery.visible(page.output)
         assert "RuntimeError: 使用者的线程崩了" in seen
         assert "loommux 的线程崩了" not in seen

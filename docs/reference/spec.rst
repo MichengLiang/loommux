@@ -337,7 +337,8 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 
 * 字（``str``）：这一格的标准输出与标准错误、不带位图的表达式结果与展示内容的 ``text/plain`` 加一个换行（没有
   ``text/plain`` 的不留字）、出错时的回溯，都原样，带着程序写下的 ANSI 转义码（上不上色由程序自己决定：IPython 的
-  回溯默认带颜色，pytest 在终端之外要 ``--color=yes``）。连续的字在同一段里，一串里没有两段相邻的字，也没有空字。
+  回溯默认带颜色；``!cmd`` 跑在 pty 里，程序看见终端自己上色；经管道起的子进程不上色，pytest 要 ``--color=yes``）。连续的字在
+  同一段里，一串里没有两段相邻的字，也没有空字。
 * 图（``Display``，只有一项 ``data``）：带着位图（``image/png``、``image/jpeg``、``image/webp``、``image/gif`` 至少一种）的
   结果或展示，``data`` 是它交来的整个 bundle（MIME 类型到内容，位图是 base64），一个展示一段；展示的 metadata 不留。
 
@@ -792,7 +793,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 ## kernel 进程
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <名字>"``，后接守护者的解释器运行
-  ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.watches``、``--ext loommux.in_kernel.wakeup``、``--ext loommux.in_kernel.underscore``、``--ext loommux.in_kernel.quiet``、
+  ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.logs``、``--ext loommux.in_kernel.environment``、
+  ``--ext loommux.in_kernel.watches``、``--ext loommux.in_kernel.wakeup``、``--ext loommux.in_kernel.underscore``、``--ext loommux.in_kernel.quiet``、
   ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.pager``、
   ``--ext loommux.in_kernel.history``、``--ext loommux.in_kernel.lifeline``、``--ext loommux.in_kernel.header``、``--ext loommux.in_kernel.sideband``、
   ``--ext loommux.in_kernel.kernels``、
@@ -811,6 +813,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   systemd-run 的话，kernel 对象的 ``error`` 是 ``RuntimeError: systemd-run 开不了 scope：<它的原话>``，例如
   ``Failed to connect to bus: No such file or directory``。只在没等到就绪时这样做。
 * 环境变量继承守护者，另加 ``PYTHONUNBUFFERED=1``：输出按块缓冲时，静默闹钟会把正常打印的进程看成沉默。
+* ipykernel 在构造 shell 时改写的六项，kernel 里第一批扩展当场改回：``FORCE_COLOR``、``CLICOLOR_FORCE``、``CLICOLOR``、``TERM``
+  与拉起时守护者交来的相同，那里没有的这里也没有；``PAGER``、``GIT_PAGER`` 是 ``cat``。开机文件在这之后执行，里面设的照旧作数
+  （:ref:`子进程的环境：上不上色由程序定，分页写明`）。
 * 环境里还有守护者交给这一生的两样事实，拉起与重启时都写：``LOOMMUX_KERNEL`` 是这个 kernel 的名字；守护者有地址
   （``daemon`` 的 ``url``）时 ``LOOMMUX_URL`` 是它，没有时从继承来的环境里去掉 ``LOOMMUX_URL``：守护者可能开在另一个
   守护者的 kernel 里，这一生不连到祖辈那里去。

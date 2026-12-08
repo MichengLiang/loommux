@@ -1,12 +1,13 @@
-"""每一生的环境：守护者交给它的名字与地址，kernel 对象上它的版本、此刻的工作目录与起始目录。
+"""每一生的环境：守护者交给它的名字与地址，颜色与分页那几项，kernel 对象上它的版本、此刻的工作目录与起始目录。
 
-见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`、:ref:`kernel 对象只放此刻`。
+见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`、:ref:`子进程的环境：上不上色由程序定，分页写明`、:ref:`kernel 对象只放此刻`。
 
 起真实的守护者与 kernel。
 
 证明的规格：:ref:`对象 daemon`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`、:ref:`读者的翻译`。
 """
 
+import json
 import platform
 
 import IPython
@@ -15,6 +16,20 @@ import pytest
 import loommux
 
 READ = "import os; print(os.environ.get('LOOMMUX_KERNEL'), os.environ.get('LOOMMUX_URL'))"
+
+_COLORS = ("FORCE_COLOR", "CLICOLOR_FORCE", "CLICOLOR", "TERM", "PAGER", "GIT_PAGER")
+READ_COLORS = f"import json, os; print(json.dumps({{name: os.environ.get(name) for name in {_COLORS!r}}}))"
+# 经管道起的 Python 子进程写一条回溯：环境里强制了颜色，它就带 ESC。
+PIPED_TRACEBACK = (
+    "import subprocess, sys; print('\\x1b' in subprocess.run([sys.executable, '-c', '1/0'], capture_output=True, text=True).stderr)"
+)
+
+
+def _plain_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 跑测试的进程自己可能就在一个 kernel 里，带着 ipykernel 设的那几项；守护者从它继承，就分不出是谁设的。
+    for name in (*_COLORS, "NO_COLOR", "PYTHON_COLORS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
 
 
 async def test_each_life_is_told_its_name_and_the_daemon_address(daemon) -> None:
@@ -38,6 +53,36 @@ async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(mon
         assert (await hosted.runtime.snapshot("daemon"))["url"] is None
         build = await hosted.kernel()
         assert (await loommux.cell(build, READ, timeout=30)).output == "build None\n"
+
+
+async def test_children_get_the_daemons_colors_and_no_pager(monkeypatch: pytest.MonkeyPatch, daemon) -> None:
+    # ipykernel 构造 shell 时设了 FORCE_COLOR、CLICOLOR_FORCE、CLICOLOR=1、TERM=xterm-color；kernel 里改回守护者交来的样子。
+    _plain_host(monkeypatch)
+    async with daemon() as hosted:
+        build = await hosted.kernel()
+        seen = json.loads((await loommux.cell(build, READ_COLORS, timeout=30)).output)
+        assert seen == dict.fromkeys(_COLORS) | {"TERM": "xterm-256color", "PAGER": "cat", "GIT_PAGER": "cat"}
+        assert (await loommux.cell(build, PIPED_TRACEBACK, timeout=30)).output == "False\n"
+        # 不赋值的 !cmd 跑在 pty 里：程序看见终端，自己上色，检查器照样画得出来。
+        in_pty = await loommux.cell(build, "import sys\n!{sys.executable} -c '1/0'", timeout=30)
+        assert "\x1b[" in in_pty.output and "ZeroDivisionError" in in_pty.output, in_pty
+
+        # 重启是新的一生，ipykernel 又写一遍，同样改回。
+        await build.restart()
+        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+        assert json.loads((await loommux.cell(build, READ_COLORS, timeout=30)).output) == seen
+
+
+async def test_colors_said_by_the_host_or_a_startup_file_stand(monkeypatch: pytest.MonkeyPatch, tmp_path, daemon) -> None:
+    # 还原的是守护者交来的那一份，不是一律去掉；开机文件在扩展之后执行，有意设的照旧作数。
+    _plain_host(monkeypatch)
+    monkeypatch.setenv("CLICOLOR_FORCE", "1")
+    startup = tmp_path / "colors.py"
+    startup.write_text("import os\nos.environ['FORCE_COLOR'] = '1'\n")
+    async with daemon(startup=[startup]) as hosted:
+        build = await hosted.kernel()
+        seen = json.loads((await loommux.cell(build, READ_COLORS, timeout=30)).output)
+        assert (seen["CLICOLOR_FORCE"], seen["FORCE_COLOR"], seen["CLICOLOR"]) == ("1", "1", None)
 
 
 async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: pytest.MonkeyPatch, tmp_path, daemon) -> None:
