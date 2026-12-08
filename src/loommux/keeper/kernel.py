@@ -463,45 +463,60 @@ class Kernel(LiveObject):
 
     def _watch_event(self, event: WatchStarted | WatchOutput | WatchFinished | WatchReminded | WatchCancelling) -> None:
         match event:
-            case WatchStarted(name, ticket, full_output, at, remind, service):
-                # 名字下换成了新的：两格之间结束过的那一个已被取代，新的何时退场照它自己结束的时候算。
-                self._carried.discard(name)
-                self.watches[name] = Watch(
-                    status="running",
-                    output=[],
-                    error=None,
-                    ticket=ticket,
-                    full_output=full_output,
-                    started=at,
-                    finished=None,
-                    kind="service" if service else "plain" if remind is None else "appointment",
-                    remind=None if remind is None or service else _stamp(at) + timedelta(seconds=remind),
-                    belongs=None,
-                    delivered=False,
-                    reminded_by=None,
-                    cancelling=False,
-                )
-                logs.event(_log, "watch.registered", kernel=self._name, name=name, ticket=ticket)
+            case WatchStarted():
+                self._watch_started(event)
             case WatchOutput(name, piece):
                 if (watch := self.watches.get(name)) is not None:
                     segments.append(watch["output"], piece)
-            case WatchFinished(name, status, error, at):
-                if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
-                    watch["status"] = status
-                    watch["error"] = error
-                    watch["finished"] = at
-                    self._watch_ended(name, watch)
-            case WatchReminded(name, seconds, at, ticket):
-                watch = self.watches.get(name)
-                # 服务没有约定；结束了的不再需要。普通的改约以后就是带约定的：不再拖住格子，到点才亮。
-                if watch is not None and watch["status"] == "running" and watch["kind"] != "service":
-                    watch["kind"] = "appointment"
-                    watch["remind"] = _stamp(at) + timedelta(seconds=seconds)
-                    watch["reminded_by"] = ticket
+            case WatchFinished():
+                self._watch_finished(event)
+            case WatchReminded():
+                self._watch_reminded(event)
             case WatchCancelling(name):
                 # 取消从请求那一刻起就算处理过：它要等请求它的那一格跑完才落地，画那一页时监视还在跑。
                 if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
                     watch["cancelling"] = True
+
+    def _watch_started(self, event: WatchStarted) -> None:
+        # 名字下换成了新的：两格之间结束过的那一个已被取代，新的何时退场照它自己结束的时候算。
+        self._carried.discard(event.name)
+        if event.service:
+            kind, remind = "service", None
+        elif event.remind is None:
+            kind, remind = "plain", None
+        else:
+            kind, remind = "appointment", _stamp(event.at) + timedelta(seconds=event.remind)
+        self.watches[event.name] = Watch(
+            status="running",
+            output=[],
+            error=None,
+            ticket=event.ticket,
+            full_output=event.full_output,
+            started=event.at,
+            finished=None,
+            kind=kind,
+            remind=remind,
+            belongs=None,
+            delivered=False,
+            reminded_by=None,
+            cancelling=False,
+        )
+        logs.event(_log, "watch.registered", kernel=self._name, name=event.name, ticket=event.ticket)
+
+    def _watch_finished(self, event: WatchFinished) -> None:
+        if (watch := self.watches.get(event.name)) is not None and watch["status"] == "running":
+            watch["status"] = event.status
+            watch["error"] = event.error
+            watch["finished"] = event.at
+            self._watch_ended(event.name, watch)
+
+    def _watch_reminded(self, event: WatchReminded) -> None:
+        watch = self.watches.get(event.name)
+        # 服务没有约定；结束了的不再需要。普通的改约以后就是带约定的：不再拖住格子，到点才亮。
+        if watch is not None and watch["status"] == "running" and watch["kind"] != "service":
+            watch["kind"] = "appointment"
+            watch["remind"] = _stamp(event.at) + timedelta(seconds=event.seconds)
+            watch["reminded_by"] = event.ticket
 
     def _hear(self, notice: Notice) -> None:
         """留下环境的一句话，照它的说话者在这一格的上界（:class:`loommux.keeper.notices.Ledger`）。
