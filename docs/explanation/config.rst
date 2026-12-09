@@ -163,9 +163,9 @@ INFO。文件名不带产品的名字：它在 ``.loommux/`` 里，已经说了�
 （loommux 0.4 第 4.1 节走过这条路，又改回往上找）。
 
 **kernel 用私有的 IPython 与 Jupyter 配置目录，不读用户的 profile 与 ``PYTHONSTARTUP``。**loommux 0.4 这样做过：拉起 kernel 时
-换掉 ``IPYTHONDIR``、``JUPYTER_CONFIG_DIR``，关掉 ``exec_PYTHONSTARTUP``。profile 也在主人自己的树里，隔开它与上一条同一个缘故；
-而换掉的环境变量会传给 kernel 里起的 ``ipython``、``jupyter``，它们随之换了配置，是替调用者做了一个看不见的决定。工作区不往
-profile 里放东西，它就不是第二个入口（:ref:`边界 <配置：往上找最近的 .loommux/::边界>`）。
+换掉 ``IPYTHONDIR``、``JUPYTER_CONFIG_DIR``，关掉 ``exec_PYTHONSTARTUP``。profile 是起守护者的同一个人在自己用户目录里的配置，
+隔开它，与上一条一样是拿主人的东西防主人自己；而换掉的环境变量会传给 kernel 里起的 ``ipython``、``jupyter``，它们随之换了
+配置，是替调用者做了一个看不见的决定。工作区不往 profile 里放东西，它就不是第二个入口（:ref:`边界 <配置：往上找最近的 .loommux/::边界>`）。
 
 **``serve`` 的选项留着，盖过配置。**一个值两个入口：``serve --port 9000`` 起的守护者，这棵树里的命令行照配置连 8811。
 
