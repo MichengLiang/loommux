@@ -77,6 +77,8 @@ class _OwnInterpreter(KernelSpecManager):
             *("--ext", "loommux.in_kernel.lifeline"),
             # 格子头在输入转换时化掉，正文就是这一格本身。
             *("--ext", "loommux.in_kernel.header"),
+            # 交来的是源码，不是粘贴的会话记录：IPython 的提示符剥离会改写 cell magic 的正文与字符串里的 doctest。
+            *("--ext", "loommux.in_kernel.verbatim"),
             # 环境的话发出之前补上说话的地方：越过上界时凭它指出是谁。
             *("--ext", "loommux.in_kernel.sideband"),
             # 连回守护者、管别的 kernel；名字与地址在环境里。

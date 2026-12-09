@@ -663,6 +663,11 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   同名的魔法，它只报 ``UsageError``，说清格子头要怎样写。
 * 它是纯函数：IPython 可能对同一格转换不止一次。
 
+以及 ``loommux.in_kernel.verbatim``（IPython 扩展）：从 IPython 的清理转换（``input_transformer_manager.cleanup_transforms``）里
+摘掉 ``classic_prompt`` 与 ``ipython_prompt``。以 ``>>>``、``...``、``In [n]:`` 开头的行原样执行：cell magic 的正文与字符串里的
+照原文到达，粘贴的会话记录得到 ``SyntaxError``。开头的空行与公共缩进照旧去掉，格子头照旧化掉
+（:ref:`交来的就是要跑的：不剥提示符`）。
+
 以及 ``loommux.in_kernel.sideband``（IPython 扩展）：环境的话带上说话的地方。它包住 ``shell.display_pub.publish``：数据里有
 notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈，滤掉框架的帧（见“环境的话的上界”），写进
 ``metadata[NOTICE_MIME]["spoke"]``，其余原样交出。
@@ -796,7 +801,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.logs``、``--ext loommux.in_kernel.environment``、
   ``--ext loommux.in_kernel.watches``、``--ext loommux.in_kernel.wakeup``、``--ext loommux.in_kernel.underscore``、``--ext loommux.in_kernel.quiet``、
   ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.pager``、
-  ``--ext loommux.in_kernel.history``、``--ext loommux.in_kernel.lifeline``、``--ext loommux.in_kernel.header``、``--ext loommux.in_kernel.sideband``、
+  ``--ext loommux.in_kernel.history``、``--ext loommux.in_kernel.lifeline``、``--ext loommux.in_kernel.header``、
+  ``--ext loommux.in_kernel.verbatim``、``--ext loommux.in_kernel.sideband``、
   ``--ext loommux.in_kernel.kernels``、
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。

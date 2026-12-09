@@ -44,9 +44,9 @@ kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎�
 ### kernel 进程
 
 kernel 用守护者自己的解释器启动（与守护者同一个环境），加载监视登记处、唤醒、``_`` 的复原、一眼自己的分号、历史的记录与
-``Outputs``、守夜人、格子头的转换、环境的话的来源与连回守护者的 ``Kernels``（``--ext loommux.in_kernel.watches``、
+``Outputs``、守夜人、格子头的转换、不剥提示符、环境的话的来源与连回守护者的 ``Kernels``（``--ext loommux.in_kernel.watches``、
 ``loommux.in_kernel.wakeup``、``loommux.in_kernel.underscore``、``loommux.in_kernel.quiet``、``loommux.in_kernel.history``、``loommux.in_kernel.lifeline``、``loommux.in_kernel.header``、
-``loommux.in_kernel.sideband``、``loommux.in_kernel.kernels``）以及守护者的开机文件；环境里多两个变量，这个 kernel 的名字与守护者的
+``loommux.in_kernel.verbatim``、``loommux.in_kernel.sideband``、``loommux.in_kernel.kernels``）以及守护者的开机文件；环境里多两个变量，这个 kernel 的名字与守护者的
 地址（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。进程的通信套接字、连接文件与这一生的历史库放在守护者自己的
 临时目录里，一个 kernel 一个子目录，不落进谁的当前目录。kernel 进程自己退出时，pidfd 当场让监督知道：kernel 对象变成 ``dead``，正在跑的格子与监视记为 ``lost``，
 观察它的人随之醒来。

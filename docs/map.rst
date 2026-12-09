@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -271,6 +271,13 @@
 
 ``quiet.py`` [T]
    :F: kernel 里：看一眼的值显示与否只看它自己的分号，作为 IPython 扩展加载（``--ext loommux.in_kernel.quiet``）。
+   :A: load_ipython_extension
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``verbatim.py`` [T]
+   :F: kernel 里：交来的源码原样执行，不剥会话提示符，作为 IPython 扩展加载（``--ext loommux.in_kernel.verbatim``）。
    :A: load_ipython_extension
    :R: → ``-``
    :R: ← ``-``
@@ -685,6 +692,13 @@
    :F: kernel 里：不进历史的执行不改 ``_``（:ref:`看一眼：不走格子的一扇门`）。替身只有命名空间、displayhook 与事件。
    :A: ``-``
    :R: → underscore.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_verbatim.py`` [T]
+   :F: 交来的源码原样执行：IPython 的会话提示符剥离不改写 cell magic 的正文与字符串。
+   :A: ``-``
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
