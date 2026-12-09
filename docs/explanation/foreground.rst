@@ -22,7 +22,7 @@ kernel 的主壳一次执行一格。这一篇说交来的格子为什么原样�
      - 中断只发给 kernel 进程：前台与后台只有 kernel 里面分得清；格子自己起的子进程由起它的一方收
    * - 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次原生 asyncio 取消；Python 的信号处理函数只在主线程执行字节码时运行，而 kernel 没有登记 ``signal.set_wakeup_fd``。实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停（https://github.com/ipython/ipykernel/issues/881）
      - kernel 在第一格执行之前登记唤醒描述符，让 SIGINT 叫醒事件循环
-   * - IPython 9.19.1 的 ``run_cell_async`` 在编译与执行正文之前，依次触发 ``pre_execute`` 与 ``pre_run_cell`` 的回调；这时 ipykernel 已经换上中断处理、发出了 ``execute_input``。``EventManager.trigger`` 对每个回调 ``except (Exception, KeyboardInterrupt)``：打印回溯，接着调下一个，再接着执行正文（``IPython/core/events.py``）。实测交完立刻中断，六次里六次落在 workbench 开机文件装的体征的 ``pre_run_cell`` 里，格子照常跑完（loommux#025）
+   * - IPython 9.19.1 的 ``run_cell_async`` 在编译与执行正文之前，依次触发 ``pre_execute`` 与 ``pre_run_cell`` 的回调；这时 ipykernel 已经换上中断处理、发出了 ``execute_input``。``EventManager.trigger`` 对每个回调 ``except (Exception, KeyboardInterrupt)``：打印回溯，接着调下一个，再接着执行正文（``IPython/core/events.py``；接住中断是为了收尾钩子里的中断不打垮 kernel，https://github.com/ipython/ipython/issues/11630）。实测交完立刻中断，六次里六次落在 workbench 开机文件装的体征的 ``pre_run_cell`` 里，格子照常跑完（loommux#025；开头钩子上的这个副作用报在 https://github.com/ipython/ipython/issues/15502）
      - 落在开头回调里的中断也要结束这一格：kernel 里接住它，在正文执行之前兑现
    * - ``transform_ast`` 里的变换抛出 ``InputRejected`` 以外的异常，IPython 警告并把它摘掉；``InputRejected`` 以“执行之前出错”收场，错误名是 ``InputRejected``（``IPython/core/interactiveshell.py`` 的 ``transform_ast``）
      - 兑现不靠在变换里抛出：把正文换成一句 ``raise KeyboardInterrupt``
@@ -120,8 +120,9 @@ AST 变换看到这一笔，就把这一格的正文换成一句 ``raise Keyboar
 线程（看一眼在子壳里也触发这些事件）原样交给已经包在 ``events.trigger`` 上的前一层（:mod:`loommux.in_kernel.figures`
 在那里按线程分 ``post_execute``），链不断开。
 
-它不并进 ``loommux.in_kernel.wakeup``：那一个是等上游修好就删的绕路（https://github.com/ipython/ipykernel/issues/881），
-这里补的是 IPython 有意的行为，长期留着。
+它与 ``loommux.in_kernel.wakeup`` 各是一条等上游修好就删的绕路，各等各的：唤醒等 https://github.com/ipython/ipykernel/issues/881，
+这里等 https://github.com/ipython/ipython/issues/15502（IPython 接住回调里的中断，原是为收尾钩子，开头钩子上的副作用报在那里）。
+寿命不同，所以不并在一起。
 
 
 ### 回执一定发出

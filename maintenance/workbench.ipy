@@ -52,5 +52,9 @@ just = local["just"].with_cwd(kw)
     # in_kernel/reply.py：冲出 execute_request 处理函数的 KeyboardInterrupt 没有回执（loommux#026）。上游让这种中断也产出一份
     # 失败的回执以后，reply.py 里中断那一支删掉，foreground.rst“回执一定发出”与约束表那一行改写；异常那一支看上游怎样修。
     "https://github.com/ipython/ipykernel/issues/845",
+    # in_kernel/interrupt.py：IPython 的 EventManager.trigger 接住开头钩子里的 KeyboardInterrupt，正文照跑（loommux#025）。以小亮的
+    # 账号报的。上游让这种中断结束这一格以后，删掉 interrupt.py 与它的 --ext（BEFORE_BODY 挪进 reply.py），改写 foreground.rst
+    # “落在开头钩子里的中断”、约束表那一行与“考虑过”里依赖它的几条。
+    "https://github.com/ipython/ipython/issues/15502",
     root=kw,
 )

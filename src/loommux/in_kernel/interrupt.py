@@ -6,7 +6,8 @@ IPython 在执行正文之前依次触发 ``pre_execute`` 与 ``pre_run_cell`` �
 正文换成一句 ``raise KeyboardInterrupt``，这一格像中断落在第一行那样结束。回调本身照旧被打断：一个慢的钩子拖不住中断。
 见 :ref:`落在开头钩子里的中断`。
 
-不并进 :mod:`loommux.in_kernel.wakeup`：那一个等上游修好就删，这里补的是 IPython 有意的行为。
+它与 :mod:`loommux.in_kernel.wakeup` 各等各的上游：上游 https://github.com/ipython/ipython/issues/15502 让开头钩子里的中断结束
+这一格以后，这个扩展连同它的 ``--ext`` 删掉（:mod:`loommux.in_kernel.reply` 用到的 ``BEFORE_BODY`` 挪过去）。
 """
 
 from __future__ import annotations
