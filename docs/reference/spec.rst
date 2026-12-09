@@ -628,6 +628,20 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   ``KeyboardInterrupt`` 的错误结束，``execute_reply`` 照常，原文照常进历史。
 * 异步格子执行时 ipykernel 换上的处理函数不抛 ``KeyboardInterrupt``，中断照旧是一次取消，它不经手。
 
+以及 ``loommux.in_kernel.reply``（IPython 扩展）：每个执行请求都有回执（:ref:`回执一定发出`）。
+
+* 加载时包住 ``kernel.session.send``（链着前一层），记下哪些请求发出了 ``execute_input``、哪些已经有了 ``execute_reply``；
+  把 ``kernel.shell_handlers["execute_request"]`` 换成一层包装。
+* 处理函数冲出 ``KeyboardInterrupt`` 或 ``Exception``、这次请求还没有回执时补一份：主线程上先把 SIGINT 设为忽略；IPython
+  还没推进格子号（中断落在正文之前）而这次请求已经发出 ``execute_input``、``store_history`` 为真、源码不空时，原文存进历史、
+  格子号加一；经 IPython 的 ``showtraceback`` 在 iopub 上发出错误，再发 ``status`` 为 ``error`` 的回执（``execution_count``
+  照这一格，metadata 取 ``init_metadata``）；写一条 ``cell.reply_supplied``（``number``、``landed``：``before``、``after``）。
+  然后正常返回，ipykernel 照常发 idle。
+* 错误：中断落在正文之前是 ``KeyboardInterrupt: 中断落在正文执行之前，这一格的代码一行也没有执行``（与
+  ``loommux.in_kernel.interrupt`` 同一句）；落在正文之后是 ``KeyboardInterrupt: 中断落在正文执行之后、回执发出之前：正文已经执行到头，成败看上面的输出``；
+  别的异常是它自己的名字与话。
+* 回执已经发出以后冲出来的，原样交还 ``dispatch_shell``：一个请求只有一份回执。
+
 以及 ``loommux.in_kernel.underscore``（IPython 扩展）：不进历史的执行（``info.store_history`` 为 False，例如看一眼）结束时，
 若 ``_`` 正是这次执行的结果，把 ``_``、``__``、``___`` 换回执行之前的值；``_`` 已经被别处（例如恰好结束的前台格子）
 换掉时不动。
@@ -810,7 +824,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <名字>"``，后接守护者的解释器运行
   ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.logs``、``--ext loommux.in_kernel.environment``、
   ``--ext loommux.in_kernel.watches``、``--ext loommux.in_kernel.wakeup``、``--ext loommux.in_kernel.underscore``、``--ext loommux.in_kernel.quiet``、
-  ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.interrupt``、``--ext loommux.in_kernel.pager``、
+  ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.interrupt``、``--ext loommux.in_kernel.reply``、``--ext loommux.in_kernel.pager``、
   ``--ext loommux.in_kernel.history``、``--ext loommux.in_kernel.lifeline``、``--ext loommux.in_kernel.header``、
   ``--ext loommux.in_kernel.verbatim``、``--ext loommux.in_kernel.sideband``、
   ``--ext loommux.in_kernel.kernels``、

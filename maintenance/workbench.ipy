@@ -49,5 +49,8 @@ just = local["just"].with_cwd(kw)
     # serving.py 的 _not_a_closed_sse_writer：mcp 1.30.0 正常关会话时以 ERROR 报 ClosedResourceError。修好（升级以后不再打）就删掉
     # 那个过滤器与登记它的一行，logs.rst“两种进程，汇成一条流”里那一句跟着删。
     "https://github.com/modelcontextprotocol/python-sdk/issues/3833",
+    # in_kernel/reply.py：冲出 execute_request 处理函数的 KeyboardInterrupt 没有回执（loommux#026）。上游让这种中断也产出一份
+    # 失败的回执以后，reply.py 里中断那一支删掉，foreground.rst“回执一定发出”与约束表那一行改写；异常那一支看上游怎样修。
+    "https://github.com/ipython/ipykernel/issues/845",
     root=kw,
 )

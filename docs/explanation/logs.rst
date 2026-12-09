@@ -240,6 +240,11 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - WARNING
      - kernel 里的记录线程（``_guarded``）
      - number（不知道是哪一格时为空）、回溯。它同时用环境的话告诉了读那一页的 Agent（loommux#016）；两条各给各的读者
+   * - ``cell.reply_supplied``
+     - WARNING
+     - kernel 里包住执行请求处理函数的那一层（``in_kernel/reply.py``）
+     - number、landed（``before``：中断或异常落在正文之前；``after``：落在正文之后）、回溯。处理函数没发回执就结束了，kernel
+       补了一份，这一格以错误结束（:ref:`回执一定发出`，loommux#026）
    * - ``reader.skipped``
      - WARNING
      - 守护者的读者（``keeper/reader.py``）收到一条译不了的消息

@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -57,7 +57,7 @@
    :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
    :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
    :R: → ``-``
-   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, recycling.py, supervision.py, page.py, waiting.py, serving.py, test_logs.py
+   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, recycling.py, supervision.py, page.py, waiting.py, serving.py, test_logs.py
    :S: ``-``
 
 ``refusals.py`` [T]
@@ -192,6 +192,13 @@
 
 ## src/loommux/in_kernel
 
+``interrupt.py`` [T]
+   :F: kernel 里：中断落在开头的钩子里也结束这一格，作为 IPython 扩展加载（``--ext loommux.in_kernel.interrupt``）。
+   :A: MESSAGE, load_ipython_extension
+   :R: → ``-``
+   :R: ← reply.py, test_reply.py
+   :S: ``-``
+
 ``in_kernel/sideband.py`` [S]
    :F: kernel 里说话：监视对守护者说的控制话，以及环境的话。
    :A: FRAMES, send, notify, speaker, here, load_ipython_extension
@@ -218,6 +225,13 @@
    :A: OWN, load_ipython_extension
    :R: → contract/logs.py, names.py
    :R: ← test_logs.py
+   :S: ``-``
+
+``reply.py`` [S]
+   :F: kernel 里：每个执行请求都有回执，作为 IPython 扩展加载（``--ext loommux.in_kernel.reply``）。
+   :A: AFTER, load_ipython_extension
+   :R: → contract/logs.py, interrupt.py
+   :R: ← test_reply.py
    :S: ``-``
 
 ``underscore.py`` [T]
@@ -252,13 +266,6 @@
    :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
    :A: READ_SECONDS, Outputs, load_ipython_extension
    :R: → delivery.py, contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py
-   :R: ← ``-``
-   :S: ``-``
-
-``interrupt.py`` [T]
-   :F: kernel 里：中断落在开头的钩子里也结束这一格，作为 IPython 扩展加载（``--ext loommux.in_kernel.interrupt``）。
-   :A: MESSAGE, load_ipython_extension
-   :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 
@@ -671,6 +678,13 @@
    :F: 自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（:ref:`最后操作与回收`）。
    :A: ``-``
    :R: → events.py, names.py, refusals.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, state.py, supervision.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_reply.py`` [S]
+   :F: 回执一定发出（:ref:`回执一定发出`）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → loommux/, interrupt.py, reply.py
    :R: ← ``-``
    :S: ``-``
 
