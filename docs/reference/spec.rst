@@ -618,6 +618,16 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 ``pre_run_cell`` 不登记，也不摘掉钩子。没有它，异步格子被中断时，处理函数要等事件循环因为别的事醒来才运行。它不改
 任何信号的处理方式。
 
+以及 ``loommux.in_kernel.interrupt``（IPython 扩展）：中断落在开头的钩子里也结束这一格（:ref:`落在开头钩子里的中断`）。
+
+* 加载时包住实例上已有的 ``shell.events.trigger``（链着前一层）。主线程上的 ``pre_execute`` 与 ``pre_run_cell`` 由它照
+  IPython 的样子依次调回调：回调抛 ``KeyboardInterrupt`` 时不打印，记下一笔，接着调下一个；别的异常照 IPython 打印回溯。
+  别的事件、别的线程原样交给前一层。``pre_execute`` 开头清掉那一笔。
+* 它在 ``shell.ast_transformers`` 末尾加一道变换：主线程上记过一笔时，清掉它，把这一格的正文换成一句
+  ``raise KeyboardInterrupt("中断落在正文执行之前，这一格的代码一行也没有执行")``，位置是原来的第一条语句。这一格以
+  ``KeyboardInterrupt`` 的错误结束，``execute_reply`` 照常，原文照常进历史。
+* 异步格子执行时 ipykernel 换上的处理函数不抛 ``KeyboardInterrupt``，中断照旧是一次取消，它不经手。
+
 以及 ``loommux.in_kernel.underscore``（IPython 扩展）：不进历史的执行（``info.store_history`` 为 False，例如看一眼）结束时，
 若 ``_`` 正是这次执行的结果，把 ``_``、``__``、``___`` 换回执行之前的值；``_`` 已经被别处（例如恰好结束的前台格子）
 换掉时不动。
@@ -800,7 +810,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <名字>"``，后接守护者的解释器运行
   ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.logs``、``--ext loommux.in_kernel.environment``、
   ``--ext loommux.in_kernel.watches``、``--ext loommux.in_kernel.wakeup``、``--ext loommux.in_kernel.underscore``、``--ext loommux.in_kernel.quiet``、
-  ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.pager``、
+  ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.interrupt``、``--ext loommux.in_kernel.pager``、
   ``--ext loommux.in_kernel.history``、``--ext loommux.in_kernel.lifeline``、``--ext loommux.in_kernel.header``、
   ``--ext loommux.in_kernel.verbatim``、``--ext loommux.in_kernel.sideband``、
   ``--ext loommux.in_kernel.kernels``、

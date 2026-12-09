@@ -21,6 +21,14 @@ kernel 的主壳一次执行一格。这一篇说交来的格子为什么原样�
      - 中断只发给 kernel 进程：前台与后台只有 kernel 里面分得清；格子自己起的子进程由起它的一方收
    * - 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次原生 asyncio 取消；Python 的信号处理函数只在主线程执行字节码时运行，而 kernel 没有登记 ``signal.set_wakeup_fd``。实测 ``await asyncio.sleep(10)`` 被中断以后 9 秒才停（https://github.com/ipython/ipykernel/issues/881）
      - kernel 在第一格执行之前登记唤醒描述符，让 SIGINT 叫醒事件循环
+   * - IPython 9.19.1 的 ``run_cell_async`` 在编译与执行正文之前，依次触发 ``pre_execute`` 与 ``pre_run_cell`` 的回调；这时 ipykernel 已经换上中断处理、发出了 ``execute_input``。``EventManager.trigger`` 对每个回调 ``except (Exception, KeyboardInterrupt)``：打印回溯，接着调下一个，再接着执行正文（``IPython/core/events.py``）。实测交完立刻中断，六次里六次落在 workbench 开机文件装的体征的 ``pre_run_cell`` 里，格子照常跑完（loommux#025）
+     - 落在开头回调里的中断也要结束这一格：kernel 里接住它，在正文执行之前兑现
+   * - ``transform_ast`` 里的变换抛出 ``InputRejected`` 以外的异常，IPython 警告并把它摘掉；``InputRejected`` 以“执行之前出错”收场，错误名是 ``InputRejected``（``IPython/core/interactiveshell.py`` 的 ``transform_ast``）
+     - 兑现不靠在变换里抛出：把正文换成一句 ``raise KeyboardInterrupt``
+   * - 回调之后、正文之前（存历史、编译、AST 变换）冲出 ``run_cell_async`` 的 ``KeyboardInterrupt``，由 ``_run_cell`` 的 ``except BaseException`` 接住，这一格以错误结束，``execute_reply`` 照常（2026-12-09 实测：在这三处各拖慢 0.8 秒再中断）
+     - 那一段不用另管
+   * - 异步格子执行时，ipykernel 换上的处理函数只排一次取消，回调里不会出现 ``KeyboardInterrupt``；取消在格子第一次让出时落下（实测 0.05 秒以 ``CancelledError`` 结束）
+     - 异步格子照现有的取消，不另管
    * - 原生取消只送达一次；AnyIO 的 ``run_process`` 被一次原生取消以后，等子进程自然退出才返回（https://github.com/agronholm/anyio/issues/1518）
      - 前台的 ``await anyio.run_process(...)`` 中断不下来，要等子进程结束；它是这一格自己的进程，由回收兜底
 
@@ -48,6 +56,7 @@ kernel 正在执行一格时，``submit`` 被守卫拒绝，原因写着正在�
 
 ``interrupt`` 的守卫要求这一格已经开始执行（读者看到了它的 ``execute_input``）。kernel 不在执行格子时忽略 SIGINT，
 在这之前发出的中断会落空；守卫让这条规则在按钮上可见，而不是在监督里猜信号到了没有。
+守卫放行以后，中断还可能落在 IPython 执行正文之前的回调里，见 :ref:`落在开头钩子里的中断`。
 
 
 ### 中断只打前台
@@ -86,9 +95,32 @@ kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以�
 的那一个：所以只在主线程上的那一次登记，子壳里的执行跳过它、不摘掉钩子。
 
 
+### 落在开头钩子里的中断
+
+守卫放行的那一刻，这一格已经开始执行，正文却还没有：IPython 先依次调 ``pre_execute`` 与 ``pre_run_cell`` 的回调（环境装的
+钩子，例如 workbench 开机文件装的体征，每一格之前扫一遍 ``/proc``），再存历史、编译、执行。中断落在回调里时，IPython 把它
+当成回调出了错：打一段回溯，接着跑正文。交了一格马上中断的人（程序、看门狗、伙伴）以为停了，格子却跑完。
+
+所以每个 kernel 开机时加载 ``loommux.in_kernel.interrupt``。它在主线程上接管这两个事件的触发：回调照常一个个调，被中断
+打断的那一个就停在那里，不打印，记下“来过一次中断”，接着调下一个，开头与收尾的钩子照旧成对。IPython 执行正文之前的
+AST 变换看到这一笔，就把这一格的正文换成一句 ``raise KeyboardInterrupt("中断落在正文执行之前，这一格的代码一行也没有执行")``。
+这一格于是像中断落在第一行那样结束：一条 ``KeyboardInterrupt`` 的回溯，``execute_reply`` 照常，原文照常进历史，格子号照常
+推进。回调本身照旧能被打断，一个慢的或卡住的钩子拖不住中断。
+
+那一笔在每一格的 ``pre_execute`` 开头清掉：语法错误的格子走不到 AST 变换，留下的一笔不会落到下一格头上。别的事件、别的
+线程（看一眼在子壳里也触发这些事件）原样交给已经包在 ``events.trigger`` 上的前一层（:mod:`loommux.in_kernel.figures`
+在那里按线程分 ``post_execute``），链不断开。
+
+它不并进 ``loommux.in_kernel.wakeup``：那一个是等上游修好就删的绕路（https://github.com/ipython/ipykernel/issues/881），
+这里补的是 IPython 有意的行为，长期留着。
+
+
 ## 边界
 
 * 中断停不住或停不干净的三种：协程里的同步阻塞、``%%bash`` 留下的孤儿、前台的 ``anyio.run_process``（见 :ref:`中断只打前台`）。
+* 异步格子的中断照旧是一次取消，落在开头回调期间也一样：正文开头那段同步的代码执行到第一次让出才停。
+* ipykernel 在调 IPython 之前先做一次输入转换（``do_execute`` 里的 ``transform_cell``），中断落在那里时，kernel 发了 idle、
+  不发 ``execute_reply``（loommux#026）。
 
 
 ## 考虑过、因何不取
@@ -102,6 +134,16 @@ kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西；重启以�
 **让后来的格子排队。**排队的格子没有地方显示，也无法单独中断或撤回。拒收并说出原因，交的人当场知道为什么交不进。
 
 **中断照 Jupyter 对整个进程组发。**打死监视在某一格执行期间起的子进程，而且取决于时机（见 :ref:`中断只打前台`）。
+
+**开头回调期间把中断换成只记一笔，钩子跑完整再兑现。**钩子不会被拦腰截断，可一个慢的或卡住的钩子就把中断拖住了：
+实测钩子睡 6 秒时，中断 6.04 秒才生效（PEP 475：信号处理函数返回以后 ``sleep`` 续满），接住回调里的中断只要 0.27 秒。
+钩子被打断本来就是 IPython 一直以来的样子，钩子的作者照它写；还会把异步格子的处理函数换掉再换回。
+
+**在 ``trigger`` 里把中断重新抛出去。**后面的回调不再调，存历史在回调之后，这一格不进历史，开头与收尾的钩子也不成对。
+
+**AST 变换里抛 ``InputRejected``。**这一格以“输入被拒”结束，错误名不是 ``KeyboardInterrupt``，读的人认不出它被中断了。
+
+**守护者那边等一等再发信号。**守护者看不到回调什么时候跑完；kernel 里面分得清，与“中断只打前台”同一个缘故。
 
 
 ## 借了谁的认识

@@ -70,6 +70,8 @@ class _OwnInterpreter(KernelSpecManager):
                 "--ext",
                 "loommux.in_kernel.figures",
             ),
+            # 中断落在开头的钩子里也结束这一格。包在 figures 已经包好的 events.trigger 外面：别的事件与线程经它交给 figures。
+            *("--ext", "loommux.in_kernel.interrupt"),
             # obj? 的说明打印出来，不写成 page payload：读的一方只读 IOPub。
             *("--ext", "loommux.in_kernel.pager"),
             *("--ext", "loommux.in_kernel.history"),

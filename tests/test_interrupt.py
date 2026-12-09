@@ -1,4 +1,4 @@
-"""中断只打前台（:ref:`中断只打前台`）：起真实的守护者与 kernel。
+"""中断只打前台（:ref:`中断只打前台`），落在开头钩子里的也算（:ref:`落在开头钩子里的中断`）：起真实的守护者与 kernel。
 
 证明的规格：:ref:`命令 <kernel 对象::命令>`、:ref:`收束与所有权`。
 """
@@ -89,3 +89,60 @@ async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_l
         woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10, silence=10)
         assert woke.reason == "reached", woke
         assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
+
+
+# 开机文件：带记号的格子停在 pre_run_cell 的钩子里（像体征那样，每一格之前先办点事），先写一扇门说“停住了”，再等测试开另一扇。
+_HELD_IN_A_HOOK = """
+import os as _os, time as _time
+
+def _held(info):
+    if "# held in a hook" in (info.raw_cell or ""):
+        open({reached!r}, "w").close()
+        while not _os.path.exists({door!r}):
+            _time.sleep(0.01)
+
+get_ipython().events.register("pre_run_cell", _held)
+"""
+
+
+async def test_an_interrupt_in_an_opening_hook_ends_the_cell_before_its_code(tmp_path: Path, daemon, gate) -> None:
+    """loommux#025：中断落在 ``pre_run_cell`` 的回调里，IPython 把它当回调出错、接着执行正文。
+
+    格子停在钩子里由门确定地造出来，不靠时机；钩子一直等门，中断不来它就不走。
+    """
+
+    reached, door = gate("reached"), gate("door")
+    ran = tmp_path / "ran"
+    startup = tmp_path / "held_in_a_hook.py"
+    startup.write_text(_HELD_IN_A_HOOK.format(reached=str(reached.path), door=str(door.path)))
+
+    async def interrupted_in_the_hook(build: ObjectHandle[Any], source: str) -> dict[str, Any]:
+        ticket = await _running(build, source)
+        with anyio.fail_after(10):
+            # 门是 kernel 里写下的文件，外部状态，只能隔一会儿看一眼。
+            while not reached.path.exists():  # noqa: ASYNC110
+                await anyio.sleep(0.01)
+        reached.path.unlink()
+        # 停着的时候看一眼照常回答：它在子壳的线程里也触发开头的事件，不碰主线程记下的那一笔。
+        seen = await loommux.look(build, "1 + 1", timeout=20, silence=20)
+        assert seen.output == "2\n", seen
+        await build.interrupt()
+        woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
+        assert woke.reason == "reached", woke
+        return woke.state["cell"]
+
+    async with daemon(startup=[startup]) as hosted:
+        build = await hosted.kernel()
+        # 语法错误的格子走不到 AST 变换，它在钩子里挨的那一下不兑现；下一格照常执行，不替它挨。
+        broken = await interrupted_in_the_hook(build, "# held in a hook\ndef broken(:\n    pass")
+        assert broken["status"] == "error" and broken["error"].startswith("SyntaxError"), broken
+        assert (await loommux.cell(build, "print('next')")).output == "next\n"
+
+        source = f"# held in a hook\nopen({str(ran)!r}, 'w').close()"
+        cell = await interrupted_in_the_hook(build, source)
+        assert cell["status"] == "error", cell
+        assert cell["error"] == "KeyboardInterrupt: 中断落在正文执行之前，这一格的代码一行也没有执行", cell
+        assert not ran.exists(), "中断落在钩子里，正文照样执行了"
+        # 原文照常进历史，格子号照常推进。核对的这一格里也写着记号：先开门，钩子不再停它。
+        door.open()
+        assert (await loommux.cell(build, f"print(In[{cell['number']}].rstrip() == {source!r})")).output == "True\n"

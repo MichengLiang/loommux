@@ -255,6 +255,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``interrupt.py`` [T]
+   :F: kernel 里：中断落在开头的钩子里也结束这一格，作为 IPython 扩展加载（``--ext loommux.in_kernel.interrupt``）。
+   :A: MESSAGE, load_ipython_extension
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ``lifeline.py`` [S]
    :F: kernel 里：守护者不在了，这一生自己收掉。
    :A: load_ipython_extension
@@ -520,8 +527,8 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_interrupt.py`` [T]
-   :F: 中断只打前台（:ref:`中断只打前台`）：起真实的守护者与 kernel。
+``test_interrupt.py`` [S]
+   :F: 中断只打前台（:ref:`中断只打前台`），落在开头钩子里的也算（:ref:`落在开头钩子里的中断`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → loommux/
    :R: ← ``-``
