@@ -194,7 +194,7 @@
 
 ``interrupt.py`` [T]
    :F: kernel 里：中断落在开头的钩子里也结束这一格，作为 IPython 扩展加载（``--ext loommux.in_kernel.interrupt``）。
-   :A: MESSAGE, load_ipython_extension
+   :A: BEFORE_BODY, load_ipython_extension
    :R: → ``-``
    :R: ← reply.py, test_reply.py
    :S: ``-``
@@ -229,10 +229,10 @@
 
 ``reply.py`` [S]
    :F: kernel 里：每个执行请求都有回执，作为 IPython 扩展加载（``--ext loommux.in_kernel.reply``）。
-   :A: AFTER, load_ipython_extension
+   :A: AFTER_BODY, load_ipython_extension
    :R: → contract/logs.py, interrupt.py
    :R: ← test_reply.py
-   :S: ``-``
+   :S: 补发时现取 session.send，不用加载时的那一个：history 扩展晚于本扩展加载，在 session.send 外又包一层，(99)
 
 ``underscore.py`` [T]
    :F: kernel 里：不进历史的执行（看一眼）不改 ``_``，作为 IPython 扩展加载（``--ext loommux.in_kernel.underscore``）。
@@ -684,7 +684,7 @@
 ``test_reply.py`` [S]
    :F: 回执一定发出（:ref:`回执一定发出`）：起真实的守护者与 kernel。
    :A: ``-``
-   :R: → loommux/, interrupt.py, reply.py
+   :R: → loommux/, reply.py, interrupt.py
    :R: ← ``-``
    :S: ``-``
 

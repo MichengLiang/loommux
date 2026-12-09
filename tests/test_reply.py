@@ -8,6 +8,7 @@
 import hashlib
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import anyio
@@ -16,8 +17,9 @@ from gates import Gate
 from hypermorph import ObjectHandle
 
 import loommux
-from loommux.in_kernel.interrupt import MESSAGE as BEFORE
-from loommux.in_kernel.reply import AFTER
+from loommux.in_kernel import reply
+from loommux.in_kernel.interrupt import BEFORE_BODY
+from loommux.in_kernel.reply import AFTER_BODY
 
 # 开机文件：两段不在 IPython 手里的地方各停一下。带记号的格子在 ipykernel 替 IPython 做输入转换时（正文之前）、或组装回执的
 # finish_metadata 里（正文之后）先写一扇门说“到了”，再等测试开另一扇；中断不来它就不走。另一个记号让 finish_metadata 抛出。
@@ -67,6 +69,35 @@ async def _stopped(build: ObjectHandle[Any], source: str, reached: Gate) -> Any:
     return woke
 
 
+@pytest.mark.parametrize(
+    ("content", "counted_to", "landed"),
+    [
+        ({"code": "x = 1"}, 7, "before"),
+        ({"code": "x = 1"}, 8, "after"),
+        # 不计号的执行：号不推进，从号上看不出正文跑没跑。
+        ({"code": "x = 1", "store_history": False}, 7, "uncounted"),
+        ({"code": "x = 1", "silent": True}, 7, "uncounted"),
+        ({"code": "   \n"}, 7, "uncounted"),
+    ],
+)
+def test_where_it_landed_is_read_from_the_cell_number_only_for_counted_cells(content: dict[str, Any], counted_to: int, landed: str) -> None:
+    """处理函数开始时 IPython 的号是 7；冲出来时推进到了几，说明正文跑过没有。"""
+
+    closing = reply._Closing(SimpleNamespace(execution_count=counted_to), reply._Sent())  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+    assert closing._landed({"content": content}, 7) == landed  # pyright: ignore[reportPrivateUsage]
+
+
+async def _recorded(build: ObjectHandle[Any], number: int) -> str:
+    """守护者那边读这一生的历史：这一格的输出写下了（记录线程与读者各自收尾，没有先后，所以有界地等），交回其中的字。"""
+
+    with anyio.fail_after(10):
+        while True:
+            [entry] = await build.history(number, number)
+            if entry["output"] is not None:
+                return "".join(piece for piece in entry["output"] if isinstance(piece, str))
+            await anyio.sleep(0.05)
+
+
 async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Path, daemon, gate, caplog: pytest.LogCaptureFixture) -> None:
     before, after, door = gate("before"), gate("after"), gate("door")
     ran = tmp_path / "ran"
@@ -80,7 +111,7 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Pa
         source = f"# stuck before\nopen({str(ran)!r}, 'w').close()"
         cell = (await _stopped(build, source, before)).state["cell"]
         assert cell["status"] == "error", cell
-        assert cell["error"] == f"KeyboardInterrupt: {BEFORE}", cell
+        assert cell["error"] == f"KeyboardInterrupt: {BEFORE_BODY}", cell
         assert not ran.exists(), "中断落在正文之前，正文照样执行了"
         number = cell["number"]
         following = await loommux.cell(build, "print('next')", timeout=30)
@@ -95,13 +126,17 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Pa
             timeout=30,
         )
         assert checked.output == "True True False\n", checked
+        # 守护者那边的历史也记下了补了回执的这一格：记录器认得补发的回执，与 Outputs、醒来那一页是同一份。
+        assert BEFORE_BODY in await _recorded(build, number)
 
         # 正文之后：代码跑完了，回执还没发。输出照在，结局是这一句中断。
         woke = await _stopped(build, "# stuck after\nprint('body ran')", after)
         cell = woke.state["cell"]
         assert cell["status"] == "error", cell
-        assert cell["error"] == f"KeyboardInterrupt: {AFTER}", cell
+        assert cell["error"] == f"KeyboardInterrupt: {AFTER_BODY}", cell
         assert woke.output.startswith("body ran\n"), woke
+        recorded = await _recorded(build, cell["number"])
+        assert recorded.startswith("body ran\n") and AFTER_BODY in recorded, recorded
 
         # 冲出来的是异常：它自己的名字与话。
         exploded = await loommux.cell(build, "# explode after\nprint(1)", timeout=30)

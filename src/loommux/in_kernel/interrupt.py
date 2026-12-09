@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from IPython.core.interactiveshell import InteractiveShell
 
 _OPENING = ("pre_execute", "pre_run_cell")
-MESSAGE = "中断落在正文执行之前，这一格的代码一行也没有执行"
+BEFORE_BODY = "中断落在正文执行之前，这一格的代码一行也没有执行"
 
 
 class _Pending:
@@ -77,7 +77,7 @@ class _Gate(ast.NodeTransformer):
         if threading.current_thread() is not threading.main_thread() or not self._pending.interrupted:
             return node
         self._pending.interrupted = False
-        raising = ast.Raise(exc=ast.Call(ast.Name("KeyboardInterrupt", ast.Load()), [ast.Constant(MESSAGE)], []), cause=None)
+        raising = ast.Raise(exc=ast.Call(ast.Name("KeyboardInterrupt", ast.Load()), [ast.Constant(BEFORE_BODY)], []), cause=None)
         if node.body:
             ast.copy_location(raising, node.body[0])
         node.body = [ast.fix_missing_locations(raising)]

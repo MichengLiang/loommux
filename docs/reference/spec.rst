@@ -635,7 +635,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 * 处理函数冲出 ``KeyboardInterrupt`` 或 ``Exception``、这次请求还没有回执时补一份：主线程上先把 SIGINT 设为忽略；IPython
   还没推进格子号（中断落在正文之前）而这次请求已经发出 ``execute_input``、``store_history`` 为真、源码不空时，原文存进历史、
   格子号加一；经 IPython 的 ``showtraceback`` 在 iopub 上发出错误，再发 ``status`` 为 ``error`` 的回执（``execution_count``
-  照这一格，metadata 取 ``init_metadata``）；写一条 ``cell.reply_supplied``（``number``、``landed``：``before``、``after``）。
+  照这一格，metadata 取 ``init_metadata``）；写一条 ``cell.reply_supplied``（``number``、``landed``：``before``、``after``；不计号的执行分不出前后，记 ``uncounted``，中断的话也不改写）。
   然后正常返回，ipykernel 照常发 idle。
 * 错误：中断落在正文之前是 ``KeyboardInterrupt: 中断落在正文执行之前，这一格的代码一行也没有执行``（与
   ``loommux.in_kernel.interrupt`` 同一句）；落在正文之后是 ``KeyboardInterrupt: 中断落在正文执行之后、回执发出之前：正文已经执行到头，成败看上面的输出``；

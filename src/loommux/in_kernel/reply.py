@@ -16,7 +16,7 @@ import threading
 from typing import TYPE_CHECKING, Any
 
 from loommux.contract import logs
-from loommux.in_kernel.interrupt import MESSAGE as BEFORE
+from loommux.in_kernel.interrupt import BEFORE_BODY
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 _log = logging.getLogger(__name__)
 
-AFTER = "中断落在正文执行之后、回执发出之前：正文已经执行到头，成败看上面的输出"
+AFTER_BODY = "中断落在正文执行之后、回执发出之前：正文已经执行到头，成败看上面的输出"
 
 type Message = dict[str, Any]
 
@@ -65,28 +65,20 @@ def _watching[**P](send: Callable[P, Message | None], sent: _Sent) -> Callable[P
 class _Closing:
     """处理函数没发回执就结束了：补齐这一格。"""
 
-    def __init__(
-        self,
-        shell: ZMQInteractiveShell,
-        send: Callable[..., Message | None],
-        metadata: Callable[[Message], dict[str, Any]],
-        sent: _Sent,
-    ) -> None:
+    def __init__(self, shell: ZMQInteractiveShell, sent: _Sent) -> None:
         self._shell = shell
-        self._send = send
-        self._metadata = metadata
         self._sent = sent
 
     def close(self, stream: object, ident: object, parent: Message, count: int, error: BaseException) -> None:
         if threading.current_thread() is threading.main_thread():
             # 补的这一段不再被打断：第二个中断会再次冲出处理函数，又没有回执。处理函数返回以后 ipykernel 照常换回。
             signal.signal(signal.SIGINT, signal.SIG_IGN)
-        ran = self._shell.execution_count != count
-        if not ran:
+        landed = self._landed(parent, count)
+        if landed == "before":
             self._take_number(parent, count)
-        if isinstance(error, KeyboardInterrupt):
-            error = KeyboardInterrupt(AFTER if ran else BEFORE).with_traceback(error.__traceback__)
-        logs.event(_log, "cell.reply_supplied", number=count, landed="after" if ran else "before", error=error)
+        if isinstance(error, KeyboardInterrupt) and landed != "uncounted":
+            error = KeyboardInterrupt(BEFORE_BODY if landed == "before" else AFTER_BODY).with_traceback(error.__traceback__)
+        logs.event(_log, "cell.reply_supplied", number=count, landed=landed, error=error)
         traceback = [f"{type(error).__name__}: {error}"]
         try:
             # 回溯走 IPython 自己的路：iopub 上的 error，与正文里出错时一样，读者与记录器都认得。
@@ -104,21 +96,30 @@ class _Closing:
                 "user_expressions": {},
                 "payload": [],
             }
+            # constraint: 补发时现取 session.send，不用加载时的那一个：history 扩展晚于本扩展加载，在 session.send 外又包一层， @7ede3e5c
+            # 记录器靠它认出一格收尾；绕过它，这一格的输出永远不写进这一生的历史（tests/test_reply.py 核对守护者那边的历史）。
             # metadata 不用 finish_metadata：它可能正是冲出来的那一处。
-            self._send(stream, "execute_reply", reply, parent, metadata=self._metadata(parent), ident=ident)
+            kernel = self._shell.kernel
+            kernel.session.send(stream, "execute_reply", reply, parent, metadata=kernel.init_metadata(parent), ident=ident)
+
+    def _landed(self, parent: Message, count: int) -> str:
+        # 前后照“IPython 的格子号推进没有”分：只有计号的执行（不 silent、进历史、不是空白）推进它。看一眼这类不计号的执行
+        # 从号上看不出正文跑没跑，照实记 uncounted，不硬判成 before。
+        content = parent["content"]
+        silent = content.get("silent", False)
+        if silent or not content.get("store_history", not silent) or not content.get("code", "").strip():
+            return "uncounted"
+        return "before" if self._shell.execution_count == count else "after"
 
     def _take_number(self, parent: Message, count: int) -> None:
         # 中断落在 IPython 推进格子号之前：读者已经照 execute_input 记下了 In[count]，IPython 却没占这个号，下一格会拿到
         # 同一个号，两格的输出在历史里混在一起。照 IPython 的样子占上：原文存进历史，计数推进。
-        content = parent["content"]
-        code = content.get("code", "")
-        silent = content.get("silent", False)
-        if silent or not content.get("store_history", not silent) or not code.strip():
-            return
         if parent["header"]["msg_id"] not in self._sent.announced:
+            # execute_input 还没发出：读者不知道这一格的号，不占。
             return
         # 被打断的多半正是输入转换：不再转一遍（中断这时已经忽略，转换卡住就再也打不断），照 IPython 在预处理出错时的
         # 样子存原文。
+        code = parent["content"]["code"]
         if (history := self._shell.history_manager) is not None:
             history.store_inputs(count, code, code)
         self._shell.execution_count += 1
@@ -128,7 +129,7 @@ def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
     kernel = shell.kernel
     sent = _Sent()
     kernel.session.send = _watching(kernel.session.send, sent)
-    closing = _Closing(shell, kernel.session.send, kernel.init_metadata, sent)
+    closing = _Closing(shell, sent)
     handle: Callable[[object, object, Message], Awaitable[None]] = kernel.shell_handlers["execute_request"]
 
     async def execute_request(stream: object, ident: object, parent: Message) -> None:

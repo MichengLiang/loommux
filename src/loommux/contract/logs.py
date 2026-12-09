@@ -124,13 +124,13 @@ CATALOG: dict[str, Event] = {
         Event("mcp.session.forgotten", INFO, "MCP 会话空闲太久，忘掉", ("session", "idle")),
         Event("mcp.default", INFO, "会话的默认", ("session", "kernel")),
         Event("history.unrecorded", WARNING, "这一格的输出没记全", ("number",)),
-        # 执行请求的处理函数冲出中断或异常、回执还没发：kernel 补了一份（loommux#026）。landed 是冲出来的那一段在正文之前还是之后。
+        # 执行请求的处理函数冲出中断或异常、回执还没发：kernel 补了一份（loommux#026）。landed 是冲出来的那一段在正文之前还是之后；不计号的执行分不出，记 uncounted。
         Event(
             "cell.reply_supplied",
             WARNING,
             "处理函数没发回执就结束了，kernel 补了一份",
             ("number", "landed"),
-            {"landed": ("before", "after")},
+            {"landed": ("before", "after", "uncounted")},
         ),
         # 守护者这一侧的同一件事：kernel 发来一条译不了的消息（使用者代码能发任何形状的消息），跳过它接着读。
         Event("reader.skipped", WARNING, "读者译不了一条消息，跳过它", ("kernel", "launch", "channel", "msg_type")),

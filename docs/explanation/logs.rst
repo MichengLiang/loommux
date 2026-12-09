@@ -243,8 +243,9 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``cell.reply_supplied``
      - WARNING
      - kernel 里包住执行请求处理函数的那一层（``in_kernel/reply.py``）
-     - number、landed（``before``：中断或异常落在正文之前；``after``：落在正文之后）、回溯。处理函数没发回执就结束了，kernel
-       补了一份，这一格以错误结束（:ref:`回执一定发出`，loommux#026）
+     - number、landed（``before``：中断或异常落在正文之前；``after``：落在正文之后；``uncounted``：不计号的执行，例如看一眼，
+       从格子号看不出正文跑没跑）、回溯。处理函数没发回执就结束了，kernel 补了一份，这一格以错误结束（:ref:`回执一定发出`，
+       loommux#026）
    * - ``reader.skipped``
      - WARNING
      - 守护者的读者（``keeper/reader.py``）收到一条译不了的消息
