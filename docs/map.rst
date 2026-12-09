@@ -123,6 +123,13 @@
    :R: ← translator.py, in_kernel/sideband.py, test_reader.py
    :S: ``-``
 
+``callbacks.py`` [T]
+   :F: 照 IPython 的样子报一个事件回调的错：kernel 里接管了 ``events.trigger`` 的几个扩展照它说话。
+   :A: report
+   :R: → ``-``
+   :R: ← figures.py, interrupt.py
+   :S: ``-``
+
 ``contract/`` [T]
    :F: 约定：几处照同一份说话的东西，每一样只写在这里一处（:ref:`代码住在哪里：按进程分包，合同守着方向::推出的形状`）。
    :A: ``-``
@@ -195,7 +202,7 @@
 ``interrupt.py`` [T]
    :F: kernel 里：中断落在开头的钩子里也结束这一格，作为 IPython 扩展加载（``--ext loommux.in_kernel.interrupt``）。
    :A: BEFORE_BODY, load_ipython_extension
-   :R: → ``-``
+   :R: → callbacks.py
    :R: ← reply.py, test_reply.py
    :S: ``-``
 
@@ -258,7 +265,7 @@
 ``figures.py`` [T]
    :F: kernel 里：前台画的图不归看一眼，作为 IPython 扩展加载（``--ext loommux.in_kernel.figures``）。
    :A: load_ipython_extension
-   :R: → ``-``
+   :R: → callbacks.py
    :R: ← ``-``
    :S: ``-``
 

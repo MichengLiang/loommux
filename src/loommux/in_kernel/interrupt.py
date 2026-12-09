@@ -15,6 +15,8 @@ import ast
 import threading
 from typing import TYPE_CHECKING
 
+from loommux.contract import callbacks
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -58,13 +60,13 @@ class _Opening:
         except KeyboardInterrupt:
             self._pending.interrupted = True
         except Exception:  # noqa: BLE001 - 回溯照 IPython 报进格子的输出，那是使用者的回调
-            if self._events.print_on_error:
-                print(f"Error in callback {callback} (for {event}), with arguments args {args},kwargs {kwargs}:")
-            self._events.shell.showtraceback()
+            callbacks.report(self._events, callback, event, args, kwargs)
 
 
 class _Gate(ast.NodeTransformer):
-    """``shell.ast_transformers`` 里的最后一道：记过一笔就把正文换成一句 ``raise``。
+    """加载时放在 ``shell.ast_transformers`` 末尾的一道：记过一笔就把正文换成一句 ``raise``。
+
+    之后别人再加的变换排在它后面，照样执行：正文已经只剩那一句 ``raise``，它们改不出一个会执行正文的格子。
 
     不抛异常：变换里抛出 ``InputRejected`` 以外的异常，IPython 会把这个变换摘掉；``InputRejected`` 的错误名又不是 ``KeyboardInterrupt``。
     """

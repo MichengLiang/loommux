@@ -14,6 +14,8 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING
 
+from loommux.contract import callbacks
+
 if TYPE_CHECKING:
     from IPython.core.events import EventManager
     from IPython.core.interactiveshell import InteractiveShell
@@ -37,9 +39,7 @@ def _main_thread_only(events: EventManager) -> None:
             try:
                 callback(*args, **kwargs)
             except (Exception, KeyboardInterrupt):  # noqa: BLE001 - 回溯照 IPython 报进格子的输出，那是使用者的回调
-                if events.print_on_error:
-                    print(f"Error in callback {callback} (for {event}), with arguments args {args},kwargs {kwargs}:")
-                events.shell.showtraceback()
+                callbacks.report(events, callback, event, args, kwargs)
 
     events.trigger = triggering  # pyright: ignore[reportAttributeAccessIssue] -- 包住实例上的方法
 
