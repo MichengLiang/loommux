@@ -23,10 +23,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
-      # 与工作台里装锁文件的是同一个大版本（lockfileVersion 9.0）。
+      # pnpm 的版本读项目根 package.json 的 packageManager：工作台里的 pnpm 也照它换版本，锁文件只由这一个版本写（CONTRIBUTING 的
+      # “页面工程”）。这里再写 version，与 packageManager 两处都给时 action 报错。
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10.33.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -44,6 +43,10 @@ jobs:
         run: |
           uv venv "$RUNNER_TEMP/environment"
           uv pip install --python "$RUNNER_TEMP/environment/bin/python" dist/*.whl pytest pytest-timeout
+      # 副本与账本的离线核对：门禁只在工作台里跑，公开仓库上来的拉取请求改了 vendor/，在这里报出来（docs/explanation/distribution.rst）。
+      # 脚本只多要 packaging，它随 pytest 装进了这个环境。
+      - name: 核对副本与账本
+        run: '"$RUNNER_TEMP/environment/bin/python" scripts/vendor.py check'
       # 用这个环境的 pytest 脚本，不用 python -m：后者把仓库根放上 sys.path。src 不在路径上，导入的是装好的 wheel。
       - name: 译本的测试与托管一生的冒烟
         run: '"$RUNNER_TEMP/environment/bin/pytest" tests/platforms/macos'

@@ -101,7 +101,8 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 
 ### 核对：离线的那一半进门禁
 
-``tests/test_vendor.py`` 在门禁里跑 ``check``，它不碰上游，CI 与公开仓库里一样跑得了：
+``tests/test_vendor.py`` 在门禁里跑 ``check``；它不碰上游，CI 上（``.github/workflows/macos.yml``）也跑，公开仓库上来的拉取请求改了副本，
+在那里报出来：
 
 * 账本里的每个副本都在，逐字节相同；``vendor/`` 下没有账本以外的文件。前端的账本只查列出的文件，因为那里的目录里混着本地写的文件；
   ``vendor/`` 里只有副本。

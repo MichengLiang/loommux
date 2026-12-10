@@ -284,6 +284,10 @@ spec 的每一节是一份承诺，每一份都有测试指着它，或指着它
 ``web/hypermorph`` 指向已安装的 hypermorph 包里的 ``javascript/``（``@hypermorph/view``、``@hypermorph/state`` 与渲染组件的
 registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 
+pnpm 的版本钉在项目根 ``package.json`` 的 ``packageManager``（pnpm 10.33.0）：锁文件只由这一个版本写。工作台里各人 PATH 上的
+pnpm 不同（fnm 的 Node 全局装的 10、官方独立安装的 12），pnpm 读到它会换成这个版本；CI 的 ``pnpm/action-setup`` 也读它。不钉的话，
+pnpm 12 装一次就改写旧锁（多出锁住 pnpm 自身的一段），CI 的 ``--frozen-lockfile`` 随之失败。要升，改这一处、重锁、一起提交。
+
 壳、设置页与几件原子拷自 ``poc/reui-poc``，渲染组件（``components/live/``）拷自 SDK 的 registry；来源与每个副本的哈希记在
 ``web/vendored.json``。有意保留的本地差异登记在它的 ``modified``，附理由。来源修了缺陷、提交以后再同步：
 
@@ -306,7 +310,7 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 
    python scripts/vendor.py sync                       # 三个来源各跟到自己仓库的 HEAD，重写 vendor/ 与账本
    python scripts/vendor.py sync --commit docparts=…   # 某个来源跟到指定的提交
-   python scripts/vendor.py check                      # 离线核对副本与账本一致、副本之间的导入落在副本里（门禁里也跑）
+   python scripts/vendor.py check                      # 离线核对副本与账本一致、副本之间的导入落在副本里（门禁与 CI 里都跑）
    python scripts/vendor.py verify                     # 从账本的提交重新推出副本，与账本比（要上游的仓库）
 
 什么时候同步：门禁里的冒烟（``tests/test_distribution.py``）把发出去的 wheel 装进全新的环境，起守护进程、交一格；工作台里的 loommux
@@ -321,7 +325,7 @@ loommux 是 workbench uv 工作区的成员，用共享的环境；依赖变了�
 Windows 留了口，碰操作系统的代码住在 ``platforms/``（:doc:`/explanation/platforms`）。
 macOS 的译本自己的测试在 macOS 上、装着 loommux、pytest 与 pytest-timeout 的环境里点名跑：``pytest tests/platforms/macos``。
 CI（``.github/workflows/macos.yml``）在 GitHub 托管的 macOS 26 机器上，每次推到 main 与每个拉取请求都这样跑一遍：从仓库建页面（链接指向
-副本里的 ``vendor/hypermorph/javascript``）与分发物，装进全新的环境再跑。
+副本里的 ``vendor/hypermorph/javascript``）与分发物，装进全新的环境，核对副本与账本，再跑。
 
 ## 仓库
 
