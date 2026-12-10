@@ -59,6 +59,9 @@
    * - 守护进程的入口
      - ``serving.py``
      - :ref:`守护者是一个宿主持有的应用`
+   * - 发出去的 wheel：运行时副本与账本、构建钩子、第三方依赖的声明
+     - ``vendor/``、``scripts/vendor.py``、``hatch_build.py``、``pyproject.toml`` 的 ``dependencies``
+     - :doc:`/explanation/distribution`
    * - 测试
      - ``tests/``
      - :doc:`/explanation/testing`
@@ -94,6 +97,7 @@
    just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
    just web       # 构建页面到 src/loommux/browser（不进 Git）
    just serve     # 先构建页面，再起守护进程：读项目自己的 .loommux/（听 8812），http://127.0.0.1:8812/ 是页面，/inspector 是检查器
+   just warm-cache  # 门禁里的冒烟离线建 wheel、离线装锁定的版本；uv 缓存缺了它们时补齐（要联网）
 
 测试分几层、写新测试用哪个夹具、怎样等、什么时候跑什么，见 :doc:`/explanation/testing`。门禁专用的 pytest 参数（并行与覆盖率）
 写在 ``pyproject.toml`` 的 ``[tool.docparts] pytest``，平时的 pytest 不背它们。包之间的方向由 ``pyproject.toml`` 的
@@ -291,6 +295,24 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 
 公共壳的缺陷回 reui-poc 修，SDK 渲染组件的缺陷回 Hypermorph 修，不在副本里改。同步合同见
 ``poc/reui-poc/docs/design/vendoring.md``。
+
+## 运行时副本
+
+发出去的 wheel 带着 Hypermorph、docparts 的两个模块与圈点的副本（``vendor/``，:doc:`/explanation/distribution`）；工作台里用的是活的上游
+（依赖组 ``workbench``），副本只由构建钩子 ``hatch_build.py`` 放进真正的 wheel。来源、提交、每个文件的哈希与副本要的第三方依赖记在
+``vendor/vendored.json``：
+
+.. code-block:: sh
+
+   python scripts/vendor.py sync                       # 三个来源各跟到自己仓库的 HEAD，重写 vendor/ 与账本
+   python scripts/vendor.py sync --commit docparts=…   # 某个来源跟到指定的提交
+   python scripts/vendor.py check                      # 离线核对副本与账本一致、副本之间的导入落在副本里（门禁里也跑）
+   python scripts/vendor.py verify                     # 从账本的提交重新推出副本，与账本比（要上游的仓库）
+
+什么时候同步：门禁里的冒烟（``tests/test_distribution.py``）把发出去的 wheel 装进全新的环境，起守护进程、交一格；工作台里的 loommux
+用上了上游新的东西、副本还没跟上时，它先报出来，这时同步一次。同步单独成一个提交，说明写上游各到了哪个提交；账本的 ``requires``
+变了，照它改 ``pyproject.toml`` 的 ``dependencies``（门禁核对副本要的每一条原样在声明里）。副本里不改：缺陷回上游修，修好、提交以后
+再同步。
 
 ## 环境
 

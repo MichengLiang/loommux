@@ -12,17 +12,38 @@ authors = [
 ]
 # 所有生成项目与 workbench 根工作区保持同一个 Python 版本基线。
 requires-python = ">=3.13"
-# 这里只声明项目运行时真正需要的依赖；Pytest、Ruff 和 BasedPyright
-# 等通用开发工具由根工作区的 dependency group 统一提供。
+# 只写第三方：发出去的 wheel 带着 Hypermorph、docparts 的两个模块与圈点的副本（vendor/，docs/explanation/distribution.rst），
+# 元数据里写了 hypermorph，工作台之外装进来的是 PyPI 上一个无关的同名包。副本要的（vendor/vendored.json 的 requires）每一条
+# 原样在这里，loommux 自己要得更紧的写在同一条里；tests/test_distribution.py 核对。工作台里的 hypermorph 在下面的依赖组。
+# Pytest、Ruff 和 BasedPyright 等通用开发工具由根工作区的 dependency group 统一提供。
 dependencies = [
-    "anyio>=4.16.0",
-    "hypermorph[http,typer,mcp]",
+    "annotated-types>=0.7,<1",
+    "anycorn>=0.20.1,<1",
+    "anyio>=4.16.0,<5",
+    "asgi-lifespan>=2.1,<3",
+    "fastapi>=0.165.2,<1",
+    "fastmcp>=3.4.13,<4",
+    "httpx[socks]>=0.29.0,<1",
+    "httpx-sse>=0.4.3,<1",
     "ipykernel>=7.4.0",
+    "jsonpatch>=1.48,<2",
+    "jsonpointer>=3.12,<4",
     "jupyter-client>=8.10.0",
-    "lazy-loader>=0.5",
-    "psutil>=7.2.2",
+    "lazy-loader>=0.6,<1",
+    "psutil>=7.2.2,<8",
+    "pydantic>=2.14.4,<3",
+    "pydantic-core>=2.50.5,<3",
+    "starlette>=1.10,<2",
     "tiktoken>=0.14.0",
+    "trio>=0.35,<1",
+    "typer>=0.29.3,<1",
 ]
+
+[dependency-groups]
+# 工作台里用活的 Hypermorph（工作区成员，可编辑）：两个项目常常一起改，改了就生效。写在依赖组里，不进发出去的 wheel 的元数据；
+# 根的 default-groups = "all" 让 uv sync --all-packages 照样把它装进共享环境。extras 是 loommux 用到的那几组，同步副本时
+# scripts/vendor.py 照它们取副本要的第三方依赖。
+workbench = ["hypermorph[http,typer,mcp]"]
 
 # ========================================
 # CLI 命令入口
@@ -34,32 +55,31 @@ loommux = "loommux.cli:main"
 # ========================================
 # 构建系统
 # ========================================
-# 这是标准纯 Python src-layout 项目，使用 uv 官方的 uv_build；
-# 不需要为每个 workspace member 引入额外的构建框架。
+# hatchling，不是工作区成员通常用的 uv_build：发出去的 wheel 要带着 vendor/ 的副本，可编辑安装不能带（共享环境里的副本会盖住
+# 活的上游）。uv_build 只有配置，配置里写的打法（data、force-include 同理）连可编辑安装一起带上；hatchling 的构建钩子分得出
+# 真正的 wheel 与可编辑安装（hatch_build.py，loommux#030 的实测）。
 [build-system]
-requires = ["uv_build>=0.13.0,<0.14.0"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.33,<2"]
+build-backend = "hatchling.build"
 
-[tool.uv.build-backend]
-# 源码包带上 tests/ 与 docs/ 两个目录。复现文档少不得哪些文件，由 docparts 从项目树推（docparts.checks.expected_sources），docparts check 的 sdist 一步核对它们都在包里。
-source-include = [
-    "tests/**",
-    "docs/**",
-    # tests/test_cli.py 用它核对随包的两份生成物与源码一致。
-    "scripts/**",
-]
-# 页面工程里安装出来的依赖、指向本机 hypermorph 包的链接与 Playwright 失败时的截图都不是源码：依赖由锁文件重建，链接由
-# just web 按当时的环境重建。
-source-exclude = [
-    "src/loommux/web/node_modules",
-    "src/loommux/web/hypermorph",
-    "src/loommux/web/test-results",
-]
-wheel-exclude = [
-    "loommux/web/node_modules",
-    "loommux/web/hypermorph",
-    "loommux/web/test-results",
-]
+# hatchling 不收 .gitignore 里的文件：页面工程里安装出来的依赖、指向本机 hypermorph 包的链接与 Playwright 失败时的截图因此不进包
+# （依赖由锁文件重建，链接由 just web 按当时的环境重建）。构建好的页面（just web 写进 src/loommux/browser）也被忽略，却是要随包
+# 发出去的，写成 artifacts。
+[tool.hatch.build]
+artifacts = ["src/loommux/browser/"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/loommux"]
+
+# hatch_build.py：构建真正的 wheel 时把 vendor/ 下的副本放成顶层包。
+[tool.hatch.build.targets.wheel.hooks.custom]
+
+# 源码包带上 tests/、docs/ 与 scripts/（tests/test_cli.py 用 scripts 里的脚本核对随包的两份生成物与源码一致）：复现文档少不得哪些文件，
+# 由 docparts 从项目树推（docparts.checks.expected_sources），docparts check 的 sdist 一步核对它们都在包里。副本与钩子也带上：从源码包
+# 重建的 wheel 照样带着副本。写 only-include，只从这几处往下走：hatchling 顺着符号链接走、每个目录只进一次，从项目根走，就先经
+# node_modules/.pnpm 里 pnpm 指回 src/loommux/web 的链接走到页面工程（那一路被 .gitignore 丢掉），真的 src/loommux/web 随之被跳过（实测）。
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "tests", "docs", "scripts", "vendor", "hatch_build.py", "README.md"]
 
 # Hypermorph 是工作区成员，以可编辑的方式用它：两个项目常常一起改。
 [tool.uv.sources]
@@ -209,7 +229,8 @@ anyio_mode = "auto"
 # 共用的夹具与辅助住在 tests/support（keepers、doors、procfs），测试文件与 conftest 按名字导入它们。
 pythonpath = ["tests/support"]
 # 资源守卫按告警的位置判：落在这两处的 ResourceWarning 是本项目的写法让资源被丢下，一定能修。
-# 不写 tier_programs：loommux 只分单元与集成两层，子进程都算集成（docs/explanation/testing.rst 的“两层”）。
+# 不写 tier_programs：起 loommux 自己的程序（命令行、serve、旅程）算集成；端到端只收建、装分发物的那条冒烟，守卫自己认得出
+# （docs/explanation/testing.rst 的“三层”）。
 own_code = ["src/loommux", "tests"]
 # 线程里没接住的异常让那条测试失败：pytest 默认只记一条警告，jupyter_client 心跳线程的空转就这样被当成警告放过了一段时间
 # （loommux#007；docs/explanation/testing.rst 的“守卫”）。

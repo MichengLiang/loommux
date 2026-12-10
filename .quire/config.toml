@@ -3,6 +3,6 @@ namespace = "https://example.org/loommux/"
 name = "loommux"
 # 只读 loommux 自己写的：vendor/ 里是上游的副本，它们的 docstring 指着上游自己的文档，进了图就是一串对不上的引用
 # （docs/explanation/distribution.rst）。根上新添的目录或 .py、.rst 文件，在这里加一项。
-read = [".loommux", "CONTRIBUTING.rst", "docs", "scripts", "src", "story", "tests"]
+read = [".loommux", "CONTRIBUTING.rst", "docs", "hatch_build.py", "scripts", "src", "story", "tests"]
 reread = ["docstring 里的 reST", "字符串里的标注"]
 front_ends = ["python", "rest"]

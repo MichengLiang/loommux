@@ -6,13 +6,13 @@ python := justfile_directory() / "../../.venv/bin/python"
 web_dir := justfile_directory() / "src/loommux/web"
 
 # 上次失败的先跑；不量覆盖率（docs/explanation/testing.rst 的时刻表）。
-# 改代码中：不给路径跑单元层，串行，几秒；给路径跑这些路径里的全部测试，8 个 worker。
+# 改代码中：不给路径跑单元层，串行，几秒；给路径跑这些路径里的全部测试，8 个 worker（docs/explanation/testing.rst 的“三层”）。
 t *paths:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ -z "{{ paths }}" ]; then
         # 单元层一共几秒，起 worker 的时间比测试本身还长，所以串行。
-        exec {{ python }} -m pytest --basetemp=tmp/pytest-t -m "not integration" --ff tests
+        exec {{ python }} -m pytest --basetemp=tmp/pytest-t -m "not integration and not e2e" --ff tests
     else
         exec {{ python }} -m pytest --basetemp=tmp/pytest-t -n 8 --dist worksteal --ff {{ paths }}
     fi
@@ -56,6 +56,10 @@ map:
 # 改了操作指南或 docstring 以后重写阅读文档 docs/reading.txt（check 会核对它与文档源一致）
 reading:
     cd {{justfile_directory()}}/../.. && uv run --package loommux docparts reading {{justfile_directory()}}
+
+# 门禁里的冒烟离线建 wheel、离线装锁里的版本；uv 缓存缺了它们时补齐（要联网，不进门禁；scripts/warm_cache.py 写着为什么）
+warm-cache:
+    {{ python }} scripts/warm_cache.py
 
 # SDK 的 JavaScript 随 hypermorph 包分发：链接指向已安装包的 javascript/，包装在哪里由 Python 环境说了算。
 # pnpm 经 socks 代理会卡住或断开，安装时去掉 ALL_PROXY；项目根的 pnpm-workspace.yaml 让 pnpm 停在这里。

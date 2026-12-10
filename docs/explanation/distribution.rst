@@ -47,6 +47,12 @@ loommux 建在 Hypermorph 上，Hypermorph 用 docparts 的方言读者切说明
    * - 门禁的文档车道在 quire 的图上查项目根以下每个 ``.py`` 写下的引用；副本里 Hypermorph 的 docstring 指着 Hypermorph 自己的文档。
        ``.gitattributes`` 的 ``text=auto`` 在提交时改写换行
      - 图只读 loommux 自己写的那几处（``.quire/config.toml`` 的 ``read``）；副本原样入库（``vendor/** -text``）；ruff 不查副本
+   * - hatchling 1.33（读码、实测）：选文件时顺着符号链接往下走，每个目录只进一次；项目根 ``node_modules/.pnpm`` 里有 pnpm 指回
+       ``src/loommux/web`` 的链接，按名字排在 ``src`` 前面。从项目根往下走，页面工程经那条链接先被走到、在那一路被 ``.gitignore``
+       丢掉，真的 ``src/loommux/web`` 随之被跳过（源码包与从它重建的 wheel 都少了页面工程的源码）
+     - 源码包写 ``only-include``，只从列出的几处往下走
+   * - testguards 的层级（读码）：建、装分发物的测试是端到端
+     - 冒烟标 ``e2e``，改代码中的单元层不等它（:doc:`testing` 的“三层”）
 
 
 ## 推出的形状
@@ -112,12 +118,26 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 
 ### 只进发出去的 wheel
 
-构建后端是 hatchling：``hatch_build.py`` 的钩子在构建真正的 wheel 时，把 ``vendor/<包>`` 放成 wheel 里顶层的 ``<包>``，可编辑安装不沾；
-源码包带着 ``vendor/`` 与钩子，从它重建的 wheel 照样带着副本。``dependencies`` 只写第三方：loommux 自己的，加上账本里的 ``requires``；
-工作台里的 hypermorph 写在依赖组里，来源仍是工作区成员。门禁核对 ``requires`` 都声明了，版本范围不比副本的宽。
+构建后端是 hatchling（``pyproject.toml`` 的 ``[build-system]`` 上面写着为什么不是工作区成员常用的 uv_build）。``hatch_build.py`` 的钩子在
+构建真正的 wheel（hatchling 交来的 ``version`` 是 ``standard``）时，把 ``vendor/`` 下的每个目录放成 wheel 里顶层的同名包；账本是文件，
+不进 wheel。可编辑安装交来的是 ``editable``，钩子什么都不做：共享环境里的 loommux 是指向 ``src`` 的一个 ``.pth``，``hypermorph``、
+``docparts`` 与 ``quandian`` 仍从工作区成员来。源码包以 ``only-include`` 列出 ``src``、``tests``、``docs``、``scripts``、``vendor``、
+``hatch_build.py`` 与 ``README.md``，从它重建的 wheel 照样带着副本；构建好的页面被 ``.gitignore`` 忽略，写成 ``artifacts``。换后端前后，
+wheel 与源码包里 loommux 自己的文件逐个相同（2026-12-10 对照，只少了 uv_build 写的 ``pyproject.toml.orig`` 与它误收的一份
+``.pytest_cache``）。
 
-证据是一条冒烟：建 wheel，在工作台之外的全新环境里装它，不把工作区成员的源码交给解析器，起守护进程、交一格、看一个对象的帮助（它走到
-``docparts.notation``）。这一节由 loommux#030 跟着落实。
+``dependencies`` 只写第三方：账本里 ``requires`` 的每一条原样在里面，loommux 自己要得更紧的写在同一条里。工作台里的 hypermorph 写在依赖组
+``workbench`` 里，来源仍是工作区成员；根的 ``default-groups = "all"`` 让 ``uv sync --all-packages`` 照样把它可编辑地装进共享环境，它不进
+wheel 的元数据。
+
+``tests/test_distribution.py`` 守着这一节：
+
+* 元数据里不写副本的名字；副本要的每一条都声明了，extras 不少，约束原样在声明里（声明可以更紧，不能更宽）。
+* 工作台里的 ``hypermorph``、``docparts`` 与 ``quandian`` 都不从 site-packages 来：钩子漏进可编辑安装时，这里报出来。
+* 冒烟（端到端，约 7 s）：离线建 wheel，``uv venv`` 一个全新的环境，离线装进 wheel 与锁里的第三方依赖（约束由
+  ``scripts/warm_cache.py`` 从 ``uv.lock`` 导出，不含工作区成员），不把工作区成员的源码交给解析器；在那里切一段说明，走到副本里的
+  ``docparts.notation`` 与圈点，再起守护进程、交一格。uv 缓存缺了构建后端或锁定的版本时，它说出补法：``just warm-cache``（要联网，
+  不进门禁）。关掉钩子重跑，它在 ``import hypermorph`` 上失败。
 
 
 ## 边界
@@ -142,6 +162,10 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 盖住活的 Hypermorph。
 
 **不换构建后端，打完 wheel 再往里塞文件。**pip 与 CI 从源码包现场构建时走的是构建后端的钩子，不跑这段后处理。
+
+**源码包从项目根往下走（hatch 的 ``include``），或开 ``skip-excluded-dirs`` 不进被忽略的目录。**前者经 ``node_modules`` 里 pnpm 的链接先走到
+页面工程，真的那一份被跳过（约束表的实测），``include`` 的规则还按 gitignore 的写法在任何深度匹配（``README.md`` 收进了缓存目录里的同名
+文件）；后者连构建好的页面（被忽略、写成 ``artifacts``）也不进。
 
 **hypermorph 整包照搬，示例也带。**小亮定的是只带运行时要的，开发工具不打包；示例是 Hypermorph 的演示与教程，运行时不导入，docparts
 只取三个模块就是同一条规矩：副本按运行时取子集。示例占整包的四分之三（三个示例各带一份 13.6 MB 的构建好的页面，文件名带哈希，每次

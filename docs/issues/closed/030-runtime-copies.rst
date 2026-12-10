@@ -93,3 +93,13 @@ Hypermorph 的 ``docs/explanation/design-direction.rst`` 当初考虑过把方�
 * 副本的来源（各自仓库里的提交）与内容记在账上，离线核对进门禁；副本里不改，缺陷回上游修，修好再同步（与 ``src/loommux/web/vendored.json``
   对前端副本的做法一样）。
 * 副本需要的第三方依赖都在 loommux 的声明里，少一个门禁报出来。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/030-runtime-copies.rst``）
+
+6.1 的提交 ``3f84053`` 把副本放进 ``vendor/``：hypermorph 取自 Hypermorph ``124f397e`` 的交付件（不含示例），docparts ``7b88425e`` 的三个模块，圈点取自 workbench 根仓库 ``dde217c6``；账本 ``vendor/vendored.json`` 与 ``scripts/vendor.py``（sync、check、verify），``tests/test_vendor.py`` 在门禁里离线核对账本与副本之间的导入。
+
+这一个提交让它们只进发出去的 wheel：构建后端换成 hatchling，``hatch_build.py`` 的钩子在构建真正的 wheel 时把 ``vendor/`` 下的包放成顶层包，可编辑安装不沾；源码包写 ``only-include``（从项目根往下走时，``node_modules/.pnpm`` 里 pnpm 指回页面工程的链接让 hatchling跳过真的 ``src/loommux/web``，实测）；``dependencies`` 只写第三方，副本要的 17 条原样在里面，hypermorph 挪进依赖组 ``workbench``，工作台的 ``uv.lock`` 随之重锁。换后端前后 wheel 与源码包里 loommux 自己的文件逐个相同。
+
+新增 ``tests/test_distribution.py``：元数据不写副本的名字；副本要的依赖都声明了、不比它宽（删掉一条、放宽一条、少了 extras 三种反证都报）；工作台里三样都不从 site-packages 来；端到端的冒烟离线建 wheel、装进全新的环境（不给工作区成员的源码），切一段说明走到副本里的``docparts.notation``，起守护进程、交一格（约 7 s；关掉钩子重跑时在 ``import hypermorph`` 上失败）。冒烟是 loommux 的第一条端到端测试，``docs/explanation/testing.rst`` 由两层改为三层，``just t`` 的单元层排除它。设计在 ``docs/explanation/distribution.rst``，同步的做法在CONTRIBUTING 的“运行时副本”；``scripts/warm_cache.py`` 与 ``just warm-cache`` 备齐冒烟要的 uv 缓存。
