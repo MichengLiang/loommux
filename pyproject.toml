@@ -80,6 +80,9 @@ hypermorph = { workspace = true }
 # 模板默认使用 standard，在日常项目中兼顾检查强度和第三方库兼容性。
 typeCheckingMode = "standard"
 pythonVersion = "3.13"
+# 这一遍按 Linux 查：Linux 是原文（docs/explanation/platforms.rst）。basedpyright 不写时按 "All" 查，各平台的接口都当作存在，核心代码
+# 误用了只有别的平台才有的接口也查不出来（实测：platforms/macos 里的 select.kqueue 不写时 0 错，写 Linux 时报错）。
+pythonPlatform = "Linux"
 include = ["src"]
 exclude = [
     "**/__pycache__",
@@ -91,6 +94,9 @@ exclude = [
     "**/test_*.py",
     "**/*_test.py",
     "**/.venv",
+    # 别的平台的那一份按 Linux 查，用到的接口本来就不在；它们各由按那个平台跑的一遍查（tests/test_platforms.py）。
+    "src/loommux/platforms/macos",
+    "src/loommux/platforms/windows",
 ]
 
 # 第三方库缺少类型存根时不阻断当前项目。
@@ -102,7 +108,8 @@ enableReachabilityAnalysis = false
 # 不可达代码在模板项目中不单独报告，避免与旧分析行为产生噪声。
 reportUnreachable = "none"
 
-# 暂时没有目录需要单独覆盖类型检查环境；以后有真实差异时再添加。
+# 不用它换平台：按目录换 pythonPlatform 对 typeshed 里按平台写的条件不起作用（实测，basedpyright 1.40.2）；别的平台那一遍由命令行的
+# --pythonplatform 跑（tests/test_platforms.py）。
 executionEnvironments = []
 
 # ========================================

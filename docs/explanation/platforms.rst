@@ -41,7 +41,8 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
      - 守夜人的脚本每个平台一个独立文件，只用标准库，不导入 loommux；Windows 上只能用 ctypes，用不了 pywin32
    * - basedpyright 1.40.2（实测）：模块可以当 Protocol 的实现；``if``/``elif`` 的 ``sys.platform`` 被当成静态条件，``match`` 不被；
        命令行 ``--pythonplatform Darwin``、``Windows`` 能按那个平台查，漏了接口里的一项当场报出；``executionEnvironments`` 按目录换
-       ``pythonPlatform`` 对 typeshed 里按平台写的条件不起作用；ABC 漏了方法要到实例化时才报
+       ``pythonPlatform`` 对 typeshed 里按平台写的条件不起作用；不写 ``pythonPlatform`` 时按 ``All`` 查，各平台的接口都当作存在；ABC 漏了
+       方法要到实例化时才报
      - 每个平台的那一份声明成接口的实现，门禁按三个平台各跑一遍类型检查：没有 Mac，Linux 上也知道译本跟没跟上
    * - jupyter_client 8.10（读码）：POSIX 上拉起 kernel 时开新会话，进程组号就是 kernel 的进程号，停 kernel 对进程组 SIGKILL；
        Windows 上 ``JPY_PARENT_PID`` 是父进程的句柄，中断走 ``JPY_INTERRUPT_EVENT`` 事件句柄，``close_fds=False``；kernel provisioner 管拉起、
@@ -161,10 +162,10 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 
 ### 译本跟上原文：类型检查按平台各跑一遍
 
-门禁里 basedpyright 跑三遍：按 Linux 查全部代码（不含另外两个平台的那一份）；``--pythonplatform Darwin`` 查核心与 macOS 的那一份；
-``--pythonplatform Windows`` 查核心与 Windows 的那一份。每一遍里，选择处的 ``here: 接口 = native`` 就是一致性检查：原文的接口加了一项、
-哪一份没跟上，Linux 上的门禁当场不过（loommux#029 实测）。核心代码误用了只有某个平台才有的接口（``os.pidfd_open``、``signal.SIGUSR1``），
-另外两遍也会报出来。
+门禁里 basedpyright 按每个平台各跑一遍。按 Linux 查的是门禁的类型检查车道：``pyproject.toml`` 写明 ``pythonPlatform = "Linux"``（不写就按
+``All`` 查，什么平台的接口都当作存在，查不出误用），排除另外两个平台的那一份。别的平台由 ``tests/test_platforms.py`` 以 ``--pythonplatform``
+各跑一遍，查核心与那个平台的那一份。每一遍里，选择处的 ``here: 接口 = native`` 就是一致性检查：原文的接口加了一项、哪一份没跟上，Linux 上的
+门禁当场不过（loommux#029 实测）。核心代码误用了只有某个平台才有的接口（``os.pidfd_open``、``signal.SIGUSR1``），别的平台那几遍也会报出来。
 
 
 ## macOS 的译本
@@ -173,8 +174,11 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 唤醒（事件循环同样是选择器，同样没有登记唤醒描述符）。不一样的：
 
 * 边界：jupyter_client 拉起时已经开新会话，进程组就是这一生的边界，再加上此刻以 kernel 为根的进程树（psutil）：用新会话起任务的工具
-  （例如 shellwork 的作业）逃出了进程组，仍在 kernel 名下。收掉是对这两样的并集发 SIGKILL，读用量是它们的工作集与 CPU 合计（内存取哪个口径
-  在真机上定）。拉起不经过别的工具：argv 原样，就绪以后边界立刻认得出，拉起失败时没有另一个工具的原话。
+  （例如 shellwork 的作业）逃出了进程组，仍在 kernel 名下。就绪以后核对 kernel 是它自己进程组的组长、不是守护者的进程组。只认不早于 kernel
+  拉起的进程：kernel 不在以后，它的进程号可能被别的进程用上。收掉是对这两样的并集逐个发 SIGKILL，再对进程组发一次。读用量是它们的内存与
+  CPU 合计：内存先取 rss（uss 要读别的进程的内存映射，多半要额外的权限，在真机上再定）；CPU 记住退出的成员最后一次读到的用量，累计才与
+  cgroup 的 ``usage_usec`` 一样单调，看板两轮之差不会是负数。拉起不经过别的工具：argv 原样，就绪以后边界立刻认得出，拉起失败时没有另一个
+  工具的原话。
 * 等退出：kqueue 登记 ``KQ_FILTER_PROC`` 与 ``KQ_NOTE_EXIT``，kqueue 的描述符本身可以等，只看不收。
 * 工作目录：psutil。
 * 拉起时的环境：``sysctl`` 的 ``KERN_PROCARGS2``，以标准库的 ctypes 读，与 ``/proc/self/environ`` 是同一样东西。

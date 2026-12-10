@@ -460,7 +460,7 @@
 ``platforms/keeper.py`` [T]
    :F: 守护者进程向操作系统要的几样：接口，与选出本机的那一份。
    :A: Boundary, Keeper, here
-   :R: → linux/keeper.py
+   :R: → linux/keeper.py, macos/keeper.py
    :R: ← kernel.py, process.py, readings.py, supervision.py, serving.py
    :S: ``-``
 
@@ -477,7 +477,7 @@
    :F: Linux 上守护者向操作系统要的几样：原文。
    :A: SCOPE, Scope, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, transport, hand_over, unstarted_reason, dump_stacks_on_request
    :R: → ``-``
-   :R: ← platforms/keeper.py, test_board.py, test_lifeline.py, test_reaping.py
+   :R: ← platforms/keeper.py, macos/keeper.py, test_board.py, test_lifeline.py, test_reaping.py
    :S: ``-``
 
 ``linux/in_kernel.py`` [S]
@@ -496,6 +496,22 @@
 
 ``linux/`` [T]
    :F: Linux：原文。别的平台照这里的意思译。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+## src/loommux/platforms/macos
+
+``macos/keeper.py`` [S]
+   :F: macOS 上守护者向操作系统要的几样：译本。
+   :A: ProcessGroup, enclose, boundary_of, settled, exit_descriptor, cwd, unstarted_reason
+   :R: → linux/keeper.py
+   :R: ← platforms/keeper.py
+   :S: ``-``
+
+``macos/`` [T]
+   :F: macOS：译本。与 Linux 一样的几样直接引用原文，不一样的照原文的意思译（:ref:`macOS 的译本`）。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``
@@ -703,6 +719,13 @@
    :F: 一格的输出是一串分段：并进的规则、终端与按块的两种取法、醒来那一页的两种样子。
    :A: ``-``
    :R: → loommux/, delivery.py, segments.py, page.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_platforms.py`` [T]
+   :F: 平台：每个平台的那一份跟上原文的接口，核心代码不用只有某个平台才有的接口。
+   :A: ``-``
+   :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 
