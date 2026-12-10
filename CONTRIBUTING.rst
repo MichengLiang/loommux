@@ -62,6 +62,9 @@
    * - 发出去的 wheel：运行时副本与账本、构建钩子、第三方依赖的声明
      - ``vendor/``、``scripts/vendor.py``、``hatch_build.py``、``pyproject.toml`` 的 ``dependencies``
      - :doc:`/explanation/distribution`
+   * - 发布：版本、更新记录、建测发的流水线
+     - ``pyproject.toml`` 的 ``version``、``CHANGELOG.md``、``.github/workflows/ci.yml``
+     - :ref:`发布`
    * - 测试
      - ``tests/``
      - :doc:`/explanation/testing`
@@ -318,14 +321,31 @@ pnpm 12 装一次就改写旧锁（多出锁住 pnpm 自身的一段），CI 的
 变了，照它改 ``pyproject.toml`` 的 ``dependencies``（门禁核对副本要的每一条原样在声明里）。副本里不改：缺陷回上游修，修好、提交以后
 再同步。
 
+## 发布
+
+发到 PyPI 的是 CI 建、在 macOS 上测过的那一份：推 ``v<版本>`` 标签时，``.github/workflows/ci.yml`` 在同一次 run 里建页面与分发物、
+核对副本、跑 macOS 的测试，再把这一份 ``dist/`` 上传到 PyPI（仓库 secret ``PYPI_API_TOKEN``，环境 ``pypi``），最后从 ``CHANGELOG.md``
+摘这一版的说明建 GitHub Release。页面在那里对着副本里的 JavaScript 建，与 wheel 里的 Hypermorph 是同一个提交；工作台里 ``just web``
+对着活的上游建，两边可能不是同一份，所以不从工作台发。PyPI 上的版本撤不回：同一个版本号只能上传一次，有错只能发下一个。
+
+#. ``pyproject.toml`` 的 ``version`` 改成要发的版本；``CHANGELOG.md`` 加 ``## [<版本>] - <日期>`` 一节，写对用的人的变化，末尾的比较链接
+   跟上。没有这一节，建 GitHub Release 的那一步停下。
+#. workbench 根 ``uv lock``：版本变了，锁跟着变；在根仓库单独提交 ``uv.lock``（``git commit --only -- uv.lock``）。
+#. 受检提交（``just check``），推 main，等这次 run 绿。
+#. CI 上没有 Linux（GitHub 的 ubuntu 机器不一定有 systemd 用户实例）：把这次 run 的 ``dist`` 取下来（``gh run download <run> -n dist``），
+   在工作台之外的全新环境里装（``uv venv``、``uv pip install --python <那个环境> dist/*.whl``），``loommux serve``、``loommux daemon create``、
+   ``loommux cell`` 交一格。
+#. 打标签、推送（``git tag -a v<版本> -m …``、``git push origin v<版本>``），看这次 run 的 ``publish`` 与 ``release`` 两个 job 绿。
+#. 从 PyPI 装进全新的环境再走一遍上面的一格（``uv pip install loommux==<版本>``）。
+
 ## 环境
 
 loommux 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
 守护者的解释器启动，经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）。主场景是 Linux（WSL2）；macOS 有译本，
 Windows 留了口，碰操作系统的代码住在 ``platforms/``（:doc:`/explanation/platforms`）。
 macOS 的译本自己的测试在 macOS 上、装着 loommux、pytest 与 pytest-timeout 的环境里点名跑：``pytest tests/platforms/macos``。
-CI（``.github/workflows/macos.yml``）在 GitHub 托管的 macOS 26 机器上，每次推到 main 与每个拉取请求都这样跑一遍：从仓库建页面（链接指向
-副本里的 ``vendor/hypermorph/javascript``）与分发物，装进全新的环境，核对副本与账本，再跑。
+CI（``.github/workflows/ci.yml``）在 GitHub 托管的 macOS 26 机器上，每次推到 main 与每个拉取请求都这样跑一遍：从仓库建页面（链接指向
+副本里的 ``vendor/hypermorph/javascript``）与分发物，装进全新的环境，核对副本与账本，再跑；推 ``v<版本>`` 标签时接着发布（:ref:`发布`）。
 
 ## 仓库
 

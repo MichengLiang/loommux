@@ -196,7 +196,7 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 根 conftest 加载，``strict_markers`` 与线程异常的过滤写在 pytest 配置里。
 
 旅程 ``story/journey.py`` 走一遍约 30 s，带断言，原先不在门禁里，坏了没人知道。它进门禁，成为一条集成测试
-（``tests/test_story.py`` 子进程跑它）：README 主打的 IPython 托管、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
+（``tests/test_story.py`` 子进程跑它）：IPython 里托管（:doc:`/how-to/host`）、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
 它走的就是这条路。它是一条长路，失败时指不到合同，所以原先只有它走到的几段另有自己的测试（监视出错与取消在
 ``tests/test_watches.py``，``Workbench`` 托管在 ``tests/test_workbench.py``）。它读项目外的 ``.aktant/vitals_ipython``，这个目录
 写进 ``[tool.docparts] inputs``，门禁的指纹才算上它。旅程同样照上面的规则判：要比闹钟或观察活得久的格子停在旅程打开的门上（与测试的闸门同一个办法），远程观察者
@@ -216,7 +216,7 @@ worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
 各平台译本自己的测试（``tests/platforms/macos``）不在门禁里：它们只在那个平台上跑，在装着 loommux 的环境里点名跑，那里没有 testguards。
 目录里有自己的 ``pytest.ini``，pytest 从参数往上找配置，先找到它就以那里为根，根 conftest 不加载；Linux 上根 conftest 的 ``collect_ignore``
 不收这个目录。门禁里替它们站岗的是按那个平台跑的类型检查（:doc:`platforms` 的“译本跟上原文”）；它们自己的结论来自那个平台上的机器：
-macOS 那一套在 CI 的 macOS 26 机器上跑（``.github/workflows/macos.yml``，:doc:`platforms` 的“macOS 的译本”）。
+macOS 那一套在 CI 的 macOS 26 机器上跑（``.github/workflows/ci.yml``，:doc:`platforms` 的“macOS 的译本”）。
 
 单条时限 60 s，不变：2026-12-01 除旅程以外最慢的一条约 6 s。旅程那一条自己给 270 s（它的子进程 240 s），只防挂住：8 个
 worker 争用或只给两个核时它也要走完。

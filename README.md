@@ -1,75 +1,75 @@
 # loommux
 
+[![CI](https://github.com/MichengLiang/loommux/actions/workflows/ci.yml/badge.svg)](https://github.com/MichengLiang/loommux/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/loommux.svg)](https://pypi.org/project/loommux/)
+
 IPython 的 Agent 前端：人在 IPython 前看得见、摸得着的，经工具调用干活的 Agent 也拿得到。一个守护者按名字拉起与收掉
 IPython kernel，Agent 经 MCP、命令行或 Python 句柄交格子、看一眼、接着等；建在 Hypermorph 上。
 
-这是一个已经注册到当前 uv workspace 的 Python 包，有自己的 git 仓库。
+0.5 是一次不兼容的重写（[CHANGELOG](https://github.com/MichengLiang/loommux/blob/main/CHANGELOG.md)）。0.4.0 及以前（同步的
+jupyter_client 桥、八个 MCP 工具，git 标签 `v0.1.0`–`v0.4.0`）是重写之前的实现，设计文档里称作 loommux 0.4，
+[design.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/design.rst) 末尾说明它在哪里。
 
-0.4.0 及以前（同步的 jupyter_client 桥、八个 MCP 工具，git 标签 `v0.1.0`–`v0.4.0`）是它重构之前的实现；设计文档里称作
-loommux 0.4，`docs/explanation/design.rst` 末尾说明它在哪里。
+## 安装
+
+```bash
+uv tool install loommux    # 命令行与守护进程
+pip install loommux        # 或装进你的 IPython 所在的环境：要在 IPython 里托管守护者时
+```
+
+要 Python 3.13 以上。Hypermorph、docparts 与圈点没有发布：wheel 带着它们运行时要的那部分副本（顶层的 `hypermorph`、`docparts`
+与 `quandian` 三个包），元数据里只写第三方依赖（[distribution.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/distribution.rst)）。
+PyPI 上另有一个无关的 `hypermorph` 包，别与 loommux 装进同一个环境：两者写同一个顶层包。
 
 ## 平台
 
 主场景是 Linux：kernel 的每一生放进 systemd 用户实例的一个 scope（cgroup v2），要 systemd 用户实例在运行。macOS 有完整的
-译本（边界是进程组加以 kernel 为根的进程树），在 GitHub 托管的 macOS 26 机器上跑（`.github/workflows/macos.yml`）。Windows
-留了口：接口都在，拉起 kernel 时说还没有 Windows 的译本；眼下 `loommux serve` 在 Windows 上起来就停，卡在上游 Hypermorph 的
-信号处理。各平台怎样做、不承诺什么，以及 Windows 卡在哪里，见 `docs/explanation/platforms.rst`。
+译本（边界是进程组加以 kernel 为根的进程树），在 GitHub 托管的 macOS 26 机器上跑（CI）。Windows 留了口：接口都在，拉起 kernel
+时说还没有 Windows 的译本；眼下 `loommux serve` 在 Windows 上起来就停，卡在上游 Hypermorph 的信号处理。各平台怎样做、不承诺
+什么，以及 Windows 卡在哪里，见 [platforms.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/platforms.rst)。
 
-Hypermorph、docparts 与圈点没有发布：在工作台之外装的 wheel 带着它们运行时要的那部分副本，元数据里只写第三方依赖
-（`docs/explanation/distribution.rst`）。
-
-## 导入与运行
-
-```python
-import loommux
-```
-
-命令行：守护进程是 `loommux serve`；领 kernel、交一格并等、接着等、看一眼也都是命令，只有一个 Bash 的 Agent 照样能用
-（`docs/how-to/command-line.rst`）。命令行是一位信使，每次调用一个请求，等待发生在守护者的门里。
-
-守护进程的设置写在配置目录里：从工作目录往上找最近的 `.loommux/`（`config.py` 与开机文件的 `startup/`），`loommux init`
-建一个带注释的；这个项目自己有一份，开发时听 8812，每天用的那一台在 workbench 根上、听 8811（`docs/explanation/config.rst`）。
+## 起步
 
 ```bash
-uv run --package loommux loommux --help
+loommux init     # 在这里建 .loommux/：config.py（每一项都注释着）、startup/、.gitignore
+loommux serve    # 守护进程：读最近的 .loommux/，没有时听 127.0.0.1:8811
 ```
 
-## 检查
+地址上：根是 loommux 的页面（看板：每个 kernel 在干什么、占多少，回收没人用的），`/inspector` 是 Hypermorph 的检查器，`/mcp/` 是
+MCP 门。用它有三种方式，能力是同一份，交回的醒来那一页逐字相同：
 
-```bash
-uv run --package loommux docparts check projects/loommux
-```
+- 宿主只会说 MCP（Claude Code 这类）：连 `http://127.0.0.1:8811/mcp/`，先 `use` 一台，再 `cell`、`look`、`wait`
+  （[mcp.rst](https://github.com/MichengLiang/loommux/blob/main/docs/how-to/mcp.rst)）。
+- 只有一个 Bash：命令行是一位信使，每次调用一个请求，等待发生在守护者的门里
+  （[command-line.rst](https://github.com/MichengLiang/loommux/blob/main/docs/how-to/command-line.rst)）：
 
-一条命令同时跑几条车道：Ruff（代码与格式）、BasedPyright、complexipy；pytest；地图与阅读文档的校验、
-文章检查（每篇都拼得进阅读文档，引用与 py 名字都对得上）；文章里的例子；源码包清单。命令由 docparts 提供，
-项目里的 `just check` 调的就是它。
+  ```bash
+  loommux daemon create --name build --cwd /path/to/project
+  loommux wait build
+  loommux cell build --source 'print(6 * 7)'
+  ```
+
+- 在 IPython 里：守护者交给 Hypermorph 的 Workbench 托管，用 Python 句柄
+  （[host.rst](https://github.com/MichengLiang/loommux/blob/main/docs/how-to/host.rst)）。
+
+Agent 动手之前读一页阅读文档，按用它的方式各有一份：
+[Python 句柄](https://github.com/MichengLiang/loommux/blob/main/docs/reading.txt)、
+[只有 Bash](https://github.com/MichengLiang/loommux/blob/main/docs/reading-cli.txt)、
+[经 MCP](https://github.com/MichengLiang/loommux/blob/main/docs/reading-mcp.txt)。
 
 ## 文档
 
-用 loommux 的人与 Agent 动手之前读一页阅读文档，按用它的方式各有一份：在 IPython 里托管、用 Python 句柄的读 `docs/reading.txt`；
-只有一个 Bash、用命令行的读 `docs/reading-cli.txt`；经 MCP 的读 `docs/reading-mcp.txt`。
+- [design.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/design.rst)：为什么是这个形状，总纲，末尾列出按话题分的各篇；
+- [architecture.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/architecture.rst)：代码住在哪里；
+- [spec.rst](https://github.com/MichengLiang/loommux/blob/main/docs/reference/spec.rst)：每个对象、命令与消息的准确含义；
+- [how-to/](https://github.com/MichengLiang/loommux/tree/main/docs/how-to)：操作指南。
 
-- `CONTRIBUTING.rst`：给改这个项目的人：先读什么、代码住在哪里、写法、工具链的说明书、用图查交叉信息；
-- `docs/explanation/design.rst`：为什么是这个形状，总纲，末尾列出按话题分的各篇；`docs/explanation/architecture.rst`：代码住在哪里；`docs/reference/spec.rst`：每个对象、命令与消息的准确含义；
-- `docs/how-to/`：操作指南；
-- `docs/map.rst` 是每个文件一行的地图，三份阅读文档由 `docs/reading*.rst` 三份配方拼成，都是投影，不手改。源码或文档变了，
-  重新生成：
+## 参与
 
-```bash
-uv run --package loommux docparts map projects/loommux
-uv run --package loommux docparts reading projects/loommux
-```
+改它的人先读 [CONTRIBUTING.rst](https://github.com/MichengLiang/loommux/blob/main/CONTRIBUTING.rst)：先读什么、代码住在哪里、写法、
+命令与门禁、怎样发布。loommux 在作者的 uv 工作区里开发，整套测试用到只在那里的测试守卫；公开仓库的 CI 在 macOS 上从仓库建分发物，
+装进全新的环境，跑译本的测试与托管一生的冒烟。
 
-## IPython 工作台
+## 许可证
 
-```python
-from pathlib import Path
-
-workbench = Path("/home/t103o/workbench")
-project = workbench / "projects/loommux"
-src = project / "src"
-tests = project / "tests"
-```
-
-在这个项目上接着干活，kernel 新开或重启以后 `%run /home/t103o/workbench/projects/loommux/maintenance/workbench.ipy`。
-workbench 的共享环境由 uv 管理；依赖变化时在 workspace 根目录执行 `uv sync --all-packages`。
+Apache-2.0，见 [LICENSE](https://github.com/MichengLiang/loommux/blob/main/LICENSE)。发出去的 wheel 带着的副本随它一起发。

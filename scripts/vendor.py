@@ -11,7 +11,7 @@ loommux 运行时要的这三样都没有发布，发出去的 wheel 带着它�
     python scripts/vendor.py check                      # 离线：vendor/ 与账本逐一相符，副本之间的导入都落在副本里
     python scripts/vendor.py verify                     # 从账本记下的提交重新推出副本，与 vendor/ 比（要上游的仓库）
 
-``check`` 不碰上游：门禁里由 ``tests/test_vendor.py`` 跑，CI 上（``.github/workflows/macos.yml``）也跑，公开仓库上来的拉取请求改了副本，
+``check`` 不碰上游：门禁里由 ``tests/test_vendor.py`` 跑，CI 上（``.github/workflows/ci.yml``）也跑，公开仓库上来的拉取请求改了副本，
 在那里报出来。``verify`` 要上游的仓库，同步与审读时在工作台里用。
 """
 

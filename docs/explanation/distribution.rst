@@ -23,8 +23,9 @@ loommux 建在 Hypermorph 上，Hypermorph 用 docparts 的方言读者切说明
    * - 事实
      - 对设计的约束
    * - 小亮定下的（2026-12-10）：不等 Hypermorph 开源，打一份副本随 loommux 带走；只带运行时要的，开发工具不打包；副本进公开仓库可以，
-       以后 PyPI 上的 wheel 也带着
-     - 副本是 loommux 仓库的一部分，只含运行时的闭包
+       以后 PyPI 上的 wheel 也带着。发 0.5.0 时定下许可证：整个仓库与 wheel 用 Apache-2.0（与 0.1–0.4 相同），副本（Hypermorph、docparts
+       的三个模块、圈点）随 loommux 以 Apache-2.0 分发；上游自己的仓库没有写许可证
+     - 副本是 loommux 仓库的一部分，只含运行时的闭包，与 loommux 同一个许可证（``LICENSE``、pyproject 的 ``license``）
    * - 运行时的闭包按实际导入算（读码）：loommux 只导入 ``hypermorph``；Hypermorph 切说明时才导入 ``docparts.notation``，它只用
        ``docparts.addresses`` 与圈点；圈点不依赖别的包。docparts 其余部分、quire 与它们带来的依赖都是开发工具。Hypermorph 包里的
        ``examples`` 是它的演示与教程，示例以外的代码不导入它们（读码：提到它的只有一处注释与一处 docstring）
@@ -101,7 +102,7 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 
 ### 核对：离线的那一半进门禁
 
-``tests/test_vendor.py`` 在门禁里跑 ``check``；它不碰上游，CI 上（``.github/workflows/macos.yml``）也跑，公开仓库上来的拉取请求改了副本，
+``tests/test_vendor.py`` 在门禁里跑 ``check``；它不碰上游，CI 上（``.github/workflows/ci.yml``）也跑，公开仓库上来的拉取请求改了副本，
 在那里报出来：
 
 * 账本里的每个副本都在，逐字节相同；``vendor/`` 下没有账本以外的文件。前端的账本只查列出的文件，因为那里的目录里混着本地写的文件；

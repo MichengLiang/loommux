@@ -1,6 +1,6 @@
 """旅程进门禁：子进程跑 story/journey.py（与 just story 同一个入口），每一幕带断言，非零退出就把它说的交出来。
 
-旅程走的是 README 主打的那条路（Workbench 托管守护者、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL），它坏了要有人知道
+旅程走的是在 IPython 里托管的那条路（docs/how-to/host.rst：Workbench 托管守护者、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL），它坏了要有人知道
 （:ref:`门禁`）。它是一条长路，失败时指不到合同；各条合同另有自己的测试。
 """
 

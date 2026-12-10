@@ -1,0 +1,46 @@
+# 更新记录
+
+照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的样子记，版本号照[语义化版本](https://semver.org/lang/zh-CN/)：
+0.x 里小版本进一位就可能不兼容。0.4.0 及以前（重写之前的实现）的记录在标签 `v0.4.0` 的
+[CHANGELOG.md](https://github.com/MichengLiang/loommux/blob/v0.4.0/CHANGELOG.md)。
+
+## [0.5.0] - 2026-12-10
+
+一次不兼容的重写：0.4 的同步 jupyter_client 桥与八个 MCP 工具不再有，换成一个按名字托管 kernel 的守护者，建在 Hypermorph 上。
+从 0.4 升上来，照 [README](https://github.com/MichengLiang/loommux/blob/main/README.md) 的“起步”重新接上。
+
+### 变了
+
+- 守护者（`loommux serve`，或在 IPython 里交给 Hypermorph 的 Workbench 托管）按名字拉起、重启与回收 IPython kernel。kernel 是活对象：
+  状态、命令与醒来的那一页，对 MCP、命令行、Python 句柄与页面是同一份。
+- MCP 门在守护者的 `/mcp/`，工具是 `use`、`cell`、`look`、`wait`、`interrupt`、`restart`、`recycle`；会话记得默认的那一台，上下文压缩以后
+  还在。
+- 命令行是一位信使：每次调用一个请求，等待发生在守护者的门里，只有一个 Bash 的 Agent 照样能用。
+- 设置写在配置目录 `.loommux/` 里（`config.py` 与开机文件的 `startup/`），`loommux init` 建一个带注释的。
+
+### 新增
+
+- 交一格并等，两个闹钟（最多等多久、多久没有新输出）；闹钟先响时那一格照常在跑，接着等。看一眼在子壳里执行，前台忙时也进得去。
+- 监视：格子只启动，要一直跑下去的活儿登记成监视，主壳空出来接着用。`Outputs` 读回这一生每一格的输出。
+- 子 kernel：kernel 里的 `Kernels` 开、等、回收自己的孩子，孩子随父 kernel 回收。
+- 页面：看板（每个 kernel 在干什么、占多少内存与 CPU、最后一次被操作是什么时候）、在场与按规则自动回收；`/inspector` 是 Hypermorph 的检查器。
+- 守夜人：守护者来不及收尾就消失时，每一生自己收掉。
+- 守护者的日志一行一件事，默认另以 JSON 一行写进 `.loommux/logs/daemon.jsonl`。
+
+### 平台
+
+- Linux 是主场景：kernel 的每一生放进 systemd 用户实例的一个 scope（cgroup v2）。
+- macOS 有完整的译本（边界是进程组加以 kernel 为根的进程树），在 GitHub 托管的 macOS 26 机器上跑 CI。
+- Windows 留了口：拉起 kernel 时说还没有 Windows 的译本；眼下 `loommux serve` 在 Windows 上起来就停，卡在上游 Hypermorph 的信号处理。
+
+### 分发
+
+- wheel 带着 Hypermorph、docparts 的三个模块与圈点的运行时副本（顶层的 `hypermorph`、`docparts`、`quandian`），元数据里只写第三方依赖；
+  副本随 loommux 以 Apache-2.0 分发。PyPI 上另有一个无关的 `hypermorph` 包，别与 loommux 装进同一个环境。
+
+### 已知问题
+
+- 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
+  （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
+
+[0.5.0]: https://github.com/MichengLiang/loommux/compare/v0.4.0...v0.5.0

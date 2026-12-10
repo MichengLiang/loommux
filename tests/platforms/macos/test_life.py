@@ -1,7 +1,7 @@
 """装好的 loommux 托管一生：拉起、交格子、工作目录、看板、中断只打前台、重启、回收，守护者停下或被杀时这一生随之收掉。
 
 loommux#029 的“修复要守住的”里 macOS 那一条，逐项在这里真跑。用的是装好的 wheel：命令行 ``loommux`` 与这个解释器在同一个环境里
-（CI：``.github/workflows/macos.yml``）。配置在旁边的 ``pytest.ini``（只在 macOS 上点名跑）。见 :ref:`macOS 的译本`。
+（CI：``.github/workflows/ci.yml``）。配置在旁边的 ``pytest.ini``（只在 macOS 上点名跑）。见 :ref:`macOS 的译本`。
 
 kernel 里的格子派生带记号的 ``sleep``：一个留在 kernel 的进程组里，一个用新会话逃出进程组。收没收掉看它们还在不在。
 """

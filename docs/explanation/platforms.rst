@@ -198,7 +198,7 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 不承诺的：用新会话逃出进程组、又在收之前过继给 launchd 的进程，例如 kernel 自己先死了，它用新会话起的后代就认不出了。守护者临时目录下
 的套接字路径要短于 104 字节（估算约 87）。
 
-在 macOS 上跑的：CI 用 GitHub 托管的 macOS 26 arm64 机器（``.github/workflows/macos.yml``，每次推到 main 与每个拉取请求），从仓库建页面
+在 macOS 上跑的：CI 用 GitHub 托管的 macOS 26 arm64 机器（``.github/workflows/ci.yml``，每次推到 main 与每个拉取请求），从仓库建页面
 与分发物（先 sdist、再从 sdist 建 wheel），装进全新的环境，跑译本自己的测试：守护者一侧（kqueue 等退出、进程组加进程树的边界、CPU 单调、
 工作目录）、kernel 一侧与守夜人（拉起时的环境、守护者与 kernel 两种先后、开机时守护者已经不在、不是组长不起），以及装好的 loommux 托管
 一生（``test_life.py``：交格子、工作目录、看板读数、中断只打前台、重启、回收、守护者停下与被杀）。2026-12-10 第一次全绿：18 条，CPython
