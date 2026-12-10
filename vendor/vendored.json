@@ -2,7 +2,7 @@
   "sources": {
     "hypermorph": {
       "repository": "../../../playground/Hypermorph",
-      "commit": "124f397e2d86c3ceeb651827c2eacb7bd4463af2",
+      "commit": "b317d31b76173e4e3869b62c0534080d1c012c03",
       "delivery": "scripts/delivery/deliver.py",
       "take": [
         {
@@ -14,8 +14,8 @@
         "hypermorph/examples/"
       ],
       "wheel": {
-        "file": "hypermorph-0.1.0+g124f397e-py3-none-any.whl",
-        "sha256": "8d8b9878fe0462b90729279026ff67b91dec77aa713b440a64fbccb11753263c"
+        "file": "hypermorph-0.1.0+gb317d31b-py3-none-any.whl",
+        "sha256": "0811e76e1773d34affcbb0453dbcd400d6df852b179b7bea818409e004d4a463"
       },
       "requires": [
         "anyio>=4.16.0,<5",
@@ -57,7 +57,7 @@
     },
     "quandian": {
       "repository": "../../..",
-      "commit": "dde217c6552d19636bcfcfd9bcb71c21582bc506",
+      "commit": "99f5abcc6500e19b7cdbd06a80844ec5c12900c8",
       "take": [
         {
           "from": "playground/quandian/src/quandian/",
@@ -910,12 +910,12 @@
     {
       "file": "hypermorph/pnpm-lock.yaml",
       "from": "hypermorph/hypermorph/pnpm-lock.yaml",
-      "sha256": "655f2768af57a5bd246018bba3ac6fc8b5aea5299f50761d977a0024b097f7c8"
+      "sha256": "4c5769f7ca056faacf1408851b8ba5de740908add46d4b4f0b56cfe2404b71d4"
     },
     {
       "file": "hypermorph/pnpm-workspace.yaml",
       "from": "hypermorph/hypermorph/pnpm-workspace.yaml",
-      "sha256": "d309d60d6c159f2aea8dd056dab9ec78d28981169cc40cda131bfa7ccf7cdece"
+      "sha256": "5ef60f0a9ad81228dd8969f6cfbea085aae649b30bb083bbc05e6062f6074d68"
     },
     {
       "file": "hypermorph/protocol/__init__.py",
