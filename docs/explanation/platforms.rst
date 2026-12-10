@@ -179,12 +179,15 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 * 边界：jupyter_client 拉起时已经开新会话，进程组就是这一生的边界，再加上此刻以 kernel 为根的进程树（psutil）：用新会话起任务的工具
   （例如 shellwork 的作业）逃出了进程组，仍在 kernel 名下。就绪以后核对 kernel 是它自己进程组的组长、不是守护者的进程组。只认不早于 kernel
   拉起的进程：kernel 不在以后，它的进程号可能被别的进程用上。收掉是对这两样的并集逐个发 SIGKILL，再对进程组发一次。读用量是它们的内存与
-  CPU 合计：内存先取 rss（uss 要读别的进程的内存映射，多半要额外的权限，在真机上再定）；CPU 记住退出的成员最后一次读到的用量，累计才与
+  CPU 合计：内存取 rss（原先担心 uss 要额外的权限；CI 的 macOS 26 上对同用户的进程读得到，一个占 64 MB 的子进程 rss 81.9 MB、uss 72.5 MB，
+  换不换口径另定）；CPU 记住退出的成员最后一次读到的用量，累计才与
   cgroup 的 ``usage_usec`` 一样单调，看板两轮之差不会是负数。拉起不经过别的工具：argv 原样，就绪以后边界立刻认得出，拉起失败时没有另一个
   工具的原话。
 * 等退出：kqueue 登记 ``KQ_FILTER_PROC`` 与 ``KQ_NOTE_EXIT``，kqueue 的描述符本身可以等，只看不收。
 * 工作目录：psutil。
-* 拉起时的环境：``sysctl`` 的 ``KERN_PROCARGS2``，以标准库的 ctypes 读，与 ``/proc/self/environ`` 是同一样东西。
+* 拉起时的环境：``sysctl`` 的 ``KERN_PROCARGS2``，以标准库的 ctypes 读，与 ``/proc/self/environ`` 是同一样东西。venv 的 ``bin/python`` 在
+  macOS 上是启动器，带着 ``__PYVENV_LAUNCHER__`` 与 ``__CF_USER_TEXT_ENCODING`` exec 真解释器，读到的环境里有这两项（CI 实测）；kernel 只取
+  颜色那四项，不受影响。
 * 守夜人：kernel 开机时先核对自己是自己进程组的组长，不是就不起，轮询照旧：守夜人收的时候对这个组发 SIGKILL，认错了组，收掉的可能是
   终端。再核对父进程仍是守护者，不是就当场收。kqueue 不随 fork 传下去，登记与登记以后的核对都由守夜人自己做：登记守护者与 kernel 两个的
   退出，再核对自己的父进程仍是 kernel、kernel 的父进程仍是守护者（与 Linux 先开 pidfd 再核对同一个道理）。守护者先退出，它删掉这一生的
@@ -195,9 +198,12 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 不承诺的：用新会话逃出进程组、又在收之前过继给 launchd 的进程，例如 kernel 自己先死了，它用新会话起的后代就认不出了。守护者临时目录下
 的套接字路径要短于 104 字节（估算约 87）。
 
-macOS 上没有跑过：译本的证据是它自己的测试与 CI 上在 macOS 机器里装 wheel 的冒烟（loommux#029、loommux#030），Linux 上按 Darwin 跑的类型
-检查守着它与原文的接口一致、它与它的测试只用 macOS 有的接口。它自己的测试在 ``tests/platforms/macos``，带自己的 ``pytest.ini``，只在 macOS 上
-点名跑；门禁不收它们（:doc:`testing` 的“门禁”）。
+在 macOS 上跑的：CI 用 GitHub 托管的 macOS 26 arm64 机器（``.github/workflows/macos.yml``，每次推到 main 与每个拉取请求），从仓库建页面
+与分发物（先 sdist、再从 sdist 建 wheel），装进全新的环境，跑译本自己的测试：守护者一侧（kqueue 等退出、进程组加进程树的边界、CPU 单调、
+工作目录）、kernel 一侧与守夜人（拉起时的环境、守护者与 kernel 两种先后、开机时守护者已经不在、不是组长不起），以及装好的 loommux 托管
+一生（``test_life.py``：交格子、工作目录、看板读数、中断只打前台、重启、回收、守护者停下与被杀）。2026-12-10 第一次全绿：18 条，CPython
+3.13.17（run 48554801690）。Linux 上按 Darwin 跑的类型检查守着它与原文的接口一致、它与它的测试只用 macOS 有的接口。它自己的测试在
+``tests/platforms/macos``，带自己的 ``pytest.ini``，只在 macOS 上点名跑；门禁不收它们（:doc:`testing` 的“门禁”）。
 
 
 ## Windows：留好的口

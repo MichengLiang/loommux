@@ -215,7 +215,8 @@ worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
 
 各平台译本自己的测试（``tests/platforms/macos``）不在门禁里：它们只在那个平台上跑，在装着 loommux 的环境里点名跑，那里没有 testguards。
 目录里有自己的 ``pytest.ini``，pytest 从参数往上找配置，先找到它就以那里为根，根 conftest 不加载；Linux 上根 conftest 的 ``collect_ignore``
-不收这个目录。门禁里替它们站岗的是按那个平台跑的类型检查（:doc:`platforms` 的“译本跟上原文”），它们自己的结论要等那个平台上的机器。
+不收这个目录。门禁里替它们站岗的是按那个平台跑的类型检查（:doc:`platforms` 的“译本跟上原文”）；它们自己的结论来自那个平台上的机器：
+macOS 那一套在 CI 的 macOS 26 机器上跑（``.github/workflows/macos.yml``，:doc:`platforms` 的“macOS 的译本”）。
 
 单条时限 60 s，不变：2026-12-01 除旅程以外最慢的一条约 6 s。旅程那一条自己给 270 s（它的子进程 240 s），只防挂住：8 个
 worker 争用或只给两个核时它也要走完。

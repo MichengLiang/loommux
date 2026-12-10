@@ -75,7 +75,7 @@ class ProcessGroup:
     def usage(self) -> tuple[int, int] | None:
         """此刻成员的常驻内存合计与 CPU 累计微秒；一个成员都不剩时为 None。
 
-        内存取 rss：macOS 上的 uss 要读别的进程的内存映射，多半要额外的权限（推断，CI 的 macOS 机器上再定）。
+        内存取 rss。uss 在 macOS 上对同用户的进程也读得到（CI 的 macOS 26 实测），换不换口径见 :ref:`macOS 的译本`。
         """
 
         resident = 0
