@@ -453,14 +453,14 @@
 ``platforms/in_kernel.py`` [T]
    :F: kernel 进程向操作系统要的几样：接口，与选出本机的那一份。
    :A: InKernel, here
-   :R: → linux/in_kernel.py, macos/in_kernel.py
+   :R: → linux/in_kernel.py, macos/in_kernel.py, windows/in_kernel.py
    :R: ← environment.py, history.py, lifeline.py, in_kernel/logs.py, wakeup.py
    :S: ``-``
 
 ``platforms/keeper.py`` [T]
    :F: 守护者进程向操作系统要的几样：接口，与选出本机的那一份。
    :A: Boundary, Keeper, here
-   :R: → linux/keeper.py, macos/keeper.py
+   :R: → linux/keeper.py, macos/keeper.py, windows/keeper.py
    :R: ← kernel.py, process.py, readings.py, supervision.py, serving.py
    :S: ``-``
 
@@ -529,6 +529,29 @@
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``
+   :S: ``-``
+
+## src/loommux/platforms/windows
+
+``windows/`` [T]
+   :F: Windows：留好的口。接口的每一项都在，签名对得上；拉起 kernel 时说还没有译本（:ref:`Windows：留好的口`）。
+   :A: UNTRANSLATED
+   :R: → ``-``
+   :R: ← windows/in_kernel.py, windows/keeper.py
+   :S: ``-``
+
+``windows/in_kernel.py`` [T]
+   :F: Windows 上 kernel 进程向操作系统要的几样：留好的口。
+   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal, guard_life
+   :R: → windows/
+   :R: ← platforms/in_kernel.py
+   :S: ``-``
+
+``windows/keeper.py`` [S]
+   :F: Windows 上守护者向操作系统要的几样：留好的口。
+   :A: Job, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, transport, hand_over, unstarted_reason, dump_stacks_on_request
+   :R: → windows/
+   :R: ← platforms/keeper.py
    :S: ``-``
 
 ## tests

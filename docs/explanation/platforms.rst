@@ -202,8 +202,12 @@ macOS 上没有跑过：译本的证据是它自己的测试与 CI 上在 macOS 
 
 ## Windows：留好的口
 
-选择处有它，接口的每一项都在，签名对得上；拉起 kernel 时它说“loommux 还没有 Windows 的译本”，kernel 对象以这句话结束，不在半路以
-``AttributeError`` 之类失败。以后照下面这些实测写（数字与复现在 loommux#029）：
+选择处有它（``platforms/windows/``），接口的每一项都在，签名对得上，说明写 Windows 上要怎样，函数体说还没有译本。拉起 kernel 时
+``enclose`` 说“loommux 还没有 Windows 的译本（loommux#029）”，kernel 对象记为没能启动、原因就是这一句，不在半路以 ``AttributeError`` 之类
+失败。拉起路径上走在它前面的两样不能先说，照实测写成了 Windows 上的做法：``transport``（TCP）在 ``KernelProcess`` 的构造里，在监督的舱壁
+之外，抛出会带倒整个监督；``hand_over``（交可继承的句柄）在日志管道开好以后、收管道的 ``try`` 之前，抛出会漏掉管道的两端。守护者开机时调
+的 ``dump_stacks_on_request`` 什么都不做：守护者这一侧不因译本缺着起不来（它此刻起来就停，是下面上游的那一件）。kernel 一侧一项都走不到，
+全说还没有译本。以后照下面这些实测写（数字与复现在 loommux#029）：
 
 * 通信走 TCP，开 jupyter_client 的 CurveZMQ 传输加密。
 * 边界是作业对象（``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE``）。要在真解释器起来之前装上：venv 的启动器会再派生真解释器。实测挂起拉起

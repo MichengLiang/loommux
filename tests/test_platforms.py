@@ -21,8 +21,9 @@ PACKAGE = ROOT / "src/loommux"
 # 平台 -> 按它查时不看的路径（相对 src/loommux）：别的平台的那一份按这个平台查，用到的接口本来就不在。
 _ELSEWHERE = {
     "Darwin": ("platforms/linux", "platforms/windows"),
+    "Windows": ("platforms/linux", "platforms/macos"),
 }
-# 平台 -> 它自己的测试（只在那个平台上跑）：在 Linux 上至少按那个平台查一遍。
+# 平台 -> 它自己的测试（只在那个平台上跑）：在 Linux 上至少按那个平台查一遍。Windows 只留了口，还没有。
 _OWN_TESTS = {"Darwin": ROOT / "tests/platforms/macos"}
 
 
@@ -32,13 +33,14 @@ def test_each_translation_keeps_up_with_the_original(platform: str, tmp_path: Pa
     files = [
         str(path) for path in sorted(PACKAGE.rglob("*.py")) if not path.relative_to(PACKAGE).as_posix().startswith(_ELSEWHERE[platform])
     ]
-    files += [str(path) for path in sorted(_OWN_TESTS[platform].glob("*.py"))]
+    own = [_OWN_TESTS[platform]] if platform in _OWN_TESTS else []
+    files += [str(path) for directory in own for path in sorted(directory.glob("*.py"))]
     # 设置照 pyproject 的那一份，只换平台与文件。不能在项目里直接点名文件：落在它 exclude 里的文件点名了也不查（basedpyright 1.40.2
     # 实测，“No source files found”），那个平台的那一份与测试正被它排除。
     settings = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["basedpyright"]
     config = tmp_path / "pyrightconfig.json"
     # 那个平台自己的测试导入同目录的模块（它的 pytest.ini 写着 pythonpath = .）。
-    extra = [str(_OWN_TESTS[platform])]
+    extra = [str(directory) for directory in own]
     config.write_text(json.dumps({**settings, "pythonPlatform": platform, "include": files, "exclude": [], "extraPaths": extra}))
     command = [
         str(Path(sys.executable).with_name("basedpyright")),
