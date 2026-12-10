@@ -47,19 +47,3 @@ jobs:
       # 用这个环境的 pytest 脚本，不用 python -m：后者把仓库根放上 sys.path。src 不在路径上，导入的是装好的 wheel。
       - name: 译本的测试与托管一生的冒烟
         run: '"$RUNNER_TEMP/environment/bin/pytest" tests/platforms/macos'
-      # 临时：看板的内存口径要的事实（loommux#029），记下以后删掉这一步。
-      - name: 探：同用户子进程的 uss 读不读得到
-        if: always()
-        continue-on-error: true
-        run: |
-          "$RUNNER_TEMP/environment/bin/python" - <<'EOF'
-          import psutil, subprocess, sys
-          child = subprocess.Popen([sys.executable, "-c", "import time; b = bytearray(64 << 20); time.sleep(30)"])
-          try:
-              import time; time.sleep(2)
-              process = psutil.Process(child.pid)
-              print("memory_info", process.memory_info())
-              print("memory_full_info", process.memory_full_info())
-          finally:
-              child.kill(); child.wait()
-          EOF

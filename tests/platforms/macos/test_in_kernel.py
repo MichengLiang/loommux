@@ -46,7 +46,11 @@ def test_the_launched_environment_is_the_one_given_at_exec_not_the_one_rewritten
     given = {"LOOMMUX_GIVEN": "π=x", "LOOMMUX_EMPTY": ""}
     # 参数里有空串：环境要按 argc 数过参数才找得到；环境之后的 apple 串（executable_path=…）不算环境。
     done = subprocess.run([sys.executable, "-c", code, "", "tail"], env=given, capture_output=True, text=True, check=True, timeout=30)
-    assert json.loads(done.stdout) == given
+    launched = json.loads(done.stdout)
+    assert {name: launched.get(name) for name in given} == given
+    # 多出来的只能是 venv 的启动器加的：macOS 上 venv 的 bin/python 是启动器，带着这两个变量 exec 真解释器，它们本来就在真解释器
+    # exec 时的环境里（CPython 开机时再从 os.environ 去掉 __PYVENV_LAUNCHER__）。CI 的 macOS 26 上、uv 装的 CPython 3.13.17 实测。
+    assert launched.keys() - given.keys() <= {"__PYVENV_LAUNCHER__", "__CF_USER_TEXT_ENCODING"}
 
 
 def test_when_the_keeper_goes_first_the_warden_reaps_the_life(tmp_path: Path) -> None:
