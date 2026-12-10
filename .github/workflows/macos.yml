@@ -1,0 +1,65 @@
+# macOS 的译本在 macOS 上真跑（loommux#029）：建页面与分发物，装进全新的环境，跑译本自己的测试与托管一生的冒烟。
+# Linux 的证据是工作台里的门禁（just check）：整套测试离不开只在工作台里的 testguards，不在这里跑（docs/explanation/testing.rst）。
+name: macos
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    # 钉具体的版本，文档才写得出在哪台 macOS 上跑过：macos-latest 会随 GitHub 迁移。macos-26 是 arm64。
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      # 与工作台里装锁文件的是同一个大版本（lockfileVersion 9.0）。
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # SDK 的两个 JavaScript 包随 hypermorph 包分发：工作台里 just web 把链接指向已安装的 hypermorph 包的 javascript/，这里没有
+      # 工作台，副本里就是同一份（docs/explanation/distribution.rst）。
+      - name: 建页面
+        run: |
+          ln -sfn "$PWD/vendor/hypermorph/javascript" src/loommux/web/hypermorph
+          pnpm install --frozen-lockfile
+          pnpm --dir src/loommux/web build
+      # 先 sdist、再从 sdist 建 wheel：源码包那条路一并验了。--no-sources：照发出去的元数据建，工作区的来源在这里不存在。
+      - name: 建分发物
+        run: uv build --no-sources
+      - name: 装进全新的环境
+        run: |
+          uv venv "$RUNNER_TEMP/environment"
+          uv pip install --python "$RUNNER_TEMP/environment/bin/python" dist/*.whl pytest pytest-timeout
+      # 用这个环境的 pytest 脚本，不用 python -m：后者把仓库根放上 sys.path。src 不在路径上，导入的是装好的 wheel。
+      - name: 译本的测试与托管一生的冒烟
+        run: '"$RUNNER_TEMP/environment/bin/pytest" tests/platforms/macos'
+      # 临时：看板的内存口径要的事实（loommux#029），记下以后删掉这一步。
+      - name: 探：同用户子进程的 uss 读不读得到
+        if: always()
+        continue-on-error: true
+        run: |
+          "$RUNNER_TEMP/environment/bin/python" - <<'EOF'
+          import psutil, subprocess, sys
+          child = subprocess.Popen([sys.executable, "-c", "import time; b = bytearray(64 << 20); time.sleep(30)"])
+          try:
+              import time; time.sleep(2)
+              process = psutil.Process(child.pid)
+              print("memory_info", process.memory_info())
+              print("memory_full_info", process.memory_full_info())
+          finally:
+              child.kill(); child.wait()
+          EOF
