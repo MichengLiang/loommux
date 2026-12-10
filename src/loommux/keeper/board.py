@@ -5,7 +5,7 @@
 * kernel 此刻的样子（状态、进程号、第几次拉起、最近一格、在跑的监视、最后操作、在不在跑）住在 kernel 对象里。守护者
   给每个 kernel 对象接一根 ``Runtime.views``，投影只取这几项标量（``summary_of``），变化时提交给 ``_see``；对象结束时
   投影耗尽，``_gone`` 删行。一行什么时候有、什么时候没，由投影定，看板不另作判断。
-* 读数由守护者从每一生的 cgroup 读来，不经过 kernel 与格子，每一轮交给 ``_record``。每份读数带着它读的是第几次拉起
+* 读数由守护者从每一生的边界读来（Linux 上是它的 cgroup），不经过 kernel 与格子，每一轮交给 ``_record``。每份读数带着它读的是第几次拉起
   的那一生：重启以后，旧一生迟到的读数不落到新一生的行上。
 * 在场住在在场簿（``presence.py``）里。看板接一根它的 ``Runtime.views``，经 ``_present`` 换上；行上带的是这一行所在的
   那一家的数（``selection.household``）：声明的是人，一家按一家算。
@@ -32,7 +32,7 @@ from loommux.keeper.state import CellStatus, KernelStatus, wall_clock
 
 type KernelName = Annotated[str, Title("kernel")]
 type Memory = Annotated[int, Unit("MiB"), Ge(0)]
-# 这一生的 cgroup 里全部进程的 CPU 合计：多核时可以超过 100，没有上界。
+# 这一生的边界里全部进程的 CPU 合计：多核时可以超过 100，没有上界。
 type Cpu = Annotated[float, Unit("%"), Ge(0)]
 
 
@@ -101,8 +101,8 @@ class Board(LiveObject):
         dict[KernelName, Row],
         Title("各 kernel"),
         Description(
-            "状态取自 kernel 对象；内存（MiB，工作集）与 CPU（%，多核时可以超过 100）是这一生的 cgroup 里全部进程的合计，"
-            "逃出进程组的、kernel 退出以后留下的都算"
+            "状态取自 kernel 对象；内存（MiB）与 CPU（%，多核时可以超过 100）是这一生的边界里全部进程的合计。Linux 上边界是这一生的"
+            " cgroup，内存取工作集，逃出进程组的、kernel 退出以后留下的都算；macOS 上是进程组加以 kernel 为根的进程树，内存取 rss"
         ),
         UpdateMode("mapping"),
     ] = state_field(default_factory=dict)
@@ -134,7 +134,7 @@ class Board(LiveObject):
     def _see(self, name: str, summary: Summary) -> None:
         """投影的入口：换上 kernel 此刻的样子。
 
-        还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在 cgroup 里）；
+        还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在这一生的边界里）；
         换了一生（重启）就清空，等新一生的读数。"""
 
         last = self.kernels.get(name)

@@ -108,7 +108,7 @@ CATALOG: dict[str, Event] = {
         Event("kernel.restarted", INFO, "按下重启", ("kernel", "door", "launch")),
         Event("kernel.launch_failed", WARNING, "起不来", ("kernel", "launch", "stale")),
         Event("kernel.died", WARNING, "进程自己退出了", ("kernel", "launch", "code")),
-        Event("kernel.scope_missing", WARNING, "找不到这一生的 cgroup，回收时可能漏进程", ("kernel", "launch")),
+        Event("kernel.boundary_missing", WARNING, "认不出这一生的边界，回收时可能漏进程", ("kernel", "launch")),
         Event("kernel.interrupted", INFO, "中断", ("kernel", "door")),
         Event("kernel.recycled", INFO, "回收", ("kernel", "door")),
         Event("recycle.policy", INFO, "自动回收的筛选", ("group", "filter", "door")),
@@ -139,8 +139,10 @@ CATALOG: dict[str, Event] = {
             WARNING,
             "没有守夜人：守护者不在时这一生没有人收",
             ("why",),
-            # no_daemon：不知道守护者的进程号；not_own_scope：kernel 不在它自己的 scope 里，写 cgroup.kill 会收错。
-            {"why": ("no_daemon", "not_own_scope")},
+            # no_daemon：不知道守护者的进程号；其余是各平台的 guard_life 交回的原因（tests/test_logs.py 核对两边一致）。
+            # not_own_scope（Linux）：kernel 不在它自己的 scope 里，写 cgroup.kill 会收错；not_own_group（macOS）：kernel 不是它自己
+            # 进程组的组长，对这个组发 SIGKILL 会收错。
+            {"why": ("no_daemon", "not_own_scope", "not_own_group")},
         ),
         # 用的是哪个配置目录、怎样来的（往上找到、点名、没有），像 git rev-parse --show-toplevel 回答在哪个仓库里。
         Event("daemon.config", INFO, "配置", ("directory", "how"), {"how": ("found", "named", "none")}),

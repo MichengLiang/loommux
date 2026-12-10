@@ -144,7 +144,7 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 
 平台的代码只认操作系统：不导入 anyio、Jupyter 的库、Hypermorph，也不写日志。要等的（隔一会儿问一次边界、等描述符变得可读）由调用方
 在事件循环上等；要记的由调用方记，平台交回的结果足够它记：守夜人没起来时交回原因，调用方照旧记 ``lifeline.absent``；拉起到一半等不到
-边界时交回 None，调用方照旧记 ``kernel.scope_missing``。``platforms`` 因此与 ``contract`` 同在最底下、互不相识。
+边界时交回 None，调用方照旧记 ``kernel.boundary_missing``。``platforms`` 因此与 ``contract`` 同在最底下、互不相识。
 
 ### 这一生的边界
 

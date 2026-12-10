@@ -3,6 +3,10 @@
 loommux 每一处的准确含义：守护者怎样托管，两种活对象的状态与命令，kernel 里的监视与旁路消息，读者怎样翻译
 Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 :doc:`../explanation/design`。
 
+碰操作系统的几处（这一生的边界、看板的读数、守夜人、kernel 进程怎样拉起与结束）照 Linux 写：Linux 是原文，边界是 systemd 的
+scope（一个 cgroup），进程退出由 pidfd 发现。macOS 的译本与 Windows 留的口与它不同在哪里，只在 :doc:`../explanation/platforms`
+写一份；讲到这几处的小节各指一次路。
+
 
 ## 托管
 
@@ -498,7 +502,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 行里有三类东西。kernel 此刻的样子（状态、进程号、最近一格、在跑的监视、最后操作）由守护者对每个 kernel 对象的投影
 （Hypermorph 的 ``Runtime.views``）提交进来，只在这几项变化时变；这一家的在场由对在场簿的投影提交进来；读数由下面的时钟问来。
 
-守护者每 2 秒（``daemon()`` 的 ``board_seconds``）读一遍每一生的 cgroup（见“kernel 进程”），把读数提交进来。读的是文件，不经过 kernel 与格子：kernel 正忙、
+守护者每 2 秒（``daemon()`` 的 ``board_seconds``）读一遍每一生的边界（Linux 上是它的 cgroup，见“kernel 进程”），把读数提交进来。读的是文件，不经过 kernel 与格子：kernel 正忙、
 卡住、正在重启或进程已经退出时照样读得到。
 
 .. list-table:: 状态
@@ -530,13 +534,14 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   除以两轮之间的时间，多核时
   可以超过 100；这一生的第一轮还没有差，为 None）；``at``（读到的时刻：带时区的
   ``datetime``；经网络交出时写成 ISO 8601）。还没有读数时三项都是 None。
+  读数照 Linux 写；别的平台读的是什么、与它差在哪里，见 :doc:`../explanation/platforms` 的译本。
 
 ``Machine`` 的字段：``available_mib``（可用内存，MiB）、``total_mib``（总内存，MiB）、``cpu_percent``（CPU，%，0 到
 100）。括号里是字段的标题与单位。
 
 * kernel 对象打开（``starting``）时它的行出现；对象结束时行随之消失。
 * 每份读数带着它读的是第几次拉起的那一生；与行里的 ``launch`` 不符的放下。重启开始以后、新一生拉起之前，读数为空。
-* 进程自己退出（``dead``）以后照样读：那一生派生的进程还在它的 cgroup 里，直到重启或回收。
+* 进程自己退出（``dead``）以后照样读：那一生派生的进程还在它的边界里，直到重启或回收。
 * 主机读数（``Machine``）由守护者用 psutil 读：可用与总内存、全机 CPU 两轮之间的占用。
 
 ``select(group: Group, condition: Filter) -> list[Pick]``
@@ -696,7 +701,8 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈，滤掉框架的帧（见“环境的话的上界”），写进
 ``metadata[NOTICE_MIME]["spoke"]``，其余原样交出。
 
-以及 ``loommux.in_kernel.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。
+以及 ``loommux.in_kernel.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。下面写的是 Linux 上的做法；macOS 的守夜人
+怎样核对、怎样等、怎样收，见 :doc:`../explanation/platforms` 的“macOS 的译本”。
 
 * 它在 ipykernel 的 ``initialize()`` 里加载，那时父进程轮询还没启动。守护者的进程号取 ``IPKernelApp.parent_handle``
   （jupyter_client 交的 ``JPY_PARENT_PID``）；为 0 时什么都不做。这一生的 cgroup 取 ``/proc/self/cgroup``；它不是一个
@@ -820,6 +826,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 
 ## kernel 进程
+
+这一节照 Linux 写（它是原文）；macOS 的译本与 Windows 留的口不同在哪里，见 :doc:`../explanation/platforms`。
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <名字>"``，后接守护者的解释器运行
   ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.logs``、``--ext loommux.in_kernel.environment``、
@@ -1303,11 +1311,11 @@ kernel，几个会话把同一台设成默认也一样。一条在这个会话�
 
 ## 收束与所有权
 
-* 守护者拥有它拉起的 kernel 进程、每一生的 cgroup、它们的通信目录与它打开的对象。退出时先收掉全部进程（每一生写
-  ``cgroup.kill``），再结束对象，最后删除通信目录；观察者读到最终状态后正常结束。给了 MCP 门时，收进程之前先结束它的各个
+* 守护者拥有它拉起的 kernel 进程、每一生的边界（Linux 上是它的 cgroup）、它们的通信目录与它打开的对象。退出时先收掉全部进程
+  （每一生的边界，Linux 上写 ``cgroup.kill``），再结束对象，最后删除通信目录；观察者读到最终状态后正常结束。给了 MCP 门时，收进程之前先结束它的各个
   会话与流，松开全部按住（见“MCP 门”）。
-* 守护者来不及收尾就消失时，每一生的守夜人收掉这一生：删掉它的目录，写 ``cgroup.kill``。
+* 守护者来不及收尾就消失时，每一生的守夜人收掉这一生：删掉它的目录，收掉边界里的进程（Linux 上写 ``cgroup.kill``）。
 * 观察者拥有自己的观察与等待；取消它们不影响守护者与 kernel。
 * kernel 里的变量与环境属于 kernel，随进程结束。这一生的历史属于这一生：重启、回收、守护者退出时删掉；进程自己退出时
   留到重启或回收。要留下，在那之前自己导出。
-* 格子与监视起的子进程，中断时由起它的一方收；它们都在这一生的 cgroup 里，这一生结束时一起收掉。
+* 格子与监视起的子进程，中断时由起它的一方收；它们都在这一生的边界里，这一生结束时一起收掉。

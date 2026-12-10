@@ -8,6 +8,16 @@ IPython kernel，Agent 经 MCP、命令行或 Python 句柄交格子、看一眼
 0.4.0 及以前（同步的 jupyter_client 桥、八个 MCP 工具，git 标签 `v0.1.0`–`v0.4.0`）是它重构之前的实现；设计文档里称作
 loommux 0.4，`docs/explanation/design.rst` 末尾说明它在哪里。
 
+## 平台
+
+主场景是 Linux：kernel 的每一生放进 systemd 用户实例的一个 scope（cgroup v2），要 systemd 用户实例在运行。macOS 有完整的
+译本（边界是进程组加以 kernel 为根的进程树），在 GitHub 托管的 macOS 26 机器上跑（`.github/workflows/macos.yml`）。Windows
+留了口：接口都在，拉起 kernel 时说还没有 Windows 的译本；眼下 `loommux serve` 在 Windows 上起来就停，卡在上游 Hypermorph 的
+信号处理。各平台怎样做、不承诺什么，以及 Windows 卡在哪里，见 `docs/explanation/platforms.rst`。
+
+Hypermorph、docparts 与圈点没有发布：在工作台之外装的 wheel 带着它们运行时要的那部分副本，元数据里只写第三方依赖
+（`docs/explanation/distribution.rst`）。
+
 ## 导入与运行
 
 ```python

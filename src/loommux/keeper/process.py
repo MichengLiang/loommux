@@ -237,7 +237,7 @@ class KernelProcess:
     async def _open_subshell(self) -> str:
         """在 control 通道上申请一个子壳，交回它的编号。子壳属于这一生：进程重启或退出，它随之不在。
 
-        control 通道上只有守护者自己就绪时问的这几个请求，一次一个（中断是信号，看板读 cgroup），读者也不读它，所以下一条
+        control 通道上只有守护者自己就绪时问的这几个请求，一次一个（中断是信号，看板读边界），读者也不读它，所以下一条
         回答就是它的；仍按父消息号核对，认错了宁可失败。
         """
 
@@ -331,5 +331,5 @@ async def _settled(pid: int) -> Boundary | None:
             await anyio.sleep(0.002)
         return None
     # 等到上界还没立起来：这一生的边界找不到，停下时收不了它，它派生的进程可能漏收（kernel 名与拉起号在上下文里）。
-    logs.event(_log, "kernel.scope_missing")
+    logs.event(_log, "kernel.boundary_missing")
     return None

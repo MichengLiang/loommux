@@ -75,6 +75,27 @@ def test_values_tables_only_name_fields_the_event_has() -> None:
         assert re.fullmatch(r"[a-z_]+(\.[a-z_]+)*", entry.name), entry.name
 
 
+def test_the_reasons_for_no_lifeline_are_exactly_the_ones_written_or_handed_back() -> None:
+    # lifeline 把平台交回的原因原样写成 lifeline.absent 的 why（in_kernel/lifeline.py）：写的是变量，上面那条扫不到它的取值。
+    # 取值表要恰好是源码里字面写下的，加上各平台 guard_life 交回的字面量：加一个平台、多一种原因，或哪个原因没人交回了，这里报。
+    written = {
+        keyword.value.value
+        for _, _, call in _events()
+        if isinstance(name := call.args[1], ast.Constant) and name.value == "lifeline.absent"
+        for keyword in call.keywords
+        if keyword.arg == "why" and isinstance(keyword.value, ast.Constant)
+    }
+    handed: dict[str, str] = {}
+    for path in sorted((SOURCE / "platforms").glob("*/in_kernel.py")):
+        for function in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(function, ast.FunctionDef) and function.name == "guard_life":
+                for node in ast.walk(function):
+                    if isinstance(node, ast.Return) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                        handed[node.value.value] = str(path.relative_to(SOURCE))
+    assert written and handed, "源码里没有写下的原因或平台交回的原因：扫法错了"
+    assert set(logs.CATALOG["lifeline.absent"].values["why"]) == written | handed.keys(), handed
+
+
 def _record(caplog: pytest.LogCaptureFixture) -> logging.LogRecord:
     [record] = caplog.records
     return record

@@ -108,7 +108,10 @@ class Notice:
 
 @dataclass(frozen=True)
 class WorkingDirectory:
-    """进程此刻的工作目录。不出自消息：读者在一格、一眼或一个监视结束时读 ``/proc/<进程号>/cwd``，在那个结束事件前面交来。"""
+    """进程此刻的工作目录。
+
+    不出自消息：读者在一格、一眼或一个监视结束时向平台问它（Linux 上读 ``/proc/<进程号>/cwd``），在那个结束事件前面交来。
+    """
 
     path: str
 

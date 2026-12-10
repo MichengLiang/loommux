@@ -430,7 +430,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 ``build`` 醒来那一页就是这个监视的输出；交这一格的调用就在等这个监视，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
 
-领来的 kernel 是守护者的孩子，不在这个 kernel 的 cgroup 里。上面那样不说组，它就是顶层的：名字是全局的，撞了是
+领来的 kernel 是守护者的孩子，不在这个 kernel 这一生的边界里。上面那样不说组，它就是顶层的：名字是全局的，撞了是
 ``NameTakenError``，它不随这个 kernel 回收，用完 ``await build.recycle()``。要它归自己，创建时说：
 
 .. code-block:: python
@@ -742,7 +742,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        None 时 kernel 里用不了 ``Kernels``。``loommux serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
    :param mcp: 挂在门上的 MCP 门，与交给 ``create_app`` 的是同一个对象。守护者在打开自己的对象以后进入它的会话管理，
        收 kernel 之前退出：各个会话先结束，松开它们的按住。
-   :param board_seconds: 看板读一轮 cgroup 的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
+   :param board_seconds: 看板读一轮边界的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
        面向人的节奏走。
 
 .. py:class:: loommux.keeper.daemon_object.Daemon

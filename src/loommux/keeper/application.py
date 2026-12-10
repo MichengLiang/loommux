@@ -75,7 +75,7 @@ async def daemon(
         None 时 kernel 里用不了 ``Kernels``。``loommux serve`` 交它自己的地址；IPython 里先开门，再绑 ``door.address``。
     :param mcp: 挂在门上的 MCP 门，与交给 ``create_app`` 的是同一个对象。守护者在打开自己的对象以后进入它的会话管理，
         收 kernel 之前退出：各个会话先结束，松开它们的按住。
-    :param board_seconds: 看板读一轮 cgroup 的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
+    :param board_seconds: 看板读一轮边界的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
         面向人的节奏走。
     """
 
