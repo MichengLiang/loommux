@@ -206,6 +206,10 @@ worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
 不取“``just check`` 里 docparts check 与页面检查同时跑”：页面检查的 ``vite build`` 写 ``src/loommux/browser``，源码包
 车道正读 ``src``。
 
+各平台译本自己的测试（``tests/platforms/macos``）不在门禁里：它们只在那个平台上跑，在装着 loommux 的环境里点名跑，那里没有 testguards。
+目录里有自己的 ``pytest.ini``，pytest 从参数往上找配置，先找到它就以那里为根，根 conftest 不加载；Linux 上根 conftest 的 ``collect_ignore``
+不收这个目录。门禁里替它们站岗的是按那个平台跑的类型检查（:doc:`platforms` 的“译本跟上原文”），它们自己的结论要等那个平台上的机器。
+
 单条时限 60 s，不变：2026-12-01 除旅程以外最慢的一条约 6 s。旅程那一条自己给 270 s（它的子进程 240 s），只防挂住：8 个
 worker 争用或只给两个核时它也要走完。
 
@@ -216,7 +220,8 @@ check 46 s，其中测试车道带覆盖率；浏览器 27 条 22 s）。``just 
 ## 覆盖率
 
 覆盖率只统计 ``src/loommux``，提供缺失路径的线索；门槛只防它悄悄往下掉。它只在门禁里量（``[tool.docparts] pytest`` 的
-``--cov``），平时的 ``just t``、``just test`` 不量。
+``--cov``），平时的 ``just t``、``just test`` 不量。别的平台的那一份（``platforms/macos``、``platforms/windows``）不算：它们在 Linux 上
+跑不到，证据在那个平台上自己的测试与按那个平台跑的类型检查（:doc:`platforms` 的“译本跟上原文”），算进来只会把这个数往下拉。
 
 kernel 里的代码（监视、``Outputs``、唤醒、开机文件）在 kernel 进程里跑，测试进程看不见。coverage 的
 ``patch = ["subprocess"]`` 让子进程也量（经 site-packages 里的 ``a1_coverage.pth``），但 kernel 最后收到的是 SIGKILL，数据来不及

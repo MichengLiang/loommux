@@ -15,6 +15,9 @@ import pytest
 # gates 是闸门：一格在 kernel 里等测试放行。
 pytest_plugins = ["testguards.tiers", "testguards.leaks", "testguards.residue", "keepers", "gates"]
 
+# 各平台译本自己的测试只在那个平台上点名跑，带着自己的 pytest 配置（tests/platforms/macos/pytest.ini）；Linux 的门禁不收它们。
+collect_ignore = ["platforms"]
+
 # 测试起的 kernel 趁活着写下覆盖数据的钩子（它的 sitecustomize 写着为什么）。
 _KERNEL_COVERAGE = str(Path(__file__).parent / "support" / "kernel_coverage")
 

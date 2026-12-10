@@ -108,8 +108,8 @@ enableReachabilityAnalysis = false
 # 不可达代码在模板项目中不单独报告，避免与旧分析行为产生噪声。
 reportUnreachable = "none"
 
-# 不用它换平台：按目录换 pythonPlatform 对 typeshed 里按平台写的条件不起作用（实测，basedpyright 1.40.2）；别的平台那一遍由命令行的
-# --pythonplatform 跑（tests/test_platforms.py）。
+# 不用它换平台：按目录换 pythonPlatform 对 typeshed 里按平台写的条件不起作用（实测，basedpyright 1.40.2）；别的平台那一遍由
+# tests/test_platforms.py 拿这一节的设置、换上那个平台另跑。
 executionEnvironments = []
 
 # ========================================
@@ -219,6 +219,9 @@ filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
 # 写路径，不写模块名：kernel 处理 .pth、开始量的时候，可编辑安装的路径还没加上 sys.path，按模块名量不到 kernel 里的代码
 # （docs/explanation/testing.rst 的“覆盖率”）。配置交给子进程时路径已经解析成绝对的，kernel 在测试的 tmp_path 里也量得到。
 source = ["src/loommux"]
+# 别的平台的那一份在 Linux 上跑不到：它们的证据是那个平台上自己的测试（tests/platforms/）与按那个平台跑的类型检查
+# （tests/test_platforms.py），算进来只会把 Linux 的覆盖率往下拉。kernel 与守护进程的工作目录不在项目里，所以前面写通配。
+omit = ["*/src/loommux/platforms/macos/*", "*/src/loommux/platforms/windows/*"]
 # 子进程也量：kernel、守护进程、命令行、旅程。kernel 最后收到的是 SIGKILL，还要 tests/support/kernel_coverage 的钩子趁它活着写下。
 patch = ["subprocess"]
 

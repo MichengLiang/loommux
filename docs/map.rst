@@ -453,7 +453,7 @@
 ``platforms/in_kernel.py`` [T]
    :F: kernel 进程向操作系统要的几样：接口，与选出本机的那一份。
    :A: InKernel, here
-   :R: → linux/in_kernel.py
+   :R: → linux/in_kernel.py, macos/in_kernel.py
    :R: ← environment.py, history.py, lifeline.py, in_kernel/logs.py, wakeup.py
    :S: ``-``
 
@@ -483,11 +483,11 @@
 ``linux/in_kernel.py`` [S]
    :F: Linux 上 kernel 进程向操作系统要的几样：原文。接口与每一项的意思在 ``platforms/in_kernel.py``。
    :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal, guard_life
-   :R: → warden.py
-   :R: ← platforms/in_kernel.py
+   :R: → linux/warden.py
+   :R: ← platforms/in_kernel.py, macos/in_kernel.py
    :S: ``-``
 
-``warden.py`` [T]
+``linux/warden.py`` [T]
    :F: Linux 的守夜人：守护者不在了，这一生自己收掉。
    :A: reap
    :R: → ``-``
@@ -507,7 +507,21 @@
    :F: macOS 上守护者向操作系统要的几样：译本。
    :A: ProcessGroup, enclose, boundary_of, settled, exit_descriptor, cwd, unstarted_reason
    :R: → linux/keeper.py
-   :R: ← platforms/keeper.py
+   :R: ← platforms/keeper.py, test_keeper.py
+   :S: ``-``
+
+``macos/in_kernel.py`` [S]
+   :F: macOS 上 kernel 进程向操作系统要的几样：译本。
+   :A: launched_environment, guard_life
+   :R: → linux/in_kernel.py, macos/warden.py
+   :R: ← platforms/in_kernel.py
+   :S: ``-``
+
+``macos/warden.py`` [S]
+   :F: macOS 的守夜人：守护者不在了，这一生自己收掉。
+   :A: reap
+   :R: → ``-``
+   :R: ← macos/in_kernel.py
    :S: ``-``
 
 ``macos/`` [T]
@@ -824,6 +838,29 @@
    :F: 在 IPython 里托管守护者：Hypermorph 的 Workbench 进入 ``loommux.daemon``（docs/how-to/host.rst）。
    :A: ``-``
    :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+## tests/platforms/macos
+
+``processes.py`` [T]
+   :F: macOS 的测试按记号认进程、有界地等：测试起的“kernel”派生以秒数为记号的进程，收没收掉看它们还在不在。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_in_kernel.py`` [S]
+   :F: macOS 上 kernel 一侧的译本与守夜人：在 macOS 上真跑。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_keeper.py`` [S]
+   :F: macOS 上守护者一侧的译本（``platforms/macos/keeper.py``）：在 macOS 上真跑。
+   :A: ``-``
+   :R: → macos/keeper.py
    :R: ← ``-``
    :S: ``-``
 

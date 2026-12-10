@@ -42,8 +42,9 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
    * - basedpyright 1.40.2（实测）：模块可以当 Protocol 的实现；``if``/``elif`` 的 ``sys.platform`` 被当成静态条件，``match`` 不被；
        命令行 ``--pythonplatform Darwin``、``Windows`` 能按那个平台查，漏了接口里的一项当场报出；``executionEnvironments`` 按目录换
        ``pythonPlatform`` 对 typeshed 里按平台写的条件不起作用；不写 ``pythonPlatform`` 时按 ``All`` 查，各平台的接口都当作存在；ABC 漏了
-       方法要到实例化时才报
-     - 每个平台的那一份声明成接口的实现，门禁按三个平台各跑一遍类型检查：没有 Mac，Linux 上也知道译本跟没跟上
+       方法要到实例化时才报；命令行点名的文件落在配置的 ``exclude`` 里也不查（“No source files found”，0 错）
+     - 每个平台的那一份声明成接口的实现，门禁按三个平台各跑一遍类型检查：没有 Mac，Linux 上也知道译本跟没跟上。别的平台那一遍另写一份
+       配置，数一数查了几份
    * - jupyter_client 8.10（读码）：POSIX 上拉起 kernel 时开新会话，进程组号就是 kernel 的进程号，停 kernel 对进程组 SIGKILL；
        Windows 上 ``JPY_PARENT_PID`` 是父进程的句柄，中断走 ``JPY_INTERRUPT_EVENT`` 事件句柄，``close_fds=False``；kernel provisioner 管拉起、
        发信号、杀、等与清理，可它在 POSIX 上发信号偏好 ``killpg``
@@ -163,8 +164,10 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 ### 译本跟上原文：类型检查按平台各跑一遍
 
 门禁里 basedpyright 按每个平台各跑一遍。按 Linux 查的是门禁的类型检查车道：``pyproject.toml`` 写明 ``pythonPlatform = "Linux"``（不写就按
-``All`` 查，什么平台的接口都当作存在，查不出误用），排除另外两个平台的那一份。别的平台由 ``tests/test_platforms.py`` 以 ``--pythonplatform``
-各跑一遍，查核心与那个平台的那一份。每一遍里，选择处的 ``here: 接口 = native`` 就是一致性检查：原文的接口加了一项、哪一份没跟上，Linux 上的
+``All`` 查，什么平台的接口都当作存在，查不出误用），排除另外两个平台的那一份。别的平台由 ``tests/test_platforms.py`` 各跑一遍：拿 pyproject
+的设置换上那个平台，点名核心、那个平台的那一份与它自己的测试（``tests/platforms/macos``），写成一份临时配置再跑。不在项目里直接点名：落在
+``exclude`` 里的文件点名了也不查，那个平台的那一份正被它排除，查不到也是 0 错；所以这条测试还数一数查了几份。每一遍里，选择处的
+``here: 接口 = native`` 就是一致性检查：原文的接口加了一项、哪一份没跟上，Linux 上的
 门禁当场不过（loommux#029 实测）。核心代码误用了只有某个平台才有的接口（``os.pidfd_open``、``signal.SIGUSR1``），别的平台那几遍也会报出来。
 
 
@@ -182,14 +185,19 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 * 等退出：kqueue 登记 ``KQ_FILTER_PROC`` 与 ``KQ_NOTE_EXIT``，kqueue 的描述符本身可以等，只看不收。
 * 工作目录：psutil。
 * 拉起时的环境：``sysctl`` 的 ``KERN_PROCARGS2``，以标准库的 ctypes 读，与 ``/proc/self/environ`` 是同一样东西。
-* 守夜人：kqueue 等守护者退出（先登记、再核对父进程仍是守护者，与 Linux 先开 pidfd 再核对同一个道理），然后删掉这一生的目录，收掉 kernel 的
-  进程组与进程树（脚本里用 ``ps`` 列出进程）。起来以后同样关掉 ipykernel 的父进程轮询：守夜人收的时候 kernel 还活着，它的后代还认得出。
+* 守夜人：kernel 开机时先核对自己是自己进程组的组长，不是就不起，轮询照旧：守夜人收的时候对这个组发 SIGKILL，认错了组，收掉的可能是
+  终端。再核对父进程仍是守护者，不是就当场收。kqueue 不随 fork 传下去，登记与登记以后的核对都由守夜人自己做：登记守护者与 kernel 两个的
+  退出，再核对自己的父进程仍是 kernel、kernel 的父进程仍是守护者（与 Linux 先开 pidfd 再核对同一个道理）。守护者先退出，它删掉这一生的
+  目录，收掉 kernel 的进程树与进程组（脚本里用 ``ps`` 列出进程）。kernel 先退出，它跟着退出，剩下的归守护者收：它是 kernel 的子进程、又在
+  自己的会话里，kernel 一死就过继给了 launchd，守护者的边界认不出它，留着只会等到守护者退出，再按一个可能已被复用的进程号去收。守夜人起来
+  以后同样关掉 ipykernel 的父进程轮询：守夜人收的时候 kernel 还活着，它的后代还认得出。
 
 不承诺的：用新会话逃出进程组、又在收之前过继给 launchd 的进程，例如 kernel 自己先死了，它用新会话起的后代就认不出了。守护者临时目录下
 的套接字路径要短于 104 字节（估算约 87）。
 
-macOS 上没有跑过：译本的证据是它自己的测试与 CI 上在 macOS 机器里装 wheel 的冒烟（loommux#029、loommux#030），Linux 上的类型检查守着它与
-原文的接口一致。
+macOS 上没有跑过：译本的证据是它自己的测试与 CI 上在 macOS 机器里装 wheel 的冒烟（loommux#029、loommux#030），Linux 上按 Darwin 跑的类型
+检查守着它与原文的接口一致、它与它的测试只用 macOS 有的接口。它自己的测试在 ``tests/platforms/macos``，带自己的 ``pytest.ini``，只在 macOS 上
+点名跑；门禁不收它们（:doc:`testing` 的“门禁”）。
 
 
 ## Windows：留好的口

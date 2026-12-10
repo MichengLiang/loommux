@@ -136,7 +136,8 @@
 * 公开名字只在存根里写一次，不与子模块撞名，每一个都取得到。
 
 还有一道不是 import 图看得见的：basedpyright 按每个平台各跑一遍。按 Linux 的是门禁的类型检查车道（``pyproject.toml`` 写明
-``pythonPlatform = "Linux"``），别的平台由 ``tests/test_platforms.py`` 以 ``--pythonplatform`` 跑，现在是 Darwin，Windows 那一遍随它的那一份。
+``pythonPlatform = "Linux"``），别的平台由 ``tests/test_platforms.py`` 照同一份设置换上那个平台跑，连同那个平台自己的测试，现在是 Darwin，
+Windows 那一遍随它的那一份。
 每个平台的那一份声明成接口的实现，哪一份漏了接口里的一项，或者核心代码用了只有某个平台才有的接口，Linux 上的门禁就不过
 （:doc:`platforms` 的“译本跟上原文”）。
 

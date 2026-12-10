@@ -50,6 +50,8 @@ class InKernel(Protocol):
 
 if sys.platform == "linux":
     from loommux.platforms.linux import in_kernel as native
+elif sys.platform == "darwin":
+    from loommux.platforms.macos import in_kernel as native
 else:
     raise ImportError(f"loommux 还没有 {sys.platform} 的译本（loommux#029）")
 

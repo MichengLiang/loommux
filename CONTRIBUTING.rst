@@ -297,6 +297,7 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 loommux 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
 守护者的解释器启动，经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）。主场景是 Linux（WSL2）；macOS 有译本，
 Windows 留了口，碰操作系统的代码住在 ``platforms/``（:doc:`/explanation/platforms`）。
+macOS 的译本自己的测试在 macOS 上、装着 loommux、pytest 与 pytest-timeout 的环境里点名跑：``pytest tests/platforms/macos``。
 
 ## 仓库
 
