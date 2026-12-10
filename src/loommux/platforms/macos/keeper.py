@@ -73,9 +73,11 @@ class ProcessGroup:
             os.killpg(self._root, signal.SIGKILL)
 
     def usage(self) -> tuple[int, int] | None:
-        """此刻成员的常驻内存合计与 CPU 累计微秒；一个成员都不剩时为 None。
+        """此刻成员的常驻内存合计（rss）与 CPU 累计微秒；一个成员都不剩时为 None。
 
-        内存取 rss。uss 在 macOS 上对同用户的进程也读得到（CI 的 macOS 26 实测），换不换口径见 :ref:`macOS 的译本`。
+        rss 走 ``proc_pidinfo``，同用户的进程在开着 SIP 的 Mac 上也读得到。uss 更贴近原文的工作集，可它要 ``task_for_pid``：开着 SIP 时
+        读不到的成员会被悄悄少算，成员 exec 或退出途中 psutil 还会抛 ``RuntimeError``（platforms 一篇的“考虑过、因何不取”）。代价是每个
+        成员都在用的共享库各算一遍，比原文偏多，一个进程约 9 MB（:ref:`macOS 的译本`）。
         """
 
         resident = 0

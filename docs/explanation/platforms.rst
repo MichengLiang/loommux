@@ -179,10 +179,10 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 * 边界：jupyter_client 拉起时已经开新会话，进程组就是这一生的边界，再加上此刻以 kernel 为根的进程树（psutil）：用新会话起任务的工具
   （例如 shellwork 的作业）逃出了进程组，仍在 kernel 名下。就绪以后核对 kernel 是它自己进程组的组长、不是守护者的进程组。只认不早于 kernel
   拉起的进程：kernel 不在以后，它的进程号可能被别的进程用上。收掉是对这两样的并集逐个发 SIGKILL，再对进程组发一次。读用量是它们的内存与
-  CPU 合计：内存取 rss（原先担心 uss 要额外的权限；CI 的 macOS 26 上对同用户的进程读得到，一个占 64 MB 的子进程 rss 81.9 MB、uss 72.5 MB，
-  换不换口径另定）；CPU 记住退出的成员最后一次读到的用量，累计才与
-  cgroup 的 ``usage_usec`` 一样单调，看板两轮之差不会是负数。拉起不经过别的工具：argv 原样，就绪以后边界立刻认得出，拉起失败时没有另一个
-  工具的原话。
+  CPU 合计。内存取 rss：它走 ``proc_pidinfo``，同用户的进程在开着 SIP 的 Mac 上也读得到。代价是每个成员都在用的共享库各算一遍，比原文的
+  工作集（与 PSS 只差十几 MiB）偏多：CI 上一个占 64 MB 的子进程 rss 81.9 MB、uss 72.5 MB，一个进程约多 9 MB。不取 uss 的理由在
+  “考虑过、因何不取”。CPU 记住退出的成员最后一次读到的用量，累计才与 cgroup 的 ``usage_usec`` 一样单调，看板两轮之差不会是负数。拉起不经过
+  别的工具：argv 原样，就绪以后边界立刻认得出，拉起失败时没有另一个工具的原话。
 * 等退出：kqueue 登记 ``KQ_FILTER_PROC`` 与 ``KQ_NOTE_EXIT``，kqueue 的描述符本身可以等，只看不收。
 * 工作目录：psutil。
 * 拉起时的环境：``sysctl`` 的 ``KERN_PROCARGS2``，以标准库的 ctypes 读，与 ``/proc/self/environ`` 是同一样东西。venv 的 ``bin/python`` 在
@@ -266,6 +266,12 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 
 **macOS 不起守夜人，只靠 ipykernel 的父进程轮询。**kernel 会退出，它用新会话起的任务（例如 shellwork 的作业）一直挂着；kqueue 能等任意
 同用户进程退出，守夜人在 macOS 的边界上做得到。
+
+**macOS 的看板内存取 uss。**uss 是成员独占、收掉就还回来的那部分，比 rss 贴近原文的工作集，可它要 ``task_for_pid`` 拿到成员的 task：
+开着 SIP 时苹果平台程序（``/bin/sleep`` 之类）谁都拿不到，同用户的进程还要看开发者模式，读不到时看板悄悄少算。CI 那台读得到 uss，是因为
+它关着 SIP、开着开发者模式（``csrutil status``、``DevToolsSecurity -status`` 实测），推不到普通的 Mac 上。第二个理由：成员 exec 或退出途中，
+psutil 7.2.2 逐段走内存区域的 ``mach_vm_region`` 失败，抛 ``RuntimeError``，不换成 ``NoSuchProcess``（``psutil/arch/osx/proc.c``）；CI 上
+试改的那一次撞上了，它从 ``usage()`` 冒出去，看板的来源随之坏掉（loommux#031）。
 
 **模块按功能起名（life、guard）。**``guard`` 撞上 Hypermorph 的 ``@guard``，``life`` 撞上 Hypermorph 的 ``ObjectLife`` 与看板读数的 ``Life``；
 照用它的那一处起名，与按进程分包一致。
