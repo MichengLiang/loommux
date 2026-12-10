@@ -26,7 +26,7 @@ just = local["just"].with_cwd(kw)
 # root=kw：引用处只在这个项目里找。工作区里别的项目也可能引用同一个上游链接，它们修好以后要改的不归这里。
 %run /home/t103o/workbench/.aktant/notifications/upstream.py
 上游 = watch(
-    # in_kernel/wakeup.py 的唤醒描述符是为它写的绕路：上游登记了 set_wakeup_fd，就删掉 in_kernel/wakeup.py 与它的 --ext。
+    # in_kernel/wakeup.py 的唤醒描述符是为它写的绕路：上游登记了 set_wakeup_fd，就删掉 in_kernel/wakeup.py、它的 --ext 与平台的 wake_on_signal。
     "https://github.com/ipython/ipykernel/issues/881",
     # 设计文档“边界”：前台的 anyio.run_process 中断不下来；修好就改那一条边界。
     "https://github.com/agronholm/anyio/issues/1518",

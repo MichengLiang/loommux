@@ -3,7 +3,7 @@
 作为第一个开机扩展加载（``--ext loommux.in_kernel.logs``），后面几个扩展说的话与崩溃都接得住（:doc:`/explanation/logs`）。
 
 不走 stderr：kernel 里的 ``sys.stderr`` 是 ipykernel 的 ``OutStream``，写进去的进了格子的输出；写 fd 2 又被 ipykernel 的
-fd 捕获收进格子输出。所以守护者开一根管道、写端经 ``pass_fds`` 交过来，fd 号与级别在环境里。
+fd 捕获收进格子输出。所以守护者开一根管道、写端交过来（怎样交由平台定，Linux 上经 ``pass_fds``），它的值与级别在环境里。
 
 出口只挂在 ``loommux`` 这一支 logger 上，不往上传，根不碰：根是使用者的。根上有了处理器，使用者在格子里写的
 ``logging.basicConfig`` 就悄悄不生效，他自己的 ``logging.info`` 也会流进守护者的日志，而那是格子的内容。
@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import logging
 import os
-import select
 import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from loommux.contract import logs
 from loommux.contract.names import LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, NAME_VARIABLE
+from loommux.platforms.in_kernel import native
 
 if TYPE_CHECKING:
     from IPython.core.interactiveshell import InteractiveShell
@@ -65,8 +65,7 @@ class _Pipe(logging.Handler):
 
     def _finish(self, rest: bytes) -> None:
         while rest:
-            _, ready, _ = select.select([], [self._descriptor], [], 1)
-            if not ready:
+            if not native.wait_writable(self._descriptor, 1):
                 return
             try:
                 rest = rest[os.write(self._descriptor, rest) :]
@@ -92,10 +91,8 @@ def _hooked(previous: _Hook) -> _Hook:
 
 def load_ipython_extension(_shell: InteractiveShell) -> None:
     # 读完就从环境里拿掉：使用者的子进程不继承这根管道（写端也设成不可继承），环境里也就不该留着它的号。
-    descriptor = int(os.environ.pop(LOG_FD_VARIABLE))
+    descriptor = native.log_descriptor(os.environ.pop(LOG_FD_VARIABLE))
     level = os.environ.pop(LOG_LEVEL_VARIABLE)
-    os.set_inheritable(descriptor, False)
-    os.set_blocking(descriptor, False)
     own = logging.getLogger("loommux")
     own.addHandler(_Pipe(descriptor, f"kernel {os.environ[NAME_VARIABLE]}"))
     own.setLevel(level)

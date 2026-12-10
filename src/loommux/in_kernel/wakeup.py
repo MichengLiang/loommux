@@ -3,8 +3,8 @@
 异步格子执行时，ipykernel 用一个 Python 层的处理函数把 SIGINT 变成一次取消。Python 的信号处理函数只在主线程执行
 字节码时运行，而这时主线程睡在事件循环的等待里；kernel 没有登记唤醒描述符，信号叫不醒它，中断要等别的事情把循环
 叫醒才生效（:ref:`中断只打前台`；上游 https://github.com/ipython/ipykernel/issues/881 修好以后，
-这个扩展连同它的 ``--ext`` 就删掉）。这里做 asyncio 的 ``add_signal_handler`` 做的那件事：一对 socket，写端登记为
-唤醒描述符，读端挂在事件循环上，读到的字节丢掉。
+这个扩展连同它的 ``--ext`` 与平台的 ``wake_on_signal`` 就删掉）。怎样叫醒是平台的事（Linux 上做 asyncio 的
+``add_signal_handler`` 做的那件事）；这里定在哪个线程、什么时候登记。
 
 它不改任何信号的处理方式。kernel 空闲时 SIGINT 是忽略，唤醒描述符收不到东西。
 """
@@ -12,17 +12,17 @@
 from __future__ import annotations
 
 import asyncio
-import signal
-import socket
 import threading
 from typing import TYPE_CHECKING
+
+from loommux.platforms.in_kernel import native
 
 if TYPE_CHECKING:
     from IPython.core.interactiveshell import InteractiveShell
 
 
-# 一个 kernel 进程只有一个 shell、一个主线程的事件循环：唤醒的两端放在这里，不挂到 shell 上它没有的属性里。
-_ENDS: list[socket.socket] = []
+# 一个 kernel 进程只有一个 shell、一个主线程的事件循环：平台交回要留住的东西放在这里，不挂到 shell 上它没有的属性里。
+_ENDS: list[object] = []
 
 
 def load_ipython_extension(shell: InteractiveShell) -> None:
@@ -35,12 +35,7 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
         if threading.current_thread() is not threading.main_thread():
             return
         shell.events.unregister("pre_run_cell", register)
-        receive, send = socket.socketpair()
-        receive.setblocking(False)
-        send.setblocking(False)
-        asyncio.get_running_loop().add_reader(receive.fileno(), receive.recv, 4096)
-        signal.set_wakeup_fd(send.fileno(), warn_on_full_buffer=False)
-        # 两端随这个进程活着：socket 对象被回收就会关掉描述符，唤醒随之失效。
-        _ENDS.extend((receive, send))
+        # 平台交回的东西随这个进程活着：被回收就会关掉描述符，唤醒随之失效。
+        _ENDS.extend(native.wake_on_signal(asyncio.get_running_loop()))
 
     shell.events.register("pre_run_cell", register)

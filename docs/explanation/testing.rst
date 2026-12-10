@@ -236,7 +236,8 @@ kernel 里的代码（监视、``Outputs``、唤醒、开机文件）在 kernel 
   不带值的 ``--cov``，照配置量，不写 ``--cov=loommux``。
 * 钩子里不调 ``save()``：coverage 7.16 第一次写数据文件时把当时内容的哈希钉进文件名，合并按它去重，之后写进去的被悄悄
   丢掉（实测“Combined 19 files, skipped 85”）。
-* 守夜人以 ``python -I -S`` 运行，不处理 ``.pth``，量不到它（``in_kernel/lifeline.py`` 的 66% 来自测试进程里直接调它的部分）。
+* 守夜人以 ``python -I -S`` 运行，不处理 ``.pth``，量不到它（``platforms/linux/warden.py`` 量到的只有 kernel 进程里直接调
+  ``reap`` 的部分）。
 
 门槛 94：比实测的最低一次低一个半点，留给 SIGKILL 前丢的那几行。去掉钩子时合计 84.64%，门禁以覆盖率不足失败（实测）。
 

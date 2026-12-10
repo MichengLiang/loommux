@@ -703,7 +703,7 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
   scope，或与守护者的 cgroup 相同时，什么都不做。这一生的目录是连接文件所在的目录（套接字、连接文件、历史库）。
 * ``os.pidfd_open`` 守护者，再核对 ``os.getppid()`` 仍是守护者。打不开（进程已经不在）或核对不成立：删掉这一生的目录，
   守护者的临时目录空了也删掉，再对 cgroup 写 ``cgroup.kill``。
-* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``loommux/in_kernel/lifeline.py`` 这个文件，参数是 pidfd、
+* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``loommux/platforms/linux/warden.py`` 这个文件，参数是 pidfd、
   cgroup 目录与这一生的目录；pidfd 经 ``pass_fds`` 交给它，标准输入输出接 ``/dev/null``。kernel 随即关掉自己那份 pidfd。
   拉起以后才把 ``app.poller`` 设为 None：ipykernel 自己的父进程轮询不再启动。没拉起来时什么都不改。
 * 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录、空了的守护者临时目录，最后对 cgroup 写 ``cgroup.kill``

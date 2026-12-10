@@ -303,7 +303,15 @@ forbidden_modules = ["anyio", "hypermorph", "jupyter_client", "ipykernel", "IPyt
 name = "kernel 里不认识平台的守护者一侧：那一侧可以带 psutil"
 type = "forbidden"
 source_modules = ["loommux.in_kernel"]
-forbidden_modules = ["loommux.platforms.keeper", "loommux.platforms.linux.keeper"]
+forbidden_modules = ["loommux.platforms.keeper", "loommux.platforms.*.keeper"]
+
+# kernel 有开机预算，kernel 里的代码不带守护者的依赖：平台的 kernel 那一侧与守夜人（-I -S 运行，site-packages 不在路径上）只用标准库。
+# 第三方的异步框架、Jupyter、Hypermorph 与门的库，上面“平台只认操作系统”那条已经对整个 platforms 禁了。
+[[tool.importlinter.contracts]]
+name = "平台的 kernel 一侧只用标准库：不碰 psutil 等第三方"
+type = "forbidden"
+source_modules = ["loommux.platforms.in_kernel", "loommux.platforms.*.in_kernel", "loommux.platforms.*.warden"]
+forbidden_modules = ["psutil", "zmq", "tornado", "traitlets", "tiktoken", "lazy_loader", "httpx"]
 
 [[tool.importlinter.contracts]]
 name = "观察者与门不碰操作系统"

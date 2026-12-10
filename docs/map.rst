@@ -230,7 +230,7 @@
 ``in_kernel/logs.py`` [S]
    :F: kernel 里：loommux 自己的记录写成 JSON 一行，经守护者给的专用管道汇进守护者那一条流。
    :A: OWN, load_ipython_extension
-   :R: → contract/logs.py, names.py
+   :R: → contract/logs.py, names.py, platforms/in_kernel.py
    :R: ← test_logs.py
    :S: ``-``
 
@@ -258,7 +258,7 @@
 ``environment.py`` [T]
    :F: kernel 里：子进程的环境不替程序上色，分页写明，作为 IPython 扩展加载（``--ext loommux.in_kernel.environment``）。
    :A: load_ipython_extension
-   :R: → ``-``
+   :R: → platforms/in_kernel.py
    :R: ← ``-``
    :S: ``-``
 
@@ -272,14 +272,14 @@
 ``history.py`` [M]
    :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
    :A: READ_SECONDS, Outputs, load_ipython_extension
-   :R: → delivery.py, contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py
+   :R: → delivery.py, contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py, platforms/in_kernel.py
    :R: ← ``-``
    :S: ``-``
 
-``lifeline.py`` [S]
-   :F: kernel 里：守护者不在了，这一生自己收掉。
+``lifeline.py`` [T]
+   :F: kernel 里：守护者不在了，这一生自己收掉，作为 IPython 扩展加载（``--ext loommux.in_kernel.lifeline``）。
    :A: load_ipython_extension
-   :R: → contract/logs.py
+   :R: → contract/logs.py, platforms/in_kernel.py
    :R: ← ``-``
    :S: ``-``
 
@@ -307,7 +307,7 @@
 ``wakeup.py`` [T]
    :F: kernel 里：让 SIGINT 叫醒事件循环，作为 IPython 扩展加载（``--ext loommux.in_kernel.wakeup``）。
    :A: load_ipython_extension
-   :R: → ``-``
+   :R: → platforms/in_kernel.py
    :R: ← ``-``
    :S: ``-``
 
@@ -450,6 +450,13 @@
 
 ## src/loommux/platforms
 
+``platforms/in_kernel.py`` [T]
+   :F: kernel 进程向操作系统要的几样：接口，与选出本机的那一份。
+   :A: InKernel, here
+   :R: → linux/in_kernel.py
+   :R: ← environment.py, history.py, lifeline.py, in_kernel/logs.py, wakeup.py
+   :S: ``-``
+
 ``platforms/keeper.py`` [T]
    :F: 守护者进程向操作系统要的几样：接口，与选出本机的那一份。
    :A: Boundary, Keeper, here
@@ -471,6 +478,20 @@
    :A: SCOPE, Scope, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, transport, hand_over, unstarted_reason, dump_stacks_on_request
    :R: → ``-``
    :R: ← platforms/keeper.py, test_board.py, test_lifeline.py, test_reaping.py
+   :S: ``-``
+
+``linux/in_kernel.py`` [S]
+   :F: Linux 上 kernel 进程向操作系统要的几样：原文。接口与每一项的意思在 ``platforms/in_kernel.py``。
+   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal, guard_life
+   :R: → warden.py
+   :R: ← platforms/in_kernel.py
+   :S: ``-``
+
+``warden.py`` [T]
+   :F: Linux 的守夜人：守护者不在了，这一生自己收掉。
+   :A: reap
+   :R: → ``-``
+   :R: ← linux/in_kernel.py
    :S: ``-``
 
 ``linux/`` [T]

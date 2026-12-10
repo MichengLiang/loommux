@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import queue
 import sqlite3
 import threading
@@ -30,6 +29,7 @@ from loommux.contract import delivery, logs, segments
 from loommux.contract.events import CellFinished, CellOutput
 from loommux.contract.translator import Message, Translator
 from loommux.in_kernel import sideband
+from loommux.platforms.in_kernel import native
 
 if TYPE_CHECKING:
     from ipykernel.zmqshell import ZMQInteractiveShell
@@ -169,7 +169,7 @@ def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
     ).start()
     # IPython 导入 IPython.core.history 时登记了 fork 之前停保存线程的钩子；before 钩子按登记的逆序调用，这一个登记得晚，
     # 先跑：输入写下以后，IPython 再停线程。上游修好（https://github.com/ipython/ipython/issues/15495）就删掉它。
-    os.register_at_fork(before=_write_inputs(history))
+    native.before_fork(_write_inputs(history))
     # %who 不列它：它属于 kernel，不是使用者的东西。
     shell.push({"Outputs": Outputs(inbox, history)}, interactive=False)
 
