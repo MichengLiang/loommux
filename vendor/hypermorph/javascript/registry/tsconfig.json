@@ -1,0 +1,10 @@
+// 只为 node 测试：tsx 照这里的 jsx 把 live/*.tsx 编成自动运行时（react/jsx-runtime），组件源码不必 import React。
+// 类型检查不读它，registry 的类型由装进页面以后页面工程的 tsc 检查。
+// 组件引的 shadcn 原子（@/components/ui/*）在应用里才有，测试里换成 test/ui.tsx 的替身：测的是谁被选中、嵌套怎样走，不是原子的样子。
+{
+  "compilerOptions": {
+    "target": "ES2024", "module": "NodeNext", "moduleResolution": "NodeNext",
+    "jsx": "react-jsx", "strict": true, "noEmit": true,
+    "paths": { "@/components/ui/*": ["./test/ui.tsx"] }
+  }
+}

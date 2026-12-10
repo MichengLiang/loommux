@@ -1,0 +1,23 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "workspaces": {
+    "workbench/inspector/web": {
+      // 同步工具由仓库的 justfile 与 Python 门禁调用，Knip 无法从 JS import 图发现这个入口。
+      "entry": ["scripts/vendor.mjs"],
+    },
+  },
+  "ignore": [
+    "workbench/inspector/web/src/components/ui/**",
+    "workbench/inspector/web/src/components/live/**",
+    "workbench/inspector/browser/**",
+    "workbench/inspector/web/src/pages/_template/**",
+    // 壳的副本整批带来它；检查器的地址还带着打开的面板，组合根用自己的 src/route.ts（壳的副本不改，也不挑着拷）。
+    "workbench/inspector/web/src/shell/use-hash-route.ts",
+  ],
+  "ignoreIssues": {
+    "workbench/inspector/web/src/components/ui/**": ["exports", "types"],
+    // 进货的 ReUI 组件把整套 API 拷进来，用哪些由我们挑（同 reui-poc 的 knip 配置）；整个文件没人用照样报。
+    "workbench/inspector/web/src/components/reui/**": ["exports", "types"],
+    "workbench/inspector/web/src/components/live/**": ["exports", "types"],
+  },
+}

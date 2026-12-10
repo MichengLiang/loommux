@@ -1,0 +1,11 @@
+/*
+  应用自己的样式入口：先引进壳的样式（app.css 是从 reui-poc 拷来的副本，不改），再补这个应用的组件要的东西。
+
+  标了文法的文字由 streamdown 排版（components/live/grammar.tsx）。它的类名写在 node_modules 里的 dist 中，Tailwind 的
+  自动扫描不进 node_modules，不写这几行，排版与高亮用的类就不会生成。
+*/
+@import './app.css';
+
+@source '../node_modules/streamdown/dist/*.js';
+@source '../node_modules/@streamdown/code/dist/*.js';
+@source '../node_modules/@streamdown/cjk/dist/*.js';

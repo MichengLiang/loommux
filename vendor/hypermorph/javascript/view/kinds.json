@@ -1,0 +1,20 @@
+[
+  "toggle",
+  "choice",
+  "range",
+  "number",
+  "text",
+  "log",
+  "file",
+  "time",
+  "date",
+  "duration",
+  "link",
+  "collection",
+  "tuple",
+  "mapping",
+  "record",
+  "optional",
+  "union",
+  "unknown"
+]

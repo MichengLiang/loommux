@@ -1,0 +1,931 @@
+{
+  "$defs": {
+    "Content": {
+      "description": "一份字节的引用：内容仓按 ``sha256`` 找到它，``media_type`` 说它是什么。",
+      "format": "content",
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "media_type": {
+          "$ref": "#/$defs/MediaType"
+        }
+      },
+      "required": [
+        "sha256",
+        "size",
+        "media_type"
+      ],
+      "title": "Content",
+      "type": "object"
+    },
+    "DescriptorMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "object_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Object Id"
+        },
+        "life": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LifeMessage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "qualname": {
+          "title": "Qualname",
+          "type": "string"
+        },
+        "module": {
+          "title": "Module",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "docstring": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Docstring"
+        },
+        "explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Explanation"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/FieldMessage"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/MethodMessage"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "errors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "schema_definitions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonSchemaValue"
+          },
+          "title": "Schema Definitions",
+          "type": "object"
+        },
+        "cold": {
+          "default": false,
+          "title": "Cold",
+          "type": "boolean"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object_id",
+        "name",
+        "qualname",
+        "module",
+        "fields",
+        "commands",
+        "contract"
+      ],
+      "title": "DescriptorMessage",
+      "type": "object"
+    },
+    "ErrorMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "identifier": {
+          "title": "Identifier",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "arguments": {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Arguments",
+          "type": "array"
+        },
+        "data": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Data",
+          "type": "object"
+        },
+        "phase": {
+          "enum": [
+            "admission",
+            "execution",
+            "input",
+            "delivery"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "executed": {
+          "title": "Executed",
+          "type": "boolean"
+        },
+        "committed": {
+          "title": "Committed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "identifier",
+        "message",
+        "arguments",
+        "data",
+        "phase",
+        "executed",
+        "committed"
+      ],
+      "title": "ErrorMessage",
+      "type": "object"
+    },
+    "FieldMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "update_mode": {
+          "enum": [
+            "replace",
+            "append",
+            "collection",
+            "mapping"
+          ],
+          "title": "Update Mode",
+          "type": "string"
+        },
+        "metadata": {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Metadata",
+          "type": "array"
+        },
+        "default": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        },
+        "value_schema": {
+          "$ref": "#/$defs/JsonSchemaValue"
+        },
+        "kept": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeptMessage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "resident": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResidentMessage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "update_mode",
+        "value_schema"
+      ],
+      "title": "FieldMessage",
+      "type": "object"
+    },
+    "JsonSchemaValue": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "type": "object"
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "KeptMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "survives": {
+          "enum": [
+            "process",
+            "power"
+          ],
+          "title": "Survives",
+          "type": "string"
+        },
+        "may_lose": {
+          "title": "May Lose",
+          "type": "number"
+        }
+      },
+      "required": [
+        "survives",
+        "may_lose"
+      ],
+      "title": "KeptMessage",
+      "type": "object"
+    },
+    "LifeMessage": {
+      "additionalProperties": false,
+      "description": "一个身份的一生：发号的 Runtime 的标记与它里面打开的次序；同一个 Runtime 里按次序比先后，否则只比相等。",
+      "properties": {
+        "runtime": {
+          "title": "Runtime",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 1,
+          "title": "Order",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "runtime",
+        "order"
+      ],
+      "title": "LifeMessage",
+      "type": "object"
+    },
+    "MediaType": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}$",
+      "type": "string"
+    },
+    "MethodMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parameters": {
+          "items": {
+            "$ref": "#/$defs/ParameterMessage"
+          },
+          "title": "Parameters",
+          "type": "array"
+        },
+        "return_type": {
+          "title": "Return Type",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "docstring": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Docstring"
+        },
+        "explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Explanation"
+        },
+        "returns": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Returns"
+        },
+        "raises": {
+          "items": {
+            "$ref": "#/$defs/RaisedMessage"
+          },
+          "title": "Raises",
+          "type": "array"
+        },
+        "return_schema": {
+          "$ref": "#/$defs/JsonSchemaValue"
+        },
+        "irreversible": {
+          "default": false,
+          "title": "Irreversible",
+          "type": "boolean"
+        },
+        "modifies": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Modifies"
+        },
+        "caller": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParameterMessage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "parameters",
+        "return_type",
+        "return_schema"
+      ],
+      "title": "MethodMessage",
+      "type": "object"
+    },
+    "ObjectEventMessage": {
+      "additionalProperties": false,
+      "description": "一份观察里的一项对象事件：``snapshot`` 与 ``update`` 带帧，``closed`` 与 ``removed`` 只带身份与一生。",
+      "properties": {
+        "object_id": {
+          "title": "Object Id",
+          "type": "string"
+        },
+        "life": {
+          "$ref": "#/$defs/LifeMessage"
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotMessage"
+            },
+            {
+              "$ref": "#/$defs/UpdateMessage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame"
+        }
+      },
+      "required": [
+        "object_id",
+        "life"
+      ],
+      "title": "ObjectEventMessage",
+      "type": "object"
+    },
+    "ParameterMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "default": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        },
+        "metadata": {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Metadata",
+          "type": "array"
+        },
+        "value_schema": {
+          "$ref": "#/$defs/JsonSchemaValue"
+        },
+        "options_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Options From"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "kind",
+        "required",
+        "value_schema"
+      ],
+      "title": "ParameterMessage",
+      "type": "object"
+    },
+    "RaisedMessage": {
+      "additionalProperties": false,
+      "description": "命令说明里写下的一种拒绝：异常名（没写时为 null）与那一条的原文。",
+      "properties": {
+        "type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Type"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "description"
+      ],
+      "title": "RaisedMessage",
+      "type": "object"
+    },
+    "RemoveOperationMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "remove",
+          "title": "Operation",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^/",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "path"
+      ],
+      "title": "RemoveOperationMessage",
+      "type": "object"
+    },
+    "ResidentMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "last": {
+          "title": "Last",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "last"
+      ],
+      "title": "ResidentMessage",
+      "type": "object"
+    },
+    "ResultMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "object_id": {
+          "title": "Object Id",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotMessage"
+        },
+        "update": {
+          "$ref": "#/$defs/UpdateMessage"
+        }
+      },
+      "required": [
+        "object_id",
+        "value",
+        "snapshot",
+        "update"
+      ],
+      "title": "ResultMessage",
+      "type": "object"
+    },
+    "Sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "SnapshotMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "minimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "state": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "State",
+          "type": "object"
+        },
+        "unavailable": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Unavailable",
+          "type": "object"
+        },
+        "cold": {
+          "title": "Cold",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version",
+        "state",
+        "unavailable",
+        "cold"
+      ],
+      "title": "SnapshotMessage",
+      "type": "object"
+    },
+    "UpdateMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "since": {
+          "minimum": 0,
+          "title": "Since",
+          "type": "integer"
+        },
+        "version": {
+          "minimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "operations": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "append": "#/$defs/WriteOperationMessage",
+                "remove": "#/$defs/RemoveOperationMessage",
+                "replace": "#/$defs/WriteOperationMessage",
+                "set": "#/$defs/WriteOperationMessage"
+              },
+              "propertyName": "operation"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/WriteOperationMessage"
+              },
+              {
+                "$ref": "#/$defs/RemoveOperationMessage"
+              }
+            ]
+          },
+          "title": "Operations",
+          "type": "array"
+        },
+        "unavailable": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unavailable"
+        },
+        "cold": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cold"
+        }
+      },
+      "required": [
+        "since",
+        "version",
+        "operations"
+      ],
+      "title": "UpdateMessage",
+      "type": "object"
+    },
+    "ValueMessage": {
+      "additionalProperties": false,
+      "description": "``POST /commands`` 的回答：只有这次命令的业务值。完整提交由 ``POST /commands/result`` 交付（ResultMessage）。",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "ValueMessage",
+      "type": "object"
+    },
+    "WatchCursor": {
+      "additionalProperties": false,
+      "description": "客户端手里一个对象的哪一生、哪一版：断线重连以后，服务端从这一版接上（:ref:`暂停恢复与断线重连`）。",
+      "properties": {
+        "runtime": {
+          "title": "Runtime",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 1,
+          "title": "Order",
+          "type": "integer"
+        },
+        "version": {
+          "minimum": 0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "runtime",
+        "order",
+        "version"
+      ],
+      "title": "WatchCursor",
+      "type": "object"
+    },
+    "WatchDeclared": {
+      "additionalProperties": false,
+      "description": "服务端对一份声明的回答：声明照样生效，``absent`` 列出其中要新加入、此刻却没有打开的身份。\n\n它们没有进组，同一份声明里的其余身份照常拿到基线；页面让持有它们的条目说“没有打开”（:ref:`声明里有的身份没有打开`）。",
+      "properties": {
+        "absent": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Absent",
+          "type": "array"
+        }
+      },
+      "required": [
+        "absent"
+      ],
+      "title": "WatchDeclared",
+      "type": "object"
+    },
+    "WatchOpenedMessage": {
+      "additionalProperties": false,
+      "description": "观察流的第一项事件 ``opened``：这份观察的身份，声明请求以它找到观察。",
+      "properties": {
+        "watch": {
+          "title": "Watch",
+          "type": "string"
+        }
+      },
+      "required": [
+        "watch"
+      ],
+      "title": "WatchOpenedMessage",
+      "type": "object"
+    },
+    "WatchedObjects": {
+      "additionalProperties": false,
+      "description": "一份观察的完整期望状态：看哪些对象，其中哪些暂停，看不看目录。\n\n客户端每次发出完整声明，服务端与当前状态比较后加入、移除、暂停与恢复；\n重复同一份声明没有额外作用，断线重连后再声明一次即可。\n``directory`` 为真时，目录也走这条观察流（``directory`` 事件，:ref:`目录在同一份观察里`）。\n\n``since`` 说的是客户端手里有什么，不是期望的状态：只在把这个身份新加进组里时用，一生相同、近期增量接得上，\n就从那一版接上，交一份追赶更新，否则交基线；已经在组里的身份不看它（:ref:`暂停恢复与断线重连`）。",
+      "properties": {
+        "objects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Objects",
+          "type": "array"
+        },
+        "paused": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Paused",
+          "type": "array"
+        },
+        "directory": {
+          "default": false,
+          "title": "Directory",
+          "type": "boolean"
+        },
+        "since": {
+          "additionalProperties": {
+            "$ref": "#/$defs/WatchCursor"
+          },
+          "title": "Since",
+          "type": "object"
+        }
+      },
+      "required": [
+        "objects"
+      ],
+      "title": "WatchedObjects",
+      "type": "object"
+    },
+    "WriteOperationMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "enum": [
+            "replace",
+            "append",
+            "set"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^/",
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": [
+        "operation",
+        "path",
+        "value"
+      ],
+      "title": "WriteOperationMessage",
+      "type": "object"
+    }
+  },
+  "title": "HypermorphMessages"
+}

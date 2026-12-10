@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# 运行时副本逐字节记在 vendor/vendored.json 里：原样入库，不改换行，检出来的与账本的哈希才对得上（docs/explanation/distribution.rst）。
+vendor/** -text

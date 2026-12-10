@@ -1,0 +1,636 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/geist';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  /*
+      中文字体必须显式写出来：Geist 没有汉字，不声明就会落到各系统的默认字体，
+      同一份代码在 Mac / Windows / Linux 上是三种不同的字。顺序是
+      「拉丁优先 → 思源黑体 → 苹方 → 雅黑」，四者都有时为最佳，缺了就往后落。
+    */
+  --font-sans:
+    'Geist Variable', 'Noto Sans CJK SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  /* 托起与按下也给页面内容用（一列可以打开、关闭的东西），取值与侧栏同一处，见 README「侧栏的选中与悬停」。 */
+  --color-press: var(--press);
+  --shadow-raise: var(--raise);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-invert-foreground: var(--invert-foreground);
+  --color-invert: var(--invert);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning: var(--warning);
+  --color-info-foreground: var(--info-foreground);
+  --color-info: var(--info);
+  --color-success-foreground: var(--success-foreground);
+  --color-success: var(--success);
+  --color-destructive-foreground: var(--destructive-foreground);
+}
+
+:root {
+  /* 浏览器的原生部件（数字框的上下箭头、滚动条、日期选择器、自动填充的底色）不读设计令牌，只认 color-scheme；
+     不声明时一律按浅色画，深色页面里就是一块白。亮暗两套各声明一次，随根元素的 .dark 切换。 */
+  color-scheme: light;
+  /* 页面底色不是纯白：#fcfcfc。照 ChatGPT 的浅色主题量的——
+       纯白会让 1px 描边显得脏，而 0.991 的灰让描边像「一处轻微的凹陷」。 */
+  --background: oklch(0.991 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /*
+      0.556 时，它在 bg-muted（oklch 0.97）上只有 4.35:1，低于 AA 的 4.5。
+      次要文字最常见的落点就是浅底（表头、分段控件的未选中项、代码块的灰底），
+      所以这一条不是"某个角落"，是主干。压到 0.505 后两组都过线。
+    */
+  --muted-foreground: oklch(0.505 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  /*
+      焦点色是非文字记号，要在它落到的每一层（背景、卡片、浅底）上过 3:1。
+      shadcn 的 0.708 只有 2.4–2.6:1；0.556 是 shadcn 自己的中灰，4.3–4.7:1。
+    */
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  /* 与页面同色，不另立一档灰：两栏的分界交给那条发丝线，
+       而不是交给底色差。ChatGPT 的两栏底色是同一个 #fcfcfc。 */
+  --sidebar: oklch(0.991 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  /* 悬停 = #efefef（rgba(0,0,0,.05) 落在 #fcfcfc 上），往下按、比侧栏暗约 0.04。
+       shadcn 默认的 0.97 更浅，压在浅底上几乎看不见。当前项不用它，见 --raise。 */
+  --press: oklch(0.952 0 0);
+  --sidebar-accent: var(--press);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.556 0 0); /* 同 --ring */
+  /*
+      托起：当前项被拿起成一小片卡片面。卡片 1.0 只比侧栏 0.991 亮 0.009，
+      所以托起靠发丝描边与一层几乎看不见的投影，不靠底色差。
+    */
+  --raise: 0 0 0 1px var(--sidebar-border), 0 1px 2px oklch(0 0 0 / 6%);
+  --destructive-foreground: var(--color-red-800);
+  --success: var(--color-emerald-500);
+  --success-foreground: var(--color-emerald-900);
+  --info: var(--color-violet-500);
+  --info-foreground: var(--color-violet-900);
+  --warning: var(--color-yellow-500);
+  --warning-foreground: var(--color-yellow-900);
+  --invert: var(--color-zinc-900);
+  --invert-foreground: var(--color-zinc-50);
+}
+
+.dark {
+  color-scheme: dark;
+  /*
+      深色是 shadcn 的阶梯整体抬高 0.09，相邻层之间的差沿用 shadcn。
+      shadcn 的底 0.145 近乎纯黑，整天开着的工作台看久了刺眼；抬高之后底落在
+      VS Code Dark+ 编辑区 #1e1e1e（OKLCH 0.235），卡片与 JetBrains New UI
+      工具窗 #2b2d30（0.296）同档。下面写着 +0.09 的值都出自这一条。
+    */
+  --background: oklch(0.235 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.295 0 0); /* +0.09 */
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.295 0 0); /* +0.09 */
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.359 0 0); /* +0.09 */
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.359 0 0); /* +0.09 */
+  /*
+      次要字要在它落到的最亮一层（muted 0.359）上过 APCA |Lc| 60：0.81 在那里
+      是 Lc 60、6.0:1。shadcn 的 0.708 在抬高后的 muted 上只有 Lc 42、4.21:1，
+      在它自己的 0.269 上也只有 Lc 48。深色按 APCA 判，见 scripts/check-contrast.mjs。
+    */
+  --muted-foreground: oklch(0.81 0 0);
+  --accent: oklch(0.359 0 0); /* +0.09 */
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.646 0 0); /* +0.09 */
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  /* 与浅色同一条规矩：两栏同色，分界交给发丝线。shadcn 的 0.205 让侧栏比正文还亮，层次是反的。 */
+  --sidebar: var(--background);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  /*
+      悬停在深色下同样往暗走：比侧栏 0.235 暗 0.04。若跟着阶梯往亮走（0.359），
+      悬停就比托起的卡片面（0.295）还亮，两种状态撞在同一个方向上。
+    */
+  --press: oklch(0.195 0 0);
+  --sidebar-accent: var(--press);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.646 0 0); /* +0.09 */
+  /* 暗部的投影看不见，托起只剩描边；卡片面 0.295 比侧栏亮，海拔由它表达。 */
+  --raise: 0 0 0 1px var(--sidebar-border);
+  --destructive-foreground: var(--color-red-600);
+  --success: var(--color-emerald-500);
+  --success-foreground: var(--color-emerald-600);
+  --info: var(--color-violet-500);
+  --info-foreground: var(--color-violet-600);
+  --warning: var(--color-yellow-500);
+  --warning-foreground: var(--color-yellow-600);
+  --invert: var(--color-zinc-700);
+  --invert-foreground: var(--color-zinc-50);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /*
+    字号、行宽、行高这三个旋钮改的是变量，不是散落在组件里的 class——
+    一处定义，全站生效；否则「字号」会变成一个要改四十个文件的概念。
+  */
+  :root {
+    --app-font-size: 16px; /* 设置页 14–20；rem 会自动跟着缩放 */
+    --app-measure: 33em; /* 行宽，单位是「字」：设置页 20–100；拉到最右是不限，写 100% */
+    --app-line-height: 1.7; /* 中文正文 1.6–1.8，拉丁 1.5 即可 */
+    /*
+      通用动效：一条曲线，起步干脆、收尾很长，像纸片落定，不回弹；两档时长，
+      状态（颜色、阴影、透明度）120ms，移动（位置、尺寸）240ms。
+      侧栏开合另用可改向的物理弹簧，见 README「动效：通用过渡与侧栏弹簧」。
+      Motion 读不到 CSS 变量，MotionConfig 写着同一组数，两处一起改。
+    */
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --dur-state: 120ms;
+    --dur-move: 240ms;
+    /* 侧栏宽度的首帧默认。React 挂载后会覆盖它，但没有这一行，
+       第一帧的容器拿不到宽度，会闪一下原生的 auto。 */
+    --shell-width: 256px;
+  }
+  body {
+    @apply bg-background text-foreground;
+    line-height: var(--app-line-height);
+  }
+  html {
+    @apply font-sans;
+    font-size: var(--app-font-size);
+  }
+  /*
+    动效减弱的两个来源（设置页的「动效强度」、系统偏好）都在这里把两档时长置 0。
+    设置写的是 data-motion 属性而不是行内时长：行内样式压过样式表，会盖掉系统偏好这一条。
+  */
+  :root[data-motion='reduced'] {
+    --dur-state: 0ms;
+    --dur-move: 0ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --dur-state: 0ms;
+      --dur-move: 0ms;
+    }
+  }
+}
+/* Tailwind 的默认过渡指向这组令牌：shadcn 组件里不带时长的 transition-* 不用改就跟着换。 */
+@theme {
+  --default-transition-duration: var(--dur-state);
+  --default-transition-timing-function: var(--ease-standard);
+}
+/*
+  下面这段故意写在所有 @layer 之外。
+
+  Tailwind v4 的层序是 theme → base → components → utilities，**层的先后压过
+  选择器特异性**：写在 base 里的 `.measure-text p` 会被 utilities 里的
+  `max-w-xl` / `leading-relaxed` 盖掉，哪怕前者的选择器更具体。第一版就是这么
+  失效的——量出来行宽 576px、行高 22.75px，全是页面自己的 utility 在说话。
+  无层规则优先于任何层，所以把这两个"只有一种来源"的属性放在这里。
+
+  背景：行宽用 em 而不是 rem。em 相对元素自身的字号，所以 33em 就是「33 个字」，
+  字号一改，字数不变——这正是我们想要的不变量。
+*/
+.measure-text :is(p, dd) {
+  max-width: var(--app-measure);
+  line-height: var(--app-line-height);
+}
+/*
+  侧栏改成可拖拽之后的三处接线。同样放在所有 @layer 之外：这三条必须
+  赢过 utilities 里的 fixed / w-(--sidebar-width) / border-r。
+*/
+
+/* 占位交给 Panel。侧栏自己再留一份 gap，宽度就被算了两遍。 */
+[data-slot='sidebar-gap'] {
+  display: none;
+}
+
+/* 接缝由 ResizableHandle 画一条。容器再画就是两像素的双线。 */
+[data-slot='sidebar-container'][data-side='left'] {
+  border-right-width: 0;
+}
+
+/*
+  侧栏容器自己不过渡，只跟着 --shell-width 走：宽度的唯一来源是 Panel，拖拽每帧、
+  开合由 Motion 逐帧（use-shell-geometry.ts）。shadcn 给它的 200ms 匀速过渡会让它
+  追着 Panel 跑——拖拽时落后光标，开合时与正文错开。
+*/
+[data-slot='sidebar-container'] {
+  transition: none;
+}
+
+/*
+  桌面侧栏的布局保持连续：shadcn 的收起属性只表意图，不再切换宽度、内边距或 display。
+  标签在可用空间不足前退场，图标列与品牌标记不参与挤压；底部保留原高度，避免换行和上下跳动。
+  窄屏抽屉沿用组件库的几何，文字始终完整显示。
+*/
+.shell-brand-row,
+.shell-theme-row,
+[data-slot='shell-footer'] {
+  white-space: nowrap;
+}
+
+.shell-brand-name {
+  max-width: calc(100% - 80px);
+}
+
+.shell-brand-row > [data-slot='shell-brand'],
+.shell-brand-expand,
+.shell-brand-collapse,
+.shell-theme-row > button {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.shell-brand-expand,
+.shell-brand-collapse {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+@media (min-width: 768px) {
+  .shell-sidebar[data-slot='sidebar-container'] {
+    width: var(--shell-width);
+    overflow: clip;
+  }
+
+  .shell-sidebar .shell-sidebar-label,
+  .shell-sidebar [data-sidebar='menu-button'] > span:last-child {
+    flex-shrink: 0;
+    opacity: var(--shell-label-opacity);
+    visibility: var(--shell-label-visibility);
+  }
+
+  .shell-sidebar .shell-brand-collapse {
+    opacity: var(--shell-control-opacity);
+  }
+
+  .shell-sidebar [data-sidebar='menu-button'] {
+    transition-property: color, background-color, box-shadow;
+  }
+}
+
+/*
+  important 的层优先级与普通声明相反：base 中的覆盖才会赢过 utilities 的 size-8! / p-2!。
+  无层 important 在这里会输，字号变化时就重新出现图标态的尺寸跳变。
+*/
+@layer base {
+  @media (min-width: 768px) {
+    .shell-sidebar [data-sidebar='menu-button'] {
+      width: 100% !important;
+      height: 2.1875rem !important;
+      padding: 0.375rem 8px !important;
+    }
+  }
+}
+
+/* 瞬态用光，不用几何：拖拽只改颜色，线宽不动。 */
+html[data-resizing] [data-slot='resizable-handle']::after {
+  background-color: var(--ring);
+}
+/*
+  侧栏菜单项的几何：照 ChatGPT 量出来的（35px 行高、6px 10px 内边距）。
+
+  shadcn 默认是 p-2 + text-sm = 32px 高、左右各 8px。差 3px 和 2px 听起来
+  不算什么，但它决定了这一列是「一排按钮」还是「一张清单」——行高更松、
+  左内边距更大，图标和文字才不贴着边框。
+
+  侧栏壳的图标态保持同一套几何，上方 base 层的 important 覆盖负责压过进货工具类。
+*/
+[data-sidebar='menu-button'] {
+  min-height: 2.1875rem; /* 35px */
+  padding: 0.375rem 0.625rem; /* 6px 10px */
+}
+/*
+  选中托起、悬停按下：当前项是持久状态，靠形状（卡片面 + 描边 + 左缘的指示条）；
+  悬停是临时状态，只往暗按一档（--sidebar-accent）。两者明暗方向相反，挨在一起也分得清。
+  无层规则压过 shadcn 的 hover 工具类，所以指针停在当前项上时它仍是托起的样子。
+
+  选择器只写 [data-active]，不写 [data-active='true']：shadcn 给它写的是
+  空串（data-active=""），而不是 "true"。写成 ='true' 时这条规则永远不命中，
+  而表面上「当前项看着更深一点」的错觉来自 active 那档 font-medium 的字重差——
+  实测两者的背景色完全一样。这种错只有量出来才会露馅。
+*/
+[data-sidebar='menu-button'][data-active] {
+  background-color: var(--card);
+  box-shadow: var(--raise);
+}
+/*
+  指示条途中拉长、到达收短（WinUI NavigationView）：位移由 Motion 在外层完成
+  （src/shell/nav-indicator.tsx），拉伸只作用在内层，两者的 transform 互不覆盖；
+  scaleY 以条的中心伸缩。只在 Motion 报告布局动画开始时带上 data-moving。
+*/
+.nav-indicator[data-moving] {
+  animation: nav-indicator-stretch var(--dur-move) var(--ease-standard);
+}
+
+@keyframes nav-indicator-stretch {
+  40% {
+    transform: scaleY(2.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-indicator[data-moving] {
+    animation: none;
+  }
+}
+/*
+  焦点只有一种样式：2px 实线描边，与元素之间隔 2px 的缝，不糊在元素身上（README「焦点、禁用与小字号」）。
+  shadcn 的组件各有一套：按钮是 3px 半透明光晕，侧栏是 2px 实线环，输入框还把边框染成 ring 色。
+  这里清掉 ring 的两层阴影（offset 那层默认是白色，留着会在接缝这类元素外画一圈白边），
+  再把被染色的边框还原成静止时的颜色，否则描边与外环会叠成两道线。
+*/
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+/* 校验失败时，「危险」优先于「焦点在这里」。 */
+[aria-invalid='true']:focus-visible {
+  outline-color: var(--destructive);
+}
+
+/* 程序化聚焦的落点（跳到正文的 main 这类）不是可操作目标。 */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+:is(
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger'],
+    [data-slot='checkbox']
+  ):focus-visible:not([aria-invalid='true']) {
+  border-color: var(--input);
+}
+
+/*
+  多选 chips（Combobox）是组合输入：拿到焦点的是框里那个没有边框的 input，框自己用 focus-within 画光晕，
+  两处各画一道就成了双线。焦点画在整个框上，与单个输入框同一种样子；chip 的删除按钮拿到焦点时照常由它自己画。
+*/
+[data-slot='combobox-chips']:has([data-slot='combobox-chip-input']:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-color: var(--input);
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+[data-slot='combobox-chip-input']:focus-visible {
+  outline: none;
+}
+
+/*
+  数值框（Number Field，W9）也是组合输入：拿焦点的是中间那个没有边框的 input，整个组又用 focus-within 画光晕、染边框，
+  两处各画一道就成了双线；焦点落在加减按钮上时，按钮自己的描边又和组的光晕叠成两道。与 chips 同一个办法：
+  组不画光晕，输入框拿到焦点时描边画在整个组上；加减按钮拿到焦点时照常由它们自己画。
+*/
+[data-slot='number-field-group']:focus-within {
+  border-color: var(--input);
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+[data-slot='number-field-group']:has([data-slot='number-field-input']:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[data-slot='number-field-input']:focus-visible {
+  outline: none;
+}
+
+/*
+  输入组（Input Group）也是组合输入：拿焦点的是没有边框的 input-group-control，组又在它拿到焦点时画光晕、染边框，
+  与 input 自己的描边叠成两道。与 chips 同一个办法：描边画在整个组上，组的光晕与染色边框清掉，里面的 control 不画；
+  组里的按钮（input-group-button）拿到焦点时照常由它自己画。校验失败时组的边框保持危险色，描边也用危险色。
+*/
+[data-slot='input-group']:has([data-slot='input-group-control']:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-color: var(--input);
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+[data-slot='input-group']:has(
+  [data-slot='input-group-control'][aria-invalid='true']:focus-visible
+) {
+  outline-color: var(--destructive);
+  border-color: var(--destructive);
+}
+
+[data-slot='input-group-control']:focus-visible {
+  outline: none;
+}
+
+/*
+  滑块（W9）拿焦点的是滑块头里视觉上隐藏的 range input：全局描边画在它身上等于没画，滑块头自己的 focus-visible 也不触发，
+  键盘用户看不见焦点在哪。描边画在滑块头上，与别处同一种样子。
+*/
+[data-slot='slider-thumb']:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/*
+  「按钮」有两种写法：底座的 Button 带 data-slot="button"；触发器经 render 合并按钮时，
+  data-slot 变成 *-trigger，靠调用处写上的 data-variant 认出它是按钮。base-nova 的 Button
+  不输出 data-variant / data-size，下面几条要认变体与尺寸的，都靠调用处把它们与 props 一起写上
+  （Hypermorph 的 command-control.tsx 就这样写）。侧栏的菜单按钮有自己的一套状态，按 data-sidebar 排除。
+*/
+:is(
+    [data-slot='button'],
+    [data-slot$='-trigger'][data-variant]:not([data-sidebar])
+  ):focus-visible:not([aria-invalid='true']) {
+  border-color: transparent;
+}
+
+[data-slot='checkbox']:is([data-state='checked'], [data-checked]):focus-visible {
+  border-color: var(--primary);
+}
+
+:is(
+    [data-slot='button'],
+    [data-slot$='-trigger']:not([data-sidebar])
+  )[data-variant='outline']:focus-visible {
+  border-color: var(--border);
+}
+
+.dark
+  :is(
+    [data-slot='button'],
+    [data-slot$='-trigger']:not([data-sidebar])
+  )[data-variant='outline']:focus-visible {
+  border-color: var(--input);
+}
+
+/*
+  禁用往后退：50% 透明的墨色按钮是一块浑浊的中灰，比可用的按钮还抢眼。改为不透明，
+  字退到次要色，实心变体的底退到 muted：仍认得出，但明确地退后。aria-disabled 与原生
+  disabled 一样对待——Hypermorph 的命令按钮不可用时用它，键盘才走得到、读屏才读得出原因。
+  忙碌中（aria-busy）的按钮在为你做事，不算禁用，保持原样。
+*/
+:is([data-slot='button'], [data-slot$='-trigger'][data-variant]:not([data-sidebar])):is(
+    :disabled,
+    [aria-disabled='true']
+  ):not([aria-busy='true']) {
+  opacity: 1;
+  color: var(--muted-foreground);
+}
+
+:is([data-slot='button'], [data-slot$='-trigger'][data-variant]:not([data-sidebar])):is(
+    [data-variant='default'],
+    [data-variant='secondary'],
+    [data-variant='destructive']
+  ):is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
+  background-color: var(--muted);
+}
+
+/*
+  小按钮的字不小于 14px：base-nova 的 sm 写的是 text-[0.8rem]（12.8px），不在字号级数上，
+  中文也低于 14px 的下限；收回到 text-sm，与 28px 的高度仍然相称。
+  切换组的项（toggle-group-item）同理：base-nova 的 toggle 在 sm 上也是 12.8px，拷走这个壳的应用会用它画三选一；
+  它自己输出 data-size，所以直接认它。
+*/
+:is(
+  [data-slot='button'],
+  [data-slot$='-trigger'][data-variant]:not([data-sidebar]),
+  [data-slot='toggle-group-item']
+)[data-size='sm'] {
+  font-size: var(--text-sm);
+}
+
+/* 中西文之间自动留出约 1/8em 的空隙，文案里不必手敲空格；不支持的浏览器忽略这条。 */
+html {
+  text-autospace: normal;
+}
+/*
+  滚动条：照 ChatGPT 实测出来的三层约定，不是 ::-webkit-scrollbar。
+
+  量到的（浅色，侧栏与正文两个滚动容器读数一致）：
+    scrollbar-width: thin                        ← 由平台决定 8~10px，不自定宽度
+    scrollbar-color: rgba(0,0,0,.1) transparent  ← 滑块 10% 黑，轨道透明
+    容器 :hover → 深一档（它写成 --color-border-strong，15%）
+
+  为什么不用 ::-webkit-scrollbar：一旦自定义，浏览器就不再使用系统滚动条，
+  在 macOS 上丢掉「悬停才浮出」的覆盖式行为，也丢掉用户自己设的宽度偏好。
+  标准属性把这件事还给平台，我们只声明颜色。
+
+  颜色从 --foreground 混出来，所以明暗两套只有一份定义：深色下它自动变成
+  白的一层。这比抄死两个色值结实——改主题时不用记得回来改这里。
+
+  滑块比 ChatGPT 的 10% 深一档（16%）：我们底色是 #fcfcfc，10% 在上面近乎看不见。
+  这一处是有意低于 3:1 非文本对比度的：滚动条是次要操作提示，轨道透明、
+  位置固定，而且系统的覆盖式滚动条本来也不满足这条。记在这里，不是忘了。
+*/
+:root {
+  --scrollbar-thumb: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklab, var(--foreground) 28%, transparent);
+}
+
+/*
+  全局兜底写在 base 层里，而不是无层。
+
+  无层规则会赢过任何层——那样 `.scrollbar-none`（utilities 里 cmdk 用的那条）
+  就再也关不掉滚动条了。这一处要的正是相反的方向：兜底该被 utilities 盖住。
+*/
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+/*
+  悬停变深：标准属性没法单独悬停滑块（它不在 DOM 里），所以把「悬停」这件事
+  交给容器。这一处写成无层，因为它要盖过上面那条 `*`。
+
+  scrollbar-gutter: stable 只给内容列：短页与长页之间切换时，滚动条不会
+  出现又消失，正文不会横向跳一厘米。整页锁成一屏之后，这条才有意义。
+*/
+.app-scroll {
+  scrollbar-gutter: stable;
+}
+
+.app-scroll:hover,
+.app-scroll:focus-within,
+[data-slot='scroll-area-viewport']:hover {
+  scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+}

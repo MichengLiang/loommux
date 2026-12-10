@@ -1,0 +1,109 @@
+{
+  "sources": {
+    "poc": {
+      "path": "../../../../../poc/reui-poc",
+      "commit": "5e6628b8898fb55640734e5d4351994ab0caf14d",
+      "take": [
+        {
+          "from": ".jscpd.json",
+          "to": ".jscpd.json"
+        },
+        {
+          "from": ".oxfmtrc.json",
+          "to": ".oxfmtrc.json"
+        },
+        {
+          "from": ".prettierignore",
+          "to": ".prettierignore"
+        },
+        {
+          "from": ".oxlintrc.json",
+          "to": ".oxlintrc.json"
+        },
+        {
+          "from": "components.json",
+          "to": "components.json"
+        },
+        {
+          "from": "tsconfig.json",
+          "to": "tsconfig.json"
+        },
+        {
+          "from": "tsconfig.app.json",
+          "to": "tsconfig.app.json"
+        },
+        {
+          "from": "tsconfig.node.json",
+          "to": "tsconfig.node.json"
+        },
+        {
+          "from": "scripts/vendor.mjs",
+          "to": "scripts/vendor.mjs"
+        }
+      ]
+    }
+  },
+  "copies": [
+    {
+      "file": ".oxfmtrc.json",
+      "from": "poc/.oxfmtrc.json",
+      "sha256": "63bb4e4bdb4fd024c9d53bc8ba5822586efa2257791907cf91caf3da7a07b7af"
+    },
+    {
+      "file": "scripts/vendor.mjs",
+      "from": "poc/scripts/vendor.mjs",
+      "sha256": "8ad412a86e02b22ce1ce22b0342afd60116c09a942f4cba2c42efa07ff48d403"
+    }
+  ],
+  "modified": [
+    {
+      "file": ".jscpd.json",
+      "from": "poc/.jscpd.json",
+      "why": "Hypermorph 的 web 里，src/components/live/ 与 src/components/hosting/ 是 SDK 渲染组件的副本（来源 javascript/registry），browser/ 是随包提交的构建产物，三者都不是这个 web 写的代码，不参加重复检测。",
+      "contains": "\"src/components/live/**\"",
+      "sha256": "011635a02ebd3f7bcd213ace9f638e018518ac26af611b4ff282e523f800eff1"
+    },
+    {
+      "file": ".prettierignore",
+      "from": "poc/.prettierignore",
+      "why": "oxfmt 默认读 .prettierignore：SDK 渲染组件的副本 src/components/live/、src/components/hosting/ 与构建产物 browser/ 不参加格式检查；Playwright 的报告目录 playwright-report/ 是测试产物。",
+      "contains": "src/components/live/",
+      "sha256": "018e289b09a5fe0f22ca99d06fcc71ec2651699eec11e2b93c22248c4b92f575"
+    },
+    {
+      "file": ".oxlintrc.json",
+      "from": "poc/.oxlintrc.json",
+      "why": "SDK 渲染组件的副本 src/components/live/、src/components/hosting/ 与构建产物 browser/ 不参加 lint：前者的规则在来源 javascript/registry 守，后者是构建结果。",
+      "contains": "\"src/components/live/**\"",
+      "sha256": "9c42fad015d17f42384748bca0e4e4bf787aa57180fbcf4e681ba001e9547d97"
+    },
+    {
+      "file": "components.json",
+      "from": "poc/components.json",
+      "why": "壳样式拷进应用时改名为 src/app.css：应用自己的入口 src/styles.css 先 @import './app.css' 再写 @source（docs/reference/javascript-view.rst）。",
+      "contains": "\"css\": \"src/app.css\"",
+      "sha256": "594194dad4804f500d3e4081698993c686f43414350fee7ac076eb6d3dc19cd4"
+    },
+    {
+      "file": "tsconfig.json",
+      "from": "poc/tsconfig.json",
+      "why": "SDK 的 @hypermorph/view、@hypermorph/state 与 @hypermorph/node 从包内 javascript/ 解析类型（@hypermorph/node 只有托管看板条目生成的 types.ts 按类型引用）；六个 web 都在 src/hypermorph 下第三层，同一相对路径对它们都成立。",
+      "contains": "\"@hypermorph/state\"",
+      "sha256": "034a899a1522e3ea746edcb187afdf9f5c082d05b91868b83e80b5d95f4ecf7a"
+    },
+    {
+      "file": "tsconfig.app.json",
+      "from": "poc/tsconfig.app.json",
+      "why": "与 tsconfig.json 同一组路径：页面源码 import @hypermorph/view 与 @hypermorph/state，托管看板的 types.ts 按类型引用 @hypermorph/node，类型从包内 javascript/ 解析。",
+      "contains": "\"@hypermorph/view\"",
+      "sha256": "8d7c4e3000bc15a24406a7b18d1387cbab1148333e75c2c10e4e31958bd25a8c"
+    },
+    {
+      "file": "tsconfig.node.json",
+      "from": "poc/tsconfig.node.json",
+      "why": "node 工程同时检查 Playwright 的配置与冒烟测试；e2e/*.spec.ts import 的辅助文件随之进来，不被 import、在浏览器里执行的探针（温室的 e2e/layout-probes.ts 用 DOM）留在外面。",
+      "contains": "\"e2e/*.spec.ts\"",
+      "sha256": "ffbe0ab13a3f0dc556c2b23d7579fb95d15110ecce3565cb47feadc5b5a47578"
+    }
+  ]
+}

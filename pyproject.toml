@@ -123,7 +123,8 @@ executionEnvironments = []
 line-length = 140
 target-version = "py313"
 # Markdown 中的代码示例独立维护，避免编辑器直接传入 README 时改写代码围栏。
-extend-exclude = ["*.md"]
+# vendor/ 是上游的原样副本，不按这里的规矩改（docs/explanation/distribution.rst）。
+extend-exclude = ["*.md", "vendor"]
 force-exclude = true
 
 [tool.ruff.lint]

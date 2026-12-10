@@ -1,0 +1,20 @@
+{
+  "format": ["typescript", "tsx", "javascript"],
+  "minTokens": 50,
+  "minLines": 5,
+  "mode": "weak",
+  "gitignore": true,
+  "failOnEmpty": true,
+  "reporters": ["console"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/tmp/**",
+    "**/dist/**",
+    "**/test-results/**",
+    "src/components/ui/**",
+    "src/components/reui/**",
+    "src/components/live/**",
+    "src/components/hosting/**",
+    "browser/**"
+  ]
+}

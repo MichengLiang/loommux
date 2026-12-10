@@ -1,0 +1,38 @@
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "esnext",
+    "types": ["vite/client", "node"],
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@hypermorph/view": ["../../../javascript/view/index.d.ts"],
+      "@hypermorph/state": ["../../../javascript/state/index.d.ts"],
+      "@hypermorph/node": ["../../../javascript/node/index.d.ts"]
+    },
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /*
+      ReUI 的组件是 vendored 源码（src/components/reui/），里面有未使用的参数
+      （foldable、rowId）和几处 process 引用。它们不是我们维护的代码，
+      但按 shadcn 的 copy-and-own 模型它们就在 src 里，会被 tsc 检查。
+      为了不让第三方的瑕疵淹没我们自己的错误，这里关掉未使用检查；
+      我们自己的代码仍然靠 lint 与 review 保证。
+    */
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src", "e2e/fixtures"]
+}

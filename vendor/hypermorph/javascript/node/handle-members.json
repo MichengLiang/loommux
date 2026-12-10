@@ -1,0 +1,21 @@
+[
+  "__defineGetter__",
+  "__defineSetter__",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "__proto__",
+  "constructor",
+  "descriptor",
+  "frames",
+  "hasOwnProperty",
+  "invoke",
+  "isPrototypeOf",
+  "objectId",
+  "propertyIsEnumerable",
+  "snapshot",
+  "states",
+  "then",
+  "toLocaleString",
+  "toString",
+  "valueOf"
+]

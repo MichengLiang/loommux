@@ -1,0 +1,183 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "hypermorph",
+  "homepage": "https://github.com/MichengLiang/workbench/tree/main/playground/Hypermorph",
+  "items": [
+    {
+      "name": "hypermorph-live",
+      "type": "registry:block",
+      "title": "Hypermorph 活对象视图",
+      "description": "把 @hypermorph/view 的视图模型画成 shadcn/ui 组件，画法由一张按名字点件的表（Matching）决定：属性面板式的字段行（设值器画在值的位置，展签旁标出声明了留存的字段）、按操作形状给出的命令（取值有限的设值器是分段选项、单个文字参数就在面板上输入、其余在按钮旁浮出小表单）、撤不回来先确认、命令的返回值与被拒的原因写在面板底部的回执里、不可用时说明原因、表单在提交之前按描述检查参数并与 Runtime 说同一句话、文件参数选中即上传、标了文法的参数用照文法高亮的代码编辑器（CodeMirror 6）、文件字段按类型画成图片、播放器或下载链接；整页一条观察流；标了文法的文字照文法排版或高亮，终端输出（ansi）照程序自己的颜色画，追加的文字在读者停在底部时才跟随。",
+      "dependencies": [
+        "@codemirror/commands",
+        "@codemirror/language",
+        "@codemirror/language-data",
+        "@codemirror/state",
+        "@codemirror/view",
+        "@lezer/highlight",
+        "@streamdown/cjk",
+        "@streamdown/code",
+        "ajv",
+        "lucide-react",
+        "react-hook-form",
+        "streamdown",
+        "use-stick-to-bottom"
+      ],
+      "registryDependencies": [
+        "alert-dialog",
+        "button",
+        "card",
+        "dialog",
+        "input",
+        "input-group",
+        "label",
+        "popover",
+        "progress",
+        "select",
+        "switch",
+        "table",
+        "textarea",
+        "toggle-group",
+        "tooltip"
+      ],
+      "files": [
+        {
+          "path": "live/watching.tsx",
+          "type": "registry:component",
+          "target": "@components/live/watching.tsx"
+        },
+        {
+          "path": "live/use-live.ts",
+          "type": "registry:component",
+          "target": "@components/live/use-live.ts"
+        },
+        {
+          "path": "live/pending.ts",
+          "type": "registry:lib",
+          "target": "@components/live/pending.ts"
+        },
+        {
+          "path": "live/live-object-view.tsx",
+          "type": "registry:component",
+          "target": "@components/live/live-object-view.tsx"
+        },
+        {
+          "path": "live/matching.tsx",
+          "type": "registry:component",
+          "target": "@components/live/matching.tsx"
+        },
+        {
+          "path": "live/provenance.ts",
+          "type": "registry:lib",
+          "target": "@components/live/provenance.ts"
+        },
+        {
+          "path": "live/shape-value.tsx",
+          "type": "registry:component",
+          "target": "@components/live/shape-value.tsx"
+        },
+        {
+          "path": "live/grammar.tsx",
+          "type": "registry:component",
+          "target": "@components/live/grammar.tsx"
+        },
+        {
+          "path": "live/ansi.tsx",
+          "type": "registry:component",
+          "target": "@components/live/ansi.tsx"
+        },
+        {
+          "path": "live/file-field.tsx",
+          "type": "registry:component",
+          "target": "@components/live/file-field.tsx"
+        },
+        {
+          "path": "live/media.ts",
+          "type": "registry:lib",
+          "target": "@components/live/media.ts"
+        },
+        {
+          "path": "live/command-control.tsx",
+          "type": "registry:component",
+          "target": "@components/live/command-control.tsx"
+        },
+        {
+          "path": "live/receipt.tsx",
+          "type": "registry:component",
+          "target": "@components/live/receipt.tsx"
+        },
+        {
+          "path": "live/parameter-input.tsx",
+          "type": "registry:component",
+          "target": "@components/live/parameter-input.tsx"
+        },
+        {
+          "path": "live/code-input.tsx",
+          "type": "registry:component",
+          "target": "@components/live/code-input.tsx"
+        },
+        {
+          "path": "live/validation.ts",
+          "type": "registry:lib",
+          "target": "@components/live/validation.ts"
+        },
+        {
+          "path": "live/use-command-form.ts",
+          "type": "registry:hook",
+          "target": "@components/live/use-command-form.ts"
+        }
+      ],
+      "docs": "渲染组件使用 base-nova 原子（@base-ui/react 与 render）；应用的 components.json 使用 base-nova style。组件按源码引用 @hypermorph/view 与 @hypermorph/state：它们随 hypermorph 的 wheel 分发（hypermorph/javascript/view、state），不在 npm 上。像温室一样在 vite 的 resolve.alias 与 tsconfig 的 paths 里指向这两份源码；两份源码没有 npm 依赖，wheel 里没有 node_modules 也不缺什么，别名就够了。页面根部放 <WatchProvider>，卡片用 useLive(objectId) 与 <LiveObjectView>；要换一类值的画法（类型的名字、标记的名字、形状词），在应用的 src/matching.tsx 里展开 defaultMatching、覆盖几项，用 <MatchingProvider> 交下去；要换掉某个字段或命令的画法，用 LiveObjectView 的 components 按名字替换。都不改这里的文件。标了文法的文字由 streamdown 排版与高亮：它的类名在 node_modules 里，Tailwind 自动扫描不进去，应用的样式入口要写三行 @source，分别指向 streamdown、@streamdown/code 与 @streamdown/cjk 的 dist/*.js（路径相对样式文件；壳的 app.css 若是拷来的副本，就另起一个应用自己的入口，先 @import 它再写 @source，示例与检查器的 src/styles.css 是这样做的）。标了文法的参数由 CodeMirror 6 编辑：它的样式在运行时注入，不用另写 @source。"
+    },
+    {
+      "name": "hypermorph-hosting",
+      "type": "registry:block",
+      "title": "Hypermorph 托管看板",
+      "description": "hypermorph.hosting 的管家被看见的样子：全景（在飞的、排着的组、刚落地的、钉着的四块，在这里开跑一组、撤回或停掉一件、取下钉着的一组）与看一件（状态、几条在长的输出、日志、此刻与结局，不论它排着、在飞还是已经落地）。区块名与状态的说法取自描述里的 Title 与 ValueTitles；一件叫什么、此刻怎样画、各条输出叫什么由应用的一张业务表给，键是 Python 里的业务名；停掉与撤回撤不回来，先确认再发出；useTask 管一件从板上到档案的交接，不闪空白。",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "card"
+      ],
+      "files": [
+        {
+          "path": "hosting/types.ts",
+          "type": "registry:lib",
+          "target": "@components/hosting/types.ts"
+        },
+        {
+          "path": "hosting/use-hosting.ts",
+          "type": "registry:hook",
+          "target": "@components/hosting/use-hosting.ts"
+        },
+        {
+          "path": "hosting/use-task.ts",
+          "type": "registry:hook",
+          "target": "@components/hosting/use-task.ts"
+        },
+        {
+          "path": "hosting/businesses.ts",
+          "type": "registry:lib",
+          "target": "@components/hosting/businesses.ts"
+        },
+        {
+          "path": "hosting/task-status.tsx",
+          "type": "registry:component",
+          "target": "@components/hosting/task-status.tsx"
+        },
+        {
+          "path": "hosting/hosting-board.tsx",
+          "type": "registry:component",
+          "target": "@components/hosting/hosting-board.tsx"
+        },
+        {
+          "path": "hosting/task-view.tsx",
+          "type": "registry:component",
+          "target": "@components/hosting/task-view.tsx"
+        }
+      ],
+      "docs": "与 hypermorph-live 一起装（同一条 shadcn add 给出两个条目的 json）：组件按相对路径引用 ../live/ 下的 useLive、<Value> 与 CommandControl，两个条目装进同一个 components/ 目录下的 live/ 与 hosting/。types.ts 由 typescript_projection(Hosting) 生成，只按类型引用 @hypermorph/node：在 tsconfig 的 paths 里把它指向 hypermorph 包里的 javascript/node/index.d.ts（构建时这一行被擦掉，vite 不需要别名）。页面根部照 hypermorph-live 放 <WatchProvider>；页面上 const hosting = useHosting(管家的身份)，看板 <HostingBoard hosting taskHref businesses>（用 history 路由的应用再交 renderLink，例如 react-router 的 (props) => <Link to={props.href} {...props} />，换屏幕不整页重载），看一件 const sight = useTask(hosting, 编号) 再 <TaskView hosting sight taskId businesses>，应用自己画的部分读同一个 sight。布置一组、公共配置与业务自己的命令归应用，放在看板旁边（参数是业务的，可以交给 hypermorph-live 的 <CommandControl>）。业务表的类型在 businesses.ts。"
+    }
+  ]
+}

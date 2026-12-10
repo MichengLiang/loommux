@@ -1,0 +1,29 @@
+{
+  "name": "@hypermorph/registry",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import tsx --test test/*.test.ts test/*.test.tsx"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "catalog:",
+    "@codemirror/language": "catalog:",
+    "@codemirror/language-data": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
+    "@hypermorph/state": "workspace:*",
+    "@hypermorph/view": "workspace:*",
+    "@lezer/highlight": "catalog:",
+    "@streamdown/cjk": "catalog:",
+    "@streamdown/code": "catalog:",
+    "ajv": "catalog:",
+    "jsdom": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-hook-form": "catalog:",
+    "streamdown": "catalog:",
+    "tsx": "catalog:",
+    "use-stick-to-bottom": "catalog:"
+  }
+}

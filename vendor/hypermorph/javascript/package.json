@@ -1,0 +1,17 @@
+{
+  "name": "hypermorph-clients",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "pnpm --dir state test && pnpm --dir node test && pnpm --dir view test && pnpm --dir registry test",
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "json-schema-to-typescript": "catalog:",
+    "shadcn": "catalog:",
+    "typescript": "catalog:"
+  }
+}

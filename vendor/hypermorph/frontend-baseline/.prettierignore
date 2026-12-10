@@ -1,0 +1,10 @@
+src/components/ui/
+src/components/reui/
+src/components/live/
+src/components/hosting/
+browser/
+dist/
+test-results/
+playwright-report/
+node_modules/
+*.md
