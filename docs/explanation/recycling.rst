@@ -121,7 +121,8 @@ kernel 连回来的地址；每张卡片上写着那个 kernel 的工作目录�
 那一刻，中途投影或策略一变就重算；合上的用 ``recycle(seen=它看到的 touched)`` 去收，被拒就放下，那是有人刚用过它，或者
 它已经在回收。不轮询，也不另走一条跳过守卫的回收路径。
 名字跟着它用的命令叫 recycle（``keeper/recycling.py``、``recycle_when``）：这个项目里 reap 专指写 ``cgroup.kill`` 收掉一生的
-进程（``keeper/process.py``、``in_kernel/lifeline.py`` 与 ``tests/test_reaping.py``），自动回收做的是回收一个 kernel，不是那件事。
+进程（``platforms/linux/keeper.py`` 的 ``Scope.reap``、``keeper/process.py``、``in_kernel/lifeline.py`` 与 ``tests/test_reaping.py``），
+自动回收做的是回收一个 kernel，不是那件事。
 
 页面上，看板多一列“最后操作”，每行一个勾选框；上面是筛选：最后操作超过多少分钟（空着是不按时间）、在跑的不选、也选或
 只选，有声明的一组多一项离开多久。“选中合筛选的”问看板的 ``select``，照它交回的勾上；“回收选中的”先确认，再逐个以 ``recycle(seen=)`` 收，逐个报

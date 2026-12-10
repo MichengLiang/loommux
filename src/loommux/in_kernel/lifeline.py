@@ -46,7 +46,7 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
         logs.event(log, "lifeline.absent", why="no_daemon")
         return
     life = _cgroup("self")
-    # 与守护者读这一生时同一条规则（keeper/process.py 的 _own_scope）。kernel 读 /proc/self 时 systemd-run 早已 exec 成它，读到的
+    # 与守护者读这一生时同一条规则（platforms/linux/keeper.py 的 boundary_of）。kernel 读 /proc/self 时 systemd-run 早已 exec 成它，读到的
     # 就是这一生的 scope；仍再守一层：写错一个 cgroup，收掉的可能是终端、编辑器与它们周围的一切。守护者已经不在时读不到
     # 它的 cgroup，只剩“是一个 scope”这一条。
     try:

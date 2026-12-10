@@ -831,14 +831,14 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。
-* 重启是两步：停下旧的一生（停进程、写 ``cgroup.kill``、删掉历史库及其日志文件），再用同一份连接信息起新的一生。
+* 重启是两步：停下旧的一生（写 ``cgroup.kill``、停进程、删掉历史库及其日志文件），再用同一份连接信息起新的一生。
   回收与守护者退出时同样删掉历史库。进程自己退出时不删。
 * 每一生（拉起或重启一次）一个 scope，守护者在 kernel 就绪以后从 ``/proc/<进程号>/cgroup`` 读出它的路径。就绪之前不读：
   systemd-run 刚被 exec 起来时还在守护者自己的 cgroup 里，那时读到的路径若当成这一生，收它就收掉了守护者。读到的
   必须是一个 scope、且不是守护者自己的 cgroup，否则这一生以 ``failed`` 结束。拉起到一半失败、还没记下这一生时，停下之前
   从 kernel 进程找：每 2 毫秒看一次，直到它进了自己的 scope、它已经退出（``waitid`` 带 ``WNOWAIT``，看而不收），或等满 5 秒
-  （``SETTLE_SECONDS``）；之后才停下进程。这一生结束时（重启前、回收、守护者退出），守护者在停下 kernel 以后对它写 ``cgroup.kill``；
-  scope 已经被 systemd 收走（里面没有进程了）时什么都不做。
+  （``SETTLE_SECONDS``）；之后才收。这一生结束时（重启前、回收、守护者退出），守护者先对它写 ``cgroup.kill``，再停下 kernel；
+  scope 已经被 systemd 收走（里面没有进程了）时 ``cgroup.kill`` 什么都不做。
 * systemd 用户实例不在（systemd-run 开不了 scope）时，kernel 没回答就退出了；守护者用同样的参数再开一次 scope 接住
   systemd-run 的话，kernel 对象的 ``error`` 是 ``RuntimeError: systemd-run 开不了 scope：<它的原话>``，例如
   ``Failed to connect to bus: No such file or directory``。只在没等到就绪时这样做。

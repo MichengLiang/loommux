@@ -1,13 +1,13 @@
 """一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
 
-它在自己的 scope 里用守护者的解释器启动，经 ipc 通信。每一生有自己的历史库，这一生结束时删掉。
+它在这一生的边界里用守护者的解释器启动；边界、通信方式、等退出与工作目录向本机的平台要（``platforms.keeper``）。每一生有自己的
+历史库，这一生结束时删掉。
 
-见 :ref:`一生一个 cgroup`。
+见 :ref:`一生一个 cgroup`、:ref:`这一生的边界`。
 """
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import os
 import threading
@@ -22,23 +22,19 @@ from jupyter_client.manager import AsyncKernelManager
 
 from loommux.contract import logs
 from loommux.contract.names import LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, NAME_VARIABLE, URL_VARIABLE
+from loommux.platforms.keeper import Boundary, native
 
 _log = logging.getLogger(__name__)
 
 # 开机文件在这段时间里执行；过了还没就绪，就当作没能启动。
 READY_SECONDS = 30
 
-# 拉起到一半就要收时，等 systemd-run 把 kernel 搬进它的 scope 的上界。握手只要毫秒；上界只防 systemd 卡住时停不下来。
+# 拉起到一半就要收时，等这一生的边界立起来的上界。立起来只要毫秒；上界只防卡住时停不下来。
 SETTLE_SECONDS = 5
-
-# kernel 的每一生放进 systemd 用户实例的一个新 scope：派生的进程换得掉进程组与会话，换不掉 cgroup，这一生结束时对它写
-# cgroup.kill 就一个不剩。--scope 让 systemd-run 把自己放进 scope 再 exec 成 kernel，
-# 进程号不变；--collect 让 scope 空了就被收走，不论里面的进程怎样退出。
-SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect")
 
 
 class _OwnInterpreter(KernelSpecManager):
-    """总是交出"在新 scope 里运行的守护者的解释器 + 监视登记处 + 这个 kernel 的历史库 + 守夜人 + 开机文件"这一份内核规格。
+    """总是交出"在这一生的边界里运行的守护者的解释器 + 监视登记处 + 这个 kernel 的历史库 + 守夜人 + 开机文件"这一份内核规格。
 
     按名字查 ``python3`` 会先命中用户目录里登记的同名内核，它可能指向别的环境；kernel 必须与守护者在同一个环境，
     才有 ``loommux.in_kernel.watches`` 可加载。
@@ -91,13 +87,12 @@ class _OwnInterpreter(KernelSpecManager):
             f"--HistoryManager.hist_file={self._history}",
             *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
         ]
-        # 描述让 systemctl --user 列出的 scope 认得出是哪个 kernel；scope 的名字由 systemd 起，每一生一个，不会撞上。
-        argv = [*SCOPE, f"--description=loommux {self._name}", *make_ipkernel_cmd(extra_arguments=arguments)]
+        argv = native.enclose(make_ipkernel_cmd(extra_arguments=arguments), self._name)
         return KernelSpec(argv=argv, display_name="loommux", language="python")
 
 
 class KernelProcess:
-    """一个 kernel 进程、连着它的客户端，以及它这一生的 cgroup、子壳与历史库。"""
+    """一个 kernel 进程、连着它的客户端，以及它这一生的边界、子壳与历史库。"""
 
     def __init__(self, *, name: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path) -> None:
         self._name = name
@@ -105,16 +100,14 @@ class KernelProcess:
         self._url = url
         self._sockets = sockets
         self._history = sockets / "history.sqlite"
-        # ipc 的套接字以 ip 为前缀建在文件系统上（kernel-1 … kernel-5）。放进守护者的临时目录：不落进谁的当前目录，
-        # 路径也短——Unix 套接字的路径不能超过 108 字节。
+        # 通信的东西放进守护者的临时目录：不落进谁的当前目录，路径也短（套接字的路径有上限，见平台的 transport）。
         self._manager = AsyncKernelManager(
             kernel_spec_manager=_OwnInterpreter(name, startup, self._history),
-            transport="ipc",
-            ip=str(sockets / "kernel"),
             connection_file=str(sockets / "kernel.json"),
+            **native.transport(sockets),
         )
         self._client: AsyncKernelClient | None = None
-        self._life: Path | None = None
+        self._boundary: Boundary | None = None
         self._subshell: str | None = None
         self._versions: tuple[str, str] | None = None
 
@@ -135,9 +128,9 @@ class KernelProcess:
         return provisioner.pid  # pyright: ignore[reportAttributeAccessIssue] -- LocalProvisioner 的属性
 
     @property
-    def life(self) -> Path | None:
-        """这一生的 cgroup 目录；还没拉起，或这一生已经收掉时为 None。kernel 进程自己退出以后它还在，直到重启或停下。"""
-        return self._life
+    def boundary(self) -> Boundary | None:
+        """这一生的边界；还没拉起，或这一生已经收掉时为 None。kernel 进程自己退出以后它还在，直到重启或停下。"""
+        return self._boundary
 
     @property
     def history(self) -> Path:
@@ -151,11 +144,8 @@ class KernelProcess:
         return self._versions
 
     def cwd(self) -> str | None:
-        """进程此刻的工作目录，读 ``/proc``：不要 kernel 配合，前台正忙、kernel 卡住也读得到。进程已经不在时为 None。"""
-        try:
-            return os.readlink(f"/proc/{self.pid}/cwd")
-        except OSError:
-            return None
+        """进程此刻的工作目录，向平台要：不要 kernel 配合，前台正忙、kernel 卡住也读得到。进程已经不在时为 None。"""
+        return native.cwd(self.pid)
 
     async def start(self) -> None:
         await self._spawn()
@@ -173,13 +163,13 @@ class KernelProcess:
         environment.pop(URL_VARIABLE, None)
         if self._url is not None:
             environment[URL_VARIABLE] = self._url
-        # 每一生一根日志管道（:doc:`/explanation/logs`）：写端经 pass_fds 交给 kernel（systemd-run --scope exec 成 kernel，fd 原样
-        # 带过去），守护者只留读端。重启是新的一生、新的一根：旧的那根在旧进程收掉时读到结尾。
+        # 每一生一根日志管道（:doc:`/explanation/logs`）：写端交给 kernel（怎样交由平台定），守护者只留读端。重启是新的一生、
+        # 新的一根：旧的那根在旧进程收掉时读到结尾。
         reading, writing = os.pipe()
-        environment[LOG_FD_VARIABLE] = str(writing)
+        environment[LOG_FD_VARIABLE], handing = native.hand_over(writing)
         environment[LOG_LEVEL_VARIABLE] = logging.getLevelName(logging.getLogger().getEffectiveLevel())
         try:
-            await self._manager.start_kernel(cwd=self._cwd, env=environment, pass_fds=(writing,))
+            await self._manager.start_kernel(cwd=self._cwd, env=environment, **handing)
         except BaseException:
             os.close(reading)
             raise
@@ -215,30 +205,32 @@ class KernelProcess:
         return message["header"]["msg_id"]
 
     async def restart(self) -> None:
-        """杀掉旧进程，收掉旧的一生，用同一份连接信息起一个新的；客户端的通道重新连上，开机文件再执行一遍。
+        """收掉旧的一生，杀掉旧进程，用同一份连接信息起一个新的；客户端的通道重新连上，开机文件再执行一遍。
 
         不用 ``restart_kernel``：它在一次调用里杀旧起新，中间没有空档，启动参数又不变，新一生会打开旧一生的历史库
         接着写。这里是它的两半（``shutdown_kernel(restart=True)`` 留着连接信息，再 ``start_kernel``），中间收掉旧的一生。
         """
+        self._reap()
         await self._manager.shutdown_kernel(now=True, restart=True)
         self._end_life()
         await self._spawn()
         await self._ready()
 
     async def _ready(self) -> None:
-        """等 kernel 就绪，记下这一生与它的子壳。没等到，而原因是 systemd-run 开不了 scope 时，换成它自己的话。
+        """等 kernel 就绪，记下这一生的边界与子壳。没等到，而原因是边界开不起来时，换成开边界的那个工具自己的话。
 
-        systemd-run 的错误写在守护者的标准错误里，kernel 对象上只看得到"kernel 没回答就退出了"；用同样的参数再开一次
-        scope 就能接住那句话。只在没等到时才这样做，正常拉起不多花什么。
+        那个工具的错误写在守护者的标准错误里，kernel 对象上只看得到"kernel 没回答就退出了"；平台再试一次接住那句话。只在没等到
+        时才这样做，正常拉起不多花什么。
         """
         try:
             await self.client.wait_for_ready(timeout=READY_SECONDS)
         except RuntimeError as error:
-            result = await anyio.run_process([*SCOPE, "true"], check=False)
-            if result.returncode != 0:
-                raise RuntimeError(f"systemd-run 开不了 scope：{result.stderr.decode().strip()}") from error
+            # 线程里问：平台的这一次再试要起一个进程、等它说完。
+            reason = await anyio.to_thread.run_sync(native.unstarted_reason)
+            if reason is not None:
+                raise RuntimeError(reason) from error
             raise
-        self._life = _own_scope(self.pid)
+        self._boundary = native.boundary_of(self.pid)
         self._subshell = await self._open_subshell()
         self._versions = await self._kernel_info()
 
@@ -270,21 +262,30 @@ class KernelProcess:
         return reply["content"]["language_info"]["version"], reply["content"]["implementation_version"]
 
     async def stop(self) -> None:
-        """停下进程，收掉这一生派生的全部进程，删掉它的连接文件、套接字与历史库。重复调用无事。"""
+        """收掉这一生派生的全部进程，停下进程，删掉它的连接文件、套接字与历史库。重复调用无事。
+
+        先收边界，再请 jupyter_client 收它拉起的那一个进程：它先杀 kernel 的话，kernel 的后代在这之间换了父进程，有的平台就
+        认不出它们（:ref:`这一生的边界`）。
+        """
         if self._client is not None:
             self._client.stop_channels()
             self._client = None
-        # 拉起到一半就收（开机文件超时、拉起被取消）时还没记下这一生：进程还在的话，等它进了自己的 scope，从它找出来一起收。
-        if self._life is None and self._manager.has_kernel:
-            self._life = await _settled_scope(self.pid)
+        # 拉起到一半就收（开机文件超时、拉起被取消）时还没记下这一生：进程还在的话，等它的边界立起来，一起收。
+        if self._boundary is None and self._manager.has_kernel:
+            self._boundary = await _settled(self.pid)
+        self._reap()
         if self._manager.has_kernel:
             await self._manager.shutdown_kernel(now=True)
         self._end_life()
 
+    def _reap(self) -> None:
+        """收掉这一生：边界里的进程全部收到 SIGKILL。还没记下边界时什么都不做。"""
+        if self._boundary is not None:
+            self._boundary.reap()
+
     def _end_life(self) -> None:
-        """这一生结束：里面的进程全部收掉，它的历史库删掉。进程自己退出时不调它：那一生留到重启或回收。"""
-        _reap(self._life)
-        self._life = None
+        """这一生结束：忘掉它的边界与子壳，删掉它的历史库。进程自己退出时不调它：那一生留到重启或回收。"""
+        self._boundary = None
         self._subshell = None
         # 连同 SQLite 留在旁边的日志文件（-journal，或换成 WAL 时的 -wal 与 -shm）。
         for path in self._sockets.glob(f"{self._history.name}*"):
@@ -292,7 +293,7 @@ class KernelProcess:
 
     async def exited(self) -> int | None:
         """等这个进程退出，交回退出码。"""
-        descriptor = os.pidfd_open(self.pid)
+        descriptor = native.exit_descriptor(self.pid)
         try:
             await anyio.wait_readable(descriptor)
         finally:
@@ -316,56 +317,19 @@ def _relay(reading: int, name: str) -> None:
             logging.getLogger(record.name).handle(record)
 
 
-def _cgroup_of(pid: int) -> Path:
-    """进程所在的 cgroup 目录（cgroup v2 只有一行 ``0::<路径>``）。"""
+async def _settled(pid: int) -> Boundary | None:
+    """拉起到一半的 kernel 的边界：等它立起来；进程先退出了，或等到上界，就是 None。
 
-    return Path("/sys/fs/cgroup" + Path(f"/proc/{pid}/cgroup").read_text().split("::", 1)[1].strip())
-
-
-def _own_scope(pid: int) -> Path:
-    """kernel 这一生的 scope。在 kernel 就绪以后读：那时 systemd-run 已经把自己搬进 scope、exec 成了 kernel。
-
-    刚 exec 起 systemd-run 的那一刻它还在守护者的 cgroup 里；那时读到的路径若被当成这一生，回收时的 cgroup.kill 收掉的
-    就是守护者和它周围的一切。所以读到的必须是一个 scope，且不是守护者自己的 cgroup。
-
-    :raises RuntimeError: kernel 不在它自己的 scope 里。
-    """
-
-    life = _cgroup_of(pid)
-    if not life.name.endswith(".scope") or life == _cgroup_of(os.getpid()):
-        raise RuntimeError(f"kernel 没有进它自己的 scope：它在 {life}")
-    return life
-
-
-async def _settled_scope(pid: int) -> Path | None:
-    """拉起到一半的 kernel 的 scope：等 systemd-run 把它搬进去；它先退出了，或等到上界，就是 None。
-
-    不能在 systemd-run 与 systemd 握手时杀它：被杀、还没被回收的 systemd-run 是僵尸，systemd 照样把它的进程号搬进新 scope，
-    这个 cgroup 从没有过进程，“变空”永远不来，``--collect`` 落空，scope 一直挂着（:ref:`一生一个 cgroup`，loommux#004）。
-    等它进了 scope 再写 ``cgroup.kill``，cgroup 是从有进程变空的，systemd 照常收走。
+    为什么不能不等就收，写在平台的 ``settled`` 上（Linux：systemd-run 握手时被杀会留下一个永远不收的空 scope，loommux#004）。
     """
 
     with anyio.move_on_after(SETTLE_SECONDS):
-        # 等的是 /proc 上的外部状态（进程换了 cgroup），没有可以等的事件，只能隔一会儿看一眼。
-        while True:
-            # 看它退没退出而不收它（WNOWAIT）：这里收了，jupyter_client 之后就收不到这个进程。
-            try:
-                exited = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)  # noqa: ASYNC222 - WNOHANG 不阻塞
-            except ChildProcessError:
-                return None
-            if exited is not None:
-                return None
-            with contextlib.suppress(RuntimeError):
-                return _own_scope(pid)
+        # 等的是操作系统里的外部状态（进程进了它的边界），没有可以等的事件，只能隔一会儿问一次平台。
+        while not native.gone(pid):
+            if (boundary := native.settled(pid)) is not None:
+                return boundary
             await anyio.sleep(0.002)
-    # 等到上界还没进 scope：这一生的 cgroup 找不到，停下时不写 cgroup.kill，它派生的进程可能漏收（kernel 名与拉起号在上下文里）。
+        return None
+    # 等到上界还没立起来：这一生的边界找不到，停下时收不了它，它派生的进程可能漏收（kernel 名与拉起号在上下文里）。
     logs.event(_log, "kernel.scope_missing")
     return None
-
-
-def _reap(life: Path | None) -> None:
-    """收掉一生：里面的进程全部收到 SIGKILL。scope 空了已经被 systemd 收走（目录不在）时什么都不做。"""
-
-    if life is not None:
-        with contextlib.suppress(FileNotFoundError):
-            (life / "cgroup.kill").write_text("1")

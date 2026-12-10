@@ -14,8 +14,6 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-import os
-import signal
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -53,6 +51,7 @@ from loommux.contract.events import (
 from loommux.contract.refusals import OperatedSinceError, refusal
 from loommux.keeper.notices import Ledger
 from loommux.keeper.state import Cell, Entry, KernelStatus, Output, Watch, WatchName, wall_clock
+from loommux.platforms.keeper import native
 
 _UNFINISHED = ("queued", "running")
 
@@ -313,7 +312,7 @@ class Kernel(LiveObject):
         # 不对进程组发：组里混着监视起的子进程，执行格子期间起的那些收到 SIGINT 就会退出。前台在 kernel 里面才分得清。
         # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
         with contextlib.suppress(ProcessLookupError):
-            os.kill(self.pid, signal.SIGINT)
+            native.interrupt(self.pid)
         logs.event(_log, "kernel.interrupted", kernel=self._name)
 
     @irreversible

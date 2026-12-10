@@ -44,6 +44,9 @@
    * - 命令行
      - ``cli.py``、``help.json``、``oneshot.json``
      - :ref:`命令行：每一样公共能力一条命令`
+   * - 向操作系统要的几样：拉起与这一生的边界、等进程退出、信号、工作目录与读数、kernel 里拉起时的环境、守夜人与唤醒的做法、各平台的译本
+     - ``platforms/``
+     - :doc:`/explanation/platforms`
    * - 说给用的人的话：整套工具的摘要、每个操作的用法、各门追加的那几句
      - ``__init__.py`` 与 ``cell``、``look``、``wait`` 的 docstring，``cli.py`` 与 ``door/mcp/tools.py`` 的追加段
      - :doc:`/explanation/guidance`
@@ -292,7 +295,8 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 ## 环境
 
 loommux 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
-守护者的解释器启动，经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）。只在 Linux（WSL2）上跑过。
+守护者的解释器启动，经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）。主场景是 Linux（WSL2）；macOS 有译本，
+Windows 留了口，碰操作系统的代码住在 ``platforms/``（:doc:`/explanation/platforms`）。
 
 ## 仓库
 

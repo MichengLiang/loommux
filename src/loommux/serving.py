@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import errno
-import faulthandler
 import inspect
 import logging
 import logging.handlers
@@ -43,6 +42,7 @@ from loommux.door.mcp.door import McpDoor
 from loommux.keeper.application import daemon
 from loommux.keeper.daemon_object import checked_policy
 from loommux.keeper.selection import Filter, Group
+from loommux.platforms.keeper import native
 
 if TYPE_CHECKING:
     from sys import UnraisableHookArgs
@@ -152,10 +152,9 @@ def serve(
     """
 
     configure_logging(log_level, log_file, log_keep_days)
-    # 事件循环卡住的守护进程跑不到 Ctrl+C 与 SIGTERM 的处理，查卡在哪里先要它的栈。faulthandler 在 C 层的信号处理里写 fd 2：
-    # 事件循环卡住、logging 的锁被占着也打得出，不要 py-spy、gdb 要的 ptrace 权限（loommux 0.4 的入口也这样）。它不经 logging，
+    # 事件循环卡住的守护进程跑不到 Ctrl+C 与 SIGTERM 的处理，查卡在哪里先要它的栈；怎样从外面要，由平台定。它不经 logging，
     # 所以只到终端，不进日志文件：它是给终端前排查的人的。
-    faulthandler.register(signal.SIGUSR1, all_threads=True)
+    native.dump_stacks_on_request()
     logs.event(_log, "daemon.config", directory=None if directory is None else str(directory), how=how)
     # WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读报出的那一行，不去探端口。
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。

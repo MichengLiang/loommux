@@ -33,7 +33,7 @@
 ``serving.py`` [M]
    :F: ``loommux serve``：守护进程的入口。
    :A: configure_logging, serve, parser, main
-   :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py
+   :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py, platforms/keeper.py
    :R: ← cli.py, test_cli.py, test_logs.py
    :S: ``-``
 
@@ -323,7 +323,7 @@
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
-   :R: → contract/header.py, contract/logs.py, segments.py, events.py, refusals.py, notices.py, state.py
+   :R: → contract/header.py, contract/logs.py, segments.py, events.py, refusals.py, notices.py, state.py, platforms/keeper.py
    :R: ← tools.py, application.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_mcp.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
@@ -355,13 +355,6 @@
    :R: ← attendance.py, application.py, board.py, test_mcp.py, test_presence.py, test_recycling.py
    :S: ``-``
 
-``process.py`` [M]
-   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
-   :A: READY_SECONDS, SETTLE_SECONDS, SCOPE, KernelProcess
-   :R: → contract/logs.py, names.py
-   :R: ← supervision.py, test_isolation.py, test_lifeline.py, test_organization.py, test_reaping.py
-   :S: ``-``
-
 ``board.py`` [M]
    :F: 看板：各 kernel 此刻在干什么、占多少资源，一行一个，像 ``top``（:ref:`对象 board`）。
    :A: Usage, Summary, Row, Machine, Round, Board, summary_of
@@ -369,10 +362,17 @@
    :R: ← application.py, readings.py, test_board.py, test_recycling.py
    :S: ``-``
 
+``process.py`` [M]
+   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
+   :A: READY_SECONDS, SETTLE_SECONDS, KernelProcess
+   :R: → contract/logs.py, names.py, platforms/keeper.py
+   :R: ← supervision.py, test_isolation.py, test_organization.py, test_reaping.py
+   :S: ``-``
+
 ``supervision.py`` [M]
    :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
    :A: ``-``
-   :R: → contract/logs.py, events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py
+   :R: → contract/logs.py, events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py, platforms/keeper.py
    :R: ← application.py, test_groups.py, test_isolation.py, test_recycling.py
    :S: ``-``
 
@@ -384,10 +384,10 @@
    :S: ``-``
 
 ``readings.py`` [T]
-   :F: 看板的读数：照监督记下的每一生读它的 cgroup，再读主机。
+   :F: 看板的读数：照监督记下的每一生读它的边界，再读主机。
    :A: BOARD_SECONDS, Life
-   :R: → board.py, state.py
-   :R: ← application.py, supervision.py, test_board.py
+   :R: → board.py, state.py, platforms/keeper.py
+   :R: ← application.py, supervision.py
    :S: ``-``
 
 ``recycling.py`` [T]
@@ -448,6 +448,38 @@
    :R: ← ``-``
    :S: ``-``
 
+## src/loommux/platforms
+
+``platforms/keeper.py`` [T]
+   :F: 守护者进程向操作系统要的几样：接口，与选出本机的那一份。
+   :A: Boundary, Keeper, here
+   :R: → linux/keeper.py
+   :R: ← kernel.py, process.py, readings.py, supervision.py, serving.py
+   :S: ``-``
+
+``platforms/`` [T]
+   :F: 向操作系统要的几样：Linux 的原文与各平台的译本；守护者与 kernel 里的代码经它碰操作系统。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+## src/loommux/platforms/linux
+
+``linux/keeper.py`` [S]
+   :F: Linux 上守护者向操作系统要的几样：原文。
+   :A: SCOPE, Scope, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, transport, hand_over, unstarted_reason, dump_stacks_on_request
+   :R: → ``-``
+   :R: ← platforms/keeper.py, test_board.py, test_lifeline.py, test_reaping.py
+   :S: ``-``
+
+``linux/`` [T]
+   :F: Linux：原文。别的平台照这里的意思译。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ## tests
 
 ``conftest.py`` [T]
@@ -460,7 +492,7 @@
 ``test_board.py`` [M]
    :F: 看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（:ref:`对象 board`）。
    :A: ``-``
-   :R: → events.py, board.py, kernel.py, readings.py, state.py
+   :R: → events.py, board.py, kernel.py, state.py, linux/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -579,7 +611,7 @@
 ``test_lifeline.py`` [S]
    :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
    :A: ``-``
-   :R: → loommux/, process.py
+   :R: → loommux/, linux/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -677,7 +709,7 @@
 ``test_reaping.py`` [M]
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
-   :R: → loommux/, process.py, daemon_object.py
+   :R: → loommux/, daemon_object.py, process.py, linux/keeper.py
    :R: ← ``-``
    :S: ``-``
 

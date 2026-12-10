@@ -25,7 +25,7 @@ from configs import config_dir
 from hypermorph import PythonClient
 
 import loommux
-from loommux.keeper.process import SCOPE
+from loommux.platforms.linux.keeper import SCOPE
 
 # 秒数就是记号：每个进程睡一个不会与别人撞上的时长，测试按命令行认出它们（与 test_reaping 的三种派生相同）。
 _ESCAPE = """

@@ -29,9 +29,9 @@ from jupyter_client.channels import HBChannel
 from keepers import nobody_stops
 
 import loommux
-from loommux.keeper import process as kernel_process
 from loommux.keeper.daemon_object import Daemon
 from loommux.keeper.process import KernelProcess
+from loommux.platforms.linux import keeper as linux
 
 # 秒数就是记号：三个进程各睡一个不会与别人撞上的时长，测试按命令行认出它们。
 _ESCAPE = """
@@ -162,7 +162,7 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
     read_as = own if misread == "daemon" else tmp_path / "app.slice"
     for directory in {own, read_as}:
         directory.mkdir()
-    real = kernel_process._cgroup_of
+    real = linux._cgroup_of
     once = [read_as]
 
     def cgroup_of(pid: int) -> Path:
@@ -170,7 +170,7 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
             return own
         return once.pop() if once else real(pid)
 
-    monkeypatch.setattr(kernel_process, "_cgroup_of", cgroup_of)
+    monkeypatch.setattr(linux, "_cgroup_of", cgroup_of)
     name = f"misread-{uuid.uuid4().hex[:12]}"
     async with daemon() as hosted:
         await hosted.runtime.submit(hosted.keeper.create, name, str(tmp_path))

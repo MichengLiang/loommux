@@ -179,6 +179,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
 
 * :doc:`keeper`：守护者怎样托管，kernel 对象里放什么，消息怎样译成事件，按钮按下以后谁去做。
 * :doc:`life`：一生的进程怎样起，派生的进程以 cgroup 为界，守护者不在时这一生自己收掉。
+* :doc:`platforms`：Linux 是原文，别的平台是译本：碰操作系统的代码住在一处，macOS 有完整的译本，Windows 留了口，类型检查守着译本跟上原文。
 * :doc:`foreground`：交来的原样执行，主壳一次一格，忙时拒收，中断只打前台，每一格都有回执。
 * :doc:`glance`：不交格子地看 kernel 里面，走子壳。
 * :doc:`watches`：格子只启动，要一直跑下去的活儿登记成监视，住在事件循环上。
@@ -200,7 +201,8 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
   守护者。
 * kernel 经 ``systemd-run --user --scope`` 启动，要 systemd 用户实例在运行（workbench 的 WSL 满足）。不满足时 kernel
   以“没能启动”结束，原因是 systemd-run 的原话。
-* 只在 Linux（WSL2）上跑过；进程退出的发现依赖 pidfd。
+* 这些篇写的都是 Linux，它是原文：边界是 cgroup，进程退出的发现依赖 pidfd。macOS 有译本，Windows 留了口；各平台的偏差与不承诺
+  只写在 :doc:`platforms`。
 
 
 ## 考虑过、因何不取

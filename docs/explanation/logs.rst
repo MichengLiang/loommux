@@ -46,7 +46,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - 对象说此刻；经过与回溯在事情发生、回溯还在的地方另记
    * - 后台有活儿没人等：每个 kernel 的看护与读者、目录、自动回收、MCP 会话的清理；kernel 里的记录线程、监视、守夜人。几处
        ``except`` 悄悄吞掉：自动回收被拒（``keeper/recycling.py``）、等不到这一生的 scope（``keeper/process.py`` 的
-       ``_settled_scope``）、守夜人没起（``in_kernel/lifeline.py`` 两处 ``return``）
+       ``_settled``）、守夜人没起（``in_kernel/lifeline.py`` 两处 ``return``）
      - 没有调用方的失败写进日志，悄悄吞掉的改成说一行。Hypermorph 的规矩相同：来源以错误结束、那一刻没有等待者时写进日志，
        收束时的失败以 ERROR 写下（Hypermorph 的 ``docs/explanation/design-direction.rst``）
    * - 复盘要分组计数：按事件、kernel、时间窗
@@ -209,7 +209,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - kernel、launch、退出码
    * - ``kernel.scope_missing``
      - WARNING
-     - ``keeper/process.py`` 的 ``_settled_scope`` 等不到
+     - ``keeper/process.py`` 的 ``_settled`` 等不到
      - kernel、launch：找不到这一生的 cgroup，回收时可能漏进程
    * - ``kernel.interrupted``、``kernel.recycled``
      - INFO

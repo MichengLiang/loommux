@@ -6,6 +6,7 @@ from . import door as door
 from . import in_kernel as in_kernel
 from . import keeper as keeper
 from . import observer as observer
+from . import platforms as platforms
 from . import serving as serving
 from .contract.config import init as init
 from .contract.refusals import AwayUndeclaredError as AwayUndeclaredError

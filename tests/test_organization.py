@@ -70,9 +70,9 @@ def test_the_extensions_are_exactly_the_modules_in_the_kernel() -> None:
 
 # 入口 -> (它之后不得出现的 loommux 子包, 不得出现的第三方包)
 _BOUNDARIES = {
-    "loommux": (("cli", "serving", "contract", "observer", "keeper", "door", "in_kernel"), ("hypermorph",)),
+    "loommux": (("cli", "serving", "contract", "observer", "keeper", "door", "in_kernel", "platforms"), ("hypermorph",)),
     "loommux.cli": (
-        ("serving", "observer", "keeper", "door", "in_kernel"),
+        ("serving", "observer", "keeper", "door", "in_kernel", "platforms"),
         ("anyio", "pydantic", "IPython", "jupyter_client", "fastapi"),
     ),
     ",".join(_extensions()): (
@@ -81,7 +81,7 @@ _BOUNDARIES = {
         ("hypermorph", "fastapi", "fastmcp", "psutil", "pydantic", "matplotlib"),
     ),
     "loommux.observer.waiting": (
-        ("keeper", "door", "in_kernel", "serving"),
+        ("keeper", "door", "in_kernel", "serving", "platforms"),
         ("jupyter_client", "fastapi", "fastmcp", "psutil", "IPython"),
     ),
     "loommux.keeper.application": (("door", "in_kernel", "observer", "serving"), ("fastapi", "fastmcp")),

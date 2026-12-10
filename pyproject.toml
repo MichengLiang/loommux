@@ -248,10 +248,10 @@ root_package = "loommux"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "分层：入口 > 门 > 守护者 · kernel 里 · 观察者（互不相识） > 约定"
+name = "分层：入口 > 门 > 守护者 · kernel 里 · 观察者（互不相识） > 平台 · 约定（互不相识）"
 type = "layers"
 containers = ["loommux"]
-layers = ["__main__", "cli", "serving", "door", "keeper | in_kernel | observer", "contract"]
+layers = ["__main__", "cli", "serving", "door", "keeper | in_kernel | observer", "platforms | contract"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -264,7 +264,7 @@ forbidden_modules = ["loommux.in_kernel"]
 name = "命令行是信使：除了走到 serve 的那一条，导入链上没有守护者、观察者与门"
 type = "forbidden"
 source_modules = ["loommux.cli"]
-forbidden_modules = ["loommux.door", "loommux.keeper", "loommux.observer", "loommux.in_kernel"]
+forbidden_modules = ["loommux.door", "loommux.keeper", "loommux.observer", "loommux.in_kernel", "loommux.platforms"]
 ignore_imports = ["loommux.cli -> loommux.serving"]
 
 [[tool.importlinter.contracts]]
@@ -291,6 +291,27 @@ name = "kernel 里不带守护者与门的依赖"
 type = "forbidden"
 source_modules = ["loommux.in_kernel"]
 forbidden_modules = ["fastapi", "fastmcp", "starlette", "psutil"]
+
+# 平台只认操作系统：要等的由调用方在事件循环上等，要记的日志由调用方记（docs/explanation/platforms.rst 的“接口照 Linux 写，平台只认操作系统”）。
+[[tool.importlinter.contracts]]
+name = "平台只认操作系统：不碰异步框架、Jupyter、Hypermorph 与门的库"
+type = "forbidden"
+source_modules = ["loommux.platforms"]
+forbidden_modules = ["anyio", "hypermorph", "jupyter_client", "ipykernel", "IPython", "pydantic", "fastapi", "fastmcp", "starlette", "mcp"]
+
+[[tool.importlinter.contracts]]
+name = "kernel 里不认识平台的守护者一侧：那一侧可以带 psutil"
+type = "forbidden"
+source_modules = ["loommux.in_kernel"]
+forbidden_modules = ["loommux.platforms.keeper", "loommux.platforms.linux.keeper"]
+
+[[tool.importlinter.contracts]]
+name = "观察者与门不碰操作系统"
+type = "forbidden"
+source_modules = ["loommux.observer", "loommux.door"]
+forbidden_modules = ["loommux.platforms"]
+# 门用守护者的对象，守护者碰操作系统：经守护者间接到达不算认识。
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "每一层里没有环"

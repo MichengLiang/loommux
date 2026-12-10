@@ -38,6 +38,8 @@
      - 认识谁由静态的 import 图检查，加载了什么在新进程里导入以后看 ``sys.modules``，两道检查各管一个事实
    * - 文件里各块只经窄接线相连、改动的理由各不相同时，它们挤在一个文件里，路径说不出改的是哪一块，搜索命中也分不开
      - 一个文件回答一个问题；拆的依据是变化的理由与依赖，不是行数
+   * - 向操作系统要的设施随平台而变，而 loommux 按 Linux 的形状设计（loommux#029）
+     - 碰操作系统的代码只住在一个子包里，Linux 一份原文，别的平台各一份译本（:doc:`platforms`）
 
 
 ## 推出的形状
@@ -55,6 +57,7 @@
        observer/                   观察者的等与醒来那一页
        door/                       门：对象协议、页面、三条交回那一页的路由、按住、MCP 门
        in_kernel/                  kernel 里的 IPython 扩展：监视、记录器、Outputs、环境说话、守夜人、Kernels
+       platforms/                  向操作系统要的几样：Linux 的原文与各平台的译本，守护者与 kernel 里的代码经它碰操作系统
        web/、browser/              页面工程与它的构建产物
 
 几个名字的来历：
@@ -82,17 +85,22 @@
    约定。准入只看一条：至少两处照它说话。它只依赖标准库与几个纯库（tiktoken；IPython 只在用到的那一刻导入），所以每一处都能导入它，
    导入它不带进任何一处的依赖。不叫 ``shared`` 或 ``common``：那样的名字预测不了内容，什么都放得进去；也不叫 ``protocol``：
    Hypermorph 有一个同名的包，说的是状态的线上合同。
+``platforms``
+   各平台。Linux 也在里面，它是原文，所以不叫 ``compat`` 或 ``ports``。问平台的两个模块照用它的那一处起名：``platforms.keeper`` 给守护者进程，
+   ``platforms.in_kernel`` 给 kernel 进程（:doc:`platforms`）。
 
 包之间的方向：
 
 .. code-block:: text
 
-   __main__ → cli ⇢ serving → door → keeper | observer | in_kernel → contract
+   __main__ → cli ⇢ serving → door → keeper | observer | in_kernel → platforms | contract
 
 ``cli ⇢ serving`` 只有 ``serve`` 一条：这个子命令把进程交给守护进程的入口，其余每条命令都是一次 HTTP 请求。``keeper``、``observer``
 与 ``in_kernel`` 互不认识：观察者只握句柄，守护者里没有等（:ref:`等待属于观察者`）；kernel 里的代码是守护者的客户端，
 经 HTTP 说话。守护者也不认识门：门由宿主开（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`），``daemon(mcp=…)``
 收的是守护者自己声明的协议（有 ``serving(runtime)`` 的东西），MCP 门满足它。
+``platforms`` 与 ``contract`` 同在最底下、互不相识：一个装几处照同一份说话的约定，一个装操作系统；平台不写日志，日志由调用它的一方记。
+观察者不碰操作系统，不认识 ``platforms``。
 
 包里的一个文件回答一个问题。几处不是平铺得下的：kernel 对象的取值类型与几个 TypedDict 自成一个文件，筛选、在场簿、看板为类型
 导入它，不必带上 kernel 对象与它读历史库用的 IPython；守护者的装配、daemon 对象、每个 kernel 的监督、看板读数的来源各一个文件；
@@ -115,6 +123,8 @@
 * 禁止：命令行除 ``serve`` 那一条以外不认识 ``serving``、``door``、``keeper``、``observer``、``in_kernel``；入口与门不认识
   ``in_kernel``（kernel 里的代码只经 ``--ext`` 与公开名字用到）；``contract`` 不碰 anyio、Hypermorph、jupyter_client、ipykernel、
   门的那几个库与 psutil；``observer`` 不碰 jupyter_client、ipykernel 与门的库；``keeper`` 不直接用门的库；``in_kernel`` 不碰门的库与 psutil。
+  ``platforms`` 不碰 anyio、Hypermorph、Jupyter 的库、门的库与 ``contract``；它 kernel 那一侧（``platforms.in_kernel`` 与各平台的
+  ``in_kernel``）只用标准库；``in_kernel`` 不认识它守护者那一侧；观察者、门与命令行不认识它。
 * 兄弟之间不成环（``acyclic_siblings``）。
 
 一条测试跑 ``lint-imports``，于是它在门禁里。另有几条只有运行起来才看得见的：
@@ -124,6 +134,9 @@
 * ``--ext`` 的清单、``in_kernel`` 里定义了 ``load_ipython_extension`` 的模块，两份相等：新写一个扩展忘了登记，或登记了一个
   不存在的，当场失败。
 * 公开名字只在存根里写一次，不与子模块撞名，每一个都取得到。
+
+还有一道不是 import 图看得见的：basedpyright 按 Linux、Darwin、Windows 各跑一遍。每个平台的那一份声明成接口的实现，哪一份漏了接口里的
+一项，或者核心代码用了只有某个平台才有的接口，Linux 上的门禁就不过（:doc:`platforms` 的“译本跟上原文”）。
 
 
 ## 每个文件归哪里，不手写清单

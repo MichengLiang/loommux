@@ -5,8 +5,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import math
-import os
-import signal
 import tempfile
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
@@ -29,6 +27,7 @@ from loommux.keeper.process import KernelProcess
 from loommux.keeper.reader import pump
 from loommux.keeper.readings import Life, Lives
 from loommux.keeper.state import CellStatus, KernelStatus
+from loommux.platforms.keeper import native
 
 _log = logging.getLogger(__name__)
 
@@ -245,8 +244,8 @@ class _Tending:
         process = self._process
         start = process.restart if process.started else process.start
         self._listening = await _launch(self._runtime, self._kernel, self._name, launch, process, tasks, start)
-        if self._listening is not None and process.life is not None:
-            self._life = self._lives[self._name] = Life(launch, process.life)
+        if self._listening is not None and process.boundary is not None:
+            self._life = self._lives[self._name] = Life(launch, process.boundary)
             # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
             await self._runtime.submit(self._kernel._ready, launch, process.pid, process.history, process.versions, process.cwd())
 
@@ -336,13 +335,13 @@ async def _end(runtime: Runtime, kernel: Kernel, launch: int, process: KernelPro
     """守护者自己在一台 kernel 上出了错：记下回溯，杀掉它的进程，对象记为这一生没了，原因写给读那一页的人。
 
     不留着进程：没有读者，它交出的输出与结局没有人收，前台与监视都成了看不见的东西。杀掉以后状态与事实一致（进程不在了），
-    restart 起新的一生，recycle 收掉；它派生的进程随这一生的 cgroup 在那时收掉，与进程自己退出一样。
+    restart 起新的一生，recycle 收掉；它派生的进程随这一生的边界在那时收掉，与进程自己退出一样。
     """
 
     logs.event(_log, "crash", where=doing, error=error)
     if process.started:
         with contextlib.suppress(ProcessLookupError):
-            os.kill(process.pid, signal.SIGKILL)
+            native.kill(process.pid)
     await runtime.submit(kernel._died, launch, f"守护者{doing}时出错（{_innermost(error)}），结束了这一生：restart 或 recycle")
 
 
