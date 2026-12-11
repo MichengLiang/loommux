@@ -361,7 +361,7 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
 
 
 async def test_a_watch_that_ends_while_a_cell_runs_leaves_when_the_next_cell_comes_in() -> None:
-    # 结局归它结束时正在跑的那一格；那一格过去、再交进来一格时退场（:ref:`kernel 对象只放此刻`）。
+    # 结局归它结束时正在跑的那一格；结局送到了，那一格过去、再交进来一格时退场（:ref:`kernel 对象只放此刻`）。
     async with kernel() as (runtime, instance, handle):
         await handle.submit("a")
         await runtime.submit(instance._accept, 1, WatchStarted("quick", "cell-1", False))
@@ -369,9 +369,32 @@ async def test_a_watch_that_ends_while_a_cell_runs_leaves_when_the_next_cell_com
         await runtime.submit(instance._accept, 1, WatchFinished("quick", "ok", None))
         await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
         assert sorted((await state(handle))["watches"]) == ["quick", "slow"]
+        await handle.delivered(["quick"])
         await handle.submit("b")
         # 还在跑的照旧留着。
         assert sorted((await state(handle))["watches"]) == ["slow"]
+
+
+async def test_an_ending_not_yet_delivered_stays_and_belongs_to_the_next_cell_until_a_page_brings_it() -> None:
+    # 读的人没等到第 1 格的最后一页就交了第 2 格：没送到的信不随监视退场，归第 2 格；被取消的不是信，照常退场
+    # （:ref:`约定与安灯：活过了等待的监视`）。
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("a")
+        await runtime.submit(instance._accept, 1, WatchStarted("short", "cell-1", False, remind=100))
+        await runtime.submit(instance._accept, 1, WatchStarted("gone", "cell-1", False, remind=100))
+        await runtime.submit(instance._accept, 1, WatchFinished("short", "ok", None))
+        await runtime.submit(instance._accept, 1, WatchFinished("gone", "cancelled", None))
+        await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
+        await handle.submit("b")
+        watches = (await state(handle))["watches"]
+        assert sorted(watches) == ["short"] and watches["short"]["belongs"] == "cell-2"
+        await runtime.submit(instance._accept, 1, CellFinished("cell-2", "ok", None))
+        await handle.submit("c")
+        assert (await state(handle))["watches"]["short"]["belongs"] == "cell-3"
+        await handle.delivered(["short"])
+        await runtime.submit(instance._accept, 1, CellFinished("cell-3", "ok", None))
+        await handle.submit("d")
+        assert (await state(handle))["watches"] == {}
 
 
 async def test_a_watch_that_ends_between_cells_stays_for_the_next_cell_and_leaves_after_it() -> None:
@@ -382,6 +405,8 @@ async def test_a_watch_that_ends_between_cells_stays_for_the_next_cell_and_leave
         await runtime.submit(instance._accept, 1, WatchFinished("late", "ok", None))
         await handle.submit("b")
         assert (await state(handle))["watches"]["late"]["status"] == "ok"
+        # 第 2 格的那一页以信送了它。
+        await handle.delivered(["late"])
         await runtime.submit(instance._accept, 1, CellFinished("cell-2", "ok", None))
         await handle.submit("c")
         assert (await state(handle))["watches"] == {}
@@ -394,6 +419,7 @@ async def test_a_watch_that_ends_between_cells_stays_for_the_next_cell_and_leave
         await runtime.submit(instance._accept, 1, WatchStarted("late", "cell-4", False))
         await runtime.submit(instance._accept, 1, WatchFinished("late", "ok", None))
         await runtime.submit(instance._accept, 1, CellFinished("cell-4", "ok", None))
+        await handle.delivered(["late"])
         await handle.submit("e")
         assert (await state(handle))["watches"] == {}
 

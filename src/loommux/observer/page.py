@@ -93,17 +93,8 @@ class Wakeup:
         再 ``wait`` 到跑完），信只在第一页上（:ref:`约定与安灯：活过了等待的监视`）。画什么只在这里算，报的一方不另算一遍。
         """
 
-        if self.slot != "cell":
-            return []
         watches = self.state.get("watches") or {}
-        named = [
-            name
-            for name in self.watches
-            if (watch := watches.get(name)) is not None
-            and (self.ticket is None or watch["ticket"] == self.ticket)
-            and watch["status"] in ("ok", "error")
-            and not watch.get("delivered")
-        ]
+        named = [name for name in self._drawn() if watches[name]["status"] in ("ok", "error") and not watches[name].get("delivered")]
         own = self._own()
         return named + ([] if own is None else self._letter_names(own))
 
@@ -172,6 +163,21 @@ class Wakeup:
         """``wait`` 点名监视的那一页：只画监视，主壳上那一格与它无关。"""
         return self.slot == "cell" and self.ticket is None and bool(self.watches)
 
+    def _drawn(self) -> list[str]:
+        """这一页为哪些监视画了它的那一段：点名的、名字下有的；``cell`` 的那一页上还要是这一格登记的。
+
+        点名了却没画的（名字下没有，或别的格子登记的那一个，那一页只写一行说明）不在里面：它的 ⏰ 与信照旧。画监视、亮灯、
+        送信与报送到都照这一处，“画了”只判断一次。"""
+
+        if self.slot != "cell":
+            return []
+        watches = self.state.get("watches") or {}
+        return [
+            name
+            for name in self.watches
+            if (watch := watches.get(name)) is not None and (self.ticket is None or watch["ticket"] == self.ticket)
+        ]
+
     def _own(self) -> str | None:
         """信封里的话、信与巡检归哪一格：画最近一格的那一页上是它的票号；一眼、取回的那一格、只画监视的那一页上为 None。"""
 
@@ -203,13 +209,11 @@ class Wakeup:
     def _letter_names(self, own: str) -> list[str]:
         """这一页以信送的监视：自己结束（被取消的不送）、结局归这一格、还没送到；这一页点名画了的不再送。"""
 
+        drawn = self._drawn()
         return [
             name
             for name, watch in (self.state.get("watches") or {}).items()
-            if watch.get("belongs") == own
-            and watch["status"] in ("ok", "error")
-            and not watch.get("delivered")
-            and name not in self.watches
+            if watch.get("belongs") == own and watch["status"] in ("ok", "error") and not watch.get("delivered") and name not in drawn
         ]
 
     def _lamps(self, own: str | None) -> list[Item]:
@@ -218,6 +222,7 @@ class Wakeup:
         这一页已经画了的、登记它或改约它的那一格（``own``）的那一页上不亮；有人已经请求取消的不亮。"""
 
         now = self.at or datetime.now(UTC)
+        drawn = self._drawn()
         items: list[Item] = []
         for name, watch in (self.state.get("watches") or {}).items():
             remind = _moment(watch.get("remind"))
@@ -227,7 +232,7 @@ class Wakeup:
                 or watch.get("cancelling")
                 or remind is None
                 or remind > now
-                or name in self.watches
+                or name in drawn
                 or (own is not None and own in (watch.get("ticket"), watch.get("reminded_by")))
             ):
                 continue
@@ -308,12 +313,12 @@ class Wakeup:
         return _section(head, delivered)
 
     def _watch(self, name: str, pictures: bool) -> list[Item]:
+        if name in self._drawn():
+            return self._section(f"watch {name}", self.state["watches"][name], partial(delivery.omitted_watch, name=name), pictures)
         watch = self.state["watches"].get(name)
         if watch is None and self.ticket is None:
             return [f"watch {name} · 没有这个监视：还没有登记，或已经退场"]
-        if watch is None or (self.ticket is not None and watch["ticket"] != self.ticket):
-            return [f"watch {name} · 这一格没有登记它"]
-        return self._section(f"watch {name}", watch, partial(delivery.omitted_watch, name=name), pictures)
+        return [f"watch {name} · 这一格没有登记它"]
 
     def _took(self, item: Mapping[str, Any]) -> str | None:
         """它跑了多久：结束了的用 kernel 打下的两个时刻，还在跑的用醒来那一刻；没有开始时刻时为 None。"""

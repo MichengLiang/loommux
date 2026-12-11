@@ -259,10 +259,11 @@ async def _cell(
         return (cell_part(state), *(watch_part(name)(state) for name in waited(state)))
 
     woke = await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part)
-    woke = await _delivered(handle, replace(woke, ticket=ticket, full_output=full_output, watches=waited(woke.state)))
-    if woke.reason != "reached" or woke.overtaken_by is None:
-        return woke
-    return replace(woke, entry=await _recall(handle, ticket, deadline))
+    woke = replace(woke, ticket=ticket, full_output=full_output, watches=waited(woke.state))
+    if woke.reason == "reached" and woke.overtaken_by is not None:
+        woke = replace(woke, entry=await _recall(handle, ticket, deadline))
+    # 送到是交回这一页：取回可能要轮询到时限，报在它之后，读的人在这期间走了，这一页没交出去，信就不算送到。
+    return await _delivered(handle, woke)
 
 
 async def _recall(handle: ObjectHandle[Any], ticket: str, deadline: float) -> Mapping[str, Any] | None:

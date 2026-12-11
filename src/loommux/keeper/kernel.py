@@ -111,7 +111,8 @@ class Kernel(LiveObject):
         dict[WatchName, Watch],
         Title("监视"),
         Description(
-            "每个名字一个槽，同名的新监视覆盖旧的。结束的归它结束时正在跑的那一格，没有格子在跑时结束的归下一格；那一格过去、再交进来一格时退场"
+            "每个名字一个槽，同名的新监视覆盖旧的。结束的归它结束时正在跑的那一格，没有格子在跑时结束的归下一格；那一格过去、再交进来一格时退场，"
+            "结局还没送到的留下，归新交进来的那一格"
         ),
         UpdateMode("mapping"),
     ] = state_field(default_factory=dict)
@@ -150,8 +151,6 @@ class Kernel(LiveObject):
         # 送过去的信算进那一格（loommux#021）。
         self._ledger = Ledger()
         self._between = Ledger()
-        # 两格之间结束的监视（重启时丢了的也是）：它们归下一格，交下一格时留着，再下一格才退场。
-        self._carried: set[str] = set()
         # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
         # 碰头；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
         self._numbers: dict[str, int] = {}
@@ -167,7 +166,7 @@ class Kernel(LiveObject):
         """交一格。
 
         这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。
-        结束的监视退场，只留没有格子在跑时结束的，它们归这一格。
+        结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。
 
         第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
         ``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。
@@ -191,14 +190,16 @@ class Kernel(LiveObject):
         self.notices, self.mailbox = self.mailbox, []
         self._ledger, self._between = self._between, Ledger()
         # 退场的监视的结局与输出已经在等它的人醒来的那一页上，结局也在登记它的人留着的 Watch 上（loommux 的
-        # :ref:`kernel 对象只放此刻`）；作业号这样不重名的名字，留着只会越积越多。
-        for name in [name for name, watch in self.watches.items() if watch["status"] != "running" and name not in self._carried]:
-            del self.watches[name]
-        # 两格之间结束的归这一格：它们的信送到这一格的那一页上（:ref:`约定与安灯：活过了等待的监视`）。
-        for name in self._carried:
-            if (watch := self.watches.get(name)) is not None:
+        # :ref:`kernel 对象只放此刻`）；作业号这样不重名的名字，留着只会越积越多。留下的两种归这一格，信送到这一格的那一页上
+        # （:ref:`约定与安灯：活过了等待的监视`）：两格之间结束的（belongs 还空着，重启时丢了的也是），点名等它的人在这一格
+        # 里还读得到它；结局还没送到的，读的人没等到它那一格的最后一页就交了这一格，信不能随它退场。
+        for name, watch in list(self.watches.items()):
+            if watch["status"] == "running":
+                continue
+            if watch["belongs"] is None or (watch["status"] in ("ok", "error") and not watch["delivered"]):
                 watch["belongs"] = ticket
-        self._carried = set()
+            else:
+                del self.watches[name]
         self.status = "busy"
         self.touched = wall_clock()
         logs.event(_log, "cell.submitted", kernel=self._id, ticket=ticket, full_output=full_output or None, lines=len(source.splitlines()))
@@ -506,8 +507,6 @@ class Kernel(LiveObject):
                     watch["cancelling"] = True
 
     def _watch_started(self, event: WatchStarted) -> None:
-        # 名字下换成了新的：两格之间结束过的那一个已被取代，新的何时退场照它自己结束的时候算。
-        self._carried.discard(event.name)
         if event.service:
             kind, remind = "service", None
         elif event.remind is None:
@@ -649,12 +648,10 @@ class Kernel(LiveObject):
             )
 
     def _watch_ended(self, name: str, watch: Watch) -> None:
-        # 两格之间结束的归下一格：交下一格时留着。重启时丢了的也在这里，_lose 先把那一格记为丢了，所以它们同样归新一生的
-        # 第一格，点名等它的人在那之前读得到它随上一生丢了。
+        # 两格之间结束的，belongs 空着，交下一格时归它。重启时丢了的也在这里，_lose 先把那一格记为丢了，所以它们同样归新一生
+        # 的第一格，点名等它的人在那之前读得到它随上一生丢了。
         if (cell := self.cell) is not None and cell["status"] in _UNFINISHED:
             watch["belongs"] = cell["ticket"]
-        else:
-            self._carried.add(name)
         seconds = _seconds(watch["started"], watch["finished"])
         logs.event(_log, "watch.finished", kernel=self._id, name=name, ticket=watch["ticket"], status=watch["status"], seconds=seconds)
 

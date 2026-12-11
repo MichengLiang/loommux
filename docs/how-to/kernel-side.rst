@@ -73,7 +73,8 @@ kernel 的命名空间里有 ``watches``：
 说的话进 kernel 对象的 ``notices``，醒来那一页装在 ``<notice>`` 信封里，不混进格子的输出。一个说话者在一格里默认至多说 8,192
 token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它在这一格说的话换成一份报告，像 traceback 一样列出说话与登记的地方。
 环境的代码也可以不导入 loommux，照 workbench 的 notice 约定发一条展示消息（MIME 类型 ``application/vnd.workbench.notice``），
-体征就是这样发的。
+体征就是这样发的。约定的家在 workbench 的 ``.aktant/notifications/docs/design.md``（一行的样子与符号表也在那里）；工作区里的
+工具经那里的 ``notifications.say`` 说，报上自己的名字，loommux 按名字给它记上界。
 
 ## 管别的 kernel：Kernels
 

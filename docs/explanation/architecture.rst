@@ -72,7 +72,8 @@
      “试验中、以后会换名”在这里不成立。
    * 监视的旁路消息是 ``application/vnd.loommux.watch+json``（RFC 6838 的厂商树）：四种消息说的都是一个监视的登记、提醒、取消与结束。
      监视发布输出时用的父消息类型是 ``loommux_watch``。
-   * 环境的话的 ``application/vnd.workbench.notice`` 是工作区的约定，体征也照它说，不带产品名。
+   * 环境的话的 ``application/vnd.workbench.notice`` 是工作区的约定（家在 workbench 的 ``.aktant/notifications/docs/design.md``），
+     体征、伙伴的钟声、上游订阅与 shellwork 都照它说，不带产品名。
 
    名字说它是什么。这个项目重构时在 ``poc/kernel-wait`` 另开一处写成，那时用过代号 kernel-wait；代号不留，意思本来就是“等一个
    kernel”的，照意思这么叫。问题记录是快照，里面的 kernel-wait 说的是写下它的那个时候。

@@ -92,7 +92,7 @@
     "commands": [
       {
         "cli": "submit",
-        "help": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。\n结束的监视退场，只留没有格子在跑时结束的，它们归这一格。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。\n\n交回：这一格的票号，例如 ``cell-3``。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n这条命令只改动 cell、output、notices、mailbox、watches、status、touched。",
+        "help": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。\n\n交回：这一格的票号，例如 ``cell-3``。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n这条命令只改动 cell、output、notices、mailbox、watches、status、touched。",
         "name": "submit",
         "parameters": [
           {

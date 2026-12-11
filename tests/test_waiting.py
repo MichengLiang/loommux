@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, closing
@@ -633,8 +634,8 @@ def test_a_watch_that_ended_by_itself_is_delivered_once_as_a_letter_on_the_page_
         "Traceback",
         "</notice>",
     ]
-    # 这一页已经画了它：信不再送一次。
-    drawn = page(state | {"watches": {"check": state["watches"]["check"]}}, 80, ticket="cell-2", watches=("check",))
+    # 这一页已经画了它（这一格登记、点名等它）：信不再送一次。
+    drawn = page(state | {"watches": {"check": state["watches"]["check"] | {"ticket": "cell-2"}}}, 80, ticket="cell-2", watches=("check",))
     assert "📬" not in "\n".join(drawn)
     # 等它的那次调用已经画过它（守护者记着送到了）：同样不送。
     seen = state | {"watches": {"check": state["watches"]["check"] | {"delivered": True}}}
@@ -654,13 +655,59 @@ def _drawn_twice() -> dict[str, Any]:
 def test_a_page_names_the_endings_it_drew_named_or_as_letters() -> None:
     state = _drawn_twice()
     assert waiting.Wakeup("reached", state, ticket="cell-2", watches=("test",)).endings == ["test", "short"]
-    # 守护者已经记着送到了的不再报；被取消的、还在跑的不是画出的结局。
+    # 守护者已经记着送到了的不再报。
     seen = state | {"watches": {name: w | {"delivered": True} for name, w in state["watches"].items()}}
     assert waiting.Wakeup("reached", seen, ticket="cell-2", watches=("test",)).endings == []
     # 只画监视的那一页（wait 点名）、一眼的那一页、画取回的那一格的那一页上没有信。
     assert waiting.Wakeup("reached", state, watches=("test",)).endings == ["test"]
     assert waiting.Wakeup("reached", state, slot="glance").endings == []
     assert waiting.Wakeup("reached", state, ticket="cell-1").endings == []
+
+
+def test_a_named_watch_the_cell_did_not_register_is_not_drawn_so_its_letter_and_lamp_stay() -> None:
+    # 格子头点名了别的格子登记的监视：那一页只写一行“这一格没有登记它”，没画它的那一段，信与 ⏰ 照旧。改之前按“点名了”
+    # 算画过：信被压掉、也不报，再交一格它就随监视退场了（2026-12-12 审读）。
+    ended = {"started": T0, "finished": T0 + timedelta(seconds=5), "kind": "plain"}
+    state = andon(
+        x=watch("ok", ticket="cell-1", output="done\n") | ended | {"belongs": "cell-2"},
+        train=watch(ticket="cell-1", output="epoch 1\n") | {"kind": "appointment", "remind": T0, "started": T0},
+    )
+    woke = waiting.Wakeup("reached", state, ticket="cell-2", watches=("x", "train"), at=T0 + timedelta(seconds=30))
+    lines = repr(woke).splitlines()
+    assert "watch x · 这一格没有登记它" in lines and "📬 watch x · 5.0 s:" in lines
+    assert "⏰ watch train · 30.0 s · 待处理:" in lines
+    assert woke.endings == ["x"]
+
+
+_HEAD = re.compile(r"^(?:📬 )?watch (\S+?)(?::| ·)")
+
+
+def test_the_endings_a_page_reports_are_exactly_the_endings_it_drew() -> None:
+    # 报送到的与画出来的是同一件事：每一种页面上，endings 等于这一页画成一段、结局是 ok 或 error、还没送到的那些监视。
+    ended = {"started": T0, "finished": T0 + timedelta(seconds=1), "kind": "appointment"}
+    state = andon(
+        test=watch("ok", ticket="cell-2", output="3 passed\n") | ended,
+        short=watch("ok", ticket="cell-2", output="done\n") | ended | {"belongs": "cell-2"},
+        x=watch("error", ticket="cell-1", output="Traceback\n") | ended | {"belongs": "cell-2"},
+        seen=watch("ok", ticket="cell-2", output="old\n") | ended | {"belongs": "cell-2", "delivered": True},
+        gone=watch("cancelled", ticket="cell-2") | ended | {"belongs": "cell-2"},
+        busy=watch(ticket="cell-2", output="epoch 1\n") | {"kind": "plain", "started": T0},
+    )
+    pages = [
+        waiting.Wakeup("reached", state, ticket="cell-2", watches=("test", "x", "busy")),
+        waiting.Wakeup("timeout", state, ticket="cell-2"),
+        waiting.Wakeup("reached", state, watches=("test", "gone", "seen")),
+        waiting.Wakeup("reached", state, slot="glance"),
+        waiting.Wakeup("reached", state, ticket="cell-1", watches=("test",)),
+        waiting.Wakeup("ended", state, ticket="cell-2", watches=("test",)),
+    ]
+    for woke in pages:
+        lines = repr(woke).splitlines()
+        heads = [match[1] for line in lines if "这一格没有登记它" not in line and (match := _HEAD.match(line))]
+        drawn = [
+            name for name in heads if state["watches"][name]["status"] in ("ok", "error") and not state["watches"][name].get("delivered")
+        ]
+        assert sorted(woke.endings) == sorted(drawn), (woke, lines)
 
 
 async def test_a_letter_reported_once_is_not_sent_again_when_its_cell_wakes_again() -> None:
@@ -680,6 +727,41 @@ async def test_a_letter_reported_once_is_not_sent_again_when_its_cell_wakes_agai
     assert reported == [["short"]]
     second = await waiting._delivered(handle, waiting.Wakeup("reached", copy.deepcopy(kept), ticket="cell-2"))
     assert "📬" not in repr(second) and reported == [["short"]]
+
+
+async def _ended_while_the_cell_ran(runtime: Runtime, kernel: Kernel, ticket: str) -> None:
+    """这一格跑着时，它登记的一个带约定的监视结束了：格子不等它，结局归这一格。"""
+
+    await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
+    await runtime.submit(kernel._accept, 1, WatchStarted("short", ticket, False, remind=100))
+    await runtime.submit(kernel._accept, 1, WatchOutput("short", "done\n"))
+    await runtime.submit(kernel._accept, 1, WatchFinished("short", "ok", None))
+
+
+async def test_waiting_twice_on_a_cell_brings_its_letter_once() -> None:
+    # 经真的 wait 与 kernel 对象：闹钟先响的那一页送信并报送到，跑完的那一页不再送（2026-12-11 实测改之前两页都送）。
+    async with _kernel() as (runtime, kernel, handle):
+        ticket = str(await handle.submit("watches.start('short', job(), remind=100); await later()"))
+        await _ended_while_the_cell_ran(runtime, kernel, ticket)
+        first = await waiting.wait(handle, timeout=0.2, silence=60)
+        assert first.reason == "timeout" and "📬 watch short:" in repr(first).splitlines()
+        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
+        with anyio.fail_after(5):
+            second = await waiting.wait(handle, timeout=60, silence=60)
+        assert second.reason == "reached" and "📬" not in repr(second)
+        assert (await handle.snapshot()).to_dict()["watches"]["short"]["delivered"]
+
+
+async def test_cell_reports_the_letter_its_page_brought() -> None:
+    async with _kernel() as (runtime, kernel, handle):
+
+        async def run() -> None:
+            await _ended_while_the_cell_ran(runtime, kernel, "cell-1")
+            await runtime.submit(kernel._accept, 1, CellFinished("cell-1", "ok", None))
+
+        woke = await waits_then(lambda: waiting.cell(handle, "watches.start('short', job(), remind=100)", timeout=60, silence=60), run)
+        assert "📬 watch short:" in repr(woke).splitlines()
+        assert (await handle.snapshot()).to_dict()["watches"]["short"]["delivered"]
 
 
 def test_every_twentieth_cell_lists_the_services_still_running() -> None:
