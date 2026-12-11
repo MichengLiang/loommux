@@ -9,15 +9,16 @@
 import { expect, test } from './fixtures.ts'
 
 import { hold, kernel, state, submit } from './api.ts'
+import { cardOf, optionOf } from './locate.ts'
 
 test('翻历史按格号取：点哪一格才取哪一格，请求里是那一格的 first 与 last', async ({
   page,
   request,
 }) => {
-  const name = await kernel(request, 'stair')
+  const id = await kernel(request, 'stair')
 
-  await submit(request, name, 1, "print('first')")
-  await submit(request, name, 2, "print('second')")
+  await submit(request, id, 1, "print('first')")
+  await submit(request, id, 2, "print('second')")
 
   // 翻历史发出去的每一条都留在这里：整条命一次取回时，第一条是 values 为空的。
   const asked: Record<string, unknown>[] = []
@@ -31,7 +32,7 @@ test('翻历史按格号取：点哪一格才取哪一格，请求里是那一�
   })
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   await card.getByRole('button', { name: '历史' }).click()
   // 说明行一开始就是全的：格子号从 1 连续到槽位上的 In [2]，不必先取回来。三样都钉在说明行自己那一段上：
   // 卡片头部也写着第几次拉起，钉整张卡的话说明行丢了这句也照样绿。
@@ -58,14 +59,14 @@ test('21 格的一生：索引只画最近 20 格，更早往回移、跳到直�
   page,
   request,
 }) => {
-  const name = await kernel(request, 'shelf')
+  const id = await kernel(request, 'shelf')
 
   for (let number = 1; number <= 21; number += 1) {
-    await submit(request, name, number, `print(${number})`)
+    await submit(request, id, number, `print(${number})`)
   }
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   await card.getByRole('button', { name: '历史' }).click()
   await expect(card.getByRole('region', { name: '这一生的历史' })).toContainText('In[1]–In[21]')
 
@@ -101,13 +102,13 @@ test('21 格的一生：索引只画最近 20 格，更早往回移、跳到直�
 })
 
 test('历史交回空列表：说这一生没有这一格，不拿槽位上那一格冒充', async ({ page, request }) => {
-  const name = await kernel(request, 'mason')
+  const id = await kernel(request, 'mason')
 
-  await submit(request, name, 1, "print('first')")
-  await submit(request, name, 2, "print('second')")
+  await submit(request, id, 1, "print('first')")
+  await submit(request, id, 2, "print('second')")
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   /*
     这一格在这一生的历史里没有号（被中止、丢失或属于上一生）时，守护者交回的就是空列表。
     只把第 1 格的回答换掉，别的照常问守护者。
@@ -134,7 +135,7 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
   page,
   request,
 }) => {
-  const name = await kernel(request, 'quill')
+  const id = await kernel(request, 'quill')
 
   const asked: Record<string, unknown>[] = []
   await page.route('**/commands', async (route) => {
@@ -148,7 +149,7 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: name }).click()
+  await optionOf(page, id).click()
   await page.getByLabel('代码').fill("print('first')")
   await page.getByRole('button', { name: '交一格并等' }).click()
   await expect(page.getByLabel('那一页的正文')).toContainText('first', { timeout: 20_000 })
@@ -164,7 +165,7 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
   expect(asked).toEqual([])
 
   // 别人交了第二格，槽位不再认它：这才凭票号去取，取到的仍是刚才交的那一格。
-  await submit(request, name, 2, "print('second')")
+  await submit(request, id, 2, "print('second')")
   await expect(original).toContainText('first')
   await expect
     .poll(async () => asked.filter((values) => values.ticket === 'cell-1').length, {
@@ -174,13 +175,13 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
 })
 
 test('一眼被拒时右栏仍是上一眼：没有交回一页，就按敲的那条路读', async ({ page, request }) => {
-  const name = await kernel(request, 'squint')
+  const id = await kernel(request, 'squint')
   // 槽位里先放一格：没有这一页时，按槽位读就会拿它冒充那一眼。
-  await submit(request, name, 1, "print('cell')")
+  await submit(request, id, 1, "print('cell')")
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: name }).click()
+  await optionOf(page, id).click()
   await page.getByLabel('代码').fill('1 + 2')
   await page.getByRole('button', { name: '看一眼并等' }).click()
   const original = page.getByRole('region', { name: '原文', exact: true })
@@ -190,10 +191,8 @@ test('一眼被拒时右栏仍是上一眼：没有交回一页，就按敲的�
     重启之后 kernel 还在起：这一眼被门拒掉（409），没有交回一页，也就没有 Loommux-Slot。
     那一刻右边读的仍是上一眼——问的是一眼就看上一眼，不是拿槽位里 cell-1 冒充。
   */
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
-  const restarted = await request.post(`/objects/${name}/commands/restart`, { data: {} })
+  await expect.poll(async () => (await state(request, id)).status, { timeout: 30_000 }).toBe('idle')
+  const restarted = await request.post(`/objects/${id}/commands/restart`, { data: {} })
   expect(restarted.ok()).toBe(true)
   await page.getByRole('button', { name: '看一眼并等' }).click()
   await expect(page.getByRole('heading', { name: /HTTP 409/ })).toBeVisible({ timeout: 20_000 })
@@ -206,11 +205,11 @@ test('历史里一再没有写下的输出：说历史里还没有写下，不�
   page,
   request,
 }) => {
-  const name = await kernel(request, 'tardy')
+  const id = await kernel(request, 'tardy')
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: name }).click()
+  await optionOf(page, id).click()
   await page.getByLabel('代码').fill("print('first')")
   await page.getByRole('button', { name: '交一格并等' }).click()
   await expect(page.getByLabel('那一页的正文')).toContainText('first', { timeout: 20_000 })
@@ -236,7 +235,7 @@ test('历史里一再没有写下的输出：说历史里还没有写下，不�
     }
     await route.continue()
   })
-  await submit(request, name, 2, "print('second')")
+  await submit(request, id, 2, "print('second')")
 
   await expect(original).toContainText('历史里还没有写下这一格的输出', { timeout: 20_000 })
   await expect(original).not.toContainText('它正在跑')
@@ -246,11 +245,11 @@ test('跳到槽位里那一格就是回到此刻：头仍写 In [n] 与成功，
   page,
   request,
 }) => {
-  const name = await kernel(request, 'spring')
-  await submit(request, name, 1, "print('only')")
+  const id = await kernel(request, 'spring')
+  await submit(request, id, 1, "print('only')")
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   await card.getByRole('button', { name: '历史' }).click()
   // 只有一格：说明行写 In[1]，不写 In[1]–In[1]（同一个号写两遍）。
   const history = card.getByRole('region', { name: '这一生的历史' })
@@ -269,23 +268,21 @@ test('重启以后这一生没有格子：最近一格那一块不再画上一�
   page,
   request,
 }) => {
-  const name = await kernel(request, 'rebirth')
+  const id = await kernel(request, 'rebirth')
 
-  await submit(request, name, 1, "print('first')")
-  await submit(request, name, 2, "print('second')")
+  await submit(request, id, 1, "print('first')")
+  await submit(request, id, 2, "print('second')")
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   await card.getByRole('button', { name: '历史' }).click()
   await expect(card).toContainText('In[1]–In[2]')
 
   // 重启：新一生就绪时守护者清空槽位（loommux#011），这一生零格。
-  const restarted = await request.post(`/objects/${name}/commands/restart`, { data: {} })
+  const restarted = await request.post(`/objects/${id}/commands/restart`, { data: {} })
   expect(restarted.ok()).toBe(true)
-  await expect.poll(async () => (await state(request, name)).launch, { timeout: 30_000 }).toBe(2)
-  await expect
-    .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
-    .toBe('idle')
+  await expect.poll(async () => (await state(request, id)).launch, { timeout: 30_000 }).toBe(2)
+  await expect.poll(async () => (await state(request, id)).status, { timeout: 30_000 }).toBe('idle')
   await expect(card).toContainText('第 2 次拉起', { timeout: 20_000 })
 
   // 槽位空了：最近一格那一块整个不画，上一生的代码、区间与“历史”按钮都不在。
@@ -295,11 +292,11 @@ test('重启以后这一生没有格子：最近一格那一块不再画上一�
 })
 
 test('跑完却没有输出的格子：原文说没有输出，不是还没有写下', async ({ page, request }) => {
-  const name = await kernel(request, 'silent')
+  const id = await kernel(request, 'silent')
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: name }).click()
+  await optionOf(page, id).click()
   await page.getByLabel('代码').fill('x = 1')
   await page.getByRole('button', { name: '交一格并等' }).click()
   await expect(page.getByLabel('那一页的正文')).toContainText(/In \[1\]/, { timeout: 20_000 })
@@ -311,11 +308,11 @@ test('跑完却没有输出的格子：原文说没有输出，不是还没有�
 })
 
 test('点开历史不把卡片压扁：只有位置参与动画，尺寸即时变', async ({ page, request }) => {
-  const name = await kernel(request, 'molding')
-  await submit(request, name, 1, "print('grow')")
+  const id = await kernel(request, 'molding')
+  await submit(request, id, 1, "print('grow')")
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   /*
     点开「历史」之前开始逐帧采这张卡自己的 transform：`layout` 会让卡片按尺寸缩放（实测 scaleY 从 0.52 回到 1，
     整张卡的字先被压扁），`layout="position"` 只动位置，尺寸即时变。matrix(a, b, c, d, e, f) 里的 d 是竖轴上的缩放。
@@ -362,15 +359,15 @@ test('点一个没取过的号：取数被按住的那一段一帧都不动，�
     两张卡片叠在同一列里：wall 是被量的那一张，wall2 排在它下面（卡片按号排，所以先申请 wall）。上面那一张的高度一变，
     下面那张的位置就被推着走——量它的 top 就是量「这一块塌没塌」。
   */
-  const name = await kernel(request, 'wall')
+  const id = await kernel(request, 'wall')
   const under = await kernel(request, 'wall2')
-  await submit(request, name, 1, "print('first')")
+  await submit(request, id, 1, "print('first')")
   // 第 2 格排满 30 行：占位那一句要是一行一行画出来，整张卡会立刻矮掉几百像素。
-  await submit(request, name, 2, "print('\\n'.join(f'line {i}' for i in range(30)))")
+  await submit(request, id, 2, "print('\\n'.join(f'line {i}' for i in range(30)))")
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}`, exact: true })
-  const below = page.getByRole('article', { name: `kernel ${under}`, exact: true })
+  const card = cardOf(page, id)
+  const below = cardOf(page, under)
   await expect(card.getByText('In [2]:')).toBeVisible()
   await expect(below).toBeVisible()
 
@@ -401,26 +398,28 @@ test('点一个没取过的号：取数被按住的那一段一帧都不动，�
 
   // 点下去：索引立刻按着第 1 格，屏幕还画着此刻这一格。从这一帧起每帧记一次。
   await card.getByRole('button', { name: '第 1 格' }).click()
-  await card.evaluate((node, underName) => {
-    const below = document.querySelector(`article[aria-label="kernel ${underName}"]`)
-    if (below === null) throw new Error(`下面那张卡不在：kernel ${underName}`)
-    const frames: Frame[] = []
-    const sampling = { frames, stop: false }
-    ;(window as unknown as { sampling: typeof sampling }).sampling = sampling
-    const tick = () => {
-      if (sampling.stop) return
-      const pressed = node.querySelector('[aria-pressed="true"]')
-      frames.push({
-        height: Math.round(node.getBoundingClientRect().height),
-        top: Math.round(below.getBoundingClientRect().top),
-        placeholder: node.textContent.includes('正在从历史里取'),
-        busy: node.querySelector('[aria-busy="true"]') !== null,
-        pressed: pressed?.getAttribute('aria-label') ?? '',
-      })
+  // 下面那张卡由 Playwright 认出来再递进页面：页面里按选择器找，就得把卡片可访问名的写法在这里再抄一遍。
+  await card.evaluate(
+    (node, lower) => {
+      const frames: Frame[] = []
+      const sampling = { frames, stop: false }
+      ;(window as unknown as { sampling: typeof sampling }).sampling = sampling
+      const tick = () => {
+        if (sampling.stop) return
+        const pressed = node.querySelector('[aria-pressed="true"]')
+        frames.push({
+          height: Math.round(node.getBoundingClientRect().height),
+          top: Math.round(lower.getBoundingClientRect().top),
+          placeholder: node.textContent.includes('正在从历史里取'),
+          busy: node.querySelector('[aria-busy="true"]') !== null,
+          pressed: pressed?.getAttribute('aria-label') ?? '',
+        })
+        requestAnimationFrame(tick)
+      }
       requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  }, under)
+    },
+    await below.elementHandle(),
+  )
   // 只采按住的这一段：采够帧数就停、再放开。放开以后本来就该换，换的是整块、不是一行字。
   await page.waitForFunction(
     () => (window as unknown as { sampling: { frames: Frame[] } }).sampling.frames.length >= 15,
@@ -460,9 +459,9 @@ test('慢的响应不许落到别的格子上：读者已经在看第 5 格，�
   /*
     六格：点第 5 格时它不是“此刻”那一格，那才是一次真的取数（点最新的那一格是回到此刻，不问历史）。
   */
-  const name = await kernel(request, 'race')
+  const id = await kernel(request, 'race')
   for (let number = 1; number <= 6; number += 1) {
-    await submit(request, name, number, `print(${number})`)
+    await submit(request, id, number, `print(${number})`)
   }
 
   // 第 3 格的历史：按住到读者已经在看第 5 格，再回一个 500。由用例放开，不按时长：机器慢时，慢 400ms 可能在读者点到
@@ -486,7 +485,7 @@ test('慢的响应不许落到别的格子上：读者已经在看第 5 格，�
   })
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}`, exact: true })
+  const card = cardOf(page, id)
   await card.getByRole('button', { name: '历史' }).click()
   await expect(card.getByRole('region', { name: '这一生的历史' })).toContainText('In[1]–In[6]')
 

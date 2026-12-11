@@ -1,14 +1,7 @@
-import type { Locator } from '@playwright/test'
-
 import { expect, test } from './fixtures.ts'
 
 import { kernel, state, submit } from './api.ts'
-
-/** 看板上号为 name 的那一行：行里到处是数字（内存、时间、进程号），按号认行要认它的复选框。 */
-const rowOf = (scope: Locator, name: string) =>
-  scope
-    .getByRole('row')
-    .filter({ has: scope.page().getByRole('checkbox', { name: `选中 ${name}`, exact: true }) })
+import { cardOf, checkboxOf, optionOf, rowOf } from './locate.ts'
 
 test('Agent 视角原样显示门交回的那一页，原文整段在旁边；kernel 们一页写着 In [1]', async ({
   page,
@@ -19,7 +12,9 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
   await page.goto('/#/agent')
   // 这个守护进程只有 build（1 号）一台 kernel；照样自己选，用例说的是“交给 build”，不靠页面在没有草稿时取目录里排第一的那个。
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: build }).click()
+  await optionOf(page, build).click()
+  // 触发器上也写着描述：守护者重启以后同一个号可能是另一台，只看号认不出来。
+  await expect(page.getByRole('combobox', { name: 'kernel' })).toContainText(`${build}build`)
   await page.getByLabel('代码').fill("for i in range(4000): print(i, 'x' * 40)")
   await page.getByRole('button', { name: '交一格并等' }).click()
   const read = page.getByLabel('那一页的正文')
@@ -32,7 +27,7 @@ test('Agent 视角原样显示门交回的那一页，原文整段在旁边；ke
 
   // 只换 hash 是同一个文档里换页：Agent 视角释放目录、kernel 们在同一次提交里再持有，名单要接着在（Hypermorph#136）。
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${build}` })
+  const card = cardOf(page, build)
   await expect(card.getByText('In [1]:')).toBeVisible()
   await expect(card.getByText('空闲')).toBeVisible()
 })
@@ -56,10 +51,10 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
   const minutes = undeclared.getByLabel('最后操作超过')
   await minutes.fill('')
   await undeclared.getByRole('button', { name: '选中合筛选的' }).click()
-  await expect(row.getByRole('checkbox', { name: `选中 ${stale}` })).toBeChecked()
+  await expect(checkboxOf(row, stale)).toBeChecked()
   await undeclared.getByRole('group', { name: '在跑的' }).getByText('只选').click()
   await undeclared.getByRole('button', { name: '选中合筛选的' }).click()
-  await expect(row.getByRole('checkbox', { name: `选中 ${stale}` })).not.toBeChecked()
+  await expect(checkboxOf(row, stale)).not.toBeChecked()
 
   // 同一个筛选存成自动回收：没有时间，守护者拒收并说出原因；写上时间就存下，页面写着存的是哪一个，再关掉。
   await undeclared.getByRole('button', { name: '设为自动回收' }).click()
@@ -73,7 +68,7 @@ test('看板写着最后操作；照筛选选中、存成自动回收再关掉�
   await policy.getByRole('button', { name: '关掉没声明的一组的自动回收' }).click()
   await expect(policy).toContainText('关：')
 
-  await row.getByRole('checkbox', { name: `选中 ${stale}` }).click()
+  await checkboxOf(row, stale).click()
   await board.getByRole('button', { name: '回收选中的（1）' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: '回收', exact: true }).click()
   // 回收要先停掉这台 kernel：机器忙时超过默认的 5 秒；等的是迟早会出现的结果，时限只防挂住。
@@ -106,13 +101,13 @@ test('在场：点一下的 kernel 进有声明的一组，看板与卡片写着
   await expect(row.getByRole('cell').nth(4)).toHaveText('刚刚')
   await expect(row.getByRole('cell').nth(4)).toHaveAttribute('title', /^最后见到 /)
   await expect(rowOf(board.getByRole('region', { name: '没声明的一组' }), present)).toHaveCount(0)
-  await expect(page.getByRole('article', { name: `kernel ${present}` })).toContainText('在场：刚刚')
+  await expect(cardOf(page, present)).toContainText('在场：刚刚')
 
   // 离开不限、最后操作不限：此刻没人按住的 present 合上。
   const away = declared.getByLabel('离开超过')
   await away.fill('')
   await declared.getByRole('button', { name: '选中合筛选的' }).click()
-  await expect(row.getByRole('checkbox', { name: `选中 ${present}` })).toBeChecked()
+  await expect(checkboxOf(row, present)).toBeChecked()
 
   await away.fill('30')
   await declared.getByRole('button', { name: '设为自动回收' }).click()
@@ -124,25 +119,48 @@ test('在场：点一下的 kernel 进有声明的一组，看板与卡片写着
   await expect(policy).toContainText('关：')
 })
 
-test('一组 kernel：孩子缩在父 kernel 下面，回收父 kernel 时确认里写着连同几个子 kernel，整组一起走', async ({
+test('一组 kernel：孩子紧跟父 kernel、缩进一层，按号找带出整组；回收父 kernel 时确认里写着连同几个子 kernel，整组一起走', async ({
   page,
   request,
 }) => {
   const team = await kernel(request, 'team')
+  // 先申请 other、后申请 helper：目录按申请的先后，helper 排在 other 后面；按组排，孩子紧跟在父 kernel 后面。
+  const other = await kernel(request, 'other')
   const helper = await kernel(request, 'helper', team)
   expect(helper).toBe(`${team}/1`)
 
   await page.goto('/#/kernels')
   const board = page.getByRole('region', { name: '各 kernel' })
   await expect(rowOf(board, helper)).toBeVisible()
+  const top = async (id: string) => (await rowOf(board, id).boundingBox())?.y ?? Number.NaN
+  expect(await top(team)).toBeLessThan(await top(helper))
+  expect(await top(helper)).toBeLessThan(await top(other))
+  // 缩进说归属：孩子那一格的左内边距比父 kernel 的多一层，other 与 team 同一层。
+  const indent = async (id: string) =>
+    Number.parseFloat(
+      await rowOf(board, id)
+        .getByRole('cell')
+        .nth(1)
+        .evaluate((cell) => getComputedStyle(cell).paddingLeft),
+    )
+  expect(await indent(helper)).toBeGreaterThan(await indent(team))
+  expect(await indent(other)).toBe(await indent(team))
 
-  await board.getByRole('checkbox', { name: `选中 ${team}`, exact: true }).click()
+  // 按号找：写父 kernel 的号，得到它整组，别的号不跟着来。
+  const search = board.getByRole('textbox', { name: '按号与描述找' })
+  await search.fill(team)
+  await expect(rowOf(board, helper)).toBeVisible()
+  await expect(rowOf(board, other)).toHaveCount(0)
+  await search.fill('')
+
+  await checkboxOf(board, team).click()
   await board.getByRole('button', { name: '回收选中的（1）' }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText(`连同 1 个子 kernel：${helper}`)
   await dialog.getByRole('button', { name: '回收', exact: true }).click()
   await expect(rowOf(board, team)).toHaveCount(0, { timeout: 20_000 })
   await expect(rowOf(board, helper)).toHaveCount(0, { timeout: 20_000 })
+  await expect(rowOf(board, other)).toBeVisible()
 })
 
 test('kernel 卡片的回收不要人填什么：确认里写着号与描述、看到的最后操作与连同的子 kernel；看到以后有人用过它就不收', async ({
@@ -153,7 +171,7 @@ test('kernel 卡片的回收不要人填什么：确认里写着号与描述、�
   const aide = await kernel(request, 'aide', desk)
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${desk}`, exact: true })
+  const card = cardOf(page, desk)
   await card.getByRole('button', { name: '回收 kernel' }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText(`回收 ${desk}（desk）？这件事撤不回来`)
@@ -170,10 +188,10 @@ test('kernel 卡片的回收不要人填什么：确认里写着号与描述、�
   // 再打开确认，带上此刻看到的那一刻：收了，整组一起走。
   await card.getByRole('button', { name: '回收 kernel' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: '回收', exact: true }).click()
-  await expect(page.getByRole('article', { name: `kernel ${desk}`, exact: true })).toHaveCount(0, {
+  await expect(cardOf(page, desk)).toHaveCount(0, {
     timeout: 20_000,
   })
-  await expect(page.getByRole('article', { name: `kernel ${aide}`, exact: true })).toHaveCount(0, {
+  await expect(cardOf(page, aide)).toHaveCount(0, {
     timeout: 20_000,
   })
 })
@@ -182,16 +200,16 @@ test('卡片量得到一格跑了多久，也把这一生的历史翻得开：�
   page,
   request,
 }) => {
-  const name = await kernel(request, 'chronicle')
+  const id = await kernel(request, 'chronicle')
 
-  await submit(request, name, 1, "print('first')")
+  await submit(request, id, 1, "print('first')")
 
   // 一格的时间：kernel 打在消息头里的两个时刻之差，写成人读的毫秒或一位小数的秒。
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   await expect(card.getByRole('heading', { name: /In \[1\]:/ })).toContainText(/\d+ ms|\d+\.\d s/)
 
-  await submit(request, name, 2, "print('second')")
+  await submit(request, id, 2, "print('second')")
   await expect(card.getByRole('heading', { name: /In \[2\]:/ })).toBeVisible()
 
   // 历史：索引与说明都在，说明写出这一生是第几次拉起、历史里有哪几格、重启与回收就没了。三样钉在说明行自己那一段上：
@@ -222,16 +240,16 @@ test('历史里的一格从头读、展开只属于它自己；索引里“此�
   page,
   request,
 }) => {
-  const name = await kernel(request, 'ledger')
+  const id = await kernel(request, 'ledger')
 
   // 两格各 300 行：一格放不下，读者要能收起、也能从头读到尾。
   const lines = (mark: string) => `print('\\n'.join(f'${mark} {i}' for i in range(300)))`
-  await submit(request, name, 1, lines('a'))
-  await submit(request, name, 2, lines('b'))
-  await submit(request, name, 3, "print('third')")
+  await submit(request, id, 1, lines('a'))
+  await submit(request, id, 2, lines('b'))
+  await submit(request, id, 3, "print('third')")
 
   await page.goto('/#/kernels')
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   await card.getByRole('button', { name: '历史' }).click()
 
   // 旧的一格从第一行读起：滚动区停在顶部（贴底是给还在长的那一格的）。
@@ -267,8 +285,8 @@ test('看板能按列排序，也能按号与描述找：查找同时收窄表�
 
   await page.goto('/#/kernels')
   const board = page.getByRole('region', { name: '各 kernel' })
-  const row = (name: string) => rowOf(board, name)
-  const card = (name: string) => page.getByRole('article', { name: `kernel ${name}`, exact: true })
+  const row = (id: string) => rowOf(board, id)
+  const card = (id: string) => cardOf(page, id)
   // 谁在上面：比这两行的上下位置。
   const above = async (first: string, second: string) => {
     const [a, b] = await Promise.all([row(first).boundingBox(), row(second).boundingBox()])
@@ -278,9 +296,14 @@ test('看板能按列排序，也能按号与描述找：查找同时收窄表�
   // 默认按组：号小的在前，先申请的 zebra（1 号）在 alpha（2 号）前面。
   await expect(row(alpha)).toBeVisible()
   expect(await above(zebra, alpha)).toBe(true)
-  // kernel 一格里号与描述并排，卡片标题上也是。
-  await expect(row(alpha).getByRole('cell').nth(1)).toHaveText(`${alpha}alpha`)
-  await expect(card(alpha).getByRole('heading', { level: 2 })).toHaveText(`${alpha}alpha`)
+  // kernel 一格里号与描述并排，卡片标题上也是；读屏听到的是“号 描述”，中间隔着空格，不是粘在一起的一串。
+  await expect(row(alpha).getByRole('cell').nth(1)).toHaveText(`${alpha} alpha`)
+  await expect(row(alpha).getByRole('cell').nth(1)).toHaveAccessibleName(`${alpha} alpha`)
+  await expect(card(alpha).getByRole('heading', { level: 2 })).toHaveAccessibleName(
+    `${alpha} alpha`,
+  )
+  await expect(card(alpha)).toHaveAccessibleName(`${alpha} alpha`)
+  await expect(checkboxOf(board, alpha)).toHaveAccessibleName(`选中 ${alpha} alpha`)
 
   // 点「最后操作」：默认方向是“最久没动的在上”，先建的 zebra 在上；再点一次反过来。
   const touched = board.getByRole('columnheader', { name: '最后操作' })
@@ -298,7 +321,7 @@ test('看板能按列排序，也能按号与描述找：查找同时收窄表�
   await expect(row(alpha)).toHaveCount(0)
   await expect(card(zebra)).toBeVisible()
   await expect(card(alpha)).toHaveCount(0)
-  await expect(board.locator('h2')).toContainText(/1 \/ \d+/)
+  await expect(board.locator('h2')).toContainText('1 / 2')
   // 按号找也一样：Agent 交来的多半是号。
   await search.fill(alpha)
   await expect(row(alpha)).toBeVisible()
@@ -314,7 +337,7 @@ test('看板能按列排序，也能按号与描述找：查找同时收窄表�
 
   // 勾选不随查找清空，回收的依据也不随屏幕变：被筛掉的 alpha 仍在“已选”里，确认里还是它。
   await search.fill('')
-  await board.getByRole('checkbox', { name: `选中 ${alpha}`, exact: true }).click()
+  await checkboxOf(board, alpha).click()
   await expect(page.getByText('已选 1 个')).toBeVisible()
   await search.fill('zebra')
   await expect(row(alpha)).toHaveCount(0)
@@ -330,8 +353,8 @@ test('页面底下写着这台机器与这个守护者，卡片上写着 kernel 
   request,
   daemon,
 }) => {
-  const name = await kernel(request, 'harbor')
-  const cwd = (await state(request, name)).cwd as string
+  const id = await kernel(request, 'harbor')
+  const cwd = (await state(request, id)).cwd as string
   // 机器读数两秒一轮，第一轮来之前那半截不画：先等它到，再断言字。
   await expect
     .poll(async () => (await state(request, 'board')).machine, { timeout: 30_000 })
@@ -346,18 +369,18 @@ test('页面底下写着这台机器与这个守护者，卡片上写着 kernel 
   await expect(facts).toContainText(daemon.port)
 
   // 卡片上写着它在哪跑：路径从快照里取，不写死；截断时全路径在 title 里。
-  const card = page.getByRole('article', { name: `kernel ${name}` })
+  const card = cardOf(page, id)
   await expect(card.getByText(cwd)).toBeVisible()
   await expect(card.getByTitle(cwd)).toHaveText(cwd)
 })
 
 test('闹钟先响的那一页说在跑、给「接着等」；点它等到这一格跑完', async ({ page, request }) => {
-  const name = await kernel(request, 'doorway')
+  const id = await kernel(request, 'doorway')
 
   await page.goto('/#/agent')
   // 选择器里每一项写着它此刻的状态（只显示，能不能交由守卫说）。
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  const option = page.getByRole('option').filter({ hasText: name })
+  const option = optionOf(page, id)
   await expect(option).toContainText('空闲')
   await option.click()
 
@@ -398,11 +421,11 @@ test('闹钟先响的那一页说在跑、给「接着等」；点它等到这�
 })
 
 test('原文按票号取：别人交了下一格，右边仍是刚才交的那一格的原文', async ({ page, request }) => {
-  const name = await kernel(request, 'notary')
+  const id = await kernel(request, 'notary')
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: name }).click()
+  await optionOf(page, id).click()
   await page.getByLabel('代码').fill("print('first')")
   await page.getByRole('button', { name: '交一格并等' }).click()
 
@@ -414,7 +437,26 @@ test('原文按票号取：别人交了下一格，右边仍是刚才交的那�
   await expect(original).toContainText('first')
 
   // 别人交了第二格，槽位上的就不是这一格了；原文仍然是对面那一页的那一格。
-  await submit(request, name, 2, "print('second')")
+  await submit(request, id, 2, "print('second')")
   await expect(original).toContainText('first')
   await expect(original).not.toContainText('second')
+})
+
+test('Agent 视角往组里的子 kernel 交一格：号里的 / 经路由原样到门，交给的就是那一台', async ({
+  page,
+  request,
+}) => {
+  const team = await kernel(request, 'team')
+  const aide = await kernel(request, 'aide', team)
+
+  await page.goto('/#/agent')
+  await page.getByRole('combobox', { name: 'kernel' }).click()
+  await optionOf(page, aide).click()
+  // 那一台自己说它是几号：守护者拉起它时把号写进它的环境。
+  await page.getByLabel('代码').fill("import os; print('我是', os.environ['LOOMMUX_KERNEL'])")
+  await page.getByRole('button', { name: '交一格并等' }).click()
+  await expect(page.getByLabel('那一页的正文')).toContainText(`我是 ${aide}`, { timeout: 20_000 })
+  await expect(page.getByRole('region', { name: '原文', exact: true })).toContainText(
+    `我是 ${aide}`,
+  )
 })

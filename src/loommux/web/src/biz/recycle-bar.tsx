@@ -31,15 +31,9 @@ import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useIsMobile } from '@/hooks/use-mobile'
 
+import type { BoardRow } from './board'
 import { descendantsOf } from './group'
 import type { Recycling, Result } from './recycle'
-
-export interface Idleness {
-  description: string
-  status: string
-  touched: string
-  running: boolean
-}
 
 export type Running = 'exclude' | 'include' | 'only'
 
@@ -59,12 +53,12 @@ const RUNNING: readonly (readonly [Running, string])[] = [
   ['only', '只选'],
 ]
 
-type Chosen = readonly (readonly [string, Idleness])[]
+type Chosen = readonly (readonly [string, BoardRow])[]
 
 interface Props {
   rows: Chosen
   selected: ReadonlySet<string>
-  onSelect: (names: ReadonlySet<string>) => void
+  onSelect: (ids: ReadonlySet<string>) => void
   recycling: Recycling
 }
 
@@ -82,10 +76,10 @@ function Confirm({
   // 受控：按下“回收”就关上，结果在表上方报出来（对话框开着时，它后面的页面对读屏与测试都是隐去的）。
   const [open, setOpen] = useState(false)
   // 回收一个 kernel 带走它整组（docs/explanation/recycling.rst 的“一组 kernel”）：没选上、却会随之回收的孩子，在这里说出来。
-  const names = rows.map(([name]) => name)
-  const picked = new Set(chosen.map(([name]) => name))
-  const along = [...new Set(chosen.flatMap(([name]) => descendantsOf(names, name)))].filter(
-    (name) => !picked.has(name),
+  const ids = rows.map(([id]) => id)
+  const picked = new Set(chosen.map(([id]) => id))
+  const along = [...new Set(chosen.flatMap(([id]) => descendantsOf(ids, id)))].filter(
+    (id) => !picked.has(id),
   )
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
@@ -108,19 +102,26 @@ function Confirm({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>回收这 {chosen.length} 个 kernel？这件事撤不回来</AlertDialogTitle>
-          {/* 一台一行：号与它在做什么，管理员照描述确认收的是哪几台。 */}
-          <AlertDialogDescription render={<ul />} className="space-y-0.5 wrap-anywhere">
-            {chosen.map(([name, row]) => (
-              <li key={name}>
-                <span className="font-mono">{name}</span> {row.description}
-              </li>
-            ))}
+          {/*
+            说明只有一段：对话框的 aria-describedby 只指向一个 Description，两段时后挂上的那段顶掉前一段（实测读屏只念到
+            “连同几个子 kernel”，念不到收的是哪几台）。
+          */}
+          <AlertDialogDescription render={<div />} className="space-y-2 wrap-anywhere">
+            {/* 一台一行：号与它在做什么，管理员照描述确认收的是哪几台。 */}
+            <ul className="space-y-0.5">
+              {chosen.map(([id, row]) => (
+                <li key={id}>
+                  <span className="font-mono">{id}</span> {row.description}
+                </li>
+              ))}
+            </ul>
+            {along.length === 0 ? null : (
+              <p>
+                连同 {along.length} 个子 kernel：
+                <span className="font-mono">{along.join('、')}</span>
+              </p>
+            )}
           </AlertDialogDescription>
-          {along.length === 0 ? null : (
-            <AlertDialogDescription className="wrap-anywhere">
-              连同 {along.length} 个子 kernel：<span className="font-mono">{along.join('、')}</span>
-            </AlertDialogDescription>
-          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>再想想</AlertDialogCancel>
@@ -144,8 +145,8 @@ export function Results({ results }: { results: readonly Result[] }) {
   return (
     <ul aria-label="回收的结果" className="text-sm">
       {results.map((result) => (
-        <li key={result.name}>
-          <span className="font-mono">{result.name}</span>：{result.text}
+        <li key={result.kernel}>
+          <span className="font-mono">{result.kernel}</span>：{result.text}
         </li>
       ))}
     </ul>
@@ -203,7 +204,7 @@ function FloatingBar({
 }
 
 /** 一组筛选的两种用法：照它选中（问看板的 select），或把它存成这一组的自动回收（daemon 的 set_recycle_when）。说明一句话报在下面。 */
-function useCondition(group: Group, onSelect: (names: ReadonlySet<string>) => void) {
+function useCondition(group: Group, onSelect: (ids: ReadonlySet<string>) => void) {
   const caller = useCaller()
   const baseUrl = useBaseUrl()
   const [said, setSaid] = useState<string | null>(null)
@@ -279,7 +280,7 @@ export function ConditionBar({
   onSelect,
 }: {
   group: Group
-  onSelect: (names: ReadonlySet<string>) => void
+  onSelect: (ids: ReadonlySet<string>) => void
 }) {
   const declared = group === 'declared'
   const [idle, setIdle] = useState(declared ? '' : '30')
@@ -336,7 +337,7 @@ export function ConditionBar({
 /** 选中的那些：结果报在这里，浮动条在选中时出现。全页一份，选中的可以来自两组。 */
 export function RecycleSelected({ rows, selected, onSelect, recycling }: Props) {
   const { busy, results, recycle } = recycling
-  const chosen = rows.filter(([name]) => selected.has(name))
+  const chosen = rows.filter(([id]) => selected.has(id))
   return (
     <>
       <Results results={results} />

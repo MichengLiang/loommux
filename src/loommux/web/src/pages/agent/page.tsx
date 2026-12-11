@@ -9,7 +9,7 @@
 import { Button } from '@/components/ui/button'
 
 import { type Answer, type Door, useDoor } from '@/biz/door'
-import { useKernelNames } from '@/biz/kernel-names'
+import { useKernelIds } from '@/biz/kernel-ids'
 import { Original } from '@/biz/original'
 import { PageBody, PageHeader } from '@/shell/page-chrome'
 
@@ -50,8 +50,8 @@ function keepOf(answer: Answer | null, kernel: string | null, door: Door): Keep 
 }
 
 /** 选中的那个还在目录里就用它，否则第一个；一个都没有时 null。 */
-function pick(names: readonly string[], chosen: string | null): string | null {
-  return chosen !== null && names.includes(chosen) ? chosen : (names[0] ?? null)
+function pick(ids: readonly string[], chosen: string | null): string | null {
+  return chosen !== null && ids.includes(chosen) ? chosen : (ids[0] ?? null)
 }
 
 /*
@@ -101,24 +101,24 @@ function WhatAgentReads({ answer, keep }: { answer: Answer | null; keep: Keep | 
 }
 
 export default function Page() {
-  const names = useKernelNames() ?? []
+  const ids = useKernelIds() ?? []
   const [chosen, setChosen] = useDraft<string | null>(KERNEL_DRAFT, null)
   const [source, setSource] = useDraft(SOURCE_DRAFT, '')
   const door = useDoor()
-  const kernel = pick(names, chosen)
+  const kernel = pick(ids, chosen)
   const answer = answerOf(door.answer, kernel)
   const keep = keepOf(answer, kernel, door)
   return (
     <>
       <PageHeader />
       <PageBody className="space-y-6">
-        {names.length === 0 ? (
+        {ids.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             还没有 kernel：先在“kernel 们”里申请一个。
           </p>
         ) : (
           <Compose
-            names={names}
+            ids={ids}
             kernel={kernel}
             onKernel={setChosen}
             source={source}
@@ -134,7 +134,7 @@ export default function Page() {
           <div className="min-w-0 [&>*]:h-full">
             {kernel === null ? null : (
               <Original
-                name={kernel}
+                kernel={kernel}
                 route={answer?.route ?? null}
                 slot={answer?.slot ?? null}
                 ticket={answer?.ticket ?? null}

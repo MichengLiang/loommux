@@ -48,13 +48,13 @@ function availability(live: Live) {
 
 /** 确认：回收谁（号与它在做什么）、带着看到的哪一刻、连同哪些子 kernel。 */
 function Confirm({
-  name,
+  id,
   description,
   seen,
   descendants,
   onRecycle,
 }: {
-  name: string
+  id: string
   description: string | null
   seen: string | null
   descendants: readonly string[]
@@ -64,21 +64,22 @@ function Confirm({
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>
-          回收 <span className="font-mono">{name}</span>
+          回收 <span className="font-mono">{id}</span>
           {description === null ? null : <span className="wrap-anywhere">（{description}）</span>}
           ？这件事撤不回来
         </AlertDialogTitle>
-        {seen === null ? null : (
-          <AlertDialogDescription>
-            带着你看到的最后操作（{moment(seen)}）：那以后有人用过它，就不收。
-          </AlertDialogDescription>
-        )}
-        {descendants.length === 0 ? null : (
-          <AlertDialogDescription className="wrap-anywhere">
-            连同 {descendants.length} 个子 kernel：
-            <span className="font-mono">{descendants.join('、')}</span>
-          </AlertDialogDescription>
-        )}
+        {/* 说明只有一段：aria-describedby 只指向一个 Description，两段时后挂上的那段顶掉前一段（recycle-bar.tsx 同）。 */}
+        <AlertDialogDescription render={<div />} className="space-y-2 wrap-anywhere">
+          {seen === null ? null : (
+            <p>带着你看到的最后操作（{moment(seen)}）：那以后有人用过它，就不收。</p>
+          )}
+          {descendants.length === 0 ? null : (
+            <p>
+              连同 {descendants.length} 个子 kernel：
+              <span className="font-mono">{descendants.join('、')}</span>
+            </p>
+          )}
+        </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>再想想</AlertDialogCancel>
@@ -93,11 +94,11 @@ function Confirm({
 /** descendants：这一组里随它回收的子 kernel（docs/explanation/recycling.rst 的“一组 kernel”）。 */
 export function RecycleButton({
   live,
-  name,
+  id,
   descendants,
 }: {
   live: Live
-  name: string
+  id: string
   descendants: readonly string[]
 }) {
   const caller = useCaller()
@@ -111,7 +112,7 @@ export function RecycleButton({
   const label = commandLabel(command)
   const recycle = () => {
     setOpen(false)
-    if (seen !== null) void recycleSeen(name, seen, { caller, baseUrl }).then(setFailure)
+    if (seen !== null) void recycleSeen(id, seen, { caller, baseUrl }).then(setFailure)
   }
   return (
     <div className="flex flex-col gap-1" data-command="recycle">
@@ -141,7 +142,7 @@ export function RecycleButton({
           {label}
         </AlertDialogTrigger>
         <Confirm
-          name={name}
+          id={id}
           description={description}
           seen={seen}
           descendants={descendants}

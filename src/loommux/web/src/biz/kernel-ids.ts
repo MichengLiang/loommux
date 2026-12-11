@@ -6,10 +6,10 @@ import { useMemo } from 'react'
 
 import { useDirectory } from '@/components/live/watching'
 
-import { kernelNames } from './kernel'
+import { kernelIds } from './kernel'
 
 /** null：目录还没到；空数组：确实没有 kernel。 */
-export function useKernelNames(): readonly string[] | null {
+export function useKernelIds(): readonly string[] | null {
   const directory = useDirectory()
-  return useMemo(() => (directory === null ? null : kernelNames(directory)), [directory])
+  return useMemo(() => (directory === null ? null : kernelIds(directory)), [directory])
 }

@@ -1,5 +1,5 @@
 /*
- * Agent 那扇门（docs/reference/spec.rst 的“门”）：POST kernels/{name}/cell、look 或 wait，交回醒来那一页的原文。那一页由
+ * Agent 那扇门（docs/reference/spec.rst 的“门”）：POST kernels/{kernel}/cell、look 或 wait，交回醒来那一页的原文。那一页由
  * Python 画（交付规则只有一份），这里只把文字原样拿回来；页面可能挂在子路径下，所以地址相对于这一页。
  *
  * 这一页是哪一格的、为什么醒，门写在响应头上（Loommux-Slot、-Ticket、-Reason）：正文里读不出票号，而旁边的原文要
@@ -40,12 +40,12 @@ const LEFT = '走开了：服务端那次等待随之取消，交出去的格子
 const body = (route: Route, source: string) => (route === 'wait' ? {} : { source })
 
 async function knock(
-  name: string,
+  kernel: string,
   route: Route,
   source: string,
   signal: AbortSignal,
 ): Promise<Answer> {
-  const address = new URL(`kernels/${encodeURIComponent(name)}/${route}`, document.baseURI)
+  const address = new URL(`kernels/${encodeURIComponent(kernel)}/${route}`, document.baseURI)
   try {
     const response = await fetch(address, {
       method: 'POST',
@@ -55,7 +55,7 @@ async function knock(
     })
     const claimed = response.headers.get('Loommux-Slot')
     return {
-      kernel: name,
+      kernel,
       route,
       // 门只在真的交回一页时写这个头；认不出就不给它编一个默认值。
       slot: claimed === 'cell' || claimed === 'look' ? claimed : null,
@@ -68,7 +68,7 @@ async function knock(
     const text = signal.aborted
       ? LEFT
       : `没有收到回答：${error instanceof Error ? error.message : String(error)}`
-    return { kernel: name, route, slot: null, status: 0, text, ticket: null, reason: null }
+    return { kernel, route, slot: null, status: 0, text, ticket: null, reason: null }
   }
 }
 
@@ -76,9 +76,9 @@ export interface Door {
   answer: Answer | null
   /** 正在等哪一条路；等回来了画的是哪一格，看答案上的 slot。 */
   waiting: Route | null
-  ask(name: string, route: Ask, source: string): void
+  ask(kernel: string, route: Ask, source: string): void
   /** 接着等主壳此刻的这一格；已经跑完的格子不用，别的时候也没有可接着等的。 */
-  resume(name: string): void
+  resume(kernel: string): void
   /** 不等了：中止请求就是走开，门里替读的人等的那一次随之取消。 */
   leave(): void
 }
@@ -88,12 +88,12 @@ export function useDoor(): Door {
   const [waiting, setWaiting] = useState<Route | null>(null)
   const current = useRef<AbortController | null>(null)
   useEffect(() => () => current.current?.abort(), [])
-  const send = useCallback((name: string, route: Route, source: string) => {
+  const send = useCallback((kernel: string, route: Route, source: string) => {
     current.current?.abort()
     const controller = new AbortController()
     current.current = controller
     setWaiting(route)
-    void knock(name, route, source, controller.signal).then((received) => {
+    void knock(kernel, route, source, controller.signal).then((received) => {
       if (current.current !== controller) return
       current.current = null
       setWaiting(null)
@@ -101,10 +101,10 @@ export function useDoor(): Door {
     })
   }, [])
   const ask = useCallback(
-    (name: string, route: Ask, source: string) => send(name, route, source),
+    (kernel: string, route: Ask, source: string) => send(kernel, route, source),
     [send],
   )
-  const resume = useCallback((name: string) => send(name, 'wait', ''), [send])
+  const resume = useCallback((kernel: string) => send(kernel, 'wait', ''), [send])
   const leave = useCallback(() => current.current?.abort(), [])
   return { answer, waiting, ask, resume, leave }
 }

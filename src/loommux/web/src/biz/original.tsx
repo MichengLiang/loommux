@@ -75,7 +75,7 @@ function emptyOf(cell: Cell): string {
  * 时它根本不会被问（Original 不把票号交进来，原文就在槽位上），而槽位已经被后来的格子占了，说明它的收尾消息早已发出，
  * 记录线程随后就会写下——所以问到写下的那一刻为止。
  */
-function useEntry(name: string, ticket: string | null): Fetched {
+function useEntry(kernel: string, ticket: string | null): Fetched {
   const caller = useCaller()
   const baseUrl = useBaseUrl()
   const [got, setGot] = useState<{ ticket: string; result: Fetched } | null>(null)
@@ -85,7 +85,7 @@ function useEntry(name: string, ticket: string | null): Fetched {
     void (async () => {
       for (let attempt = 0; alive; attempt += 1) {
         try {
-          const { value } = await invokeCommand(name, 'history', { ticket }, { caller, baseUrl })
+          const { value } = await invokeCommand(kernel, 'history', { ticket }, { caller, baseUrl })
           const entries = value as unknown as Entry[]
           if (!alive) return
           if (entries.length === 0) {
@@ -108,7 +108,7 @@ function useEntry(name: string, ticket: string | null): Fetched {
     return () => {
       alive = false
     }
-  }, [name, ticket, caller, baseUrl])
+  }, [kernel, ticket, caller, baseUrl])
   if (got === null || got.ticket !== ticket) return { kind: 'pending' }
   return got.result
 }
@@ -206,17 +206,17 @@ function read(view: ObjectView | null, page: Page, fetched: Fetched, last: Shown
 }
 
 export function Original({
-  name,
+  kernel,
   route,
   slot,
   ticket,
 }: {
-  name: string
+  kernel: string
   route: Route | null
   slot: Slot | null
   ticket: string | null
 }) {
-  const live = useLive(name)
+  const live = useLive(kernel)
   const cell = cellOf(live.view, 'cell')
   /*
    * 「槽位还认这一格吗」只判这一次：held 不是 null 就是认。认的时候原文就在槽位上，而且是此刻最新的一份（还在跑时更该
@@ -224,7 +224,7 @@ export function Original({
    * 正确性还得靠分支顺序替人看着。
    */
   const held = slot === 'cell' && cell?.ticket === ticket ? cell : null
-  const fetched = useEntry(name, held === null ? ticket : null)
+  const fetched = useEntry(kernel, held === null ? ticket : null)
   /*
    * 上一次落定的那一份，按票号留着：槽位被后来的格子占了以后，历史还在路上的那一段先画它（byTicket 的 last），取回来
    * 再换成历史里的那一份。

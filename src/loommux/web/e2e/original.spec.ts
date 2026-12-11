@@ -13,6 +13,7 @@ import { expect, test } from './fixtures.ts'
 import type { Page } from '@playwright/test'
 
 import { hold, kernel, submit } from './api.ts'
+import { optionOf } from './locate.ts'
 
 /** 逐帧采到的原文那一栏：头里那一行（票号、行数、字数）、正文还在不在、有没有那句“正在取”。 */
 interface KeptFrame {
@@ -36,11 +37,11 @@ test('原文：槽位被后来的格子换了、历史还在路上时不闪，�
   page,
   request,
 }) => {
-  const name = await kernel(request, 'steady')
+  const id = await kernel(request, 'steady')
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: name }).click()
+  await optionOf(page, id).click()
   await page.getByLabel('代码').fill("print('\\n'.join(['kept', 'kept again', 'kept once more']))")
   await page.getByRole('button', { name: '交一格并等' }).click()
   await expect(page.getByLabel('那一页的正文')).toContainText('kept once more', {
@@ -93,7 +94,7 @@ test('原文：槽位被后来的格子换了、历史还在路上时不闪，�
   })
 
   // 别人从外面交一格：槽位不再认 cell-1，原文这一栏这才凭票号去取。
-  await submit(request, name, 2, "print('second')")
+  await submit(request, id, 2, "print('second')")
   await expect.poll(() => asked.length, { timeout: 20_000 }).toBe(1)
   // 请求在路上：按住的这一段里采够几帧，再放开；取回来以后再采几帧：落地的那一版也不许和刚才不一样。
   await sampleMore(page)
@@ -138,7 +139,7 @@ test('换了 kernel：上一个 kernel 交出去的那一页与它的原文都�
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: first }).click()
+  await optionOf(page, first).click()
   await page.getByLabel('代码').fill("print('aaaa')")
   await page.getByRole('button', { name: '交一格并等' }).click()
   await expect(page.getByLabel('那一页的正文')).toContainText('aaaa', { timeout: 20_000 })
@@ -147,7 +148,7 @@ test('换了 kernel：上一个 kernel 交出去的那一页与它的原文都�
 
   // 换 kernel：那一页说的是 switcha 的格子，留在左边会让读者以为它是对面这一格的。
   await page.getByRole('combobox', { name: 'kernel' }).click()
-  await page.getByRole('option').filter({ hasText: second }).click()
+  await optionOf(page, second).click()
   await expect(page.getByText('Agent 原样收到的那一页会出现在这里')).toBeVisible()
   await expect(original).toContainText('bbbb')
   await expect(original).not.toContainText('aaaa')

@@ -3,15 +3,17 @@
  * 数据全部来自这个 kernel 的活对象，与检查器看的是同一份状态。
  */
 import { motion } from 'motion/react'
+import { useId } from 'react'
 
 import { useLive } from '@/components/live/use-live'
 
 import { useNow } from './ago'
+import { useBoard } from './board'
 import { CellBlock } from './cell-block'
 import { RecentCell } from './cell-history'
 import { Commands } from './commands'
 import { Notices } from './notices'
-import { type Presence, presenceText } from './presence'
+import { presenceText } from './presence'
 import { RecycleButton } from './recycle-button'
 import { fieldOf, said } from './view'
 import { WatchList } from './watch-list'
@@ -40,22 +42,30 @@ function Where({ cwd }: { cwd: unknown }) {
  * 在场：不在 kernel 对象上（它是对守护者的声明，住在在场簿），读看板上这一行，那里已经是这一家的数。没声明过的不画：
  * 没有信号，就什么都不说。
  */
-function Here({ name }: { name: string }) {
-  const rows = fieldOf(useLive('board').view, 'kernels')?.value as unknown as
-    | Record<string, Presence>
-    | undefined
+function Here({ id }: { id: string }) {
+  const row = useBoard().rows?.get(id)
   const now = useNow()
-  const row = rows?.[name]
   const here = row === undefined ? null : presenceText(row, now)
   return here === null ? null : <span>在场：{here}</span>
 }
 
-/** 号是地址，描述说它在做什么（docs/explanation/keeper.rst 的“号与描述”）：卡片上描述写全，长了就换行。 */
-function Title({ name, field }: { name: string; field: ReturnType<typeof fieldOf> }) {
+/**
+ * 号用来寻址，描述说它在做什么（docs/explanation/keeper.rst 的“号与描述”）：卡片上描述写全，长了就换行。它也是整张卡片的
+ * 名字（article 的 aria-labelledby）：读屏按地标跳转时听到的是号与描述，不只是一串数字。
+ */
+function Title({
+  id,
+  headingId,
+  field,
+}: {
+  id: string
+  headingId: string
+  field: ReturnType<typeof fieldOf>
+}) {
   const description = field?.value
   return (
-    <h2 className="flex min-w-0 items-baseline gap-2 text-lg font-semibold">
-      <span className="font-mono tabular-nums">{name}</span>
+    <h2 id={headingId} className="flex min-w-0 items-baseline gap-2 text-lg font-semibold">
+      <span className="font-mono tabular-nums">{id}</span>
       {typeof description === 'string' ? (
         <span className="min-w-0 wrap-anywhere">{description}</span>
       ) : null}
@@ -64,14 +74,9 @@ function Title({ name, field }: { name: string; field: ReturnType<typeof fieldOf
 }
 
 /** descendants：这一组里的子 kernel，回收它时随之回收（docs/explanation/recycling.rst 的“一组 kernel”）。 */
-export function KernelCard({
-  name,
-  descendants,
-}: {
-  name: string
-  descendants: readonly string[]
-}) {
-  const live = useLive(name)
+export function KernelCard({ id, descendants }: { id: string; descendants: readonly string[] }) {
+  const live = useLive(id)
+  const headingId = useId()
   const view = live.view
   const at = (field: string) => fieldOf(view, field)
   const status = at('status')
@@ -90,12 +95,12 @@ export function KernelCard({
   return (
     <motion.article
       layout="position"
-      aria-label={`kernel ${name}`}
+      aria-labelledby={headingId}
       className="bg-card space-y-5 rounded-xl border p-5"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <Title name={name} field={at('description')} />
+          <Title id={id} headingId={headingId} field={at('description')} />
           <Where cwd={cwd} />
           <p className="text-muted-foreground flex flex-wrap gap-x-4 text-sm">
             <span className="text-foreground">
@@ -103,7 +108,7 @@ export function KernelCard({
             </span>
             {typeof pid === 'number' ? <span>进程 {pid}</span> : null}
             {typeof launch === 'number' ? <span>第 {launch} 次拉起</span> : null}
-            <Here name={name} />
+            <Here id={id} />
           </p>
           {typeof error === 'string' ? (
             <p className="text-destructive text-sm wrap-anywhere">{error}</p>
@@ -111,7 +116,7 @@ export function KernelCard({
         </div>
         <div className="flex flex-wrap items-start gap-2">
           <Commands live={live} names={BUTTONS} />
-          <RecycleButton live={live} name={name} descendants={descendants} />
+          <RecycleButton live={live} id={id} descendants={descendants} />
         </div>
       </header>
       <RecentCell

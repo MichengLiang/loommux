@@ -17,8 +17,10 @@ export function byGroup(a: string, b: string): number {
 }
 
 /** 在第几层：顶层是 0。 */
-export const depthOf = (name: string): number => name.split('/').length - 1
+export const depthOf = (id: string): number => id.split('/').length - 1
 
-/** names 里属于 name 这一组的（它的子树，不含它自己）：回收它时随之回收的那些。 */
-export const descendantsOf = (names: readonly string[], name: string): string[] =>
-  names.filter((other) => other.startsWith(`${name}/`))
+/**
+ * ids 里属于 id 这一组的（它的子树，不含它自己）：回收它时随之回收的那些。前缀带上 /：1 的孩子是 1/1，不是 11。
+ */
+export const descendantsOf = (ids: readonly string[], id: string): string[] =>
+  ids.filter((other) => other.startsWith(`${id}/`))

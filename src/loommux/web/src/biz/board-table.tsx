@@ -11,7 +11,6 @@ import type { Shape } from '@hypermorph/view'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
-import { useLive } from '@/components/live/use-live'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import {
@@ -24,20 +23,15 @@ import {
 } from '@/components/ui/table'
 
 import { ago, moment, useNow } from './ago'
+import { type BoardRow, useBoard } from './board'
 import { matches, word } from './find'
 import { byGroup, depthOf } from './group'
-import { type Presence, presenceText } from './presence'
-import { ConditionBar, type Group, type Idleness, RecycleSelected, Results } from './recycle-bar'
+import { presenceText } from './presence'
+import { ConditionBar, type Group, RecycleSelected, Results } from './recycle-bar'
 import { useRecycle } from './recycle'
-import { fieldOf, memberOf, said } from './view'
+import { memberOf, said } from './view'
 
-interface Row extends Idleness, Presence {
-  cell: string | null
-  cell_status: string | null
-  watching: number
-  memory_mib: number | null
-  cpu_percent: number | null
-}
+type Row = BoardRow
 
 // last_seen 为 null：这一家没人声明过在场，这一行在没声明的一组。
 const groupOf = (row: Row): Group => (row.last_seen === null ? 'undeclared' : 'declared')
@@ -126,10 +120,10 @@ function next(sort: Sort, by: By): Sort {
 }
 
 /** 勾上或取消：只增删一个号。勾选不随查找与排序变，所以不在这里清空。 */
-function toggled(selected: ReadonlySet<string>, name: string, on: boolean): ReadonlySet<string> {
+function toggled(selected: ReadonlySet<string>, id: string, on: boolean): ReadonlySet<string> {
   const next = new Set(selected)
-  if (on) next.add(name)
-  else next.delete(name)
+  if (on) next.add(id)
+  else next.delete(id)
   return next
 }
 
@@ -207,28 +201,29 @@ function Rows({
   selected: ReadonlySet<string>
   now: number
   present: boolean
-  onToggle: (name: string, on: boolean) => void
+  onToggle: (id: string, on: boolean) => void
 }) {
   return (
     <TableBody>
-      {rows.map(([name, row]) => (
-        <TableRow key={name} data-state={selected.has(name) ? 'selected' : undefined}>
+      {rows.map(([id, row]) => (
+        <TableRow key={id} data-state={selected.has(id) ? 'selected' : undefined}>
           <TableCell>
+            {/* 名字带上描述：读屏按表单跳到这里时，只听到一串数字认不出是哪一台。 */}
             <Checkbox
-              aria-label={`选中 ${name}`}
-              checked={selected.has(name)}
-              onCheckedChange={(on) => onToggle(name, on)}
+              aria-label={`选中 ${id} ${row.description}`}
+              checked={selected.has(id)}
+              onCheckedChange={(on) => onToggle(id, on)}
             />
           </TableCell>
           <TableCell
             // 号在前、描述随后，一行放不下就截断，悬停给全文（卡片标题上写全）。缩进说归属：孩子比父 kernel 缩进一层，
-            // 按别的列排时也不变。
+            // 按别的列排时也不变。两段之间是一个真的空格：只靠外边距隔开时，这一格的文字与可访问名是粘在一起的“1team”。
             className="truncate"
-            title={`${name} ${row.description}`}
-            style={{ paddingLeft: `${0.5 + depthOf(name) * 1.25}rem` }}
+            title={`${id} ${row.description}`}
+            style={{ paddingLeft: `${0.5 + depthOf(id) * 1.25}rem` }}
           >
-            <span className="font-mono tabular-nums">{name}</span>
-            <span className="ml-2">{row.description}</span>
+            <span className="font-mono tabular-nums">{id}</span>{' '}
+            <span className="ml-1">{row.description}</span>
           </TableCell>
           <TableCell>
             <Status row={row} shape={shape} />
@@ -302,7 +297,7 @@ interface Shared {
   sort: Sort
   onSort: (by: By) => void
   selected: ReadonlySet<string>
-  onSelect: (names: ReadonlySet<string>) => void
+  onSelect: (ids: ReadonlySet<string>) => void
   now: number
   needle: string
 }
@@ -333,7 +328,7 @@ function GroupSection({
           selected={shared.selected}
           now={shared.now}
           present={present}
-          onToggle={(name, on) => shared.onSelect(toggled(shared.selected, name, on))}
+          onToggle={(id, on) => shared.onSelect(toggled(shared.selected, id, on))}
         />
       </Table>
     )
@@ -355,8 +350,7 @@ function GroupSection({
   return (
     <section aria-label={title} className="space-y-2">
       <h3 className="text-sm font-medium">
-        {title}
-        <span className="text-muted-foreground ml-2 font-normal">{hint}</span>
+        {title} <span className="text-muted-foreground ml-1 font-normal">{hint}</span>
       </h3>
       <ConditionBar group={group} onSelect={shared.onSelect} />
       {body}
@@ -371,15 +365,12 @@ export function BoardTable({
   query: string
   onQuery: (query: string) => void
 }) {
-  const live = useLive('board')
+  const { field: kernels, rows: board } = useBoard()
   const now = useNow()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [sort, setSort] = useState<Sort>({ by: 'kernel', desc: false })
   const recycling = useRecycle()
-  const kernels = fieldOf(live.view, 'kernels')
-  const all = Object.entries((kernels?.value ?? {}) as unknown as Record<string, Row>).sort(
-    ([left], [right]) => byGroup(left, right),
-  )
+  const all = [...(board ?? [])].sort(([left], [right]) => byGroup(left, right))
   if (kernels === undefined) return null
   // 一行都没有时不画表；刚收掉的是最后一台时，这一次回收的结果仍要看得见。
   if (all.length === 0)
@@ -391,10 +382,10 @@ export function BoardTable({
   const needle = word(query)
   /*
     排序只作用于这张表：表是拿来看的读数，顺序就是意思。卡片不跟着排——一张卡片是一块“此刻”的块，谁上谁下不表达优先级，
-    所以它们按目录序（pages/kernels/page.tsx）。缩进也不随排序走：它说的是归属（谁是谁的孩子），不是先后。
+    所以它们始终按组排（pages/kernels/page.tsx）。缩进也不随排序走：它说的是归属（谁是谁的孩子），不是先后。
   */
   const rows = all
-    .filter(([name, row]) => matches(name, row.description, query))
+    .filter(([id, row]) => matches(id, row.description, query))
     .sort((left, right) => compare(left, right, sort))
   const shared: Shared = {
     shape: kernels.shape,

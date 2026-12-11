@@ -41,7 +41,7 @@ export interface Watch {
 }
 
 /** 目录里的 kernel，按组排：守护者与看板也住在同一个目录里，按类名认出 kernel。 */
-export function kernelNames(directory: readonly ObjectDescriptor[]): string[] {
+export function kernelIds(directory: readonly ObjectDescriptor[]): string[] {
   return directory
     .flatMap((entry) =>
       entry.qualname === 'Kernel' && entry.object_id !== null ? [entry.object_id] : [],

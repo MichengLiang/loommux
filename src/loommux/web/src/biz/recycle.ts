@@ -17,12 +17,12 @@ export interface Where {
 
 /** 收了交回 null；被拒（在你看到以后又被操作过、已经在回收……）交回拒绝的原话。 */
 export async function recycleSeen(
-  name: string,
+  kernel: string,
   seen: string,
   where: Where,
 ): Promise<string | null> {
   try {
-    await invokeCommand(name, 'recycle', { seen }, where)
+    await invokeCommand(kernel, 'recycle', { seen }, where)
     return null
   } catch (error) {
     return commandFailure(error).message
@@ -30,7 +30,7 @@ export async function recycleSeen(
 }
 
 export interface Result {
-  name: string
+  kernel: string
   text: string
 }
 
@@ -48,10 +48,10 @@ export function useRecycle() {
   const recycle = async (chosen: readonly (readonly [string, { touched: string }])[]) => {
     setBusy(true)
     const done: Result[] = []
-    for (const [name, row] of chosen) {
+    for (const [kernel, row] of chosen) {
       done.push({
-        name,
-        text: (await recycleSeen(name, row.touched, { caller, baseUrl })) ?? '收了',
+        kernel,
+        text: (await recycleSeen(kernel, row.touched, { caller, baseUrl })) ?? '收了',
       })
     }
     setResults(done)
