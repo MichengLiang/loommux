@@ -38,7 +38,8 @@ from notifications import upstream
     # 引用；守夜人照样留着，它还管 kernel 已经死掉的那一生与派生的进程。
     "https://github.com/ipython/ipykernel/issues/1605",
     # 以小亮的账号提的修复（ipykernel#1602 的 display 记号），等评审。改动在 workbench/external/ipykernel 的
-    # fix-display-history-count 分支，推到 MichengLiang/ipykernel；合并或关闭以后删掉 external/ipykernel，从名单里拿掉。
+    # fix-display-history-count 分支，推到 MichengLiang/ipykernel。合并以后订阅等到含它的发行，挂上时才说“已发版，还在
+    # 名单上”，那时删掉 external/ipykernel、从名单里拿掉；没合并就关了，挂上时照定局说，同样收掉。
     "https://github.com/ipython/ipykernel/pull/1604",
     # 以小亮的账号报的（loommux#005）：fork 之前停历史线程时丢下待写的输入。修好以后删掉 in_kernel/history.py 的 _write_inputs
     # 与登记它的那一行，改写设计文档约束表那一行与“这一生的历史”那一段。
