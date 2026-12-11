@@ -19,6 +19,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - MCP `use` 的参数改成 `kernel`、`create`、`description`、`cwd`、`parent`；开场白第一句是号与描述，例如“申请了 7：日志复盘（idle）”。
 - 撞名与名字里带 `/` 的两种拒收（`NameTakenError`、`SlashInNameError`）没有了：号不由申请的人挑，描述可以重复。
 - 日志里 `kernel=` 是号；文件出口的每一条带上 `daemon`（这一次守护进程起来的时刻），复盘按它与号分组。
+- MCP 客户端在会话开始时取工具表：升级、重启守护者以后，客户端重连一次（Claude Code 里 `/mcp` 选这个服务器重连），`use` 的新参数
+  才出现；没重连时客户端手里还是旧的 `use(name=…)`，申请会以“申请要写这台 kernel 在做什么”被拒。
 
 ### 新增
 
