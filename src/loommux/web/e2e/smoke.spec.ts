@@ -102,6 +102,7 @@ test('在场：点一下的 kernel 进有声明的一组，看板与卡片写着
   const board = page.getByRole('region', { name: '各 kernel' })
   const declared = board.getByRole('region', { name: '有声明的一组' })
   const row = rowOf(declared, present)
+  // 列序：勾选、kernel（号与描述）、状态、最后操作、在场。最后操作此刻也写“刚刚”，看在场要认准第 4 列。
   await expect(row.getByRole('cell').nth(4)).toHaveText('刚刚')
   await expect(row.getByRole('cell').nth(4)).toHaveAttribute('title', /^最后见到 /)
   await expect(rowOf(board.getByRole('region', { name: '没声明的一组' }), present)).toHaveCount(0)
@@ -144,7 +145,7 @@ test('一组 kernel：孩子缩在父 kernel 下面，回收父 kernel 时确认
   await expect(rowOf(board, helper)).toHaveCount(0, { timeout: 20_000 })
 })
 
-test('kernel 卡片的回收不要人填什么：确认里写着名字、看到的最后操作与连同的子 kernel；看到以后有人用过它就不收', async ({
+test('kernel 卡片的回收不要人填什么：确认里写着号与描述、看到的最后操作与连同的子 kernel；看到以后有人用过它就不收', async ({
   page,
   request,
 }) => {
@@ -155,7 +156,7 @@ test('kernel 卡片的回收不要人填什么：确认里写着名字、看到�
   const card = page.getByRole('article', { name: `kernel ${desk}`, exact: true })
   await card.getByRole('button', { name: '回收 kernel' }).click()
   const dialog = page.getByRole('alertdialog')
-  await expect(dialog).toContainText(`回收 ${desk}？这件事撤不回来`)
+  await expect(dialog).toContainText(`回收 ${desk}（desk）？这件事撤不回来`)
   await expect(dialog).toContainText('带着你看到的最后操作')
   await expect(dialog).toContainText(`连同 1 个子 kernel：${aide}`)
   await expect(dialog.getByRole('textbox')).toHaveCount(0)
@@ -257,7 +258,7 @@ test('历史里的一格从头读、展开只属于它自己；索引里“此�
   await expect(card.getByRole('button', { name: '回到此刻' })).toHaveCount(0)
 })
 
-test('看板能按列排序，也能按名字找：查找同时收窄表与卡片，屏幕上的筛选与排序不动回收的依据', async ({
+test('看板能按列排序，也能按号与描述找：查找同时收窄表与卡片，屏幕上的筛选与排序不动回收的依据', async ({
   page,
   request,
 }) => {
@@ -277,6 +278,9 @@ test('看板能按列排序，也能按名字找：查找同时收窄表与卡�
   // 默认按组：号小的在前，先申请的 zebra（1 号）在 alpha（2 号）前面。
   await expect(row(alpha)).toBeVisible()
   expect(await above(zebra, alpha)).toBe(true)
+  // kernel 一格里号与描述并排，卡片标题上也是。
+  await expect(row(alpha).getByRole('cell').nth(1)).toHaveText(`${alpha}alpha`)
+  await expect(card(alpha).getByRole('heading', { level: 2 })).toHaveText(`${alpha}alpha`)
 
   // 点「最后操作」：默认方向是“最久没动的在上”，先建的 zebra 在上；再点一次反过来。
   const touched = board.getByRole('columnheader', { name: '最后操作' })
@@ -287,18 +291,23 @@ test('看板能按列排序，也能按名字找：查找同时收窄表与卡�
   await expect(touched).toHaveAttribute('aria-sort', 'descending')
   await expect.poll(async () => above(alpha, zebra)).toBe(true)
 
-  // 按号找：表与卡片一起收窄；找 zebra 要看到的是 zebra 那块，不是它那一行。
-  const search = board.getByRole('textbox', { name: '按名字找' })
-  await search.fill(zebra)
+  // 按描述找：表与卡片一起收窄；找 zebra 要看到的是 zebra 那块，不是它那一行。
+  const search = board.getByRole('textbox', { name: '按号与描述找' })
+  await search.fill('ZEB')
   await expect(row(zebra)).toBeVisible()
   await expect(row(alpha)).toHaveCount(0)
   await expect(card(zebra)).toBeVisible()
   await expect(card(alpha)).toHaveCount(0)
   await expect(board.locator('h2')).toContainText(/1 \/ \d+/)
+  // 按号找也一样：Agent 交来的多半是号。
+  await search.fill(alpha)
+  await expect(row(alpha)).toBeVisible()
+  await expect(row(zebra)).toHaveCount(0)
+  await expect(card(alpha)).toBeVisible()
 
-  // 一张不剩时说的是“没有名字里带 zzz 的 kernel”，不是“还没有 kernel”。
+  // 一张不剩时说的是“没有号或描述里带 zzz 的 kernel”，不是“还没有 kernel”。
   await search.fill('zzz')
-  await expect(board).toContainText('没有名字里带 zzz 的 kernel')
+  await expect(board).toContainText('没有号或描述里带 zzz 的 kernel')
   await expect(row(zebra)).toHaveCount(0)
   await expect(card(zebra)).toHaveCount(0)
   await expect(page.getByText('还没有 kernel')).toHaveCount(0)
@@ -307,11 +316,12 @@ test('看板能按列排序，也能按名字找：查找同时收窄表与卡�
   await search.fill('')
   await board.getByRole('checkbox', { name: `选中 ${alpha}`, exact: true }).click()
   await expect(page.getByText('已选 1 个')).toBeVisible()
-  await search.fill(zebra)
+  await search.fill('zebra')
   await expect(row(alpha)).toHaveCount(0)
   await expect(page.getByText('已选 1 个')).toBeVisible()
   await board.getByRole('button', { name: '回收选中的（1）' }).click()
-  await expect(page.getByRole('alertdialog').getByText(alpha, { exact: true })).toBeVisible()
+  // 确认里一台一行：号与描述。
+  await expect(page.getByRole('alertdialog').getByRole('listitem')).toHaveText(`${alpha} alpha`)
   await page.getByRole('alertdialog').getByRole('button', { name: '再想想' }).click()
 })
 

@@ -44,6 +44,7 @@ T0 = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 
 def summary(status: KernelStatus = "idle", pid: int | None = 1, cell: str | None = None, watching: int = 0, launch: int = 1) -> Summary:
     return Summary(
+        description="跑测试",
         status=status,
         pid=pid,
         launch=launch,
@@ -138,10 +139,8 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         instance = objects.open("board", Board())
         handle = await client.get("board")
-        kernel = objects.open("build", Kernel(identity="build", cwd="/tmp", description="测试"))
-        runtime.attach(
-            runtime.views("build", summary_of), into=partial(instance._see, "build"), on_complete=partial(instance._gone, "build")
-        )
+        kernel = objects.open("1", Kernel(identity="1", cwd="/tmp", description="测试"))
+        runtime.attach(runtime.views("1", summary_of), into=partial(instance._see, "1"), on_complete=partial(instance._gone, "1"))
         await runtime.submit(kernel._ready, 1, 4242, HISTORY, ("3.13", "9.0"), None)
 
         async def until(check: Any) -> dict[str, Any]:
@@ -153,19 +152,24 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
                             return kernels
             raise AssertionError("看板结束了")
 
-        await until(lambda kernels: kernels.get("build", {}).get("pid") == 4242)
+        seen = await until(lambda kernels: kernels.get("1", {}).get("pid") == 4242)
+        assert seen["1"]["description"] == "测试"
+        # 行上带着描述（:ref:`号与描述：地址不变，含义可改`）：改了描述，看板那一行跟着换。
+        await runtime.submit(kernel.set_description, "改跑全量测试")
+        await until(lambda kernels: kernels["1"]["description"] == "改跑全量测试")
         await runtime.submit(kernel.submit, "print(1)")
         await runtime.submit(kernel._accept, 1, CellRunning("cell-1", 1))
         await runtime.submit(kernel._accept, 1, WatchStarted("crawl", None, False))
-        seen = await until(lambda kernels: kernels["build"]["cell_status"] == "running" and kernels["build"]["watching"] == 1)
-        assert (seen["build"]["status"], seen["build"]["cell"]) == ("busy", "cell-1")
+        seen = await until(lambda kernels: kernels["1"]["cell_status"] == "running" and kernels["1"]["watching"] == 1)
+        assert (seen["1"]["status"], seen["1"]["cell"]) == ("busy", "cell-1")
 
-        await objects.close("build")
-        assert await until(lambda kernels: "build" not in kernels) == {}
+        await objects.close("1")
+        assert await until(lambda kernels: "1" not in kernels) == {}
 
 
 def test_a_summary_takes_only_the_scalars_of_a_kernel() -> None:
     state = {
+        "description": "跑测试",
         "status": "busy",
         "pid": 7,
         "launch": 2,
@@ -177,10 +181,10 @@ def test_a_summary_takes_only_the_scalars_of_a_kernel() -> None:
         "notices": [],
     }
     assert summary_of(state) == Summary(
-        status="busy", pid=7, launch=2, cell="cell-3", cell_status="running", watching=1, touched=T0, running=True
+        description="跑测试", status="busy", pid=7, launch=2, cell="cell-3", cell_status="running", watching=1, touched=T0, running=True
     )
     assert summary_of({**state, "cell": None, "watches": {}}) == Summary(
-        status="busy", pid=7, launch=2, cell=None, cell_status=None, watching=0, touched=T0, running=True
+        description="跑测试", status="busy", pid=7, launch=2, cell=None, cell_status=None, watching=0, touched=T0, running=True
     )
 
 
@@ -200,6 +204,7 @@ def test_running_means_a_cell_a_glance_or_a_watch_is_still_going(status: str, gl
     """“在跑”只在投影里判：前台一格在执行、最近一眼还没看完，或有运行中的监视；自动回收不收在跑的。"""
 
     state = {
+        "description": "跑测试",
         "status": status,
         "pid": None,
         "launch": 1,

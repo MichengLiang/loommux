@@ -29,28 +29,33 @@ import { fieldOf } from './view'
 
 const ENDED = '这个 kernel 已经不在了'
 
-/** 此刻能不能按、为什么不能（守卫的原话，或对象已经结束），以及卡片此刻显示的最后操作。 */
+/** 字段上的一段文字；还没到或不是文字时为 null。 */
+const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
+/** 此刻能不能按、为什么不能（守卫的原话，或对象已经结束），以及卡片此刻显示的最后操作与描述。 */
 function availability(live: Live) {
   const command = live.view?.commands.find((candidate) => candidate.name === 'recycle')
-  const touched = fieldOf(live.view, 'touched')?.value
+  const touched = textOf(fieldOf(live.view, 'touched')?.value)
   const reason = live.status === 'closed' ? ENDED : (command?.unavailable ?? null)
   return {
     command,
     reason,
-    touched: typeof touched === 'string' ? touched : null,
-    available:
-      command !== undefined && command.available && reason === null && typeof touched === 'string',
+    touched,
+    description: textOf(fieldOf(live.view, 'description')?.value),
+    available: command !== undefined && command.available && reason === null && touched !== null,
   }
 }
 
-/** 确认：回收谁、带着看到的哪一刻、连同哪些子 kernel。 */
+/** 确认：回收谁（号与它在做什么）、带着看到的哪一刻、连同哪些子 kernel。 */
 function Confirm({
   name,
+  description,
   seen,
   descendants,
   onRecycle,
 }: {
   name: string
+  description: string | null
   seen: string | null
   descendants: readonly string[]
   onRecycle: () => void
@@ -59,7 +64,9 @@ function Confirm({
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>
-          回收 <span className="font-mono">{name}</span>？这件事撤不回来
+          回收 <span className="font-mono">{name}</span>
+          {description === null ? null : <span className="wrap-anywhere">（{description}）</span>}
+          ？这件事撤不回来
         </AlertDialogTitle>
         {seen === null ? null : (
           <AlertDialogDescription>
@@ -99,7 +106,7 @@ export function RecycleButton({
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
-  const { command, reason, touched, available } = availability(live)
+  const { command, reason, touched, description, available } = availability(live)
   if (command === undefined) return null
   const label = commandLabel(command)
   const recycle = () => {
@@ -133,7 +140,13 @@ export function RecycleButton({
         >
           {label}
         </AlertDialogTrigger>
-        <Confirm name={name} seen={seen} descendants={descendants} onRecycle={recycle} />
+        <Confirm
+          name={name}
+          description={description}
+          seen={seen}
+          descendants={descendants}
+          onRecycle={recycle}
+        />
       </AlertDialog>
       {reason === null ? null : (
         <span id={reasonId} className="sr-only">

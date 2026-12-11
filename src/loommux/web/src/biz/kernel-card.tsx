@@ -20,8 +20,8 @@ import { WatchList } from './watch-list'
 const BUTTONS = ['interrupt', 'restart'] as const
 
 /**
- * 这个 kernel 在哪跑：名字下面单独一行，长路径截断，悬停给全路径。名字与它在哪跑是同一级身份——两个 kernel 一个在
- * /tmp、一个在仓库里，只看名字分不出。不塞进下面那一行：那里已经三项，路径又长，挤在一起谁也读不出来。
+ * 这个 kernel 在哪跑：号与描述下面单独一行，长路径截断，悬停给全路径。它与描述是同一级的身份信息——两个 kernel 描述一样、
+ * 一个在 /tmp、一个在仓库里，只看描述分不出。不塞进下面那一行：那里已经三项，路径又长，挤在一起谁也读不出来。
  */
 function Where({ cwd }: { cwd: unknown }) {
   if (typeof cwd !== 'string') return null
@@ -48,6 +48,19 @@ function Here({ name }: { name: string }) {
   const row = rows?.[name]
   const here = row === undefined ? null : presenceText(row, now)
   return here === null ? null : <span>在场：{here}</span>
+}
+
+/** 号是地址，描述说它在做什么（docs/explanation/keeper.rst 的“号与描述”）：卡片上描述写全，长了就换行。 */
+function Title({ name, field }: { name: string; field: ReturnType<typeof fieldOf> }) {
+  const description = field?.value
+  return (
+    <h2 className="flex min-w-0 items-baseline gap-2 text-lg font-semibold">
+      <span className="font-mono tabular-nums">{name}</span>
+      {typeof description === 'string' ? (
+        <span className="min-w-0 wrap-anywhere">{description}</span>
+      ) : null}
+    </h2>
+  )
 }
 
 /** descendants：这一组里的子 kernel，回收它时随之回收（docs/explanation/recycling.rst 的“一组 kernel”）。 */
@@ -82,7 +95,7 @@ export function KernelCard({
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <h2 className="font-mono text-lg font-semibold">{name}</h2>
+          <Title name={name} field={at('description')} />
           <Where cwd={cwd} />
           <p className="text-muted-foreground flex flex-wrap gap-x-4 text-sm">
             <span className="text-foreground">

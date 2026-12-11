@@ -16,10 +16,10 @@ import { fieldOf, memberOf, said } from '@/biz/view'
 const HEADER = '%%loommux --full-output --wait 60 --silence 20 --watch NAME'
 
 /**
- * 选一个 kernel：每一项写着它此刻的状态（看板的投影）。
+ * 选一个 kernel：每一项写着它的描述与此刻的状态（看板的投影）。
  *
  * 只显示，不预判：busy 时能不能 look 由 kernel 的守卫说——能交一格与能看一眼不是同一条规则，页面自己判就是写第二份。
- * 触发器里仍只写名字：Select.Value 取的是取值本身，不是每一项里那段字。
+ * 触发器里仍只写号：Select.Value 取的是取值本身，不是每一项里那段字。
  */
 function Picker({
   names,
@@ -32,7 +32,7 @@ function Picker({
 }) {
   const live = useLive('board')
   const kernels = fieldOf(live.view, 'kernels')
-  const rows = (kernels?.value ?? {}) as Record<string, { status: string }>
+  const rows = (kernels?.value ?? {}) as Record<string, { status: string; description: string }>
   return (
     <div className="flex flex-wrap items-center gap-3">
       {/*
@@ -48,13 +48,25 @@ function Picker({
         <SelectTrigger aria-labelledby="agent-kernel-label" className="font-mono">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        {/*
+          弹层默认与触发器一样窄（触发器里只有号），放不下描述与状态：给它一个够放一句描述的最小宽度。描述的上限是定宽，
+          不靠收缩：壳的 SelectItem 把内容包在 shrink-0 的 ItemText 里，长描述只会把状态挤出框外。384px 扣去内边距与勾的位置
+          约 338px，号与状态连间距约 80px，描述 240px 以内。
+        */}
+        <SelectContent className="min-w-96">
           {names.map((name) => (
             <SelectItem key={name} value={name} label={name}>
               <span className="flex w-full items-center justify-between gap-3">
-                <span className="font-mono">{name}</span>
+                <span className="flex items-baseline gap-2">
+                  <span className="font-mono">{name}</span>
+                  {rows[name] === undefined ? null : (
+                    <span className="max-w-60 truncate" title={rows[name].description}>
+                      {rows[name].description}
+                    </span>
+                  )}
+                </span>
                 {rows[name] === undefined ? null : (
-                  <span className="text-muted-foreground">
+                  <span className="text-muted-foreground shrink-0">
                     {said(memberOf(kernels?.shape, 'status'), rows[name].status)}
                   </span>
                 )}

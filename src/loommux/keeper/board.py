@@ -48,6 +48,7 @@ class Usage(TypedDict):
 class Summary(TypedDict):
     """投影：kernel 对象此刻的几项标量。输出的追加不改变它，所以一格不停打印时看板不跟着出新版本。"""
 
+    description: str
     status: KernelStatus
     pid: int | None
     launch: int
@@ -59,6 +60,8 @@ class Summary(TypedDict):
 
 
 class Row(TypedDict):
+    # 看板一行带着这台在做什么：管理员照它判断能不能收，页面的查找也认它（:ref:`号与描述：地址不变，含义可改`）。
+    description: Annotated[str, Title("描述")]
     status: Annotated[KernelStatus, Title("状态")]
     pid: Annotated[int | None, Title("进程号")]
     launch: Annotated[int, Title("第几次拉起"), Ge(1)]
@@ -142,6 +145,7 @@ class Board(LiveObject):
             last = None
         home = household(self._presence, name)
         self.kernels[name] = Row(
+            description=summary["description"],
             status=summary["status"],
             pid=summary["pid"],
             launch=summary["launch"],
@@ -197,6 +201,7 @@ def summary_of(state: Mapping[str, Any]) -> Summary:
     watching = sum(1 for watch in state["watches"].values() if watch["status"] == "running")
     looking = glance is not None and glance["status"] in ("queued", "running")
     return Summary(
+        description=state["description"],
         status=state["status"],
         pid=state["pid"],
         launch=state["launch"],

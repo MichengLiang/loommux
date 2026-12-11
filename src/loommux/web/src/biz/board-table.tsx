@@ -48,7 +48,7 @@ const GROUPS: readonly (readonly [Group, string, string])[] = [
   ['undeclared', '没声明的一组', '没有在场的信号：看最后操作'],
 ]
 
-/** 能点着排的四列：kernel 是默认的按组，其余三列按读数。 */
+/** 能点着排的四列：kernel 是默认的按组（按号），其余三列按读数。 */
 type By = 'kernel' | 'touched' | 'memory' | 'cpu'
 
 /** 按哪一列、朝哪头。按组时 desc 没有意义，始终是 false。 */
@@ -59,7 +59,8 @@ interface Sort {
 
 /*
   列的宽度按内容定，不是让浏览器 auto 分。auto 分的结果是「在跑的监视」拿到 157px 去放一个
-  「0」，而「最后操作」最长要写「2 小时 27 分钟前」。名字列不设宽，吃掉剩下的。
+  「0」，而「最后操作」最长要写「2 小时 27 分钟前」。kernel 列不设宽，吃掉剩下的：号与描述同在这一格，描述是整张表里
+  最长、也最要紧的字。号与描述各占一列时（初稿），正文只有 630px 上下，描述那一列剩不到 100px，几乎每条都截断。
   内存与 CPU 右对齐并用 tabular-nums：数字在跳（「43 MiB」到「1.2 GiB」位数不同），列不能跟着动。
 */
 const HEADS = [
@@ -76,7 +77,10 @@ const HEADS = [
  * 表体那四列的列定义（「最近一格」起），与 cells() 给的四项同序。读数的对齐只写在列定义里，表体照着它读：原先表体另写
  * 一句 index >= 2 把「后两项右对齐」说了第二遍，同一件事两个坑，插一列就断。
  */
-const READINGS = HEADS.slice(3)
+const READINGS = HEADS.slice(HEADS.findIndex((head) => head.label === '最近一格'))
+
+/** 在场一栏插在最后操作后面：位置照列定义找，前面多一列时不跟着错位。 */
+const BEFORE_PRESENCE = HEADS.findIndex((head) => head.label === '最后操作') + 1
 
 /** 有声明的一组多的那一栏，排在最后操作后面：两个时间并排看，宽度与最后操作一样（最长同样是「2 小时 27 分钟前」）。 */
 const PRESENCE_HEAD = { label: '在场', width: 'w-[128px]' } as const
@@ -121,7 +125,7 @@ function next(sort: Sort, by: By): Sort {
   return { by, desc: !sort.desc }
 }
 
-/** 勾上或取消：只增删一个名字。勾选不随查找与排序变，所以不在这里清空。 */
+/** 勾上或取消：只增删一个号。勾选不随查找与排序变，所以不在这里清空。 */
 function toggled(selected: ReadonlySet<string>, name: string, on: boolean): ReadonlySet<string> {
   const next = new Set(selected)
   if (on) next.add(name)
@@ -217,12 +221,14 @@ function Rows({
             />
           </TableCell>
           <TableCell
-            // 多一栏在场时名字列更窄：长名字截断、悬停给全名，不压到旁边那一栏上。
-            className="truncate font-mono"
-            title={name}
+            // 号在前、描述随后，一行放不下就截断，悬停给全文（卡片标题上写全）。缩进说归属：孩子比父 kernel 缩进一层，
+            // 按别的列排时也不变。
+            className="truncate"
+            title={`${name} ${row.description}`}
             style={{ paddingLeft: `${0.5 + depthOf(name) * 1.25}rem` }}
           >
-            {name}
+            <span className="font-mono tabular-nums">{name}</span>
+            <span className="ml-2">{row.description}</span>
           </TableCell>
           <TableCell>
             <Status row={row} shape={shape} />
@@ -265,7 +271,9 @@ function HeadRow({
   onSort: (by: By) => void
   present: boolean
 }) {
-  const heads = present ? [...HEADS.slice(0, 3), PRESENCE_HEAD, ...HEADS.slice(3)] : HEADS
+  const heads = present
+    ? [...HEADS.slice(0, BEFORE_PRESENCE), PRESENCE_HEAD, ...HEADS.slice(BEFORE_PRESENCE)]
+    : HEADS
   return (
     <TableHeader>
       <TableRow>
@@ -331,7 +339,9 @@ function GroupSection({
     )
   } else if (shared.needle !== '') {
     body = (
-      <p className="text-muted-foreground text-sm">这一组没有名字里带 {shared.needle} 的 kernel</p>
+      <p className="text-muted-foreground text-sm">
+        这一组没有号或描述里带 {shared.needle} 的 kernel
+      </p>
     )
   } else {
     body = (
@@ -384,7 +394,7 @@ export function BoardTable({
     所以它们按目录序（pages/kernels/page.tsx）。缩进也不随排序走：它说的是归属（谁是谁的孩子），不是先后。
   */
   const rows = all
-    .filter(([name]) => matches(name, query))
+    .filter(([name, row]) => matches(name, row.description, query))
     .sort((left, right) => compare(left, right, sort))
   const shared: Shared = {
     shape: kernels.shape,
@@ -407,8 +417,8 @@ export function BoardTable({
           )}
         </h2>
         <Input
-          aria-label="按名字找"
-          placeholder="按名字找"
+          aria-label="按号与描述找"
+          placeholder="按号与描述找"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           className="h-8 w-44"

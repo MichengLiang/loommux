@@ -13,6 +13,7 @@ import { KernelCard } from '@/biz/kernel-card'
 import { RecyclingPolicy } from '@/biz/recycling-policy'
 import { useKernelNames } from '@/biz/kernel-names'
 import { descendantsOf } from '@/biz/group'
+import { fieldOf } from '@/biz/view'
 import { PageBody, PageHeader } from '@/shell/page-chrome'
 
 function Create() {
@@ -30,16 +31,20 @@ function Kernels({ names, query }: { names: readonly string[] | null; query: str
     回收时方向相反：卡片先消失（目录变），下面的卡片因此重渲染并上移，一直都是平滑的；
     中间插入也一样。只有「末尾插入、由表格长高推动」这一种情况需要这一笔。
   */
-  useLive('board')
+  const board = useLive('board')
   if (names === null) return <p className="text-muted-foreground text-sm">正在读目录…</p>
   if (names.length === 0)
     return (
       <p className="text-muted-foreground text-sm">还没有 kernel。按“申请一个 kernel”领一个。</p>
     )
-  const shown = names.filter((name) => matches(name, query))
+  // 描述读看板的行：与表格查的是同一份，框里同一句话收窄表格与卡片收得一样。
+  const rows = fieldOf(board.view, 'kernels')?.value as
+    | Record<string, { description: string } | undefined>
+    | undefined
+  const shown = names.filter((name) => matches(name, rows?.[name]?.description, query))
   /*
-    过滤到一张不剩时这里什么都不画：为什么一张不剩，看板上那一句已经说了（“没有名字里带 X 的 kernel”）；在同一个屏幕里
-    再说一遍是两次说同一件事。子 kernel 从全部名字里数：查找只是不画那几张卡片，回收仍然带走整组，确认框里也要说得出
+    过滤到一张不剩时这里什么都不画：为什么一张不剩，看板上那一句已经说了（“没有号或描述里带 X 的 kernel”）；在同一个屏幕里
+    再说一遍是两次说同一件事。子 kernel 从全部的号里数：查找只是不画那几张卡片，回收仍然带走整组，确认框里也要说得出
     此刻不在屏幕上的孩子。
   */
   if (shown.length === 0) return null

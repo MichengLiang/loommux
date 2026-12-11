@@ -35,6 +35,7 @@ import { descendantsOf } from './group'
 import type { Recycling, Result } from './recycle'
 
 export interface Idleness {
+  description: string
   status: string
   touched: string
   running: boolean
@@ -107,8 +108,13 @@ function Confirm({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>回收这 {chosen.length} 个 kernel？这件事撤不回来</AlertDialogTitle>
-          <AlertDialogDescription className="font-mono wrap-anywhere">
-            {chosen.map(([name]) => name).join('、')}
+          {/* 一台一行：号与它在做什么，管理员照描述确认收的是哪几台。 */}
+          <AlertDialogDescription render={<ul />} className="space-y-0.5 wrap-anywhere">
+            {chosen.map(([name, row]) => (
+              <li key={name}>
+                <span className="font-mono">{name}</span> {row.description}
+              </li>
+            ))}
           </AlertDialogDescription>
           {along.length === 0 ? null : (
             <AlertDialogDescription className="wrap-anywhere">
