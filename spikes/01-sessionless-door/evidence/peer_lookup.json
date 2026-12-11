@@ -1,0 +1,242 @@
+{
+ "lookup_and_death": {
+  "peer": [
+   "127.0.0.1",
+   45170
+  ],
+  "found_pid": 2049680,
+  "client_pid": 2049680,
+  "lookup_ms": 4.86,
+  "connections_scanned": 128,
+  "exists_after_kill": false
+ },
+ "polling": {
+  "rounds": 20,
+  "caught": 4,
+  "first": {
+   "one_shot_pid": 2049297,
+   "one_shot_exit": 0,
+   "sampled": {
+    "1327823": "claude",
+    "1982365": "MainThread",
+    "1337313": "claude",
+    "1833346": "python",
+    "1047341": "claude",
+    "1839050": "python"
+   },
+   "caught": false
+  }
+ },
+ "snapshot": [
+  {
+   "local_port": 45276,
+   "pid": 1327823,
+   "chain": [
+    {
+     "pid": 1327823,
+     "name": "claude",
+     "started": 1797011685.21,
+     "cmd": "/run/user/1000/fnm_multishells/170950_1796976827942/bin/claude --permission-mode bypassPermissions --system-prompt-file /home/t103o/workbench/.claude/system-pro"
+    },
+    {
+     "pid": 170938,
+     "name": "bash",
+     "started": 1796982922.72,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 170934,
+     "name": "Relay(170938)",
+     "started": 1796982922.71,
+     "cmd": "/init"
+    },
+    {
+     "pid": 170932,
+     "name": "SessionLeader",
+     "started": 1796982922.68,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ]
+  },
+  {
+   "local_port": 44882,
+   "pid": 1982365,
+   "chain": [
+    {
+     "pid": 1982365,
+     "name": "MainThread",
+     "started": 1797022305.39,
+     "cmd": "node /home/t103o/workbench/playground/dsh/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js --patch /home/t103o/workbench/playground/dsh/patches/local.yml --patc"
+    },
+    {
+     "pid": 1982364,
+     "name": "bash",
+     "started": 1797022305.39,
+     "cmd": "bash /run/user/1000/just/just-VMQ2jz/dev"
+    },
+    {
+     "pid": 1982361,
+     "name": "just",
+     "started": 1797022305.13,
+     "cmd": "just -f /home/t103o/workbench/playground/dsh/justfile dev"
+    },
+    {
+     "pid": 1982359,
+     "name": "just",
+     "started": 1797022305.12,
+     "cmd": "just --justfile /home/t103o/workbench/justfile --one -- dsh-dev"
+    },
+    {
+     "pid": 490,
+     "name": "python",
+     "started": 1796978209.62,
+     "cmd": "/home/t103o/workbench/projects/switchboard/../../.venv/bin/python -m switchboard.server"
+    },
+    {
+     "pid": 488,
+     "name": "just",
+     "started": 1796978209.62,
+     "cmd": "just panel"
+    },
+    {
+     "pid": 465,
+     "name": "bash",
+     "started": 1796978201.83,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 461,
+     "name": "Relay(465)",
+     "started": 1796978201.82,
+     "cmd": "/init"
+    },
+    {
+     "pid": 459,
+     "name": "SessionLeader",
+     "started": 1796978201.8,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ]
+  },
+  {
+   "local_port": 48412,
+   "pid": 1337313,
+   "chain": [
+    {
+     "pid": 1337313,
+     "name": "claude",
+     "started": 1797012023.93,
+     "cmd": "/run/user/1000/fnm_multishells/1075280_1797007033924/bin/claude --permission-mode bypassPermissions --system-prompt-file /home/t103o/workbench/.claude/system-pr"
+    },
+    {
+     "pid": 1075247,
+     "name": "bash",
+     "started": 1797007033.53,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 1075240,
+     "name": "Relay(1075247)",
+     "started": 1797007033.52,
+     "cmd": "/init"
+    },
+    {
+     "pid": 1075213,
+     "name": "SessionLeader",
+     "started": 1797007033.49,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ]
+  },
+  {
+   "local_port": 48368,
+   "pid": 1327823,
+   "chain": [
+    {
+     "pid": 1327823,
+     "name": "claude",
+     "started": 1797011685.21,
+     "cmd": "/run/user/1000/fnm_multishells/170950_1796976827942/bin/claude --permission-mode bypassPermissions --system-prompt-file /home/t103o/workbench/.claude/system-pro"
+    },
+    {
+     "pid": 170938,
+     "name": "bash",
+     "started": 1796982922.72,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 170934,
+     "name": "Relay(170938)",
+     "started": 1796982922.71,
+     "cmd": "/init"
+    },
+    {
+     "pid": 170932,
+     "name": "SessionLeader",
+     "started": 1796982922.68,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ]
+  },
+  {
+   "local_port": 48284,
+   "pid": 1047341,
+   "chain": [
+    {
+     "pid": 1047341,
+     "name": "claude",
+     "started": 1797006187.85,
+     "cmd": "/run/user/1000/fnm_multishells/759768_1796988947603/bin/claude --permission-mode bypassPermissions --system-prompt-file /home/t103o/workbench/.claude/system-pro"
+    },
+    {
+     "pid": 759755,
+     "name": "bash",
+     "started": 1796995042.4,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 759752,
+     "name": "Relay(759755)",
+     "started": 1796995042.39,
+     "cmd": "/init"
+    },
+    {
+     "pid": 759750,
+     "name": "SessionLeader",
+     "started": 1796995042.36,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ]
+  }
+ ]
+}

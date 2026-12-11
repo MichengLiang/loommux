@@ -1,0 +1,791 @@
+{
+ "scenario": "kill9",
+ "claude_pid": 2048381,
+ "exit": -9,
+ "pid_exists_after": false,
+ "tool_cancelled_after_s": 0.004,
+ "server": [
+  {
+   "t": 21.74,
+   "kind": "mcp",
+   "method": "server/discover",
+   "meta": {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {
+     "name": "claude-code",
+     "title": "Claude Code",
+     "version": "2.1.341",
+     "description": "Anthropic's agentic coding tool",
+     "websiteUrl": "https://claude.com/claude-code"
+    },
+    "io.modelcontextprotocol/clientCapabilities": {
+     "roots": {
+      "listChanged": true
+     },
+     "elicitation": {
+      "form": {},
+      "url": {}
+     }
+    }
+   },
+   "peer": [
+    "127.0.0.1",
+    48478
+   ],
+   "pid": 2048381,
+   "chain": [
+    {
+     "pid": 2048381,
+     "name": "claude.exe",
+     "started": 1797024666.93,
+     "cmd": "/home/t103o/.local/share/fnm/node-versions/v24.23.0/installation/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe -p 【等】 go --mcp-config /tmp/sessionle"
+    },
+    {
+     "pid": 2047713,
+     "name": "python",
+     "started": 1797024647.82,
+     "cmd": "/home/t103o/workbench/.venv/bin/python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 2047710,
+     "name": "uv",
+     "started": 1797024647.8,
+     "cmd": "uv run --package postcard-server python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 1833346,
+     "name": "python",
+     "started": 1797019322.58,
+     "cmd": "/home/t103o/workbench/.venv/bin/python -m ipykernel_launcher -f /tmp/loommux-iydq2htw/tmpq3q_n10o/kernel.json --ext loommux.in_kernel.logs --ext loommux.in_kern"
+    },
+    {
+     "pid": 1829504,
+     "name": "loommux",
+     "started": 1797019177.06,
+     "cmd": "/home/t103o/workbench/.venv/bin/python .venv/bin/loommux serve"
+    },
+    {
+     "pid": 1829502,
+     "name": "just",
+     "started": 1797019177.04,
+     "cmd": "just"
+    },
+    {
+     "pid": 319,
+     "name": "bash",
+     "started": 1796978111.67,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 318,
+     "name": "Relay(319)",
+     "started": 1796978111.67,
+     "cmd": "/init"
+    },
+    {
+     "pid": 317,
+     "name": "SessionLeader",
+     "started": 1796978111.64,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ],
+   "headers": {
+    "accept": "application/json, text/event-stream",
+    "accept-encoding": "identity",
+    "content-type": "application/json",
+    "user-agent": "claude-code/2.1.341 (sdk-cli)",
+    "mcp-method": "server/discover",
+    "mcp-protocol-version": "2026-07-28",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:44685",
+    "content-length": "458"
+   }
+  },
+  {
+   "t": 21.749,
+   "kind": "mcp",
+   "method": "tools/list",
+   "meta": {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {
+     "name": "claude-code",
+     "title": "Claude Code",
+     "version": "2.1.341",
+     "description": "Anthropic's agentic coding tool",
+     "websiteUrl": "https://claude.com/claude-code"
+    },
+    "io.modelcontextprotocol/clientCapabilities": {
+     "roots": {
+      "listChanged": true
+     },
+     "elicitation": {
+      "form": {},
+      "url": {}
+     }
+    }
+   },
+   "peer": [
+    "127.0.0.1",
+    48478
+   ],
+   "pid": 2048381,
+   "chain": [
+    {
+     "pid": 2048381,
+     "name": "claude.exe",
+     "started": 1797024666.93,
+     "cmd": "/home/t103o/.local/share/fnm/node-versions/v24.23.0/installation/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe -p 【等】 go --mcp-config /tmp/sessionle"
+    },
+    {
+     "pid": 2047713,
+     "name": "python",
+     "started": 1797024647.82,
+     "cmd": "/home/t103o/workbench/.venv/bin/python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 2047710,
+     "name": "uv",
+     "started": 1797024647.8,
+     "cmd": "uv run --package postcard-server python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 1833346,
+     "name": "python",
+     "started": 1797019322.58,
+     "cmd": "/home/t103o/workbench/.venv/bin/python -m ipykernel_launcher -f /tmp/loommux-iydq2htw/tmpq3q_n10o/kernel.json --ext loommux.in_kernel.logs --ext loommux.in_kern"
+    },
+    {
+     "pid": 1829504,
+     "name": "loommux",
+     "started": 1797019177.06,
+     "cmd": "/home/t103o/workbench/.venv/bin/python .venv/bin/loommux serve"
+    },
+    {
+     "pid": 1829502,
+     "name": "just",
+     "started": 1797019177.04,
+     "cmd": "just"
+    },
+    {
+     "pid": 319,
+     "name": "bash",
+     "started": 1796978111.67,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 318,
+     "name": "Relay(319)",
+     "started": 1796978111.67,
+     "cmd": "/init"
+    },
+    {
+     "pid": 317,
+     "name": "SessionLeader",
+     "started": 1796978111.64,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ],
+   "headers": {
+    "accept": "application/json, text/event-stream",
+    "accept-encoding": "identity",
+    "content-type": "application/json",
+    "user-agent": "claude-code/2.1.341 (sdk-cli)",
+    "mcp-method": "tools/list",
+    "mcp-protocol-version": "2026-07-28",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:44685",
+    "content-length": "429"
+   }
+  },
+  {
+   "t": 21.812,
+   "kind": "hook",
+   "body": {
+    "session_id": "cc8ed330-adbb-4619-87c5-ed02d7f6297d",
+    "transcript_path": "/tmp/sessionless-door-6k6pqb09/config/projects/-tmp-sessionless-door-6k6pqb09-work/cc8ed330-adbb-4619-87c5-ed02d7f6297d.jsonl",
+    "cwd": "/tmp/sessionless-door-6k6pqb09/work",
+    "prompt_id": "985cf0d1-0ac0-4e1a-b0ad-02ff4da3aa8b",
+    "permission_mode": "bypassPermissions",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "【等】 go"
+   },
+   "peer": [
+    "127.0.0.1",
+    48486
+   ],
+   "pid": 2048381,
+   "chain": [
+    {
+     "pid": 2048381,
+     "name": "claude.exe",
+     "started": 1797024666.93,
+     "cmd": "/home/t103o/.local/share/fnm/node-versions/v24.23.0/installation/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe -p 【等】 go --mcp-config /tmp/sessionle"
+    },
+    {
+     "pid": 2047713,
+     "name": "python",
+     "started": 1797024647.82,
+     "cmd": "/home/t103o/workbench/.venv/bin/python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 2047710,
+     "name": "uv",
+     "started": 1797024647.8,
+     "cmd": "uv run --package postcard-server python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 1833346,
+     "name": "python",
+     "started": 1797019322.58,
+     "cmd": "/home/t103o/workbench/.venv/bin/python -m ipykernel_launcher -f /tmp/loommux-iydq2htw/tmpq3q_n10o/kernel.json --ext loommux.in_kernel.logs --ext loommux.in_kern"
+    },
+    {
+     "pid": 1829504,
+     "name": "loommux",
+     "started": 1797019177.06,
+     "cmd": "/home/t103o/workbench/.venv/bin/python .venv/bin/loommux serve"
+    },
+    {
+     "pid": 1829502,
+     "name": "just",
+     "started": 1797019177.04,
+     "cmd": "just"
+    },
+    {
+     "pid": 319,
+     "name": "bash",
+     "started": 1796978111.67,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 318,
+     "name": "Relay(319)",
+     "started": 1796978111.67,
+     "cmd": "/init"
+    },
+    {
+     "pid": 317,
+     "name": "SessionLeader",
+     "started": 1796978111.64,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ],
+   "headers": {
+    "accept": "application/json, text/plain, */*",
+    "content-type": "application/json",
+    "user-agent": "axios/1.15.2",
+    "content-length": "393",
+    "accept-encoding": "gzip, compress, deflate, br",
+    "host": "127.0.0.1:44685",
+    "connection": "keep-alive"
+   }
+  },
+  {
+   "t": 22.749,
+   "kind": "mcp",
+   "method": "subscriptions/listen",
+   "meta": {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {
+     "name": "claude-code",
+     "title": "Claude Code",
+     "version": "2.1.341",
+     "description": "Anthropic's agentic coding tool",
+     "websiteUrl": "https://claude.com/claude-code"
+    },
+    "io.modelcontextprotocol/clientCapabilities": {
+     "roots": {
+      "listChanged": true
+     },
+     "elicitation": {
+      "form": {},
+      "url": {}
+     }
+    }
+   },
+   "peer": [
+    "127.0.0.1",
+    48478
+   ],
+   "pid": 2048381,
+   "chain": [
+    {
+     "pid": 2048381,
+     "name": "claude.exe",
+     "started": 1797024666.93,
+     "cmd": "/home/t103o/.local/share/fnm/node-versions/v24.23.0/installation/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe -p 【等】 go --mcp-config /tmp/sessionle"
+    },
+    {
+     "pid": 2047713,
+     "name": "python",
+     "started": 1797024647.82,
+     "cmd": "/home/t103o/workbench/.venv/bin/python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 2047710,
+     "name": "uv",
+     "started": 1797024647.8,
+     "cmd": "uv run --package postcard-server python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 1833346,
+     "name": "python",
+     "started": 1797019322.58,
+     "cmd": "/home/t103o/workbench/.venv/bin/python -m ipykernel_launcher -f /tmp/loommux-iydq2htw/tmpq3q_n10o/kernel.json --ext loommux.in_kernel.logs --ext loommux.in_kern"
+    },
+    {
+     "pid": 1829504,
+     "name": "loommux",
+     "started": 1797019177.06,
+     "cmd": "/home/t103o/workbench/.venv/bin/python .venv/bin/loommux serve"
+    },
+    {
+     "pid": 1829502,
+     "name": "just",
+     "started": 1797019177.04,
+     "cmd": "just"
+    },
+    {
+     "pid": 319,
+     "name": "bash",
+     "started": 1796978111.67,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 318,
+     "name": "Relay(319)",
+     "started": 1796978111.67,
+     "cmd": "/init"
+    },
+    {
+     "pid": 317,
+     "name": "SessionLeader",
+     "started": 1796978111.64,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ],
+   "headers": {
+    "accept": "application/json, text/event-stream",
+    "accept-encoding": "identity",
+    "content-type": "application/json",
+    "user-agent": "claude-code/2.1.341 (sdk-cli)",
+    "mcp-method": "subscriptions/listen",
+    "mcp-protocol-version": "2026-07-28",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:44685",
+    "content-length": "490"
+   }
+  },
+  {
+   "t": 22.757,
+   "kind": "mcp",
+   "method": "tools/list",
+   "meta": {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {
+     "name": "claude-code",
+     "title": "Claude Code",
+     "version": "2.1.341",
+     "description": "Anthropic's agentic coding tool",
+     "websiteUrl": "https://claude.com/claude-code"
+    },
+    "io.modelcontextprotocol/clientCapabilities": {
+     "roots": {
+      "listChanged": true
+     },
+     "elicitation": {
+      "form": {},
+      "url": {}
+     }
+    }
+   },
+   "peer": [
+    "127.0.0.1",
+    48496
+   ],
+   "pid": 2048381,
+   "chain": [
+    {
+     "pid": 2048381,
+     "name": "claude.exe",
+     "started": 1797024666.93,
+     "cmd": "/home/t103o/.local/share/fnm/node-versions/v24.23.0/installation/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe -p 【等】 go --mcp-config /tmp/sessionle"
+    },
+    {
+     "pid": 2047713,
+     "name": "python",
+     "started": 1797024647.82,
+     "cmd": "/home/t103o/workbench/.venv/bin/python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 2047710,
+     "name": "uv",
+     "started": 1797024647.8,
+     "cmd": "uv run --package postcard-server python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 1833346,
+     "name": "python",
+     "started": 1797019322.58,
+     "cmd": "/home/t103o/workbench/.venv/bin/python -m ipykernel_launcher -f /tmp/loommux-iydq2htw/tmpq3q_n10o/kernel.json --ext loommux.in_kernel.logs --ext loommux.in_kern"
+    },
+    {
+     "pid": 1829504,
+     "name": "loommux",
+     "started": 1797019177.06,
+     "cmd": "/home/t103o/workbench/.venv/bin/python .venv/bin/loommux serve"
+    },
+    {
+     "pid": 1829502,
+     "name": "just",
+     "started": 1797019177.04,
+     "cmd": "just"
+    },
+    {
+     "pid": 319,
+     "name": "bash",
+     "started": 1796978111.67,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 318,
+     "name": "Relay(319)",
+     "started": 1796978111.67,
+     "cmd": "/init"
+    },
+    {
+     "pid": 317,
+     "name": "SessionLeader",
+     "started": 1796978111.64,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ],
+   "headers": {
+    "accept": "application/json, text/event-stream",
+    "accept-encoding": "identity",
+    "content-type": "application/json",
+    "user-agent": "claude-code/2.1.341 (sdk-cli)",
+    "mcp-method": "tools/list",
+    "mcp-protocol-version": "2026-07-28",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:44685",
+    "content-length": "429"
+   }
+  },
+  {
+   "t": 23.402,
+   "kind": "hook",
+   "body": {
+    "session_id": "cc8ed330-adbb-4619-87c5-ed02d7f6297d",
+    "transcript_path": "/tmp/sessionless-door-6k6pqb09/config/projects/-tmp-sessionless-door-6k6pqb09-work/cc8ed330-adbb-4619-87c5-ed02d7f6297d.jsonl",
+    "cwd": "/tmp/sessionless-door-6k6pqb09/work",
+    "prompt_id": "985cf0d1-0ac0-4e1a-b0ad-02ff4da3aa8b",
+    "permission_mode": "bypassPermissions",
+    "effort": {
+     "level": "medium"
+    },
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__spike__probe",
+    "tool_input": {
+     "label": "long",
+     "seconds": 60
+    },
+    "tool_use_id": "toolu_391efedc48ec4f4490f188a2fa46a39c",
+    "mcp_server": {
+     "name": "spike",
+     "source": "dynamic"
+    }
+   },
+   "peer": [
+    "127.0.0.1",
+    48486
+   ],
+   "pid": 2048381,
+   "chain": [
+    {
+     "pid": 2048381,
+     "name": "claude.exe",
+     "started": 1797024666.93,
+     "cmd": "/home/t103o/.local/share/fnm/node-versions/v24.23.0/installation/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe -p 【等】 go --mcp-config /tmp/sessionle"
+    },
+    {
+     "pid": 2047713,
+     "name": "python",
+     "started": 1797024647.82,
+     "cmd": "/home/t103o/workbench/.venv/bin/python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 2047710,
+     "name": "uv",
+     "started": 1797024647.8,
+     "cmd": "uv run --package postcard-server python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 1833346,
+     "name": "python",
+     "started": 1797019322.58,
+     "cmd": "/home/t103o/workbench/.venv/bin/python -m ipykernel_launcher -f /tmp/loommux-iydq2htw/tmpq3q_n10o/kernel.json --ext loommux.in_kernel.logs --ext loommux.in_kern"
+    },
+    {
+     "pid": 1829504,
+     "name": "loommux",
+     "started": 1797019177.06,
+     "cmd": "/home/t103o/workbench/.venv/bin/python .venv/bin/loommux serve"
+    },
+    {
+     "pid": 1829502,
+     "name": "just",
+     "started": 1797019177.04,
+     "cmd": "just"
+    },
+    {
+     "pid": 319,
+     "name": "bash",
+     "started": 1796978111.67,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 318,
+     "name": "Relay(319)",
+     "started": 1796978111.67,
+     "cmd": "/init"
+    },
+    {
+     "pid": 317,
+     "name": "SessionLeader",
+     "started": 1796978111.64,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ],
+   "headers": {
+    "accept": "application/json, text/plain, */*",
+    "content-type": "application/json",
+    "user-agent": "axios/1.15.2",
+    "content-length": "570",
+    "accept-encoding": "gzip, compress, deflate, br",
+    "host": "127.0.0.1:44685",
+    "connection": "keep-alive"
+   }
+  },
+  {
+   "t": 23.412,
+   "kind": "mcp",
+   "method": "tools/call",
+   "meta": {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {
+     "name": "claude-code",
+     "title": "Claude Code",
+     "version": "2.1.341",
+     "description": "Anthropic's agentic coding tool",
+     "websiteUrl": "https://claude.com/claude-code"
+    },
+    "io.modelcontextprotocol/clientCapabilities": {
+     "roots": {
+      "listChanged": true
+     },
+     "elicitation": {
+      "form": {},
+      "url": {}
+     }
+    },
+    "claudecode/toolUseId": "toolu_391efedc48ec4f4490f188a2fa46a39c",
+    "progressToken": 2
+   },
+   "peer": [
+    "127.0.0.1",
+    48496
+   ],
+   "pid": 2048381,
+   "chain": [
+    {
+     "pid": 2048381,
+     "name": "claude.exe",
+     "started": 1797024666.93,
+     "cmd": "/home/t103o/.local/share/fnm/node-versions/v24.23.0/installation/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe -p 【等】 go --mcp-config /tmp/sessionle"
+    },
+    {
+     "pid": 2047713,
+     "name": "python",
+     "started": 1797024647.82,
+     "cmd": "/home/t103o/workbench/.venv/bin/python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 2047710,
+     "name": "uv",
+     "started": 1797024647.8,
+     "cmd": "uv run --package postcard-server python /home/t103o/workbench/projects/loommux/spikes/01-sessionless-door/probe_host.py"
+    },
+    {
+     "pid": 1833346,
+     "name": "python",
+     "started": 1797019322.58,
+     "cmd": "/home/t103o/workbench/.venv/bin/python -m ipykernel_launcher -f /tmp/loommux-iydq2htw/tmpq3q_n10o/kernel.json --ext loommux.in_kernel.logs --ext loommux.in_kern"
+    },
+    {
+     "pid": 1829504,
+     "name": "loommux",
+     "started": 1797019177.06,
+     "cmd": "/home/t103o/workbench/.venv/bin/python .venv/bin/loommux serve"
+    },
+    {
+     "pid": 1829502,
+     "name": "just",
+     "started": 1797019177.04,
+     "cmd": "just"
+    },
+    {
+     "pid": 319,
+     "name": "bash",
+     "started": 1796978111.67,
+     "cmd": "-bash"
+    },
+    {
+     "pid": 318,
+     "name": "Relay(319)",
+     "started": 1796978111.67,
+     "cmd": "/init"
+    },
+    {
+     "pid": 317,
+     "name": "SessionLeader",
+     "started": 1796978111.64,
+     "cmd": "/init"
+    },
+    {
+     "pid": 2,
+     "name": "init-systemd(Ub",
+     "started": 1796978110.02,
+     "cmd": "/init"
+    }
+   ],
+   "headers": {
+    "accept": "application/json, text/event-stream",
+    "accept-encoding": "identity",
+    "content-type": "application/json",
+    "user-agent": "claude-code/2.1.341 (sdk-cli)",
+    "mcp-method": "tools/call",
+    "mcp-name": "probe",
+    "mcp-protocol-version": "2026-07-28",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:44685",
+    "content-length": "568"
+   }
+  },
+  {
+   "t": 23.412,
+   "kind": "tool",
+   "label": "long",
+   "meta": {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {
+     "name": "claude-code",
+     "title": "Claude Code",
+     "version": "2.1.341",
+     "description": "Anthropic's agentic coding tool",
+     "websiteUrl": "https://claude.com/claude-code"
+    },
+    "io.modelcontextprotocol/clientCapabilities": {
+     "roots": {
+      "listChanged": true
+     },
+     "elicitation": {
+      "form": {},
+      "url": {}
+     }
+    },
+    "claudecode/toolUseId": "toolu_391efedc48ec4f4490f188a2fa46a39c",
+    "progressToken": 2
+   }
+  },
+  {
+   "t": 23.416,
+   "kind": "tool-cancelled",
+   "label": "long"
+  }
+ ],
+ "command_hooks": [
+  {
+   "ppid": 2048381,
+   "event": {
+    "session_id": "cc8ed330-adbb-4619-87c5-ed02d7f6297d",
+    "transcript_path": "/tmp/sessionless-door-6k6pqb09/config/projects/-tmp-sessionless-door-6k6pqb09-work/cc8ed330-adbb-4619-87c5-ed02d7f6297d.jsonl",
+    "cwd": "/tmp/sessionless-door-6k6pqb09/work",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   }
+  },
+  {
+   "ppid": 2048381,
+   "event": {
+    "session_id": "cc8ed330-adbb-4619-87c5-ed02d7f6297d",
+    "transcript_path": "/tmp/sessionless-door-6k6pqb09/config/projects/-tmp-sessionless-door-6k6pqb09-work/cc8ed330-adbb-4619-87c5-ed02d7f6297d.jsonl",
+    "cwd": "/tmp/sessionless-door-6k6pqb09/work",
+    "prompt_id": "985cf0d1-0ac0-4e1a-b0ad-02ff4da3aa8b",
+    "permission_mode": "bypassPermissions",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "【等】 go"
+   }
+  },
+  {
+   "ppid": 2048381,
+   "event": {
+    "session_id": "cc8ed330-adbb-4619-87c5-ed02d7f6297d",
+    "transcript_path": "/tmp/sessionless-door-6k6pqb09/config/projects/-tmp-sessionless-door-6k6pqb09-work/cc8ed330-adbb-4619-87c5-ed02d7f6297d.jsonl",
+    "cwd": "/tmp/sessionless-door-6k6pqb09/work",
+    "prompt_id": "985cf0d1-0ac0-4e1a-b0ad-02ff4da3aa8b",
+    "permission_mode": "bypassPermissions",
+    "effort": {
+     "level": "medium"
+    },
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__spike__probe",
+    "tool_input": {
+     "label": "long",
+     "seconds": 60
+    },
+    "tool_use_id": "toolu_391efedc48ec4f4490f188a2fa46a39c",
+    "mcp_server": {
+     "name": "spike",
+     "source": "dynamic"
+    }
+   }
+  }
+ ]
+}
