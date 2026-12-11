@@ -102,6 +102,9 @@
    just serve     # 先构建页面，再起守护进程：读项目自己的 .loommux/（听 8812），http://127.0.0.1:8812/ 是页面，/inspector 是检查器
    just warm-cache  # 门禁里的冒烟离线建 wheel、离线装锁定的版本；uv 缓存缺了它们时补齐（要联网）
 
+在 loommux 的 kernel 里跑全量测试与门禁，外面套一层 ``systemd-run --user --scope``（例如 ``systemd-run --user --scope --quiet just check``）：
+loommux#032 修好以前，``test_reaping`` 里一条测试以某种方式失败时，守卫会放过跑测试的那个 scope，收掉跑测试的 kernel。
+
 测试分几层、写新测试用哪个夹具、怎样等、什么时候跑什么，见 :doc:`/explanation/testing`。门禁专用的 pytest 参数（并行与覆盖率）
 写在 ``pyproject.toml`` 的 ``[tool.docparts] pytest``，平时的 pytest 不背它们。包之间的方向由 ``pyproject.toml`` 的
 ``[tool.importlinter]`` 写成合同，一条测试跑 ``lint-imports``，所以它在门禁里（:doc:`/explanation/architecture` 的“由什么守着”）。

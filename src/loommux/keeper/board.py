@@ -60,7 +60,7 @@ class Summary(TypedDict):
 
 
 class Row(TypedDict):
-    # 看板一行带着这台在做什么：管理员照它判断能不能收，页面的查找也认它（:ref:`号与描述：地址不变，含义可改`）。
+    # 看板一行带着这台在做什么：管理员照它判断能不能收，页面的查找也认它（:ref:`号与描述：号不变，描述可改`）。
     description: Annotated[str, Title("描述")]
     status: Annotated[KernelStatus, Title("状态")]
     pid: Annotated[int | None, Title("进程号")]

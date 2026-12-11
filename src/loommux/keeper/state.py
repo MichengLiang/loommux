@@ -13,7 +13,7 @@ from pydantic import StringConstraints
 
 from loommux.contract.segments import Display, Segment
 
-# 一行、不全是空白：看板一行、开场白一句里放得下，读的人读得到一句话（:ref:`号与描述：地址不变，含义可改`）。
+# 一行、不全是空白：看板一行、开场白一句里放得下，读的人读得到一句话（:ref:`号与描述：号不变，描述可改`）。
 type KernelDescription = Annotated[
     str,
     StringConstraints(pattern=r"^[^\r\n]*\S[^\r\n]*$"),

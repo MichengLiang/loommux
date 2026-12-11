@@ -153,7 +153,7 @@ async def act_1_opening(bench: Workbench, door: str) -> ObjectHandle[Any]:
     async with httpx.AsyncClient(base_url=door, trust_env=False) as http:
         assert (await http.get("/inspector/")).status_code == 200
     tell(
-        f"目录里只有 daemon 与 board；kernel 用 {Path(state['python']).name} 启动，开机文件 {files}；"
+        f"目录里只有 daemon、board 与 presence；kernel 用 {Path(state['python']).name} 启动，开机文件 {files}；"
         f"门在 {door}，检查器在 /inspector/，守护者记着这个地址"
     )
     return daemon

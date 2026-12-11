@@ -113,9 +113,9 @@ Hypermorph 的检查报地址找不到）、docparts#039、``projects/shellwork/
    * - kernel 里的 ``loommux`` 对象：``notify``、``recycle``、``rename``、``self``、``kernels()``
      - ``.aktant/notifications/upstream.py``、体征的提示语（``.aktant/vitals_ipython/_vitals_impl.py:465``、``:1114``）、agora 的
        ``docs/explanation/buddies.rst``、hora 的阅读文档、``.claude/skills/3d-modeling-craft/SKILL.md:106``
-     - ``notify`` 有；``recycle``、``kernels()`` 走 ``Kernels`` 与句柄；``self`` 是 ``Kernels.name`` 与 ``Kernels.get(Kernels.name)``；
-       ``rename`` 是守护者还没有的一项普通功能，排在 loommux#022。体征那条“主 kernel 还没有名字，离开后不会保留”的提示服务的是
-       老实现的保留规则（只留有名字的主 kernel），这里每个 kernel 在 ``create`` 时就有名字，提示随老的一支删掉
+     - ``notify`` 有；``recycle``、``kernels()`` 走 ``Kernels`` 与句柄；``self`` 是 ``Kernels.id`` 与 ``Kernels.get(Kernels.id)``；
+       ``rename`` 由号与描述取代（loommux#022 已关）：``Kernels.set_description``。体征那条“主 kernel 还没有名字，离开后不会保留”的提示服务的是
+       老实现的保留规则（只留有名字的主 kernel），这里每个 kernel 在 ``create`` 时就有号与描述，提示随老的一支删掉
    * - kernel 里的 HTTP 客户端 ``loommux.daemon``：``Daemon``、``DaemonError``、``Kernel``
      - 体征（``.aktant/vitals_ipython/api.py:178``、``_vitals_impl.py:369``）、Hypermorph 的 ``examples/kernel_desk``
      - 体征已经有 ``KernelWaitHome`` 一支，删掉老的一支

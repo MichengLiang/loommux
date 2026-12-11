@@ -62,7 +62,7 @@ class Presence(LiveObject):
 
     def __init__(self, *, is_kernel: Callable[[str], bool]) -> None:
         # 应用交来的：这个号此刻是不是开着、不在回收的 kernel。在命令里同步地问，刚申请的 kernel 马上就认得。号不再发给
-        # 别人，所以声明只按号记，不必记是哪一生（:ref:`号与描述：地址不变，含义可改`）。
+        # 别人，所以声明只按号记，不必记是哪一生（:ref:`号与描述：号不变，描述可改`）。
         self._is_kernel = is_kernel
         self._holds: dict[str, set[str]] = {}
 

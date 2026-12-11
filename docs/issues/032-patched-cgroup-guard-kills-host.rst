@@ -17,7 +17,10 @@ systemd-run 还没把自己搬进新 scope 时，kernel 进程读到的是 pytes
 “守护者自己的 cgroup”，守卫放过，``cgroup.kill`` 写进了宿主的 scope，跑测试的 kernel 被收掉（那位分身随后只好重启 kernel）。
 测试改用交回的号以后不再走这条路；之后的全量测试与门禁都套 ``systemd-run --user --scope`` 跑。
 
-没有单独再复现一次：上面是分身的事故报告（``5d5b42e`` 说明的“途中的事故”）与读代码对上的推断。
+2026-12-11 审读时在一台 loommux kernel 里确定地复现了守卫失守，只读 cgroup，不写 ``cgroup.kill``：由这台 kernel 直接派生一个
+``sleep``（它与 kernel 在同一个 scope 里，正对应还没搬进新 scope 的 kernel 进程），``boundary_of(<sleep 的进程号>)`` 照常拒绝，
+说它没有进自己的 scope；把 ``_cgroup_of`` 换成“对 ``os.getpid()`` 交回假目录、对别的进程照真的读”（那条测试对守护者自己的
+换法）以后再调，它交回 ``Scope``，目录正是这台 kernel 自己的 scope。拿这个结果写 ``cgroup.kill``，收掉的就是宿主。
 
 ## 原因
 

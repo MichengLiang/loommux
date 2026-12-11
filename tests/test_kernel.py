@@ -93,7 +93,7 @@ async def test_the_header_full_output_is_read_on_submit_and_look_and_the_source_
 
 
 async def test_set_description_changes_the_description_and_counts_as_an_operation() -> None:
-    # 改描述是使用者发来的命令：描述换成这一句，最后操作写成此刻，号不变（:ref:`号与描述：地址不变，含义可改`）。
+    # 改描述是使用者发来的命令：描述换成这一句，最后操作写成此刻，号不变（:ref:`号与描述：号不变，描述可改`）。
     async with kernel() as (_, _instance, handle):
         before = (await state(handle))["touched"]
         await handle.set_description("改跑全量测试")

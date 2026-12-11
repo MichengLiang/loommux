@@ -27,7 +27,7 @@
 于是等待与画页仍是观察者的事，只是这位观察者住在门里，替隔着网络的读者等：
 
 * ``door/app.py`` 的 ``create_app(runtime)`` 装配同一个地址：Hypermorph 的对象协议；挂在 ``/inspector`` 的检查器；根地址是
-  loommux 自己的页面；三条路由 ``POST /kernels/{name}/cell``、``/look`` 与 ``/wait``。不另起一个服务：同一个
+  loommux 自己的页面；三条路由 ``POST /kernels/{kernel}/cell``、``/look`` 与 ``/wait``。不另起一个服务：同一个
   进程、同一个端口多几个地址，台镜与 Hypermorph 的管家示例都这样装。
 * 路由在服务端开一个本地客户端，调用 ``loommux.cell``、``look``、``wait``，把醒来那一页原样交回（``text/plain``，图处是
   占位符，:ref:`取：各扇门各取所需`）。
@@ -85,7 +85,7 @@
   它们只在源码改动时变，所以开发时把 ``Daemon``、``Board``、``Kernel``、``Presence`` 四个类的描述写成生成物 ``loommux/oneshot.json``，
   随包发出，测试核对它与源码一致。运行时读它挂到 argparse 树上，帮助不连服务；一条命令取一次描述核对契约，再打一次
   逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
-  ``NAME`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``LOOMMUX_URL``，没有时照最近的 ``.loommux/``
+  ``KERNEL`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``LOOMMUX_URL``，没有时照最近的 ``.loommux/``
   里守护者听的地址，再没有是 ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同；:doc:`config` 的“谁读它”），``--caller`` 署名
   （默认取 ``LOOMMUX_KERNEL``）：在 kernel 里
   起的命令行连的是这个 kernel 的守护者，署的是这个 kernel 的号（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。
@@ -103,12 +103,12 @@
 
    loommux serve [--config DIR] [--announce]
    loommux init [DIR]
-   loommux [--url URL] [--caller NAME] daemon create --name build
-   loommux [--url URL] kernel build interrupt
+   loommux [--url URL] [--caller NAME] daemon create --description 跑测试
+   loommux [--url URL] kernel 7 interrupt
    loommux [--url URL] board watch --timeout 60
-   loommux [--url URL] cell build [--source TEXT] [格子头的选项]      # 不给 --source 时读 stdin
-   loommux [--url URL] look build --source 'progress'
-   loommux [--url URL] wait build [--watch NAME]... [--wait SECONDS] [--silence SECONDS]
+   loommux [--url URL] cell 7 [--source TEXT] [格子头的选项]      # 不给 --source 时读 stdin
+   loommux [--url URL] look 7 --source 'progress'
+   loommux [--url URL] wait 7 [--watch NAME]... [--wait SECONDS] [--silence SECONDS]
 
 **等就是一次工具调用不返回。**站在 Agent 那一侧：命令行这个进程挂在一个请求上，门里那位观察者替它等，守护者与 kernel
 照常跑；几个 Agent 同时等，就是几个这样的请求各自挂着。等到了，那一页交回、打出来，进程退出。两个闹钟默认各 10 秒，所以命令总会回来，早于
@@ -119,7 +119,7 @@ Bash 工具自己的超时；格子没跑完，那一页写它还在跑，附最
 
 **``wait`` 默认等主壳，点名就等监视，不带票号。**kernel 一次只执行一格、忙时拒收，主壳此刻在跑的只有一格，用不着票号
 来指；票号是 ``cell`` 认出自己那一格的内部记账（被覆盖时凭它去历史里取回）。醒来那一页第一行写着票号与 ``In[n]``，
-读的人看得出画的是哪一格。Python 的 ``wait`` 不给唤醒条件时就是这件事，命令行、路由 ``POST /kernels/{name}/wait`` 与
+读的人看得出画的是哪一格。Python 的 ``wait`` 不给唤醒条件时就是这件事，命令行、路由 ``POST /kernels/{kernel}/wait`` 与
 IPython 调的是同一个函数：
 
 * 等主壳：kernel 还在启动或重启时，先等它启动好（空闲，或没能启动、死掉）：启动与重启也是主壳手上的事，``daemon
@@ -147,9 +147,9 @@ IPython 调的是同一个函数：
   缩写都照格子头的规矩拒。选项的说明写在那个解析器上，命令的帮助读那一处。命令行上写选项与在源码第一行写格子头是同一
   套语法；两处都说了同一件事，``cell`` 照旧报“只在一处说”。同一个解析器按读者收选项：``look`` 不认 ``--watch``，
   ``wait`` 不认 ``--full-output``。解析器只导入标准库：IPython 的输入清理只有 kernel 那一侧化掉格子头时用，在那里才导入。
-  命令不声明选项，argparse 就写不出它们，所以 usage 行由命令行照同一张选项表写：``NAME`` 在前，与 ``main`` 拒收写在名字前面的
+  命令不声明选项，argparse 就写不出它们，所以 usage 行由命令行照同一张选项表写：``KERNEL`` 在前，与 ``main`` 拒收写在号前面的
   选项一致（argparse 自己写的 usage 把位置参数排在选项后面）。
-  是哪个 kernel 由位置参数 ``NAME`` 说，命令行每次把话说全；源码的格子头写了 ``--kernel``，门核对是不是同一台（:ref:`格子头 <格子头：提交与等待写在一起>`）。
+  是哪个 kernel 由位置参数 ``KERNEL`` 说，命令行每次把话说全；源码的格子头写了 ``--kernel``，门核对是不是同一台（:ref:`格子头 <格子头：提交与等待写在一起>`）。
 * 命令行自己只多一个 ``--source``：要交的文字，与投影出来的 ``submit``、``look`` 同名。不给时读 stdin：Bash 里用 heredoc
   写多行，不和引号较劲。
 
@@ -194,9 +194,10 @@ AST 现读要随包带源码、每次解析。docstring 只在源码改动时变
 **``python -m loommux`` 只起守护进程，命令行另起一个名字。**一个程序一组命令，读一遍 ``--help`` 全看得到；起守护进程
 改写 ``loommux serve``，旧写法一次改掉，不留兼容。
 
-**命令行的 ``NAME`` 可省，名字取自格子头的 ``--kernel``。**可省的位置参数在 ``parse_known_args`` 下会把选项的值吞成名字
-（实测：``cell --wait 5`` 得到名字 ``5``，``cell --kernel a/b --wait 5`` 得到名字 ``a/b``）；从源码里读格子头要 IPython 的
-输入清理，命令行的入口只导入标准库。命令行每次把话说全，``NAME`` 照旧必写，源码里的 ``--kernel`` 由门核对。
+**命令行的 ``KERNEL`` 可省，号取自格子头的 ``--kernel``。**可省的位置参数在 ``parse_known_args`` 下会把选项的值吞成位置参数
+（实测：``cell --wait 5`` 得到 ``5``，``cell --kernel a/b --wait 5`` 得到 ``a/b``）；号写成数以后更糟，吞进来的 ``5`` 本身就是
+一个合法的号，格子会悄悄交给 5 号。从源码里读格子头还要 IPython 的输入清理，命令行的入口只导入标准库。命令行每次把话说全，
+``KERNEL`` 照旧必写，源码里的 ``--kernel`` 由门核对。
 
 
 ## 借了谁的认识

@@ -447,10 +447,10 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时什么都不做。写下 ``touched``
      - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
-  * - ``set_description(description: str) -> None``
-    - 把 ``description`` 换成这一句（规矩同 ``daemon`` 的 ``create``：一行，不全是空白；不合时 Runtime 照声明拒收，什么都不改），写下 ``touched``，
-      记一条 ``kernel.described``。号不变；这一生环境里只有号，不跟着变
-    - （无）：任何状态都可以改
+   * - ``set_description(description: str) -> None``
+     - 把 ``description`` 换成这一句（规矩同 ``daemon`` 的 ``create``：一行，不全是空白；不合时 Runtime 照声明拒收，什么都不改），写下 ``touched``，
+       记一条 ``kernel.described``。号不变；这一生环境里只有号，不跟着变
+     - （无）：任何状态都可以改
    * - ``restart() -> None``
      - 重启进程，重新执行开机文件；kernel 里的变量与监视随旧进程消失，旧一生派生的进程全部收掉
      - ``kernel 还在启动``；``已经在重启``；``kernel 正在回收``

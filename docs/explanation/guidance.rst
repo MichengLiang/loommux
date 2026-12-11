@@ -31,12 +31,12 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
      - 正文里 Python 的写法（句柄、``until``、``on``，``:param``、``:returns``、``:raises``）对每扇门都用得上：读的人在格子里
        操控 kernel 时写的就是它。正文整段交给每扇门，不切字段；终端与 MCP 的追加段点明“进了格子就是 IPython”
    * - ``cell``、``look``、``wait`` 都对一台 kernel 操作，各门指名的办法三条相同：IPython 是第一个参数的句柄；命令行是位置参数
-       ``NAME``，格子头的 ``--kernel`` 只核对；MCP 是格子头的 ``--kernel``（``wait`` 没有源码，写成结构化参数 ``kernel``），
+       ``KERNEL``，格子头的 ``--kernel`` 只核对；MCP 是格子头的 ``--kernel``（``wait`` 没有源码，写成结构化参数 ``kernel``），
        不写时是会话的默认
      - ``--kernel`` 的说明写三条共有的意思：哪一台 kernel。怎样指名、不写时是谁，写在各门自己的话里
-   * - 命令行要 ``NAME`` 写在格子头的选项前面（``cli.py`` 的 ``main`` 拒收写在名字前面的选项：argparse 会把选项的值当成名字）；
+   * - 命令行要 ``KERNEL`` 写在格子头的选项前面（``cli.py`` 的 ``main`` 拒收写在号前面的选项：argparse 会把选项的值当成号）；
        argparse 自己写的 usage 把位置参数排在选项后面
-     - usage 行由命令行照格子头的选项表写，``NAME`` 在前：读的人动手前最先读到的那一行就教对写法
+     - usage 行由命令行照格子头的选项表写，``KERNEL`` 在前：读的人动手前最先读到的那一行就教对写法
    * - Claude Code 2.1.333 把 MCP 工具描述与 server instructions 默认截在前 4096 字，超出的不出声地丢掉，``/mcp`` 里照样显示全文；
        参数的说明不截；环境变量 ``CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`` 放开它（实测设 30000 时，2 万字的描述与 instructions
        原样进了请求）。workbench 的 ``.claude/settings.json5`` 设了 30000
@@ -121,7 +121,7 @@ IPython，``loommux`` 的 Python 接口与 ``Kernels`` 都在手边。读的人�
 
 * MCP：先 ``use``；会话记得默认，工具不写 kernel 时都交给它；往别的 kernel 交一格写 ``--kernel``，只管这一格。格子里正文的
   Python 写法照样用，句柄由 ``Kernels.get``、``Kernels.create`` 交回。
-* 命令行：“当前是终端”：每次调用是一个新进程，``NAME`` 必写；源码走 stdin 或 ``--source``；退出码；地址从
+* 命令行：“当前是终端”：每次调用是一个新进程，``KERNEL`` 必写；源码走 stdin 或 ``--source``；退出码；地址从
   ``LOOMMUX_URL`` 来；图在这里是占位符；``daemon create`` 按下就返回，接着 ``wait`` 等它启动好（:ref:`命令行：每一样公共能力一条命令`
   早就这样定，帮助里原来没写）；交进去的格子里，正文的 Python 写法照样用。
 * IPython：原生的环境，不追加。
@@ -133,7 +133,7 @@ IPython，``loommux`` 的 Python 接口与 ``Kernels`` 都在手边。读的人�
 
 * 命令行：开发时由 ``scripts/export_terminal.py`` 把正文写进 ``help.json``，看帮助不导入观察者、不连服务
   （:ref:`命令行：每一样公共能力一条命令`）；顶层取包的 docstring 整段，``cell``、``look``、``wait`` 取同名函数的 docstring 整段，
-  字段在内。终端的追加段在 ``cli.py``，接在后面；usage 行照格子头的选项表写，``NAME`` 在前，选项的说明照旧印在帮助末尾。
+  字段在内。终端的追加段在 ``cli.py``，接在后面；usage 行照格子头的选项表写，``KERNEL`` 在前，选项的说明照旧印在帮助末尾。
   对象命令（``daemon create``、``kernel KERNEL history``……）的帮助是 Hypermorph 的 ``terminal_help``，切走 ``:param``：那些参数
   一一投成了命令行的选项，说明就印在选项旁边，字段换了地方，没有丢。
 * MCP：门建工具表时取包与函数的 docstring 整段，接上 MCP 的追加段；instructions 也是这样来的，不另写一份。``wait`` 工具的
@@ -151,18 +151,18 @@ IPython，``loommux`` 的 Python 接口与 ``Kernels`` 都在手边。读的人�
 ## 考虑过、因何不取
 
 **照 loommux 0.4 的做法，在 MCP 门里手写工具说明与 instructions。**三扇门各写一份就互不知道：命令行顶层只剩一句标语，MCP 的
-``wait`` 参数说明讲着句柄、路由与命令行的 ``NAME``，那是 MCP 的模型身边没有的东西；改一处，另两处不跟。
+``wait`` 参数说明讲着句柄、路由与命令行的 ``KERNEL``，那是 MCP 的模型身边没有的东西；改一处，另两处不跟。
 
 **每扇门写一份合身的说明。**用法是同一份，差的只是各门那几句；三份正文迟早说法不一，读者在三处读到三种说法。
 
 **终端与 MCP 切掉字段，只交摘要与解释。**loommux 的提交 ec6d3ed 为终端这样做过（照 Hypermorph 的“说明有结构”），理由是
-``:param``、``:returns``、``:raises`` 说的是 Python 的参数、返回与异常，终端有 NAME、选项与退出码；修 loommux#015 时一度
+``:param``、``:returns``、``:raises`` 说的是 Python 的参数、返回与异常，终端有 KERNEL、选项与退出码；修 loommux#015 时一度
 也想让 MCP 跟着切。它的前提是三扇门三个环境，可进了格子就是 IPython（:ref:`进了格子就是 IPython`）：切掉的正是读的人在格子
 里操控 kernel 时要写的东西。读者实测的摩擦也不在字段上，在没有人点破这一层。对象命令切字段是另一回事：它的参数一一投成了
 选项。
 
 **把格子头选项注册进 argparse，让 usage 与 options 栏自己列出它们。**argparse 写的 usage 把位置参数排在选项后面，教的顺序
-与“NAME 写在选项前面”相反；选项还要解析两遍，argparse 一遍、格子头的解析器一遍，两份规矩迟早不一。usage 行照选项表写，
+与“KERNEL 写在选项前面”相反；选项还要解析两遍，argparse 一遍、格子头的解析器一遍，两份规矩迟早不一。usage 行照选项表写，
 说明照旧只在格子头那一处。
 
 **“当前是终端”挪到正文前面。**loommux#015 的读者说要读到末尾才知道怎么敲。读的模型读完整页再动手，动手前最先读到的是

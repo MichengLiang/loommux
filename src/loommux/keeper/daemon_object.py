@@ -1,6 +1,6 @@
 """``daemon`` 对象：申请 kernel、发号的地方，与自动回收存下的策略。
 
-见 :ref:`号与描述：地址不变，含义可改`、:ref:`最后操作与回收`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
+见 :ref:`号与描述：号不变，描述可改`、:ref:`最后操作与回收`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
 """
 
 from __future__ import annotations

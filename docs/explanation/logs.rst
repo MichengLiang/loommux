@@ -55,7 +55,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        没有稳定的名字，分身、伙伴各是一个临时的化名，loommux 的命令也从不收调用方（小亮 2026-12-02）
      - 记录按 kernel、第几次拉起、哪一格（票号）与门组织，这几样是复盘的分组键；连接上的署名是留着的关联位，眼下没有接进
        记录（“考虑过、因何不取”的“记下调用方”）
-   * - kernel 的号只在守护者的这一次里唯一：守护者每次起来都从 ``1`` 数（:ref:`号与描述：地址不变，含义可改`）；文件出口按天滚动，
+   * - kernel 的号只在守护者的这一次里唯一：守护者每次起来都从 ``1`` 数（:ref:`号与描述：号不变，描述可改`）；文件出口按天滚动，
        几次守护者的记录在同一个文件里
      - 文件里的每一条带上这是哪一次守护者，复盘按“这一次守护者、号”分组；号在做什么，看申请时与改描述时记下的描述
    * - 观察者在调用方的进程里跑：MCP 与路由的在守护者里，IPython 里 ``loommux.cell`` 的在调它的那个进程里
@@ -194,10 +194,10 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - INFO
      - daemon 对象的 ``create``
      - kernel（发出的号）、description、parent、cwd；被拒的没有号，记 parent 与 reason（``no_parent``）
-  * - ``kernel.described``
-    - INFO
-    - kernel 对象的 ``set_description``
-    - kernel、description（改成的那一句）。复盘照号读到它在做什么：申请时的一句在 ``kernel.created``，此后每改一次一条
+   * - ``kernel.described``
+     - INFO
+     - kernel 对象的 ``set_description``
+     - kernel、description（改成的那一句）。复盘照号读到它在做什么：申请时的一句在 ``kernel.created``，此后每改一次一条
    * - ``kernel.launched``
      - INFO
      - 监督的 ``_launch``（``launch`` 在每次拉起时更新，见下一节）
@@ -283,7 +283,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``crash``
      - ERROR
      - 两种进程的钩子；守护进程的入口；舱壁接住一台 kernel 的读者或看护出的错（这时这一台的这一生随之结束）
-     - 哪条线程或哪个任务（任务名里有 kernel 名），回溯
+     - 哪条线程或哪个任务（看护任务的名字里有号），回溯
    * - ``log.dropped``
      - WARNING
      - 守护者读 kernel 管道的那一处
@@ -385,7 +385,7 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 日志按调用方组织，又为它改协议。业务的单位是 kernel，描述说这一段工作在做什么，复盘的分组键是这一次守护者、kernel、拉起与票号，用不着
 先知道是谁。
 
-不取的不是署名本身。连接上的署名（命令行的 ``--caller``、kernel 里 ``Kernels`` 署的 kernel 名、页面署的“小亮”）是 Hypermorph
+不取的不是署名本身。连接上的署名（命令行的 ``--caller``、kernel 里 ``Kernels`` 署的号、页面署的“小亮”）是 Hypermorph
 留着的关联位：一个不透明的标签，署的是人、程序还是一次运行都由写它的一方定，与上下文里的 ``DOOR`` 同类，用不着时安静地带着，
 要追一段工作时凭它串起散在各处的动作。一个临时的化名在它自己那一段运行里照样是好的关联键，像只活一次的 trace id。它眼下
 没有接进记录，是因为还取不到：署名随每条命令到了 Hypermorph 的 Runtime（``Command.caller``），却只填进声明了 ``Caller`` 的命令；

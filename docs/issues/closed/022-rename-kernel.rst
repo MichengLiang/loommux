@@ -34,4 +34,4 @@
 
 :提交: ``b0b0389``
 
-这份记录要的“改名”由号与描述的设计取代：身份换成守护者发的号（一生不变、不复用），原来的名字退成 kernel 对象上可改的描述。记录里列的难处随之不在：环境里只有号，改描述不碰它；号的路径不随描述变，子树与组不动；描述可以重复、可以带 /，撞名与斜杠两种拒收删掉；握着号的一方照旧找得到同一台。设计在 docs/explanation/keeper.rst 的“号与描述：地址不变，含义可改”（f092a90），代码在 5d5b42e（发号、身份改成号）与 b0b0389（set_description、MCP use 接上时改描述、Kernels.set_description），测试见 tests/test_groups.py、tests/test_kernel.py 的 set_description 一条、tests/test_mcp.py 与 tests/test_kernels.py。
+这份记录要的“改名”由号与描述的设计取代：身份换成守护者发的号（一生不变、不复用），原来的名字退成 kernel 对象上可改的描述。记录里列的难处随之不在：环境里只有号，改描述不碰它；号的路径不随描述变，子树与组不动；描述可以重复、可以带 /，撞名与斜杠两种拒收删掉；握着号的一方照旧找得到同一台。设计在 :ref:`号与描述：号不变，描述可改`（f092a90），代码在 5d5b42e（发号、身份改成号）与 b0b0389（set_description、MCP use 接上时改描述、Kernels.set_description），测试见 tests/test_groups.py、tests/test_kernel.py 的 set_description 一条、tests/test_mcp.py 与 tests/test_kernels.py。

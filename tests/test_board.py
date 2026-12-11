@@ -154,7 +154,7 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
 
         seen = await until(lambda kernels: kernels.get("1", {}).get("pid") == 4242)
         assert seen["1"]["description"] == "测试"
-        # 行上带着描述（:ref:`号与描述：地址不变，含义可改`）：改了描述，看板那一行跟着换。
+        # 行上带着描述（:ref:`号与描述：号不变，描述可改`）：改了描述，看板那一行跟着换。
         await runtime.submit(kernel.set_description, "改跑全量测试")
         await until(lambda kernels: kernels["1"]["description"] == "改跑全量测试")
         await runtime.submit(kernel.submit, "print(1)")

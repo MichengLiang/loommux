@@ -73,13 +73,13 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 
 .. code-block:: sh
 
-   loommux look 7 --source 'progress'        # 前台忙着也能看，不进历史
-   loommux kernel 7 history --first 3        # 这一生的历史：一行 JSON
-   loommux kernel 7 interrupt                # 停下前台这一格
-   loommux kernel 7 set-description --description "改查日志"   # 任务变了，改一句描述；号不变
-   loommux board snapshot                        # 现在有哪些 kernel、各自多忙
-   loommux presence heartbeat --kernel 7       # 我还在，别收：点一下，在后台循环里半分钟一次
-   loommux attend 7 &                        # 我还在，别收：按住，断开就算走了；kernel 被回收时它以 1 退出（Agent 见下）
+   loommux look 7 --source 'progress'                         # 前台忙着也能看，不进历史
+   loommux kernel 7 history --first 3                         # 这一生的历史：一行 JSON
+   loommux kernel 7 interrupt                                 # 停下前台这一格
+   loommux kernel 7 set-description --description "改查日志"  # 任务变了，改一句描述；号不变
+   loommux board snapshot                                     # 现在有哪些 kernel、各自多忙
+   loommux presence heartbeat --kernel 7                      # 我还在，别收：点一下，在后台循环里半分钟一次
+   loommux attend 7 &                                         # 我还在，别收：按住，断开就算走了；kernel 被回收时它以 1 退出（Agent 见下）
 
 ``kernel KERNEL …``、``daemon …``、``board …``、``presence …`` 是从对象的描述投影出来的命令：stdout 一行 JSON（``history``、``snapshot``
 交的是原文：输出是一串分段，图是整段的 base64），复杂的参数写一段完整 JSON
