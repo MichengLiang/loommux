@@ -22,11 +22,13 @@ loommux：IPython 的 Agent 前端。
 图画在眼前
    ``display()`` 即可看图：PNG、JPEG、WebP、单帧 GIF。看哪一块、多大，在 kernel 里裁好、缩好再 ``display``。
 另开一个终端跑长活
-   登记成监视（kernel 里的 ``watches``）：格子只负责启动，主壳空出来接着用；等待在 kernel 外面。登记它的那一格像普通的
-   格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时约个
-   时间（``remind=秒``）。
+   外部命令（测试、构建、开发服务器）交给 shellwork：``run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
+   以作业号为名的监视（``%3``）。Python 里的协程登记成监视（kernel 里的 ``watches``）。格子只负责启动，主壳空出来接着用；
+   等待在 kernel 外面。登记它的那一格像普通的格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，
+   ``wait`` 点名它。此刻不想等，登记时约个时间（``remind=秒``）。
 Ctrl+C
-   中断（``interrupt``）只停前台这一格，监视照常跑；停监视，``watches["名字"].cancel()``，前台正忙时在看一眼里写。
+   中断（``interrupt``）只到前台：信号只给 kernel 进程，监视与子进程都收不到这个信号。卡住的作业在看一眼里
+   ``jobs[-1].cancel()``，监视 ``watches["名字"].cancel()``；哪些停、哪些不停，见 ``interrupt`` 的说明。
 另开一本笔记本做实验
    开一个子 kernel（kernel 里的 ``Kernels``），在那里做，用完回收。
 余光里的动静
@@ -233,7 +235,7 @@ kernel 的命名空间里有 ``watches``：
 
    watches.start("pipeline", pipeline.run())
    watches.start("ready", pipeline.ready.wait())
-   watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下一节
+   watches.start("eval", evaluate(), full_output=True);   # 等它的人醒来时，那一页整段交付它的输出
    watches["ready"].cancel()                    # 格子与看一眼里都可以
    watches                                      # 各监视的名字与状态
 
@@ -244,29 +246,36 @@ kernel 的命名空间里有 ``watches``：
 或之后 ``wait`` 点名）。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开。长时间的同步工作放进线程或
 子进程：同步阻塞会占住事件循环，所有监视随之停住。
 
-#### 监视里跑长时间的外部命令
+#### 外部命令交给 shellwork
 
-测试、构建、训练这类外部命令，在事件循环上开子进程，输出随到随打印。它们进这个监视的输出；监视被取消时，子进程随之
-收掉：
+测试、构建、训练、开发服务器这类外部命令交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）。作业超出等待、放到后台
+或是服务时，它自己登记成以作业号为名的监视，约好的时刻、⏰ 与 📬 照样有：
 
 .. code-block:: python
 
-   import subprocess, anyio
-   from anyio.streams.text import TextReceiveStream
+   from shellwork import run, spawn, jobs
 
-   async def external(*command):
-       async with await anyio.open_process(command, stderr=subprocess.STDOUT) as process:
-           async for chunk in TextReceiveStream(process.stdout):
-               print(chunk, end="")
-       return process.returncode
+   test = run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
+   test.wait(240)                                   # 想等时在前台等它；被中断时作业照常跑，test 还在
+   jobs["%3"].cancel()                              # 停作业：先 SIGTERM，三秒后 SIGKILL，整组一起收
 
-   watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);
+作业在自己的进程组里，中断碰不到它。监视 ``%3`` 只跟着作业：取消它只是不跟了，作业照常跑。
 
-退出码是返回值，在它输出的最后一行。交这一格的调用就在等它，之后接着等，``wait`` 点名 ``test``；还在跑时
-那一页是最后 5 行，就是进度。不在线程里跑 ``subprocess.run`` 再打印：线程没有自己的父消息上下文，起它的那一格结束以后它的
-打印归到最近一次请求（后来的一格，或一眼），不进这个监视。
+协程里起的作业归这个协程收：``await job`` 只是在等它，监视被取消时作业不跟着停：
 
-取消写 ``watches["test"].cancel()``，前台正忙时在看一眼里写。取消在事件循环上生效：前台这一格若同步阻塞（``time.sleep``、
+.. code-block:: python
+
+   async def 流水线():
+       job = spawn(["uv", "run", "pytest", "-q"], wait=0)
+       try:
+           await job
+       finally:
+           if not job.done:
+               job.cancel()
+
+   watches.start("pipeline", 流水线());
+
+取消监视写 ``watches["pipeline"].cancel()``，前台正忙时在看一眼里写。取消在事件循环上生效：前台这一格若同步阻塞（``time.sleep``、
 一个跑很久的同步函数），事件循环被它占着，监视停在原地，取消也要等这一格结束才落地；前台的长活写成 ``await`` 的就不占。
 
 ## API
@@ -278,9 +287,9 @@ kernel 的命名空间里有 ``watches``：
    ::
 
        watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
-       watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
-       watches.start("check", external("just", "check"), remind=90);   # 此刻不等：登记它的那一格照常回来，九十秒以后再看
-       watches.start("web", external("pnpm", "dev"), service=True);    # 服务：不会自己结束
+       watches.start("eval", evaluate(), full_output=True);   # 等它的人醒来时，那一页整段交付它的输出
+       watches.start("sync", sync_loop(), remind=90);   # 此刻不等：登记它的那一格照常回来，九十秒以后再看
+       watches.start("feed", listen(), service=True);    # 服务：不会自己结束
        watches                                     # 各监视的名字与状态
        test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
        test.status, test.result
@@ -301,20 +310,22 @@ kernel 的命名空间里有 ``watches``：
    一起退场，名字空出来。要结局，留着 ``start`` 交回的 Watch；要它结束时说一声，在它的代码里 ``loommux.notify``。
 
    监视是 kernel 事件循环上的任务，与前台的格子共用这个事件循环。长时间的同步工作（``time.sleep``、一个跑很久的同步函数），
-   不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。外部命令（测试、构建、训练）
-   在事件循环上开子进程，输出随到随打印；监视被取消时，子进程随之收掉::
+   不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。
 
-       import subprocess, anyio
-       from anyio.streams.text import TextReceiveStream
+   监视放的是 Python 里的活：一个协程、一个“等它就绪”的条件、另一台 kernel 的一格。外部命令（测试、构建、训练、开发服务器）
+   交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
+   以作业号为名的监视（``%3``），约好的时刻、⏰ 与 📬 照样有。这个监视只跟着作业：取消它只是不跟了，作业照常跑；停作业是
+   ``jobs["%3"].cancel()``，整组一起收。
 
-       async def external(*command):
-           async with await anyio.open_process(command, stderr=subprocess.STDOUT) as process:
-               async for chunk in TextReceiveStream(process.stdout):
-                   print(chunk, end="")
-           return process.returncode
+   协程里起的作业归这个协程收：``await job`` 只是在等它，监视被取消时作业不跟着停::
 
-   退出码是返回值，在它输出的最后一行。不在线程里跑 ``subprocess.run`` 再打印：起它的那一格结束以后，线程的打印归到最近
-   一次请求（后来的一格，或一眼），不进这个监视。
+       async def 流水线():
+           job = spawn(["uv", "run", "pytest", "-q"], wait=0)
+           try:
+               await job
+           finally:
+               if not job.done:
+                   job.cancel()
 
    .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, remind: float | None = None, service: bool = False) -> Watch
 

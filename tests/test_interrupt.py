@@ -71,6 +71,33 @@ async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_sta
                 os.kill(child, signal.SIGKILL)
 
 
+# 格子执行期间起的子进程：exec 以后 SIGINT 复位为默认处置，对整组发 SIGINT 就会打死它。
+_CELL_SPAWNS_A_CHILD = """
+import subprocess, anyio
+child = subprocess.Popen(['sleep', '600'])
+print(child.pid, flush=True)
+await anyio.sleep_forever()
+"""
+
+
+async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_the_cell_itself_started(idle_kernel) -> None:
+    child: int | None = None
+    try:
+        async with idle_kernel() as build:
+            ticket = await _running(build, _CELL_SPAWNS_A_CHILD)
+            started = await loommux.wait(build, lambda state: loommux.as_text(state["output"]).strip().isdigit(), timeout=10)
+            assert started.reason == "reached", started
+            child = int(started.output)
+            await build.interrupt()
+            woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
+            assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
+            assert _untouched_by_sigint(child), "格子自己起的子进程收到了中断"
+    finally:
+        if child is not None:
+            with suppress(ProcessLookupError):
+                os.kill(child, signal.SIGKILL)
+
+
 async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_loop(idle_kernel) -> None:
     """kernel 里没有任何别的动静：没有登记唤醒时，信号叫不醒事件循环，中断一直生效不了。
 

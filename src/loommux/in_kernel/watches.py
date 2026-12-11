@@ -129,9 +129,9 @@ class Watches:
     ::
 
         watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
-        watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下
-        watches.start("check", external("just", "check"), remind=90);   # 此刻不等：登记它的那一格照常回来，九十秒以后再看
-        watches.start("web", external("pnpm", "dev"), service=True);    # 服务：不会自己结束
+        watches.start("eval", evaluate(), full_output=True);   # 等它的人醒来时，那一页整段交付它的输出
+        watches.start("sync", sync_loop(), remind=90);   # 此刻不等：登记它的那一格照常回来，九十秒以后再看
+        watches.start("feed", listen(), service=True);    # 服务：不会自己结束
         watches                                     # 各监视的名字与状态
         test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
         test.status, test.result
@@ -152,20 +152,22 @@ class Watches:
     一起退场，名字空出来。要结局，留着 ``start`` 交回的 Watch；要它结束时说一声，在它的代码里 ``loommux.notify``。
 
     监视是 kernel 事件循环上的任务，与前台的格子共用这个事件循环。长时间的同步工作（``time.sleep``、一个跑很久的同步函数），
-    不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。外部命令（测试、构建、训练）
-    在事件循环上开子进程，输出随到随打印；监视被取消时，子进程随之收掉::
+    不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。
 
-        import subprocess, anyio
-        from anyio.streams.text import TextReceiveStream
+    监视放的是 Python 里的活：一个协程、一个“等它就绪”的条件、另一台 kernel 的一格。外部命令（测试、构建、训练、开发服务器）
+    交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
+    以作业号为名的监视（``%3``），约好的时刻、⏰ 与 📬 照样有。这个监视只跟着作业：取消它只是不跟了，作业照常跑；停作业是
+    ``jobs["%3"].cancel()``，整组一起收。
 
-        async def external(*command):
-            async with await anyio.open_process(command, stderr=subprocess.STDOUT) as process:
-                async for chunk in TextReceiveStream(process.stdout):
-                    print(chunk, end="")
-            return process.returncode
+    协程里起的作业归这个协程收：``await job`` 只是在等它，监视被取消时作业不跟着停::
 
-    退出码是返回值，在它输出的最后一行。不在线程里跑 ``subprocess.run`` 再打印：起它的那一格结束以后，线程的打印归到最近
-    一次请求（后来的一格，或一眼），不进这个监视。
+        async def 流水线():
+            job = spawn(["uv", "run", "pytest", "-q"], wait=0)
+            try:
+                await job
+            finally:
+                if not job.done:
+                    job.cancel()
     """
 
     def __init__(self, shell: ZMQInteractiveShell) -> None:

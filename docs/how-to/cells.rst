@@ -65,4 +65,5 @@
 ## 忙时拒收与中断
 
 kernel 正在执行一格时，再交一格被拒（``CommandUnavailableError``，原因写明正在执行哪一格）：等它结束再交，或者看一眼。
-``await build.interrupt()`` 只打前台这一格；监视与它们起的子进程照常运行。
+``await build.interrupt()`` 只打前台这一格：信号只发给 kernel 进程，监视、格子与监视起的子进程都收不到它。子进程停不停看起它的
+一方：``subprocess.run`` 自己 kill 掉子进程，``Popen`` 起的照常跑；shellwork 的作业在自己的进程组里，停它是 ``job.cancel()``。

@@ -8,7 +8,7 @@ kernel 的命名空间里有 ``watches``：
 
    watches.start("pipeline", pipeline.run())
    watches.start("ready", pipeline.ready.wait())
-   watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);   # external 见下一节
+   watches.start("eval", evaluate(), full_output=True);   # 等它的人醒来时，那一页整段交付它的输出
    watches["ready"].cancel()                    # 格子与看一眼里都可以
    watches                                      # 各监视的名字与状态
 
@@ -19,29 +19,36 @@ kernel 的命名空间里有 ``watches``：
 或之后 ``wait`` 点名）。它打印的、展示的与不为 None 的返回值进它自己的输出，与格子的分开。长时间的同步工作放进线程或
 子进程：同步阻塞会占住事件循环，所有监视随之停住。
 
-### 监视里跑长时间的外部命令
+### 外部命令交给 shellwork
 
-测试、构建、训练这类外部命令，在事件循环上开子进程，输出随到随打印。它们进这个监视的输出；监视被取消时，子进程随之
-收掉：
+测试、构建、训练、开发服务器这类外部命令交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）。作业超出等待、放到后台
+或是服务时，它自己登记成以作业号为名的监视，约好的时刻、⏰ 与 📬 照样有：
 
 .. code-block:: python
 
-   import subprocess, anyio
-   from anyio.streams.text import TextReceiveStream
+   from shellwork import run, spawn, jobs
 
-   async def external(*command):
-       async with await anyio.open_process(command, stderr=subprocess.STDOUT) as process:
-           async for chunk in TextReceiveStream(process.stdout):
-               print(chunk, end="")
-       return process.returncode
+   test = run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
+   test.wait(240)                                   # 想等时在前台等它；被中断时作业照常跑，test 还在
+   jobs["%3"].cancel()                              # 停作业：先 SIGTERM，三秒后 SIGKILL，整组一起收
 
-   watches.start("test", external("uv", "run", "pytest", "-q"), full_output=True);
+作业在自己的进程组里，中断碰不到它。监视 ``%3`` 只跟着作业：取消它只是不跟了，作业照常跑。
 
-退出码是返回值，在它输出的最后一行。交这一格的调用就在等它，之后接着等，``wait`` 点名 ``test``；还在跑时
-那一页是最后 5 行，就是进度。不在线程里跑 ``subprocess.run`` 再打印：线程没有自己的父消息上下文，起它的那一格结束以后它的
-打印归到最近一次请求（后来的一格，或一眼），不进这个监视。
+协程里起的作业归这个协程收：``await job`` 只是在等它，监视被取消时作业不跟着停：
 
-取消写 ``watches["test"].cancel()``，前台正忙时在看一眼里写。取消在事件循环上生效：前台这一格若同步阻塞（``time.sleep``、
+.. code-block:: python
+
+   async def 流水线():
+       job = spawn(["uv", "run", "pytest", "-q"], wait=0)
+       try:
+           await job
+       finally:
+           if not job.done:
+               job.cancel()
+
+   watches.start("pipeline", 流水线());
+
+取消监视写 ``watches["pipeline"].cancel()``，前台正忙时在看一眼里写。取消在事件循环上生效：前台这一格若同步阻塞（``time.sleep``、
 一个跑很久的同步函数），事件循环被它占着，监视停在原地，取消也要等这一格结束才落地；前台的长活写成 ``await`` 的就不占。
 
 ## 环境的话

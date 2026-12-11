@@ -87,6 +87,14 @@ Ctrl+C 打不到它们；kernel 的进程组里，格子起的与监视起的子
 * 前台的 ``await anyio.run_process(...)``：ipykernel 取消异步格子用一次原生取消，AnyIO 用掉它以后，收子进程时等它
   自然退出（https://github.com/agronholm/anyio/issues/1518），这一格随之等到子进程结束。
 
+后台的那一半是 shellwork 的作业（:ref:`外部命令是 shellwork 的作业`）：每个作业在自己的会话里，信号本来就到不了它；前台在等
+它时，中断结束的只是这次等待，作业照常跑，停它是 ``job.cancel()``。这一点也写进中断的说明：读的人从 Jupyter 与终端带来的
+是“整组都停”，按下之前要知道哪些停、哪些不停、不停的去哪里停。
+
+作业卡在 ``run()`` 的等待里时，要停的往往是作业，不是这一格：在看一眼里 ``jobs[-1].cancel()``，作业整组收掉，``run()`` 看到它
+结束就返回，赋值照常完成（2026-12-12 实测）。按中断则只结束等待：赋值没有完成，作业转为待处理。所以说明先教看一眼里取消，
+中断留给“只想不等了”。这条路是读者实测里读的人自己想到、问出来的（2026-12-12）。
+
 协程里调用同步阻塞的函数（``async def f(): time.sleep(5)``）时，中断停不住：取消要等它让出才能落下，等它让出，
 这一格已经结束（https://github.com/ipython/ipykernel/issues/1239）。阻塞事件循环本来就是格子自己的选择。
 
@@ -208,7 +216,7 @@ SIGINT 设为忽略，补的这一段不再被打断（处理函数返回以后�
      - Agent 交的是源码，不是粘贴的会话记录；IPython 的提示符剥离在认出 cell magic 之前执行
    * - 中断只打前台
      - shell 作业控制的另一半：后台作业放进别的进程组，Ctrl+C 只到前台
-     - 中断只给前台；kernel 里前台由 ipykernel 分清，所以只发给 kernel 进程
+     - 中断只给前台；kernel 里前台由 ipykernel 分清，所以只发给 kernel 进程；后台的作业在 shellwork 里各有进程组与句柄
    * - 登记唤醒
      - asyncio 的 ``loop.add_signal_handler``
      - ``signal.set_wakeup_fd`` 加一对 socket，信号来了叫醒事件循环
