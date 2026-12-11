@@ -13,8 +13,8 @@
 
    * - 事实
      - 对设计的约束
-   * - 环境的话在 workbench 里有一条约定：一条 MIME 类型为 ``application/vnd.workbench.notice`` 的展示消息，内容是一行文字；loommux 0.4 与体征都照它说、照它读
-     - loommux 照同一条约定读，体征不必知道自己托在谁那里
+   * - 环境的话在 workbench 里有一条约定（家在 workbench 的 ``.aktant/notifications/docs/design.md``）：一条 MIME 类型为 ``application/vnd.workbench.notice`` 的展示消息，内容是一行文字；体征、伙伴的钟声、上游订阅照它说
+     - loommux 照同一条约定读，说话的工具不必知道自己托在谁那里
    * - OpenAI 的 ``o200k_base`` 按原样数与按看得见的字数，差得很远：tqdm 式的进度条把一行重写 2000 次，原样 55,901 token，读的人看到的只有最后一行，22 token；300 行彩色断言 10,499 对 4,799（实测）。数 62 万字 51 毫秒
      - 交付时按看得见的字数；只在交付那一下数
    * - IPython 的输入转换器（``input_transformers_cleanup``）在解释之前改写格子：化掉的第一行在 ``In`` 里是一个空行，历史库的 ``source_raw`` 里原样留着（实测）。cell magic 是同步的，执行正文只能嵌套 ``run_cell``，嵌套的跑不了顶层 ``await``（loommux 0.4 的 ``kernel_extension.py``）

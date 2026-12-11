@@ -6,8 +6,9 @@ from typing import Any, Literal, TypedDict
 
 MIME = "application/vnd.loommux.watch+json"
 
-# 环境的话的约定：loommux 0.4（notice.py）与体征（.aktant/vitals_ipython）认的是同一个名字。带着它的展示消息就是一句
-# 环境的话，不论同一个 bundle 里还带着什么：说话的一方会附 text/plain，给不认得 notice 的前端看。
+# 环境的话的约定是 workbench 的，家在 workbench 的 .aktant/notifications/docs/design.md：体征、伙伴的钟声、上游订阅照它说，
+# loommux 照它读。带着它的展示消息就是一句环境的话，不论同一个 bundle 里还带着什么：说话的一方会附 text/plain，给不认得
+# notice 的前端看。
 NOTICE_MIME = "application/vnd.workbench.notice"
 
 

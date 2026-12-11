@@ -86,6 +86,28 @@ class Wakeup:
         return list(self.state.get("notices") or ())
 
     @property
+    def endings(self) -> list[str]:
+        """这一页画出了结局的监视：点名画的，与以信（📬）送的；守护者已经记着送到了的不算。
+
+        等待的一方画完一页把它们报给守护者（``Kernel.delivered``），本子不再以信把它们送一次：同一格醒来几次（闹钟先响、
+        再 ``wait`` 到跑完），信只在第一页上（:ref:`约定与安灯：活过了等待的监视`）。画什么只在这里算，报的一方不另算一遍。
+        """
+
+        if self.slot != "cell":
+            return []
+        watches = self.state.get("watches") or {}
+        named = [
+            name
+            for name in self.watches
+            if (watch := watches.get(name)) is not None
+            and (self.ticket is None or watch["ticket"] == self.ticket)
+            and watch["status"] in ("ok", "error")
+            and not watch.get("delivered")
+        ]
+        own = self._own()
+        return named + ([] if own is None else self._letter_names(own))
+
+    @property
     def overtaken_by(self) -> str | None:
         """醒来时占着槽位的后来那一格的票号；自己那一格还在槽位上，或不知道自己等的是哪张票时为 None。"""
         current = self.state.get("cell")
@@ -128,10 +150,9 @@ class Wakeup:
 
     def _items(self, *, pictures: bool) -> list[Item]:
         # 每一样留不留，看它会不会让读的人下一步不同。
-        watches_only = self.slot == "cell" and self.ticket is None and bool(self.watches)
         if self.slot == "glance":
             lines = self._glance(pictures)
-        elif watches_only:
+        elif self._watches_only:
             lines = []
         else:
             lines = self._main_shell(pictures)
@@ -142,31 +163,54 @@ class Wakeup:
             lines = _appended(lines, "kernel 已被回收")
         # 环境的话不随输出省略：输出换成提示语时，越线的那一句往往正属于那一格（loommux 0.4 为同一个原因给 notice 单独一条
         # 通道）。信封放在最后，读的人分得清哪些是这一格打的、哪些是环境说的；它的上界由 kernel 对象守着。
-        if self.slot == "cell" and self.overtaken_by is None and (envelope := self._envelope(watches_only, pictures)):
+        if self.slot == "cell" and self.overtaken_by is None and (envelope := self._envelope(pictures)):
             lines += ["<notice>", *envelope, "</notice>"]
         return lines
 
-    def _envelope(self, watches_only: bool, pictures: bool) -> list[Item]:
+    @property
+    def _watches_only(self) -> bool:
+        """``wait`` 点名监视的那一页：只画监视，主壳上那一格与它无关。"""
+        return self.slot == "cell" and self.ticket is None and bool(self.watches)
+
+    def _own(self) -> str | None:
+        """信封里的话、信与巡检归哪一格：画最近一格的那一页上是它的票号；一眼、取回的那一格、只画监视的那一页上为 None。"""
+
+        if self.slot != "cell" or self.overtaken_by is not None or self._watches_only:
+            return None
+        cell = self.state.get("cell")
+        return None if cell is None else cell["ticket"]
+
+    def _envelope(self, pictures: bool) -> list[Item]:
         """信封里的几样：环境的话，与本子的话（:ref:`约定与安灯：活过了等待的监视`）。
 
         环境的话、信与巡检属于最近一格，只在画它的那一页上；⏰ 是此刻的事实，``wait`` 点名监视的那一页上同样亮。"""
 
-        cell = None if watches_only else self.state.get("cell")
-        own = None if cell is None else cell["ticket"]
+        own = self._own()
         if own is None:
             return self._lamps(None)
         return [*self.notices, *self._letters(own, pictures), *self._lamps(own), *self._patrol()]
 
     def _letters(self, own: str, pictures: bool) -> list[Item]:
-        """自己结束、结局归这一格的监视，各画一段结束时的样子，第一行标 📬；这一页已经画了的不再送。"""
+        """自己结束、结局归这一格的监视，各画一段结束时的样子，第一行标 📬（:meth:`_letter_names`）。"""
 
         items: list[Item] = []
-        for name, watch in (self.state.get("watches") or {}).items():
-            if watch.get("belongs") != own or watch["status"] not in ("ok", "error") or watch.get("delivered") or name in self.watches:
-                continue
+        for name in self._letter_names(own):
+            watch = self.state["watches"][name]
             section = self._section(f"watch {name}", watch, partial(delivery.omitted_watch, name=name), pictures)
             items += [f"📬 {section[0]}", *section[1:]]
         return items
+
+    def _letter_names(self, own: str) -> list[str]:
+        """这一页以信送的监视：自己结束（被取消的不送）、结局归这一格、还没送到；这一页点名画了的不再送。"""
+
+        return [
+            name
+            for name, watch in (self.state.get("watches") or {}).items()
+            if watch.get("belongs") == own
+            and watch["status"] in ("ok", "error")
+            and not watch.get("delivered")
+            and name not in self.watches
+        ]
 
     def _lamps(self, own: str | None) -> list[Item]:
         """过了约定还在跑、不是服务的监视：画它还在跑的那一段，第一行标 ⏰。

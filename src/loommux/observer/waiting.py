@@ -119,18 +119,12 @@ async def _wait(
 async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:
     """这一页画了结局的监视，告诉守护者已经送到：本子不再以信把它们送一次（:ref:`约定与安灯：活过了等待的监视`）。
 
-    只有画页面的这一方知道一段结局有没有已经在读的人眼前：普通监视在两格之间结束，等它的那次调用醒来画了它，
-    守护者却把它的结局归给下一格。kernel 已被回收（``ended``）时对象已经结束，不再说。"""
+    画了哪些是 :attr:`Wakeup.endings`：点名画的与以信送的。只有画页面的这一方知道一段结局有没有已经在读的人眼前：
+    普通监视在两格之间结束，等它的那次调用醒来画了它，
+    守护者却把它的结局归给下一格；同一格醒来几次，第一页以信送过的，后面几页不再送。kernel 已被回收（``ended``）时对象
+    已经结束，不再说。"""
 
-    watches = woke.state.get("watches") or {}
-    drawn = [
-        name
-        for name in woke.watches
-        if (watch := watches.get(name)) is not None
-        and watch["status"] in ("ok", "error")
-        and not watch.get("delivered")
-        and (woke.ticket is None or watch["ticket"] == woke.ticket)
-    ]
+    drawn = woke.endings
     if drawn and woke.reason != "ended":
         # 对象恰好在这之间被回收：没有信可送了。
         with suppress(CommandUnavailableError, ObjectNotFoundError):

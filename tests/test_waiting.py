@@ -1,5 +1,6 @@
 """等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`loommux 规格::观察者的等`）。"""
 
+import copy
 import json
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -638,6 +639,47 @@ def test_a_watch_that_ended_by_itself_is_delivered_once_as_a_letter_on_the_page_
     # 等它的那次调用已经画过它（守护者记着送到了）：同样不送。
     seen = state | {"watches": {"check": state["watches"]["check"] | {"delivered": True}}}
     assert "📬" not in "\n".join(page(seen, 80, ticket="cell-2"))
+
+
+def _drawn_twice() -> dict[str, Any]:
+    """第 2 格登记了 test、点名等它；它跑着时 short 自己结束了，结局归它。"""
+
+    ended = {"started": T0, "finished": T0 + timedelta(seconds=1), "kind": "appointment"}
+    return andon(
+        short=watch("ok", ticket="cell-2", output="done\n") | ended | {"belongs": "cell-2"},
+        test=watch("ok", ticket="cell-2", output="3 passed\n") | ended,
+    )
+
+
+def test_a_page_names_the_endings_it_drew_named_or_as_letters() -> None:
+    state = _drawn_twice()
+    assert waiting.Wakeup("reached", state, ticket="cell-2", watches=("test",)).endings == ["test", "short"]
+    # 守护者已经记着送到了的不再报；被取消的、还在跑的不是画出的结局。
+    seen = state | {"watches": {name: w | {"delivered": True} for name, w in state["watches"].items()}}
+    assert waiting.Wakeup("reached", seen, ticket="cell-2", watches=("test",)).endings == []
+    # 只画监视的那一页（wait 点名）、一眼的那一页、画取回的那一格的那一页上没有信。
+    assert waiting.Wakeup("reached", state, watches=("test",)).endings == ["test"]
+    assert waiting.Wakeup("reached", state, slot="glance").endings == []
+    assert waiting.Wakeup("reached", state, ticket="cell-1").endings == []
+
+
+async def test_a_letter_reported_once_is_not_sent_again_when_its_cell_wakes_again() -> None:
+    # 同一格先闹钟醒、再 wait 到跑完：改之前两页都送同一封信（2026-12-11 实测）。第一页画完报给守护者，第二页不再送。
+    # 守护者那一份状态；每一页拿的是醒来那一刻的快照。
+    kept = _drawn_twice()
+    reported: list[list[str]] = []
+
+    async def delivered(names: list[str]) -> None:
+        reported.append(names)
+        for name in names:
+            kept["watches"][name]["delivered"] = True
+
+    handle = cast(ObjectHandle[Any], SimpleNamespace(delivered=delivered))
+    first = await waiting._delivered(handle, waiting.Wakeup("timeout", copy.deepcopy(kept), ticket="cell-2"))
+    assert "📬 watch short" in repr(first)
+    assert reported == [["short"]]
+    second = await waiting._delivered(handle, waiting.Wakeup("reached", copy.deepcopy(kept), ticket="cell-2"))
+    assert "📬" not in repr(second) and reported == [["short"]]
 
 
 def test_every_twentieth_cell_lists_the_services_still_running() -> None:

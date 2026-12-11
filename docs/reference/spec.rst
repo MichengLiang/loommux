@@ -908,7 +908,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    ``until`` 与 ``watches`` 一起给时 ``ValueError``：唤醒条件只在一处说。那一页画槽位上此刻的那一格，照它交的时候说的
    ``full_output`` 交付；``wait`` 不带这个说法。
 
-   醒来以后，那一页画了结局（``ok``、``error``）的点名监视，调 ``delivered(names)`` 记下送到了；``ended`` 时不调。
+   醒来以后，那一页画了结局的监视（``Wakeup.endings``），调 ``delivered(names)`` 记下送到了；``ended`` 时不调。
 
 ``cell(handle, source, *, full_output=False, watches=(), timeout=None, silence=None) -> Wakeup``
    读 ``source`` 的格子头（见“格子头”），``submit(source, full_output)``，再 ``wait`` 到下面的条件之一：
@@ -921,7 +921,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
    ``on`` 是这一格的槽位与输出，加上它要等的每个监视（``cell_part`` 与 ``watch_part``）：别的监视、环境在说话都不算动静。
    交回的 ``Wakeup.watches`` 是醒来那一刻它要等的那几个名字，那一页为它们各画一段。
-   那一页画了结局（``ok``、``error``）、由这一格登记的监视，醒来以后调 ``delivered(names)`` 记下送到了。
+   那一页画了结局的监视（``Wakeup.endings``：由这一格登记、画了结局的，与以信送的），醒来以后调 ``delivered(names)`` 记下送到了。
    ``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。同一个说法参数与格子头
    都给了（``timeout`` 与 ``--wait``、``silence`` 与 ``--silence``、``watches`` 与 ``--watch``），``ValueError``，什么都
    不交；``full_output`` 与 ``--full-output`` 哪一处说了都算。kernel 不能交格子时，守卫的 ``CommandUnavailableError``
@@ -961,7 +961,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 时用）与 ``at``（醒来那一刻，带时区；还在跑的耗时从它减）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
 （自己那一格还在槽位上时为 None）。``parts`` 是这一页画的那一格原样的一串分段（``state["output"]`` 或 ``glance_output``，
 不受上界）；被覆盖时是取回的那一格的输出（还没写下或取不回时为空列表）。``output`` 是它终端的原文（``as_text(parts)``，
-带着转义码，图处是占位符）。``notices`` 是 ``state["notices"]``。``blocks()`` 交回按块的那一页（见“醒来那一页”）。
+带着转义码，图处是占位符）。``notices`` 是 ``state["notices"]``。``endings`` 是这一页画出了结局、还没有 ``delivered`` 的监视：
+点名画出的（``ok``、``error``，``ticket`` 不为 None 时只算这一格登记的），在前；以信送的（见“醒来那一页”的信），在后；一眼的那一页
+为空。``blocks()`` 交回按块的那一页（见“醒来那一页”）。
 在 IPython 里的显示见“醒来那一页”。
 
 
@@ -1107,7 +1109,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 本子（:ref:`约定与安灯：活过了等待的监视`）也在这个信封里，排在环境的话之后：
 
   * 信：``belongs`` 是这一格、自己结束（``ok``、``error``）、没有 ``delivered``、这一页也没画的监视，各画它结束时的那一段，第一行
-    前加 ``📬 ``。只在画最近一格的那一页上有，规矩同环境的话。
+    前加 ``📬 ``。只在画最近一格的那一页上有，规矩同环境的话。画了它的那一页醒来以后报 ``delivered``，同一格再醒来不再送。
   * ⏰：还在跑、不是服务、没有 ``cancelling``、``remind`` 不晚于 ``Wakeup.at``、这一页没画、也不是这一页那一格登记或改约的监视，各画一段：
     ``⏰ watch <名字> · <耗时> · 待处理:``，下面是最后几行（同还在跑的那一段）。最近一格的那一页与 ``wait`` 点名监视的那一页上都有；
     一眼的那一页、画取回的那一格的那一页没有。
