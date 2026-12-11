@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from loommux.contract import logs
-from loommux.contract.names import LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, NAME_VARIABLE
+from loommux.contract.names import KERNEL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE
 from loommux.platforms.in_kernel import native
 
 if TYPE_CHECKING:
@@ -94,7 +94,7 @@ def load_ipython_extension(_shell: InteractiveShell) -> None:
     descriptor = native.log_descriptor(os.environ.pop(LOG_FD_VARIABLE))
     level = os.environ.pop(LOG_LEVEL_VARIABLE)
     own = logging.getLogger("loommux")
-    own.addHandler(_Pipe(descriptor, f"kernel {os.environ[NAME_VARIABLE]}"))
+    own.addHandler(_Pipe(descriptor, f"kernel {os.environ[KERNEL_VARIABLE]}"))
     own.setLevel(level)
     own.propagate = False
     threading.excepthook = _hooked(threading.excepthook)

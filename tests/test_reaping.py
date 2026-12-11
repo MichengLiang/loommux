@@ -114,8 +114,7 @@ async def test_the_daemon_leaving_ends_whoever_waits_and_removes_its_directory(t
     async with Runtime() as runtime, PythonClient.local(runtime) as client:
         async with anyio.create_task_group() as tasks:
             async with loommux.daemon(runtime, nobody_stops) as keeper:
-                await runtime.submit(keeper.create, "build", str(tmp_path))
-                build = await client.get("build")
+                build = await client.get((await runtime.submit(keeper.create, "build", str(tmp_path))).value)
                 assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
                 said = await loommux.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
                 history = anyio.Path(said.output.strip())
@@ -140,8 +139,7 @@ async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus")
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/nonexistent")
     async with daemon() as hosted:
-        await hosted.runtime.submit(hosted.keeper.create, "build", str(tmp_path))
-        build = await hosted.client.get("build")
+        build = await hosted.client.get((await hosted.runtime.submit(hosted.keeper.create, "build", str(tmp_path))).value)
         woke = await loommux.wait(build, lambda state: state["status"] != "starting", timeout=30)
         assert woke.state["status"] == "failed", woke.state
         assert woke.state["error"].startswith("RuntimeError: systemd-run 开不了 scope："), woke.state["error"]
@@ -171,14 +169,14 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
         return once.pop() if once else real(pid)
 
     monkeypatch.setattr(linux, "_cgroup_of", cgroup_of)
-    name = f"misread-{uuid.uuid4().hex[:12]}"
     async with daemon() as hosted:
-        await hosted.runtime.submit(hosted.keeper.create, name, str(tmp_path))
-        handle = await hosted.client.get(name)
+        identity = (await hosted.runtime.submit(hosted.keeper.create, "misread", str(tmp_path))).value
+        handle = await hosted.client.get(identity)
         woke = await loommux.wait(handle, lambda state: state["status"] != "starting", timeout=30)
         assert woke.state["status"] == "failed", woke.state
         assert woke.state["error"] == f"RuntimeError: kernel 没有进它自己的 scope：它在 {read_as}", woke.state["error"]
-    await procfs.until(lambda: not procfs.scopes([name]), within=10)
+    # scope 的描述是号与守护者的进程号：守护者就在这个测试进程里。
+    await procfs.until(lambda: not procfs.scopes([procfs.label(identity, os.getpid())]), within=10)
     assert not (read_as / "cgroup.kill").exists()
 
 
@@ -197,7 +195,7 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> No
             await process.start()
         with anyio.CancelScope(shield=True):
             await process.stop()
-        await procfs.until(lambda: not procfs.scopes([name]), within=5)
+        await procfs.until(lambda: not procfs.scopes([procfs.label(name, os.getpid())]), within=5)
     finally:
         _leave_no_scope(name, sockets)
 
@@ -246,7 +244,7 @@ async def test_stopping_a_life_whose_channels_just_started_leaves_no_spinning_th
 def _leave_no_scope(name: str, sockets: Path) -> None:
     """测试失败时不把空 scope 与套接字目录留在机器上。"""
 
-    for scope in procfs.scopes([name]):
+    for scope in procfs.scopes([procfs.label(name, os.getpid())]):
         subprocess.run(["systemctl", "--user", "stop", scope], check=False)
     shutil.rmtree(sockets, ignore_errors=True)
 

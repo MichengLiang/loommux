@@ -105,9 +105,7 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
         await loommux.cell(build, 'print("kept_cell")', timeout=30)
         assert await _stored(path, "kept_cell", until="kept_cell") == ["kept_cell\n"]
     unrecorded = [record for record in caplog.records if getattr(record, "event", None) == "history.unrecorded"]
-    assert [(record.levelno, record.origin, record.fields["kernel"]) for record in unrecorded] == [
-        (logging.WARNING, "kernel build", "build")
-    ]  # pyright: ignore[reportAttributeAccessIssue]
+    assert [(record.levelno, record.origin, record.fields["kernel"]) for record in unrecorded] == [(logging.WARNING, "kernel 1", "1")]  # pyright: ignore[reportAttributeAccessIssue]
     assert "RuntimeError: disk said no" in str(unrecorded[0].exc_text)
 
 

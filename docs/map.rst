@@ -62,7 +62,7 @@
 
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
-   :A: refusal, refused, NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
+   :A: refusal, refused, NoParentError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
    :R: → ``-``
    :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_groups.py, test_kernel.py, test_logs.py, test_recycling.py, test_selection.py
    :S: ``-``
@@ -75,10 +75,10 @@
    :S: ``-``
 
 ``names.py`` [T]
-   :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量与三个固定的对象身份。
-   :A: NAME_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID
+   :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，与 kernel 的号的写法。
+   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem
    :R: → ``-``
-   :R: ← cli.py, attendance.py, tools.py, kernels.py, in_kernel/logs.py, application.py, process.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py
+   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, process.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``segments.py`` [S]
@@ -98,7 +98,7 @@
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, HELP
-   :R: → ``-``
+   :R: → names.py
    :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
    :S: ``-``
 
@@ -147,9 +147,9 @@
    :S: ``-``
 
 ``lookup.py`` [T]
-   :F: 按名字取一个 kernel 的句柄：HTTP 的路由与 MCP 的工具问的是同一处。
+   :F: 按号取一个 kernel 的句柄：HTTP 的路由与 MCP 的工具问的是同一处。
    :A: NoKernelError
-   :R: → ``-``
+   :R: → names.py
    :R: ← app.py, tools.py
    :S: ``-``
 
@@ -171,7 +171,7 @@
 
 ``sessions.py`` [S]
    :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
-   :A: SESSION_HEADER, Default, Sessions, ObserveSessions
+   :A: SESSION_HEADER, Sessions, ObserveSessions
    :R: → contract/logs.py, attendance.py
    :R: ← door.py, tools.py, test_mcp.py
    :S: ``-``
@@ -331,7 +331,7 @@
    :F: kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。
    :A: wall_clock, Cell, Watch, Entry
    :R: → segments.py
-   :R: ← board.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
+   :R: ← board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
    :S: ``-``
 
 ``selection.py`` [S]
@@ -342,9 +342,9 @@
    :S: ``-``
 
 ``daemon_object.py`` [S]
-   :F: ``daemon`` 对象：申请 kernel 的地方，与自动回收存下的策略。
+   :F: ``daemon`` 对象：申请 kernel、发号的地方，与自动回收存下的策略。
    :A: checked_policy, Daemon
-   :R: → contract/logs.py, refusals.py, selection.py
+   :R: → contract/logs.py, refusals.py, selection.py, state.py
    :R: ← application.py, serving.py, keepers.py, test_groups.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
@@ -626,8 +626,8 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_groups.py`` [T]
-   :F: 一组 kernel（:ref:`一组 kernel：号就是组，回收带走子树`）：号就是组，回收带走子树。
+``test_groups.py`` [S]
+   :F: 一组 kernel（:ref:`一组 kernel：号就是组，回收带走子树`）：号就是组，回收带走子树；号按申请的先后发，只用一次。
    :A: ``-``
    :R: → loommux/, refusals.py, daemon_object.py, supervision.py
    :R: ← ``-``
@@ -774,7 +774,7 @@
    :S: ``-``
 
 ``test_presence.py`` [T]
-   :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的那一生的声明随之删去，同名再开的新一生不继承旧的。
+   :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的 kernel 的声明随之删去，新申请的号从没声明开始。
    :A: ``-``
    :R: → names.py, attendance.py, application.py, kernel.py, presence.py
    :R: ← ``-``

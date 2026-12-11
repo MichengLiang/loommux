@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Annotated, TypedDict
 
 from annotated_types import Ge, MinLen
-from hypermorph import Description, LiveObject, ObjectDescriptor, ObjectLife, Title, UpdateMode, modifies, state_field
+from hypermorph import Description, LiveObject, ObjectDescriptor, Title, UpdateMode, modifies, state_field
 
 from loommux.contract.refusals import NotAKernelError
 from loommux.keeper.state import wall_clock
@@ -60,28 +60,27 @@ class Presence(LiveObject):
         UpdateMode("mapping"),
     ] = state_field(default_factory=dict)
 
-    def __init__(self, *, life_of: Callable[[str], ObjectLife | None]) -> None:
-        # 应用交来的：此刻开着、不在回收的那个 kernel 是哪一生，不是 kernel 时为 None。在命令里同步地问，刚申请的 kernel
-        # 马上就认得；记下那一生，同名再开的新一生不继承旧的声明。
-        self._life_of = life_of
-        self._lives: dict[str, ObjectLife] = {}
+    def __init__(self, *, is_kernel: Callable[[str], bool]) -> None:
+        # 应用交来的：这个号此刻是不是开着、不在回收的 kernel。在命令里同步地问，刚申请的 kernel 马上就认得。号不再发给
+        # 别人，所以声明只按号记，不必记是哪一生（:ref:`号与描述：地址不变，含义可改`）。
+        self._is_kernel = is_kernel
         self._holds: dict[str, set[str]] = {}
 
     @modifies("kernels")
-    def heartbeat(self, name: Annotated[str, MinLen(1), Title("kernel")]) -> None:
+    def heartbeat(self, kernel: Annotated[str, MinLen(1), Title("kernel")]) -> None:
         """我还在，别收。
 
         点一下：记下此刻见到了人。它是给管理员的信号，回收不因它被拒；不问是谁、怎么踩。从这一刻起这个 kernel 所在的一家
         属于“有声明的”一组，按离开多久判。常驻的参与者改用门上的按住（loommux attend），断开的那一刻就知道人走了。
         筛选以分钟计，半分钟点一下就够；点得更勤不出错，只是看板一直在动。
 
-        :param name: kernel 的名字（组里的写完整身份）。
+        :param kernel: kernel 的号（组里的写完整的号）。
         :raises NotAKernelError: 不是此刻开着的 kernel，或它正在回收。
         """
 
-        if not self._admit(name):
-            raise NotAKernelError(f"没有叫 {name} 的 kernel（或它正在回收），没有记下在场")
-        self._mark(name)
+        if not self._is_kernel(kernel):
+            raise NotAKernelError(f"没有号为 {kernel} 的 kernel（或它正在回收），没有记下在场")
+        self._mark(kernel)
 
     def _receive(self, message: Arrived | Left, sender: str | None) -> None:
         """门投来的按住开始与结束。消息没有调用方可以回答：不是 kernel 的按住不记，不认识的记号不理。"""
@@ -89,7 +88,7 @@ class Presence(LiveObject):
         del sender
         match message:
             case Arrived(name=name, token=token):
-                if self._admit(name):
+                if self._is_kernel(name):
                     self._holds.setdefault(name, set()).add(token)
                     self._mark(name)
             case Left(name=name, token=token):
@@ -98,31 +97,19 @@ class Presence(LiveObject):
                     self._mark(name)
 
     def _directory(self, current: Sequence[ObjectDescriptor]) -> None:
-        """目录变了：结束了的那一生的声明随之删去。
+        """目录变了：结束了的、正在回收的 kernel 的声明随之删去。
 
-        目录只是叫醒这一步的铃，删不删问此刻的 kernel 是哪一生：目录是最终一致的值，晚到的一份旧目录里还没有刚申请的
+        目录只是叫醒这一步的铃，删不删问此刻是不是 kernel：目录是最终一致的值，晚到的一份旧目录里还没有刚申请的
         kernel，照它删会删掉刚记下的声明。
         """
 
         del current
-        for name in [name for name, life in self._lives.items() if self._life_of(name) != life]:
+        for name in [name for name in {*self.kernels, *self._holds} if not self._is_kernel(name)]:
             self._forget(name)
-
-    def _admit(self, name: str) -> bool:
-        """这个名字此刻是不是开着的 kernel；同名再开的新一生，先忘掉旧一生的声明。"""
-
-        life = self._life_of(name)
-        if life is None:
-            return False
-        if self._lives.get(name) not in (None, life):
-            self._forget(name)
-        self._lives[name] = life
-        return True
 
     def _mark(self, name: str) -> None:
         self.kernels[name] = Seen(attendees=len(self._holds.get(name, ())), last_seen=wall_clock())
 
     def _forget(self, name: str) -> None:
-        self._lives.pop(name, None)
         self._holds.pop(name, None)
         self.kernels.pop(name, None)

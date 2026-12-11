@@ -302,7 +302,7 @@ class Watches:
         if self._by_name.get(watch.name) is not watch:
             raise LookupError(f"监视 {watch.name!r} 的名字下已经是后来登记的那一个，守护者那里只留着它的输出")
         kernels = self._shell.user_ns["Kernels"]
-        state = (await (await kernels.get(kernels.name)).snapshot()).to_dict()
+        state = (await (await kernels.get(kernels.id)).snapshot()).to_dict()
         if (slot := state["watches"].get(watch.name)) is None:
             raise LookupError(f"监视 {watch.name!r} 结束以后过了一格，已经退场，守护者那里不再留着它的输出")
         return delivery.visible(segments.terminal(slot["output"]))

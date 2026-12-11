@@ -45,9 +45,9 @@ async def _kernel(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[ObjectHand
 
 
 async def _row(board: ObjectHandle[Any], until: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
-    woke = await loommux.wait(board, lambda state: until(state["kernels"].get("build") or {}), timeout=_WAIT_SECONDS, silence=_WAIT_SECONDS)
+    woke = await loommux.wait(board, lambda state: until(state["kernels"].get("1") or {}), timeout=_WAIT_SECONDS, silence=_WAIT_SECONDS)
     assert woke.reason == "reached", woke.state
-    return woke.state["kernels"]["build"]
+    return woke.state["kernels"]["1"]
 
 
 def _read(row: dict[str, Any]) -> bool:

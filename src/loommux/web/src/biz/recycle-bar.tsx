@@ -209,8 +209,8 @@ function useCondition(group: Group, onSelect: (names: ReadonlySet<string>) => vo
         { group, condition },
         { caller, baseUrl },
       )
-      const picks = value as unknown as readonly { name: string }[]
-      onSelect(new Set(picks.map((row) => row.name)))
+      const picks = value as unknown as readonly { kernel: string }[]
+      onSelect(new Set(picks.map((row) => row.kernel)))
       setSaid(picks.length === 0 ? '没有合这个筛选的' : null)
     } catch (error) {
       setSaid(commandFailure(error).message)

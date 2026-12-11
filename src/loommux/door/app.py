@@ -6,7 +6,7 @@
 MCP 门（:mod:`loommux.door.mcp`）调的也是这三个函数。进程入口与 IPython 里的 ``Workbench.serve(app=…)``
 都用 :func:`create_app`。
 
-按住（``POST /kernels/{name}/attend``）是在场的另一种踩法：连接开着就算一处在场。门与守护者同一个进程，连接的开始与断开
+按住（``POST /kernels/{kernel}/attend``）是在场的另一种踩法：连接开着就算一处在场。门与守护者同一个进程，连接的开始与断开
 它当场知道，就向在场簿投“来了一位”“走了一位”（:ref:`在场：有人一直踩，就别收`的“按住由门来翻译”）；成对投递的那一段
 在 :mod:`loommux.door.attendance`，与 MCP 门共用。
 """
@@ -62,7 +62,7 @@ class _Door:
 
 
 class CellRequest(BaseModel):
-    """``POST /kernels/{name}/cell`` 的请求体：字段与 :func:`loommux.cell` 的参数同名。"""
+    """``POST /kernels/{kernel}/cell`` 的请求体：字段与 :func:`loommux.cell` 的参数同名。"""
 
     source: Annotated[str, Field(min_length=1)]
     full_output: bool = False
@@ -72,7 +72,7 @@ class CellRequest(BaseModel):
 
 
 class LookRequest(BaseModel):
-    """``POST /kernels/{name}/look`` 的请求体：字段与 :func:`loommux.look` 的参数同名。"""
+    """``POST /kernels/{kernel}/look`` 的请求体：字段与 :func:`loommux.look` 的参数同名。"""
 
     source: Annotated[str, Field(min_length=1)]
     full_output: bool = False
@@ -81,7 +81,7 @@ class LookRequest(BaseModel):
 
 
 class WaitRequest(BaseModel):
-    """``POST /kernels/{name}/wait`` 的请求体：字段与 :func:`loommux.wait` 不给唤醒条件时的参数同名。"""
+    """``POST /kernels/{kernel}/wait`` 的请求体：字段与 :func:`loommux.wait` 不给唤醒条件时的参数同名。"""
 
     watches: list[str] = []
     timeout: Seconds = None
@@ -105,7 +105,7 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
     if mcp is not None:
         app.mount("/mcp", mcp.app, name="mcp")
 
-    async def cell(name: str, body: CellRequest, request: Request) -> Response:
+    async def cell(kernel: str, body: CellRequest, request: Request) -> Response:
         """交一格并等，交回醒来那一页。"""
 
         def wait(handle: ObjectHandle[Any]) -> Awaitable[Wakeup]:
@@ -113,17 +113,17 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
                 handle, body.source, full_output=body.full_output, watches=body.watches, timeout=body.timeout, silence=body.silence
             )
 
-        return await _page(runtime, request, name, "cell", wait)
+        return await _page(runtime, request, kernel, "cell", wait)
 
-    async def look(name: str, body: LookRequest, request: Request) -> Response:
+    async def look(kernel: str, body: LookRequest, request: Request) -> Response:
         """看一眼并等，交回醒来那一页。"""
 
         def wait(handle: ObjectHandle[Any]) -> Awaitable[Wakeup]:
             return waiting.look(handle, body.source, full_output=body.full_output, timeout=body.timeout, silence=body.silence)
 
-        return await _page(runtime, request, name, "look", wait)
+        return await _page(runtime, request, kernel, "look", wait)
 
-    async def keep_waiting(name: str, body: WaitRequest, request: Request) -> Response:
+    async def keep_waiting(kernel: str, body: WaitRequest, request: Request) -> Response:
         """接着等主壳此刻的这一格或点名的监视，交回醒来那一页。"""
 
         def wait(handle: ObjectHandle[Any]) -> Awaitable[Wakeup]:
@@ -134,18 +134,18 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
                 silence=waiting.DEFAULT_SECONDS if body.silence is None else body.silence,
             )
 
-        return await _page(runtime, request, name, "wait", wait)
+        return await _page(runtime, request, kernel, "wait", wait)
 
-    async def attend(name: str) -> Response:
+    async def attend(kernel: str) -> Response:
         """按住：连接开着，这个 kernel 所在的一家就算有人在；断开就算走了。kernel 被回收时以 ended 结束。"""
 
-        return await _attendance(runtime, name)
+        return await _attendance(runtime, kernel)
 
-    # 组里的 kernel 身份带 /（a/build）：路径参数照对象协议的 {object_id:path} 收下整段。
-    app.add_api_route("/kernels/{name:path}/cell", cell, methods=["POST"], response_class=PlainTextResponse)
-    app.add_api_route("/kernels/{name:path}/look", look, methods=["POST"], response_class=PlainTextResponse)
-    app.add_api_route("/kernels/{name:path}/wait", keep_waiting, methods=["POST"], response_class=PlainTextResponse)
-    app.add_api_route("/kernels/{name:path}/attend", attend, methods=["POST"], response_class=PlainTextResponse)
+    # 组里的号带 /（7/2）：路径参数照对象协议的 {object_id:path} 收下整段。
+    app.add_api_route("/kernels/{kernel:path}/cell", cell, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{kernel:path}/look", look, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{kernel:path}/wait", keep_waiting, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{kernel:path}/attend", attend, methods=["POST"], response_class=PlainTextResponse)
     if browser.is_dir():
         _mount_page(app, browser)
     return app
@@ -164,11 +164,11 @@ def _mount_page(app: FastAPI, browser: Path) -> None:
 async def _page(
     runtime: Runtime,
     request: Request,
-    name: str,
+    kernel: str,
     kind: Literal["cell", "look", "wait"],
     wait: Callable[[ObjectHandle[Any]], Awaitable[Wakeup]],
 ) -> Response:
-    """在门里替读的人等：取这个名字的 kernel，等它醒来，交回那一页；读的人走开，这次等待随之取消。
+    """在门里替读的人等：取这个号的 kernel，等它醒来，交回那一页；读的人走开，这次等待随之取消。
 
     交回的正文是那一页，响应头写着这一页是哪一格的、为什么醒（:func:`_page_headers`）：正文由 Python 画，读的人要
     对这页做对账的那几样（票号、槽、醒来的原因）只有画它的人知道，不该由读的人从正文里猜。
@@ -176,9 +176,9 @@ async def _page(
 
     async with PythonClient.local(runtime) as client:
         try:
-            handle = await find_kernel(client, name)
+            handle = await find_kernel(client, kernel)
         except NoKernelError as missing:
-            waiting.refused_at_door(kind, name, "missing", "route")
+            waiting.refused_at_door(kind, kernel, "missing", "route")
             return PlainTextResponse(str(missing), status_code=404)
         try:
             woke = await _unless_gone(request, lambda: wait(handle))
@@ -234,17 +234,17 @@ async def _unless_gone(request: Request, wait: Callable[[], Awaitable[Wakeup]]) 
     return woke
 
 
-async def _attendance(runtime: Runtime, name: str) -> Response:
+async def _attendance(runtime: Runtime, kernel: str) -> Response:
     """按住的入口：不是 kernel 回 404，正在回收回 409，其余交给 :class:`_Attending` 开着。"""
 
     async with PythonClient.local(runtime) as client:
         try:
-            handle = await find_kernel(client, name)
+            handle = await find_kernel(client, kernel)
         except NoKernelError as missing:
             return PlainTextResponse(str(missing), status_code=404)
         if (await handle.snapshot()).to_dict()["status"] == "stopping":
-            return PlainTextResponse(f"kernel {name} 正在回收，按不住", status_code=409)
-    return _Attending(runtime, name)
+            return PlainTextResponse(f"kernel {kernel} 正在回收，按不住", status_code=409)
+    return _Attending(runtime, kernel)
 
 
 class _Attending(Response):
@@ -255,17 +255,17 @@ class _Attending(Response):
     中间不写心跳：本机上按住的一方退出，连接随之关闭（:ref:`在场：有人一直踩，就别收`的实测）。
     """
 
-    def __init__(self, runtime: Runtime, name: str) -> None:
+    def __init__(self, runtime: Runtime, kernel: str) -> None:
         super().__init__(status_code=200)
         # 回应开着就是按住，没有长度：Response 按空正文写下的 Content-Length 在这里不成立。
         self.raw_headers = [(b"content-type", b"text/event-stream; charset=utf-8"), (b"cache-control", b"no-cache")]
         self._runtime = runtime
-        self._name = name
+        self._kernel = kernel
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         del scope
         await send({"type": "http.response.start", "status": self.status_code, "headers": self.raw_headers})
-        async with attending(self._runtime, self._name), anyio.create_task_group() as tasks:
+        async with attending(self._runtime, self._kernel), anyio.create_task_group() as tasks:
 
             async def leave() -> None:
                 while (await receive())["type"] != "http.disconnect":
@@ -273,8 +273,8 @@ class _Attending(Response):
                 tasks.cancel_scope.cancel()
 
             tasks.start_soon(leave)
-            await send(_event("attending", f"按住 {self._name}：连接开着就算有人在，断开就算走了"))
-            await send(_event("ended", await until_gone(self._runtime, self._name)))
+            await send(_event("attending", f"按住 {self._kernel}：连接开着就算有人在，断开就算走了"))
+            await send(_event("ended", await until_gone(self._runtime, self._kernel)))
             await send({"type": "http.response.body", "body": b"", "more_body": False})
             tasks.cancel_scope.cancel()
 

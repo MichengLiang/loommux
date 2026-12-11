@@ -37,7 +37,10 @@ def test_a_header_after_blank_lines_or_indent_is_still_the_first_line() -> None:
         ("%%loommux --silence -1", "正的秒数"),
         ("%%loommux --wait nan", "正的秒数"),
         ("%%loommux full-output", "full-output"),  # 不收位置参数
-        ("%%loommux --kernel", "--kernel"),  # 少了名字
+        ("%%loommux --kernel", "--kernel"),  # 少了号
+        ("%%loommux --kernel build", "'build' 不是 kernel 的号：kernel 用号寻址，写 7，组里的写 7/2"),
+        ("%%loommux --kernel 0", "不是 kernel 的号"),  # 号从 1 发起
+        ("%%loommux --kernel 7/", "不是 kernel 的号"),
         ("%%loommux --watch", "--watch"),
         ("%%loommux --watch 'unclosed", "quotation"),
     ],
@@ -53,15 +56,15 @@ def test_a_look_does_not_take_watch() -> None:
         header.read("%%loommux --watch test\nx", "look")
 
 
-def test_every_reader_takes_kernel_and_a_name_given_elsewhere_must_be_the_same_one() -> None:
+def test_every_reader_takes_kernel_and_a_kernel_given_elsewhere_must_be_the_same_one() -> None:
     for reader in ("cell", "look", "wait"):
-        assert header.parse(["--kernel", "小汤/build"], reader) == Header(kernel="小汤/build")
-    assert header.read("%%loommux --kernel 小汤/build --wait 5\nx") == Header(kernel="小汤/build", wait=5.0)
+        assert header.parse(["--kernel", "7/2"], reader) == Header(kernel="7/2")
+    assert header.read("%%loommux --kernel 7/2 --wait 5\nx") == Header(kernel="7/2", wait=5.0)
     # 指的是同一台，或格子头没说：没有两个说法。
-    header.same_kernel(Header(kernel="小汤/build"), "小汤/build", named_by="NAME ")
-    header.same_kernel(Header(), "小汤/build", named_by="NAME ")
-    with pytest.raises(ValueError, match="--kernel 写的是 小汤，NAME 是 小汤/build：两处指的不是同一台"):
-        header.same_kernel(Header(kernel="小汤"), "小汤/build", named_by="NAME ")
+    header.same_kernel(Header(kernel="7/2"), "7/2", named_by="KERNEL ")
+    header.same_kernel(Header(), "7/2", named_by="KERNEL ")
+    with pytest.raises(ValueError, match="--kernel 写的是 7，KERNEL 是 7/2：两处指的不是同一台"):
+        header.same_kernel(Header(kernel="7"), "7/2", named_by="KERNEL ")
 
 
 def test_the_command_line_hands_its_options_to_the_same_grammar() -> None:

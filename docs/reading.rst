@@ -73,12 +73,6 @@
    :members: create, set_recycle_when
    :member-order: bysource
 
-.. autoexception:: loommux.contract.refusals.NameTakenError
-   :show-inheritance:
-
-.. autoexception:: loommux.contract.refusals.SlashInNameError
-   :show-inheritance:
-
 .. autoexception:: loommux.contract.refusals.NoParentError
    :show-inheritance:
 

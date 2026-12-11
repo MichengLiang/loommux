@@ -1,17 +1,18 @@
 # 宿主只会说 MCP 时：MCP 门
 
 Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门上的 ``/mcp/`` 管自己的 kernel。思路与命令行一样：每样操作一个
-工具，交回的醒来那一页与 IPython、命令行看到的逐字相同。不同的是会话记得默认：先 ``use`` 一台，此后交格子不用每次带名字。
-各个工具收什么参数，以工具表为准；``wait``、``interrupt``、``restart``、``recycle`` 都可以写 ``kernel``（完整的身份），不写时是
+工具，交回的醒来那一页与 IPython、命令行看到的逐字相同。不同的是会话记得默认：先 ``use`` 一台，此后交格子不用每次带号。
+各个工具收什么参数，以工具表为准；``wait``、``interrupt``、``restart``、``recycle`` 都可以写 ``kernel``（它的号），不写时是
 默认的那一台。
 
 ## 一轮从头到尾
 
 先声明这个会话用哪一台：
 
-* ``use(name="小汤", create=true, cwd="/home/t103o/workbench/projects/x")``：申请一台新的并设为默认，等它启动好再交回。
-* ``use(name="小汤")``：把一台已有的（比如上下文压缩以前用的那台）设为默认。
-* ``use()``：问一句此刻的默认是哪台，交回它的开场白。默认记在服务器那一侧，Agent 的上下文压缩以后它还在。
+* ``use(create=true, description="给 x 跑全量测试", cwd="/home/t103o/workbench/projects/x")``：申请一台新的并设为默认，等它
+  启动好再交回；第一句是守护者发给它的号与描述（``申请了 7：给 x 跑全量测试（idle）``），之后寻址写这个号。
+* ``use(kernel="7")``：把一台已有的（比如上下文压缩以前用的那台）设为默认。
+* ``use()``：问一句此刻的默认是哪台，交回它的号、描述与开场白。默认记在服务器那一侧，Agent 的上下文压缩以后它还在。
 
 然后交、看、等，说法都写在格子头里：
 
@@ -48,15 +49,15 @@ SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它
 
 ## 子 kernel 与别人的 kernel
 
-往子 kernel 交一格，在格子头写完整的身份，它只管这一格，不改默认：
+往子 kernel 交一格，在格子头写完整的号，它只管这一格，不改默认：
 
 .. code-block:: text
 
-   %%loommux --kernel 小汤/build --wait 600
+   %%loommux --kernel 7/1 --wait 600
    ...
 
-用 ``use(name="build", create=true, parent="小汤")`` 申请一个孩子时，默认随之换到孩子；只想开一台而不换默认，在默认的那一台里
-写 ``await Kernels.create("build", parent=Kernels.name)``。看一眼别人的 kernel 也写 ``--kernel``：不设默认，就不算在用它。
+用 ``use(create=true, description="跑测试", parent="7")`` 申请一个孩子时，默认随之换到孩子；只想开一台而不换默认，在默认的那一台里
+写 ``await Kernels.create("跑测试", parent=Kernels.id)``。看一眼别人的 kernel 也写 ``--kernel``：不设默认，就不算在用它。
 默认换走时按住也跟着换走（下面“在场”）：主 kernel 正跑着长任务、又想开一个孩子时，用 ``Kernels.create`` 开，默认与按住都留在
 主 kernel 上。守护进程把自己的地址交给了每个 kernel，kernel 里的 ``Kernels`` 照常能用。
 

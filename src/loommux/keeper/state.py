@@ -9,8 +9,17 @@ from datetime import datetime
 from typing import Annotated, Literal, TypedDict
 
 from hypermorph import Description, Language, Title, UpdateMode, ValueDescriptions, ValueTitles
+from pydantic import StringConstraints
 
 from loommux.contract.segments import Display, Segment
+
+# 一行、不全是空白：看板一行、开场白一句里放得下，读的人读得到一句话（:ref:`号与描述：地址不变，含义可改`）。
+type KernelDescription = Annotated[
+    str,
+    StringConstraints(pattern=r"^[^\r\n]*\S[^\r\n]*$"),
+    Title("描述"),
+    Description("这台 kernel 在做什么：一行；可以与别的 kernel 相同，它不参与寻址"),
+]
 
 # 取值的标题与解释是检查器、help 与远程描述里给人读的话；取值本身仍是程序照着
 # 说话的那个词。

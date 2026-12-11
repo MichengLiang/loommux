@@ -5,7 +5,7 @@
 这里只把它们接起来，并定下收尾的先后：宿主交进来的服务（MCP 门）先结束，再收 kernel。
 
 守护者是 Hypermorph 的宿主持有的应用：IPython 里交给 ``Workbench.enter``，进程里交给 ``RuntimeServer`` 的
-``application``（``__main__``）。它按名字拉起与收掉 kernel，每个 kernel 是 Runtime 里的一个对象；没有任何东西落盘，
+``application``（``__main__``）。它按号拉起与收掉 kernel，每个 kernel 是 Runtime 里的一个对象；没有任何东西落盘，
 退出时收掉它拉起的全部 kernel。
 
 模块不叫 ``daemon``：Python 导入子模块时把它设成父包的同名属性，公开的应用 ``loommux.daemon`` 会被换成模块
@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Protocol
 
 import anyio
-from hypermorph import ObjectGroup, ObjectLife, ObjectNotFoundError, Runtime
+from hypermorph import ObjectGroup, ObjectNotFoundError, Runtime
 
 from loommux.contract import logs
 from loommux.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
@@ -90,22 +90,31 @@ async def daemon(
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
             board = objects.open(BOARD_ID, Board())
             runtime.attach(rounds(lives, board_seconds), into=board._record)
-            presence = objects.open(PRESENCE_ID, Presence(life_of=partial(_kernel_life, runtime, objects)))
+            presence = objects.open(PRESENCE_ID, Presence(is_kernel=partial(_is_kernel, objects)))
             # 目录变了就叫在场簿看一眼：结束了的那一生的声明随之删去。看板投影在场簿，行上带这一家的在场。
             runtime.attach(runtime.directory(), into=presence._directory)
             runtime.attach(runtime.views(PRESENCE_ID, lambda state: state["kernels"]), into=board._present)
 
-            def open_kernel(name: str, cwd: str, parent: str | None) -> None:
+            def open_kernel(identity: str, cwd: str, description: str) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
                 # 守护者在目录里看见这个对象，才为它起监督。
-                objects.open(name, Kernel(name=name, cwd=cwd, parent=None if parent is None else _parent_life(runtime, objects, parent)))
+                objects.open(identity, Kernel(identity=identity, cwd=cwd, description=description))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
-                runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
+                runtime.attach(
+                    runtime.views(identity, summary_of), into=partial(board._see, identity), on_complete=partial(board._gone, identity)
+                )
 
             tasks.start_soon(spot, runtime, objects, lives, files, url, Path(sockets), tasks, name="loommux directory")
             keeper = objects.open(
                 DAEMON_ID,
-                Daemon(python=sys.executable, startup=files, open_kernel=open_kernel, recycle_when=recycle_when, url=url),
+                Daemon(
+                    python=sys.executable,
+                    startup=files,
+                    open_kernel=open_kernel,
+                    check_parent=partial(_check_parent, objects),
+                    recycle_when=recycle_when,
+                    url=url,
+                ),
             )
             # 回收器看 daemon 对象的策略，所以在它打开以后起。
             tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID), name="loommux recycling")
@@ -120,30 +129,31 @@ async def daemon(
         logs.event(_log, "daemon.stopped", kernels=closing)
 
 
-def _parent_life(runtime: Runtime, objects: ObjectGroup, parent: str) -> ObjectLife | None:
-    """要放进的那个组此刻是哪一生；不在、不是 kernel、正在回收时拒收。
+def _check_parent(objects: ObjectGroup, parent: str) -> None:
+    """要放进的那个组此刻开着、是 kernel、不在回收；不然拒收。
 
     读的是另一个对象此刻的样子，不在它的锁里：父 kernel 恰好在这时开始回收，孩子照样开出来，守护者看下一份目录时
     看见它没有父亲，随之收掉（``_orphans``）。
+
+    :raises NoParentError: 没有这个号的 kernel，或它正在回收。
     """
 
     try:
         holder = objects.get(parent, as_type=Kernel)
     except (ObjectNotFoundError, TypeError):
-        raise NoParentError(f"没有叫 {parent} 的 kernel，放不进它的组") from None
+        raise NoParentError(f"没有号为 {parent} 的 kernel，放不进它的组") from None
     if holder.status == "stopping":
         raise NoParentError(f"{parent} 正在回收，放不进它的组")
-    return runtime.describe(parent).life
 
 
-def _kernel_life(runtime: Runtime, objects: ObjectGroup, name: str) -> ObjectLife | None:
-    """此刻开着、不在回收的那个 kernel 是哪一生；不是 kernel 时为 None。
+def _is_kernel(objects: ObjectGroup, identity: str) -> bool:
+    """这个号此刻是开着、不在回收的 kernel。
 
-    在场簿在命令里同步地问它：刚申请的 kernel 马上就
-    认得，不等目录传到。读的是另一个对象此刻的样子，不在它的锁里，与 ``_parent_life`` 一样。"""
+    在场簿在命令里同步地问它：刚申请的 kernel 马上就认得，不等目录传到。读的是另一个对象此刻的样子，不在它的锁里，
+    与 ``_check_parent`` 一样。号不再发给别人，所以不必问是哪一生。"""
 
     try:
-        kernel = objects.get(name, as_type=Kernel)
+        kernel = objects.get(identity, as_type=Kernel)
     except (ObjectNotFoundError, TypeError):
-        return None
-    return None if kernel.status == "stopping" else runtime.describe(name).life
+        return False
+    return kernel.status != "stopping"

@@ -44,10 +44,10 @@ HISTORY = Path("/nonexistent/history.sqlite")
 @asynccontextmanager
 async def kernel(*, ready: bool = True, pid: int = 4242) -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        instance = objects.open("build", Kernel(name="build", cwd="/work"))
+        instance = objects.open("1", Kernel(identity="1", cwd="/work", description="测试"))
         if ready:
             await runtime.submit(instance._ready, 1, pid, HISTORY, ("3.13", "9.0"), None)
-        yield runtime, instance, await client.get("build")
+        yield runtime, instance, await client.get("1")
 
 
 async def state(handle: ObjectHandle[Any]) -> dict[str, Any]:
@@ -105,14 +105,14 @@ async def test_a_header_that_does_not_parse_submits_nothing() -> None:
 async def test_a_header_that_names_another_kernel_submits_nothing() -> None:
     # 每扇门都经过这个对象：格子头写着交给另一台，这一格不落到这里；写的是自己照常。
     async with kernel() as (_, _instance, handle):
-        with pytest.raises(ValueError, match="--kernel 写的是 other，这一格交到的 kernel 是 build"):
-            await handle.submit("%%loommux --kernel other\nprint(1)")
-        with pytest.raises(ValueError, match="--kernel 写的是 build/child，这一眼交到的 kernel 是 build"):
-            await handle.look("%%loommux --kernel build/child\nprogress")
+        with pytest.raises(ValueError, match="--kernel 写的是 2，这一格交到的 kernel 是 1"):
+            await handle.submit("%%loommux --kernel 2\nprint(1)")
+        with pytest.raises(ValueError, match="--kernel 写的是 1/1，这一眼交到的 kernel 是 1"):
+            await handle.look("%%loommux --kernel 1/1\nprogress")
         now = await state(handle)
         assert now["cell"] is None and now["glance"] is None
-        assert await handle.submit("%%loommux --kernel build\nprint(1)") == "cell-1"
-        assert await handle.look("%%loommux --kernel build\nprogress") == "look-1"
+        assert await handle.submit("%%loommux --kernel 1\nprint(1)") == "cell-1"
+        assert await handle.look("%%loommux --kernel 1\nprogress") == "look-1"
 
 
 async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_ends() -> None:

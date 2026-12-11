@@ -6,11 +6,12 @@
 语法与每个选项的说明只写在这里一处，几个读者都用它，所以不会对语法各执一词：
 
 * 守护者的 ``submit``、``look`` 读 ``--full-output``，记在槽位上；
-* kernel 对象的 ``submit``、``look`` 用 :func:`same_kernel` 核对 ``--kernel``：别的门都经过它，指名的地方各不相同，核对只在这一处；
+* 解析时照 :func:`loommux.contract.names.kernel_id_problem` 核对 ``--kernel`` 写的是不是号；kernel 对象的 ``submit``、``look``
+  用 :func:`same_kernel` 核对它指的是不是自己：别的门都经过它，指名的地方各不相同，核对只在这一处；
 * kernel 里的转换器（:mod:`loommux.in_kernel.header`，作为 IPython 扩展加载）化掉它；
 * 观察者的 ``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；
 * 命令行的 ``cell``、``look``、``wait`` 把收到的选项交给 :func:`parse`，帮助里的选项说明取自 :func:`options_help`，usage 行里的
-  选项取自 :func:`usage`；选项里的 ``--kernel`` 与位置参数 ``NAME`` 也用 :func:`same_kernel` 核对。
+  选项取自 :func:`usage`；选项里的 ``--kernel`` 与位置参数 ``KERNEL`` 也用 :func:`same_kernel` 核对。
 
 守护者一侧与命令行都导入本模块，所以模块顶层只用标准库：命令行是一次调用一个进程的信使，它的导入闭包就是每次调用的
 启动成本（:ref:`命令行：每一样公共能力一条命令`）。IPython 的输入清理函数在读源码第一行时才导入。
@@ -24,6 +25,8 @@ import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
+
+from loommux.contract.names import kernel_id_problem
 
 MAGIC = "loommux"
 
@@ -72,6 +75,12 @@ def _seconds(value: str) -> float:
     return seconds
 
 
+def _kernel_id(value: str) -> str:
+    if (problem := kernel_id_problem(value)) is not None:
+        raise argparse.ArgumentTypeError(problem)
+    return value
+
+
 # 只收选项，写全：argparse 默认的前缀匹配会把手误的 --wai 5 悄悄读成 --wait 5，位置参数会把漏了两个横杠的字读成
 # 别的东西；两样都不收，写错就是错（loommux 0.4 的 cell_header.py 也这样）。默认值都是 None：没说与说了 10 秒是两回事，
 # 观察者要分得出“参数与格子头都说了”。
@@ -79,8 +88,9 @@ def _seconds(value: str) -> float:
 # 说明只写三个读者共有的意思：cell、look、wait 都对一台 kernel 操作，--kernel 说的就是哪一台（:ref:`说明：一份正文，各扇门各自读`）。
 _OPTIONS: dict[str, dict[str, Any]] = {
     "--kernel": {
-        "metavar": "NAME",
-        "help": "哪一台 kernel：写完整的身份，子 kernel 写 <父 kernel 的名字>/build",
+        "type": _kernel_id,
+        "metavar": "KERNEL",
+        "help": "哪一台 kernel：写它的号，组里的写完整的号，例如 7/2",
     },
     "--full-output": {"action": "store_true", "help": "这一格的输出整段交回，不受 8,192 token 的上限"},
     "--wait": {"type": _seconds, "metavar": "SECONDS", "help": "这一次最多等多久（默认 10 秒）"},
@@ -220,7 +230,7 @@ def read(source: str, reader: Reader = "cell") -> Header:
 
 HELP = f"""在格子的第一行说这一格的约定与等它的说法。
 
-    {PREFIX} [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+    {PREFIX} [--kernel KERNEL] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
 
 {options_help()}
 

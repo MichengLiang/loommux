@@ -95,13 +95,13 @@ CATALOG: dict[str, Event] = {
             ("kernel", "name", "ticket", "status", "seconds"),
             {"status": ("ok", "error", "cancelled", "lost")},
         ),
-        Event("kernel.created", INFO, "申请", ("kernel", "parent", "cwd", "door")),
+        Event("kernel.created", INFO, "申请", ("kernel", "description", "parent", "cwd", "door")),
         Event(
             "kernel.create_refused",
             INFO,
             "申请被拒",
-            ("kernel", "parent", "reason", "door"),
-            {"reason": ("name_taken", "slash_in_name", "no_parent")},
+            ("parent", "reason", "door"),
+            {"reason": ("no_parent",)},
         ),
         # 每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生；按下重启的那一刻另记 kernel.restarted，它带着门。
         Event("kernel.launched", INFO, "拉起", ("kernel", "launch", "pid", "python", "ipython", "seconds")),
@@ -246,11 +246,16 @@ class TerminalFormatter(logging.Formatter):
 
 
 class JsonFormatter(logging.Formatter):
-    """JSON 一行：kernel 往守护者交、以后的文件出口都用它；时间带时区，复盘按它跨天排序。"""
+    """JSON 一行：kernel 往守护者交、以后的文件出口都用它；时间带时区，复盘按它跨天排序。
 
-    def __init__(self, process: str) -> None:
+    ``daemon`` 是这是哪一次守护者，文件出口给它：号只在守护者的这一次里唯一，几次守护者的记录同在一个按天滚动的文件里，
+    复盘按它与号分组（:doc:`/explanation/logs`）。kernel 往守护者交的那一份不带：守护者读进来以后，由文件出口写上。
+    """
+
+    def __init__(self, process: str, daemon: str | None = None) -> None:
         super().__init__()
         self._process = process
+        self._daemon = daemon
 
     def format(self, record: logging.LogRecord) -> str:
         name, sentence, fields = _parts(record)
@@ -263,6 +268,8 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "fields": fields,
         }
+        if self._daemon is not None:
+            line["daemon"] = self._daemon
         if (trace := _traceback(self, record)) is not None:
             line["traceback"] = trace
         if dropped := getattr(record, "dropped", 0):

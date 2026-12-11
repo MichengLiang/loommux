@@ -8,13 +8,21 @@ import { expect, type APIRequestContext } from '@playwright/test'
 export const state = async (request: APIRequestContext, name: string) =>
   (await (await request.get(`/objects/${name}/snapshot`)).json()).state
 
-/** 起一个 kernel，等它空闲：创建之后它还要把解释器拉起来。 */
-export async function kernel(request: APIRequestContext, name: string) {
-  const created = await request.post('/objects/daemon/commands/create', { data: { name } })
+/** 申请一个 kernel，等它空闲，交回守护者发的号：创建之后它还要把解释器拉起来。 */
+export async function kernel(
+  request: APIRequestContext,
+  description: string,
+  parent?: string,
+): Promise<string> {
+  const created = await request.post('/objects/daemon/commands/create', {
+    data: parent === undefined ? { description } : { description, parent },
+  })
   expect(created.ok()).toBe(true)
+  const name = (await created.json()).value as string
   await expect
     .poll(async () => (await state(request, name)).status, { timeout: 30_000 })
     .toBe('idle')
+  return name
 }
 
 /** 交一格并等它跑完；格子号也等，别让下一格抢到前面去。 */

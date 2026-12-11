@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import anyio
 from anyio.abc import TaskGroup
 from fastmcp.server.dependencies import get_http_request
-from hypermorph import ObjectLife, ObjectNotFoundError, Runtime
+from hypermorph import ObjectNotFoundError, Runtime
 from mcp.server.streamable_http_manager import DEFAULT_SESSION_IDLE_TIMEOUT
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -20,28 +20,20 @@ SESSION_HEADER = "mcp-session-id"
 _log = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class Default:
-    """会话的默认：名字与那一生。同名重开的新一台不是它（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
-
-    name: str
-    # 打开着的对象总有一生；描述的类型为类与还没提交的打开留着 None。
-    life: ObjectLife | None
-
-
 @dataclass
 class _Session:
     """门为一个 MCP 会话记的东西，钥匙是请求头 ``Mcp-Session-Id``。"""
 
     # 那把钥匙本身：日志里 mcp.* 那几条凭它串起一个会话。
     key: str = ""
-    default: Default | None = None
+    # 默认那台的号。号不再发给别人，那一台回收以后默认不会落到另一台上（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+    default: str | None = None
     # 这个会话此刻开着几条 GET 流、有几个请求在跑；都是 0 满 30 分钟，MCP 的会话管理丢掉它，门里这一条随之删。
     streams: int = 0
     requests: int = 0
     quiet_since: float = field(default_factory=time.monotonic)
     # 此刻替它按住的那一台，与结束这次按住的取消域。按住的那一台不在了，任务自己结束，这一项留着，免得流重开时再按。
-    holding: tuple[Default, anyio.CancelScope] | None = None
+    holding: tuple[str, anyio.CancelScope] | None = None
 
 
 class Sessions:
@@ -98,18 +90,16 @@ class Sessions:
                     logs.event(_log, "mcp.session.forgotten", session=key, idle=round(now - session.quiet_since))
 
 
-async def _hold(runtime: Runtime, target: Default, scope: anyio.CancelScope) -> None:
+async def _hold(runtime: Runtime, target: str, scope: anyio.CancelScope) -> None:
     """替一个会话按住默认的那一台，直到被取消（流合上、换了默认、守护者收尾）或那一台结束。"""
 
     with scope:
         try:
-            # 默认的那一台已经不是这一生（回收了、同名又开了一台）：不按别人的那一台。
-            if runtime.describe(target.name).life != target.life:
-                return
+            runtime.describe(target)
         except ObjectNotFoundError:
             return
-        async with attending(runtime, target.name):
-            await until_gone(runtime, target.name)
+        async with attending(runtime, target):
+            await until_gone(runtime, target)
 
 
 class ObserveSessions:

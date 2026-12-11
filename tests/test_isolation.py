@@ -43,7 +43,7 @@ async def test_a_message_the_reader_cannot_translate_is_skipped(daemon: Any, cap
         await _works(a)
         await _works(b)
     assert [(fields["kernel"], fields["channel"], fields["msg_type"]) for fields in _events(caplog, "reader.skipped")] == [
-        ("a", "iopub", "stream")
+        ("1", "iopub", "stream")
     ]
     assert _events(caplog, "crash") == []
 
@@ -59,8 +59,7 @@ async def test_a_reader_that_breaks_ends_only_its_own_life(
     async with daemon() as hosted:
         b = await hosted.kernel("b")
         monkeypatch.setattr(supervision, "pump", broken)
-        await hosted.runtime.submit(hosted.keeper.create, "a", str(hosted.cwd))
-        a = await hosted.client.get("a")
+        a = await hosted.client.get((await hosted.runtime.submit(hosted.keeper.create, "a", str(hosted.cwd))).value)
         state = await _dead(a)
         assert "守护者读这一生的消息时出错（RuntimeError: 读者坏了）" in state["error"]
         await _works(b)
@@ -70,7 +69,7 @@ async def test_a_reader_that_breaks_ends_only_its_own_life(
         assert (await loommux.wait(a, loommux.is_idle, timeout=30)).reason == "reached"
         await _works(a)
     crashed = _events(caplog, "crash")
-    assert [(fields["kernel"], fields["launch"], fields["where"]) for fields in crashed] == [("a", 1, "读这一生的消息")]
+    assert [(fields["kernel"], fields["launch"], fields["where"]) for fields in crashed] == [(a.descriptor.object_id, 1, "读这一生的消息")]
 
 
 async def test_a_tending_that_breaks_ends_only_its_own_life(
@@ -79,7 +78,8 @@ async def test_a_tending_that_breaks_ends_only_its_own_life(
     real = KernelProcess.execute
 
     def execute(self: KernelProcess, source: str) -> str:
-        if self._name == "a":
+        # a 是这个守护者领的第一台：1 号。
+        if self._name == "1":
             raise RuntimeError("发不出去")
         return real(self, source)
 
@@ -95,4 +95,4 @@ async def test_a_tending_that_breaks_ends_only_its_own_life(
         await a.restart()
         assert (await loommux.wait(a, loommux.is_idle, timeout=30)).reason == "reached"
         await _works(a)
-    assert [(fields["kernel"], fields["where"]) for fields in _events(caplog, "crash")] == [("a", "看护它")]
+    assert [(fields["kernel"], fields["where"]) for fields in _events(caplog, "crash")] == [(a.descriptor.object_id, "看护它")]

@@ -114,6 +114,8 @@ def test_one_record_written_two_ways(caplog: pytest.LogCaptureFixture) -> None:
     ), line
 
     written = json.loads(logs.JsonFormatter("kernel build").format(record))
+    # kernel 往守护者交的那一份不带 daemon：守护者读进来以后，由文件出口写上。
+    assert "daemon" not in written
     assert written["event"] == "kernel.launched"
     assert written["process"] == "kernel build"
     assert written["level"] == "INFO"
@@ -317,7 +319,7 @@ async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(
     async with idle_kernel() as build:
         page = await loommux.cell(build, source, timeout=30)
         crashed = await _relayed(caplog, "线程 loommux probe")
-        assert (crashed.origin, crashed.fields["kernel"], crashed.levelno) == ("kernel build", "build", logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
+        assert (crashed.origin, crashed.fields["kernel"], crashed.levelno) == ("kernel 1", "1", logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
         assert "RuntimeError: loommux 的线程崩了" in str(crashed.exc_text)
         # 使用者的线程与日志是格子的内容：照旧在那一页上，不进守护者的日志。
         # 输出是终端原文：Python 3.13 给线程崩溃的回溯上不上色，看 kernel 进程的 fd 2 是不是终端（守护者在终端里起时就是）。
@@ -411,6 +413,8 @@ async def test_the_file_keeps_info_as_json_lines_while_the_terminal_says_less(tm
     assert by_event["daemon.config"]["fields"] == {"directory": str(home), "how": "named"}, lines
     assert by_event["daemon.listening"]["fields"]["url"] == address and by_event["daemon.listening"]["level"] == "INFO", lines
     assert "daemon.stopped" in by_event, lines
+    # 号只在守护者的这一次里唯一：文件里的每一条说出是哪一次（这一次守护进程起来的时刻），复盘按它与号分组；终端只属于这一次，不印它。
+    assert len({line["daemon"] for line in lines}) == 1 and datetime.fromisoformat(lines[0]["daemon"]).tzinfo is not None, lines
 
 
 @pytest.mark.integration
@@ -499,9 +503,9 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(idle_ke
         with pytest.raises(header.SaidTwiceError):
             await loommux.cell(build, "%%loommux --wait 5\n1", timeout=5)
         with pytest.raises(header.KernelMismatchError):
-            await loommux.cell(build, "%%loommux --kernel other\n1")
+            await loommux.cell(build, "%%loommux --kernel 2\n1")
     seen = [(name, _without_seconds(fields)) for name, fields in _requests(caplog)]
-    on_build = {"kernel": "build", "door": "protocol"}
+    on_build = {"kernel": "1", "door": "protocol"}
     assert seen == [
         (
             "cell.request",
@@ -580,26 +584,26 @@ async def test_the_doors_say_which_door_and_what_they_refused_themselves(
         async with doors.serving(hosted.runtime, app) as url:
             async with httpx.AsyncClient(trust_env=False, timeout=30) as http:
                 assert (await http.post(f"{url}/kernels/nope/cell", json={"source": "1"})).status_code == 404
-                assert (await http.post(f"{url}/kernels/build/cell", json={"source": "1"})).status_code == 200
+                assert (await http.post(f"{url}/kernels/1/cell", json={"source": "1"})).status_code == 200
             async with Client(StreamableHttpTransport(f"{url}/mcp/"), timeout=60) as session:
                 assert (await session.call_tool("look", {"source": "1"}, raise_on_error=False)).is_error
                 assert (await session.call_tool("cell", {"source": "%%loommux --wait\n1"}, raise_on_error=False)).is_error
-                await session.call_tool("use", {"name": "build"})
+                await session.call_tool("use", {"kernel": "1"})
                 await session.call_tool("look", {"source": "1"})
     seen = [(name, fields.get("door"), fields.get("kernel"), fields["outcome"], fields.get("reason")) for name, fields in _requests(caplog)]
     assert seen == [
         ("cell.request", "route", "nope", "refused", "missing"),
-        ("cell.request", "route", "build", "reached", None),
+        ("cell.request", "route", "1", "reached", None),
         ("look.request", "mcp", None, "refused", "no_default"),
         ("cell.request", "mcp", None, "refused", "header_syntax"),
-        ("look.request", "mcp", "build", "reached", None),
+        ("look.request", "mcp", "1", "reached", None),
     ]
     sessions = [(record.event, record.fields) for record in caplog.records if str(getattr(record, "event", "")).startswith("mcp.")]  # pyright: ignore[reportAttributeAccessIssue]
     [(opened, first), (chosen, default)] = sessions
     assert (opened, chosen, default) == (
         "mcp.session.opened",
         "mcp.default",
-        {"kernel": "build", "door": "mcp", "session": first["session"]},
+        {"kernel": "1", "door": "mcp", "session": first["session"]},
     )
 
 
@@ -608,7 +612,7 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
     caplog.set_level(logging.INFO)
     start = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
     async with Runtime() as runtime, runtime.object_group() as objects:
-        kernel = objects.open("build", Kernel(name="build", cwd="/work"))
+        kernel = objects.open("build", Kernel(identity="build", cwd="/work", description="测试"))
         await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None)
         ticket = (await runtime.submit(kernel.submit, "x = 1\nx")).value
         await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1, at=start))
@@ -646,13 +650,12 @@ async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: Any, caplo
     caplog.set_level(logging.INFO)
     async with daemon() as hosted:
         build = await hosted.kernel()
-        for name in ("build", "a/b"):
-            with pytest.raises(ValueError):
-                await hosted.runtime.submit(hosted.keeper.create, name, str(hosted.cwd))
+        with pytest.raises(ValueError):
+            await hosted.runtime.submit(hosted.keeper.create, "孤儿", str(hosted.cwd), "9")
         # 一页装不下的输出：画页的那一刻换成提示语，写 page.omitted。
         woke = await loommux.cell(build, "print('x' * 200_000)", timeout=30)
         assert "输出已省略" in repr(woke)
-        async with attending(hosted.runtime, "build"):
+        async with attending(hosted.runtime, "1"):
             pass
         pid = (await build.snapshot())["pid"]
         os.kill(pid, signal.SIGKILL)
@@ -662,12 +665,13 @@ async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: Any, caplo
     def first(name: str) -> dict[str, Any]:
         return next(fields for event, fields in events if event == name)
 
-    assert first("kernel.created") == {"kernel": "build", "parent": None, "cwd": str(hosted.cwd.resolve())}
-    assert [fields["reason"] for event, fields in events if event == "kernel.create_refused"] == ["name_taken", "slash_in_name"]
-    assert {key: first("kernel.launched")[key] for key in ("kernel", "launch")} == {"kernel": "build", "launch": 1}
+    assert first("kernel.created") == {"kernel": "1", "description": "build", "parent": None, "cwd": str(hosted.cwd.resolve())}
+    # 被拒的申请不占号：记下要放进哪一组与为什么，没有号。
+    assert [fields for event, fields in events if event == "kernel.create_refused"] == [{"parent": "9", "reason": "no_parent"}]
+    assert {key: first("kernel.launched")[key] for key in ("kernel", "launch")} == {"kernel": "1", "launch": 1}
     assert first("page.omitted")["ticket"] == "cell-1" and first("page.omitted")["where"] == "In [1]"
     assert [event for event, _ in events if event.startswith("presence.")] == ["presence.held", "presence.released"]
-    assert first("kernel.died") == {"kernel": "build", "launch": 1, "code": -signal.SIGKILL}
+    assert first("kernel.died") == {"kernel": "1", "launch": 1, "code": -signal.SIGKILL}
     # 收尾：开着的那一台由监督收掉，守护者说开始与收完。
     assert first("daemon.stopped") == {"kernels": 1}
     assert [event for event, _ in events if event.startswith("daemon.")] == ["daemon.stopping", "daemon.stopped"]

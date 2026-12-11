@@ -700,7 +700,7 @@ class _Overtaken:
 @asynccontextmanager
 async def _overtaken(library: Path, *, restart: bool = False) -> AsyncIterator[ObjectHandle[Any]]:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        kernel = objects.open("build", Kernel(name="build", cwd="/work"))
+        kernel = objects.open("build", Kernel(identity="build", cwd="/work", description="测试"))
         await runtime.submit(kernel._ready, 1, 4242, library, ("3.13", "9.0"), None)
         handle = await client.get("build")
         yield cast("ObjectHandle[Any]", _Overtaken(handle, runtime, kernel, library, restart=restart))
@@ -791,7 +791,7 @@ def test_an_alarm_is_said_in_one_place_or_defaults_to_ten_seconds() -> None:
 @asynccontextmanager
 async def _kernel() -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        kernel = objects.open("build", Kernel(name="build", cwd="/work"))
+        kernel = objects.open("build", Kernel(identity="build", cwd="/work", description="测试"))
         await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None)
         yield runtime, kernel, await client.get("build")
 
@@ -850,7 +850,7 @@ def test_wait_on_the_main_shell_waits_out_starting_and_restarting() -> None:
 
 async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        kernel = objects.open("build", Kernel(name="build", cwd="/work"))
+        kernel = objects.open("build", Kernel(identity="build", cwd="/work", description="测试"))
         handle = await client.get("build")
         woke = await waits_then(
             lambda: waiting.wait(handle, timeout=60, silence=60),

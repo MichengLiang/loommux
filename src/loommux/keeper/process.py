@@ -21,7 +21,7 @@ from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 from jupyter_client.manager import AsyncKernelManager
 
 from loommux.contract import logs
-from loommux.contract.names import LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, NAME_VARIABLE, URL_VARIABLE
+from loommux.contract.names import KERNEL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, URL_VARIABLE
 from loommux.platforms.keeper import Boundary, native
 
 _log = logging.getLogger(__name__)
@@ -87,7 +87,8 @@ class _OwnInterpreter(KernelSpecManager):
             f"--HistoryManager.hist_file={self._history}",
             *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
         ]
-        argv = native.enclose(make_ipkernel_cmd(extra_arguments=arguments), self._name)
+        # 号只在一个守护者里唯一：每天的、开发用的、测试起的守护者同时在跑时都有 1 号，标签带上守护者的进程号才认得出是哪一台。
+        argv = native.enclose(make_ipkernel_cmd(extra_arguments=arguments), f"{self._name} · 守护者 {os.getpid()}")
         return KernelSpec(argv=argv, display_name="loommux", language="python")
 
 
@@ -158,7 +159,7 @@ class KernelProcess:
 
     async def _spawn(self) -> None:
         # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
-        environment = {**os.environ, "PYTHONUNBUFFERED": "1", NAME_VARIABLE: self._name}
+        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._name}
         # 守护者可能就开在另一个守护者的 kernel 里：没有地址时也去掉继承来的那一个，这一生不连到祖辈那里去。
         environment.pop(URL_VARIABLE, None)
         if self._url is not None:

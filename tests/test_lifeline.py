@@ -65,7 +65,8 @@ def _leave_nothing(marks: Sequence[int], names: Sequence[str]) -> None:
 @pytest.mark.integration
 async def test_killing_the_daemon_leaves_no_life_behind(tmp_path: Path) -> None:
     busy, dead = (7341, 7342, 7343), (7351, 7352, 7353)
-    names = [f"lifeline-{os.getpid()}-{part}" for part in ("busy", "dead", "starting")]
+    # 三台 kernel 的 scope 标签：申请到号以后按守护进程的进程号填（procfs.label）；finally 收尾时用它。
+    names: list[str] = []
     slow = tmp_path / "slow.py"
     slow.write_text("import time\ntime.sleep(2)\n")
     command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path, startup=[slow])), "--announce"]
@@ -78,9 +79,9 @@ async def test_killing_the_daemon_leaves_no_life_behind(tmp_path: Path) -> None:
             # 回环地址直连：不读环境里的代理设置。
             async with httpx.AsyncClient(trust_env=False) as http, PythonClient.remote(address, client=http) as client:
                 daemon = await client.get("daemon")
-                for name in names[:2]:
-                    await daemon.create(name, str(tmp_path))
-                first, second = [await client.get(name) for name in names[:2]]
+                identities = [await daemon.create(part, str(tmp_path)) for part in ("busy", "dead")]
+                names.extend(procfs.label(identity, server.pid) for identity in identities)
+                first, second = [await client.get(identity) for identity in identities]
                 for kernel in (first, second):
                     assert (await loommux.wait(kernel, loommux.is_idle, timeout=30)).reason == "reached"
                 woke = await loommux.cell(first, "print(get_ipython().history_manager.hist_file)", timeout=30)
@@ -93,7 +94,7 @@ async def test_killing_the_daemon_leaves_no_life_behind(tmp_path: Path) -> None:
                 await first.submit("import time\ntime.sleep(300)")
                 woke = await loommux.wait(first, lambda state: state["cell"]["status"] == "running", timeout=30)
                 assert woke.reason == "reached", woke
-                await daemon.create(names[2], str(tmp_path))
+                names.append(procfs.label(await daemon.create("starting", str(tmp_path)), server.pid))
             await procfs.until(lambda: len(procfs.scopes(names)) == 3 and set(procfs.marked(busy + dead)) == set(busy + dead))
             server.kill()
             await server.wait()

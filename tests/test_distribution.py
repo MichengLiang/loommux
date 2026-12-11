@@ -118,11 +118,11 @@ def test_the_wheel_installs_outside_the_workbench_and_serves_a_cell(tmp_path: Pa
                     env=environment,
                 )
 
-            created = run("daemon", "create", "--name", "smoke")
-            assert created.returncode == 0 and json.loads(created.stdout) == {"value": None}, created.stderr
-            waited = run("wait", "smoke", "--wait", "60", "--silence", "60")
+            created = run("daemon", "create", "--description", "smoke")
+            assert created.returncode == 0 and json.loads(created.stdout) == {"value": "1"}, created.stderr
+            waited = run("wait", "1", "--wait", "60", "--silence", "60")
             assert waited.stdout == "kernel 空闲，这一生还没交过格子\n", (waited.stdout, waited.stderr, errors.read_text())
-            cell = run("cell", "smoke", stdin="print(6 * 7)\n")
+            cell = run("cell", "1", stdin="print(6 * 7)\n")
             assert cell.returncode == 0 and cell.stdout.splitlines()[1:] == ["42"], (cell.stdout, cell.stderr)
         finally:
             server.send_signal(signal.SIGINT)

@@ -170,28 +170,29 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
      - kernel 连回守护者的地址，托管时给的 ``url``（见“托管”）；拉起每一生时写进它的环境。None 时 kernel 里用不了
        ``Kernels``。标题“地址”
 
-``create(name: str, cwd: str | None = None, parent: str | None = None) -> None``
-   申请一个 kernel：当场在 Runtime 里打开 kernel 对象，状态 ``starting``，再由监督拉起进程。身份是 ``name``；给了
-   ``parent`` 时是 ``parent/name``，它放进 ``parent`` 那个 kernel 的组（见“一组 kernel”）。
+``create(description: str, cwd: str | None = None, parent: str | None = None) -> str``
+   申请一个 kernel，交回守护者发给它的号：当场在 Runtime 里打开 kernel 对象，状态 ``starting``，再由监督拉起进程。
+   顶层的号按申请的先后是 ``1``、``2``、``3``……；给了 ``parent`` 时号在 ``parent`` 名下另起，``7`` 的孩子是 ``7/1``、``7/2``……，
+   它放进 ``parent`` 那个 kernel 的组（见“一组 kernel”）。回收了的号不再发；发了号而那次事务没有提交，号也不再发：号唯一、
+   递增，不保证连续。号只在这个守护者里唯一，守护者再起来从 ``1`` 数。
+   ``description`` 是这台 kernel 在做什么：一行，不全是空白（``^[^\r\n]*\S[^\r\n]*$``），可以与别的 kernel 相同，不参与寻址；
+   它成为 kernel 对象的 ``description``。
    ``cwd`` 是 kernel 的工作目录，省略时取守护者此刻的工作目录；相对路径按守护者的工作目录解析。它成为 kernel 对象的
    ``start_dir`` 与最初的 ``cwd``。
-   三个参数的标题是“名字”“工作目录”与“放进哪一组”。
+   三个参数的标题是“描述”“工作目录”与“放进哪一组”。
 
-   * 身份已被占用（包括 ``daemon``、``board`` 与 ``presence``）时抛 ``NameTakenError``：``名字 build 已经在用``（组里的写完整身份，
-     ``名字 a/build 已经在用``）。
-   * ``name`` 里有 ``/`` 时抛 ``SlashInNameError``：``/`` 只由组生出来。
-   * ``parent`` 不是此刻打开着的 kernel（没有这个名字，或它是 ``daemon``、``board``、``presence``）时抛 ``NoParentError``：
-     ``没有叫 a 的 kernel，放不进它的组``；它正在回收时同样抛，``a 正在回收，放不进它的组``。
+   * ``parent`` 不是此刻打开着的 kernel（没有这个号，或它是 ``daemon``、``board``、``presence``）时抛 ``NoParentError``：
+     ``没有号为 9 的 kernel，放不进它的组``；它正在回收时同样抛，``7 正在回收，放不进它的组``。被拒的申请不占号。
+   * 描述不合（空的、全是空白、有换行）时 Runtime 照声明拒收（``PublicValueError``），也不占号。
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
 
 ### 一组 kernel
 
-* 身份就是组：``a/build`` 在 ``a`` 的组里，``a/build/x`` 在 ``a/build`` 的组里。不另记 ``parent`` 字段。访问一律用完整的
-  身份：句柄（``client.get("a/build")``）、命令行（``kernel a/build interrupt``）、路由（``POST /kernels/a/build/cell``）。
-* 子 kernel 在创建时记下父 kernel 是哪一生（目录项的 ``ObjectLife``），不进状态。守护者每读到一份目录，就对其中父 kernel
-  那一生已经不在的子 kernel 无条件 ``recycle()``（守卫拒收——已经在回收——就放下），一层层收下去。同名再开的父 kernel
-  是另一生，记着旧一生的孩子照样收。
+* 号就是组：``7/1`` 在 ``7`` 的组里，``7/1/1`` 在 ``7/1`` 的组里。不另记 ``parent`` 字段。访问一律用完整的
+  号：句柄（``client.get("7/1")``）、命令行（``kernel 7/1 interrupt``）、路由（``POST /kernels/7/1/cell``）。
+* 父 kernel 就是号去掉最后一节。守护者每读到一份目录，就对其中父 kernel 的号已经不在目录里的子 kernel 无条件 ``recycle()``
+  （守卫拒收——已经在回收——就放下），一层层收下去。号不再发给别人，目录里有那个号，就是它的那一个父亲。
 * 只在父 kernel 对象结束时连带：它重启、进程自己退出（``dead``）、没能启动（``failed``）时，孩子照常。
 * 连带回收不经过筛选与 ``seen``：父 kernel 已经不在，它的组随之结束。
 
@@ -239,7 +240,9 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 
 ## kernel 对象
 
-身份就是 kernel 的名字。全部 kernel 就是 Runtime 目录里除 ``daemon``、``board`` 与 ``presence`` 以外的对象。
+身份就是守护者发给它的号（见 ``daemon`` 的 ``create``）。全部 kernel 就是 Runtime 目录里除 ``daemon``、``board`` 与 ``presence`` 以外的对象。
+号写成十进制的数用 ``/`` 连起来（``[1-9][0-9]*`` 一节，组里的一节节接上）；格子头、门的路由、MCP 的工具与命令行在入口照这个写法核对，
+写的不是号时说 ``'<写的>' 不是 kernel 的号：kernel 用号寻址，写 7，组里的写 7/2``，不去目录里找。
 
 ### 状态
 
@@ -250,6 +253,9 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
    * - 字段
      - 类型
      - 含义
+   * - ``description``
+     - ``str``
+     - 这台 kernel 在做什么：申请时写下，一行；可以与别的 kernel 相同，不参与寻址。不写进环境
    * - ``status``
      - 见下表
      - 进程的此刻
@@ -303,7 +309,7 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
      - ``str | None``
      - 进程为什么起不来或为什么不在了
 
-每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：状态、工作目录、起始目录、进程号、Python、
+每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：描述、状态、工作目录、起始目录、进程号、Python、
 IPython、最近一格、第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、信箱、进程的问题。``watches`` 的键的标题是“名字”。``notices``
 与 ``mailbox`` 的每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 里字那一支标了文法 ``ansi``
 （终端输出，带着程序自己的颜色；检查器画不出字与图的并集，这三个字段在检查器里是原始的 JSON）；``Cell`` 的 ``source`` 标了文法 ``python``。
@@ -514,7 +520,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
      - 含义
    * - ``kernels``
      - ``dict[str, Row]``
-     - 按 kernel 名字，每个一行
+     - 按 kernel 的号，每个一行
    * - ``machine``
      - ``Machine | None``
      - 这台机器：守护者最近一轮读到的主机读数；还没读过时为 None
@@ -526,7 +532,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
   ``launch``（第几次拉起）；``cell``（最近一格的票号，还没交过格子时为 None）；``cell_status``（格子，取值与标题
   同格子的 ``status``）；``watching``（在跑的监视个数）；``touched``（最后操作）；``running``（在跑：前台一格在执行、
   最近一眼还没看完，或有运行中的监视。“在跑”只在这里判，筛选读它）。
-* 取自在场簿，按一家（身份的第一节相同的那些）：``attendees``（按住：这一家此刻开着的按住连接数之和）；``last_seen``
+* 取自在场簿，按一家（号的第一节相同的那些）：``attendees``（按住：这一家此刻开着的按住连接数之和）；``last_seen``
   （最后见到：这一家在场簿上最晚的 ``last_seen``；这一家没有一条时为 None，这一行在没声明的一组）。新开的一行从在场簿已有的
   那几条补上。
 * 读数：``memory_mib``（内存，单位 MiB：这一生的 cgroup 的工作集，即 ``memory.current`` 减去 ``memory.stat`` 的
@@ -546,7 +552,7 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 
 ``select(group: Group, condition: Filter) -> list[Pick]``
    只读命令（不改状态，不出版本）：此刻 ``group`` 这一组里合这个筛选的各行（见对象 ``daemon`` 的“筛选”），每一项是
-   ``{"name": …, "touched": …}``：名字，与回收时带上的那一刻（``recycle(seen=)``）。按钮上的字是“挑出合筛选的”，参数的标题是
+   ``{"kernel": …, "touched": …}``：号，与回收时带上的那一刻（``recycle(seen=)``）。按钮上的字是“挑出合筛选的”，参数的标题是
    “哪一组”与“筛选”。页面的“选中合筛选的”、命令行的 ``board select --group G --condition JSON`` 与回收器问的是同一条规则。
    对 ``undeclared`` 写了 ``away_minutes`` 时抛 ``AwayUndeclaredError``。
 
@@ -556,8 +562,8 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
 在场簿：使用者对守护者说“我还在，别收”的地方（``loommux/keeper/presence.py``）。身份固定为 ``presence``。它是给管理员的信号，
 不是正确性的合同：没有人声明时一切照旧，回收的 ``seen`` 不核它。声明不问是谁、怎么踩，两种：
 
-* 点一下：公开命令 ``heartbeat(name)``；
-* 按住：门上的 ``POST /kernels/{name}/attend``（见“门”），连接开着算一处。门与守护者同一个进程，开始与结束各向在场簿投一条
+* 点一下：公开命令 ``heartbeat(kernel)``；
+* 按住：门上的 ``POST /kernels/{kernel}/attend``（见“门”），连接开着算一处。门与守护者同一个进程，开始与结束各向在场簿投一条
   进程内的消息（``Arrived(name, token)``、``Left(name, token)``，``Runtime.send``）；对象协议上没有它们。
 
 .. list-table:: 状态
@@ -572,18 +578,18 @@ kernel 对象私下记着这一生里票号与格子号的对应（读者交来 
      - 每个声明过在场的 kernel 一条：``attendees``（按住：此刻开着的按住连接数）、``last_seen``（最后见到：最近一次点一下、
        按住开始或结束的墙上时刻）。没有那一条就是没人声明过：没有信号，不是人走了
 
-``heartbeat(name: str) -> None``
+``heartbeat(kernel: str) -> None``
    点一下：把这个 kernel 那一条的 ``last_seen`` 写成此刻（没有那一条时新开一条，``attendees`` 为 0）。按钮上的字是
    “我还在，别收”，参数的标题是“kernel”。说明建议半分钟一次。
 
-   * ``name`` 不是此刻开着的 kernel（没有这个名字，它是 ``daemon``、``board``、``presence``，或它正在回收）时抛
+   * ``kernel`` 不是此刻开着的 kernel（没有这个号，它是 ``daemon``、``board``、``presence``，或它正在回收）时抛
      ``NotAKernelError``（``ValueError`` 的子类，公开的错误），什么都不改。
 
-* 认不认得 ``name``，在命令与消息里同步地问守护者：此刻开着、不在回收的那个 kernel 是哪一生（``application._kernel_life``）。
-  刚申请的 kernel 马上认得。一条记着它属于哪一生；同名再开的新一生不继承旧的那一条。
+* 认不认得这个号，在命令与消息里同步地问守护者：它此刻是不是开着、不在回收的 kernel（``application._is_kernel``）。
+  刚申请的 kernel 马上认得。号不再发给别人，一条只记号，不记是哪一生。
 * 按住的消息：``Arrived`` 对此刻开着的 kernel 记下这个记号、写 ``last_seen``，否则不理；``Left`` 摘掉这个记号、写
-  ``last_seen``，不认识的记号不理（旧一生的连接迟到的“走了”落不到新一生上）。``attendees`` 是记号数。
-* 目录变了时（守护者把 ``Runtime.directory()`` 接到它的私有入口），记着的一生已经不是此刻那一生的，那一条删去。
+  ``last_seen``，不认识的记号不理（回收了的那一台的连接迟到的“走了”什么都不改）。``attendees`` 是记号数。
+* 目录变了时（守护者把 ``Runtime.directory()`` 接到它的私有入口），记着的号此刻已经不是开着、不在回收的 kernel 的，那一条删去。
 
 
 ## kernel 里
@@ -720,20 +726,20 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
 
 .. code-block:: python
 
-   b = await Kernels.create("b")          # 申请一个 kernel，交回它的句柄
-   build = await Kernels.get("build")     # 守护者目录里任何对象的句柄：kernel、daemon、board
-   Kernels.name                           # 这个 kernel 的名字
+   b = await Kernels.create("跑测试")      # 申请一个 kernel，交回它的句柄；号在 b.descriptor.object_id
+   build = await Kernels.get("7/1")        # 守护者目录里任何对象的句柄：kernel（写号）、daemon、board
+   Kernels.id                              # 这个 kernel 的号
 
-* ``name`` 取环境里的 ``LOOMMUX_KERNEL``，``url`` 取 ``LOOMMUX_URL``（没有时为 None），见“kernel 进程”。
-* 模块顶层只导入标准库。第一次 ``get`` 或 ``create`` 时才导入 Hypermorph，用 ``Workbench.connect(url, caller=name, http=…)``
+* ``id`` 取环境里的 ``LOOMMUX_KERNEL``，``url`` 取 ``LOOMMUX_URL``（没有时为 None），见“kernel 进程”。
+* 模块顶层只导入标准库。第一次 ``get`` 或 ``create`` 时才导入 Hypermorph，用 ``Workbench.connect(url, caller=id, http=…)``
   连上，连接池 ``trust_env=False``。只连一次：并发的第一次共用这一次；等它的那一位被取消只是它走开，连接照样建成；没连上
   （抛异常）时腾空，下一次用时再连。主壳、监视与子壳（看一眼）里都能用，第一次连可以发生在其中任何一处。
-* ``create(name, cwd=None, parent=None)``：``cwd`` 省略时取这个 kernel 的 ``os.getcwd()``，相对路径按它解析成绝对路径，连同
-  ``parent`` 交给 ``daemon`` 的 ``create``，再交回完整身份（``name`` 或 ``parent/name``）的句柄。放进自己的组写
-  ``parent=Kernels.name``。守护者拒收时抛同名的公开异常（``NameTakenError``、``SlashInNameError``、``NoParentError``）：通用
-  的句柄交来的是 ``RemoteCommandError``，按这几个共享的类型还原。
+* ``create(description, cwd=None, parent=None)``：``cwd`` 省略时取这个 kernel 的 ``os.getcwd()``，相对路径按它解析成绝对路径，连同
+  ``description``、``parent`` 交给 ``daemon`` 的 ``create``，再交回它发的号的句柄。放进自己的组写
+  ``parent=Kernels.id``。守护者拒收时抛同名的公开异常（``NoParentError``）：通用的句柄交来的是 ``RemoteCommandError``，
+  按这个共享的类型还原。
 * ``url`` 为 None 时，``get`` 与 ``create`` 抛 ``RuntimeError``，说清守护者没有交出地址、托管时怎样给。
-* 显示为两行：名字、地址与连没连上，以及怎样用。
+* 显示为两行：号、地址与连没连上，以及怎样用。
 
 环境（开机文件装进 kernel 的代码）对使用者说话用：
 
@@ -829,7 +835,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 这一节照 Linux 写（它是原文）；macOS 的译本与 Windows 留的口不同在哪里，见 :doc:`../explanation/platforms`。
 
-* 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <名字>"``，后接守护者的解释器运行
+* 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <号> · 守护者 <守护者的进程号>"``（号只在一个守护者里唯一，
+  几个守护者同时在跑时，进程号认出是哪一台），后接守护者的解释器运行
   ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.logs``、``--ext loommux.in_kernel.environment``、
   ``--ext loommux.in_kernel.watches``、``--ext loommux.in_kernel.wakeup``、``--ext loommux.in_kernel.underscore``、``--ext loommux.in_kernel.quiet``、
   ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.interrupt``、``--ext loommux.in_kernel.reply``、``--ext loommux.in_kernel.pager``、
@@ -854,7 +861,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ipykernel 在构造 shell 时改写的六项，kernel 里第一批扩展当场改回：``FORCE_COLOR``、``CLICOLOR_FORCE``、``CLICOLOR``、``TERM``
   与拉起时守护者交来的相同，那里没有的这里也没有；``PAGER``、``GIT_PAGER`` 是 ``cat``。开机文件在这之后执行，里面设的照旧作数
   （:ref:`子进程的环境：上不上色由程序定，分页写明`）。
-* 环境里还有守护者交给这一生的两样事实，拉起与重启时都写：``LOOMMUX_KERNEL`` 是这个 kernel 的名字；守护者有地址
+* 环境里还有守护者交给这一生的两样事实，拉起与重启时都写：``LOOMMUX_KERNEL`` 是这个 kernel 的号（描述会改，不写进环境）；守护者有地址
   （``daemon`` 的 ``url``）时 ``LOOMMUX_URL`` 是它，没有时从继承来的环境里去掉 ``LOOMMUX_URL``：守护者可能开在另一个
   守护者的 kernel 里，这一生不连到祖辈那里去。
 * 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除，来不及
@@ -954,12 +961,12 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: text
 
-   %%loommux [--kernel NAME] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+   %%loommux [--kernel KERNEL] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
 
 * 写在格子的第一行，一格只有一个；``SECONDS`` 是正数；``--watch`` 可以写几次，``NAME`` 是监视的名字。选项不缩写，
   不收位置参数；语法不对时报出哪里不对。
-* ``--kernel NAME`` 说这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``<父 kernel 的名字>/build``。别处已经指了名（IPython 的句柄、
-  路由的路径、命令行的 ``NAME``、对象命令所在的 kernel）时只核对：是同一台照常，不是就拒，原因是“``--kernel`` 写的是 X，
+* ``--kernel KERNEL`` 说这一格交给哪个 kernel，写它的号，组里的写完整的号，例如 ``7/2``；写的不是号就是语法不对，说出号怎样写。
+  别处已经指了名（IPython 的句柄、路由的路径、命令行的 ``KERNEL``、对象命令所在的 kernel）时只核对：是同一台照常，不是就拒，原因是“``--kernel`` 写的是 X，
   ……是 Y：两处指的不是同一台”。MCP 门照它挑 kernel（见“MCP 门”）。
 * 语法只在 ``loommux/contract/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``；kernel 里的
   ``loommux.in_kernel.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；命令行的 ``cell``、``look``、
@@ -1145,13 +1152,13 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - Hypermorph 的检查器
    * - ``/``、``/assets``
      - loommux 的页面（``browser`` 目录里的构建产物）；目录不存在时不挂
-   * - ``POST /kernels/{name}/cell``
+   * - ``POST /kernels/{kernel}/cell``
      - 交一格并等，交回醒来那一页
-   * - ``POST /kernels/{name}/look``
+   * - ``POST /kernels/{kernel}/look``
      - 看一眼并等，交回醒来那一页
-   * - ``POST /kernels/{name}/wait``
+   * - ``POST /kernels/{kernel}/wait``
      - 接着等主壳此刻的这一格或点名的监视，交回醒来那一页
-   * - ``POST /kernels/{name}/attend``
+   * - ``POST /kernels/{kernel}/attend``
      - 按住：连接开着，这个 kernel 所在的一家就算有人在（见“对象 ``presence``”）
    * - ``/mcp/``
      - MCP 门（给了 ``mcp`` 时才挂；见“MCP 门”）
@@ -1167,7 +1174,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 * ``200``，``text/plain; charset=utf-8``：醒来那一页，与 IPython 里 ``repr(await loommux.cell(...))`` 逐字相同（终端那一页，
   图处是占位符）。
-* ``404``：没有叫这个名字的 kernel。``{name}`` 收下整段身份，组里的写 ``/kernels/a/build/cell``。
+* ``404``：没有这个号的 kernel（``没有号为 9 的 kernel``），或写的不是号（``'build' 不是 kernel 的号：……``）。``{kernel}``
+  收下整段号，组里的写 ``/kernels/7/1/cell``。
 * ``409``：kernel 此刻不能交（守卫的原因，例如正在执行另一格），正文是原因。
 * ``422``：请求体不对，或格子头的语法不对、同一个说法两处都说了、格子头的 ``--kernel`` 指的不是路径里的这一台（``ValueError``
   的原话）。这时什么都不交。
@@ -1182,15 +1190,15 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。
 
-``POST /kernels/{name}/attend`` 没有请求体。回答：
+``POST /kernels/{kernel}/attend`` 没有请求体。回答：
 
-* ``404``：没有叫这个名字的 kernel（``daemon``、``board``、``presence`` 也是 404），正文是原因。
+* ``404``：没有这个号的 kernel，或写的不是号（``daemon``、``board``、``presence`` 也是 404），正文是原因。
 * ``409``：它正在回收，正文是原因。
 * ``200``，``text/event-stream; charset=utf-8``，``Cache-Control: no-cache``，没有 ``Content-Length``：连接开着的整段就是
-  一次按住。回应开始时门给它取一个记号，向在场簿投 ``Arrived(name, 记号)``，然后写一条
-  ``event: attending``（``data:`` 是一句“按住 NAME：……”）。kernel 开始回收或对象结束时写一条 ``event: ended``，``data:``
-  是原因（“kernel NAME 被回收了，按住随之结束”或“kernel NAME 不在了，按住随之结束”），然后结束回应。中间不写心跳。
-* 连接断开、``ended`` 写完、或出错，门都在同一处投 ``Left(name, 记号)``；在场簿已经删了那一条、或守护者正在关时不投。
+  一次按住。回应开始时门给它取一个记号，向在场簿投 ``Arrived(号, 记号)``，然后写一条
+  ``event: attending``（``data:`` 是一句“按住 KERNEL：……”）。kernel 开始回收或对象结束时写一条 ``event: ended``，``data:``
+  是原因（“kernel KERNEL 被回收了，按住随之结束”或“kernel KERNEL 不在了，按住随之结束”），然后结束回应。中间不写心跳。
+* 连接断开、``ended`` 写完、或出错，门都在同一处投 ``Left(号, 记号)``；在场簿已经删了那一条、或守护者正在关时不投。
 
 
 ## 命令行
@@ -1207,11 +1215,11 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    loommux [--url URL] [--caller NAME] daemon {create,set-recycle-when,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] board {select,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
-   loommux [--url URL] [--caller NAME] kernel NAME {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
-   loommux [--url URL] cell NAME [--source TEXT] [--kernel NAME] [--full-output] [--wait S] [--silence S] [--watch W]...
-   loommux [--url URL] look NAME [--source TEXT] [--kernel NAME] [--full-output] [--wait S] [--silence S]
-   loommux [--url URL] wait NAME [--kernel NAME] [--watch W]... [--wait S] [--silence S]
-   loommux [--url URL] attend NAME
+   loommux [--url URL] [--caller NAME] kernel KERNEL {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
+   loommux [--url URL] cell KERNEL [--source TEXT] [--kernel KERNEL] [--full-output] [--wait S] [--silence S] [--watch W]...
+   loommux [--url URL] look KERNEL [--source TEXT] [--kernel KERNEL] [--full-output] [--wait S] [--silence S]
+   loommux [--url URL] wait KERNEL [--kernel KERNEL] [--watch W]... [--wait S] [--silence S]
+   loommux [--url URL] attend KERNEL
 
 * ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。走到它时才导入 ``loommux.serving``，选项与
   帮助由那里的解析器给出。
@@ -1220,27 +1228,29 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   的 ``host``、``port``（通配地址换成回环）；再没有是 ``http://127.0.0.1:8811``。那份 ``config.py`` 不成立、或它的 ``port`` 是 0
   时，原因一行写到 stderr，以 1 退出，什么都不连。``--caller``：连接的署名，
   默认取 ``LOOMMUX_KERNEL``，没有时不署名。守护者拉起每一生时写这两个变量（见“kernel 进程”），所以在 kernel 里起的
-  命令行连托管它的守护者、署这个 kernel 的名字；命令行上写了的以写的为准。
+  命令行连托管它的守护者、署这个 kernel 的号；命令行上写了的以写的为准。
   环境里有 ``LOOMMUX_KERNEL`` 而没有 ``LOOMMUX_URL``（这个 kernel 的守护者没有交出地址）、命令行上又没写 ``--url`` 时，
   不读配置目录，也不退回 ``http://127.0.0.1:8811``：选好命令以后、连任何地址之前，把原因一行写到 stderr，以 1 退出，什么都不连、不交。
   空的环境变量当作没设。帮助不连，也不判它。
-* ``daemon``、``board``、``presence``、``kernel NAME``：Hypermorph 的一次性终端投影（``OneShotProjection``）从 ``Daemon``、看板、
+* ``daemon``、``board``、``presence``、``kernel KERNEL``：Hypermorph 的一次性终端投影（``OneShotProjection``）从 ``Daemon``、看板、
   在场簿、``Kernel``
   的描述投出的命令组，子命令、参数、帮助、输入写法、stdout（一行 JSON）、诊断与退出码都照 Hypermorph 的“一次性的终端投影”：
   一条命令取一次描述核对契约，再打一次逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。
-  ``kernel`` 一组的位置参数 ``NAME`` 是 kernel 的名字，对象身份就是它。
-* ``cell``、``look``、``wait``：打门上的 ``POST /kernels/{NAME}/cell``、``/look``、``/wait``（见“门”），请求体是选项解析出的
+  ``kernel`` 一组的位置参数 ``KERNEL`` 是 kernel 的号，对象身份就是它。``daemon create --description TEXT`` 把发出的号写在
+  stdout 的那一行 JSON 里（``{"value": "7"}``）。``cell``、``look``、``wait``、``attend``、``kernel`` 的 ``KERNEL`` 在本地照号的写法核对，
+  写的不是号是用法错（2），什么都不连。
+* ``cell``、``look``、``wait``：打门上的 ``POST /kernels/{KERNEL}/cell``、``/look``、``/wait``（见“门”），请求体是选项解析出的
   说法与 ``--source``（不给时从 stdin 读到底），把门交回的那一页原样写到 stdout（与 IPython 里显示的 ``Wakeup`` 逐字相同），
   以 0 退出，不论醒来的原因。``--source`` 以外的选项不由命令声明，原样交给格子头的解析器（见“格子头”）；源码第一行也写了
-  格子头、同一个说法两处都说了时，门照同名函数的规矩回 422。是哪个 kernel 由 ``NAME`` 说，每次说全；选项或源码的格子头
+  格子头、同一个说法两处都说了时，门照同名函数的规矩回 422。是哪个 kernel 由 ``KERNEL`` 说，每次说全；选项或源码的格子头
   写了 ``--kernel``，只核对是不是同一台：选项里的在本地核，格子头里的由门核（422）。帮助是同名函数的 docstring（首行是
   短帮助），后面接格子头解析器上各选项的说明。
-* 拿不到那一页时，stdout 什么都不写：选项的语法不对或 ``--kernel`` 不是 ``NAME``（本地解析）、源码的格子头不对或同一个
+* 拿不到那一页时，stdout 什么都不写：``KERNEL`` 不是号、选项的语法不对或 ``--kernel`` 不是 ``KERNEL``（本地解析）、源码的格子头不对或同一个
   说法两处都说了或 ``--kernel`` 指的是另一台（门回 422），
   退出码 2，原因一行写到 stderr；没有这个 kernel（404）、守卫拒收（409，例如正在执行另一格），1，门交回的原因写到 stderr；
   连不上、回答没到，1，Ctrl+C 只结束这次观察、不中断 kernel，130，这两样的诊断照一次性投影的合同写成 stderr 一行 JSON；
   在没有地址的 kernel 里没写 ``--url``，1。
-* ``attend``：按住门上的 ``POST /kernels/{NAME}/attend``（见“门”），常驻。按住开始时把 ``attending`` 的那一句写到 stdout，
+* ``attend``：按住门上的 ``POST /kernels/{KERNEL}/attend``（见“门”），常驻。按住开始时把 ``attending`` 的那一句写到 stdout，
   之后一直开着：Ctrl+C 以 130 退出，被杀照进程的规矩；kernel 被回收、守护者断开时把原因一行写到 stderr，以 1 退出。没有这个
   kernel、它正在回收（404、409），门交回的原因写到 stderr，1；连不上，“连不上 URL：原因”一行写到 stderr，1。它用标准库
   读事件流，不导入完整的客户端；帮助是命令自己的说明，离线可读。
@@ -1263,49 +1273,52 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
 
    * - 工具
      - 做什么，交回什么
-   * - ``use(name=None, create=False, cwd=None, parent=None)``
-     - 没有 ``create`` 却给了 ``cwd`` 或 ``parent``（给不给 ``name`` 都一样）：拒收，``cwd 与 parent 只在申请时说：申请写
-       use(name="描述这次任务的一个短语", create=true)，再加上它们``。不给 ``name``：有默认时交回 ``默认：NAME（状态）。……``，
+   * - ``use(kernel=None, create=False, description=None, cwd=None, parent=None)``
+     - ``create`` 时写了 ``kernel``：拒收，``申请时不写 kernel：号由守护者发，交回的第一句就是它。申请写 use(create=true,
+       description="这台 kernel 在做什么，一行")``；``create`` 时没写 ``description``：拒收，``申请要写这台 kernel 在做什么：……``。
+       没有 ``create`` 却给了 ``description``、``cwd`` 或 ``parent``（给不给 ``kernel`` 都一样）：拒收，``description、cwd 与 parent
+       只在申请时说：申请写 use(create=true, description="这台 kernel 在做什么，一行")，再加上它们``。什么都不写：有默认时交回
+       ``默认 KERNEL：描述（状态）。……``，
        空一行接开场白，与下面换到它时同一段（不等它启动好）；还没有默认时交回 ``还没有默认：申请一台，
-       use(name="描述这次任务的一个短语", create=true)；要开在你的项目里，写上 cwd。``；默认的那一台已经不在了时交回
-       ``默认的那一台（NAME）已经不在了，先 use``。这三样都不是拒绝。给了 ``name``：
-       ``create`` 时照 ``daemon`` 的 ``create(name, cwd, parent)`` 申请，身份是 ``parent/name``；把它（名字与那一生）设为这个会话的
-       默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了NAME（状态）。……`` 或 ``设为默认：NAME（状态）。……``，
+       use(create=true, description="这台 kernel 在做什么，一行")；要开在你的项目里，写上 cwd。``；默认的那一台已经不在了时交回
+       ``默认的那一台（KERNEL）已经不在了，先 use``。这三样都不是拒绝。
+       ``create`` 时照 ``daemon`` 的 ``create(description, cwd, parent)`` 申请，号由守护者发；只写了 ``kernel`` 时取那一台。
+       把它的号设为这个会话的默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了 KERNEL：描述（状态）。……`` 或
+       ``设为默认 KERNEL：描述（状态）。……``，
        空一行接开场白：``Python 3.13.16 · IPython 9.19.1``（``python`` 为 None 时没有这一行）、``解释器    <daemon 的 python>``、
        ``工作目录  <cwd>``，``cwd`` 与 ``start_dir`` 不同时后面接 ``（开在 <start_dir>，重启回到那里）``
    * - ``cell(source)``、``look(source)``
      - 交给格子头 ``--kernel`` 指的那一台，不写时交给会话的默认；照 ``loommux.cell``、``look`` 交并等，交回醒来那一页，
        照 ``Wakeup.blocks()`` 的块交出：文字块是 ``TextContent``，图是 ``ImageContent``（``data`` 是 base64 原样，``mimeType``
-       是挑中的那一种），按先后；没有图时只有一个文字块，与 ``POST /kernels/{name}/cell``、``/look`` 交回的逐字相同。说法都写在
+       是挑中的那一种），按先后；没有图时只有一个文字块，与 ``POST /kernels/{kernel}/cell``、``/look`` 交回的逐字相同。说法都写在
        格子头里（见“格子头”）
    * - ``wait(kernel=None, watches=[], timeout=None, silence=None)``
-     - 照 ``POST /kernels/{name}/wait`` 接着等，参数同它的请求体，``kernel`` 不写时是会话的默认；交回醒来那一页，照块交出，同上
+     - 照 ``POST /kernels/{kernel}/wait`` 接着等，参数同它的请求体，``kernel`` 不写时是会话的默认；交回醒来那一页，照块交出，同上
    * - ``interrupt(kernel=None)``、``restart(kernel=None)``、``recycle(kernel=None)``
-     - 按 kernel 对象的同名命令（``recycle`` 不带 ``seen``）；交回 ``中断了 NAME 正在执行的那一格``、``NAME 在重启``、
-       ``NAME 在回收``
+     - 按 kernel 对象的同名命令（``recycle`` 不带 ``seen``）；交回 ``中断了 KERNEL 正在执行的那一格``、``KERNEL 在重启``、
+       ``KERNEL 在回收``
 
 ``cell``、``look``、``wait`` 在工具的 ``_meta`` 里声明 ``anthropic/maxResultSizeChars: 200000``；返回注解是内容块的列表，所以
 没有 ``outputSchema`` 与 ``structuredContent``，图的 base64 只交一次。
 
 拒绝交回 ``isError``，内容是一句原因，什么都不交：
 
-* 没有这个 kernel：``没有叫 NAME 的 kernel``（与门的 404 同一句）；守卫拒收、格子头不对：门的 409、422 交回的那一句。
+* 没有这个 kernel 或写的不是号：与门的 404 同一句；格子头里 ``--kernel`` 写的不是号是格子头不对；守卫拒收、格子头不对：门的 409、422 交回的那一句。
   ``cell``、``look`` 只收一段源码、交给 ``--kernel`` 指的那一台，所以门上“同一个说法两处都说了”“``--kernel`` 指的不是交到的
   那一台”这两种拒绝从这里到不了。
 * 没写 kernel、会话也没有默认：``这个会话还没有默认，格子头也没写 --kernel：先 use``。
-* 默认的那一台已经不是记下的那一生（回收了，或同名又开了一台）：``默认的那一台（NAME）已经不在了，先 use``。
-* ``use`` 设的那一台正在回收：``kernel NAME 正在回收，设不成默认``；没写 ``create`` 却给了 ``cwd`` 或 ``parent``：
-  ``cwd 与 parent 只在申请时说：要新申请写 create=true``；申请被拒：``daemon`` 的 ``create`` 的原话（名字已在用、名字里有
-  ``/``、没有这个父 kernel）。
+* 默认的那一台已经不在了（回收了）：``默认的那一台（KERNEL）已经不在了，先 use``。号不再发给别人，默认不会落到另一台上。
+* ``use`` 设的那一台正在回收：``kernel KERNEL 正在回收，设不成默认``；申请被拒：``daemon`` 的 ``create`` 的原话（没有这个父 kernel、
+  描述不合）。
 
 会话的默认记在 MCP 门里，按请求头 ``Mcp-Session-Id`` 一条，守护者与在场簿都不记它：别的会话、命令行与 IPython 照样用这台
 kernel，几个会话把同一台设成默认也一样。一条在这个会话既没有请求在跑、也没有流开着满 30 分钟（MCP 的会话管理丢掉会话的
 条件）时删掉；MCP 门每次进入都从空开始。
 
 按住：门在 ASGI 那一层看带 ``Mcp-Session-Id`` 的 ``GET``，回应以 ``200`` 与 ``text/event-stream`` 开始算一条流开，回应结束算合。
-这个会话有流开着、又有默认时，MCP 门按住默认的那一台，与 ``POST /kernels/{name}/attend`` 同一个动作（向在场簿投
+这个会话有流开着、又有默认时，MCP 门按住默认的那一台，与 ``POST /kernels/{kernel}/attend`` 同一个动作（向在场簿投
 ``Arrived``、结束时投 ``Left``，见“门”）；换默认时松开旧的、按住新的，流都合上时松开，那一台开始回收或结束时按住随之结束，
-默认记下的那一生已经不在时不按。格子头写 ``--kernel`` 交给别的 kernel 不按住它。守护者收尾时先结束各个会话与它们的流，
+默认的那一台已经不在时不按。格子头写 ``--kernel`` 交给别的 kernel 不按住它。守护者收尾时先结束各个会话与它们的流，
 松开全部按住，再收 kernel。
 
 

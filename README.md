@@ -3,7 +3,7 @@
 [![CI](https://github.com/MichengLiang/loommux/actions/workflows/ci.yml/badge.svg)](https://github.com/MichengLiang/loommux/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/loommux.svg)](https://pypi.org/project/loommux/)
 
-IPython 的 Agent 前端：人在 IPython 前看得见、摸得着的，经工具调用干活的 Agent 也拿得到。一个守护者按名字拉起与收掉
+IPython 的 Agent 前端：人在 IPython 前看得见、摸得着的，经工具调用干活的 Agent 也拿得到。一个守护者按号拉起与收掉
 IPython kernel，Agent 经 MCP、命令行或 Python 句柄交格子、看一眼、接着等；建在 Hypermorph 上。
 
 0.5 是一次不兼容的重写（[CHANGELOG](https://github.com/MichengLiang/loommux/blob/main/CHANGELOG.md)）。0.4.0 及以前（同步的
@@ -44,9 +44,9 @@ MCP 门。用它有三种方式，能力是同一份，交回的醒来那一页�
   （[command-line.rst](https://github.com/MichengLiang/loommux/blob/main/docs/how-to/command-line.rst)）：
 
   ```bash
-  loommux daemon create --name build --cwd /path/to/project
-  loommux wait build
-  loommux cell build --source 'print(6 * 7)'
+  loommux daemon create --description "跑测试" --cwd /path/to/project   # {"value": "1"}：守护者发的号
+  loommux wait 1
+  loommux cell 1 --source 'print(6 * 7)'
   ```
 
 - 在 IPython 里：守护者交给 Hypermorph 的 Workbench 托管，用 Python 句柄

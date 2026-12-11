@@ -16,7 +16,7 @@ async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(tmp_path: 
     async with daemon() as hosted:
         runtime = hosted.runtime
         build = await hosted.kernel()
-        before = await runtime.snapshot("build")
+        before = await runtime.snapshot("1")
 
         submit: Callable[..., Any] = Kernel.submit
 
@@ -29,7 +29,7 @@ async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(tmp_path: 
         with pytest.raises(Exception, match="pid"):
             await build.submit("open('touched', 'w').close()")
         monkeypatch.undo()
-        after = await runtime.snapshot("build")
+        after = await runtime.snapshot("1")
         assert (after.version, after["status"], after["cell"]) == (before.version, "idle", None)
 
         woke = await loommux.cell(build, "print('after')", timeout=30)

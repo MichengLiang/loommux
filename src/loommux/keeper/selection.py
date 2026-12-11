@@ -47,9 +47,9 @@ class Filter(TypedDict):
 
 
 class Pick(TypedDict):
-    """合筛选的一行：它的名字，与回收时带上的那一刻（``recycle(seen=)``）。"""
+    """合筛选的一行：它的号，与回收时带上的那一刻（``recycle(seen=)``）。"""
 
-    name: Annotated[str, Title("kernel")]
+    kernel: Annotated[str, Title("kernel")]
     touched: Annotated[datetime, Title("最后操作")]
 
 
@@ -171,7 +171,7 @@ def matching(sights: Mapping[str, Sight], group: Group, condition: Filter, now: 
         tree = _tree(sights, name)
         due = _due(tree, condition)
         if _apart_from_time(tree, condition) and (due is None or due <= now):
-            picks.append(Pick(name=name, touched=sights[name].touched))
+            picks.append(Pick(kernel=name, touched=sights[name].touched))
     return picks
 
 

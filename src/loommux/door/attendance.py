@@ -28,7 +28,7 @@ async def attending(runtime: Runtime, name: str) -> AsyncIterator[None]:
     调用的一方先确认 ``name`` 是一个不在回收中的 kernel；在场簿只认 kernel 此刻的那一生。
     """
 
-    # 每次按住一个自己的记号：走的时候只摘这一个，同名再开的新一生不受旧按住迟到的“走了”影响。
+    # 每次按住一个自己的记号：走的时候只摘这一个，同一台上别人的按住不受这一位迟到的“走了”影响。
     token = uuid.uuid4().hex
     runtime.send(PRESENCE_ID, Arrived(name, token))
     # 心跳不记，只记按住的开与合：复盘“为什么没被自动回收”看它。

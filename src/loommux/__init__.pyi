@@ -10,11 +10,9 @@ from . import platforms as platforms
 from . import serving as serving
 from .contract.config import init as init
 from .contract.refusals import AwayUndeclaredError as AwayUndeclaredError
-from .contract.refusals import NameTakenError as NameTakenError
 from .contract.refusals import NoParentError as NoParentError
 from .contract.refusals import NotAKernelError as NotAKernelError
 from .contract.refusals import OperatedSinceError as OperatedSinceError
-from .contract.refusals import SlashInNameError as SlashInNameError
 from .contract.refusals import TimelessPolicyError as TimelessPolicyError
 from .door.app import create_app as create_app
 from .door.mcp.door import McpDoor as McpDoor

@@ -36,16 +36,8 @@ def refused(reason: str) -> dict[str, str]:
     return {}
 
 
-class NameTakenError(ValueError):
-    """这个名字已经有一个对象在用。"""
-
-
-class SlashInNameError(ValueError):
-    """名字里有 ``/``：``/`` 只由组生出来（``a/build`` 是在 a 下面开 build），名字自己不能带。"""
-
-
 class NoParentError(ValueError):
-    """要放进的组不在：没有这个名字的 kernel，或它正在回收。"""
+    """要放进的组不在：没有这个号的 kernel，或它正在回收。"""
 
 
 class TimelessPolicyError(ValueError):
@@ -57,7 +49,7 @@ class AwayUndeclaredError(ValueError):
 
 
 class NotAKernelError(ValueError):
-    """要声明在场的不是此刻开着的 kernel：没有这个名字，它是守护者、看板或在场簿，或它正在回收。"""
+    """要声明在场的不是此刻开着的 kernel：没有这个号，它是守护者、看板或在场簿，或它正在回收。"""
 
 
 class OperatedSinceError(ValueError):

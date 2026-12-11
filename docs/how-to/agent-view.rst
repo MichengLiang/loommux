@@ -19,7 +19,7 @@
 
 .. code-block:: sh
 
-   curl -s -X POST http://127.0.0.1:8811/kernels/build/cell \
+   curl -s -X POST http://127.0.0.1:8811/kernels/1/cell \
         -H 'content-type: application/json' \
         -d '{"source": "for i in range(5000): print(i)"}'
 
@@ -27,7 +27,7 @@
 ``timeout``、``silence``；``/look`` 没有 ``watches``。这几样也可以写在 ``source`` 第一行的格子头里，同一个说法只在一处说。
 ``/wait`` 接着等主壳此刻的这一格，或点名的监视：字段是 ``watches``、``timeout``、``silence``。
 
-* ``404``：没有叫这个名字的 kernel（``daemon``、``board`` 不是 kernel）。
+* ``404``：没有这个号的 kernel，或写的不是号（``daemon``、``board`` 不是 kernel）。
 * ``409``：kernel 此刻不能交，正文是原因，例如哪一格正在执行。
 * ``422``：请求体不对，或格子头写错、同一个说法两处都说了；这时什么都不交。
 
@@ -37,7 +37,7 @@
 
 .. code-block:: sh
 
-   curl -s http://127.0.0.1:8811/objects/build/snapshot
+   curl -s http://127.0.0.1:8811/objects/1/snapshot
 
 快照里 ``output`` 是最近一格的原文，整段，带着程序写的颜色。之前的格子在这一生的历史里：``history`` 命令，或 kernel 里的
 ``Outputs[n]``（见“看一眼、翻历史、读输出”）。

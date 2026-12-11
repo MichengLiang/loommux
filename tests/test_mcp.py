@@ -26,7 +26,7 @@ from keepers import nobody_stops
 import loommux
 from loommux.contract.names import DAEMON_ID, PRESENCE_ID
 from loommux.door.mcp import tools as mcp_tools
-from loommux.door.mcp.sessions import Default, Sessions
+from loommux.door.mcp.sessions import Sessions
 from loommux.keeper.kernel import Kernel
 from loommux.keeper.presence import Arrived, Left, Presence
 from loommux.observer import waiting
@@ -115,16 +115,19 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert set(tools["wait"].inputSchema["properties"]) == {"kernel", "watches", "timeout", "silence"}
 
         assert await _call(session, "cell", source="1") == (True, "这个会话还没有默认，格子头也没写 --kernel：先 use")
-        # 不给名字只说这个会话自己；还没有默认时说申请的写法。只写了 cwd 是一次没写全的申请，拒收（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
-        apply = 'use(name="描述这次任务的一个短语", create=true)'
+        # 什么都不写只说这个会话自己；还没有默认时说申请的写法。只写了 cwd 是一次没写全的申请，拒收（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+        apply = 'use(create=true, description="这台 kernel 在做什么，一行")'
+        unfinished = f"description、cwd 与 parent 只在申请时说：申请写 {apply}，再加上它们"
         assert await _call(session, "use") == (False, f"还没有默认：申请一台，{apply}；要开在你的项目里，写上 cwd。")
-        assert await _call(session, "use", cwd=str(tmp_path)) == (True, f"cwd 与 parent 只在申请时说：申请写 {apply}，再加上它们")
+        assert await _call(session, "use", cwd=str(tmp_path)) == (True, unfinished)
+        assert await _call(session, "use", description="main") == (True, unfinished)
+        assert await _call(session, "use", create=True, cwd=str(tmp_path)) == (True, f"申请要写这台 kernel 在做什么：{apply}")
 
-        refused, said = await _call(session, "use", name="main", create=True, cwd=str(tmp_path))
+        refused, said = await _call(session, "use", create=True, description="main", cwd=str(tmp_path))
         # 换到一台 kernel，说一遍开场白：版本、解释器（守护者的）、此刻的工作目录（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
         opening = [f"Python {platform.python_version()} · IPython {IPython.__version__}", f"解释器    {sys.executable}"]
         assert not refused and said.splitlines() == [
-            "申请了main（idle）。这个会话的 cell、look、wait 不写 --kernel 时交给它。",
+            "申请了 1：main（idle）。这个会话的 cell、look、wait 不写 --kernel 时交给它。",
             "",
             *opening,
             f"工作目录  {tmp_path}",
@@ -154,12 +157,12 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
 
         # 接上一台 %cd 过的：开场白说此刻在哪，以及重启回到哪里。没能启动的一台没有版本那一行。
         assert not (await _call(session, "cell", source="%cd /"))[0]
-        refused, said = await _call(session, "use", name="main")
+        refused, said = await _call(session, "use", kernel="1")
         assert not refused and said.splitlines()[2:] == [*opening, f"工作目录  /（开在 {tmp_path}，重启回到那里）"], said
-        refused, said = await _call(session, "use", name="broken", create=True, cwd=str(tmp_path / "nowhere"))
+        refused, said = await _call(session, "use", create=True, description="broken", cwd=str(tmp_path / "nowhere"))
         assert (
             not refused
-            and said.startswith("申请了broken（failed")
+            and said.startswith("申请了 2：broken（failed")
             and said.splitlines()[-2:]
             == [
                 opening[1],
@@ -167,12 +170,12 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
             ]
         ), said
         assert not any(line.startswith("Python ") for line in said.splitlines()), said
-        assert not (await _call(session, "use", name="main"))[0]
+        assert not (await _call(session, "use", kernel="1"))[0]
 
         # 申请一个孩子，默认随之换到孩子；往主 kernel 交一格写 --kernel，不换默认。
-        refused, said = await _call(session, "use", name="kid", create=True, parent="main")
-        assert not refused and said.startswith("申请了main/kid（idle"), said
-        refused, page = await _call(session, "cell", source="%%loommux --kernel main\nprint(In[1])")
+        refused, said = await _call(session, "use", create=True, description="kid", parent="1")
+        assert not refused and said.startswith("申请了 1/1：kid（idle"), said
+        refused, page = await _call(session, "cell", source="%%loommux --kernel 1\nprint(In[1])")
         assert not refused and page.splitlines()[1:] == ["print(1)"], page
         refused, page = await _call(session, "cell", source="print('kid')")
         assert not refused and re.match(r"In \[1\]", page) and page.splitlines()[1:] == ["kid"], page
@@ -180,29 +183,37 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         # 问一句此刻的默认：与换到它时同一段，守护者别的 kernel 不在里面。
         refused, said = await _call(session, "use")
         assert not refused and said.splitlines()[:-1] == [
-            "默认：main/kid（idle）。这个会话的 cell、look、wait 不写 --kernel 时交给它。",
+            "默认 1/1：kid（idle）。这个会话的 cell、look、wait 不写 --kernel 时交给它。",
             "",
             *opening,
         ], said
         assert said.splitlines()[-1].startswith("工作目录  "), said
 
-        assert await _call(session, "cell", source="%%loommux --kernel nobody\n1") == (True, "没有叫 nobody 的 kernel")
+        # 写的不是号，在格子头上就拒，说出号怎样写；写的是号而没有那一台，才去目录里找。
+        refused, said = await _call(session, "cell", source="%%loommux --kernel nobody\n1")
+        assert refused and "'nobody' 不是 kernel 的号：kernel 用号寻址，写 7，组里的写 7/2" in said, said
+        assert await _call(session, "cell", source="%%loommux --kernel 9\n1") == (True, "没有号为 9 的 kernel")
         refused, said = await _call(session, "cell", source="%%loommux --wai 5\n1")
         assert refused and "--wai" in said, said
-        assert (await _call(session, "use", name="main", create=True))[0]
-        assert await _call(session, "use", name="main", cwd="/") == (True, f"cwd 与 parent 只在申请时说：申请写 {apply}，再加上它们")
-        assert await _call(session, "use", name="nobody") == (True, "没有叫 nobody 的 kernel")
+        # 号由守护者发：申请时写了号，拒收。
+        assert await _call(session, "use", kernel="1", create=True, description="again") == (
+            True,
+            f"申请时不写 kernel：号由守护者发，交回的第一句就是它。申请写 {apply}",
+        )
+        assert await _call(session, "use", kernel="1", cwd="/") == (True, unfinished)
+        assert await _call(session, "use", kernel="nobody") == (True, "'nobody' 不是 kernel 的号：kernel 用号寻址，写 7，组里的写 7/2")
+        assert await _call(session, "use", kernel="9") == (True, "没有号为 9 的 kernel")
         refused, said = await _call(session, "interrupt")
         assert refused and "没有正在执行的格子" in said, said
 
-        # 默认记的是那一生：回收以后同名再开的一台不是它。
-        old = await client.get("main/kid")
-        assert await _call(session, "recycle") == (False, "main/kid 在回收")
+        # 默认记的是号：回收以后再申请的孩子是 1/2，默认不会落到它上面。
+        old = await client.get("1/1")
+        assert await _call(session, "recycle") == (False, "1/1 在回收")
         assert (await loommux.wait(old, lambda _: False, timeout=30)).reason == "ended"
-        await (await client.get(DAEMON_ID)).create("kid", parent="main")
-        assert await _call(session, "cell", source="1") == (True, "默认的那一台（main/kid）已经不在了，先 use")
-        assert await _call(session, "use") == (False, "默认的那一台（main/kid）已经不在了，先 use")
-        assert not (await _call(session, "use", name="main/kid"))[0]
+        assert await (await client.get(DAEMON_ID)).create("kid", parent="1") == "1/2"
+        assert await _call(session, "cell", source="1") == (True, "默认的那一台（1/1）已经不在了，先 use")
+        assert await _call(session, "use") == (False, "默认的那一台（1/1）已经不在了，先 use")
+        assert not (await _call(session, "use", kernel="1/2"))[0]
         refused, page = await _call(session, "cell", source="print('again')")
         assert not refused and page.splitlines()[1:] == ["again"], page
 
@@ -210,51 +221,50 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
 async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path: Path, daemon) -> None:
     async with _door(daemon, tmp_path) as (url, client):
         async with _session(url) as first, _session(url) as second:
-            assert not (await _call(first, "use", name="a", create=True, cwd=str(tmp_path)))[0]
-            assert not (await _call(first, "use", name="b", create=True, cwd=str(tmp_path)))[0]
+            assert not (await _call(first, "use", create=True, description="a", cwd=str(tmp_path)))[0]
+            assert not (await _call(first, "use", create=True, description="b", cwd=str(tmp_path)))[0]
             # 两个会话把同一台设成默认：没有什么可限制，各按各的。
-            assert not (await _call(second, "use", name="b"))[0]
-            await _attendees(client, lambda kernels: _held(kernels, "b") == 2 and _held(kernels, "a") == 0)
+            assert not (await _call(second, "use", kernel="2"))[0]
+            await _attendees(client, lambda kernels: _held(kernels, "2") == 2 and _held(kernels, "1") == 0)
             # 换默认：松开旧的、按住新的，什么都不回收。
-            assert not (await _call(first, "use", name="a"))[0]
-            await _attendees(client, lambda kernels: _held(kernels, "a") == 1 and _held(kernels, "b") == 1)
+            assert not (await _call(first, "use", kernel="1"))[0]
+            await _attendees(client, lambda kernels: _held(kernels, "1") == 1 and _held(kernels, "2") == 1)
             # 只看一眼别人的 kernel：写 --kernel，不设默认、不按住。
-            refused, page = await _call(second, "look", source="%%loommux --kernel a\n40 + 2")
+            refused, page = await _call(second, "look", source="%%loommux --kernel 1\n40 + 2")
             assert not refused and page.splitlines()[-1] == "42", page
-            await _attendees(client, lambda kernels: _held(kernels, "a") == 1)
+            await _attendees(client, lambda kernels: _held(kernels, "1") == 1)
         # 会话断开，流随之合上，按住松开；默认的那一台照常在。
-        kernels = await _attendees(client, lambda kernels: _held(kernels, "a") == 0 and _held(kernels, "b") == 0)
-        assert set(kernels) >= {"a", "b"}
+        kernels = await _attendees(client, lambda kernels: _held(kernels, "1") == 0 and _held(kernels, "2") == 0)
+        assert set(kernels) >= {"1", "2"}
 
 
-async def test_a_recycled_default_is_not_held_again_and_a_stale_default_holds_nothing(tmp_path: Path, daemon) -> None:
+async def test_a_recycled_default_is_not_held_again_and_a_gone_default_holds_nothing(tmp_path: Path, daemon) -> None:
     door = loommux.McpDoor()
     async with daemon(mcp=door) as hosted:
         app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
         async with doors.serving(hosted.runtime, app) as url, _session(f"{url}/mcp/") as session:
-            assert not (await _call(session, "use", name="a", create=True, cwd=str(tmp_path)))[0]
-            await _attendees(hosted.client, lambda kernels: _held(kernels, "a") == 1)
-            stale = Default("a", hosted.runtime.describe("a").life)
-            old = await hosted.client.get("a")
+            assert not (await _call(session, "use", create=True, description="a", cwd=str(tmp_path)))[0]
+            await _attendees(hosted.client, lambda kernels: _held(kernels, "1") == 1)
+            old = await hosted.client.get("1")
             await old.recycle()
             assert (await loommux.wait(old, lambda _: False, timeout=30)).reason == "ended"
-            # 同名再开的是新的一生。会话的流还开着、默认记的是旧的一生：按住随回收结束，不落到新的一生上。
-            await hosted.kernel("a")
+            # 再申请的是 2。会话的流还开着、默认记的是 1：按住随回收结束，不落到 2 上。
+            assert (await hosted.kernel("a")).descriptor.object_id == "2"
             await anyio.wait_all_tasks_blocked()
-            assert "a" not in (await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"]
+            assert not (await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"]
 
-            # 流重开（SDK 断线重连）时门照此刻摆正按住：默认记的那一生已经不在，不按；记的是此刻这一生才按。
-            # 在场簿只按名字收“来了一位”，旧的一生若按下去，就落在同名的新一生上。
+            # 流重开（SDK 断线重连）时门照此刻摆正按住：默认的那一台已经不在，不按；在的才按。
             sessions = Sessions()
             sessions.runtime = hosted.runtime
             async with anyio.create_task_group() as tasks:
                 sessions.tasks = tasks
-                for key, default in (("stale", stale), ("current", Default("a", hosted.runtime.describe("a").life))):
+                for key, default in (("gone", "1"), ("current", "2")):
                     entry = sessions.session(key)
                     entry.default, entry.streams = default, 1
                     sessions.settle(entry)
                 await anyio.wait_all_tasks_blocked()
-                assert _held((await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"], "a") == 1
+                kernels = (await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"]
+                assert set(kernels) == {"2"} and _held(kernels, "2") == 1
                 tasks.cancel_scope.cancel()
 
 
@@ -265,7 +275,7 @@ async def test_leaving_the_daemon_lets_go_of_holds_while_the_kernels_are_still_o
     """守护者收尾时 MCP 门先结束会话、松开按住，再收 kernel：在场簿收到“走了”的那一刻，那一台还开着、不在回收。
 
     服务器在守护者外面，与 ``loommux serve`` 一样：应用先退出，网络后排空，守护者收尾时会话的流还开着。在场簿处理“走了”
-    的那一刻，用它自己同步问的 ``_life_of`` 读那一台，次序就不取决于观察者赶不赶得上看到中间那一版。
+    的那一刻，用它自己同步问的 ``_is_kernel`` 读那一台，次序就不取决于观察者赶不赶得上看到中间那一版。
     """
 
     at_left: list[bool] = []
@@ -273,7 +283,7 @@ async def test_leaving_the_daemon_lets_go_of_holds_while_the_kernels_are_still_o
 
     def receiving(self: Presence, message: Arrived | Left, sender: str | None) -> None:
         if isinstance(message, Left):
-            at_left.append(self._life_of(message.name) is not None)
+            at_left.append(self._is_kernel(message.name))
         receive(self, message, sender)
 
     monkeypatch.setattr(Presence, "_receive", receiving)
@@ -285,6 +295,6 @@ async def test_leaving_the_daemon_lets_go_of_holds_while_the_kernels_are_still_o
             async with doors.serving(runtime, app) as url, AsyncExitStack() as outside:
                 async with loommux.daemon(runtime, nobody_stops, mcp=door):
                     session = await outside.enter_async_context(_session(f"{url}/mcp/"))
-                    assert not (await _call(session, "use", name="a", create=True, cwd=str(tmp_path)))[0]
-                    await _attendees(client, lambda kernels: _held(kernels, "a") == 1)
+                    assert not (await _call(session, "use", create=True, description="a", cwd=str(tmp_path)))[0]
+                    await _attendees(client, lambda kernels: _held(kernels, "1") == 1)
     assert at_left == [True]

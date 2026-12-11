@@ -1,4 +1,4 @@
-"""按名字取一个 kernel 的句柄：HTTP 的路由与 MCP 的工具问的是同一处。"""
+"""按号取一个 kernel 的句柄：HTTP 的路由与 MCP 的工具问的是同一处。"""
 
 from __future__ import annotations
 
@@ -6,24 +6,25 @@ from typing import Any
 
 from hypermorph import ObjectHandle, ObjectNotFoundError, PythonClient
 
+from loommux.contract.names import kernel_id_problem
+
 
 class NoKernelError(LookupError):
-    """这个名字下没有 kernel：没有这个对象，或它是守护者、看板、在场簿。路由回 404，MCP 门交回同一句。"""
-
-    def __init__(self, name: str) -> None:
-        super().__init__(f"没有叫 {name} 的 kernel")
+    """这个号下没有 kernel，或写的不是号。路由回 404，MCP 门交回同一句。"""
 
 
-async def find_kernel(client: PythonClient, name: str) -> ObjectHandle[Any]:
-    """取这个名字的 kernel 的句柄。
+async def find_kernel(client: PythonClient, kernel: str) -> ObjectHandle[Any]:
+    """取这个号的 kernel 的句柄。
 
-    :raises NoKernelError: 没有这个对象，或它不是 kernel（守护者、看板与在场簿也住在同一个目录里，它们没有格子可交）。
+    写的不是号（例如一句描述，或守护者、看板、在场簿的身份）就当场说出号怎样写，不去目录里找。
+
+    :raises NoKernelError: 写的不是号，或没有这个号的 kernel。
     """
 
+    if (problem := kernel_id_problem(kernel)) is not None:
+        raise NoKernelError(problem)
     try:
-        handle = await client.get(name)
+        handle = await client.get(kernel)
     except ObjectNotFoundError:
-        raise NoKernelError(name) from None
-    if handle.descriptor.qualname != "Kernel":
-        raise NoKernelError(name)
+        raise NoKernelError(f"没有号为 {kernel} 的 kernel") from None
     return handle

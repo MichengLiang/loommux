@@ -26,7 +26,7 @@ from hypermorph import ObjectHandle, PublicValueError, PythonClient, Runtime
 from loommux.contract.events import CellRunning, WatchStarted
 from loommux.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
 from loommux.contract.refusals import AwayUndeclaredError, NotAKernelError, TimelessPolicyError
-from loommux.keeper.application import _kernel_life
+from loommux.keeper.application import _is_kernel
 from loommux.keeper.board import Board, summary_of
 from loommux.keeper.daemon_object import Daemon
 from loommux.keeper.kernel import Kernel
@@ -45,12 +45,21 @@ async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tupl
 
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         board = objects.open(BOARD_ID, Board())
-        presence = objects.open(PRESENCE_ID, Presence(life_of=partial(_kernel_life, runtime, objects)))
+        presence = objects.open(PRESENCE_ID, Presence(is_kernel=partial(_is_kernel, objects)))
         runtime.attach(runtime.views(PRESENCE_ID, lambda state: state["kernels"]), into=board._present)
-        objects.open(DAEMON_ID, Daemon(python="python", startup=[], open_kernel=lambda name, cwd: None, recycle_when=recycle_when))
+        objects.open(
+            DAEMON_ID,
+            Daemon(
+                python="python",
+                startup=[],
+                open_kernel=lambda identity, cwd, description: None,
+                check_parent=lambda parent: None,
+                recycle_when=recycle_when,
+            ),
+        )
         kernels: dict[str, Kernel] = {}
         for name in ("idle", "busy", "watching"):
-            kernels[name] = objects.open(name, Kernel(name=name, cwd="/work"))
+            kernels[name] = objects.open(name, Kernel(identity=name, cwd="/work", description="测试"))
             runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
             await runtime.submit(kernels[name]._ready, 1, 4242, HISTORY, ("3.13", "9.0"), None)
         ticket = (await runtime.submit(kernels["busy"].submit, "await forever()")).value
@@ -152,7 +161,8 @@ async def test_a_policy_without_time_is_refused() -> None:
         Daemon(
             python="python",
             startup=[],
-            open_kernel=lambda name, cwd: None,
+            open_kernel=lambda identity, cwd, description: None,
+            check_parent=lambda parent: None,
             recycle_when={"undeclared": Filter(idle_minutes=None, away_minutes=None, running="include")},
         )
 
@@ -173,7 +183,8 @@ async def test_minutes_below_one_are_refused_on_every_path() -> None:
         Daemon(
             python="python",
             startup=[],
-            open_kernel=lambda name, cwd: None,
+            open_kernel=lambda identity, cwd, description: None,
+            check_parent=lambda parent: None,
             recycle_when={"undeclared": Filter(idle_minutes=0, away_minutes=None, running="exclude")},
         )
 
@@ -182,15 +193,15 @@ async def test_the_board_selects_with_the_same_rule() -> None:
     async with keeper(None) as (_runtime, _kernels, client):
         board = await client.get(BOARD_ID)
         picks = await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="only"))
-        assert sorted(pick["name"] for pick in picks) == ["busy", "watching"]
+        assert sorted(pick["kernel"] for pick in picks) == ["busy", "watching"]
         assert sorted(
-            pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
+            pick["kernel"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
         ) == ["idle"]
         # 刚申请：最后操作就是此刻，不到一分钟。
         assert await board.select("undeclared", Filter(idle_minutes=1, away_minutes=None, running="include")) == []
         assert await board.select("declared", Filter(idle_minutes=None, away_minutes=None, running="include")) == []
         snapshot = await board.snapshot()
-        assert all(pick["touched"] == snapshot["kernels"][pick["name"]]["touched"] for pick in picks)
+        assert all(pick["touched"] == snapshot["kernels"][pick["kernel"]]["touched"] for pick in picks)
 
 
 async def test_a_refused_recycle_is_dropped(caplog: pytest.LogCaptureFixture) -> None:
@@ -240,10 +251,10 @@ async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:
         assert row["attendees"] == 0
         board = await client.get(BOARD_ID)
         assert [
-            pick["name"] for pick in await board.select("declared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
+            pick["kernel"] for pick in await board.select("declared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
         ] == ["idle"]
         assert "idle" not in {
-            pick["name"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="include"))
+            pick["kernel"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="include"))
         }
         # 不是开着的 kernel：没有这个名字、别的对象、正在回收的 kernel。拒收，在场簿一个字不改。
         await runtime.submit(kernels["watching"].recycle)

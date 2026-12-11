@@ -180,7 +180,7 @@ async def cell(
     每一页第一行写着这一格跑了多久，如 ``In [7] · 54.3 s:``，还在跑时是从提交到现在；下一次估计照着它修正。
 
     * ``--full-output``：这一格的输出整段交回，不受 8,192 token 的上限；明确要完整读一份文件、资料时用，免得读两遍。
-    * ``--kernel NAME``：这一格交给哪个 kernel，写完整的身份，子 kernel 写 ``<父 kernel 的名字>/build``。
+    * ``--kernel KERNEL``：这一格交给哪个 kernel，写它的号，组里的写完整的号，例如 ``7/2``。
     * ``--watch NAME``：只等这一格登记的这几个监视，可以写几个；不写时等它登记的全部普通监视（见下）。
 
     **什么时候登记监视、开子 kernel 呢？**
@@ -203,10 +203,10 @@ async def cell(
     2. 想要干净的命名空间做探索、尝试、测试：开一个子 kernel，在那里做，用完回收::
 
            import loommux
-           build = await Kernels.create("build", parent=Kernels.name)
+           build = await Kernels.create("跑测试", parent=Kernels.id)   # 守护者在这台名下发号，例如 7/1
            await loommux.wait(build)   # 等它启动好
 
-       之后格子头写 ``--kernel <这台的名字>/build`` 交给它；要在这一格里拿它算出的东西，直接交给它：
+       之后格子头写它的号交给它（``--kernel 7/1``，号在 ``build.descriptor.object_id``）；要在这一格里拿它算出的东西，直接交给它：
        ``answer = (await loommux.cell(build, "21 * 2")).output``。用完 ``await build.recycle()``。
 
     要做的事本身就挡着当前任务，就在这一格里直接跑。

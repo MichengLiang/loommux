@@ -69,11 +69,11 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    import loommux
 
-   build = await Kernels.create("build")                   # 工作目录省略时取这个 kernel 此刻的
+   build = await Kernels.create("跑测试")                   # 一句描述；工作目录省略时取这个 kernel 此刻的
    await loommux.wait(build, loommux.is_idle, timeout=30)
    woke = await loommux.cell(build, "import pytest; pytest.main(['-q'])")
    board = await Kernels.get("board")
-   Kernels.name                                            # 这个 kernel 自己的名字
+   Kernels.id                                              # 这个 kernel 自己的号；build 的号在 build.descriptor.object_id
 
 在一格里等另一个 kernel，这个 kernel 的主壳就在这一格里忙着。要它空着，把等待登记成监视，再在外面等这个监视：
 
@@ -84,13 +84,13 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 ``build`` 醒来那一页就是这个监视的输出；交这一格的调用就在等这个监视，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
 
-领来的 kernel 是守护者的孩子，不在这个 kernel 这一生的边界里。上面那样不说组，它就是顶层的：名字是全局的，撞了是
-``NameTakenError``，它不随这个 kernel 回收，用完 ``await build.recycle()``。要它归自己，创建时说：
+领来的 kernel 是守护者的孩子，不在这个 kernel 这一生的边界里。上面那样不说组，它就是顶层的：守护者按申请的先后发给它下一个
+号，它不随这个 kernel 回收，用完 ``await build.recycle()``。要它归自己，创建时说：
 
 .. code-block:: python
 
-   build = await Kernels.create("build", parent=Kernels.name)   # 身份是 <这个 kernel 的名字>/build
+   build = await Kernels.create("跑测试", parent=Kernels.id)   # 号在这个 kernel 名下另起，例如 7/1
 
-它进了这个 kernel 的组：这个 kernel 被回收时它随之回收，重启时不受影响；别的 kernel 也开一个 ``build`` 不会撞名，因为
-那是另一组。访问它写完整的身份（``await Kernels.get(f"{Kernels.name}/build")``），在命令行上也一样。``Kernels`` 要守护者
+它进了这个 kernel 的组：这个 kernel 被回收时它随之回收，重启时不受影响。访问它写完整的号（``await Kernels.get("7/1")``，
+格子头写 ``--kernel 7/1``），在命令行上也一样。``Kernels`` 要守护者
 交出了地址：``loommux serve`` 总会交，IPython 里托管时见“托管守护者，领 kernel”。

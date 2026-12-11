@@ -1,6 +1,6 @@
-"""``daemon`` 对象：申请 kernel 的地方，与自动回收存下的策略。
+"""``daemon`` 对象：申请 kernel、发号的地方，与自动回收存下的策略。
 
-见 :ref:`最后操作与回收`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
+见 :ref:`号与描述：地址不变，含义可改`、:ref:`最后操作与回收`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
 """
 
 from __future__ import annotations
@@ -12,13 +12,13 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Annotated
 
-from annotated_types import MinLen
-from hypermorph import Description, DuplicateObjectError, LiveObject, Title, modifies, state_field
+from hypermorph import Description, LiveObject, Title, modifies, state_field
 from pydantic import TypeAdapter
 
 from loommux.contract import logs
-from loommux.contract.refusals import AwayUndeclaredError, NameTakenError, NoParentError, SlashInNameError, TimelessPolicyError
+from loommux.contract.refusals import AwayUndeclaredError, NoParentError, TimelessPolicyError
 from loommux.keeper.selection import Filter, Group, check
+from loommux.keeper.state import KernelDescription
 
 type Policy = dict[Group, Filter]
 
@@ -53,9 +53,9 @@ def _filter() -> TypeAdapter[Filter]:
 
 
 class Daemon(LiveObject):
-    """守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。"""
+    """守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。"""
 
-    public_errors = (NameTakenError, SlashInNameError, NoParentError, TimelessPolicyError, AwayUndeclaredError)
+    public_errors = (NoParentError, TimelessPolicyError, AwayUndeclaredError)
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
@@ -77,7 +77,8 @@ class Daemon(LiveObject):
         *,
         python: str,
         startup: list[str],
-        open_kernel: Callable[[str, str, str | None], None],
+        open_kernel: Callable[[str, str, str], None],
+        check_parent: Callable[[str], None],
         recycle_when: Mapping[Group, Filter] | None = None,
         url: str | None = None,
     ) -> None:
@@ -86,39 +87,43 @@ class Daemon(LiveObject):
         self.recycle_when = checked_policy(recycle_when)
         self.url = url
         self._open_kernel = open_kernel
+        self._check_parent = check_parent
+        # 每一组发到第几号，顶层的钥匙是 None。只增不减：回收的号不再发，发了号而那次事务没有提交也不收回，所以号唯一、
+        # 不保证连续。父 kernel 的号不再发给别人，按它记的那一份就只属于它这一生。不进状态：它是发号的账，不是谁要看的此刻。
+        self._issued: dict[str | None, int] = {}
 
     def create(
         self,
-        name: Annotated[str, MinLen(1), Title("名字")],
+        description: KernelDescription,
         cwd: Annotated[str | None, Title("工作目录")] = None,
         parent: Annotated[str | None, Title("放进哪一组")] = None,
-    ) -> None:
-        """申请一个 kernel。
+    ) -> str:
+        """申请一个 kernel，交回守护者发给它的号。
 
-        当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成"没能启动"，原因写在它的 error 里。
+        守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。
+        当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成"没能启动"，原因写在它的 error 里。
 
-        :param name: kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。
+        :param description: 这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。
         :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
-        :param parent: 放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。
-        :raises NameTakenError: 身份已经被占用（包括 daemon、board 与 presence）。
-        :raises SlashInNameError: 名字里有 ``/``。
-        :raises NoParentError: 没有叫 parent 的 kernel，或它正在回收。
+        :param parent: 放进哪个 kernel 的组，写它的号：孩子的号在它名下另起，那个 kernel 被回收时孩子随之回收。
+        :returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。
+        :raises NoParentError: 没有这个号的 kernel，或它正在回收。
         """
 
-        if "/" in name:
-            logs.event(_log, "kernel.create_refused", kernel=name, parent=parent, reason="slash_in_name")
-            raise SlashInNameError(f"名字 {name} 里有 /：组用 parent 说，身份由守护者拼成 parent/name")
-        identity = name if parent is None else f"{parent}/{name}"
         directory = str(Path(cwd or os.getcwd()).resolve())
-        try:
-            self._open_kernel(identity, directory, parent)
-        except DuplicateObjectError:
-            logs.event(_log, "kernel.create_refused", kernel=identity, parent=parent, reason="name_taken")
-            raise NameTakenError(f"名字 {identity} 已经在用") from None
-        except NoParentError:
-            logs.event(_log, "kernel.create_refused", kernel=identity, parent=parent, reason="no_parent")
-            raise
-        logs.event(_log, "kernel.created", kernel=identity, parent=parent, cwd=directory)
+        if parent is not None:
+            # 拒收在发号之前判：被拒的申请不占号。
+            try:
+                self._check_parent(parent)
+            except NoParentError:
+                logs.event(_log, "kernel.create_refused", parent=parent, reason="no_parent")
+                raise
+        issued = self._issued.get(parent, 0) + 1
+        self._issued[parent] = issued
+        identity = str(issued) if parent is None else f"{parent}/{issued}"
+        self._open_kernel(identity, directory, description)
+        logs.event(_log, "kernel.created", kernel=identity, description=description, parent=parent, cwd=directory)
+        return identity
 
     @modifies("recycle_when")
     def set_recycle_when(

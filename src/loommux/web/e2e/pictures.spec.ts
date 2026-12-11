@@ -9,8 +9,7 @@ test('一格 display 的图画在卡片上，与前后的字按先后；翻回�
   page,
   request,
 }) => {
-  const name = 'easel'
-  await kernel(request, name)
+  const name = await kernel(request, 'easel')
   // 先打印、再 display 一张 4×4 的红图、再打印：图在两段字中间（docs/explanation/output.rst）。出图照真实的写法用 PIL：
   // 它交给展示的图是 bytes，打包发出时才编成 base64；手写 base64 的 bundle 绕开了这条路，历史因此坏过（loommux#016）。
   const drawn = [

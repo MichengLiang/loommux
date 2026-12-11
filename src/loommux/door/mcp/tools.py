@@ -22,7 +22,7 @@ import loommux
 from loommux.contract import header, logs
 from loommux.contract.names import DAEMON_ID
 from loommux.door.lookup import NoKernelError, find_kernel
-from loommux.door.mcp.sessions import Default, Sessions
+from loommux.door.mcp.sessions import Sessions
 from loommux.keeper.kernel import Kernel
 from loommux.observer import waiting
 from loommux.observer.conditions import main_shell_settled
@@ -38,24 +38,24 @@ _PAGE_META = {"anthropic/maxResultSizeChars": 200_000}
 _START_SECONDS = 60
 
 # interrupt、restart、recycle 共用的参数。在模块层：工具的注解由 pydantic 按模块的名字求值，函数里的局部名字它看不见。
-_Which = Annotated[str | None, Field(description="kernel 的完整身份；不给时是会话的默认，要动子 kernel 一定写它")]
+_Which = Annotated[str | None, Field(description="kernel 的号，组里的写完整的号（7/2）；不给时是会话的默认，要动子 kernel 一定写它")]
 
-# 申请的写法：还没有默认时，与写了 cwd、parent 却没说要申请时，都照它说。
-_APPLY = 'use(name="描述这次任务的一个短语", create=true)'
+# 申请的写法：还没有默认时，与写了 cwd、parent、description 却没说要申请时，都照它说。
+_APPLY = 'use(create=true, description="这台 kernel 在做什么，一行")'
 
 # MCP 门自己的那几句，接在正文后面：正文是 IPython 的样子（句柄与参数），这里说工具与它怎样对应，并点明交进去的格子就在
 # IPython 里，正文里 Python 的写法在格子里照样用（:ref:`进了格子就是 IPython`）。
 _OVERVIEW = """\
-**经 MCP。**先 ``use``：申请一台新的（``create=true``；要开在你的项目里就写上 ``cwd``），或把一台已有的设为这个会话的
-默认。会话记得默认：之后的工具不写 kernel 时都交给它，上下文压缩以后它也还在；``use()`` 不带参数，交回此刻的默认与它的
-开场白。新申请的名字用描述这次任务的一个短语。
+**经 MCP。**先 ``use``：申请一台新的（``create=true``，``description`` 一行写它在做什么；要开在你的项目里就写上 ``cwd``），
+守护者发给它一个号；或把一台已有的设为这个会话的默认（``kernel`` 写它的号）。会话记得默认：之后的工具不写 kernel 时都交给它，
+上下文压缩以后它也还在；``use()`` 不带参数，交回此刻的默认、它的描述与开场白。
 
 上面的 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 在这里各是一个工具。往别的 kernel 交一格、看一眼，
-在格子头写 ``--kernel <父 kernel 的名字>/build``（完整的身份）：只管这一格，不改默认。回看旧格子、查状态、问守护者，都是
+在格子头写 ``--kernel 7/2``（它的号，组里的写完整的号）：只管这一格，不改默认。回看旧格子、查状态、问守护者，都是
 ``look`` 一段 Python。
 
-开子 kernel 有两条路：``use(name="build", create=true, parent=<默认那台的名字>)`` 一次办成，默认随之换到它；在默认那台的
-格子里 ``await Kernels.create("build", parent=Kernels.name)``，默认不动。
+开子 kernel 有两条路：``use(create=true, description="跑测试", parent=<默认那台的号>)`` 一次办成，默认随之换到它；在默认那台的
+格子里 ``await Kernels.create("跑测试", parent=Kernels.id)``，默认不动。
 
 进了格子就是 IPython：``cell`` 交进去的源码在那台 kernel 里跑，上面写在格子里的 Python 照样写：``watches``、``Outputs``、
 ``display()``，以及开子 kernel、等它、往别的 kernel 交一格的 ``Kernels`` 与 ``loommux.cell``、``look``、``wait``（先
@@ -74,12 +74,12 @@ _LOOK = """\
 _WAIT = """\
 **经 MCP。**``watches``、``timeout``、``silence`` 与格子头的 ``--watch``、``--wait``、``--silence`` 同义；``kernel`` 不写时
 等会话的默认。按条件等（``until``、``on``）写在交进去的格子里：``import loommux`` 以后
-``await loommux.wait(await Kernels.get("<完整身份>"), loommux.is_idle)``。"""
+``await loommux.wait(await Kernels.get("<号>"), loommux.is_idle)``。"""
 
-_PRESS = "**经 MCP。**``kernel`` 写完整的身份，不写时是会话的默认。要动子 kernel，一定写它的完整身份。"
+_PRESS = "**经 MCP。**``kernel`` 写号，不写时是会话的默认。要动子 kernel，一定写它完整的号。"
 
 _RECYCLE = (
-    "**经 MCP。**``kernel`` 写完整的身份；不写时收的是会话的默认那台，连同它组里的子 kernel。要收子 kernel，一定写它的完整身份。"
+    "**经 MCP。**``kernel`` 写号；不写时收的是会话的默认那台，连同它组里的子 kernel。要收子 kernel，一定写它完整的号。"
     "这里不收 ``seen``，回收是无条件的。回收的是默认的那一台时，之后要先 ``use`` 一台别的。"
 )
 
@@ -100,33 +100,33 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
 
     @server.tool
     async def use(
-        name: Annotated[
+        kernel: Annotated[
             str | None,
-            Field(
-                description="kernel 的完整身份，子 kernel 写 <父 kernel 的名字>/build；新申请时用描述这次任务的一个短语；"
-                "不给时交回此刻的默认与它的开场白"
-            ),
+            Field(description="设为默认的那台 kernel 的号，组里的写完整的号（7/2）；申请时不写，号由守护者发"),
         ] = None,
-        create: Annotated[bool, Field(description="申请一台新的；名字已在用时拒收，不接上那台旧的")] = False,
+        create: Annotated[bool, Field(description="申请一台新的，同时写 description；守护者发给它一个号")] = False,
+        description: Annotated[str | None, Field(description="这台 kernel 在做什么，一行；申请时必填")] = None,
         cwd: Annotated[
             str | None, Field(description="申请时的工作目录；要 kernel 开在你的项目里就写上，省略时取守护者此刻的工作目录")
         ] = None,
-        parent: Annotated[str | None, Field(description="申请时放进哪个 kernel 的组：身份是 parent/name，随它回收")] = None,
+        parent: Annotated[
+            str | None, Field(description="申请时放进哪个 kernel 的组，写它的号：孩子的号在它名下另起（7 的孩子是 7/1），随它回收")
+        ] = None,
     ) -> str:
         """声明这个会话用哪台 kernel：申请一台新的并设为默认，把一台已有的设为默认，或者换一台。
 
         之后 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 不写 kernel 时都交给它。交回时它已经启动好
-        （至多等一分钟），接着就能交格子；交回这台 kernel 的开场白：Python 与 IPython 的版本、解释器、此刻的工作目录。
+        （至多等一分钟），接着就能交格子；交回这台 kernel 的号、描述与开场白：Python 与 IPython 的版本、解释器、此刻的工作目录。
 
         如果是第一次使用，请创建一台新的kernel给自己哟。
         """
 
-        # 写了申请时的工作目录或组，是一次没写全的申请：先拒，不当成别的问题来答。
-        if not create and (cwd is not None or parent is not None):
-            raise ToolError(f"cwd 与 parent 只在申请时说：申请写 {_APPLY}，再加上它们")
-        if name is None:
+        _check_use(kernel, create=create, description=description, cwd=cwd, parent=parent)
+        if create:
+            return await _use(sessions, runtime, None, description=description, cwd=cwd, parent=parent)
+        if kernel is None:
             return await _mine(sessions, runtime)
-        return await _use(sessions, runtime, name, create=create, cwd=cwd, parent=parent)
+        return await _use(sessions, runtime, kernel)
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.cell, _CELL))
     async def cell(
@@ -187,8 +187,21 @@ class _UnreachedError(ToolError):
         self.reason = reason
 
 
+def _check_use(kernel: str | None, *, create: bool, description: str | None, cwd: str | None, parent: str | None) -> None:
+    """``use`` 的几样说法放在一起成不成一句话；不成就拒，说出申请的写法。要不要新申请由调用的一方说，这里不替它猜。"""
+
+    if create:
+        if kernel is not None:
+            raise ToolError(f"申请时不写 kernel：号由守护者发，交回的第一句就是它。申请写 {_APPLY}")
+        if description is None:
+            raise ToolError(f"申请要写这台 kernel 在做什么：{_APPLY}")
+    # 写了申请时才说的几样，是一次没写全的申请：先拒，不当成别的问题来答。
+    elif cwd is not None or parent is not None or description is not None:
+        raise ToolError(f"description、cwd 与 parent 只在申请时说：申请写 {_APPLY}，再加上它们")
+
+
 async def _target(sessions: Sessions, client: PythonClient, kernel: str | None) -> ObjectHandle[Any]:
-    """这次调用交给哪一台：写了名字就是它，没写用会话的默认。
+    """这次调用交给哪一台：写了号就是它，没写用会话的默认。
 
     :raises _UnreachedError: 取不到那一台。
     """
@@ -199,14 +212,10 @@ async def _target(sessions: Sessions, client: PythonClient, kernel: str | None) 
     default = None if session is None else session.default
     if default is None:
         raise _UnreachedError("这个会话还没有默认，格子头也没写 --kernel：先 use", kernel=None, reason="no_default")
-    gone = _UnreachedError(f"默认的那一台（{default.name}）已经不在了，先 use", kernel=default.name, reason="default_gone")
     try:
-        handle = await find_kernel(client, default.name)
+        return await find_kernel(client, default)
     except NoKernelError:
-        raise gone from None
-    if handle.descriptor.life != default.life:
-        raise gone
-    return handle
+        raise _UnreachedError(f"默认的那一台（{default}）已经不在了，先 use", kernel=default, reason="default_gone") from None
 
 
 async def _page(
@@ -252,39 +261,47 @@ async def _press(sessions: Sessions, runtime: Runtime, kernel: str | None, comma
         return done.format(name=handle.descriptor.object_id)
 
 
-async def _use(sessions: Sessions, runtime: Runtime, name: str, *, create: bool, cwd: str | None, parent: str | None) -> str:
-    """申请或挑一台，设为这个会话的默认，等它启动好。要不要新申请由调用的一方说，这里不替它猜。"""
+async def _use(
+    sessions: Sessions,
+    runtime: Runtime,
+    kernel: str | None,
+    *,
+    description: str | None = None,
+    cwd: str | None = None,
+    parent: str | None = None,
+) -> str:
+    """申请（``kernel`` 为 None，号由守护者发）或挑一台，设为这个会话的默认，等它启动好。要不要新申请由调用的一方说，这里不替它猜。"""
 
     session = sessions.caller()
     logs.DOOR.set("mcp")
     async with PythonClient.local(runtime) as client:
-        if create:
+        made = "设为默认 "
+        if kernel is None:
             try:
-                await (await client.get(DAEMON_ID)).create(name, cwd=cwd, parent=parent)
+                kernel = cast("str", await (await client.get(DAEMON_ID)).create(description, cwd=cwd, parent=parent))
             except ValueError as refused:
                 raise ToolError(str(refused)) from None
-            name = name if parent is None else f"{parent}/{name}"
-        handle = await _kernel(client, name)
+            made = "申请了 "
+        handle = await _kernel(client, kernel)
         state = await _state(handle)
         if state["status"] == "stopping":
-            raise ToolError(f"kernel {name} 正在回收，设不成默认")
+            raise ToolError(f"kernel {kernel} 正在回收，设不成默认")
         if session is not None:
-            session.default = Default(name, handle.descriptor.life)
+            session.default = kernel
             sessions.settle(session)
-            logs.event(_log, "mcp.default", session=session.key, kernel=name)
+            logs.event(_log, "mcp.default", session=session.key, kernel=kernel)
         if state["status"] in ("starting", "restarting"):
             # 等它启动好是这扇门自己的事，不是使用者的一次 wait：直接用 Hypermorph 的等，不记请求的结局。
             await hypermorph.wait(handle, main_shell_settled(), timeout=_START_SECONDS, silence=_START_SECONDS)
             state = await _state(handle)
         python = (await _state(await client.get(DAEMON_ID)))["python"]
-    made = "申请了" if create else "设为默认："
-    return _standing(made, name, state, python)
+    return _standing(made, kernel, state, python)
 
 
 async def _mine(sessions: Sessions, runtime: Runtime) -> str:
-    """不给名字的 ``use``：这个会话自己在哪，与换到它时说的是同一段（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+    """什么都不写的 ``use``：这个会话自己在哪，与换到它时说的是同一段（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
 
-    只说这个会话自己：接哪一台，名字随接它的理由一起到，守护者那一侧的名单不在这里说。"""
+    只说这个会话自己：接哪一台，号随接它的理由一起到，守护者那一侧的名单不在这里说。"""
 
     logs.DOOR.set("mcp")
     session = sessions.caller()
@@ -298,11 +315,13 @@ async def _mine(sessions: Sessions, runtime: Runtime) -> str:
             return str(unreached)
         state = await _state(handle)
         python = (await _state(await client.get(DAEMON_ID)))["python"]
-    return _standing("默认：", default.name, state, python)
+    return _standing("默认 ", default, state, python)
 
 
-def _standing(made: str, name: str, state: dict[str, Any], python: str) -> str:
-    return f"{made}{name}（{_status(state)}）。这个会话的 cell、look、wait 不写 --kernel 时交给它。\n\n{_opening(state, python)}"
+def _standing(made: str, kernel: str, state: dict[str, Any], python: str) -> str:
+    # 第一句带着描述：上下文压缩以后，Agent 最要知道的就是手上这台在做什么。
+    said = f"{made}{kernel}：{state['description']}（{_status(state)}）"
+    return f"{said}。这个会话的 cell、look、wait 不写 --kernel 时交给它。\n\n{_opening(state, python)}"
 
 
 def _opening(state: dict[str, Any], python: str) -> str:
@@ -331,11 +350,11 @@ def _header(source: str, reader: header.Reader) -> header.Header:
         raise ToolError(str(wrong)) from None
 
 
-async def _kernel(client: PythonClient, name: str) -> ObjectHandle[Any]:
+async def _kernel(client: PythonClient, kernel: str) -> ObjectHandle[Any]:
     try:
-        return await find_kernel(client, name)
+        return await find_kernel(client, kernel)
     except NoKernelError as missing:
-        raise _UnreachedError(str(missing), kernel=name, reason="missing") from None
+        raise _UnreachedError(str(missing), kernel=kernel, reason="missing") from None
 
 
 def _status(state: dict[str, Any]) -> str:

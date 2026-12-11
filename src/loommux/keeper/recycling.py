@@ -74,11 +74,11 @@ async def recycle_idle(runtime: Runtime, *, board: str, daemon: str, now: Callab
             rung = bell.event
             moment = now()
             for pick in due(sights, policy, moment):
-                if (pick["name"], pick["touched"]) not in tried:
-                    tried.add((pick["name"], pick["touched"]))
-                    group = group_of(sights[pick["name"]])
-                    logs.event(_log, "recycle.auto", kernel=pick["name"], group=group, filter=policy[group])
-                    await _recycle(client, pick["name"], pick["touched"])
+                if (pick["kernel"], pick["touched"]) not in tried:
+                    tried.add((pick["kernel"], pick["touched"]))
+                    group = group_of(sights[pick["kernel"]])
+                    logs.event(_log, "recycle.auto", kernel=pick["kernel"], group=group, filter=policy[group])
+                    await _recycle(client, pick["kernel"], pick["touched"])
             tried &= {(name, sight.touched) for name, sight in sights.items()}
             with anyio.move_on_after(until_next(sights, policy, moment)):
                 await rung.wait()

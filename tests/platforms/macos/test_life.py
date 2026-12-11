@@ -58,12 +58,12 @@ class Daemon:
         assert done.returncode == 0, (arguments, done.stdout, done.stderr, self.errors.read_text())
         return done.stdout
 
-    def kernel(self, name: str) -> int:
-        """申请一个 kernel、等它空闲，交回它的进程号。"""
+    def kernel(self, description: str) -> str:
+        """申请一个 kernel、等它空闲，交回守护者发的号。"""
 
-        self.run("daemon", "create", "--name", name)
+        name = json.loads(self.run("daemon", "create", "--description", description))["value"]
         assert self.run("wait", name, "--wait", "45", "--silence", "45") == "kernel 空闲，这一生还没交过格子\n"
-        return self.state(name)["pid"]
+        return name
 
     def state(self, name: str) -> dict:
         return json.loads(self.run("kernel", name, "snapshot"))["state"]
@@ -107,13 +107,13 @@ def _warden(kernel: int) -> tuple[psutil.Process, Path]:
 
 
 def test_a_cell_runs_where_the_kernel_works_and_the_board_reads_it(daemon: Daemon, tmp_path: Path) -> None:
-    daemon.kernel("cells")
-    assert daemon.cell("cells", "print(6 * 7)\n") == ["42"]
-    daemon.cell("cells", f"import os\nos.chdir({str(tmp_path)!r})\n")
-    assert daemon.state("cells")["cwd"] == os.path.realpath(tmp_path)
+    cells = daemon.kernel("cells")
+    assert daemon.cell(cells, "print(6 * 7)\n") == ["42"]
+    daemon.cell(cells, f"import os\nos.chdir({str(tmp_path)!r})\n")
+    assert daemon.state(cells)["cwd"] == os.path.realpath(tmp_path)
 
     def read() -> bool:
-        row = json.loads(daemon.run("board", "snapshot"))["state"]["kernels"]["cells"]
+        row = json.loads(daemon.run("board", "snapshot"))["state"]["kernels"][cells]
         return row["memory_mib"] is not None and row["memory_mib"] > 0 and row["cpu_percent"] is not None
 
     until(read, seconds=30)
@@ -121,29 +121,31 @@ def test_a_cell_runs_where_the_kernel_works_and_the_board_reads_it(daemon: Daemo
 
 def test_an_interrupt_stops_the_foreground_cell_and_nothing_else(daemon: Daemon) -> None:
     marks = ("7611", "7612")
-    kernel = daemon.kernel("interrupted")
+    interrupted = daemon.kernel("interrupted")
+    kernel = daemon.state(interrupted)["pid"]
     try:
-        daemon.spawn("interrupted", marks)
-        daemon.run("kernel", "interrupted", "submit", "--source", "import time\ntime.sleep(40)\n")
-        until(lambda: daemon.state("interrupted")["cell"]["status"] == "running")
-        daemon.run("kernel", "interrupted", "interrupt")
-        page = daemon.run("wait", "interrupted", "--wait", "30", "--silence", "30")
+        daemon.spawn(interrupted, marks)
+        daemon.run("kernel", interrupted, "submit", "--source", "import time\ntime.sleep(40)\n")
+        until(lambda: daemon.state(interrupted)["cell"]["status"] == "running")
+        daemon.run("kernel", interrupted, "interrupt")
+        page = daemon.run("wait", interrupted, "--wait", "30", "--silence", "30")
         assert "KeyboardInterrupt" in page, page
         # 中断只发给 kernel 这一个进程：它派生的进程照常活着。
         assert len(marked(marks)) == 2
-        assert daemon.state("interrupted")["pid"] == kernel
+        assert daemon.state(interrupted)["pid"] == kernel
     finally:
         leave_nothing(marks)
 
 
 def test_a_restart_takes_the_old_life_with_it(daemon: Daemon) -> None:
     marks = ("7621", "7622")
-    old = daemon.kernel("restarted")
+    restarted = daemon.kernel("restarted")
+    old = daemon.state(restarted)["pid"]
     try:
-        daemon.spawn("restarted", marks)
-        daemon.run("kernel", "restarted", "restart")
-        assert daemon.run("wait", "restarted", "--wait", "45", "--silence", "45") == "kernel 空闲，这一生还没交过格子\n"
-        assert daemon.state("restarted")["pid"] != old
+        daemon.spawn(restarted, marks)
+        daemon.run("kernel", restarted, "restart")
+        assert daemon.run("wait", restarted, "--wait", "45", "--silence", "45") == "kernel 空闲，这一生还没交过格子\n"
+        assert daemon.state(restarted)["pid"] != old
         until(lambda: not marked(marks) and not psutil.pid_exists(old))
     finally:
         leave_nothing(marks)
@@ -151,11 +153,12 @@ def test_a_restart_takes_the_old_life_with_it(daemon: Daemon) -> None:
 
 def test_a_recycle_leaves_nothing_of_the_life(daemon: Daemon) -> None:
     marks = ("7631", "7632")
-    kernel = daemon.kernel("recycled")
+    recycled = daemon.kernel("recycled")
+    kernel = daemon.state(recycled)["pid"]
     try:
-        daemon.spawn("recycled", marks)
+        daemon.spawn(recycled, marks)
         warden, _ = _warden(kernel)
-        daemon.run("kernel", "recycled", "recycle")
+        daemon.run("kernel", recycled, "recycle")
         until(lambda: not marked(marks) and not psutil.pid_exists(kernel) and not warden.is_running())
     finally:
         leave_nothing(marks)
@@ -165,8 +168,9 @@ def test_stopping_the_keeper_takes_every_life(tmp_path: Path) -> None:
     marks = ("7641", "7642")
     serving = Daemon(tmp_path)
     try:
-        kernel = serving.kernel("stopped")
-        serving.spawn("stopped", marks)
+        stopped = serving.kernel("stopped")
+        kernel = serving.state(stopped)["pid"]
+        serving.spawn(stopped, marks)
         assert serving.stop() == 0
         until(lambda: not marked(marks) and not psutil.pid_exists(kernel))
     finally:
@@ -177,8 +181,9 @@ def test_when_the_keeper_is_killed_the_warden_reaps_the_life(tmp_path: Path) -> 
     marks = ("7651", "7652")
     serving = Daemon(tmp_path)
     try:
-        kernel = serving.kernel("orphaned")
-        serving.spawn("orphaned", marks)
+        orphaned = serving.kernel("orphaned")
+        kernel = serving.state(orphaned)["pid"]
+        serving.spawn(orphaned, marks)
         warden, home = _warden(kernel)
         assert home.is_dir()
         serving.process.kill()

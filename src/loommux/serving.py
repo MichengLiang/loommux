@@ -27,6 +27,7 @@ import socket
 import sys
 import threading
 from collections.abc import Sequence
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -59,6 +60,7 @@ def configure_logging(level: str, file: Path | None = None, keep_days: int = 30)
     文件出口从 INFO 记起，过零点滚成 ``daemon.jsonl.YYYY-MM-DD``，留 ``keep_days`` 份；只有守护者一个进程写它，按时间滚动的
     处理器在多个写者下不安全的那一条碰不到。根取两个出口里低的那一级：终端调成 warning 时文件照样有 INFO，kernel 里的级别
     随根（拉起每一生时读根的有效级别）。
+    文件出口的每一条带上 ``daemon``：这一次守护进程起来的时刻（就是此刻），复盘凭它分开几次守护者的号。
     """
 
     terminal = logging.StreamHandler(sys.stderr)
@@ -68,7 +70,7 @@ def configure_logging(level: str, file: Path | None = None, keep_days: int = 30)
     if file is not None:
         file.parent.mkdir(parents=True, exist_ok=True)
         written = logging.handlers.TimedRotatingFileHandler(file, when="midnight", backupCount=keep_days, encoding="utf-8")
-        written.setFormatter(logs.JsonFormatter("守护者"))
+        written.setFormatter(logs.JsonFormatter("守护者", daemon=datetime.now().astimezone().isoformat(timespec="milliseconds")))
         written.setLevel(logging.INFO)
         handlers.append(written)
     root = logging.getLogger()
@@ -135,7 +137,7 @@ def serve(
     directory: Path | None = None,
     how: config.How = "none",
 ) -> int:
-    """守护进程：按名字拉起与收掉 IPython kernel；Ctrl+C 或 SIGTERM 时先收掉全部 kernel，再关网络。
+    """守护进程：按号拉起与收掉 IPython kernel；Ctrl+C 或 SIGTERM 时先收掉全部 kernel，再关网络。
 
     设置写在配置目录里：从工作目录往上找最近的 .loommux/，或 --config DIR 点名一个；没有时全取默认，听 127.0.0.1:8811。
     config.py 里是听在哪里、自动回收的初值、日志的级别与去处，startup/ 里是每个 kernel 开机与重启时执行的文件；

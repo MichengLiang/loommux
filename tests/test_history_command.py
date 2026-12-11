@@ -40,7 +40,7 @@ def _library(path: Path, rows: list[tuple[int, str, list[Any] | None]]) -> Path:
 @asynccontextmanager
 async def _kernel(history: Path | None) -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        instance = objects.open("build", Kernel(name="build", cwd="/work"))
+        instance = objects.open("build", Kernel(identity="build", cwd="/work", description="测试"))
         if history is not None:
             await runtime.submit(instance._ready, 1, 4242, history, ("3.13", "9.0"), None)
         yield runtime, instance, await client.get("build")

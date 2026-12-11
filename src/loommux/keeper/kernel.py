@@ -1,6 +1,6 @@
 """kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
 
-对象身份就是 kernel 的名字。状态只放大家此刻要看的东西：进程的状态、最近一格与它的输出、最近一眼与它的输出、各个监视、环境说的话；
+对象身份就是守护者发给它的号（:ref:`号与描述：地址不变，含义可改`）。状态只放大家此刻要看的东西：描述、进程的状态、最近一格与它的输出、最近一眼与它的输出、各个监视、环境说的话；
 历史在这一生的历史库里（:ref:`这一生的历史`）。命令都是短事务：只改状态、立即返回；
 监督看已经提交的状态，在事务外拉起、执行、重启与回收，再经私有入口把结论提交回来（:ref:`监督看已经提交的状态`）。
 输出是一串分段，字原样留着程序自己写的颜色，图是展示交来的整个 bundle；``Wakeup`` 的显示剥成看得见的字（:ref:`读者把 Jupyter 消息译成事件`、
@@ -24,7 +24,6 @@ from hypermorph import (
     Language,
     LiveObject,
     Multiline,
-    ObjectLife,
     Title,
     UpdateMode,
     guard,
@@ -50,7 +49,7 @@ from loommux.contract.events import (
 )
 from loommux.contract.refusals import OperatedSinceError, refusal
 from loommux.keeper.notices import Ledger
-from loommux.keeper.state import Cell, Entry, KernelStatus, Output, Watch, WatchName, wall_clock
+from loommux.keeper.state import Cell, Entry, KernelDescription, KernelStatus, Output, Watch, WatchName, wall_clock
 from loommux.platforms.keeper import native
 
 _UNFINISHED = ("queued", "running")
@@ -77,6 +76,7 @@ class Kernel(LiveObject):
 
     public_errors = (OperatedSinceError,)
 
+    description: KernelDescription = ""
     status: Annotated[KernelStatus, Title("状态")] = "starting"
     cwd: Annotated[
         str,
@@ -134,15 +134,13 @@ class Kernel(LiveObject):
     ] = state_field(default_factory=list)
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
 
-    def __init__(self, *, name: str, cwd: str, parent: ObjectLife | None = None) -> None:
+    def __init__(self, *, identity: str, cwd: str, description: str) -> None:
         # 自己在目录里的身份：Hypermorph 的对象不知道自己被打开在哪个 ID 下，守护者申请时交给它。格子头的 --kernel 核对的
         # 就是它，经过这个对象的每扇门都在这里挡住“写着交给另一台”的一格。
-        self._name = name
+        self._id = identity
+        self.description = description
         self.cwd = cwd
         self.start_dir = cwd
-        # 子 kernel 的父 kernel 是哪一生：名字说出属于哪一组，说不出是哪一次。守护者看目录时，这一生不在了就连带回收它，
-        # 同名再开的新父 kernel 不认旧的孩子。不进状态：它是守护者的接线。
-        self._parent = parent
         # 这个对象发出过几格；票号按它编。事务回滚不退回它，最多跳过一个号。
         self._cells = 0
         # 看过几眼；一眼的票号另起一个序列，与格子的分得开。
@@ -181,7 +179,7 @@ class Kernel(LiveObject):
         """
 
         said = header.read(source)
-        header.same_kernel(said, self._name, named_by="这一格交到的 kernel ")
+        header.same_kernel(said, self._id, named_by="这一格交到的 kernel ")
         full_output = full_output or said.full_output
         self._cells += 1
         ticket = f"cell-{self._cells}"
@@ -202,9 +200,7 @@ class Kernel(LiveObject):
         self._carried = set()
         self.status = "busy"
         self.touched = wall_clock()
-        logs.event(
-            _log, "cell.submitted", kernel=self._name, ticket=ticket, full_output=full_output or None, lines=len(source.splitlines())
-        )
+        logs.event(_log, "cell.submitted", kernel=self._id, ticket=ticket, full_output=full_output or None, lines=len(source.splitlines()))
         return ticket
 
     @modifies("glance", "glance_output", "touched")
@@ -226,7 +222,7 @@ class Kernel(LiveObject):
         """
 
         said = header.read(source, "look")
-        header.same_kernel(said, self._name, named_by="这一眼交到的 kernel ")
+        header.same_kernel(said, self._id, named_by="这一眼交到的 kernel ")
         full_output = full_output or said.full_output
         self._looks += 1
         ticket = f"look-{self._looks}"
@@ -235,9 +231,7 @@ class Kernel(LiveObject):
         )
         self.glance_output = []
         self.touched = wall_clock()
-        logs.event(
-            _log, "look.submitted", kernel=self._name, ticket=ticket, full_output=full_output or None, lines=len(source.splitlines())
-        )
+        logs.event(_log, "look.submitted", kernel=self._id, ticket=ticket, full_output=full_output or None, lines=len(source.splitlines()))
         return ticket
 
     @modifies()
@@ -313,7 +307,7 @@ class Kernel(LiveObject):
         # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
         with contextlib.suppress(ProcessLookupError):
             native.interrupt(self.pid)
-        logs.event(_log, "kernel.interrupted", kernel=self._name)
+        logs.event(_log, "kernel.interrupted", kernel=self._id)
 
     @irreversible
     @modifies("status", "launch", "touched", "cell", "glance", "watches")
@@ -330,7 +324,7 @@ class Kernel(LiveObject):
         # 与回收同一个道理：重启是使用者结束这一生的决定，没跑完的随它没了，等它们的人当场醒来，不等新一生起来。launch 已经
         # 加一，旧一生迟到的事件都会被放下，这些格子不会再变。
         self._lose(now)
-        logs.event(_log, "kernel.restarted", kernel=self._name, launch=self.launch)
+        logs.event(_log, "kernel.restarted", kernel=self._id, launch=self.launch)
 
     @irreversible
     @modifies("status", "touched", "cell", "glance", "watches")
@@ -358,7 +352,7 @@ class Kernel(LiveObject):
         self.touched = now = wall_clock()
         # 回收是结束这一生的决定：没跑完的当场记为丢了。等着它们的人立即醒来，对象最后的状态里也不留一格“执行中”。
         self._lose(now)
-        logs.event(_log, "kernel.recycled", kernel=self._name)
+        logs.event(_log, "kernel.recycled", kernel=self._id)
 
     @guard(submit)
     def _accepting(self) -> str | None:
@@ -500,7 +494,7 @@ class Kernel(LiveObject):
             reminded_by=None,
             cancelling=False,
         )
-        logs.event(_log, "watch.registered", kernel=self._name, name=event.name, ticket=event.ticket)
+        logs.event(_log, "watch.registered", kernel=self._id, name=event.name, ticket=event.ticket)
 
     def _watch_finished(self, event: WatchFinished) -> None:
         if (watch := self.watches.get(event.name)) is not None and watch["status"] == "running":
@@ -532,7 +526,7 @@ class Kernel(LiveObject):
         # 只记越线的那一刻：体征每一格都说话，按次数记会刷满日志；内容不记。
         if (crossing := ledger.crossing) is not None:
             speaker, tokens, budget = crossing
-            logs.event(_log, "notice.over_budget", kernel=self._name, speaker=speaker, over=tokens - budget)
+            logs.event(_log, "notice.over_budget", kernel=self._id, speaker=speaker, over=tokens - budget)
 
     def _ready(self, launch: int, pid: int, history: Path, versions: tuple[str, str], cwd: str | None) -> None:
         """进程启动或重启完成，这一生的历史库在 ``history``，Python 与 IPython 版本是 ``versions``，此刻在 ``cwd``（读不到时为 None）。
@@ -607,12 +601,12 @@ class Kernel(LiveObject):
 
         seconds = _seconds(cell["started"], cell["finished"])
         if glance:
-            logs.event(_log, "look.finished", kernel=self._name, ticket=cell["ticket"], status=cell["status"], seconds=seconds)
+            logs.event(_log, "look.finished", kernel=self._id, ticket=cell["ticket"], status=cell["status"], seconds=seconds)
         else:
             logs.event(
                 _log,
                 "cell.finished",
-                kernel=self._name,
+                kernel=self._id,
                 ticket=cell["ticket"],
                 number=cell["number"],
                 status=cell["status"],
@@ -627,7 +621,7 @@ class Kernel(LiveObject):
         else:
             self._carried.add(name)
         seconds = _seconds(watch["started"], watch["finished"])
-        logs.event(_log, "watch.finished", kernel=self._name, name=name, ticket=watch["ticket"], status=watch["status"], seconds=seconds)
+        logs.event(_log, "watch.finished", kernel=self._id, name=name, ticket=watch["ticket"], status=watch["status"], seconds=seconds)
 
     def _cell_running(self) -> bool:
         """此刻有没有格子在跑：看最近一格的槽位，不看 ``status``（重启中与刚就绪一样没有格子在跑）。环境的话与监视的结局按它归一格。"""

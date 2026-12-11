@@ -30,7 +30,7 @@ SIGHTS = {
 
 
 def names(condition: Filter) -> list[str]:
-    return [pick["name"] for pick in matching(SIGHTS, "undeclared", condition, NOW)]
+    return [pick["kernel"] for pick in matching(SIGHTS, "undeclared", condition, NOW)]
 
 
 @pytest.mark.parametrize(
@@ -50,7 +50,7 @@ def test_a_row_matches_by_time_and_by_how_running_ones_are_treated(condition: Fi
 
 def test_a_pick_carries_the_last_operation_to_recycle_with() -> None:
     assert matching(SIGHTS, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)[0] == {
-        "name": "old",
+        "kernel": "old",
         "touched": ago(90),
     }
 
@@ -90,8 +90,10 @@ def test_a_row_is_judged_by_its_subtree() -> None:
     picked = matching(GROUP, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)
     # a 自己闲了三小时，可组里 a/b 五分钟前刚被用过：组的主人还在用这组资源，a 不合；被忘了的 a/b/c 自己合上。
     # p 闲着，可它的孩子 p/q 在跑：收掉 p 会带走在跑的 p/q，在跑的不选时 p 不合。
-    assert [pick["name"] for pick in picked] == ["a/b/c", "ax"]
-    assert [pick["name"] for pick in matching(GROUP, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="include"), NOW)] == [
+    assert [pick["kernel"] for pick in picked] == ["a/b/c", "ax"]
+    assert [
+        pick["kernel"] for pick in matching(GROUP, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="include"), NOW)
+    ] == [
         "a/b/c",
         "ax",
         "p",
@@ -102,7 +104,7 @@ def test_a_row_is_judged_by_its_subtree() -> None:
 def test_a_group_pick_carries_its_own_last_operation() -> None:
     # 回收时带上的是这一行自己的最后操作：kernel 对象在锁里只核得了自己的。
     picked = matching(GROUP, "undeclared", Filter(idle_minutes=None, away_minutes=None, running="include"), NOW)
-    assert {pick["name"]: pick["touched"] for pick in picked}["a"] == ago(180)
+    assert {pick["kernel"]: pick["touched"] for pick in picked}["a"] == ago(180)
 
 
 def test_a_group_comes_due_when_its_latest_member_does() -> None:
@@ -135,15 +137,17 @@ PRESENT = {
 def test_the_declared_group_is_judged_by_how_long_ago_the_household_was_seen() -> None:
     # 按住着的一家不靠时间合上；离开 40 分钟的 n 合“离开 30 分钟”；没声明过的 u 不在这一组。
     picked = matching(PRESENT, "declared", Filter(idle_minutes=None, away_minutes=30, running="exclude"), NOW)
-    assert [pick["name"] for pick in picked] == ["n"]
+    assert [pick["kernel"] for pick in picked] == ["n"]
     assert [
-        pick["name"] for pick in matching(PRESENT, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)
+        pick["kernel"] for pick in matching(PRESENT, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)
     ] == ["u"]
     # 两项都写是“且”：n 最后操作才 10 分钟。
     both = Filter(idle_minutes=60, away_minutes=30, running="exclude")
     assert matching(PRESENT, "declared", both, NOW) == []
     # 不按离开时，有声明的一组照最后操作判，按住着的也照收：在场只在写了离开时挡。
-    assert [pick["name"] for pick in matching(PRESENT, "declared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)] == [
+    assert [
+        pick["kernel"] for pick in matching(PRESENT, "declared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)
+    ] == [
         "m",
         "m/build",
     ]

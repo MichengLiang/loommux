@@ -52,7 +52,8 @@ class Scope:
 def enclose(argv: Sequence[str], name: str) -> list[str]:
     """kernel 的命令行前面加上 systemd-run：它把自己放进一个新 scope，再 exec 成 kernel。
 
-    描述让 ``systemctl --user`` 列出的 scope 认得出是哪个 kernel；scope 的名字由 systemd 起，每一生一个，不会撞上。
+    描述让 ``systemctl --user`` 列出的 scope 认得出是哪个 kernel（``name`` 是号与守护者的进程号）；scope 的名字由 systemd 起，
+    每一生一个，不会撞上。
     """
 
     return [*SCOPE, f"--description=loommux {name}", *argv]

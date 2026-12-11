@@ -34,11 +34,11 @@ class Hosted:
     cwd: Path
     url: str | None = None
 
-    async def kernel(self, name: str = "build", cwd: Path | None = None) -> ObjectHandle[Any]:
-        """领一台 kernel，等它空闲，交回句柄。"""
+    async def kernel(self, description: str = "build", cwd: Path | None = None, parent: str | None = None) -> ObjectHandle[Any]:
+        """领一台 kernel，等它空闲，交回句柄；号在句柄上（``handle.descriptor.object_id``），新守护者领的第一台是 ``1``。"""
 
-        await self.runtime.submit(self.keeper.create, name, str(cwd or self.cwd))
-        handle = await self.client.get(name)
+        identity = (await self.runtime.submit(self.keeper.create, description, str(cwd or self.cwd), parent)).value
+        handle = await self.client.get(identity)
         assert (await loommux.wait(handle, loommux.is_idle, timeout=30)).reason == "reached"
         return handle
 
@@ -74,7 +74,7 @@ def daemon(tmp_path: Path) -> Callable[..., AbstractAsyncContextManager[Hosted]]
 def idle_kernel(
     daemon: Callable[..., AbstractAsyncContextManager[Hosted]],
 ) -> Callable[..., AbstractAsyncContextManager[ObjectHandle[Any]]]:
-    """守护者加一台空闲的 ``build``：``async with idle_kernel(**选项) as build``。"""
+    """守护者加一台空闲的 kernel（号 ``1``，描述 ``build``）：``async with idle_kernel(**选项) as build``。"""
 
     @asynccontextmanager
     async def build(**options: Any) -> AsyncIterator[ObjectHandle[Any]]:

@@ -15,7 +15,7 @@ kernel 跑一个阻塞的格子，它照常读消息、照常回答。loommux �
    await bench.enter(partial(loommux.daemon, url=door.address))
 
 门的地址上装的是 ``loommux.create_app`` 的全部：根地址是 loommux 的页面（先 ``just web`` 构建），``/inspector`` 是
-Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent
+Hypermorph 的检查器，``POST /kernels/{kernel}/cell``、``/look`` 与 ``/wait`` 替隔着网络的读者等、交回醒来那一页（见“看 Agent
 读到的那一页”），其余是对象协议。不给 ``app`` 时地址上只有检查器与对象协议。
 
 宿主只会说 MCP 的 Agent 要连 ``/mcp/`` 时，造一个 MCP 门，同一个对象交给门与守护者两边（``loommux serve`` 总带着它；
@@ -27,7 +27,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
    door = await bench.serve(port=8811, app=partial(loommux.create_app, mcp=mcp))
    await bench.enter(partial(loommux.daemon, url=door.address, mcp=mcp))
 
-门先开，它的地址（``door.address``）绑给守护者：守护者拉起每个 kernel 时把地址与 kernel 的名字写进它的环境，kernel 里连回
+门先开，它的地址（``door.address``）绑给守护者：守护者拉起每个 kernel 时把地址与 kernel 的号写进它的环境，kernel 里连回
 守护者、管别的 kernel 就靠它们。不需要门时写 ``await bench.enter(loommux.daemon)``，kernel 里就没有地址。
 
 每个 kernel 开机与重启时都要执行的文件（例如体征），用 ``functools.partial`` 绑给 ``daemon`` 的 ``startup``：
@@ -41,22 +41,22 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 .. code-block:: python
 
    daemon = await bench.client.get("daemon")
-   await daemon.create("build", cwd="/home/t103o/workbench/projects/x")
-   build = await bench.client.get("build")     # 名字就是身份
+   number = await daemon.create("跑 x 的测试", cwd="/home/t103o/workbench/projects/x")   # 交回守护者发的号，比如 "1"
+   build = await bench.client.get(number)      # 号就是身份
    await loommux.wait(build, loommux.is_idle, timeout=30)
 
-``create`` 立即返回，kernel 这时在启动中；等到空闲再交格子。进程起不来时 kernel 变成“没能启动”，原因在它的 ``error`` 里。
+``create`` 立即返回发出的号，kernel 这时在启动中；等到空闲再交格子。号按申请的先后发，回收了的不再发；第一个参数是这台
+kernel 在做什么，一行，写在它的 ``description`` 上，不参与寻址。进程起不来时 kernel 变成“没能启动”，原因在它的 ``error`` 里。
 
 ### 一组 kernel
 
-一个人手上的几台 kernel 可以放进一组：创建时说放进哪个 kernel 的组，身份就是 ``父/名字``。
+一个人手上的几台 kernel 可以放进一组：创建时说放进哪个 kernel 的组，孩子的号在它名下另起。
 
 .. code-block:: python
 
-   await daemon.create("test", parent="build")
-   test = await bench.client.get("build/test")   # 完整的身份
+   test = await bench.client.get(await daemon.create("跑测试", parent=number))   # 号是 1/1：完整的号
 
-``build`` 被回收时，它组里的 kernel（连同组里的组）随之回收；它重启、进程自己退出时，组里的照常。名字里不能有 ``/``，
+``build`` 被回收时，它组里的 kernel（连同组里的组）随之回收；它重启、进程自己退出时，组里的照常。
 要放进的那个 kernel 不在或正在回收时，``create`` 拒收并说清楚。看板上组里的行缩在父 kernel 下面；筛选判一行时看它整组
 （下文“回收没人用的 kernel”）。
 
@@ -87,7 +87,7 @@ Hypermorph 的检查器，``POST /kernels/{name}/cell``、``/look`` 与 ``/wait`
 .. code-block:: python
 
    connection = await Workbench.connect("http://127.0.0.1:8811")
-   build = await connection.client.get("build")
+   build = await connection.client.get("1")
 
 ## 让只会说 MCP 的宿主连上
 
@@ -140,21 +140,21 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
 使用者可以对守护者说“我还在，别收”：在场簿（对象 ``presence``）上点一下 ``heartbeat``。它是给管理员的信号，``seen`` 不核它。于是看板分成两组：有人声明过在场的一家
 （``declared``，行上的 ``last_seen`` 不是 None）与没有的（``undeclared``）。没声明过是没有信号，不是人走了。在场按一家算——
-身份的第一节相同的那些：主刀按住自己的主 kernel，整家都算在。有声明的一组看离开多久：
+号的第一节相同的那些：主刀按住自己的主 kernel，整家都算在。有声明的一组看离开多久：
 
 .. code-block:: python
 
    presence = await bench.client.get("presence")
-   await presence.heartbeat("build")                     # 点一下；半分钟一次就够
+   await presence.heartbeat("1")                         # 点一下；半分钟一次就够
    away = {"idle_minutes": None, "away_minutes": 30, "running": "exclude"}   # 这一家没人按住、离开超过 30 分钟
    await board.select("declared", away)
 
 ``away_minutes`` 只对 ``declared`` 一组：对 ``undeclared`` 写了它，守护者拒收（``loommux.AwayUndeclaredError``）。两项时间
 都写是“且”。
 
-常驻的参与者（MCP 门、挂在后台的进程）不必定时点：按住门上的 ``POST /kernels/{name}/attend``，连接开着就算有人在，断开的
-那一刻就算走了，不用它说一声“松开”。命令行是 ``loommux attend build &``，curl 是
-``curl -N -X POST http://127.0.0.1:8811/kernels/build/attend``。kernel 被回收时，按住的一方收到一条 ``ended``，连接随之结束。
+常驻的参与者（MCP 门、挂在后台的进程）不必定时点：按住门上的 ``POST /kernels/{kernel}/attend``，连接开着就算有人在，断开的
+那一刻就算走了，不用它说一声“松开”。命令行是 ``loommux attend 1 &``，curl 是
+``curl -N -X POST http://127.0.0.1:8811/kernels/1/attend``。kernel 被回收时，按住的一方收到一条 ``ended``，连接随之结束。
 
 有组的 kernel 按整组判：收掉它会带走整组，所以它的最后操作取组里最晚的那一次，组里有一个在跑就算在跑。主刀的主 kernel
 闲着、组里的测试 kernel 刚被用过，主 kernel 就不合；组里某一台被忘了，它自己那一行照样合上。

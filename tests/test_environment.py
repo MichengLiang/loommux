@@ -32,18 +32,18 @@ def _plain_host(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TERM", "xterm-256color")
 
 
-async def test_each_life_is_told_its_name_and_the_daemon_address(daemon) -> None:
+async def test_each_life_is_told_its_number_and_the_daemon_address(daemon) -> None:
     # 这里只读环境，不连：地址上有没有人听无关紧要。
     url = "http://127.0.0.1:9"
     async with daemon(url=url) as hosted:
         assert (await hosted.runtime.snapshot("daemon"))["url"] == url
         build = await hosted.kernel()
-        assert (await loommux.cell(build, READ, timeout=30)).output == f"build {url}\n"
+        assert (await loommux.cell(build, READ, timeout=30)).output == f"1 {url}\n"
 
         # 重启是新的一生，同样拿到这两样。
         await build.restart()
         assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
-        assert (await loommux.cell(build, READ, timeout=30)).output == f"build {url}\n"
+        assert (await loommux.cell(build, READ, timeout=30)).output == f"1 {url}\n"
 
 
 async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(monkeypatch: pytest.MonkeyPatch, daemon) -> None:
@@ -52,7 +52,7 @@ async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(mon
     async with daemon() as hosted:
         assert (await hosted.runtime.snapshot("daemon"))["url"] is None
         build = await hosted.kernel()
-        assert (await loommux.cell(build, READ, timeout=30)).output == "build None\n"
+        assert (await loommux.cell(build, READ, timeout=30)).output == "1 None\n"
 
 
 async def test_children_get_the_daemons_colors_and_no_pager(monkeypatch: pytest.MonkeyPatch, daemon) -> None:
@@ -95,8 +95,8 @@ async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: 
     monkeypatch.delenv("PYTHONUNBUFFERED", raising=False)
     async with daemon() as hosted:
         for name, cwd, expected in (("plain", None, tmp_path), ("nested", "sub", tmp_path / "sub")):
-            await hosted.runtime.submit(hosted.keeper.create, name, *(() if cwd is None else (cwd,)))
-            handle = await hosted.client.get(name)
+            identity = (await hosted.runtime.submit(hosted.keeper.create, name, *(() if cwd is None else (cwd,)))).value
+            handle = await hosted.client.get(identity)
             assert (await loommux.wait(handle, loommux.is_idle, timeout=30)).reason == "reached"
             assert (await handle.snapshot())["cwd"] == str(expected)
             woke = await loommux.cell(handle, "import os; print(os.getcwd(), os.environ.get('PYTHONUNBUFFERED'))", timeout=30)

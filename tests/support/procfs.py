@@ -31,8 +31,14 @@ def cgroup(pid: int) -> Path:
     return Path("/sys/fs/cgroup" + Path(f"/proc/{pid}/cgroup").read_text().split("::", 1)[1].strip())
 
 
+def label(identity: str, daemon: int) -> str:
+    """守护者给一生的 scope 写的标签：号与守护者的进程号（``keeper/process.py``）。号只在一个守护者里唯一，并行的测试都有 1 号。"""
+
+    return f"{identity} · 守护者 {daemon}"
+
+
 def scopes(names: Collection[str]) -> list[str]:
-    """systemd 用户实例里描述是 ``loommux <名字>`` 的 scope。"""
+    """systemd 用户实例里描述是 ``loommux <名字>`` 的 scope；守护者拉起的，名字是 :func:`label`。"""
 
     listed = subprocess.run(
         ["systemctl", "--user", "list-units", "--type=scope", "--all", "--no-legend", "--plain"],

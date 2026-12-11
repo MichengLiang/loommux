@@ -102,7 +102,7 @@ async def test_without_an_address_it_says_how_to_give_one() -> None:
 
 @asynccontextmanager
 async def _daemon(daemon: Any, *, door: bool = True) -> AsyncIterator[tuple[PythonClient, ObjectHandle[Any]]]:
-    """守护者与一个空闲的 kernel ``a``；``door`` 为真时先开门，把门的地址交给守护者。交回本地客户端与 a 的句柄。"""
+    """守护者与一个空闲的 kernel ``a``（1 号）；``door`` 为真时先开门，把门的地址交给守护者。交回本地客户端与 a 的句柄。"""
 
     async with daemon(door=door) as hosted:
         yield hosted.client, await hosted.kernel("a")
@@ -113,19 +113,20 @@ async def test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it(tmp_path: Path, 
     source = """%%loommux --wait 60 --silence 60
 import loommux
 b = await Kernels.create("b")
-print(Kernels.name, (await loommux.wait(b, loommux.is_idle, timeout=30)).reason)
+print(Kernels.id, b.descriptor.object_id, (await loommux.wait(b, loommux.is_idle, timeout=30)).reason)
 print((await loommux.cell(b, "21 * 2")).output, end="")
 c = await Kernels.create("c", cwd="sub")
+print(c.descriptor.object_id, (await c.snapshot())["description"])
 try:
-    await Kernels.create("a")
+    await Kernels.create("x", parent="9")
 except Exception as refused:
     print(type(refused).__name__)"""
     async with _daemon(daemon) as (client, a):
         woke = await loommux.cell(a, source)
-        assert woke.output == "a reached\n42\nNameTakenError\n", repr(woke)
+        assert woke.output == "1 2 reached\n42\n3 c\nNoParentError\n", repr(woke)
         # 兄弟是守护者的孩子：工作目录省略时取领它的那个 kernel 的，相对路径按它解析。
-        assert (await (await client.get("b")).snapshot())["cwd"] == str(tmp_path)
-        assert (await (await client.get("c")).snapshot())["cwd"] == str(tmp_path / "sub")
+        assert (await (await client.get("2")).snapshot())["cwd"] == str(tmp_path)
+        assert (await (await client.get("3")).snapshot())["cwd"] == str(tmp_path / "sub")
 
 
 async def test_waiting_on_a_sibling_as_a_watch_frees_the_shell(daemon) -> None:
@@ -146,33 +147,32 @@ watches.start("b", loommux.cell(b, "import time; time.sleep(1); print('hi from b
 async def test_a_look_uses_kernels_and_the_shell_reuses_the_connection(daemon) -> None:
     async with _daemon(daemon) as (_client, a):
         # 第一次连发生在子壳的线程里（另一个事件循环），主壳接着用同一条连接。
-        seen = await loommux.look(a, "(await Kernels.get('a')).descriptor.qualname", timeout=30, silence=30)
+        seen = await loommux.look(a, "(await Kernels.get(Kernels.id)).descriptor.qualname", timeout=30, silence=30)
         assert seen.output == "'Kernel'\n", repr(seen)
         woke = await loommux.cell(a, "print((await Kernels.get('board')).descriptor.qualname)\nrepr(Kernels).splitlines()[0]")
         assert woke.output.splitlines()[0] == "Board" and "已连上" in woke.output, repr(woke)
 
 
 async def test_without_a_door_kernels_says_why(daemon) -> None:
-    source = "try:\n    await Kernels.get('a')\nexcept RuntimeError as refused:\n    print(refused)"
+    source = "try:\n    await Kernels.get('1')\nexcept RuntimeError as refused:\n    print(refused)"
     async with _daemon(daemon, door=False) as (_client, a):
         woke = await loommux.cell(a, source)
         assert "没有交出地址" in woke.output and "url=door.address" in woke.output, repr(woke)
 
 
 async def test_a_kernel_puts_what_it_creates_into_its_own_group(daemon) -> None:
-    # 组由创建的人主动说：parent=Kernels.name，身份是 a/b，a 被回收时它随之回收。
+    # 组由创建的人主动说：parent=Kernels.id，孩子的号在 1 名下另起，是 1/1；1 被回收时它随之回收。
     source = """%%loommux --wait 60 --silence 60
 import loommux
-b = await Kernels.create("b", parent=Kernels.name)
+b = await Kernels.create("b", parent=Kernels.id)
 print(b.descriptor.object_id)
-for parent, name in (("nobody", "x"), (None, "a/x")):
-    try:
-        await Kernels.create(name, parent=parent)
-    except Exception as refused:
-        print(type(refused).__name__)"""
+try:
+    await Kernels.create("x", parent="9")
+except Exception as refused:
+    print(type(refused).__name__)"""
     async with _daemon(daemon) as (client, a):
         woke = await loommux.cell(a, source)
-        assert woke.output == "a/b\nNoParentError\nSlashInNameError\n", repr(woke)
-        b = await client.get("a/b")
+        assert woke.output == "1/1\nNoParentError\n", repr(woke)
+        b = await client.get("1/1")
         await a.recycle()
         assert (await loommux.wait(b, lambda _state: False, timeout=30, silence=30)).reason == "ended"

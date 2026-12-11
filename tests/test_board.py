@@ -138,7 +138,7 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         instance = objects.open("board", Board())
         handle = await client.get("board")
-        kernel = objects.open("build", Kernel(name="build", cwd="/tmp"))
+        kernel = objects.open("build", Kernel(identity="build", cwd="/tmp", description="测试"))
         runtime.attach(
             runtime.views("build", summary_of), into=partial(instance._see, "build"), on_complete=partial(instance._gone, "build")
         )

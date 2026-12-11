@@ -14,8 +14,7 @@ test('翻历史按格号取：点哪一格才取哪一格，请求里是那一�
   page,
   request,
 }) => {
-  const name = 'stair'
-  await kernel(request, name)
+  const name = await kernel(request, 'stair')
 
   await submit(request, name, 1, "print('first')")
   await submit(request, name, 2, "print('second')")
@@ -59,8 +58,7 @@ test('21 格的一生：索引只画最近 20 格，更早往回移、跳到直�
   page,
   request,
 }) => {
-  const name = 'shelf'
-  await kernel(request, name)
+  const name = await kernel(request, 'shelf')
 
   for (let number = 1; number <= 21; number += 1) {
     await submit(request, name, number, `print(${number})`)
@@ -103,8 +101,7 @@ test('21 格的一生：索引只画最近 20 格，更早往回移、跳到直�
 })
 
 test('历史交回空列表：说这一生没有这一格，不拿槽位上那一格冒充', async ({ page, request }) => {
-  const name = 'mason'
-  await kernel(request, name)
+  const name = await kernel(request, 'mason')
 
   await submit(request, name, 1, "print('first')")
   await submit(request, name, 2, "print('second')")
@@ -137,8 +134,7 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
   page,
   request,
 }) => {
-  const name = 'quill'
-  await kernel(request, name)
+  const name = await kernel(request, 'quill')
 
   const asked: Record<string, unknown>[] = []
   await page.route('**/commands', async (route) => {
@@ -178,8 +174,7 @@ test('原文：槽位还认这一格时不问历史、不轮询；槽位被后�
 })
 
 test('一眼被拒时右栏仍是上一眼：没有交回一页，就按敲的那条路读', async ({ page, request }) => {
-  const name = 'squint'
-  await kernel(request, name)
+  const name = await kernel(request, 'squint')
   // 槽位里先放一格：没有这一页时，按槽位读就会拿它冒充那一眼。
   await submit(request, name, 1, "print('cell')")
 
@@ -211,8 +206,7 @@ test('历史里一再没有写下的输出：说历史里还没有写下，不�
   page,
   request,
 }) => {
-  const name = 'tardy'
-  await kernel(request, name)
+  const name = await kernel(request, 'tardy')
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
@@ -252,8 +246,7 @@ test('跳到槽位里那一格就是回到此刻：头仍写 In [n] 与成功，
   page,
   request,
 }) => {
-  const name = 'spring'
-  await kernel(request, name)
+  const name = await kernel(request, 'spring')
   await submit(request, name, 1, "print('only')")
 
   await page.goto('/#/kernels')
@@ -276,8 +269,7 @@ test('重启以后这一生没有格子：最近一格那一块不再画上一�
   page,
   request,
 }) => {
-  const name = 'rebirth'
-  await kernel(request, name)
+  const name = await kernel(request, 'rebirth')
 
   await submit(request, name, 1, "print('first')")
   await submit(request, name, 2, "print('second')")
@@ -303,8 +295,7 @@ test('重启以后这一生没有格子：最近一格那一块不再画上一�
 })
 
 test('跑完却没有输出的格子：原文说没有输出，不是还没有写下', async ({ page, request }) => {
-  const name = 'silent'
-  await kernel(request, name)
+  const name = await kernel(request, 'silent')
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
@@ -320,8 +311,7 @@ test('跑完却没有输出的格子：原文说没有输出，不是还没有�
 })
 
 test('点开历史不把卡片压扁：只有位置参与动画，尺寸即时变', async ({ page, request }) => {
-  const name = 'molding'
-  await kernel(request, name)
+  const name = await kernel(request, 'molding')
   await submit(request, name, 1, "print('grow')")
 
   await page.goto('/#/kernels')
@@ -369,12 +359,11 @@ test('点一个没取过的号：取数被按住的那一段一帧都不动，�
   request,
 }) => {
   /*
-    两张卡片叠在同一列里：wall 是被量的那一张，wall2 排在它下面（卡片按名字排）。上面那一张的高度一变，下面那张的
-    位置就被推着走——量它的 top 就是量「这一块塌没塌」。
+    两张卡片叠在同一列里：wall 是被量的那一张，wall2 排在它下面（卡片按号排，所以先申请 wall）。上面那一张的高度一变，
+    下面那张的位置就被推着走——量它的 top 就是量「这一块塌没塌」。
   */
-  const name = 'wall'
-  const under = 'wall2'
-  await Promise.all([kernel(request, name), kernel(request, under)])
+  const name = await kernel(request, 'wall')
+  const under = await kernel(request, 'wall2')
   await submit(request, name, 1, "print('first')")
   // 第 2 格排满 30 行：占位那一句要是一行一行画出来，整张卡会立刻矮掉几百像素。
   await submit(request, name, 2, "print('\\n'.join(f'line {i}' for i in range(30)))")
@@ -471,8 +460,7 @@ test('慢的响应不许落到别的格子上：读者已经在看第 5 格，�
   /*
     六格：点第 5 格时它不是“此刻”那一格，那才是一次真的取数（点最新的那一格是回到此刻，不问历史）。
   */
-  const name = 'race'
-  await kernel(request, name)
+  const name = await kernel(request, 'race')
   for (let number = 1; number <= 6; number += 1) {
     await submit(request, name, number, `print(${number})`)
   }

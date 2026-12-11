@@ -32,15 +32,15 @@
     "commands": [
       {
         "cli": "create",
-        "help": "申请一个 kernel。\n\n当场打开身份为 name 的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    NameTakenError: 身份已经被占用（包括 daemon、board 与 presence）。\n    SlashInNameError: 名字里有 ``/``。\n    NoParentError: 没有叫 parent 的 kernel，或它正在回收。",
+        "help": "申请一个 kernel，交回守护者发给它的号。\n\n守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。\n当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n交回：发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    NoParentError: 没有这个号的 kernel，或它正在回收。",
         "name": "create",
         "parameters": [
           {
-            "help": "名字：kernel 的名字；不给 parent 时它就是对象身份。名字里不能有 ``/``。长度至少 1",
+            "help": "描述：这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。匹配 ^[^\\r\\n]*\\S[^\\r\\n]*$",
             "kind": "positional_or_keyword",
             "mode": "string",
-            "name": "name",
-            "option": "--name",
+            "name": "description",
+            "option": "--description",
             "required": true
           },
           {
@@ -52,7 +52,7 @@
             "required": false
           },
           {
-            "help": "放进哪一组：放进哪个 kernel 的组：身份是 ``parent/name``，那个 kernel 被回收时它随之回收。",
+            "help": "放进哪一组：放进哪个 kernel 的组，写它的号：孩子的号在它名下另起，那个 kernel 被回收时孩子随之回收。",
             "kind": "positional_or_keyword",
             "mode": "string",
             "name": "parent",
@@ -85,8 +85,8 @@
         ]
       }
     ],
-    "contract": "c79d7a550e5e094fcbdbf70ec9f9dee33964ecb3759cf52cbc708021f022ec81",
-    "help": "守护者：申请 kernel 的地方。kernel 在 Runtime 的目录里，名字就是对象身份。"
+    "contract": "cc4839f95660de56a59b9076dcc9a0047369f2fcffb5cd0339e86a0b461a4977",
+    "help": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。"
   },
   "Kernel": {
     "commands": [
@@ -210,7 +210,7 @@
         ]
       }
     ],
-    "contract": "24f9cc23127ab026d39e0cf8efc9ae456f2b8f84ad5c14a58777224249b59893",
+    "contract": "2ae6dfb93e64048a20ee49f1ebdbad2c1f3eaf38d162d41880968f9f031b5c14",
     "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"
   },
   "Presence": {
@@ -221,17 +221,17 @@
         "name": "heartbeat",
         "parameters": [
           {
-            "help": "kernel：kernel 的名字（组里的写完整身份）。长度至少 1",
+            "help": "kernel：kernel 的号（组里的写完整的号）。长度至少 1",
             "kind": "positional_or_keyword",
             "mode": "string",
-            "name": "name",
-            "option": "--name",
+            "name": "kernel",
+            "option": "--kernel",
             "required": true
           }
         ]
       }
     ],
-    "contract": "6b4681950a191f543a9328ad71f3043ccd60d928893b1e18f6d2a92dee54f337",
+    "contract": "aa4071fb84174a5b95d85aa0783040eca2ce20578ca2ae31be28b48fbbb17a4c",
     "help": "在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。"
   }
 }

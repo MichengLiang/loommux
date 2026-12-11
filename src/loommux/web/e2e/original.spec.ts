@@ -36,8 +36,7 @@ test('原文：槽位被后来的格子换了、历史还在路上时不闪，�
   page,
   request,
 }) => {
-  const name = 'steady'
-  await kernel(request, name)
+  const name = await kernel(request, 'steady')
 
   await page.goto('/#/agent')
   await page.getByRole('combobox', { name: 'kernel' }).click()
@@ -133,10 +132,8 @@ test('换了 kernel：上一个 kernel 交出去的那一页与它的原文都�
     两个 kernel 都会有一格 cell-1：票号只在一个 kernel 里唯一，光看票号分不出是哪一家的格子。所以拿正文分辨——
     换过去以后右边画的必须是新 kernel 那一格，不是刚交完的那一份。
   */
-  const first = 'switcha'
-  const second = 'switchb'
-  await kernel(request, first)
-  await kernel(request, second)
+  const first = await kernel(request, 'switcha')
+  const second = await kernel(request, 'switchb')
   await submit(request, second, 1, "print('bbbb')")
 
   await page.goto('/#/agent')

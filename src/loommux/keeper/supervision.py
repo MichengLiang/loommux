@@ -51,12 +51,10 @@ async def spot(
     sockets: Path,
     tasks: TaskGroup,
 ) -> None:
-    """看着 Runtime 的目录，为每个新出现的 kernel 对象起一个监督，并让父 kernel 那一生已经不在的子 kernel 随之回收。
+    """看着 Runtime 的目录，为每个新出现的 kernel 对象起一个监督，并让父 kernel 已经不在的子 kernel 随之回收。
 
-    目录的每一项带着对象的一生：同名再开的是新的那一个。
-
-    监督经实例的私有入口交回结论，实例向打开它的对象组按名字与这一生要（``ObjectGroup.get``）。目录是最终一致的值，
-    读到的那一生可能已经结束、名字已经换成下一生：这一生取不到，就没有要监督的，下一生会在之后的目录里出现。
+    监督经实例的私有入口交回结论，实例向打开它的对象组按号与这一生要（``ObjectGroup.get``）。目录是最终一致的值，
+    读到的那一生可能已经结束：这一生取不到，就没有要监督的。
 
     连带回收看的是每一份目录，不是父 kernel 被回收的那一下：那一刻之后才开出来的孩子，下一份目录里照样看得见它没有
     父亲（:ref:`一组 kernel：号就是组，回收带走子树`）。
@@ -91,7 +89,7 @@ def _follow_parents(
     followed: set[tuple[str, ObjectLife]],
     tasks: TaskGroup,
 ) -> set[tuple[str, ObjectLife]]:
-    """让此刻父 kernel 那一生已经不在的子 kernel 随之回收；交回已经交过连带回收、仍在目录里的那些。"""
+    """让此刻父 kernel 已经不在的子 kernel 随之回收；交回已经交过连带回收、仍在目录里的那些。"""
 
     for name, life, kernel in _orphans(objects, present):
         if (name, life) not in followed:
@@ -101,24 +99,26 @@ def _follow_parents(
 
 
 def _orphans(objects: ObjectGroup, present: set[tuple[str, ObjectLife]]) -> list[tuple[str, ObjectLife, Kernel]]:
-    """此刻目录里的子 kernel 中，父 kernel 那一生已经不在的。同名的新父 kernel 是另一生，不认旧的孩子。"""
+    """此刻目录里的子 kernel 中，父 kernel 已经不在的。
 
+    父 kernel 就是号去掉最后一节：号不再发给别人，目录里有这个号，就是它的那一个父亲。"""
+
+    identities = {name for name, _ in present}
     found: list[tuple[str, ObjectLife, Kernel]] = []
     for name, life in present:
         parent = name.rpartition("/")[0]
-        if not parent:
+        if not parent or parent in identities:
             continue
         try:
             kernel = objects.get(name, as_type=Kernel, life=life)
         except ObjectNotFoundError:
             continue
-        if (parent, kernel._parent) not in present:
-            found.append((name, life, kernel))
+        found.append((name, life, kernel))
     return found
 
 
 async def _follow_parent(runtime: Runtime, kernel: Kernel, name: str) -> None:
-    """父 kernel 那一生不在了：这个子 kernel 随之回收，不带 ``seen``。守卫拒收（已经在回收）或它已经不在，就是已经办了。"""
+    """父 kernel 不在了：这个子 kernel 随之回收，不带 ``seen``。守卫拒收（已经在回收）或它已经不在，就是已经办了。"""
 
     # 为什么收在这一条，收了什么在回收命令里那一条（门是 auto）。
     logs.DOOR.set("auto")

@@ -13,12 +13,9 @@
    :members:
    :member-order: bysource
 
-.. autoexception:: loommux.contract.refusals.NameTakenError
-   :show-inheritance:
-
 ## kernel 对象
 
-一个 kernel 的此刻与它的命令（``loommux.keeper.kernel``）：句柄由 ``client.get(名字)`` 取得，命令经句柄调用。
+一个 kernel 的此刻与它的命令（``loommux.keeper.kernel``）：句柄由 ``client.get(号)`` 取得，命令经句柄调用。
 
 .. autoclass:: loommux.keeper.kernel.Kernel()
    :members: submit, look, history, interrupt, restart, recycle
