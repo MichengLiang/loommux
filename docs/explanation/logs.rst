@@ -51,10 +51,13 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        收束时的失败以 ERROR 写下（Hypermorph 的 ``docs/explanation/design-direction.rst``）
    * - 复盘要分组计数：按事件、kernel、时间窗
      - 一条记录是稳定的事件名加字段，一句话只给人看；事件名、字段与取值登记在一处，复盘的查询照它写
-   * - 复盘要串起一段工作的经过。业务里的单位是 kernel：大家各领自己的 kernel，申请时名字写描述这次任务的一个短语；Agent
+   * - 复盘要串起一段工作的经过。业务里的单位是 kernel：大家各领自己的 kernel，申请时写一句描述这次任务；Agent
        没有稳定的名字，分身、伙伴各是一个临时的化名，loommux 的命令也从不收调用方（小亮 2026-12-02）
      - 记录按 kernel、第几次拉起、哪一格（票号）与门组织，这几样是复盘的分组键；连接上的署名是留着的关联位，眼下没有接进
        记录（“考虑过、因何不取”的“记下调用方”）
+   * - kernel 的号只在守护者的这一次里唯一：守护者每次起来都从 ``1`` 数（:ref:`号与描述：地址不变，含义可改`）；文件出口按天滚动，
+       几次守护者的记录在同一个文件里
+     - 文件里的每一条带上这是哪一次守护者，复盘按“这一次守护者、号”分组；号在做什么，看申请时与改描述时记下的描述
    * - 观察者在调用方的进程里跑：MCP 与路由的在守护者里，IPython 里 ``loommux.cell`` 的在调它的那个进程里
        （:ref:`等待属于观察者`）。闹钟（``timeout``、``silence``、点名的监视）只有观察者知道：``Kernel.submit`` 只收源码与
        ``full_output``；格子头里的闹钟由观察者读（``observer/waiting.py``）
@@ -90,7 +93,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
 ### 一条记录：事件名、字段、一句话
 
-一条记录有：时间（带时区）、级别、进程（守护者，或 ``kernel <名字>``）、事件名、一句话、字段（键值），出错时连同回溯。
+一条记录有：时间（带时区）、级别、进程（守护者，或 ``kernel <号>``）、事件名、一句话、字段（键值），出错时连同回溯。
 
 事件名是 ``范围.事件``，例如 ``kernel.launched``。事件登记在 ``contract/logs.py`` 的一张目录里：事件名、级别、一句话、字段名，
 有取值表的字段连同取值。写日志的地方只给事件名与字段（``logs.event(logger, "kernel.launched", kernel=…, launch=…, pid=…)``），
@@ -103,13 +106,14 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
 .. code-block:: text
 
-   16:04:05.286 INFO    守护者      kernel.launched     拉起  kernel=验收 launch=1 pid=462648 python=3.13.16 ipython=9.19.1 seconds=0.562
-   16:04:06.602 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=3 timeout=1.0 silence=5.0 ticket=cell-2 outcome=timeout seconds=1.004
-   16:04:06.661 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=1 timeout=10.0 silence=10.0 outcome=refused reason=busy busy_with=cell-2 seconds=0.001
-   16:04:18.956 INFO    守护者      cell.request        交一格  kernel=验收 door=route lines=2 timeout=30.0 silence=10.0 ticket=cell-4 outcome=abandoned seconds=0.95
-   16:04:21.152 WARNING kernel 验收 history.unrecorded  这一格的输出没记全  kernel=验收 number=5
+   16:04:05.103 INFO    守护者      kernel.created      申请  kernel=3 description=验收 cwd=/home/t103o/workbench/projects/loommux
+   16:04:05.286 INFO    守护者      kernel.launched     拉起  kernel=3 launch=1 pid=462648 python=3.13.16 ipython=9.19.1 seconds=0.562
+   16:04:06.602 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=3 timeout=1.0 silence=5.0 ticket=cell-2 outcome=timeout seconds=1.004
+   16:04:06.661 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=1 timeout=10.0 silence=10.0 outcome=refused reason=busy busy_with=cell-2 seconds=0.001
+   16:04:18.956 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=2 timeout=30.0 silence=10.0 ticket=cell-4 outcome=abandoned seconds=0.95
+   16:04:21.152 WARNING kernel 3    history.unrecorded  这一格的输出没记全  kernel=3 number=5
    Traceback (most recent call last): …
-   16:04:21.291 WARNING 守护者      kernel.died         进程自己退出了  kernel=验收 launch=1 code=-9
+   16:04:21.291 WARNING 守护者      kernel.died         进程自己退出了  kernel=3 launch=1 code=-9
 
 这几行取自 2026-12-02 实现以后的验收：起一个真守护进程，用命令行交格子、让一格被拒、让闹钟先响、让等的人走开（命令行在等的
 时候被杀，那一格照常跑完）、让记录线程写库失败一次、``SIGKILL`` 一台 kernel、重启、回收、收掉守护进程，终端上每一行逐条对过
@@ -189,7 +193,11 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``kernel.created``、``kernel.create_refused``
      - INFO
      - daemon 对象的 ``create``
-     - kernel、parent、cwd；被拒的另记 reason（``name_taken``、``slash_in_name``、``no_parent``）
+     - kernel（发出的号）、description、parent、cwd；被拒的没有号，记 parent 与 reason（``no_parent``）
+  * - ``kernel.described``
+    - INFO
+    - kernel 对象的 ``set_description``
+    - kernel、description（改成的那一句）。复盘照号读到它在做什么：申请时的一句在 ``kernel.created``，此后每改一次一条
    * - ``kernel.launched``
      - INFO
      - 监督的 ``_launch``（``launch`` 在每次拉起时更新，见下一节）
@@ -295,14 +303,17 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 那一刻带上。取的都是写日志那个任务此刻的上下文。
 
 * kernel 与 launch：看护任务开始时放 kernel；``launch`` 在每次拉起时更新（监督的重新拉起），不能在任务开头放一次就不管。
-  kernel 对象的命令里写的事件手写 ``kernel=``（对象知道自己的名字，命令在调用者的任务里执行，上下文里是门）。Hypermorph 在这台
-  kernel 的看护任务里说的话，也就带上了名字。kernel 管道交来的记录由读线程补上 kernel 名。
+  kernel 对象的命令里写的事件手写 ``kernel=``（对象知道自己的号，命令在调用者的任务里执行，上下文里是门）。Hypermorph 在这台
+  kernel 的看护任务里说的话，也就带上了号。kernel 管道交来的记录由读线程补上号。
 * door：``protocol``（对象协议：IPython 里的 ``loommux`` 与 ``Kernels``、页面、检查器）、``route``（三条交回那一页的路由与按住）、
   ``mcp``、``auto``（自动回收）。门上一个纯 ASGI 的中间件按路径设 ``route`` 或 ``protocol``（评审实测：HTTP 与本地客户端都把它带进
   命令，Hypermorph 起任务时复制调用者的上下文；不用 Starlette 的 ``BaseHTTPMiddleware``，它把路由放进另一个任务）；MCP 的工具在会话
   自己的任务里执行、不经中间件，``_page``、``_press``、``_use`` 自己设；回收器设 ``auto``。观察者在别的进程里时上下文里没有门，它记
   ``protocol``：它走的就是对象协议。
 * MCP 的会话号只在 ``mcp.*`` 那几条里：会话是 MCP 门里真有的东西，记着它的默认 kernel；它不是名字，也不进每一条使用的记录。
+* 这是哪一次守护者：``daemon``，这一次守护者开始服务的时刻。号只在这一次里唯一（:ref:`约束 <日志：发生过什么，写给看守的人与复盘的人::约束>`），
+  文件出口按天滚动、几次守护者的记录同在一个文件里，所以文件出口的每一条都带上它，复盘按它与号分组。它在这一次里不变，
+  是守护进程的常量，不放进 ``contextvars``，由出口的过滤器写上。终端出口只属于这一次守护者，不印它。
 
 ### 两种进程，汇成一条流
 
@@ -329,7 +340,7 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
   * ipykernel 自己的应用日志（``IPKernelApp``）不往上传，它的处理器直接写原来的 stderr，到守护者的终端；不并进这一条流。
 
 * 汇流：守护者拉起每一生时开一根管道，一条线程（不是事件循环上的任务：事件循环卡住时照样读）一直读：每一行还原成记录
-  （``contract/logs.py`` 的 ``record_from_json``，进程名换成 ``kernel <名字>``），补上 kernel 名，照记录上的 logger 名交给守护者的
+  （``contract/logs.py`` 的 ``record_from_json``，进程名换成 ``kernel <号>``），补上号，照记录上的 logger 名交给守护者的
   日志；带着丢了几条的，先记一条 ``log.dropped``；解不开的一行原样记成 ``log``。读到结尾就停；重启是新的一生，新的一根管道
   （评审实测旧的读到结尾、新的接上，2026-12-02 实现时又在真守护者上看过）。
 * 观察者在守护者以外的进程里（别处的 IPython 调 ``loommux``）：它的 ``*.request`` 写在它自己的进程里，那里怎样配置归那个宿主；
@@ -371,7 +382,7 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 ## 考虑过、因何不取
 
 **记下调用方。**初稿为了把调用方写进每一条记录，给命令声明 Hypermorph 的 ``Caller`` 参数、给路由加署名头。不取的是这条路：
-日志按调用方组织，又为它改协议。业务的单位是 kernel，名字就是这一段工作的短语，复盘的分组键是 kernel、拉起与票号，用不着
+日志按调用方组织，又为它改协议。业务的单位是 kernel，描述说这一段工作在做什么，复盘的分组键是这一次守护者、kernel、拉起与票号，用不着
 先知道是谁。
 
 不取的不是署名本身。连接上的署名（命令行的 ``--caller``、kernel 里 ``Kernels`` 署的 kernel 名、页面署的“小亮”）是 Hypermorph

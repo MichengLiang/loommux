@@ -627,7 +627,7 @@
    :S: ``-``
 
 ``test_groups.py`` [T]
-   :F: 一组 kernel（:ref:`一组 kernel：名字就是组，回收带走子树`）：名字就是组，回收带走子树。
+   :F: 一组 kernel（:ref:`一组 kernel：号就是组，回收带走子树`）：号就是组，回收带走子树。
    :A: ``-``
    :R: → loommux/, refusals.py, daemon_object.py, supervision.py
    :R: ← ``-``

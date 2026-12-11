@@ -134,7 +134,7 @@ IPython，``loommux`` 的 Python 接口与 ``Kernels`` 都在手边。读的人�
 * 命令行：开发时由 ``scripts/export_terminal.py`` 把正文写进 ``help.json``，看帮助不导入观察者、不连服务
   （:ref:`命令行：每一样公共能力一条命令`）；顶层取包的 docstring 整段，``cell``、``look``、``wait`` 取同名函数的 docstring 整段，
   字段在内。终端的追加段在 ``cli.py``，接在后面；usage 行照格子头的选项表写，``NAME`` 在前，选项的说明照旧印在帮助末尾。
-  对象命令（``daemon create``、``kernel NAME history``……）的帮助是 Hypermorph 的 ``terminal_help``，切走 ``:param``：那些参数
+  对象命令（``daemon create``、``kernel KERNEL history``……）的帮助是 Hypermorph 的 ``terminal_help``，切走 ``:param``：那些参数
   一一投成了命令行的选项，说明就印在选项旁边，字段换了地方，没有丢。
 * MCP：门建工具表时取包与函数的 docstring 整段，接上 MCP 的追加段；instructions 也是这样来的，不另写一份。``wait`` 工具的
   结构化参数取格子头选项的说明，后面接 MCP 自己的半句（``kernel`` 不写时是会话的默认）。

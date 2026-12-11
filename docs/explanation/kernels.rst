@@ -14,7 +14,7 @@ kernel。loommux 0.4 的每个 kernel 里都有一个 ``loommux``，为的就是
 
    * - 事实
      - 对设计的约束
-   * - kernel 用守护者的解释器启动，同一个环境里有 Hypermorph 与 loommux。实测在 kernel 里写一格 ``Workbench.connect``，连回守护者就能领 kernel、交格子、等监视、看一眼。kernel 的环境里只有 ``JPY_PARENT_PID``，没有它的名字与守护者的地址
+   * - kernel 用守护者的解释器启动，同一个环境里有 Hypermorph 与 loommux。实测在 kernel 里写一格 ``Workbench.connect``，连回守护者就能领 kernel、交格子、等监视、看一眼。kernel 的环境里只有 ``JPY_PARENT_PID``，没有它的号与守护者的地址
      - kernel 里管别的 kernel 不缺能力，只缺两样事实；守护者拉起每一生时交给它
    * - 门由宿主开（``RuntimeServer``、``bench.serve``），宿主持有的应用拿到的只有 Runtime；WSL 里连没人听的回环端口要挂约 127 秒
      - 地址由宿主交给守护者，kernel 不猜
@@ -28,9 +28,9 @@ kernel。loommux 0.4 的每个 kernel 里都有一个 ``loommux``，为的就是
 （:ref:`kernel 进程 <推出的形状::kernel 进程>`）；守护者的每一样公共能力经 Hypermorph 的句柄交出，在哪里都是同一份（:ref:`命令行：每一样公共能力一条命令`）。实测在 loommux 的一个 kernel 里写一格普通的 Python，``Workbench.connect`` 连回守护者，就能领另一个 kernel、
 交格子、等监视、看一眼，醒来那一页自然套着里面那一页（:ref:`约束 <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪::约束>`）。kernel 不过是又一位客户端，与命令行一样。
 
-kernel 缺的是两样它自己不知道的事实：守护者在哪，自己叫什么。kernel 的环境里只有 ``JPY_PARENT_PID``。猜默认的
+kernel 缺的是两样它自己不知道的事实：守护者在哪，自己是几号。kernel 的环境里只有 ``JPY_PARENT_PID``。猜默认的
 ``127.0.0.1:8811``，只在守护者恰好开在那里时对，猜错了，WSL 里连一个没人听的回环端口要挂约 127 秒；署名照抄自己的
-名字，写错了也没人知道。两样都诞生在守护者那一侧：名字在 ``create`` 时定下，门开在哪个地址是宿主知道的事。所以要加的
+号，写错了也没人知道。两样都诞生在守护者那一侧：号在 ``create`` 时发出（:ref:`号与描述：地址不变，含义可改`），门开在哪个地址是宿主知道的事。所以要加的
 只有一件事：**守护者拉起每一生时，把这两样交给它**，kernel 里再有一个开机就在、第一次用时才连的入口。
 
 * 地址由宿主交给守护者。门是宿主开的（``RuntimeServer``、``bench.serve``），宿主持有的应用拿到的只有 Runtime，看不见门，
@@ -38,19 +38,21 @@ kernel 缺的是两样它自己不知道的事实：守护者在哪，自己叫�
   进去；监听在通配地址（``0.0.0.0``、``::``）上时交对应的回环地址，kernel 与守护者总在同一台电脑上。IPython 里托管时
   先开门、再进入守护者，把门的地址绑进去（``partial(loommux.daemon, url=door.address)``）；不给就没有地址。地址与
   解释器、开机文件一样，是守护者此刻的一项常量事实，写在 ``daemon`` 对象上（字段 ``url``）。
-* 守护者拉起与重启时把它们写进 kernel 的环境：``LOOMMUX_KERNEL`` 是名字，``LOOMMUX_URL`` 是地址。没有地址时，从
+* 守护者拉起与重启时把它们写进 kernel 的环境：``LOOMMUX_KERNEL`` 是号，``LOOMMUX_URL`` 是地址。号一生不变，写进环境
+  不会过期；描述会改，所以不写进环境，要读去问 kernel 对象。没有地址时，从
   守护者自己的环境里继承来的 ``LOOMMUX_URL`` 也要去掉：守护者可能就开在另一个守护者的 kernel 里，留着它，孙辈就连到
   祖辈那里去了（loommux 0.4 的 ``launch.py`` 同样先删掉继承来的身份）。环境变量随这一生派生的进程继承下去，kernel 里起的
   命令行读的是同一份，没有地址时它同样不猜（:ref:`命令行 <命令行：每一样公共能力一条命令>`）。
-* kernel 里的入口是扩展 ``loommux.in_kernel.kernels``，命名空间里多一个 ``Kernels``：``await Kernels.get("build")`` 取守护者
-  目录里任何对象的句柄（kernel、``daemon``、``board``），``await Kernels.create("build")`` 申请一个 kernel、交回它的
-  句柄，``Kernels.name`` 是自己的名字。句柄与观察者的函数还是原来那一套：``await loommux.cell(build, …)``、
-  ``await build.interrupt()``。``create`` 的工作目录省略时取这个 kernel 此刻的工作目录，相对路径也按它解析：kernel 里
+* kernel 里的入口是扩展 ``loommux.in_kernel.kernels``，命名空间里多一个 ``Kernels``：``await Kernels.get("7/1")`` 取守护者
+  目录里任何对象的句柄（kernel、``daemon``、``board``），``await Kernels.create("跑测试")`` 申请一个 kernel、交回它的
+  句柄（号在句柄上），``Kernels.id`` 是自己的号，``await Kernels.set_description("…")`` 改自己的描述。句柄与观察者的函数
+  还是原来那一套：``await loommux.cell(build, …)``、``await build.interrupt()``、``await build.set_description("…")``。
+  ``create`` 的工作目录省略时取这个 kernel 此刻的工作目录，相对路径也按它解析：kernel 里
   写下的路径，说的是这个 kernel 所在的地方，守护者的工作目录对它没有意义。
 * 名字开机就在，连接第一次用时才建。import Hypermorph 的客户端要 166 毫秒，loommux 在 kernel 里的扩展才 64 毫秒
   （:ref:`约束 <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪::约束>`）；开机就连，每个 kernel 都付这笔账、多一个线程，不用它的也一样。``loommux/__init__.py`` 的按需导入
   守的是同一条：守护者一侧的依赖不进每个 kernel 的开机。第一次 ``get`` 或 ``create`` 时，它用 ``Workbench.connect`` 连上
-  （连接跨格子活着），只连一次，署名是这个 kernel 的名字；连接池不读环境里的代理（``trust_env=False``），回环地址不该
+  （连接跨格子活着），只连一次，署名是这个 kernel 的号；连接池不读环境里的代理（``trust_env=False``），回环地址不该
   绕进代理。没有地址时这两个方法报错，说清守护者没有交出地址、托管时怎样给。
 
 几件事的含义随之确定，都与 loommux 0.4 不同：
@@ -62,7 +64,7 @@ kernel 缺的是两样它自己不知道的事实：守护者在哪，自己叫�
   ``await build.interrupt()``。loommux 0.4 把中断转发给目标（``ForwardedInterrupt``）；这里不想等了与停下那一格是两件事
   （:ref:`命令行 <命令行：每一样公共能力一条命令>`）。
 * **归不归自己，创建时说。**从 kernel 里领的 kernel 都是守护者的孩子，不在领它的那个 kernel 的 cgroup 里；不说组，它就是
-  顶层的，不随领它的 kernel 回收。要它归自己、随自己回收，写 ``parent=Kernels.name``（:ref:`一组 kernel <一组 kernel：名字就是组，回收带走子树>`）。loommux 0.4 让从
+  顶层的，不随领它的 kernel 回收。要它归自己、随自己回收，写 ``parent=Kernels.id``（:ref:`一组 kernel <一组 kernel：号就是组，回收带走子树>`）。loommux 0.4 让从
   主 kernel 里开的悄悄挂在它名下、随租约清扫回收；这里组是创建的人主动说的事实，“谁还在”由使用者自己声明（:ref:`在场 <在场：有人一直踩，就别收>`）。
 * **对自己按按钮，没有另外的规矩。**``restart``、``recycle`` 立即返回，监督随后停下进程，这一格记为 ``lost``；给自己交
   一格，守卫照实说正在执行哪一格。
