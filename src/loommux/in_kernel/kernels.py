@@ -42,6 +42,7 @@ class Kernels:
         await build.recycle()                                          # 用完回收
         board = await Kernels.get("board")                             # 守护者目录里的对象：kernel（写号）、daemon、board
         Kernels.id                                                     # 这台自己的号
+        await Kernels.set_description("改跑全量测试")                   # 任务变了，改一句这台的描述
 
     子 kernel 进了这台的组：这台被回收时它随之回收，重启时不受影响。它的号在句柄上（``build.descriptor.object_id``），
     访问它写完整的号，``await Kernels.get("7/1")``，在格子头里写 ``--kernel 7/1``。不给 ``parent`` 就是顶层的：不随这台
@@ -109,6 +110,17 @@ class Kernels:
             raise restored from refused
         return await self.get(identity)
 
+    async def set_description(self, description: str) -> None:
+        """改这台 kernel 的描述：它此后在做什么，一行。任务变了就改一句。
+
+        看板、页面与 MCP ``use`` 的开场白读到的都是这一句；号不变。改别的 kernel，用它的句柄：
+        ``await (await Kernels.get("7/1")).set_description("…")``。
+
+        :raises RuntimeError: 守护者没有交出地址。
+        """
+
+        await (await self.get(self.id)).set_description(description)
+
     async def _connected(self) -> WorkbenchConnection:
         if self.url is None:
             raise RuntimeError(_NO_ADDRESS)
@@ -146,8 +158,8 @@ class Kernels:
             where = f"守护者在 {self.url}（{'已连上' if connected else '第一次用时连'}）"
         return (
             f"Kernels：这个 kernel 是 {self.id} 号，{where}。\n"
-            "await Kernels.get(号) 取句柄（kernel、daemon、board），await Kernels.create(描述) 申请一个 kernel；"
-            "等它用 loommux.cell、look、wait。"
+            "await Kernels.get(号) 取句柄（kernel、daemon、board），await Kernels.create(描述) 申请一个 kernel，"
+            "await Kernels.set_description(描述) 改这台的描述；等它用 loommux.cell、look、wait。"
         )
 
 

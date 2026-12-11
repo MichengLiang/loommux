@@ -189,6 +189,21 @@
         "parameters": []
       },
       {
+        "cli": "set-description",
+        "help": "改这台 kernel 的描述：它此后在做什么，一行。\n\n任务变了就改一句：看板、页面与 MCP ``use`` 的开场白上读到的是这一句。号不变，握着号的地方都不受影响；正在跑的这一生\n环境里只有号，没有描述。\n\n这条命令只改动 description、touched。",
+        "name": "set_description",
+        "parameters": [
+          {
+            "help": "描述：这台 kernel 在做什么：一行；可以与别的 kernel 相同，它不参与寻址。匹配 ^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "description",
+            "option": "--description",
+            "required": true
+          }
+        ]
+      },
+      {
         "cli": "restart",
         "help": "重启 kernel。\n\n还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。\n\n这条命令只改动 status、launch、touched、cell、glance、watches。\n\n这条命令撤不回来：执行以前先确认。",
         "name": "restart",
@@ -210,7 +225,7 @@
         ]
       }
     ],
-    "contract": "2ae6dfb93e64048a20ee49f1ebdbad2c1f3eaf38d162d41880968f9f031b5c14",
+    "contract": "c6a7d514f3d933d3980c4c4227e94a47b6333ab28d4872de287b96f1fd7114c9",
     "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"
   },
   "Presence": {

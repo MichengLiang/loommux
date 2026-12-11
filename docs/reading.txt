@@ -420,6 +420,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    woke = await loommux.cell(build, "import pytest; pytest.main(['-q'])")
    board = await Kernels.get("board")
    Kernels.id                                              # 这个 kernel 自己的号；build 的号在 build.descriptor.object_id
+   await Kernels.set_description("跑全量测试")              # 任务变了，改一句这个 kernel 的描述；号不变
+   await build.set_description("跑 docparts 的测试")         # 改别的 kernel 的，用它的句柄
 
 在一格里等另一个 kernel，这个 kernel 的主壳就在这一格里忙着。要它空着，把等待登记成监视，再在外面等这个监视：
 
@@ -942,6 +944,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        await build.recycle()                                          # 用完回收
        board = await Kernels.get("board")                             # 守护者目录里的对象：kernel（写号）、daemon、board
        Kernels.id                                                     # 这台自己的号
+       await Kernels.set_description("改跑全量测试")                   # 任务变了，改一句这台的描述
 
    子 kernel 进了这台的组：这台被回收时它随之回收，重启时不受影响。它的号在句柄上（``build.descriptor.object_id``），
    访问它写完整的号，``await Kernels.get("7/1")``，在格子头里写 ``--kernel 7/1``。不给 ``parent`` 就是顶层的：不随这台

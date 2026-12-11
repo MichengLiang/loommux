@@ -63,6 +63,10 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 * ``use(kernel="7")``：把一台已有的（比如上下文压缩以前用的那台）设为默认。
 * ``use()``：问一句此刻的默认是哪台，交回它的号、描述与开场白。默认记在服务器那一侧，Agent 的上下文压缩以后它还在。
 
+任务变了，改一句描述：``use(kernel="7", description="改查日志")``。接手别人交来的一台、开始做新的事时也这样写，设为默认的同时
+说出它此后在做什么；看板、页面与开场白上读到的就是这一句。号不变，握着号的地方都不受影响。在格子里改，写
+``await Kernels.set_description("改查日志")``。只写描述、不写号，``use`` 不替你猜是要申请还是要改哪一台，会说出两种写法。
+
 然后交、看、等，说法都写在格子头里：
 
 .. code-block:: text
@@ -232,6 +236,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    woke = await loommux.cell(build, "import pytest; pytest.main(['-q'])")
    board = await Kernels.get("board")
    Kernels.id                                              # 这个 kernel 自己的号；build 的号在 build.descriptor.object_id
+   await Kernels.set_description("跑全量测试")              # 任务变了，改一句这个 kernel 的描述；号不变
+   await build.set_description("跑 docparts 的测试")         # 改别的 kernel 的，用它的句柄
 
 在一格里等另一个 kernel，这个 kernel 的主壳就在这一格里忙着。要它空着，把等待登记成监视，再在外面等这个监视：
 
@@ -346,6 +352,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        await build.recycle()                                          # 用完回收
        board = await Kernels.get("board")                             # 守护者目录里的对象：kernel（写号）、daemon、board
        Kernels.id                                                     # 这台自己的号
+       await Kernels.set_description("改跑全量测试")                   # 任务变了，改一句这台的描述
 
    子 kernel 进了这台的组：这台被回收时它随之回收，重启时不受影响。它的号在句柄上（``build.descriptor.object_id``），
    访问它写完整的号，``await Kernels.get("7/1")``，在格子头里写 ``--kernel 7/1``。不给 ``parent`` 就是顶层的：不随这台

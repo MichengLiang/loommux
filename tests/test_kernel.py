@@ -92,6 +92,21 @@ async def test_the_header_full_output_is_read_on_submit_and_look_and_the_source_
         assert (await state(handle))["cell"]["full_output"] is False
 
 
+async def test_set_description_changes_the_description_and_counts_as_an_operation() -> None:
+    # 改描述是使用者发来的命令：描述换成这一句，最后操作写成此刻，号不变（:ref:`号与描述：地址不变，含义可改`）。
+    async with kernel() as (_, _instance, handle):
+        before = (await state(handle))["touched"]
+        await handle.set_description("改跑全量测试")
+        now = await state(handle)
+        assert now["description"] == "改跑全量测试" and now["touched"] > before
+        assert handle.descriptor.object_id == "1"
+        # 规矩同申请：一行、不全是空白；不合时照声明拒收，什么都不改。
+        for wrong in ("", "   ", "两行\n描述"):
+            with pytest.raises(ValueError):
+                await handle.set_description(wrong)
+        assert (await state(handle))["description"] == "改跑全量测试"
+
+
 async def test_a_header_that_does_not_parse_submits_nothing() -> None:
     async with kernel() as (_, _instance, handle):
         with pytest.raises(ValueError, match="--wai"):

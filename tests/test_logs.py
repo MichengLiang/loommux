@@ -624,6 +624,7 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
         # 一个说话者越过它的上界：只记越线的那一刻，之后再说的不记。
         for _ in range(3):
             await runtime.submit(kernel._accept, 1, Notice("内存紧，" * 20, speaker="体征", budget=5))
+        await runtime.submit(kernel.set_description, "改跑测试")
         await runtime.submit(kernel.restart)
         await runtime.submit(kernel.recycle)
     written = [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None)]  # pyright: ignore[reportAttributeAccessIssue]
@@ -637,6 +638,7 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
         ("watch.registered", {**on, "name": "train", "ticket": "cell-1"}),
         ("watch.finished", {**on, "name": "train", "ticket": "cell-1", "status": "ok", "seconds": 2.0}),
         ("watch.registered", {**on, "name": "crawl", "ticket": None}),
+        ("kernel.described", {**on, "description": "改跑测试"}),
         # 重启当场把没跑完的记为丢了：一眼从没开始，没有耗时；监视开始时没有时刻（不经过消息），同样没有。
         ("look.finished", {**on, "ticket": "look-1", "status": "lost", "seconds": None}),
         ("watch.finished", {**on, "name": "crawl", "ticket": None, "status": "lost", "seconds": None}),

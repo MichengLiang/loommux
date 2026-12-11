@@ -74,6 +74,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    woke = await loommux.cell(build, "import pytest; pytest.main(['-q'])")
    board = await Kernels.get("board")
    Kernels.id                                              # 这个 kernel 自己的号；build 的号在 build.descriptor.object_id
+   await Kernels.set_description("跑全量测试")              # 任务变了，改一句这个 kernel 的描述；号不变
+   await build.set_description("跑 docparts 的测试")         # 改别的 kernel 的，用它的句柄
 
 在一格里等另一个 kernel，这个 kernel 的主壳就在这一格里忙着。要它空着，把等待登记成监视，再在外面等这个监视：
 

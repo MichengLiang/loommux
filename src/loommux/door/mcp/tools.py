@@ -40,8 +40,11 @@ _START_SECONDS = 60
 # interrupt、restart、recycle 共用的参数。在模块层：工具的注解由 pydantic 按模块的名字求值，函数里的局部名字它看不见。
 _Which = Annotated[str | None, Field(description="kernel 的号，组里的写完整的号（7/2）；不给时是会话的默认，要动子 kernel 一定写它")]
 
-# 申请的写法：还没有默认时，与写了 cwd、parent、description 却没说要申请时，都照它说。
+# 申请的写法：还没有默认时，与写了 cwd、parent 却没说要申请时，都照它说。
 _APPLY = 'use(create=true, description="这台 kernel 在做什么，一行")'
+
+# 改一台的描述的写法：只写了描述、没写号也没说申请时，与申请的写法一起说。
+_DESCRIBE = 'use(kernel="7", description="它此后在做什么，一行")'
 
 # MCP 门自己的那几句，接在正文后面：正文是 IPython 的样子（句柄与参数），这里说工具与它怎样对应，并点明交进去的格子就在
 # IPython 里，正文里 Python 的写法在格子里照样用（:ref:`进了格子就是 IPython`）。
@@ -105,7 +108,9 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             Field(description="设为默认的那台 kernel 的号，组里的写完整的号（7/2）；申请时不写，号由守护者发"),
         ] = None,
         create: Annotated[bool, Field(description="申请一台新的，同时写 description；守护者发给它一个号")] = False,
-        description: Annotated[str | None, Field(description="这台 kernel 在做什么，一行；申请时必填")] = None,
+        description: Annotated[
+            str | None, Field(description="这台 kernel 此后在做什么，一行：申请时必填；接一台已有的时写了，就改它的描述")
+        ] = None,
         cwd: Annotated[
             str | None, Field(description="申请时的工作目录；要 kernel 开在你的项目里就写上，省略时取守护者此刻的工作目录")
         ] = None,
@@ -118,6 +123,9 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
         之后 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 不写 kernel 时都交给它。交回时它已经启动好
         （至多等一分钟），接着就能交格子；交回这台 kernel 的号、描述与开场白：Python 与 IPython 的版本、解释器、此刻的工作目录。
 
+        任务变了，改一句描述：``use(kernel=<它的号>, description="…")``，或在格子里 ``await Kernels.set_description("…")``。
+        看板、页面与这里的开场白读到的都是这一句。
+
         如果是第一次使用，请创建一台新的kernel给自己哟。
         """
 
@@ -126,7 +134,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             return await _use(sessions, runtime, None, description=description, cwd=cwd, parent=parent)
         if kernel is None:
             return await _mine(sessions, runtime)
-        return await _use(sessions, runtime, kernel)
+        return await _use(sessions, runtime, kernel, description=description)
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.cell, _CELL))
     async def cell(
@@ -188,7 +196,7 @@ class _UnreachedError(ToolError):
 
 
 def _check_use(kernel: str | None, *, create: bool, description: str | None, cwd: str | None, parent: str | None) -> None:
-    """``use`` 的几样说法放在一起成不成一句话；不成就拒，说出申请的写法。要不要新申请由调用的一方说，这里不替它猜。"""
+    """``use`` 的几样说法放在一起成不成一句话；不成就拒，说出该怎样写。要不要新申请由调用的一方说，这里不替它猜。"""
 
     if create:
         if kernel is not None:
@@ -196,8 +204,11 @@ def _check_use(kernel: str | None, *, create: bool, description: str | None, cwd
         if description is None:
             raise ToolError(f"申请要写这台 kernel 在做什么：{_APPLY}")
     # 写了申请时才说的几样，是一次没写全的申请：先拒，不当成别的问题来答。
-    elif cwd is not None or parent is not None or description is not None:
-        raise ToolError(f"description、cwd 与 parent 只在申请时说：申请写 {_APPLY}，再加上它们")
+    elif cwd is not None or parent is not None:
+        raise ToolError(f"cwd 与 parent 只在申请时说：申请写 {_APPLY}，再加上它们")
+    # 只写描述：可能是漏了 create 的申请，也可能是想改一台的描述；改哪一台要写出号，不悄悄改默认那一台。
+    elif kernel is None and description is not None:
+        raise ToolError(f"只写了描述：申请一台新的写 {_APPLY}；改一台的描述写 {_DESCRIBE}")
 
 
 async def _target(sessions: Sessions, client: PythonClient, kernel: str | None) -> ObjectHandle[Any]:
@@ -270,22 +281,31 @@ async def _use(
     cwd: str | None = None,
     parent: str | None = None,
 ) -> str:
-    """申请（``kernel`` 为 None，号由守护者发）或挑一台，设为这个会话的默认，等它启动好。要不要新申请由调用的一方说，这里不替它猜。"""
+    """申请（``kernel`` 为 None，号由守护者发）或挑一台，设为这个会话的默认，等它启动好。要不要新申请由调用的一方说，这里不替它猜。
+
+    挑一台时写了 ``description``，就照 kernel 的 ``set_description`` 改它：描述在 ``use`` 里读作“这一台此后的描述”。
+    """
 
     session = sessions.caller()
     logs.DOOR.set("mcp")
     async with PythonClient.local(runtime) as client:
-        made = "设为默认 "
+        applying = kernel is None
         if kernel is None:
             try:
                 kernel = cast("str", await (await client.get(DAEMON_ID)).create(description, cwd=cwd, parent=parent))
             except ValueError as refused:
                 raise ToolError(str(refused)) from None
-            made = "申请了 "
         handle = await _kernel(client, kernel)
         state = await _state(handle)
         if state["status"] == "stopping":
             raise ToolError(f"kernel {kernel} 正在回收，设不成默认")
+        if not applying and description is not None:
+            # 先改描述再设默认：描述写得不合规矩被拒时，默认也不换，这一次什么都没发生。
+            try:
+                await handle.set_description(description)
+            except ValueError as refused:
+                raise ToolError(str(refused)) from None
+            state = await _state(handle)
         if session is not None:
             session.default = kernel
             sessions.settle(session)
@@ -295,7 +315,7 @@ async def _use(
             await hypermorph.wait(handle, main_shell_settled(), timeout=_START_SECONDS, silence=_START_SECONDS)
             state = await _state(handle)
         python = (await _state(await client.get(DAEMON_ID)))["python"]
-    return _standing(made, kernel, state, python)
+    return _standing("申请了 " if applying else "设为默认 ", kernel, state, python)
 
 
 async def _mine(sessions: Sessions, runtime: Runtime) -> str:

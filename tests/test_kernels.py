@@ -153,6 +153,20 @@ async def test_a_look_uses_kernels_and_the_shell_reuses_the_connection(daemon) -
         assert woke.output.splitlines()[0] == "Board" and "已连上" in woke.output, repr(woke)
 
 
+async def test_a_kernel_changes_its_own_description_and_anothers(daemon) -> None:
+    # 任务变了改一句：Kernels.set_description 改自己的，句柄的 set_description 改别的；号不变。
+    source = """%%loommux --wait 60 --silence 60
+await Kernels.set_description("改跑测试")
+b = await Kernels.create("b")
+await b.set_description("改看日志")
+print(Kernels.id, b.descriptor.object_id)"""
+    async with _daemon(daemon) as (client, a):
+        woke = await loommux.cell(a, source)
+        assert woke.output == "1 2\n", repr(woke)
+        assert (await a.snapshot())["description"] == "改跑测试"
+        assert (await (await client.get("2")).snapshot())["description"] == "改看日志"
+
+
 async def test_without_a_door_kernels_says_why(daemon) -> None:
     source = "try:\n    await Kernels.get('1')\nexcept RuntimeError as refused:\n    print(refused)"
     async with _daemon(daemon, door=False) as (_client, a):

@@ -117,10 +117,12 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert await _call(session, "cell", source="1") == (True, "这个会话还没有默认，格子头也没写 --kernel：先 use")
         # 什么都不写只说这个会话自己；还没有默认时说申请的写法。只写了 cwd 是一次没写全的申请，拒收（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
         apply = 'use(create=true, description="这台 kernel 在做什么，一行")'
-        unfinished = f"description、cwd 与 parent 只在申请时说：申请写 {apply}，再加上它们"
+        unfinished = f"cwd 与 parent 只在申请时说：申请写 {apply}，再加上它们"
         assert await _call(session, "use") == (False, f"还没有默认：申请一台，{apply}；要开在你的项目里，写上 cwd。")
         assert await _call(session, "use", cwd=str(tmp_path)) == (True, unfinished)
-        assert await _call(session, "use", description="main") == (True, unfinished)
+        # 只写描述：可能是漏了 create 的申请，也可能是想改一台的描述，不替它猜，说出两种写法。
+        describe = 'use(kernel="7", description="它此后在做什么，一行")'
+        assert await _call(session, "use", description="main") == (True, f"只写了描述：申请一台新的写 {apply}；改一台的描述写 {describe}")
         assert await _call(session, "use", create=True, cwd=str(tmp_path)) == (True, f"申请要写这台 kernel 在做什么：{apply}")
 
         refused, said = await _call(session, "use", create=True, description="main", cwd=str(tmp_path))
@@ -171,6 +173,16 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         ), said
         assert not any(line.startswith("Python ") for line in said.splitlines()), said
         assert not (await _call(session, "use", kernel="1"))[0]
+
+        # 接上时写了描述就改它：描述在 use 里读作“这一台此后的描述”（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+        refused, said = await _call(session, "use", kernel="1", description="改查日志")
+        assert not refused and said.startswith("设为默认 1：改查日志（idle）"), said
+        # 描述不合被拒：什么都不改，默认也不换。
+        refused, said = await _call(session, "use", kernel="2", description="两行\n描述")
+        assert refused, said
+        assert (await mcp_tools._state(await client.get("2")))["description"] == "broken"
+        refused, said = await _call(session, "use")
+        assert not refused and said.startswith("默认 1：改查日志（idle）"), said
 
         # 申请一个孩子，默认随之换到孩子；往主 kernel 交一格写 --kernel，不换默认。
         refused, said = await _call(session, "use", create=True, description="kid", parent="1")

@@ -309,6 +309,19 @@ class Kernel(LiveObject):
             native.interrupt(self.pid)
         logs.event(_log, "kernel.interrupted", kernel=self._id)
 
+    @modifies("description", "touched")
+    def set_description(self, description: KernelDescription) -> None:
+        """改这台 kernel 的描述：它此后在做什么，一行。
+
+        任务变了就改一句：看板、页面与 MCP ``use`` 的开场白上读到的是这一句。号不变，握着号的地方都不受影响；正在跑的这一生
+        环境里只有号，没有描述。
+        """
+
+        # 改描述是使用者发来的命令，算一次操作（:ref:`最后操作与回收`）。
+        self.description = description
+        self.touched = wall_clock()
+        logs.event(_log, "kernel.described", kernel=self._id, description=description)
+
     @irreversible
     @modifies("status", "launch", "touched", "cell", "glance", "watches")
     def restart(self) -> None:

@@ -255,7 +255,7 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
      - 含义
    * - ``description``
      - ``str``
-     - 这台 kernel 在做什么：申请时写下，一行；可以与别的 kernel 相同，不参与寻址。不写进环境
+     - 这台 kernel 在做什么：申请时写下，一行；之后由 ``set_description`` 改。可以与别的 kernel 相同，不参与寻址。不写进环境
    * - ``status``
      - 见下表
      - 进程的此刻
@@ -421,7 +421,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 ### 命令
 
 命令都立即返回。此刻按不了的由守卫拒绝，客户端收到 ``CommandUnavailableError``，消息里是下表的原因。
-命令 docstring 的第一句是按钮上的字：交一格、看一眼、翻这一生的历史、中断正在执行的格子、重启 kernel、回收 kernel。
+命令 docstring 的第一句是按钮上的字：交一格、看一眼、翻这一生的历史、中断正在执行的格子、改这台 kernel 的描述、重启 kernel、回收 kernel。
 
 .. list-table::
    :header-rows: 1
@@ -446,6 +446,10 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子，监视与它们起的子进程照常运行；进程恰好已经不在时什么都不做。写下 ``touched``
      - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
+  * - ``set_description(description: str) -> None``
+    - 把 ``description`` 换成这一句（规矩同 ``daemon`` 的 ``create``：一行，不全是空白；不合时 Runtime 照声明拒收，什么都不改），写下 ``touched``，
+      记一条 ``kernel.described``。号不变；这一生环境里只有号，不跟着变
+    - （无）：任何状态都可以改
    * - ``restart() -> None``
      - 重启进程，重新执行开机文件；kernel 里的变量与监视随旧进程消失，旧一生派生的进程全部收掉
      - ``kernel 还在启动``；``已经在重启``；``kernel 正在回收``
@@ -453,7 +457,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
      - 停下进程，收掉这一生派生的全部进程，结束这个对象。给了 ``seen``（调用的一方看到的 ``touched``）而 ``touched`` 已经不是它时，抛 ``OperatedSinceError``，什么都不改：``这个 kernel 在你看到以后又被操作过（最后操作 15:02:03），没有回收``
      - ``已经在回收``
 
-``submit``、``look``、``interrupt``、``restart`` 与 ``recycle`` 被接受时都把 ``touched`` 写成此刻；被守卫拒绝、或
+``submit``、``look``、``interrupt``、``set_description``、``restart`` 与 ``recycle`` 被接受时都把 ``touched`` 写成此刻；被守卫拒绝、或
 ``recycle`` 因 ``seen`` 对不上而拒绝时不写；``delivered`` 是读的人看了一页，不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
 ``seen`` 的标题是“看到的最后操作”，说明写着留空就是无条件回收、填看板或卡片上的最后操作则那以后有人用过就不收。页面上的
 回收（kernel 卡片与批量）都带上它：卡片在打开确认的那一刻取它显示的 ``touched``，批量取看板那一行的。
@@ -729,6 +733,7 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
    b = await Kernels.create("跑测试")      # 申请一个 kernel，交回它的句柄；号在 b.descriptor.object_id
    build = await Kernels.get("7/1")        # 守护者目录里任何对象的句柄：kernel（写号）、daemon、board
    Kernels.id                              # 这个 kernel 的号
+   await Kernels.set_description("跑全量") # 改这个 kernel 的描述
 
 * ``id`` 取环境里的 ``LOOMMUX_KERNEL``，``url`` 取 ``LOOMMUX_URL``（没有时为 None），见“kernel 进程”。
 * 模块顶层只导入标准库。第一次 ``get`` 或 ``create`` 时才导入 Hypermorph，用 ``Workbench.connect(url, caller=id, http=…)``
@@ -738,7 +743,8 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
   ``description``、``parent`` 交给 ``daemon`` 的 ``create``，再交回它发的号的句柄。放进自己的组写
   ``parent=Kernels.id``。守护者拒收时抛同名的公开异常（``NoParentError``）：通用的句柄交来的是 ``RemoteCommandError``，
   按这个共享的类型还原。
-* ``url`` 为 None 时，``get`` 与 ``create`` 抛 ``RuntimeError``，说清守护者没有交出地址、托管时怎样给。
+* ``set_description(description)``：取自己（``id``）的句柄，按它的 ``set_description``。
+* ``url`` 为 None 时，``get``、``create`` 与 ``set_description`` 抛 ``RuntimeError``，说清守护者没有交出地址、托管时怎样给。
 * 显示为两行：号、地址与连没连上，以及怎样用。
 
 环境（开机文件装进 kernel 的代码）对使用者说话用：
@@ -1215,7 +1221,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    loommux [--url URL] [--caller NAME] daemon {create,set-recycle-when,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] board {select,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
-   loommux [--url URL] [--caller NAME] kernel KERNEL {submit,look,history,interrupt,restart,recycle,snapshot,watch} ...
+   loommux [--url URL] [--caller NAME] kernel KERNEL {submit,look,history,interrupt,set-description,restart,recycle,snapshot,watch} ...
    loommux [--url URL] cell KERNEL [--source TEXT] [--kernel KERNEL] [--full-output] [--wait S] [--silence S] [--watch W]...
    loommux [--url URL] look KERNEL [--source TEXT] [--kernel KERNEL] [--full-output] [--wait S] [--silence S]
    loommux [--url URL] wait KERNEL [--kernel KERNEL] [--watch W]... [--wait S] [--silence S]
@@ -1276,13 +1282,16 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
    * - ``use(kernel=None, create=False, description=None, cwd=None, parent=None)``
      - ``create`` 时写了 ``kernel``：拒收，``申请时不写 kernel：号由守护者发，交回的第一句就是它。申请写 use(create=true,
        description="这台 kernel 在做什么，一行")``；``create`` 时没写 ``description``：拒收，``申请要写这台 kernel 在做什么：……``。
-       没有 ``create`` 却给了 ``description``、``cwd`` 或 ``parent``（给不给 ``kernel`` 都一样）：拒收，``description、cwd 与 parent
-       只在申请时说：申请写 use(create=true, description="这台 kernel 在做什么，一行")，再加上它们``。什么都不写：有默认时交回
+       没有 ``create`` 却给了 ``cwd`` 或 ``parent``（给不给 ``kernel`` 都一样）：拒收，``cwd 与 parent
+       只在申请时说：申请写 use(create=true, description="这台 kernel 在做什么，一行")，再加上它们``。没有 ``create``、没写 ``kernel``
+       却给了 ``description``：拒收，``只写了描述：申请一台新的写 use(create=true, description="这台 kernel 在做什么，一行")；
+       改一台的描述写 use(kernel="7", description="它此后在做什么，一行")``。什么都不写：有默认时交回
        ``默认 KERNEL：描述（状态）。……``，
        空一行接开场白，与下面换到它时同一段（不等它启动好）；还没有默认时交回 ``还没有默认：申请一台，
        use(create=true, description="这台 kernel 在做什么，一行")；要开在你的项目里，写上 cwd。``；默认的那一台已经不在了时交回
        ``默认的那一台（KERNEL）已经不在了，先 use``。这三样都不是拒绝。
-       ``create`` 时照 ``daemon`` 的 ``create(description, cwd, parent)`` 申请，号由守护者发；只写了 ``kernel`` 时取那一台。
+       ``create`` 时照 ``daemon`` 的 ``create(description, cwd, parent)`` 申请，号由守护者发；写了 ``kernel`` 时取那一台，
+       同时写了 ``description`` 就先照它的 ``set_description`` 改（被拒时什么都不改，默认也不换）。
        把它的号设为这个会话的默认；它在启动或重启中时等它启动好，至多 60 秒；交回 ``申请了 KERNEL：描述（状态）。……`` 或
        ``设为默认 KERNEL：描述（状态）。……``，
        空一行接开场白：``Python 3.13.16 · IPython 9.19.1``（``python`` 为 None 时没有这一行）、``解释器    <daemon 的 python>``、
@@ -1309,7 +1318,7 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
 * 没写 kernel、会话也没有默认：``这个会话还没有默认，格子头也没写 --kernel：先 use``。
 * 默认的那一台已经不在了（回收了）：``默认的那一台（KERNEL）已经不在了，先 use``。号不再发给别人，默认不会落到另一台上。
 * ``use`` 设的那一台正在回收：``kernel KERNEL 正在回收，设不成默认``；申请被拒：``daemon`` 的 ``create`` 的原话（没有这个父 kernel、
-  描述不合）。
+  描述不合）；改描述被拒：``set_description`` 的原话（描述不合）。
 
 会话的默认记在 MCP 门里，按请求头 ``Mcp-Session-Id`` 一条，守护者与在场簿都不记它：别的会话、命令行与 IPython 照样用这台
 kernel，几个会话把同一台设成默认也一样。一条在这个会话既没有请求在跑、也没有流开着满 30 分钟（MCP 的会话管理丢掉会话的
