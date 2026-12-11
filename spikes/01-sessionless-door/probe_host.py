@@ -74,7 +74,12 @@ async def main(names: list[str]) -> None:
     mock, real = harness.vidaimock(), harness.real_claude()
     if mock is None or real is None:
         raise SystemExit("needs vidaimock and the original claude on PATH")
-    root = Path(tempfile.mkdtemp(prefix="sessionless-door-"))
+    # 隔离的 Claude Code 配置、剧本与钩子文件只活这一次：要留的都已写进 evidence/。
+    with tempfile.TemporaryDirectory(prefix="sessionless-door-") as temporary:
+        await _run(Path(temporary), mock, real, names)
+
+
+async def _run(root: Path, mock: str, real: Path, names: list[str]) -> None:
     # 先绑好、listen 好再交给 uvicorn：Claude Code 连得早也只是在 backlog 里排队，不必等 uvicorn 报“起来了”。
     listening = socket.create_server(("127.0.0.1", 0))
     probe_port, mock_port = listening.getsockname()[1], harness.free_port()
