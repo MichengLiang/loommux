@@ -22,10 +22,10 @@ loommux：IPython 的 Agent 前端。
 图画在眼前
    ``display()`` 即可看图：PNG、JPEG、WebP、单帧 GIF。看哪一块、多大，在 kernel 里裁好、缩好再 ``display``。
 另开一个终端跑长活
-   外部命令（测试、构建、开发服务器）交给 shellwork：``run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
-   以作业号为名的监视（``%3``）。Python 里的协程登记成监视（kernel 里的 ``watches``）。格子只负责启动，主壳空出来接着用；
-   等待在 kernel 外面。登记它的那一格像普通的格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，
-   ``wait`` 点名它。此刻不想等，登记时约个时间（``remind=秒``）。
+   登记成监视（kernel 里的 ``watches``）：格子只负责启动，主壳空出来接着用；等待在 kernel 外面。登记它的那一格像普通的
+   格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时约个
+   时间（``remind=秒``）。外部命令（测试、构建、开发服务器）交给 shellwork：``run("uv run pytest -q", background=300)``
+   起一个作业，它自己登记成以作业号为名的监视（``%3``），``background=`` 就是约好的时间。
 Ctrl+C
    中断（``interrupt``）只到前台：信号只给 kernel 进程，监视与子进程都收不到这个信号。卡住的作业在看一眼里
    ``jobs[-1].cancel()``，监视 ``watches["名字"].cancel()``；哪些停、哪些不停，见 ``interrupt`` 的说明。
@@ -375,11 +375,18 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   from shellwork import run, spawn, jobs
+   from shellwork import run, spawn
 
    test = run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
-   test.wait(240)                                   # 想等时在前台等它；被中断时作业照常跑，test 还在
-   jobs["%3"].cancel()                              # 停作业：先 SIGTERM，三秒后 SIGKILL，整组一起收
+
+想等时在前台等它，格子头的闹钟比里面的长；被中断时作业照常跑，``test`` 还在：
+
+.. code-block:: python
+
+   %%loommux --wait 250 --silence 70
+   test.wait(240, silence=60);
+
+停作业用手里的句柄：``test.cancel()``，先 SIGTERM，三秒后 SIGKILL，整组一起收。
 
 作业在自己的进程组里，中断碰不到它。监视 ``%3`` 只跟着作业：取消它只是不跟了，作业照常跑。
 
@@ -496,7 +503,9 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    **什么时候登记监视、开子 kernel 呢？**
 
-   1. 跑测试、构建、训练，跑的时候还要接着交别的格子：登记成监视，主壳空出来接着交别的::
+   1. 跑测试、构建、训练，跑的时候还要接着交别的格子：外部命令（测试、构建）交给 shellwork，``run("uv run pytest -q",
+      background=300)`` 起一个作业，它自己登记成以作业号为名的监视（``%3``），用法见 ``projects/shellwork/IPYTHON.md``；
+      Python 里的活（一个训练循环、一个协程）登记成监视，主壳空出来接着交别的::
 
           watches.start("train", train());   # 分号：不显示交回的 Watch
 
@@ -509,8 +518,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       到点还在跑才亮 ``⏰``。
 
       监视与前台的格子共用 kernel 的事件循环：前台一格同步地跑很久，监视停住等它；监视里长时间的同步计算（async 函数里
-      同步算很久也一样）同样占住它，放进线程或子进程。外部命令（测试、构建）交给 shellwork（教程在
-      ``projects/shellwork/IPYTHON.md``），它自己登记成监视；协程怎样登记、怎样取消，见 ``watches?``。
+      同步算很久也一样）同样占住它，放进线程或交给 shellwork。协程怎样登记、怎样取消，见 ``watches?``。
       监视的输出要整段交回，登记时写 ``watches.start(..., full_output=True)``。
    2. 想要干净的命名空间做探索、尝试、测试：开一个子 kernel，在那里做，用完回收::
 
@@ -547,7 +555,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        progress                                                  # 前台那一格一边跑一边写的变量
 
    旧格子里的一张图：把 ``Outputs.raw(12)`` 里的那一项作为最后一个表达式，它就再交回一次。要停一个监视，在这里写
-   ``watches["名字"].cancel()``：前台忙着时，看一眼是能去取消它的地方。``Outputs.raw(12)`` 是那一格按先后的一串，字是 ``str``，
+   ``watches["名字"].cancel()``；前台在 ``run()`` 里等的作业卡住了，在这里写 ``jobs[-1].cancel()``，作业整组收掉，``run()``
+   看到它结束就返回，名字照常赋上：前台忙着时，看一眼是能去取消它们的地方。``Outputs.raw(12)`` 是那一格按先后的一串，字是 ``str``，
    图是会显示自己的对象；先找出图在第几项，再取那一项::
 
        [i for i, part in enumerate(Outputs.raw(12)) if not isinstance(part, str)]   # 例如 [1, 3]：第二张图是第 3 项

@@ -26,11 +26,18 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   from shellwork import run, spawn, jobs
+   from shellwork import run, spawn
 
    test = run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
-   test.wait(240)                                   # 想等时在前台等它；被中断时作业照常跑，test 还在
-   jobs["%3"].cancel()                              # 停作业：先 SIGTERM，三秒后 SIGKILL，整组一起收
+
+想等时在前台等它，格子头的闹钟比里面的长；被中断时作业照常跑，``test`` 还在：
+
+.. code-block:: python
+
+   %%loommux --wait 250 --silence 70
+   test.wait(240, silence=60);
+
+停作业用手里的句柄：``test.cancel()``，先 SIGTERM，三秒后 SIGKILL，整组一起收。
 
 作业在自己的进程组里，中断碰不到它。监视 ``%3`` 只跟着作业：取消它只是不跟了，作业照常跑。
 

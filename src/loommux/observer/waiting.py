@@ -185,7 +185,9 @@ async def cell(
 
     **什么时候登记监视、开子 kernel 呢？**
 
-    1. 跑测试、构建、训练，跑的时候还要接着交别的格子：登记成监视，主壳空出来接着交别的::
+    1. 跑测试、构建、训练，跑的时候还要接着交别的格子：外部命令（测试、构建）交给 shellwork，``run("uv run pytest -q",
+       background=300)`` 起一个作业，它自己登记成以作业号为名的监视（``%3``），用法见 ``projects/shellwork/IPYTHON.md``；
+       Python 里的活（一个训练循环、一个协程）登记成监视，主壳空出来接着交别的::
 
            watches.start("train", train());   # 分号：不显示交回的 Watch
 
@@ -198,8 +200,7 @@ async def cell(
        到点还在跑才亮 ``⏰``。
 
        监视与前台的格子共用 kernel 的事件循环：前台一格同步地跑很久，监视停住等它；监视里长时间的同步计算（async 函数里
-       同步算很久也一样）同样占住它，放进线程或子进程。外部命令（测试、构建）交给 shellwork（教程在
-       ``projects/shellwork/IPYTHON.md``），它自己登记成监视；协程怎样登记、怎样取消，见 ``watches?``。
+       同步算很久也一样）同样占住它，放进线程或交给 shellwork。协程怎样登记、怎样取消，见 ``watches?``。
        监视的输出要整段交回，登记时写 ``watches.start(..., full_output=True)``。
     2. 想要干净的命名空间做探索、尝试、测试：开一个子 kernel，在那里做，用完回收::
 
@@ -309,7 +310,8 @@ async def look(
         progress                                                  # 前台那一格一边跑一边写的变量
 
     旧格子里的一张图：把 ``Outputs.raw(12)`` 里的那一项作为最后一个表达式，它就再交回一次。要停一个监视，在这里写
-    ``watches["名字"].cancel()``：前台忙着时，看一眼是能去取消它的地方。``Outputs.raw(12)`` 是那一格按先后的一串，字是 ``str``，
+    ``watches["名字"].cancel()``；前台在 ``run()`` 里等的作业卡住了，在这里写 ``jobs[-1].cancel()``，作业整组收掉，``run()``
+    看到它结束就返回，名字照常赋上：前台忙着时，看一眼是能去取消它们的地方。``Outputs.raw(12)`` 是那一格按先后的一串，字是 ``str``，
     图是会显示自己的对象；先找出图在第几项，再取那一项::
 
         [i for i, part in enumerate(Outputs.raw(12)) if not isinstance(part, str)]   # 例如 [1, 3]：第二张图是第 3 项
