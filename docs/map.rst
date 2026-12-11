@@ -60,6 +60,13 @@
    :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, recycling.py, supervision.py, page.py, waiting.py, serving.py, test_logs.py
    :S: ``-``
 
+``names.py`` [T]
+   :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，与 kernel 的号的写法。
+   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, parent_of, root_of, within
+   :R: → ``-``
+   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, process.py, selection.py, supervision.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py
+   :S: ``-``
+
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
    :A: refusal, refused, NoParentError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
@@ -72,13 +79,6 @@
    :A: CellRunning, CellOutput, CellFinished, WatchStarted, WatchOutput, WatchFinished, WatchReminded, WatchCancelling, Notice, WorkingDirectory
    :R: → segments.py
    :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_reader.py, test_recycling.py, test_waiting.py
-   :S: ``-``
-
-``names.py`` [T]
-   :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，与 kernel 的号的写法。
-   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem
-   :R: → ``-``
-   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, process.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``segments.py`` [S]
@@ -97,7 +97,7 @@
 
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
-   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, HELP
+   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, HELP
    :R: → names.py
    :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
    :S: ``-``
@@ -185,7 +185,7 @@
 
 ``tools.py`` [M]
    :F: MCP 的工具表：只投管自己 kernel 的几样；``cell``、``look``、``wait`` 调观察者的同一组函数，交回同一页。
-   :A: server
+   :A: KERNEL_META, server
    :R: → loommux/, contract/header.py, contract/logs.py, names.py, lookup.py, sessions.py, kernel.py, waiting.py, conditions.py, page.py
    :R: ← door.py, test_mcp.py
    :S: ``-``
@@ -337,14 +337,14 @@
 ``selection.py`` [S]
    :F: 筛选：哪些 kernel 合一个条件。人在页面上挑、回收器照策略收，问的都是这一处。
    :A: Running, Group, Filter, Pick, Sight, Household, family, household, group_of, sights_of, check, matching, due, until_next
-   :R: → refusals.py, state.py
+   :R: → names.py, refusals.py, state.py
    :R: ← application.py, board.py, daemon_object.py, recycling.py, serving.py, test_recycling.py, test_selection.py
    :S: ``-``
 
 ``daemon_object.py`` [S]
    :F: ``daemon`` 对象：申请 kernel、发号的地方，与自动回收存下的策略。
    :A: checked_policy, Daemon
-   :R: → contract/logs.py, refusals.py, selection.py, state.py
+   :R: → contract/logs.py, names.py, refusals.py, selection.py, state.py
    :R: ← application.py, serving.py, keepers.py, test_groups.py, test_reaping.py, test_recycling.py
    :S: ``-``
 
@@ -372,7 +372,7 @@
 ``supervision.py`` [M]
    :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
    :A: ``-``
-   :R: → contract/logs.py, events.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py, platforms/keeper.py
+   :R: → contract/logs.py, events.py, names.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py, platforms/keeper.py
    :R: ← application.py, test_groups.py, test_isolation.py, test_recycling.py
    :S: ``-``
 

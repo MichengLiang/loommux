@@ -42,9 +42,9 @@ class _OwnInterpreter(KernelSpecManager):
     见 :ref:`守护者不在了，这一生自己收掉`、:ref:`格子头：提交与等待写在一起`、:ref:`环境的话：信封、上界与来源`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`、:ref:`这一生的历史`。
     """
 
-    def __init__(self, name: str, startup: Sequence[str], history: Path) -> None:
+    def __init__(self, identity: str, startup: Sequence[str], history: Path) -> None:
         super().__init__()
-        self._name = name
+        self._identity = identity
         self._startup = list(startup)
         self._history = history
 
@@ -81,29 +81,29 @@ class _OwnInterpreter(KernelSpecManager):
             *("--ext", "loommux.in_kernel.verbatim"),
             # 环境的话发出之前补上说话的地方：越过上界时凭它指出是谁。
             *("--ext", "loommux.in_kernel.sideband"),
-            # 连回守护者、管别的 kernel；名字与地址在环境里。
+            # 连回守护者、管别的 kernel；号与地址在环境里。
             *("--ext", "loommux.in_kernel.kernels"),
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生。
             f"--HistoryManager.hist_file={self._history}",
             *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
         ]
         # 号只在一个守护者里唯一：每天的、开发用的、测试起的守护者同时在跑时都有 1 号，标签带上守护者的进程号才认得出是哪一台。
-        argv = native.enclose(make_ipkernel_cmd(extra_arguments=arguments), f"{self._name} · 守护者 {os.getpid()}")
+        argv = native.enclose(make_ipkernel_cmd(extra_arguments=arguments), f"{self._identity} · 守护者 {os.getpid()}")
         return KernelSpec(argv=argv, display_name="loommux", language="python")
 
 
 class KernelProcess:
     """一个 kernel 进程、连着它的客户端，以及它这一生的边界、子壳与历史库。"""
 
-    def __init__(self, *, name: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path) -> None:
-        self._name = name
+    def __init__(self, *, identity: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path) -> None:
+        self._identity = identity
         self._cwd = cwd
         self._url = url
         self._sockets = sockets
         self._history = sockets / "history.sqlite"
         # 通信的东西放进守护者的临时目录：不落进谁的当前目录，路径也短（套接字的路径有上限，见平台的 transport）。
         self._manager = AsyncKernelManager(
-            kernel_spec_manager=_OwnInterpreter(name, startup, self._history),
+            kernel_spec_manager=_OwnInterpreter(identity, startup, self._history),
             connection_file=str(sockets / "kernel.json"),
             **native.transport(sockets),
         )
@@ -159,7 +159,7 @@ class KernelProcess:
 
     async def _spawn(self) -> None:
         # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
-        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._name}
+        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._identity}
         # 守护者可能就开在另一个守护者的 kernel 里：没有地址时也去掉继承来的那一个，这一生不连到祖辈那里去。
         environment.pop(URL_VARIABLE, None)
         if self._url is not None:
@@ -177,7 +177,7 @@ class KernelProcess:
         finally:
             os.close(writing)
         # 线程，不是事件循环上的任务：事件循环卡住时照样读；读不动的管道满了，kernel 那一侧只会丢记录，不会卡住。
-        threading.Thread(target=_relay, args=(reading, self._name), name=f"loommux log {self._name}", daemon=True).start()
+        threading.Thread(target=_relay, args=(reading, self._identity), name=f"loommux log {self._identity}", daemon=True).start()
 
     def execute(self, source: str) -> str:
         """交一格，交回它的父消息号。"""
@@ -303,17 +303,17 @@ class KernelProcess:
         return None if provisioner is None else await provisioner.poll()
 
 
-def _relay(reading: int, name: str) -> None:
-    """读一生的日志管道直到结尾（这一生的进程都退出了）：每一行还原成记录，补上 kernel 名，交给守护者的日志。"""
+def _relay(reading: int, identity: str) -> None:
+    """读一生的日志管道直到结尾（这一生的进程都退出了）：每一行还原成记录，补上号，交给守护者的日志。"""
 
     with open(reading, "rb") as pipe:
         for raw in pipe:
-            record = logs.record_from_json(raw.decode(errors="replace").rstrip("\n"), f"kernel {name}")
-            # kernel 名排在最前，与守护者这一侧的记录一样（logs.event 把 kernel、launch、door 排在前面）。
+            record = logs.record_from_json(raw.decode(errors="replace").rstrip("\n"), f"kernel {identity}")
+            # 号排在最前，与守护者这一侧的记录一样（logs.event 把 kernel、launch、door 排在前面）。
             if isinstance(fields := getattr(record, "fields", None), dict) and "kernel" not in fields:
-                record.fields = {"kernel": name, **fields}
+                record.fields = {"kernel": identity, **fields}
             if dropped := getattr(record, "dropped", 0):
-                logs.event(_log, "log.dropped", kernel=name, count=dropped)
+                logs.event(_log, "log.dropped", kernel=identity, count=dropped)
             # 照记录上的 logger 名交出去：级别在 kernel 那一侧已经筛过，这里只经过滤器与处理器。
             logging.getLogger(record.name).handle(record)
 
@@ -331,6 +331,6 @@ async def _settled(pid: int) -> Boundary | None:
                 return boundary
             await anyio.sleep(0.002)
         return None
-    # 等到上界还没立起来：这一生的边界找不到，停下时收不了它，它派生的进程可能漏收（kernel 名与拉起号在上下文里）。
+    # 等到上界还没立起来：这一生的边界找不到，停下时收不了它，它派生的进程可能漏收（号与第几次拉起在上下文里）。
     logs.event(_log, "kernel.boundary_missing")
     return None

@@ -53,10 +53,32 @@ async def test_numbers_go_by_asking_order_are_never_reused_and_children_count_un
         one = await _ready(client, "1")
         await one.recycle()
         assert await _ends(one)
-        # 被拒的申请不占号；回收了的号不再发。
+        # 回收了的号不再发。
         with pytest.raises(NoParentError):
             await apply("迟到的孩子", "1")
         assert await apply("又一台") == "2"
+
+        # 被拒的申请不占号：拿还没发出的 3 做父亲被拒，3 发出以后它的第一个孩子仍是 3/1。
+        with pytest.raises(NoParentError):
+            await apply("早到的孩子", "3")
+        assert await apply("第三台") == "3"
+        assert await apply("孩子", "3") == "3/1"
+
+
+def test_a_number_issued_in_a_transaction_that_did_not_commit_is_not_issued_again(tmp_path: Path) -> None:
+    # 计数在事务外：打开对象失败、事务没有提交时，发出的号不收回，下一台照样往后数（号唯一、递增，不保证连续）。
+    opened: list[str] = []
+
+    def open_kernel(identity: str, _cwd: str, _description: str) -> None:
+        opened.append(identity)
+        if len(opened) == 1:
+            raise RuntimeError("事务没有提交")
+
+    keeper = Daemon(python="", startup=[], open_kernel=open_kernel, check_parent=lambda _parent: None)
+    with pytest.raises(RuntimeError):
+        keeper.create("a", str(tmp_path))
+    assert keeper.create("b", str(tmp_path)) == "2"
+    assert opened == ["1", "2"]
 
 
 async def test_the_number_is_the_group_and_recycling_takes_the_subtree(tmp_path: Path, daemon) -> None:
@@ -87,9 +109,10 @@ async def test_a_group_must_be_an_open_kernel(tmp_path: Path, daemon) -> None:
     async with _daemon(daemon) as (runtime, keeper, client):
         with pytest.raises(NoParentError, match="没有号为 9 的 kernel"):
             await runtime.submit(keeper.create, "b", str(tmp_path), "9")
-        # 守护者与看板也在目录里，但它们不是 kernel，放不进它们的组。
-        with pytest.raises(NoParentError, match="没有号为 board 的 kernel"):
-            await runtime.submit(keeper.create, "b", str(tmp_path), "board")
+        # 写的不是号，三扇门的申请都在这里当场说出号怎样写；守护者与看板也在目录里，但它们的身份不是号，放不进它们的组。
+        for wrong in ("build", "board"):
+            with pytest.raises(NoParentError, match=f"'{wrong}' 不是 kernel 的号：kernel 用号寻址，写 7，组里的写 7/2"):
+                await runtime.submit(keeper.create, "b", str(tmp_path), wrong)
         await runtime.submit(keeper.create, "a", str(tmp_path))
         a = await _ready(client, "1")
         await a.recycle()

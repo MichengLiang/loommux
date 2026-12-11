@@ -34,7 +34,7 @@ class Job:
         raise NotImplementedError(UNTRANSLATED)
 
 
-def enclose(argv: Sequence[str], name: str) -> list[str]:
+def enclose(argv: Sequence[str], label: str) -> list[str]:
     """kernel 要在真解释器起来之前进作业：venv 的 ``Scripts\\python.exe`` 是启动器，再派生真解释器，起完再装只装进启动器。
 
     实测可行的一条路：挂起拉起（``creationflags=CREATE_SUSPENDED``，jupyter_client 原样交给 ``Popen``），装进作业，再恢复。另一条：照

@@ -649,7 +649,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. py:class:: loommux.keeper.kernel.Kernel
 
-   一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。
+   一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。
 
    .. py:method:: submit(source: Annotated[str, MinLen(1), Title('代码'), Language('python')], full_output: Annotated[bool, Title('完整输出')] = False) -> str
 
@@ -762,7 +762,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
       :param parent: 放进哪个 kernel 的组，写它的号：孩子的号在它名下另起，那个 kernel 被回收时孩子随之回收。
       :returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。
-      :raises NoParentError: 没有这个号的 kernel，或它正在回收。
+      :raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。
 
    .. py:method:: set_recycle_when(group: Annotated[Group, Title('哪一组'), Description('declared 是有人声明过在场的一家，undeclared 是没有的')], condition: Annotated[Filter | None, Title('筛选')] = None) -> None
 
@@ -808,7 +808,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       挑出合筛选的。
 
-      交回此刻这一组里合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人
+      交回此刻这一组里合这个筛选的每一行：号，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人
       用过它，kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。
 
       :param group: 有声明的一组（declared）看离开多久，没声明的一组（undeclared）看最后操作。

@@ -50,7 +50,7 @@ async def recycle_idle(runtime: Runtime, *, board: str, daemon: str, now: Callab
     # 回收器按下的回收，经由它起的命令记下的事件都写着是自动回收。
     logs.DOOR.set("auto")
     bell = _Bell()
-    # 交过的（名字, 那一刻的最后操作）：被拒以后看板的投影还没跟上时，不对同一份所见一收再收。
+    # 交过的（号, 那一刻的最后操作）：被拒以后看板的投影还没跟上时，不对同一份所见一收再收。
     tried: set[tuple[str, datetime]] = set()
 
     async def follow_board() -> None:
@@ -79,20 +79,20 @@ async def recycle_idle(runtime: Runtime, *, board: str, daemon: str, now: Callab
                     group = group_of(sights[pick["kernel"]])
                     logs.event(_log, "recycle.auto", kernel=pick["kernel"], group=group, filter=policy[group])
                     await _recycle(client, pick["kernel"], pick["touched"])
-            tried &= {(name, sight.touched) for name, sight in sights.items()}
+            tried &= {(kernel, sight.touched) for kernel, sight in sights.items()}
             with anyio.move_on_after(until_next(sights, policy, moment)):
                 await rung.wait()
 
 
-async def _recycle(client: PythonClient, name: str, touched: datetime) -> None:
+async def _recycle(client: PythonClient, kernel: str, touched: datetime) -> None:
     """照人在页面上的做法收一个：带上看到的最后操作；被拒、已经不在都放下。"""
 
     try:
-        handle = await client.get(name)
+        handle = await client.get(kernel)
         await handle.recycle(seen=touched)
     except OperatedSinceError:
-        logs.event(_log, "recycle.skipped", kernel=name, reason="operated_since")
+        logs.event(_log, "recycle.skipped", kernel=kernel, reason="operated_since")
     except CommandUnavailableError:
-        logs.event(_log, "recycle.skipped", kernel=name, reason="recycling")
+        logs.event(_log, "recycle.skipped", kernel=kernel, reason="recycling")
     except ObjectNotFoundError:
-        logs.event(_log, "recycle.skipped", kernel=name, reason="gone")
+        logs.event(_log, "recycle.skipped", kernel=kernel, reason="gone")

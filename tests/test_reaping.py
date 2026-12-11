@@ -185,19 +185,19 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
 @pytest.mark.integration
 @pytest.mark.parametrize("after", [step * 0.004 for step in range(16)], ids=lambda after: f"{after * 1000:.0f}ms")
 async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> None:
-    name = f"early-{uuid.uuid4().hex[:12]}"
+    identity = f"early-{uuid.uuid4().hex[:12]}"
     # 套接字路径不能超过 108 字节：放在 /tmp 下，不放进 pytest 的长 tmp_path。
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
-    process = KernelProcess(name=name, cwd=str(sockets), startup=(), url=None, sockets=sockets)
+    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets)
     try:
         # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（keeper/supervision.py 的 _tend）。
         with anyio.move_on_after(after):
             await process.start()
         with anyio.CancelScope(shield=True):
             await process.stop()
-        await procfs.until(lambda: not procfs.scopes([procfs.label(name, os.getpid())]), within=5)
+        await procfs.until(lambda: not procfs.scopes([procfs.label(identity, os.getpid())]), within=5)
     finally:
-        _leave_no_scope(name, sockets)
+        _leave_no_scope(identity, sockets)
 
 
 @pytest.mark.integration
@@ -225,9 +225,9 @@ async def test_stopping_a_life_whose_channels_just_started_leaves_no_spinning_th
 
     monkeypatch.setattr(HBChannel, "_create_socket", slow_first)
     monkeypatch.setattr(KernelProcess, "_ready", park)
-    name = f"early-{uuid.uuid4().hex[:12]}"
+    identity = f"early-{uuid.uuid4().hex[:12]}"
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
-    process = KernelProcess(name=name, cwd=str(sockets), startup=(), url=None, sockets=sockets)
+    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets)
     try:
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(process.start)
@@ -238,13 +238,13 @@ async def test_stopping_a_life_whose_channels_just_started_leaves_no_spinning_th
             await process.stop()
         assert not [thread for thread in threading.enumerate() if isinstance(thread, HBChannel)]
     finally:
-        _leave_no_scope(name, sockets)
+        _leave_no_scope(identity, sockets)
 
 
-def _leave_no_scope(name: str, sockets: Path) -> None:
+def _leave_no_scope(identity: str, sockets: Path) -> None:
     """测试失败时不把空 scope 与套接字目录留在机器上。"""
 
-    for scope in procfs.scopes([procfs.label(name, os.getpid())]):
+    for scope in procfs.scopes([procfs.label(identity, os.getpid())]):
         subprocess.run(["systemctl", "--user", "stop", scope], check=False)
     shutil.rmtree(sockets, ignore_errors=True)
 

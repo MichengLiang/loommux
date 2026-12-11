@@ -21,6 +21,7 @@ from hypermorph import CommandUnavailableError, ObjectGroup, ObjectLife, ObjectN
 
 from loommux.contract import logs
 from loommux.contract.events import Event
+from loommux.contract.names import parent_of
 from loommux.contract.translator import Translator
 from loommux.keeper.kernel import Kernel
 from loommux.keeper.process import KernelProcess
@@ -71,12 +72,12 @@ async def spot(
                 if item.module == Kernel.__module__ and item.qualname == Kernel.__qualname__
                 if item.object_id is not None and item.life is not None
             }
-            for name, life in present - tended:
+            for identity, life in present - tended:
                 try:
-                    kernel = objects.get(name, as_type=Kernel, life=life)
+                    kernel = objects.get(identity, as_type=Kernel, life=life)
                 except ObjectNotFoundError:
                     continue
-                tasks.start_soon(_tend, runtime, objects, lives, kernel, name, files, url, sockets, name=f"kernel {name}")
+                tasks.start_soon(_tend, runtime, objects, lives, kernel, identity, files, url, sockets, name=f"kernel {identity}")
             followed = _follow_parents(runtime, objects, present, followed, tasks)
             # 只记此刻开着的：结束了的一生离开目录，也离开这里。
             tended = present
@@ -91,10 +92,10 @@ def _follow_parents(
 ) -> set[tuple[str, ObjectLife]]:
     """让此刻父 kernel 已经不在的子 kernel 随之回收；交回已经交过连带回收、仍在目录里的那些。"""
 
-    for name, life, kernel in _orphans(objects, present):
-        if (name, life) not in followed:
-            followed.add((name, life))
-            tasks.start_soon(_follow_parent, runtime, kernel, name, name=f"kernel {name} follows its parent")
+    for identity, life, kernel in _orphans(objects, present):
+        if (identity, life) not in followed:
+            followed.add((identity, life))
+            tasks.start_soon(_follow_parent, runtime, kernel, identity, name=f"kernel {identity} follows its parent")
     return followed & present
 
 
@@ -103,26 +104,26 @@ def _orphans(objects: ObjectGroup, present: set[tuple[str, ObjectLife]]) -> list
 
     父 kernel 就是号去掉最后一节：号不再发给别人，目录里有这个号，就是它的那一个父亲。"""
 
-    identities = {name for name, _ in present}
+    identities = {identity for identity, _ in present}
     found: list[tuple[str, ObjectLife, Kernel]] = []
-    for name, life in present:
-        parent = name.rpartition("/")[0]
-        if not parent or parent in identities:
+    for identity, life in present:
+        parent = parent_of(identity)
+        if parent is None or parent in identities:
             continue
         try:
-            kernel = objects.get(name, as_type=Kernel, life=life)
+            kernel = objects.get(identity, as_type=Kernel, life=life)
         except ObjectNotFoundError:
             continue
-        found.append((name, life, kernel))
+        found.append((identity, life, kernel))
     return found
 
 
-async def _follow_parent(runtime: Runtime, kernel: Kernel, name: str) -> None:
+async def _follow_parent(runtime: Runtime, kernel: Kernel, identity: str) -> None:
     """父 kernel 不在了：这个子 kernel 随之回收，不带 ``seen``。守卫拒收（已经在回收）或它已经不在，就是已经办了。"""
 
     # 为什么收在这一条，收了什么在回收命令里那一条（门是 auto）。
     logs.DOOR.set("auto")
-    logs.event(_log, "recycle.parent_gone", kernel=name, parent=name.rpartition("/")[0])
+    logs.event(_log, "recycle.parent_gone", kernel=identity, parent=parent_of(identity))
     with contextlib.suppress(CommandUnavailableError, ObjectNotFoundError):
         await runtime.submit(kernel.recycle)
 
@@ -147,7 +148,7 @@ async def _tend(
     objects: ObjectGroup,
     lives: Lives,
     kernel: Kernel,
-    name: str,
+    identity: str,
     files: Sequence[str],
     url: str | None,
     sockets: Path,
@@ -160,17 +161,17 @@ async def _tend(
     """
 
     # 每一生从申请时定下的目录开始：重启回到那里，不是上一生最后 %cd 到的地方。
-    cwd = str((await runtime.snapshot(name))["start_dir"])
+    cwd = str((await runtime.snapshot(identity))["start_dir"])
     # 这个任务与它起的读者、退出监听里写的日志都带上是哪台 kernel（Hypermorph 起任务时复制调用者的上下文）。
-    logs.KERNEL.set(name)
-    process = KernelProcess(name=name, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)))
-    tending = _Tending(runtime, lives, kernel, name, process)
+    logs.KERNEL.set(identity)
+    process = KernelProcess(identity=identity, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)))
+    tending = _Tending(runtime, lives, kernel, identity, process)
     try:
-        async with anyio.create_task_group() as tasks, aclosing(runtime.views(name, _plan)) as plans:
+        async with anyio.create_task_group() as tasks, aclosing(runtime.views(identity, _plan)) as plans:
             async for plan in plans:
                 if plan.status == "stopping":
                     await tending.retire()
-                    await objects.close(name)
+                    await objects.close(identity)
                     return
                 try:
                     await tending.follow(plan, tasks)
@@ -185,11 +186,11 @@ async def _tend(
 class _Tending:
     """一个 kernel 的监督手上记着的：办到第几次拉起、发出过哪张票与哪一眼、此刻在听的那一生。"""
 
-    def __init__(self, runtime: Runtime, lives: Lives, kernel: Kernel, name: str, process: KernelProcess) -> None:
+    def __init__(self, runtime: Runtime, lives: Lives, kernel: Kernel, identity: str, process: KernelProcess) -> None:
         self._runtime = runtime
         self._lives = lives
         self._kernel = kernel
-        self._name = name
+        self._identity = identity
         self._process = process
         self._launched = 0
         self._sent: str | None = None
@@ -199,9 +200,9 @@ class _Tending:
 
     def forget(self) -> None:
         """从 lives 里摘掉自己记的那一生。"""
-        # 同名的新一生可能已经记下：只摘自己记的那一项。
-        if self._life is not None and self._lives.get(self._name) is self._life:
-            del self._lives[self._name]
+        # 同一个号重启以后的新一生可能已经记下：只摘自己记的那一项。
+        if self._life is not None and self._lives.get(self._identity) is self._life:
+            del self._lives[self._identity]
 
     async def retire(self) -> None:
         """回收：不再听，停下进程，收掉这一生。"""
@@ -243,9 +244,9 @@ class _Tending:
             await self._listening.stop()
         process = self._process
         start = process.restart if process.started else process.start
-        self._listening = await _launch(self._runtime, self._kernel, self._name, launch, process, tasks, start)
+        self._listening = await _launch(self._runtime, self._kernel, self._identity, launch, process, tasks, start)
         if self._listening is not None and process.boundary is not None:
-            self._life = self._lives[self._name] = Life(launch, process.boundary)
+            self._life = self._lives[self._identity] = Life(launch, process.boundary)
             # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
             await self._runtime.submit(self._kernel._ready, launch, process.pid, process.history, process.versions, process.cwd())
 
@@ -253,7 +254,7 @@ class _Tending:
 async def _launch(
     runtime: Runtime,
     kernel: Kernel,
-    name: str,
+    identity: str,
     launch: int,
     process: KernelProcess,
     tasks: TaskGroup,
@@ -266,7 +267,7 @@ async def _launch(
         await start()
     except Exception as error:  # noqa: BLE001 - 原因交给 kernel 对象（此刻的样子），回溯只在这里，写进日志
         # 过时的一次：等它起来的期间又按了重启，对象已经在等下一次拉起，这一次的原因不会写进对象。
-        logs.event(_log, "kernel.launch_failed", kernel=name, launch=launch, stale=await _stale(runtime, name, launch), error=error)
+        logs.event(_log, "kernel.launch_failed", kernel=identity, launch=launch, stale=await _stale(runtime, identity, launch), error=error)
         with anyio.CancelScope(shield=True):
             await process.stop()
         await runtime.submit(kernel._failed, launch, f"{type(error).__name__}: {error}")
@@ -275,7 +276,7 @@ async def _launch(
     logs.event(
         _log,
         "kernel.launched",
-        kernel=name,
+        kernel=identity,
         launch=launch,
         pid=process.pid,
         python=python,
@@ -285,9 +286,9 @@ async def _launch(
     return _Listening(runtime, kernel, launch, process, tasks)
 
 
-async def _stale(runtime: Runtime, name: str, launch: int) -> bool:
+async def _stale(runtime: Runtime, identity: str, launch: int) -> bool:
     try:
-        return (await runtime.snapshot(name))["launch"] != launch
+        return (await runtime.snapshot(identity))["launch"] != launch
     except ObjectNotFoundError:
         return True
 
@@ -319,7 +320,7 @@ class _Listening:
     @staticmethod
     async def _watch_exit(runtime: Runtime, kernel: Kernel, launch: int, process: KernelProcess) -> None:
         code = await process.exited()
-        # 监督主动停下或重启之前先撤下这个监听，所以走到这里的都是进程自己退出（kernel 名与拉起号在上下文里）。
+        # 监督主动停下或重启之前先撤下这个监听，所以走到这里的都是进程自己退出（号与第几次拉起在上下文里）。
         logs.event(_log, "kernel.died", launch=launch, code=code)
         await runtime.submit(kernel._died, launch, f"进程自己退出了，退出码 {code}")
 

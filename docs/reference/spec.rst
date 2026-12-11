@@ -181,7 +181,8 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
    ``start_dir`` 与最初的 ``cwd``。
    三个参数的标题是“描述”“工作目录”与“放进哪一组”。
 
-   * ``parent`` 不是此刻打开着的 kernel（没有这个号，或它是 ``daemon``、``board``、``presence``）时抛 ``NoParentError``：
+   * ``parent`` 写的不是号（``daemon``、``board``、``presence`` 也不是）时抛 ``NoParentError``，说出号怎样写：
+     ``'build' 不是 kernel 的号：kernel 用号寻址，写 7，组里的写 7/2``；不是此刻打开着的 kernel 时同样抛：
      ``没有号为 9 的 kernel，放不进它的组``；它正在回收时同样抛，``7 正在回收，放不进它的组``。被拒的申请不占号。
    * 描述不合（空的、全是空白、有换行）时 Runtime 照声明拒收（``PublicValueError``），也不占号。
    * 进程起不来（工作目录不存在、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
@@ -1286,7 +1287,7 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
        没有 ``create`` 却给了 ``cwd`` 或 ``parent``（给不给 ``kernel`` 都一样）：拒收，``cwd 与 parent
        只在申请时说：申请写 use(create=true, description="这台 kernel 在做什么，一行")，再加上它们``。没有 ``create``、没写 ``kernel``
        却给了 ``description``：拒收，``只写了描述：申请一台新的写 use(create=true, description="这台 kernel 在做什么，一行")；
-       改一台的描述写 use(kernel="7", description="它此后在做什么，一行")``。什么都不写：有默认时交回
+       改一台的描述写 use(kernel="7", description="它此后在做什么，一行")（它同时设为这个会话的默认）``。什么都不写：有默认时交回
        ``默认 KERNEL：描述（状态）。……``，
        空一行接开场白，与下面换到它时同一段（不等它启动好）；还没有默认时交回 ``还没有默认：申请一台，
        use(create=true, description="这台 kernel 在做什么，一行")；要开在你的项目里，写上 cwd。``；默认的那一台已经不在了时交回
@@ -1297,6 +1298,9 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
        ``设为默认 KERNEL：描述（状态）。……``，
        空一行接开场白：``Python 3.13.16 · IPython 9.19.1``（``python`` 为 None 时没有这一行）、``解释器    <daemon 的 python>``、
        ``工作目录  <cwd>``，``cwd`` 与 ``start_dir`` 不同时后面接 ``（开在 <start_dir>，重启回到那里）``
+
+       说的是一台 kernel 时（``申请了``、``设为默认``、``默认``），结果的 ``_meta`` 带 ``{"loommux/kernel": KERNEL}``；
+       还没有默认、默认已经不在时没有 ``_meta``。只有一个文字块，没有 ``outputSchema`` 与 ``structuredContent``
    * - ``cell(source)``、``look(source)``
      - 交给格子头 ``--kernel`` 指的那一台，不写时交给会话的默认；照 ``loommux.cell``、``look`` 交并等，交回醒来那一页，
        照 ``Wakeup.blocks()`` 的块交出：文字块是 ``TextContent``，图是 ``ImageContent``（``data`` 是 base64 原样，``mimeType``

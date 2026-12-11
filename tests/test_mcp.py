@@ -54,6 +54,14 @@ async def _call(session: Client[StreamableHttpTransport], tool: str, **arguments
     return result.is_error, "".join(getattr(part, "text", "") for part in result.content)
 
 
+async def _issued(session: Client[StreamableHttpTransport], **arguments: Any) -> str | None:
+    """调 ``use``，交回结果 ``_meta`` 里给程序的号；没有时为 None。"""
+
+    result = await session.call_tool("use", arguments)
+    assert result.structured_content is None
+    return (result.meta or {}).get(mcp_tools.KERNEL_META)
+
+
 async def _blocks(session: Client[StreamableHttpTransport], tool: str, **arguments: Any) -> list[Any]:
     """调一个交回那一页的工具，交回它的内容块。"""
 
@@ -105,13 +113,15 @@ async def test_the_words_are_the_shared_text_then_the_doors_own() -> None:
         assert described[name].startswith(f"{inspect.getdoc(body)}\n\n**经 MCP。**"), name
 
 
-async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_another(tmp_path: Path, daemon) -> None:
+async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_at_another(tmp_path: Path, daemon) -> None:
     async with _door(daemon, tmp_path) as (url, client), _session(url) as session:
         tools = {tool.name: tool for tool in await session.list_tools()}
         assert set(tools) == {"use", "cell", "look", "wait", "interrupt", "restart", "recycle"}
         # 交回那一页的工具声明宿主的结果上限；cell、look 只收一段文字。
         assert tools["cell"].meta is not None and tools["cell"].meta.get("anthropic/maxResultSizeChars") == 200_000
         assert set(tools["cell"].inputSchema["properties"]) == {"source"}
+        # use 交回一段话，号另在 _meta：没有 outputSchema，也就没有 structuredContent。
+        assert tools["use"].outputSchema is None
         assert set(tools["wait"].inputSchema["properties"]) == {"kernel", "watches", "timeout", "silence"}
 
         assert await _call(session, "cell", source="1") == (True, "这个会话还没有默认，格子头也没写 --kernel：先 use")
@@ -121,8 +131,10 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert await _call(session, "use") == (False, f"还没有默认：申请一台，{apply}；要开在你的项目里，写上 cwd。")
         assert await _call(session, "use", cwd=str(tmp_path)) == (True, unfinished)
         # 只写描述：可能是漏了 create 的申请，也可能是想改一台的描述，不替它猜，说出两种写法。
-        describe = 'use(kernel="7", description="它此后在做什么，一行")'
+        describe = 'use(kernel="7", description="它此后在做什么，一行")（它同时设为这个会话的默认）'
         assert await _call(session, "use", description="main") == (True, f"只写了描述：申请一台新的写 {apply}；改一台的描述写 {describe}")
+        # 还没有默认时说的话里没有号，_meta 里也没有。
+        assert await _issued(session) is None
         assert await _call(session, "use", create=True, cwd=str(tmp_path)) == (True, f"申请要写这台 kernel 在做什么：{apply}")
 
         refused, said = await _call(session, "use", create=True, description="main", cwd=str(tmp_path))
@@ -173,6 +185,9 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         ), said
         assert not any(line.startswith("Python ") for line in said.splitlines()), said
         assert not (await _call(session, "use", kernel="1"))[0]
+        # 号另放在 _meta 里给程序：申请交回发出的号，接上与问默认交回那一台的号，人话一字不变（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+        assert await _issued(session, kernel="1") == "1"
+        assert await _issued(session) == "1"
 
         # 接上时写了描述就改它：描述在 use 里读作“这一台此后的描述”（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
         refused, said = await _call(session, "use", kernel="1", description="改查日志")
@@ -185,8 +200,9 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_kernel_names_anothe
         assert not refused and said.startswith("默认 1：改查日志（idle）"), said
 
         # 申请一个孩子，默认随之换到孩子；往主 kernel 交一格写 --kernel，不换默认。
-        refused, said = await _call(session, "use", create=True, description="kid", parent="1")
-        assert not refused and said.startswith("申请了 1/1：kid（idle"), said
+        assert await _issued(session, create=True, description="kid", parent="1") == "1/1"
+        refused, said = await _call(session, "use")
+        assert not refused and said.startswith("默认 1/1：kid（idle"), said
         refused, page = await _call(session, "cell", source="%%loommux --kernel 1\nprint(In[1])")
         assert not refused and page.splitlines()[1:] == ["print(1)"], page
         refused, page = await _call(session, "cell", source="print('kid')")
@@ -295,7 +311,7 @@ async def test_leaving_the_daemon_lets_go_of_holds_while_the_kernels_are_still_o
 
     def receiving(self: Presence, message: Arrived | Left, sender: str | None) -> None:
         if isinstance(message, Left):
-            at_left.append(self._is_kernel(message.name))
+            at_left.append(self._is_kernel(message.kernel))
         receive(self, message, sender)
 
     monkeypatch.setattr(Presence, "_receive", receiving)

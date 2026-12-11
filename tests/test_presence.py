@@ -60,28 +60,28 @@ async def test_attending_lets_go_however_the_stretch_ends_and_until_gone_says_wh
         presence = objects.open(PRESENCE_ID, Presence(is_kernel=partial(_is_kernel, objects)))
         runtime.attach(runtime.directory(), into=presence._directory)
         book = await client.get(PRESENCE_ID)
-        objects.open("a", Kernel(identity="a", cwd="/work", description="测试"))
+        objects.open("7", Kernel(identity="7", cwd="/work", description="测试"))
 
-        async with attending(runtime, "a"):
-            await until(book, lambda kernels: kernels.get("a", {}).get("attendees") == 1)
-        await until(book, lambda kernels: kernels["a"]["attendees"] == 0)
+        async with attending(runtime, "7"):
+            await until(book, lambda kernels: kernels.get("7", {}).get("attendees") == 1)
+        await until(book, lambda kernels: kernels["7"]["attendees"] == 0)
 
         with anyio.CancelScope() as scope:
-            async with attending(runtime, "a"):
-                await until(book, lambda kernels: kernels["a"]["attendees"] == 1)
+            async with attending(runtime, "7"):
+                await until(book, lambda kernels: kernels["7"]["attendees"] == 1)
                 scope.cancel()
                 await anyio.sleep_forever()
-        await until(book, lambda kernels: kernels["a"]["attendees"] == 0)
+        await until(book, lambda kernels: kernels["7"]["attendees"] == 0)
 
         async with anyio.create_task_group() as tasks:
             reasons: list[str] = []
 
             async def hold() -> None:
-                async with attending(runtime, "a"):
-                    reasons.append(await until_gone(runtime, "a"))
+                async with attending(runtime, "7"):
+                    reasons.append(await until_gone(runtime, "7"))
 
             tasks.start_soon(hold)
-            await until(book, lambda kernels: kernels["a"]["attendees"] == 1)
-            await objects.close("a")
-        assert reasons == ["kernel a 不在了，按住随之结束"]
-        await until(book, lambda kernels: "a" not in kernels)
+            await until(book, lambda kernels: kernels["7"]["attendees"] == 1)
+            await objects.close("7")
+        assert reasons == ["kernel 7 不在了，按住随之结束"]
+        await until(book, lambda kernels: "7" not in kernels)

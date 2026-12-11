@@ -30,7 +30,7 @@ from loommux.keeper.presence import Seen
 from loommux.keeper.selection import Filter, Group, Pick, household, matching, sights_of
 from loommux.keeper.state import CellStatus, KernelStatus, wall_clock
 
-type KernelName = Annotated[str, Title("kernel")]
+type KernelId = Annotated[str, Title("kernel")]
 type Memory = Annotated[int, Unit("MiB"), Ge(0)]
 # 这一生的边界里全部进程的 CPU 合计：多核时可以超过 100，没有上界。
 type Cpu = Annotated[float, Unit("%"), Ge(0)]
@@ -101,7 +101,7 @@ class Board(LiveObject):
     public_errors = (AwayUndeclaredError,)
 
     kernels: Annotated[
-        dict[KernelName, Row],
+        dict[KernelId, Row],
         Title("各 kernel"),
         Description(
             "状态取自 kernel 对象；内存（MiB）与 CPU（%，多核时可以超过 100）是这一生的边界里全部进程的合计。Linux 上边界是这一生的"
@@ -123,7 +123,7 @@ class Board(LiveObject):
     ) -> list[Pick]:
         """挑出合筛选的。
 
-        交回此刻这一组里合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人
+        交回此刻这一组里合这个筛选的每一行：号，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人
         用过它，kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。
 
         :param group: 有声明的一组（declared）看离开多久，没声明的一组（undeclared）看最后操作。
@@ -134,17 +134,17 @@ class Board(LiveObject):
 
         return matching(sights_of(self.kernels), group, condition, wall_clock())
 
-    def _see(self, name: str, summary: Summary) -> None:
+    def _see(self, kernel: str, summary: Summary) -> None:
         """投影的入口：换上 kernel 此刻的样子。
 
         还是同一生时读数留着（进程自己退出了也留着：它留下的进程还在这一生的边界里）；
         换了一生（重启）就清空，等新一生的读数。"""
 
-        last = self.kernels.get(name)
+        last = self.kernels.get(kernel)
         if last is not None and last["launch"] != summary["launch"]:
             last = None
-        home = household(self._presence, name)
-        self.kernels[name] = Row(
+        home = household(self._presence, kernel)
+        self.kernels[kernel] = Row(
             description=summary["description"],
             status=summary["status"],
             pid=summary["pid"],
@@ -161,17 +161,17 @@ class Board(LiveObject):
             at=None if last is None else last["at"],
         )
 
-    def _gone(self, name: str) -> None:
+    def _gone(self, kernel: str) -> None:
         """投影耗尽：kernel 对象结束了，它的行随之消失。"""
 
-        self.kernels.pop(name, None)
+        self.kernels.pop(kernel, None)
 
     def _present(self, entries: Mapping[str, Seen]) -> None:
         """在场簿的入口：换上每一行所在那一家的在场。只改变了的行写进去，没变的一家不出新的一行。"""
 
         self._presence = dict(entries)
-        for name, row in self.kernels.items():
-            home = household(self._presence, name)
+        for kernel, row in self.kernels.items():
+            home = household(self._presence, kernel)
             if (row["attendees"], row["last_seen"]) != home:
                 row["attendees"], row["last_seen"] = home
 
@@ -181,8 +181,8 @@ class Board(LiveObject):
         读的时候还是旧一生、交到时那一行已经换成新一生（重启正好落在这一轮里），这份读数属于旧一生，不要。
         """
 
-        for name, usage in reading.answers.items():
-            if (row := self.kernels.get(name)) is not None and row["launch"] == usage["launch"]:
+        for kernel, usage in reading.answers.items():
+            if (row := self.kernels.get(kernel)) is not None and row["launch"] == usage["launch"]:
                 row["memory_mib"] = usage["memory_mib"]
                 row["cpu_percent"] = usage["cpu_percent"]
                 row["at"] = usage["at"]

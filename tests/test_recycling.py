@@ -37,11 +37,13 @@ from loommux.keeper.state import wall_clock
 from loommux.keeper.supervision import _follow_parent
 
 HISTORY = Path("/nonexistent/history.sqlite")
+# 三台没有进程的 kernel 的号，名字说它们各自的样子。
+IDLE, BUSY, WATCHING = "1", "2", "3"
 
 
 @asynccontextmanager
 async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tuple[Runtime, dict[str, Kernel], PythonClient]]:
-    """看板、daemon、在场簿与三个没有进程的 kernel：idle 什么都不跑，busy 在执行一格，watching 有一个运行中的监视。"""
+    """看板、daemon、在场簿与三个没有进程的 kernel：IDLE 什么都不跑，BUSY 在执行一格，WATCHING 有一个运行中的监视。"""
 
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         board = objects.open(BOARD_ID, Board())
@@ -58,18 +60,20 @@ async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tupl
             ),
         )
         kernels: dict[str, Kernel] = {}
-        for name in ("idle", "busy", "watching"):
-            kernels[name] = objects.open(name, Kernel(identity=name, cwd="/work", description="测试"))
-            runtime.attach(runtime.views(name, summary_of), into=partial(board._see, name), on_complete=partial(board._gone, name))
-            await runtime.submit(kernels[name]._ready, 1, 4242, HISTORY, ("3.13", "9.0"), None)
-        ticket = (await runtime.submit(kernels["busy"].submit, "await forever()")).value
-        await runtime.submit(kernels["busy"]._accept, 1, CellRunning(ticket, 1))
-        await runtime.submit(kernels["watching"]._accept, 1, WatchStarted("crawl", None, False))
+        for identity in (IDLE, BUSY, WATCHING):
+            kernels[identity] = objects.open(identity, Kernel(identity=identity, cwd="/work", description="测试"))
+            runtime.attach(
+                runtime.views(identity, summary_of), into=partial(board._see, identity), on_complete=partial(board._gone, identity)
+            )
+            await runtime.submit(kernels[identity]._ready, 1, 4242, HISTORY, ("3.13", "9.0"), None)
+        ticket = (await runtime.submit(kernels[BUSY].submit, "await forever()")).value
+        await runtime.submit(kernels[BUSY]._accept, 1, CellRunning(ticket, 1))
+        await runtime.submit(kernels[WATCHING]._accept, 1, WatchStarted("crawl", None, False))
         yield runtime, kernels, client
 
 
 async def statuses(client: PythonClient) -> dict[str, str]:
-    handles: dict[str, ObjectHandle[Any]] = {name: await client.get(name) for name in ("idle", "busy", "watching")}
+    handles: dict[str, ObjectHandle[Any]] = {name: await client.get(name) for name in (IDLE, BUSY, WATCHING)}
     return {name: (await handle.snapshot())["status"] for name, handle in handles.items()}
 
 
@@ -99,15 +103,15 @@ async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_runn
         anyio.create_task_group() as tasks,
     ):
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
-        await recycled(client, "idle")
+        await recycled(client, IDLE)
         await anyio.wait_all_tasks_blocked()
-        assert await statuses(client) == {"idle": "stopping", "busy": "busy", "watching": "idle"}
+        assert await statuses(client) == {IDLE: "stopping", BUSY: "busy", WATCHING: "idle"}
         tasks.cancel_scope.cancel()
     # 日志里先是为什么收（命中哪一组的哪条筛选），再是收了什么，门是自动回收。
     rule = {"idle_minutes": 60, "away_minutes": None, "running": "exclude"}
     assert _events(caplog, "recycle.auto", "kernel.recycled") == [
-        ("recycle.auto", {"kernel": "idle", "door": "auto", "group": "undeclared", "filter": rule}),
-        ("kernel.recycled", {"kernel": "idle", "door": "auto"}),
+        ("recycle.auto", {"kernel": IDLE, "door": "auto", "group": "undeclared", "filter": rule}),
+        ("kernel.recycled", {"kernel": IDLE, "door": "auto"}),
     ]
 
 
@@ -118,7 +122,7 @@ async def test_a_policy_that_includes_running_ones_recycles_them_too() -> None:
         anyio.create_task_group() as tasks,
     ):
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
-        for name in ("idle", "busy", "watching"):
+        for name in (IDLE, BUSY, WATCHING):
             await recycled(client, name)
         tasks.cancel_scope.cancel()
 
@@ -127,16 +131,16 @@ async def test_nothing_is_recycled_while_the_policy_is_off_or_the_limit_is_not_r
     async with keeper(None) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(30)))
         await anyio.wait_all_tasks_blocked()
-        assert (await statuses(client))["idle"] == "idle"
+        assert (await statuses(client))[IDLE] == "idle"
 
         daemon = await client.get(DAEMON_ID)
         await daemon.set_recycle_when("undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"))
         # 回收器看到了新的策略、照它算过：策略的投影也是这个进程里的任务。
         await anyio.wait_all_tasks_blocked()
-        assert (await statuses(client))["idle"] == "idle", "最后操作才过了 30 分钟"
+        assert (await statuses(client))[IDLE] == "idle", "最后操作才过了 30 分钟"
 
         await daemon.set_recycle_when("undeclared", Filter(idle_minutes=20, away_minutes=None, running="exclude"))
-        await recycled(client, "idle")
+        await recycled(client, IDLE)
         tasks.cancel_scope.cancel()
 
 
@@ -193,10 +197,10 @@ async def test_the_board_selects_with_the_same_rule() -> None:
     async with keeper(None) as (_runtime, _kernels, client):
         board = await client.get(BOARD_ID)
         picks = await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="only"))
-        assert sorted(pick["kernel"] for pick in picks) == ["busy", "watching"]
+        assert sorted(pick["kernel"] for pick in picks) == [BUSY, WATCHING]
         assert sorted(
             pick["kernel"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
-        ) == ["idle"]
+        ) == [IDLE]
         # 刚申请：最后操作就是此刻，不到一分钟。
         assert await board.select("undeclared", Filter(idle_minutes=1, away_minutes=None, running="include")) == []
         assert await board.select("declared", Filter(idle_minutes=None, away_minutes=None, running="include")) == []
@@ -213,21 +217,21 @@ async def test_a_refused_recycle_is_dropped(caplog: pytest.LogCaptureFixture) ->
 
     caplog.set_level(logging.INFO)
     async with keeper(None) as (runtime, kernels, client):
-        seen = (await runtime.snapshot("idle"))["touched"]
-        await runtime.submit(kernels["idle"].look, "progress")
-        await _recycle(client, "idle", seen)
-        await _recycle(client, "gone", seen)
-        assert (await statuses(client))["idle"] == "idle"
-        await runtime.submit(kernels["idle"].recycle)
-        await _recycle(client, "idle", (await runtime.snapshot("idle"))["touched"])
-        await _follow_parent(runtime, kernels["idle"], "idle")
-        assert (await statuses(client))["idle"] == "stopping"
+        seen = (await runtime.snapshot(IDLE))["touched"]
+        await runtime.submit(kernels[IDLE].look, "progress")
+        await _recycle(client, IDLE, seen)
+        await _recycle(client, "9", seen)
+        assert (await statuses(client))[IDLE] == "idle"
+        await runtime.submit(kernels[IDLE].recycle)
+        await _recycle(client, IDLE, (await runtime.snapshot(IDLE))["touched"])
+        await _follow_parent(runtime, kernels[IDLE], IDLE)
+        assert (await statuses(client))[IDLE] == "stopping"
     assert [(fields["kernel"], fields["reason"]) for _, fields in _events(caplog, "recycle.skipped")] == [
-        ("idle", "operated_since"),
-        ("gone", "gone"),
-        ("idle", "recycling"),
+        (IDLE, "operated_since"),
+        ("9", "gone"),
+        (IDLE, "recycling"),
     ]
-    assert _events(caplog, "recycle.parent_gone") == [("recycle.parent_gone", {"kernel": "idle", "door": "auto", "parent": ""})]
+    assert _events(caplog, "recycle.parent_gone") == [("recycle.parent_gone", {"kernel": IDLE, "door": "auto", "parent": None})]
 
 
 async def board_row(client: PythonClient, name: str, predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
@@ -246,20 +250,20 @@ async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:
     # 在场：点一下以后，这一行的 last_seen 有了，它就在有声明的一组。
     async with keeper(None) as (runtime, kernels, client):
         presence = await client.get(PRESENCE_ID)
-        await presence.heartbeat("idle")
-        row = await board_row(client, "idle", lambda row: row["last_seen"] is not None)
+        await presence.heartbeat(IDLE)
+        row = await board_row(client, IDLE, lambda row: row["last_seen"] is not None)
         assert row["attendees"] == 0
         board = await client.get(BOARD_ID)
         assert [
             pick["kernel"] for pick in await board.select("declared", Filter(idle_minutes=None, away_minutes=None, running="exclude"))
-        ] == ["idle"]
-        assert "idle" not in {
+        ] == [IDLE]
+        assert IDLE not in {
             pick["kernel"] for pick in await board.select("undeclared", Filter(idle_minutes=None, away_minutes=None, running="include"))
         }
-        # 不是开着的 kernel：没有这个名字、别的对象、正在回收的 kernel。拒收，在场簿一个字不改。
-        await runtime.submit(kernels["watching"].recycle)
+        # 不是开着的 kernel：没有这一台、别的对象、正在回收的 kernel。拒收，在场簿一个字不改。
+        await runtime.submit(kernels[WATCHING].recycle)
         before = (await presence.snapshot())["kernels"]
-        for wrong in ("nobody", BOARD_ID, PRESENCE_ID, DAEMON_ID, "watching"):
+        for wrong in ("nobody", BOARD_ID, PRESENCE_ID, DAEMON_ID, WATCHING):
             with pytest.raises(NotAKernelError):
                 await presence.heartbeat(wrong)
         assert (await presence.snapshot())["kernels"] == before
@@ -267,27 +271,27 @@ async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:
 
 async def test_a_hold_counts_until_it_leaves_and_a_stale_token_is_ignored() -> None:
     async with keeper(None) as (runtime, _kernels, client):
-        runtime.send(PRESENCE_ID, Arrived("idle", "t1"))
-        runtime.send(PRESENCE_ID, Arrived("idle", "t2"))
-        await board_row(client, "idle", lambda row: row["attendees"] == 2)
-        runtime.send(PRESENCE_ID, Left("idle", "t1"))
-        runtime.send(PRESENCE_ID, Left("idle", "nobody's"))
-        await board_row(client, "idle", lambda row: row["attendees"] == 1)
-        runtime.send(PRESENCE_ID, Left("idle", "t2"))
-        await board_row(client, "idle", lambda row: row["attendees"] == 0 and row["last_seen"] is not None)
+        runtime.send(PRESENCE_ID, Arrived(IDLE, "t1"))
+        runtime.send(PRESENCE_ID, Arrived(IDLE, "t2"))
+        await board_row(client, IDLE, lambda row: row["attendees"] == 2)
+        runtime.send(PRESENCE_ID, Left(IDLE, "t1"))
+        runtime.send(PRESENCE_ID, Left(IDLE, "nobody's"))
+        await board_row(client, IDLE, lambda row: row["attendees"] == 1)
+        runtime.send(PRESENCE_ID, Left(IDLE, "t2"))
+        await board_row(client, IDLE, lambda row: row["attendees"] == 0 and row["last_seen"] is not None)
 
 
 async def test_the_away_policy_recycles_a_household_that_left_and_spares_one_still_holding() -> None:
-    # idle 一家点过一下就走了；watching 一家按住着：“离开 30 分钟”只收 idle，busy 从没声明过、不在这一组。
+    # IDLE 一家点过一下就走了；WATCHING 一家按住着：“离开 30 分钟”只收 IDLE，BUSY 从没声明过、不在这一组。
     policy: dict[Group, Filter] = {"declared": Filter(idle_minutes=None, away_minutes=30, running="include")}
     async with keeper(policy) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
         presence = await client.get(PRESENCE_ID)
-        await presence.heartbeat("idle")
-        runtime.send(PRESENCE_ID, Arrived("watching", "hold"))
-        await board_row(client, "watching", lambda row: row["attendees"] == 1)
-        await board_row(client, "idle", lambda row: row["last_seen"] is not None)
+        await presence.heartbeat(IDLE)
+        runtime.send(PRESENCE_ID, Arrived(WATCHING, "hold"))
+        await board_row(client, WATCHING, lambda row: row["attendees"] == 1)
+        await board_row(client, IDLE, lambda row: row["last_seen"] is not None)
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(60)))
-        await recycled(client, "idle")
+        await recycled(client, IDLE)
         await anyio.wait_all_tasks_blocked()
-        assert await statuses(client) == {"idle": "stopping", "busy": "busy", "watching": "idle"}
+        assert await statuses(client) == {IDLE: "stopping", BUSY: "busy", WATCHING: "idle"}
         tasks.cancel_scope.cancel()

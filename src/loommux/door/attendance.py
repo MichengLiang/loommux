@@ -22,34 +22,34 @@ _log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def attending(runtime: Runtime, name: str) -> AsyncIterator[None]:
-    """在这一段里按住 ``name``：进入时投“来了一位”，离开时（正常结束、取消或出错）投“走了一位”。
+async def attending(runtime: Runtime, kernel: str) -> AsyncIterator[None]:
+    """在这一段里按住 ``kernel``：进入时投“来了一位”，离开时（正常结束、取消或出错）投“走了一位”。
 
-    调用的一方先确认 ``name`` 是一个不在回收中的 kernel；在场簿只认 kernel 此刻的那一生。
+    调用的一方先确认 ``kernel`` 是一个不在回收中的 kernel；在场簿按号记，号不复用。
     """
 
     # 每次按住一个自己的记号：走的时候只摘这一个，同一台上别人的按住不受这一位迟到的“走了”影响。
     token = uuid.uuid4().hex
-    runtime.send(PRESENCE_ID, Arrived(name, token))
+    runtime.send(PRESENCE_ID, Arrived(kernel, token))
     # 心跳不记，只记按住的开与合：复盘“为什么没被自动回收”看它。
-    logs.event(_log, "presence.held", kernel=name)
+    logs.event(_log, "presence.held", kernel=kernel)
     try:
         yield
     finally:
-        logs.event(_log, "presence.released", kernel=name)
+        logs.event(_log, "presence.released", kernel=kernel)
         # kernel 已经结束（在场簿删了那一条）或守护者正在关：没有要摘的了。
         with suppress(ObjectNotFoundError, RuntimeClosedError):
-            runtime.send(PRESENCE_ID, Left(name, token))
+            runtime.send(PRESENCE_ID, Left(kernel, token))
 
 
-async def until_gone(runtime: Runtime, name: str) -> str:
+async def until_gone(runtime: Runtime, kernel: str) -> str:
     """等到这个 kernel 开始回收或对象结束，交回按住随之结束的原因。"""
 
     try:
-        async with aclosing(runtime.views(name, lambda state: state["status"])) as statuses:
+        async with aclosing(runtime.views(kernel, lambda state: state["status"])) as statuses:
             async for status in statuses:
                 if status == "stopping":
-                    return f"kernel {name} 被回收了，按住随之结束"
+                    return f"kernel {kernel} 被回收了，按住随之结束"
     except ObjectNotFoundError:
         pass
-    return f"kernel {name} 不在了，按住随之结束"
+    return f"kernel {kernel} 不在了，按住随之结束"

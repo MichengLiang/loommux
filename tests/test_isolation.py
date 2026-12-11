@@ -79,7 +79,7 @@ async def test_a_tending_that_breaks_ends_only_its_own_life(
 
     def execute(self: KernelProcess, source: str) -> str:
         # a 是这个守护者领的第一台：1 号。
-        if self._name == "1":
+        if self._identity == "1":
             raise RuntimeError("发不出去")
         return real(self, source)
 

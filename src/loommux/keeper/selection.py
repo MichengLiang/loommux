@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal, NamedTuple, TypedDict
 from annotated_types import Ge
 from hypermorph import Description, Title
 
+from loommux.contract.names import root_of, within
 from loommux.contract.refusals import AwayUndeclaredError
 from loommux.keeper.state import KernelStatus
 
@@ -73,19 +74,19 @@ class Household(NamedTuple):
     last_seen: datetime | None
 
 
-def family(name: str) -> str:
-    """一家：身份的第一节。``a``、``a/build``、``a/build/x`` 是一家（:ref:`在场：有人一直踩，就别收`的“按一家算”）。"""
+def family(kernel: str) -> str:
+    """一家：号的第一节。``7``、``7/1``、``7/1/1`` 是一家（:ref:`在场：有人一直踩，就别收`的“按一家算”）。"""
 
-    return name.partition("/")[0]
+    return root_of(kernel)
 
 
-def household(entries: Mapping[str, Mapping[str, Any]], name: str) -> Household:
+def household(entries: Mapping[str, Mapping[str, Any]], kernel: str) -> Household:
     """这一行所在的那一家在场簿上的数：按住数相加，最后见到取最晚的。
 
     声明的是人：主刀按住自己的主 kernel，它的孩子与父亲都还在用，所以不按子树、按一家。
     """
 
-    home = family(name)
+    home = family(kernel)
     members = [entry for member, entry in entries.items() if family(member) == home]
     seen = [entry["last_seen"] for entry in members]
     return Household(sum(entry["attendees"] for entry in members), max(seen) if seen else None)
@@ -98,7 +99,9 @@ def group_of(sight: Sight) -> Group:
 def sights_of(rows: Mapping[str, Mapping[str, Any]]) -> dict[str, Sight]:
     """看板的各行（``kernels``）里筛选要看的那几项。"""
 
-    return {name: Sight(row["touched"], row["running"], row["status"], row["attendees"], row["last_seen"]) for name, row in rows.items()}
+    return {
+        kernel: Sight(row["touched"], row["running"], row["status"], row["attendees"], row["last_seen"]) for kernel, row in rows.items()
+    }
 
 
 def check(group: Group, condition: Filter) -> None:
@@ -124,7 +127,7 @@ def _apart_from_time(sight: Sight, condition: Filter) -> bool:
             return True
 
 
-def _tree(sights: Mapping[str, Sight], name: str) -> Sight:
+def _tree(sights: Mapping[str, Sight], kernel: str) -> Sight:
     """收掉这一行带走的子树（它自己，与身份以 ``它/`` 开头的各行）：最后操作取其中最晚的，在跑看其中有没有一个在跑；状态与在场是这一行自己的——在场已经是这一家的数（:ref:`一组 kernel：号就是组，回收带走子树`）。
 
     没有孩子的 kernel，
@@ -133,9 +136,8 @@ def _tree(sights: Mapping[str, Sight], name: str) -> Sight:
     一组是一个使用者的：碰过孩子的只能是组的主人，那说明他还在用这组资源。子树的数在这里现算，看板不另存一份。
     """
 
-    prefix = f"{name}/"
-    members = [sight for other, sight in sights.items() if other == name or other.startswith(prefix)]
-    own = sights[name]
+    members = [sight for other, sight in sights.items() if within(other, kernel)]
+    own = sights[kernel]
     return own._replace(touched=max(member.touched for member in members), running=any(member.running for member in members))
 
 
@@ -153,7 +155,7 @@ def _due(tree: Sight, condition: Filter) -> datetime | None:
 
 
 def _members(sights: Mapping[str, Sight], group: Group) -> list[str]:
-    return [name for name, sight in sights.items() if group_of(sight) == group]
+    return [kernel for kernel, sight in sights.items() if group_of(sight) == group]
 
 
 def matching(sights: Mapping[str, Sight], group: Group, condition: Filter, now: datetime) -> list[Pick]:
@@ -167,11 +169,11 @@ def matching(sights: Mapping[str, Sight], group: Group, condition: Filter, now: 
 
     check(group, condition)
     picks: list[Pick] = []
-    for name in _members(sights, group):
-        tree = _tree(sights, name)
+    for kernel in _members(sights, group):
+        tree = _tree(sights, kernel)
         due = _due(tree, condition)
         if _apart_from_time(tree, condition) and (due is None or due <= now):
-            picks.append(Pick(kernel=name, touched=sights[name].touched))
+            picks.append(Pick(kernel=kernel, touched=sights[kernel].touched))
     return picks
 
 
@@ -190,8 +192,8 @@ def until_next(sights: Mapping[str, Sight], policy: Mapping[Group, Filter], now:
 
     ahead: list[float] = []
     for group, condition in policy.items():
-        for name in _members(sights, group):
-            tree = _tree(sights, name)
+        for kernel in _members(sights, group):
+            tree = _tree(sights, kernel)
             if _apart_from_time(tree, condition) and (due := _due(tree, condition)) is not None:
                 ahead.append((due - now).total_seconds())
     return min((seconds for seconds in ahead if seconds > 0), default=math.inf)

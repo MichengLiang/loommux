@@ -35,7 +35,7 @@ from hypermorph.oneshot.runner import Exit, OneShotProjection, post
 
 from loommux.contract import config, header
 from loommux.contract.header import Reader
-from loommux.contract.names import BOARD_ID, DAEMON_ID, KERNEL_VARIABLE, PRESENCE_ID, URL_VARIABLE, kernel_id_problem
+from loommux.contract.names import BOARD_ID, DAEMON_ID, KERNEL_VARIABLE, PRESENCE_ID, URL_VARIABLE
 
 _HERE = Path(__file__).parent
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -219,16 +219,8 @@ def _hold(response: http.client.HTTPResponse) -> int:
     return _fail("守护者断开了连接，按住随之结束", 1)
 
 
-def _kernel_id(said: argparse.Namespace) -> str:
+def _object_id(said: argparse.Namespace) -> str:
     return said.kernel
-
-
-def _identity(value: str) -> str:
-    """位置参数 ``KERNEL``：写的不是号就是用法错，当场说出号怎样写，不去连门。"""
-
-    if (problem := kernel_id_problem(value)) is not None:
-        raise argparse.ArgumentTypeError(problem)
-    return value
 
 
 def parser() -> argparse.ArgumentParser:
@@ -265,18 +257,20 @@ def parser() -> argparse.ArgumentParser:
         leaf = commands.add_parser(
             reader, help=_summary(words[reader]), usage=usage, description=_told(words, reader), epilog=epilog, formatter_class=_RAW
         )
-        leaf.add_argument("kernel", metavar="KERNEL", type=_identity, help="kernel 的号（组里的写完整的号，例如 7/2）；写在选项前面。")
+        leaf.add_argument(
+            "kernel", metavar="KERNEL", type=header.kernel_id, help="kernel 的号（组里的写完整的号，例如 7/2）；写在选项前面。"
+        )
         if reader != "wait":
             leaf.add_argument("--source", metavar="TEXT", help="要交的代码；不给时从 stdin 读到底。")
         leaf.set_defaults(run=partial(_page, reader), passes=True)
     attend = commands.add_parser("attend", help=_summary(_attend.__doc__), description=_attend.__doc__, formatter_class=_RAW)
-    attend.add_argument("kernel", metavar="KERNEL", type=_identity, help="kernel 的号（组里的写完整的号，例如 7/2）。")
+    attend.add_argument("kernel", metavar="KERNEL", type=header.kernel_id, help="kernel 的号（组里的写完整的号，例如 7/2）。")
     attend.set_defaults(run=_attend)
     for group, kind, identity in (("daemon", "Daemon", DAEMON_ID), ("board", "Board", BOARD_ID), ("presence", "Presence", PRESENCE_ID)):
         OneShotProjection(specs[kind]).add_to(commands.add_parser(group, help=_summary(specs[kind]["help"])), object_id=identity)
     kernel = commands.add_parser("kernel", help=_summary(specs["Kernel"]["help"]))
-    kernel.add_argument("kernel", metavar="KERNEL", type=_identity, help="kernel 的号，也就是它的对象身份（组里的写完整的号）。")
-    OneShotProjection(specs["Kernel"]).add_to(kernel, object_id=_kernel_id)
+    kernel.add_argument("kernel", metavar="KERNEL", type=header.kernel_id, help="kernel 的号，也就是它的对象身份（组里的写完整的号）。")
+    OneShotProjection(specs["Kernel"]).add_to(kernel, object_id=_object_id)
     return root
 
 

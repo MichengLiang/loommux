@@ -75,7 +75,9 @@ def _seconds(value: str) -> float:
     return seconds
 
 
-def _kernel_id(value: str) -> str:
+def kernel_id(value: str) -> str:
+    """argparse 的 ``type``：写的不是号就是用法错，当场说出号怎样写，不去目录里找。格子头的 ``--kernel`` 与命令行的 ``KERNEL`` 都用它。"""
+
     if (problem := kernel_id_problem(value)) is not None:
         raise argparse.ArgumentTypeError(problem)
     return value
@@ -88,7 +90,7 @@ def _kernel_id(value: str) -> str:
 # 说明只写三个读者共有的意思：cell、look、wait 都对一台 kernel 操作，--kernel 说的就是哪一台（:ref:`说明：一份正文，各扇门各自读`）。
 _OPTIONS: dict[str, dict[str, Any]] = {
     "--kernel": {
-        "type": _kernel_id,
+        "type": kernel_id,
         "metavar": "KERNEL",
         "help": "哪一台 kernel：写它的号，组里的写完整的号，例如 7/2",
     },
@@ -152,8 +154,8 @@ def parse(arguments: Sequence[str], reader: Reader = "cell") -> Header:
     return said
 
 
-def same_kernel(said: Header, name: str, *, named_by: str) -> None:
-    """别处已经指了名（``name``，由 ``named_by`` 指出）时核对 ``--kernel``：没写或是同一台照常，指向另一台就拒。
+def same_kernel(said: Header, kernel: str, *, named_by: str) -> None:
+    """别处已经指了一台（``kernel``，由 ``named_by`` 指出）时核对 ``--kernel``：没写或是同一台照常，指向另一台就拒。
 
     与 ``--wait`` 两处都写就拒不同：``--wait`` 是这一次调用挑的数，两个数不知道信哪个；``--kernel`` 指的是一台机器，指的是
     同一台就没有两个说法。MCP 门照格子头挑出 kernel 再交给它，挑的与核的读的是同一行。要挡的是一格写着交给一台、却落到
@@ -162,8 +164,8 @@ def same_kernel(said: Header, name: str, *, named_by: str) -> None:
     :raises KernelMismatchError: 两处指的不是同一台，消息写明各指哪一台。
     """
 
-    if said.kernel is not None and said.kernel != name:
-        raise KernelMismatchError(f"--kernel 写的是 {said.kernel}，{named_by}是 {name}：两处指的不是同一台")
+    if said.kernel is not None and said.kernel != kernel:
+        raise KernelMismatchError(f"--kernel 写的是 {said.kernel}，{named_by}是 {kernel}：两处指的不是同一台")
 
 
 def options_help(reader: Reader = "cell") -> str:

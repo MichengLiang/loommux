@@ -3,7 +3,7 @@
     "commands": [
       {
         "cli": "select",
-        "help": "挑出合筛选的。\n\n交回此刻这一组里合这个筛选的每一行：名字，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人\n用过它，kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。\n\n交回：合筛选的各行。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    AwayUndeclaredError: 对没声明的一组写了离开多久。\n\n这条命令不改动对象的状态。",
+        "help": "挑出合筛选的。\n\n交回此刻这一组里合这个筛选的每一行：号，与它的最后操作。回收时把这一刻带上（``recycle(seen=)``）：你看到以后有人\n用过它，kernel 拒绝回收。页面的“选中合筛选的”与守护者的自动回收问的是同一条规则。\n\n交回：合筛选的各行。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    AwayUndeclaredError: 对没声明的一组写了离开多久。\n\n这条命令不改动对象的状态。",
         "name": "select",
         "parameters": [
           {
@@ -25,14 +25,14 @@
         ]
       }
     ],
-    "contract": "0edd36d39897ded4675670207460392300cd62bf5fd016da82b7f23d53fb08f2",
+    "contract": "c3e24fb7e63914ec8ec6ae6fc949804e8f1b20b2544c53ea7ebf17466c13aa8f",
     "help": "看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。"
   },
   "Daemon": {
     "commands": [
       {
         "cli": "create",
-        "help": "申请一个 kernel，交回守护者发给它的号。\n\n守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。\n当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n交回：发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    NoParentError: 没有这个号的 kernel，或它正在回收。",
+        "help": "申请一个 kernel，交回守护者发给它的号。\n\n守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。\n当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n交回：发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。",
         "name": "create",
         "parameters": [
           {
@@ -226,7 +226,7 @@
       }
     ],
     "contract": "c6a7d514f3d933d3980c4c4227e94a47b6333ab28d4872de287b96f1fd7114c9",
-    "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"
+    "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"
   },
   "Presence": {
     "commands": [
@@ -246,7 +246,7 @@
         ]
       }
     ],
-    "contract": "aa4071fb84174a5b95d85aa0783040eca2ce20578ca2ae31be28b48fbbb17a4c",
+    "contract": "558effae72a561d65f0d76f9c243c864f885c53ca1f07dc5ed5f64e35cee2d22",
     "help": "在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。"
   }
 }

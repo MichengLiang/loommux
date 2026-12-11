@@ -116,6 +116,7 @@ class Kernels:
         看板、页面与 MCP ``use`` 的开场白读到的都是这一句；号不变。改别的 kernel，用它的句柄：
         ``await (await Kernels.get("7/1")).set_description("…")``。
 
+        :raises ValueError: 描述不合：空着、全是空白，或不止一行。
         :raises RuntimeError: 守护者没有交出地址。
         """
 

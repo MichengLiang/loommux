@@ -32,7 +32,7 @@ class Boundary(Protocol):
 class Keeper(Protocol):
     """守护者进程向操作系统要的几样，每一项的说明写 Linux 上的意思。"""
 
-    def enclose(self, argv: Sequence[str], name: str) -> list[str]:
+    def enclose(self, argv: Sequence[str], label: str) -> list[str]:
         """kernel 的命令行，包成从第一条指令起就在一个新边界里运行：Linux 上前面加 ``systemd-run --user --scope``。"""
         ...
 

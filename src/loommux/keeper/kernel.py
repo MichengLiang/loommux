@@ -72,11 +72,12 @@ def _stamp(at: datetime | None) -> datetime:
 
 
 class Kernel(LiveObject):
-    """一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"""
+    """一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"""
 
     public_errors = (OperatedSinceError,)
 
-    description: KernelDescription = ""
+    # 没有默认：申请时必写（:ref:`号与描述：地址不变，含义可改`）。
+    description: KernelDescription
     status: Annotated[KernelStatus, Title("状态")] = "starting"
     cwd: Annotated[
         str,
@@ -96,7 +97,7 @@ class Kernel(LiveObject):
     touched: Annotated[
         datetime,
         Title("最后操作"),
-        Description("申请、交一格、看一眼、中断、重启、回收的时刻，取最近的一次；观察、翻历史与 kernel 自己的动静不算"),
+        Description("申请、交一格、看一眼、改描述、中断、重启、回收的时刻，取最近的一次；观察、翻历史与 kernel 自己的动静不算"),
     ] = state_field(default_factory=wall_clock)
     cell: Annotated[Cell | None, Title("最近一格"), Description("新一格交进来时覆盖")] = None
     # 这一格没跑完，它打印的都是此刻，不裁。

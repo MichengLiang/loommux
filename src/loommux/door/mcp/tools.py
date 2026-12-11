@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal, cast
 import hypermorph
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.tools import ToolResult
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
 from mcp.types import ContentBlock, ImageContent, TextContent
 from pydantic import Field
@@ -34,6 +35,10 @@ _log = logging.getLogger(__name__)
 # 声明 200,000 字，--full-output 的全文在这以内直接到模型眼前。
 _PAGE_META = {"anthropic/maxResultSizeChars": 200_000}
 
+# use 交回的号也放进结果的 _meta：那一页的人话是给模型读的，驱动 MCP 的程序要的是号本身，不该从人话里抠。_meta 是 MCP
+# 留给客户端的，模型看不见，人话一字不变（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+KERNEL_META = "loommux/kernel"
+
 # 设为默认就要等它启动好：申请以后的第一格不该被“还在启动”拒收。开机文件多时启动会久一些，这是等它的上限。
 _START_SECONDS = 60
 
@@ -44,7 +49,7 @@ _Which = Annotated[str | None, Field(description="kernel 的号，组里的写�
 _APPLY = 'use(create=true, description="这台 kernel 在做什么，一行")'
 
 # 改一台的描述的写法：只写了描述、没写号也没说申请时，与申请的写法一起说。
-_DESCRIBE = 'use(kernel="7", description="它此后在做什么，一行")'
+_DESCRIBE = 'use(kernel="7", description="它此后在做什么，一行")（它同时设为这个会话的默认）'
 
 # MCP 门自己的那几句，接在正文后面：正文是 IPython 的样子（句柄与参数），这里说工具与它怎样对应，并点明交进去的格子就在
 # IPython 里，正文里 Python 的写法在格子里照样用（:ref:`进了格子就是 IPython`）。
@@ -117,7 +122,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
         parent: Annotated[
             str | None, Field(description="申请时放进哪个 kernel 的组，写它的号：孩子的号在它名下另起（7 的孩子是 7/1），随它回收")
         ] = None,
-    ) -> str:
+    ) -> ToolResult:
         """声明这个会话用哪台 kernel：申请一台新的并设为默认，把一台已有的设为默认，或者换一台。
 
         之后 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 不写 kernel 时都交给它。交回时它已经启动好
@@ -173,15 +178,15 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
 
     @server.tool(description=_told(Kernel.interrupt, _PRESS))
     async def interrupt(kernel: _Which = None) -> str:
-        return await _press(sessions, runtime, kernel, "interrupt", "中断了 {name} 正在执行的那一格")
+        return await _press(sessions, runtime, kernel, "interrupt", "中断了 {kernel} 正在执行的那一格")
 
     @server.tool(description=_told(Kernel.restart, _PRESS))
     async def restart(kernel: _Which = None) -> str:
-        return await _press(sessions, runtime, kernel, "restart", "{name} 在重启")
+        return await _press(sessions, runtime, kernel, "restart", "{kernel} 在重启")
 
     @server.tool(description=_told(Kernel.recycle, _RECYCLE))
     async def recycle(kernel: _Which = None) -> str:
-        return await _press(sessions, runtime, kernel, "recycle", "{name} 在回收")
+        return await _press(sessions, runtime, kernel, "recycle", "{kernel} 在回收")
 
     return server
 
@@ -269,7 +274,7 @@ async def _press(sessions: Sessions, runtime: Runtime, kernel: str | None, comma
             await getattr(handle, command)()
         except CommandUnavailableError as refused:
             raise ToolError(str(refused)) from None
-        return done.format(name=handle.descriptor.object_id)
+        return done.format(kernel=handle.descriptor.object_id)
 
 
 async def _use(
@@ -280,7 +285,7 @@ async def _use(
     description: str | None = None,
     cwd: str | None = None,
     parent: str | None = None,
-) -> str:
+) -> ToolResult:
     """申请（``kernel`` 为 None，号由守护者发）或挑一台，设为这个会话的默认，等它启动好。要不要新申请由调用的一方说，这里不替它猜。
 
     挑一台时写了 ``description``，就照 kernel 的 ``set_description`` 改它：描述在 ``use`` 里读作“这一台此后的描述”。
@@ -318,7 +323,7 @@ async def _use(
     return _standing("申请了 " if applying else "设为默认 ", kernel, state, python)
 
 
-async def _mine(sessions: Sessions, runtime: Runtime) -> str:
+async def _mine(sessions: Sessions, runtime: Runtime) -> ToolResult:
     """什么都不写的 ``use``：这个会话自己在哪，与换到它时说的是同一段（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
 
     只说这个会话自己：接哪一台，号随接它的理由一起到，守护者那一侧的名单不在这里说。"""
@@ -327,21 +332,27 @@ async def _mine(sessions: Sessions, runtime: Runtime) -> str:
     session = sessions.caller()
     default = None if session is None else session.default
     if default is None:
-        return f"还没有默认：申请一台，{_APPLY}；要开在你的项目里，写上 cwd。"
+        return _said(f"还没有默认：申请一台，{_APPLY}；要开在你的项目里，写上 cwd。")
     async with PythonClient.local(runtime) as client:
         try:
             handle = await _target(sessions, client, None)
         except _UnreachedError as unreached:
-            return str(unreached)
+            return _said(str(unreached))
         state = await _state(handle)
         python = (await _state(await client.get(DAEMON_ID)))["python"]
     return _standing("默认 ", default, state, python)
 
 
-def _standing(made: str, kernel: str, state: dict[str, Any], python: str) -> str:
+def _standing(made: str, kernel: str, state: dict[str, Any], python: str) -> ToolResult:
     # 第一句带着描述：上下文压缩以后，Agent 最要知道的就是手上这台在做什么。
     said = f"{made}{kernel}：{state['description']}（{_status(state)}）"
-    return f"{said}。这个会话的 cell、look、wait 不写 --kernel 时交给它。\n\n{_opening(state, python)}"
+    return _said(f"{said}。这个会话的 cell、look、wait 不写 --kernel 时交给它。\n\n{_opening(state, python)}", kernel)
+
+
+def _said(text: str, kernel: str | None = None) -> ToolResult:
+    """``use`` 交回的一段话；说的是一台 kernel 时，它的号另放在 ``_meta`` 里。"""
+
+    return ToolResult(content=[TextContent(type="text", text=text)], meta=None if kernel is None else {KERNEL_META: kernel})
 
 
 def _opening(state: dict[str, Any], python: str) -> str:

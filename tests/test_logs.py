@@ -104,24 +104,24 @@ def _record(caplog: pytest.LogCaptureFixture) -> logging.LogRecord:
 def test_one_record_written_two_ways(caplog: pytest.LogCaptureFixture) -> None:
     logger = logging.getLogger("loommux.test")
     with caplog.at_level(logging.INFO):
-        logs.event(logger, "kernel.launched", kernel="build", launch=1, pid=41233, seconds=0.8, parent=None)
+        logs.event(logger, "kernel.launched", kernel="7", launch=1, pid=41233, seconds=0.8, parent=None)
     record = _record(caplog)
     assert (record.levelno, record.getMessage()) == (logging.INFO, "拉起")
 
     line = logs.TerminalFormatter("守护者").format(record)
     assert re.fullmatch(
-        r"\d\d:\d\d:\d\d\.\d{3} INFO    守护者\s+kernel\.launched\s+拉起  kernel=build launch=1 pid=41233 seconds=0\.8", line
+        r"\d\d:\d\d:\d\d\.\d{3} INFO    守护者\s+kernel\.launched\s+拉起  kernel=7 launch=1 pid=41233 seconds=0\.8", line
     ), line
 
-    written = json.loads(logs.JsonFormatter("kernel build").format(record))
+    written = json.loads(logs.JsonFormatter("kernel 7").format(record))
     # kernel 往守护者交的那一份不带 daemon：守护者读进来以后，由文件出口写上。
     assert "daemon" not in written
     assert written["event"] == "kernel.launched"
-    assert written["process"] == "kernel build"
+    assert written["process"] == "kernel 7"
     assert written["level"] == "INFO"
     assert written["logger"] == "loommux.test"
     # 空的字段终端上不印，JSON 里照实是 null：复盘数“没有父 kernel 的”要它。
-    assert written["fields"] == {"kernel": "build", "launch": 1, "pid": 41233, "seconds": 0.8, "parent": None}
+    assert written["fields"] == {"kernel": "7", "launch": 1, "pid": 41233, "seconds": 0.8, "parent": None}
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d", written["time"])
 
 
@@ -150,7 +150,7 @@ def test_a_mapping_value_is_one_pair_of_compact_json(caplog: pytest.LogCaptureFi
 
 def test_a_name_missing_from_the_catalog_is_written_not_raised(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO):
-        logs.event(logging.getLogger("loommux.test"), "kernel.vanished", kernel="build")
+        logs.event(logging.getLogger("loommux.test"), "kernel.vanished", kernel="7")
     record = _record(caplog)
     assert (record.levelno, record.event, record.getMessage()) == (logging.WARNING, "log", "目录里没有的事件 kernel.vanished")  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -184,14 +184,14 @@ def test_an_unretrieved_task_exception_is_written_as_crash_with_the_task_name(ca
     async def main() -> None:
         loop = asyncio.get_running_loop()
         loop.set_exception_handler(serving._loop_crashed)
-        task = loop.create_task(failing(), name="tend build")
+        task = loop.create_task(failing(), name="kernel 7")
         await asyncio.sleep(0)
         loop.call_exception_handler({"message": "Task exception was never retrieved", "exception": task.exception(), "task": task})
 
     with caplog.at_level(logging.INFO):
         asyncio.run(main())
     record = _record(caplog)
-    assert record.fields == {"where": "Task exception was never retrieved（任务 tend build）"}  # pyright: ignore[reportAttributeAccessIssue]
+    assert record.fields == {"where": "Task exception was never retrieved（任务 kernel 7）"}  # pyright: ignore[reportAttributeAccessIssue]
 
 
 @pytest.mark.integration
@@ -215,30 +215,30 @@ def test_a_json_line_comes_back_as_the_same_record(caplog: pytest.LogCaptureFixt
     except RuntimeError as error:
         with caplog.at_level(logging.INFO):
             logs.event(logging.getLogger("loommux.in_kernel.history"), "history.unrecorded", number=3, error=error)
-    line = logs.JsonFormatter("kernel build").format(_record(caplog))
-    back = logs.record_from_json(line, "kernel build")
+    line = logs.JsonFormatter("kernel 7").format(_record(caplog))
+    back = logs.record_from_json(line, "kernel 7")
     assert (back.name, back.levelno, back.event, back.fields, back.origin) == (  # pyright: ignore[reportAttributeAccessIssue]
         "loommux.in_kernel.history",
         logging.WARNING,
         "history.unrecorded",
         {"number": 3},
-        "kernel build",
+        "kernel 7",
     )
     # 还原以后两种写法照样写得出，时间是写下它的那一刻。
-    assert logs.TerminalFormatter("守护者").format(back) == logs.TerminalFormatter("kernel build").format(_record(caplog))
+    assert logs.TerminalFormatter("守护者").format(back) == logs.TerminalFormatter("kernel 7").format(_record(caplog))
     assert json.loads(logs.JsonFormatter("守护者").format(back)) == json.loads(line)
 
 
 def test_a_line_that_does_not_parse_is_kept_as_it_is() -> None:
-    back = logs.record_from_json('{"time": "2026-12-02T15:', "kernel build")
+    back = logs.record_from_json('{"time": "2026-12-02T15:', "kernel 7")
     line = logs.TerminalFormatter("守护者").format(back)
-    assert re.search(r'WARNING kernel build\s+log\s+\{"time": "2026-12-02T15:  logger=loommux$', line), line
+    assert re.search(r'WARNING kernel 7\s+log\s+\{"time": "2026-12-02T15:  logger=loommux$', line), line
 
 
 def _pipe_handler() -> tuple[int, int, logging.Handler]:
     reading, writing = os.pipe()
     os.set_blocking(writing, False)
-    return reading, writing, in_kernel_logs._Pipe(writing, "kernel build")
+    return reading, writing, in_kernel_logs._Pipe(writing, "kernel 7")
 
 
 def _record_for(message: str) -> logging.LogRecord:
@@ -612,7 +612,7 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
     caplog.set_level(logging.INFO)
     start = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
     async with Runtime() as runtime, runtime.object_group() as objects:
-        kernel = objects.open("build", Kernel(identity="build", cwd="/work", description="测试"))
+        kernel = objects.open("7", Kernel(identity="7", cwd="/work", description="测试"))
         await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None)
         ticket = (await runtime.submit(kernel.submit, "x = 1\nx")).value
         await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1, at=start))
@@ -628,7 +628,7 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
         await runtime.submit(kernel.restart)
         await runtime.submit(kernel.recycle)
     written = [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None)]  # pyright: ignore[reportAttributeAccessIssue]
-    on = {"kernel": "build"}
+    on = {"kernel": "7"}
     over = [fields for name, fields in written if name == "notice.over_budget"]
     assert [(fields["speaker"], fields["over"] > 0) for fields in over] == [("体征", True)]
     assert [(name, fields) for name, fields in written if name != "notice.over_budget"] == [

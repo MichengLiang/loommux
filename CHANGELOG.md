@@ -12,13 +12,16 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 
 - 守护者按申请的先后给 kernel 发号：第一台是 `1`，第二台是 `2`，回收了的号不再发；守护者重启以后从 `1` 重新数。组里的孩子在父
   kernel 名下另起：`7` 的孩子是 `7/1`、`7/2`。格子头的 `--kernel`、MCP 工具的 `kernel`、命令行的 `KERNEL`、`Kernels.get` 都写号；
-  写的不是号时当场说出号怎样写。
+  格子头、MCP 工具、命令行与申请时的 `parent` 写的不是号时，当场说出号怎样写（`Kernels.get` 还要取 `daemon`、`board`，不核对写法，
+  写错时是 `ObjectNotFoundError`）。
 - 申请写描述（这台 kernel 在做什么，一行，必填），不再写名字：`daemon create(description, cwd, parent)` 交回发出的号，MCP 是
   `use(create=true, description="…")`，kernel 里是 `await Kernels.create("…")`。
 - kernel 里 `Kernels.name` 改成 `Kernels.id`（这台的号）；环境变量 `LOOMMUX_KERNEL` 的值是号。
 - MCP `use` 的参数改成 `kernel`、`create`、`description`、`cwd`、`parent`；开场白第一句是号与描述，例如“申请了 7：日志复盘（idle）”。
 - 撞名与名字里带 `/` 的两种拒收（`NameTakenError`、`SlashInNameError`）没有了：号不由申请的人挑，描述可以重复。
 - 日志里 `kernel=` 是号；文件出口的每一条带上 `daemon`（这一次守护进程起来的时刻），复盘按它与号分组。
+- 看板 `select` 交回的每一项里 `name` 改叫 `kernel`；在场簿的 `heartbeat` 参数 `name` 改叫 `kernel`（命令行 `presence heartbeat --kernel`）。
+- systemd 给每一生的 scope 描述从 `loommux <名字>` 改成 `loommux <号> · 守护者 <进程号>`：号只在一个守护者里唯一。
 - MCP 客户端在会话开始时取工具表：升级、重启守护者以后，客户端重连一次（Claude Code 里 `/mcp` 选这个服务器重连），`use` 的新参数
   才出现；没重连时客户端手里还是旧的 `use(name=…)`，申请会以“申请要写这台 kernel 在做什么”被拒。
 
@@ -26,6 +29,7 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 
 - 改描述：kernel 对象的命令 `set_description`（命令行 `loommux kernel KERNEL set-description`），kernel 里 `await Kernels.set_description("…")`，
   MCP 里 `use(kernel="7", description="…")` 接上一台时顺带改它；日志记 `kernel.described`。
+- MCP `use` 说的是一台 kernel 时，结果的 `_meta` 带 `{"loommux/kernel": "<号>"}`：驱动 MCP 的程序照它取号，不从开场白里抠。
 - 看板与页面带着描述：表格与卡片上号在前、描述随后，查找同时认号与描述，号按数值逐节排。
 
 ## [0.5.0] - 2026-12-10

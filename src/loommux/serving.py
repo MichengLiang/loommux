@@ -111,7 +111,7 @@ def _unraisable(unraisable: UnraisableHookArgs) -> None:
 
 
 def _loop_crashed(_loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
-    # 没人取结果的任务、回调里抛的异常：事件循环只把它们交给这里。任务名里有 kernel 名（每个 kernel 的看护任务以它命名）。
+    # 没人取结果的任务、回调里抛的异常：事件循环只把它们交给这里。任务名里有号（每个 kernel 的看护任务以号命名）。
     # 强行打断时（收尾途中第三次 Ctrl+C），KeyboardInterrupt 从 asyncio 收尾的半路穿出来，asyncio.Runner 关门时取消剩下的任务，
     # 把它们连带冒出的异常以这句话交到这里，那时 KeyboardInterrupt 正在被处理（2026-12-03 实测）。那是人催出来的，入口记
     # daemon.forced；两个条件都对上才不记，别的 crash 照记（:ref:`守护者是一个宿主持有的应用`）。

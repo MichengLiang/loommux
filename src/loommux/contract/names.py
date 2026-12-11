@@ -29,3 +29,28 @@ def kernel_id_problem(text: str) -> str | None:
     if _KERNEL_ID.fullmatch(text):
         return None
     return f"{text!r} 不是 kernel 的号：kernel 用号寻址，写 7，组里的写 7/2"
+
+
+# 号的结构只有一条：组里的号是父号接上“/”与它在父号名下的序数。发号、找父亲、认一家、取子树都照它，写在这一处。
+def child_of(parent: str | None, number: int) -> str:
+    """``parent`` 名下第 ``number`` 个孩子的号；顶层的 ``parent`` 为 None。"""
+
+    return str(number) if parent is None else f"{parent}/{number}"
+
+
+def parent_of(kernel: str) -> str | None:
+    """号去掉最后一节；顶层的为 None。"""
+
+    return kernel.rpartition("/")[0] or None
+
+
+def root_of(kernel: str) -> str:
+    """号的第一节：顶层的那一台。它与它的子孙是一家。"""
+
+    return kernel.partition("/")[0]
+
+
+def within(kernel: str, root: str) -> bool:
+    """``kernel`` 是 ``root`` 自己或它的子孙。"""
+
+    return kernel == root or kernel.startswith(f"{root}/")

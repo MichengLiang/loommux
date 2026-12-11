@@ -16,6 +16,7 @@ from hypermorph import Description, LiveObject, Title, modifies, state_field
 from pydantic import TypeAdapter
 
 from loommux.contract import logs
+from loommux.contract.names import child_of, kernel_id_problem
 from loommux.contract.refusals import AwayUndeclaredError, NoParentError, TimelessPolicyError
 from loommux.keeper.selection import Filter, Group, check
 from loommux.keeper.state import KernelDescription
@@ -107,20 +108,22 @@ class Daemon(LiveObject):
         :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
         :param parent: 放进哪个 kernel 的组，写它的号：孩子的号在它名下另起，那个 kernel 被回收时孩子随之回收。
         :returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。
-        :raises NoParentError: 没有这个号的 kernel，或它正在回收。
+        :raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。
         """
 
         directory = str(Path(cwd or os.getcwd()).resolve())
         if parent is not None:
-            # 拒收在发号之前判：被拒的申请不占号。
+            # 拒收在发号之前判：被拒的申请不占号。三扇门的申请都经过这里，写法在这一处核对。
             try:
+                if (problem := kernel_id_problem(parent)) is not None:
+                    raise NoParentError(problem)
                 self._check_parent(parent)
             except NoParentError:
                 logs.event(_log, "kernel.create_refused", parent=parent, reason="no_parent")
                 raise
         issued = self._issued.get(parent, 0) + 1
         self._issued[parent] = issued
-        identity = str(issued) if parent is None else f"{parent}/{issued}"
+        identity = child_of(parent, issued)
         self._open_kernel(identity, directory, description)
         logs.event(_log, "kernel.created", kernel=identity, description=description, parent=parent, cwd=directory)
         return identity

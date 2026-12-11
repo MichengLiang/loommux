@@ -29,7 +29,7 @@ class Life:
     boundary: Boundary
 
 
-# 名字到它此刻的那一生。监督在交回进程就绪之前记下、重启或回收之前摘掉；进程自己退出时留着：那一生派生的进程还在
+# 号到它此刻的那一生。监督在交回进程就绪之前记下、重启或回收之前摘掉；进程自己退出时留着：那一生派生的进程还在
 # 它的边界里，看板照样读。读数的次数来自这里，不在事务外读 kernel 对象的属性：重启命令刚把 launch 加一时，边界还是
 # 旧的那一生，两样从同一处来才对得上。
 type Lives = dict[str, Life]
@@ -48,7 +48,7 @@ async def rounds(lives: Mapping[str, Life], seconds: float) -> AsyncIterator[Rou
     while True:
         answers: dict[str, Usage] = {}
         sampled: dict[Boundary, tuple[int, float]] = {}
-        for name, life in list(lives.items()):
+        for kernel, life in list(lives.items()):
             # 读法由平台定，可能要读文件、遍历进程：放进线程，不占事件循环。
             reading = await anyio.to_thread.run_sync(life.boundary.usage)
             if reading is None:
@@ -59,7 +59,7 @@ async def rounds(lives: Mapping[str, Life], seconds: float) -> AsyncIterator[Rou
             cpu: float | None = None
             if (last := previous.get(life.boundary)) is not None and now > last[1]:
                 cpu = round((used - last[0]) / ((now - last[1]) * 1e6) * 100, 1)
-            answers[name] = Usage(launch=life.launch, memory_mib=round(memory / _MIB), cpu_percent=cpu, at=wall_clock())
+            answers[kernel] = Usage(launch=life.launch, memory_mib=round(memory / _MIB), cpu_percent=cpu, at=wall_clock())
         # 只留这一轮读到的：收走了的一生离开这里。
         previous = sampled
         yield Round(answers, None if first else _machine())

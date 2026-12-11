@@ -22,7 +22,7 @@ from hypermorph import Description, LiveObject, ObjectDescriptor, Title, UpdateM
 from loommux.contract.refusals import NotAKernelError
 from loommux.keeper.state import wall_clock
 
-type KernelName = Annotated[str, Title("kernel")]
+type KernelId = Annotated[str, Title("kernel")]
 
 
 class Seen(TypedDict):
@@ -36,7 +36,7 @@ class Seen(TypedDict):
 class Arrived:
     """门：一条按住的连接开始了。记号由门为这一条连接取，走的时候凭它摘掉。"""
 
-    name: str
+    kernel: str
     token: str
 
 
@@ -44,7 +44,7 @@ class Arrived:
 class Left:
     """门：那一条按住的连接结束了。"""
 
-    name: str
+    kernel: str
     token: str
 
 
@@ -54,7 +54,7 @@ class Presence(LiveObject):
     public_errors = (NotAKernelError,)
 
     kernels: Annotated[
-        dict[KernelName, Seen],
+        dict[KernelId, Seen],
         Title("声明过在场的 kernel"),
         Description("没有那一条，就是没人声明过：没有信号，不是人走了"),
         UpdateMode("mapping"),
@@ -87,14 +87,14 @@ class Presence(LiveObject):
 
         del sender
         match message:
-            case Arrived(name=name, token=token):
-                if self._is_kernel(name):
-                    self._holds.setdefault(name, set()).add(token)
-                    self._mark(name)
-            case Left(name=name, token=token):
-                if token in self._holds.get(name, set()):
-                    self._holds[name].discard(token)
-                    self._mark(name)
+            case Arrived(kernel=kernel, token=token):
+                if self._is_kernel(kernel):
+                    self._holds.setdefault(kernel, set()).add(token)
+                    self._mark(kernel)
+            case Left(kernel=kernel, token=token):
+                if token in self._holds.get(kernel, set()):
+                    self._holds[kernel].discard(token)
+                    self._mark(kernel)
 
     def _directory(self, current: Sequence[ObjectDescriptor]) -> None:
         """目录变了：结束了的、正在回收的 kernel 的声明随之删去。
@@ -104,12 +104,12 @@ class Presence(LiveObject):
         """
 
         del current
-        for name in [name for name in {*self.kernels, *self._holds} if not self._is_kernel(name)]:
-            self._forget(name)
+        for kernel in [kernel for kernel in {*self.kernels, *self._holds} if not self._is_kernel(kernel)]:
+            self._forget(kernel)
 
-    def _mark(self, name: str) -> None:
-        self.kernels[name] = Seen(attendees=len(self._holds.get(name, ())), last_seen=wall_clock())
+    def _mark(self, kernel: str) -> None:
+        self.kernels[kernel] = Seen(attendees=len(self._holds.get(kernel, ())), last_seen=wall_clock())
 
-    def _forget(self, name: str) -> None:
-        self._holds.pop(name, None)
-        self.kernels.pop(name, None)
+    def _forget(self, kernel: str) -> None:
+        self._holds.pop(kernel, None)
+        self.kernels.pop(kernel, None)

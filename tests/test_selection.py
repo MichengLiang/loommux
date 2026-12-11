@@ -70,86 +70,86 @@ def test_the_next_change_is_the_earliest_row_still_ahead_by_time() -> None:
 
 
 def test_sights_come_from_the_board_rows() -> None:
-    rows = {"a": {"touched": ago(1), "running": True, "status": "busy", "attendees": 1, "last_seen": ago(2), "memory_mib": 12}}
-    assert sights_of(rows) == {"a": Sight(ago(1), running=True, status="busy", attendees=1, last_seen=ago(2))}
+    rows = {"1": {"touched": ago(1), "running": True, "status": "busy", "attendees": 1, "last_seen": ago(2), "memory_mib": 12}}
+    assert sights_of(rows) == {"1": Sight(ago(1), running=True, status="busy", attendees=1, last_seen=ago(2))}
 
 
-# 一组 kernel：一行按它的子树判，收掉它带走的就是这些。ab 是 a 的孩子，abc 是 ab 的孩子；
-# “ax” 只是名字以 a 开头，不在 a 的组里。
+# 一组 kernel：一行按它的子树判，收掉它带走的就是这些。1/1 是 1 的孩子，1/1/1 是 1/1 的孩子；
+# 11 只是号以 1 开头，不在 1 的组里。
 GROUP = {
-    "a": Sight(ago(180), running=False, status="idle"),
-    "a/b": Sight(ago(5), running=False, status="idle"),
-    "a/b/c": Sight(ago(200), running=False, status="idle"),
-    "ax": Sight(ago(200), running=False, status="idle"),
-    "p": Sight(ago(180), running=False, status="idle"),
-    "p/q": Sight(ago(190), running=True, status="busy"),
+    "1": Sight(ago(180), running=False, status="idle"),
+    "1/1": Sight(ago(5), running=False, status="idle"),
+    "1/1/1": Sight(ago(200), running=False, status="idle"),
+    "11": Sight(ago(200), running=False, status="idle"),
+    "2": Sight(ago(180), running=False, status="idle"),
+    "2/1": Sight(ago(190), running=True, status="busy"),
 }
 
 
 def test_a_row_is_judged_by_its_subtree() -> None:
     picked = matching(GROUP, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)
-    # a 自己闲了三小时，可组里 a/b 五分钟前刚被用过：组的主人还在用这组资源，a 不合；被忘了的 a/b/c 自己合上。
-    # p 闲着，可它的孩子 p/q 在跑：收掉 p 会带走在跑的 p/q，在跑的不选时 p 不合。
-    assert [pick["kernel"] for pick in picked] == ["a/b/c", "ax"]
+    # 1 自己闲了三小时，可组里 1/1 五分钟前刚被用过：组的主人还在用这组资源，1 不合；被忘了的 1/1/1 自己合上。
+    # 2 闲着，可它的孩子 2/1 在跑：收掉 2 会带走在跑的 2/1，在跑的不选时 2 不合。
+    assert [pick["kernel"] for pick in picked] == ["1/1/1", "11"]
     assert [
         pick["kernel"] for pick in matching(GROUP, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="include"), NOW)
     ] == [
-        "a/b/c",
-        "ax",
-        "p",
-        "p/q",
+        "1/1/1",
+        "11",
+        "2",
+        "2/1",
     ]
 
 
 def test_a_group_pick_carries_its_own_last_operation() -> None:
     # 回收时带上的是这一行自己的最后操作：kernel 对象在锁里只核得了自己的。
     picked = matching(GROUP, "undeclared", Filter(idle_minutes=None, away_minutes=None, running="include"), NOW)
-    assert {pick["kernel"]: pick["touched"] for pick in picked}["a"] == ago(180)
+    assert {pick["kernel"]: pick["touched"] for pick in picked}["1"] == ago(180)
 
 
 def test_a_group_comes_due_when_its_latest_member_does() -> None:
-    # a 要等组里最晚的 a/b：60 - 5 = 55 分钟。
-    group = {name: GROUP[name] for name in ("a", "a/b")}
+    # 1 要等组里最晚的 1/1：60 - 5 = 55 分钟。
+    group = {kernel: GROUP[kernel] for kernel in ("1", "1/1")}
     assert until_next(group, {"undeclared": Filter(idle_minutes=60, away_minutes=None, running="exclude")}, NOW) == 55 * 60
 
 
-# 在场：行上带的是这一家的在场。m 一家有人声明过：m 的主人此刻按住着；
-# n 一家声明过、40 分钟前离开；u 从没声明过。
+# 在场：行上带的是这一家的在场。3 一家有人声明过：3 的主人此刻按住着；
+# 4 一家声明过、40 分钟前离开；5 从没声明过。
 def seen(minutes: float, attendees: int = 0) -> dict[str, object]:
     return {"attendees": attendees, "last_seen": ago(minutes)}
 
 
 def test_a_household_sums_its_holds_and_takes_its_latest_sight() -> None:
-    entries = {"m": seen(50, attendees=1), "m/x": seen(5), "mx": seen(1, attendees=2)}
-    # 一家是身份的第一节相同的那些：mx 不在 m 一家。
-    assert household(entries, "m/x/y") == Household(1, ago(5))
-    assert household(entries, "u") == Household(0, None)
+    entries = {"3": seen(50, attendees=1), "3/1": seen(5), "33": seen(1, attendees=2)}
+    # 一家是号的第一节相同的那些：33 不在 3 一家。
+    assert household(entries, "3/1/1") == Household(1, ago(5))
+    assert household(entries, "5") == Household(0, None)
 
 
 PRESENT = {
-    "m": Sight(ago(300), running=False, status="idle", attendees=1, last_seen=ago(50)),
-    "m/build": Sight(ago(300), running=False, status="idle", attendees=1, last_seen=ago(50)),
-    "n": Sight(ago(10), running=False, status="idle", attendees=0, last_seen=ago(40)),
-    "u": Sight(ago(300), running=False, status="idle"),
+    "3": Sight(ago(300), running=False, status="idle", attendees=1, last_seen=ago(50)),
+    "3/1": Sight(ago(300), running=False, status="idle", attendees=1, last_seen=ago(50)),
+    "4": Sight(ago(10), running=False, status="idle", attendees=0, last_seen=ago(40)),
+    "5": Sight(ago(300), running=False, status="idle"),
 }
 
 
 def test_the_declared_group_is_judged_by_how_long_ago_the_household_was_seen() -> None:
-    # 按住着的一家不靠时间合上；离开 40 分钟的 n 合“离开 30 分钟”；没声明过的 u 不在这一组。
+    # 按住着的一家不靠时间合上；离开 40 分钟的 4 合“离开 30 分钟”；没声明过的 5 不在这一组。
     picked = matching(PRESENT, "declared", Filter(idle_minutes=None, away_minutes=30, running="exclude"), NOW)
-    assert [pick["kernel"] for pick in picked] == ["n"]
+    assert [pick["kernel"] for pick in picked] == ["4"]
     assert [
         pick["kernel"] for pick in matching(PRESENT, "undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)
-    ] == ["u"]
-    # 两项都写是“且”：n 最后操作才 10 分钟。
+    ] == ["5"]
+    # 两项都写是“且”：4 最后操作才 10 分钟。
     both = Filter(idle_minutes=60, away_minutes=30, running="exclude")
     assert matching(PRESENT, "declared", both, NOW) == []
     # 不按离开时，有声明的一组照最后操作判，按住着的也照收：在场只在写了离开时挡。
     assert [
         pick["kernel"] for pick in matching(PRESENT, "declared", Filter(idle_minutes=60, away_minutes=None, running="exclude"), NOW)
     ] == [
-        "m",
-        "m/build",
+        "3",
+        "3/1",
     ]
 
 
@@ -159,8 +159,8 @@ def test_away_is_refused_for_the_undeclared_group() -> None:
 
 
 def test_the_next_change_takes_the_later_of_both_times_and_skips_a_held_household() -> None:
-    # n：离开 40 分钟、最后操作 10 分钟；“离开 60、且最后操作 60”要等两者都到，晚的是最后操作那一项：还差 50 分钟。
-    # m 一家按住着，不靠时间合上；u 不在这一组。
+    # 4：离开 40 分钟、最后操作 10 分钟；“离开 60、且最后操作 60”要等两者都到，晚的是最后操作那一项：还差 50 分钟。
+    # 3 一家按住着，不靠时间合上；5 不在这一组。
     policy = {"declared": Filter(idle_minutes=60, away_minutes=60, running="exclude")}
     assert until_next(PRESENT, policy, NOW) == 50 * 60
-    assert until_next({"m": PRESENT["m"]}, {"declared": Filter(idle_minutes=None, away_minutes=1, running="include")}, NOW) == math.inf
+    assert until_next({"3": PRESENT["3"]}, {"declared": Filter(idle_minutes=None, away_minutes=1, running="include")}, NOW) == math.inf

@@ -72,64 +72,64 @@ async def rows(handle: ObjectHandle[Any]) -> dict[str, Any]:
 
 async def test_a_kernel_summary_makes_a_row_with_no_readings_yet() -> None:
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), summary("starting", pid=None))
-        assert await rows(handle) == {"build": {**summary("starting", pid=None), **NOBODY, **EMPTY}}
+        await runtime.submit(partial(instance._see, "1"), summary("starting", pid=None))
+        assert await rows(handle) == {"1": {**summary("starting", pid=None), **NOBODY, **EMPTY}}
 
 
 async def test_a_round_puts_each_reading_on_its_row() -> None:
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), summary(pid=1))
-        await runtime.submit(partial(instance._see, "train"), summary("busy", pid=2, cell="cell-1"))
-        await runtime.submit(instance._record, Round({"build": usage(40, T1), "train": usage(345, T1)}, MACHINE))
+        await runtime.submit(partial(instance._see, "1"), summary(pid=1))
+        await runtime.submit(partial(instance._see, "2"), summary("busy", pid=2, cell="cell-1"))
+        await runtime.submit(instance._record, Round({"1": usage(40, T1), "2": usage(345, T1)}, MACHINE))
         assert await rows(handle) == {
-            "build": {**summary(pid=1), **NOBODY, **shown(usage(40, T1))},
-            "train": {**summary("busy", pid=2, cell="cell-1"), **NOBODY, **shown(usage(345, T1))},
+            "1": {**summary(pid=1), **NOBODY, **shown(usage(40, T1))},
+            "2": {**summary("busy", pid=2, cell="cell-1"), **NOBODY, **shown(usage(345, T1))},
         }
         assert (await handle.snapshot()).to_dict()["machine"] == MACHINE
 
 
 async def test_a_kernel_missing_from_a_round_keeps_its_last_reading() -> None:
     async with board() as (runtime, instance, handle):
-        for name in ("build", "train"):
-            await runtime.submit(partial(instance._see, name), summary())
-        await runtime.submit(instance._record, Round({"build": usage(40, T1), "train": usage(345, T1)}, MACHINE))
-        await runtime.submit(instance._record, Round({"build": usage(41, T2)}, None))
+        for kernel in ("1", "2"):
+            await runtime.submit(partial(instance._see, kernel), summary())
+        await runtime.submit(instance._record, Round({"1": usage(40, T1), "2": usage(345, T1)}, MACHINE))
+        await runtime.submit(instance._record, Round({"1": usage(41, T2)}, None))
         now = await rows(handle)
-        assert (now["build"]["memory_mib"], now["build"]["at"]) == (41, T2)
-        assert (now["train"]["memory_mib"], now["train"]["at"]) == (345, T1)
+        assert (now["1"]["memory_mib"], now["1"]["at"]) == (41, T2)
+        assert (now["2"]["memory_mib"], now["2"]["at"]) == (345, T1)
         assert (await handle.snapshot()).to_dict()["machine"] == MACHINE
 
 
 async def test_a_restart_clears_the_readings_and_a_late_reading_of_the_old_life_is_dropped() -> None:
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), summary())
-        await runtime.submit(instance._record, Round({"build": usage(40, T1)}, None))
-        await runtime.submit(partial(instance._see, "build"), summary("restarting", launch=2))
-        assert (await rows(handle))["build"] == {**summary("restarting", launch=2), **NOBODY, **EMPTY}
+        await runtime.submit(partial(instance._see, "1"), summary())
+        await runtime.submit(instance._record, Round({"1": usage(40, T1)}, None))
+        await runtime.submit(partial(instance._see, "1"), summary("restarting", launch=2))
+        assert (await rows(handle))["1"] == {**summary("restarting", launch=2), **NOBODY, **EMPTY}
         # 读的时候还是第一次拉起的那一生，交到时那一行已经是第二次：这份读数属于旧一生。
-        await runtime.submit(instance._record, Round({"build": usage(42, T2, launch=1)}, None))
-        assert (await rows(handle))["build"] == {**summary("restarting", launch=2), **NOBODY, **EMPTY}
-        await runtime.submit(instance._record, Round({"build": usage(43, T2, launch=2)}, None))
-        assert (await rows(handle))["build"]["memory_mib"] == 43
+        await runtime.submit(instance._record, Round({"1": usage(42, T2, launch=1)}, None))
+        assert (await rows(handle))["1"] == {**summary("restarting", launch=2), **NOBODY, **EMPTY}
+        await runtime.submit(instance._record, Round({"1": usage(43, T2, launch=2)}, None))
+        assert (await rows(handle))["1"]["memory_mib"] == 43
 
 
 async def test_a_dead_kernel_keeps_its_readings() -> None:
     """进程自己退出，这一生留下的进程还在它的 cgroup 里，读数照样留着、照样更新。"""
 
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), summary())
-        await runtime.submit(instance._record, Round({"build": usage(240, T1)}, None))
-        await runtime.submit(partial(instance._see, "build"), summary("dead", pid=None))
-        assert (await rows(handle))["build"] == {**summary("dead", pid=None), **NOBODY, **shown(usage(240, T1))}
-        await runtime.submit(instance._record, Round({"build": usage(239, T2)}, None))
-        assert (await rows(handle))["build"]["memory_mib"] == 239
+        await runtime.submit(partial(instance._see, "1"), summary())
+        await runtime.submit(instance._record, Round({"1": usage(240, T1)}, None))
+        await runtime.submit(partial(instance._see, "1"), summary("dead", pid=None))
+        assert (await rows(handle))["1"] == {**summary("dead", pid=None), **NOBODY, **shown(usage(240, T1))}
+        await runtime.submit(instance._record, Round({"1": usage(239, T2)}, None))
+        assert (await rows(handle))["1"]["memory_mib"] == 239
 
 
 async def test_a_gone_kernel_loses_its_row_and_readings_do_not_bring_it_back() -> None:
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "build"), summary())
-        await runtime.submit(instance._gone, "build")
-        await runtime.submit(instance._record, Round({"build": usage(40, T1)}, None))
+        await runtime.submit(partial(instance._see, "1"), summary())
+        await runtime.submit(instance._gone, "1")
+        await runtime.submit(instance._record, Round({"1": usage(40, T1)}, None))
         assert await rows(handle) == {}
 
 
@@ -227,16 +227,16 @@ def test_a_life_reads_as_its_working_set_and_cpu_time(tmp_path: Path) -> None:
 
 
 async def test_a_row_carries_its_households_presence() -> None:
-    # 在场簿投影到行上：一家（身份第一节相同）按住数相加、最后见到取最晚的；新开的一行从在场簿已有的那一条补上。
+    # 在场簿投影到行上：一家（号的第一节相同）按住数相加、最后见到取最晚的；新开的一行从在场簿已有的那一条补上。
     async with board() as (runtime, instance, handle):
-        await runtime.submit(partial(instance._see, "a"), summary())
-        await runtime.submit(partial(instance._see, "b"), summary())
-        await runtime.submit(instance._present, {"a": {"attendees": 1, "last_seen": T1}})
+        await runtime.submit(partial(instance._see, "1"), summary())
+        await runtime.submit(partial(instance._see, "2"), summary())
+        await runtime.submit(instance._present, {"1": {"attendees": 1, "last_seen": T1}})
         now = await rows(handle)
-        assert (now["a"]["attendees"], now["a"]["last_seen"]) == (1, T1)
-        assert (now["b"]["attendees"], now["b"]["last_seen"]) == (0, None)
-        await runtime.submit(partial(instance._see, "a/x"), summary())
-        assert (await rows(handle))["a/x"]["last_seen"] == T1
-        await runtime.submit(instance._present, {"a": {"attendees": 0, "last_seen": T2}, "a/x": {"attendees": 0, "last_seen": T1}})
+        assert (now["1"]["attendees"], now["1"]["last_seen"]) == (1, T1)
+        assert (now["2"]["attendees"], now["2"]["last_seen"]) == (0, None)
+        await runtime.submit(partial(instance._see, "1/1"), summary())
+        assert (await rows(handle))["1/1"]["last_seen"] == T1
+        await runtime.submit(instance._present, {"1": {"attendees": 0, "last_seen": T2}, "1/1": {"attendees": 0, "last_seen": T1}})
         now = await rows(handle)
-        assert (now["a"]["attendees"], now["a"]["last_seen"], now["a/x"]["last_seen"]) == (0, T2, T2)
+        assert (now["1"]["attendees"], now["1"]["last_seen"], now["1/1"]["last_seen"]) == (0, T2, T2)

@@ -95,7 +95,7 @@ class ProcessGroup:
         return resident, round((self._left + sum(current.values())) * 1e6)
 
 
-def enclose(argv: Sequence[str], name: str) -> list[str]:
+def enclose(argv: Sequence[str], label: str) -> list[str]:
     """argv 原样：jupyter_client 拉起时已经开新会话，kernel 从第一条指令起就是它自己进程组的组长。"""
 
     return list(argv)
