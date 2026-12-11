@@ -4,6 +4,28 @@
 0.x 里小版本进一位就可能不兼容。0.4.0 及以前（重写之前的实现）的记录在标签 `v0.4.0` 的
 [CHANGELOG.md](https://github.com/MichengLiang/loommux/blob/v0.4.0/CHANGELOG.md)。
 
+## [Unreleased]
+
+kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申请、按名字寻址的写法都要改。
+
+### 变了
+
+- 守护者按申请的先后给 kernel 发号：第一台是 `1`，第二台是 `2`，回收了的号不再发；守护者重启以后从 `1` 重新数。组里的孩子在父
+  kernel 名下另起：`7` 的孩子是 `7/1`、`7/2`。格子头的 `--kernel`、MCP 工具的 `kernel`、命令行的 `KERNEL`、`Kernels.get` 都写号；
+  写的不是号时当场说出号怎样写。
+- 申请写描述（这台 kernel 在做什么，一行，必填），不再写名字：`daemon create(description, cwd, parent)` 交回发出的号，MCP 是
+  `use(create=true, description="…")`，kernel 里是 `await Kernels.create("…")`。
+- kernel 里 `Kernels.name` 改成 `Kernels.id`（这台的号）；环境变量 `LOOMMUX_KERNEL` 的值是号。
+- MCP `use` 的参数改成 `kernel`、`create`、`description`、`cwd`、`parent`；开场白第一句是号与描述，例如“申请了 7：日志复盘（idle）”。
+- 撞名与名字里带 `/` 的两种拒收（`NameTakenError`、`SlashInNameError`）没有了：号不由申请的人挑，描述可以重复。
+- 日志里 `kernel=` 是号；文件出口的每一条带上 `daemon`（这一次守护进程起来的时刻），复盘按它与号分组。
+
+### 新增
+
+- 改描述：kernel 对象的命令 `set_description`（命令行 `loommux kernel KERNEL set-description`），kernel 里 `await Kernels.set_description("…")`，
+  MCP 里 `use(kernel="7", description="…")` 接上一台时顺带改它；日志记 `kernel.described`。
+- 看板与页面带着描述：表格与卡片上号在前、描述随后，查找同时认号与描述，号按数值逐节排。
+
 ## [0.5.0] - 2026-12-10
 
 一次不兼容的重写：0.4 的同步 jupyter_client 桥与八个 MCP 工具不再有，换成一个按名字托管 kernel 的守护者，建在 Hypermorph 上。
@@ -43,4 +65,5 @@
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.5.0...HEAD
 [0.5.0]: https://github.com/MichengLiang/loommux/compare/v0.4.0...v0.5.0
