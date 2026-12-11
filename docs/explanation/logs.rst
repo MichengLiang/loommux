@@ -322,7 +322,7 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
   MCP 库（``mcp`` 这一支 logger）每次调用说一行 INFO，会话与调用 loommux 已经在 ``mcp.session.*``、``*.request`` 里记了，所以
   这一支压到 WARNING，它的警告与错误照收；mcp 1.30.0 正常关会话时以 ERROR 报的那一条 ``ClosedResourceError``（“Error in standalone
   SSE writer”，https://github.com/modelcontextprotocol/python-sdk/issues/3833）什么都没坏，只滤掉这一条。上游不在 1.x 修（2026-12-11
-  以 NOT_PLANNED 关闭，2.x 已经不报），升到 mcp 2.x 时删掉过滤器。构造
+  以 NOT_PLANNED 关闭，2.x 已经不报），升到 mcp 2.x 时删掉过滤器（整个工作区一起换，Hypermorph#166 记着它）。构造
   ``RuntimeServer`` 以后把 Anycorn 的 ``errorlog`` 换成 ``logging.getLogger("anycorn.error")``，它的话只出一遍。钩子：
   ``threading.excepthook``、``sys.unraisablehook``、事件循环的异常处理器（在 ``anyio.run`` 里面、循环起来以后设），都写成
   ``crash``。后台任务的异常一路冒出 ``anyio.run``、守护进程随之退出时，入口接住它写成 ``crash`` 再退出（Hypermorph 的

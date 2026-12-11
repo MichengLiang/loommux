@@ -22,8 +22,8 @@ just = local["just"].with_cwd(kw)
 提交 = hora.Committer(project, gate=lambda: just["check"]())
 
 # 上游订阅：只收还在等、修好以后这里有东西要删或要改的（.aktant/notifications/docs/upstream.md）。有动静时单元格末尾说
-# 一行，并指到工作区里引用这个链接的地方，所以文档与代码里引用上游写完整链接。对外的事用小亮的 GitHub 账号，他授权过。
-# root=kw：引用处只在这个项目里找。工作区里别的项目也可能引用同一个上游链接，它们修好以后要改的不归这里。
+# 一行，并指到这个项目里引用这个链接的地方，所以文档与代码里引用上游写完整链接。对外的事用小亮的 GitHub 账号，他授权过。
+# project=kw：订阅是这个项目的，引用处只在这里找；工作区里别的项目也可能引用同一个上游链接，它们修好以后要改的不归这里。
 from notifications import upstream
 上游 = upstream.watch(
     # in_kernel/wakeup.py 的唤醒描述符是为它写的绕路：上游登记了 set_wakeup_fd，就删掉 in_kernel/wakeup.py、它的 --ext 与平台的 wake_on_signal。
@@ -53,5 +53,5 @@ from notifications import upstream
     # 账号报的。上游让这种中断结束这一格以后，删掉 interrupt.py 与它的 --ext（BEFORE_BODY 挪进 reply.py），改写 foreground.rst
     # “落在开头钩子里的中断”、约束表那一行与“考虑过”里依赖它的几条。
     "https://github.com/ipython/ipython/issues/15502",
-    root=kw,
+    project=kw,
 )
