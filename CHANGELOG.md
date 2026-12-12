@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12
+
 kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申请、按名字寻址的写法都要改。
 
 ### 变了
@@ -31,6 +33,13 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
   MCP 里 `use(kernel="7", description="…")` 接上一台时顺带改它；日志记 `kernel.described`。
 - MCP `use` 说的是一台 kernel 时，结果的 `_meta` 带 `{"loommux/kernel": "<号>"}`：驱动 MCP 的程序照它取号，不从开场白里抠。
 - 看板与页面带着描述：表格与卡片上号在前、描述随后，查找同时认号与描述，号按数值逐节排。
+- `interrupt`、`cell` 与监视的说明写清中断到哪里为止：信号只给 kernel 进程，格子起的子进程停不停看起它的一方。行为没有变。
+
+### 修好了
+
+- 监视的结局（📬）只送一次：同一格醒来几次时，后面几页不再重复同一封。
+- 读的人没等到一格的最后一页就交了下一格时，上一格里监视的结局不再丢，随下一格送到。
+- 点名了一个不是这一格登记的监视时，它的结局照旧送到，不再被当成已经画过。
 
 ## [0.5.0] - 2026-12-10
 
@@ -71,5 +80,6 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/MichengLiang/loommux/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MichengLiang/loommux/compare/v0.4.0...v0.5.0

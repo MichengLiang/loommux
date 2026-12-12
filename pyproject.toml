@@ -4,7 +4,7 @@
 [project]
 name = "loommux"
 # 接着 PyPI 上 0.4.0 那一系：这一版是不兼容的重构，在 0.x 里进一位小版本。发版的步骤见 CONTRIBUTING 的“发布”。
-version = "0.5.0"
+version = "0.6.0"
 description = "IPython 的 Agent 前端：人在 IPython 前看得见、摸得着的，经工具调用干活的 Agent 也拿得到；建在 Hypermorph 上"
 readme = "README.md"
 # 照 PyPI 上 0.1–0.4 用过的名字，不带邮箱。
