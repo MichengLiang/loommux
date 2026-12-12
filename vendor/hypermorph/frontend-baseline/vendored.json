@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "5e6628b8898fb55640734e5d4351994ab0caf14d",
+      "commit": "bc4a7616d08b296d7cb5b0592c4a662989c2ee71",
       "take": [
         {
           "from": ".jscpd.json",
@@ -52,7 +52,7 @@
     {
       "file": "scripts/vendor.mjs",
       "from": "showhouse/scripts/vendor.mjs",
-      "sha256": "8ad412a86e02b22ce1ce22b0342afd60116c09a942f4cba2c42efa07ff48d403"
+      "sha256": "7db1de47daf1ecb97bb55e6d0ed7831560ddad8228683ab2777e57dde1ef2cb7"
     }
   ],
   "modified": [
@@ -75,7 +75,7 @@
       "from": "showhouse/.oxlintrc.json",
       "why": "SDK 渲染组件的副本 src/components/live/、src/components/hosting/ 与构建产物 browser/ 不参加 lint：前者的规则在来源 javascript/registry 守，后者是构建结果。",
       "contains": "\"src/components/live/**\"",
-      "sha256": "9c42fad015d17f42384748bca0e4e4bf787aa57180fbcf4e681ba001e9547d97"
+      "sha256": "0cd97a89b01b6f44592e28bfe93ddd40d8959a7df5a6c3cd15ff9bd7752397b5"
     },
     {
       "file": "components.json",

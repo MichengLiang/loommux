@@ -14,11 +14,11 @@ import {
 } from '@/components/ui/combobox'
 
 /**
- * 列表型旋钮（W8）：shadcn 官方 Combobox 的多选 chips，不自己写标签输入。
+ * 列表型旋钮：shadcn 官方 Combobox 的多选 chips，不自己写标签输入。
  *
  * 下拉里是建议；不在建议里的新值，把人敲的字经 normalize 整理以后作为一项放进 items，排在最前，
  * autoHighlight 让回车就收下它。Base UI 的 Combobox 文档里没有“可创建新项”的写法，这是照它的
- * items / filter 两个属性搭出来的。过滤也先整理再比：人敲 `.ORG` 时，`org` 这一项要留着。
+ * items / filter 两个属性搭出来的。过滤也先经 normalize 整理再比：人敲的写法与存储的写法不同时，建议照样留着。
  */
 export function ListInput({
   name,

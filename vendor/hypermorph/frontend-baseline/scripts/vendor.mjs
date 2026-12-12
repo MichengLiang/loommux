@@ -1,5 +1,6 @@
 /**
- * 同步、合并并离线核对 vendored.json；合同与理由见 docs/design/vendoring.md。
+ * 同步、合并并离线核对 vendored.json；合同与理由见 showhouse 的 02 号书《副本同步》
+ * （bookshelf/books/02-showhouse-design/parts/060-docs-and-sync/020-vendoring.adoc）。
  * sources.path 相对账本所在目录，工具可以和壳一起拷走。
  */
 import { execFileSync, spawnSync } from 'node:child_process'

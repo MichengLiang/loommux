@@ -89,6 +89,55 @@
       }
     },
     {
+      "files": ["e2e/**/*.spec.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@playwright/test",
+                "importNames": ["test", "expect"],
+                "message": "从 ./test 导入 test 与 expect：那里的自动夹具在每条用例结束时核对页面上没有程序错误。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/mocks/*", "**/mocks/**"],
+                "message": "应用不认识假接口：数据经请求取，形状在 @/biz/model；回答的是真是假，只有服务器与测试知道。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/mocks/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/**", "../**", "!../biz/model.ts"],
+                "message": "假接口只认数据的形状 ../biz/model.ts：它跑在服务器与测试进程里，与页面之间只隔着网络。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/shell/**"],
       "rules": {
         "no-restricted-imports": [
@@ -98,6 +147,14 @@
               {
                 "group": ["@/pages/*", "@/biz/*", "**/pages/**", "**/biz/**"],
                 "message": "壳不认识页面与业务：它只提供槽（页头、内容列、侧栏），谁填进去是别人的事。"
+              },
+              {
+                "group": ["@/telemetry/*", "@/devtools/*", "**/telemetry/**", "**/devtools/**"],
+                "message": "壳不认识遥测与开发工具：装不装由应用决定，组合根经 actions 把按钮交进来。"
+              },
+              {
+                "group": ["@/mocks/*", "**/mocks/**"],
+                "message": "应用不认识假接口：数据经请求取，形状在 @/biz/model；回答的是真是假，只有服务器与测试知道。"
               }
             ]
           }
@@ -114,6 +171,10 @@
               {
                 "group": ["@/pages/*", "@/shell/*", "**/pages/**", "**/shell/**"],
                 "message": "业务组件不知道壳，也不知道页面：只许往下引 components。"
+              },
+              {
+                "group": ["@/mocks/*", "**/mocks/**"],
+                "message": "应用不认识假接口：数据经请求取，形状在 @/biz/model；回答的是真是假，只有服务器与测试知道。"
               }
             ]
           }
@@ -139,6 +200,68 @@
                   "**/components/**"
                 ],
                 "message": "设置那一套是自包含的：只认 CSS 变量这层契约，不认我们的任何一层。"
+              },
+              {
+                "group": ["@/mocks/*", "**/mocks/**"],
+                "message": "应用不认识假接口：数据经请求取，形状在 @/biz/model；回答的是真是假，只有服务器与测试知道。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/telemetry/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/pages/*",
+                  "@/biz/*",
+                  "@/shell/*",
+                  "**/pages/**",
+                  "**/biz/**",
+                  "**/shell/**"
+                ],
+                "message": "遥测不认识页面、业务与壳：它最先加载，引用谁，谁就跟着提前执行。"
+              },
+              {
+                "group": ["@/mocks/*", "**/mocks/**"],
+                "message": "应用不认识假接口：数据经请求取，形状在 @/biz/model；回答的是真是假，只有服务器与测试知道。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/devtools/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/pages/*",
+                  "@/biz/*",
+                  "@/shell/*",
+                  "@/settings/*",
+                  "@/components/*",
+                  "**/pages/**",
+                  "**/biz/**",
+                  "**/shell/**",
+                  "**/settings/**",
+                  "**/components/**"
+                ],
+                "message": "开发工具的面板是自包含的：只读浏览器自己的 API，拷走的应用整个目录带走就能用，构建时整个目录被剥掉。"
+              },
+              {
+                "group": ["@/mocks/*", "**/mocks/**"],
+                "message": "应用不认识假接口：数据经请求取，形状在 @/biz/model；回答的是真是假，只有服务器与测试知道。"
               }
             ]
           }
@@ -164,6 +287,10 @@
                   "**/settings/**"
                 ],
                 "message": "进货的源码不认识我们的任何一层：它随 registry 整体替换，一旦反过来引用 pages，升级时会带走一段业务。"
+              },
+              {
+                "group": ["@/mocks/*", "**/mocks/**"],
+                "message": "应用不认识假接口：数据经请求取，形状在 @/biz/model；回答的是真是假，只有服务器与测试知道。"
               }
             ]
           }

@@ -1,1 +1,0 @@
-export{R as Mermaid}from"./vendor-DS7UwHU2.js";

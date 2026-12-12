@@ -9,17 +9,20 @@
  * 侧栏：页面项，“对象”下面挂着宿主里开着的对象（directory.tsx）；底部那一格是操作者这一侧——这一页的署名与
  * 观察流（docs/explanation/matching/inspector.rst 的“东西各放在哪里”）。
  */
+import { ErrorBoundary } from 'react-error-boundary'
+
 import { ConnectionIdentity } from '@/connection-identity'
 import { WatchProvider } from '@/components/live/watching'
 import { MumianMark } from '@/components/mumian-mark'
 import { ObjectDirectory } from '@/directory'
 import { Observation } from '@/observation'
-import { FALLBACK_SLUG, PAGES, pageOf } from '@/pages/registry'
+import { FALLBACK_SLUG, PAGES, viewOf } from '@/pages/registry'
 import { configureRoute, objectsHash, openedObjects, useRoute } from '@/route'
 import { SettingsProvider } from '@/settings/provider'
 import { AppShell } from '@/shell/app-shell'
 import { ShellNavItem } from '@/shell/nav-item'
 import { PageContext } from '@/shell/page-context'
+import { PageError } from '@/shell/page-error'
 
 const BASE = new URL('.', import.meta.url).pathname.replace(/\/$/, '')
 // 署名属于这一页的连接：换 URL 整页加载，不能在仍持有观察与描述的 Provider 上悄悄换人。
@@ -32,21 +35,21 @@ const BRAND = { name: 'Hypermorph 工作台', mark: <MumianMark className="size-
 
 export default function App() {
   const route = useRoute()
-  const current = pageOf(route.slug)
+  const view = viewOf(route.slug)
 
   return (
     <SettingsProvider>
       <WatchProvider baseUrl={BASE} caller={CALLER}>
         <AppShell
           brand={BRAND}
-          pageTitle={current.meta.zh}
+          pageTitle={view.meta.title}
           navigation={PAGES.map(({ slug, meta }) => [
             <ShellNavItem
               key={slug}
-              label={meta.zh}
+              label={meta.title}
               icon={meta.icon}
               href={slug === 'objects' ? objectsHash() : `#/${slug}`}
-              current={current.slug === slug}
+              current={view.owner === slug}
             />,
             slug === 'objects' && <ObjectDirectory key="directory" open={openedObjects()} />,
           ])}
@@ -57,8 +60,11 @@ export default function App() {
             </>
           }
         >
-          <PageContext.Provider value={current.meta}>
-            <current.Component />
+          <PageContext.Provider value={view.meta}>
+            {/* 出错的是这一页：侧栏、页头与地址照常，换一页或点重试，边界复位。 */}
+            <ErrorBoundary FallbackComponent={PageError} resetKeys={[route.slug]}>
+              <view.Component />
+            </ErrorBoundary>
           </PageContext.Provider>
         </AppShell>
       </WatchProvider>

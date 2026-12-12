@@ -1,7 +1,8 @@
 import { Moon, Sun } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { prefersDark, useSettings } from '@/settings/context'
+import { useSettings } from '@/settings/context'
+import { prefersDark } from '@/settings/store'
 
 export function ThemeToggle() {
   const { settings, set } = useSettings()

@@ -1,7 +1,6 @@
 import { createContext, useContext } from 'react'
 
 import type { Settings } from './schema'
-import { prefersDark } from './store'
 
 export type SettingsApi = {
   settings: Settings
@@ -21,5 +20,3 @@ export function useSettings(): SettingsApi {
   if (!api) throw new Error('useSettings 必须在 SettingsProvider 内使用')
   return api
 }
-
-export { prefersDark }

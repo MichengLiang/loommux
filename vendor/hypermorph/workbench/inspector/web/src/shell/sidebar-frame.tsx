@@ -43,8 +43,8 @@ export function SidebarFrame({
         finalFocus={finalFocus}
       >
         <SheetHeader className="sr-only">
-          <SheetTitle>Sidebar</SheetTitle>
-          <SheetDescription>Displays the mobile sidebar.</SheetDescription>
+          <SheetTitle>导航</SheetTitle>
+          <SheetDescription>在页面之间切换</SheetDescription>
         </SheetHeader>
         <div className="flex h-full w-full flex-col">{children}</div>
       </SheetContent>

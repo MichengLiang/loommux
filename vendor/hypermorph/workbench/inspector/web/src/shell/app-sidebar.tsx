@@ -12,6 +12,7 @@ import { motion, useTransform, type MotionStyle, type MotionValue } from 'motion
 import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 
 import type { ShellBrand } from './contribution'
+import { FooterRow } from './footer-row'
 import { WIDTH_ICON, WIDTH_MIN } from './shell-prefs'
 import { SidebarFrame } from './sidebar-frame'
 import { ThemeToggle } from './theme-toggle'
@@ -21,6 +22,7 @@ type Props = {
   navigation: ReactNode
   width: MotionValue<number>
   footer?: ReactNode
+  actions?: ReactNode
   finalFocus: ComponentProps<typeof SidebarFrame>['finalFocus']
 }
 
@@ -82,7 +84,7 @@ function BrandRow({ brand }: { brand: ShellBrand }) {
   )
 }
 
-export function AppSidebar({ brand, navigation, width, footer, finalFocus }: Props) {
+export function AppSidebar({ brand, navigation, width, footer, actions, finalFocus }: Props) {
   // 在最小展开宽度完全显现，在最小宽与图标宽的中点前退场，避免文字进入图标列。
   const fadeStart = (WIDTH_ICON + WIDTH_MIN) / 2
   const labelOpacity = useTransform(width, [fadeStart, WIDTH_MIN], [0, 1])
@@ -120,10 +122,10 @@ export function AppSidebar({ brand, navigation, width, footer, finalFocus }: Pro
               {footer}
             </div>
           )}
-          <div className="shell-theme-row flex items-center py-1">
+          <FooterRow label="主题">
             <ThemeToggle />
-            <span className="shell-sidebar-label text-muted-foreground ml-2 text-sm">主题</span>
-          </div>
+          </FooterRow>
+          {actions}
         </SidebarFooter>
       </SidebarFrame>
     </motion.div>

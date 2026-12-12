@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react'
  * open 按打开的先后重复出现；cols 是各自的列，可以不写——印地址的人不知道读者的窗口有几列，列由页面分。
  * 写法用 hash 而不是路径：检查器可能挂在宿主的子路径下，hash 不随挂载点变。
  *
- * 壳带的 useHashRoute 只认 #/slug，会把带查询的 hash 当成认不出的片段改掉，所以检查器的组合根用这一份；
+ * 壳带的 useHashRoute 只认路径的各段，会把带查询的 hash 当成认不出的片段改掉，所以检查器的组合根用这一份；
  * 壳的副本不改（showhouse 的 02 号书《导航插槽》：用不用路由库由应用定）。
  */
 
