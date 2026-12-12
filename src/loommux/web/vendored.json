@@ -187,7 +187,7 @@
     {
       "file": "src/components/live/parameter-input.tsx",
       "from": "sdk/live/parameter-input.tsx",
-      "sha256": "8d6ef887f01fea6d68209a7875e1a48744ead592cc982ecd0a0090640f65842c"
+      "sha256": "7ba8842e5ac1b5a14f02724b3904214a4a277a552b7b45b10a2d9480aa6bf324"
     },
     {
       "file": "src/components/live/pending.ts",
@@ -207,7 +207,7 @@
     {
       "file": "src/components/live/shape-value.tsx",
       "from": "sdk/live/shape-value.tsx",
-      "sha256": "08b4aab72ca657ffed9af1546f0cfe4e5734eb28feb3ab61a010155973acacaa"
+      "sha256": "79873d32d267189afb67d3725e07cfff44a68f8bdf2e2d897b7bc0d3a7c741cb"
     },
     {
       "file": "src/components/live/use-command-form.ts",
@@ -217,7 +217,7 @@
     {
       "file": "src/components/live/use-live.ts",
       "from": "sdk/live/use-live.ts",
-      "sha256": "4cbc5c44a79aa10a84bc24f417ad9f60fd5dfd20c5c57dc4da52c2a91e846bdc"
+      "sha256": "db2d97257f849455d12da764249e512b950075fbdb2d51d9978ec672e4830a91"
     },
     {
       "file": "src/components/live/validation.ts",
@@ -227,7 +227,7 @@
     {
       "file": "src/components/live/watching.tsx",
       "from": "sdk/live/watching.tsx",
-      "sha256": "7761849a21e9b0c0e2f40b3c588d63af99b17b1df8c182f326df9d134e0adf29"
+      "sha256": "27057e995a95458fd39a4ba403cc76bc41081a6de0f3b3b46ca90000c43ef70f"
     },
     {
       "file": "src/components/reui/number-field.tsx",

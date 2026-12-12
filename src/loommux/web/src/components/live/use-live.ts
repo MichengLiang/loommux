@@ -42,7 +42,7 @@ export interface Live {
   version: number | null
   /**
    * 页面手里那份状态属于这个身份的哪一生；还没有基线时是 null。同一身份关了又开，它随之改变（见
-   * Hypermorph 的 object-lives）：要只看一个对象的人，拿它与自己最初看到的那一生比。
+   * Hypermorph 的“同一个身份，先后几生”）：要只看一个对象的人，拿它与自己最初看到的那一生比。
    */
   life: ObjectLife | null
   /** 设值器走完整提交（``POST /commands/result``\ ），要它带回的版本判断观察跟上了没有；其余命令只取业务值。 */
@@ -96,7 +96,7 @@ export function useLive(objectId: string | null, { paused = false }: { paused?: 
           const result = await invokeCommand(objectId, command.name, values, { caller, baseUrl })
           return { ok: true, value: result.value }
         }
-        // 关联一次操作与它的版本，用完整提交（Hypermorph 的 design-command-results）；设值器是人手点的，不是最常走的路。
+        // 关联一次操作与它的版本，用完整提交（Hypermorph 的“命令结果、当前状态与具体提交”）；设值器是人手点的，不是最常走的路。
         const result = await postCommandResult({ objectId, name: command.name, values }, { caller, baseUrl })
         setPending((current) => current.map((item) => (item.id === mine.id ? { ...item, version: result.snapshot.version } : item)))
         return { ok: true, value: result.value }

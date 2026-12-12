@@ -138,7 +138,7 @@ export function ChoiceInput({ id, shape, value, onChange, onBlur, inputRef, desc
 
 /**
  * 数字框；声明了单位时单位是框里的后缀（input-group），与数连读。焦点描边画在整个组上，由壳的焦点规则管
- * （reui-poc 的 index.css）。
+ * （showhouse 的 index.css）。
  */
 export function NumberInput({ id, shape, value, onChange, onBlur, inputRef, required, described }: Of<'range' | 'number'>) {
   const unit = markOf(shape, 'Unit')?.unit

@@ -16,8 +16,8 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
  * 页面的对象观察：整页一份 ObjectWatch，组件挂载期间持有自己看的对象。
  *
  * 浏览器在 HTTP/1.1 下对同一来源只保持约六条连接，所以一页只开一条观察流
- * （见 Hypermorph 的 observation-multiplexing）。看哪些对象不再由屏幕预先声明：
- * 卡片挂载就持有，卸载就释放，折叠的面板暂停（见 object-watch）；
+ * （见 Hypermorph 的“多个对象共用一条读取顺序”）。看哪些对象不再由屏幕预先声明：
+ * 卡片挂载就持有，卸载就释放，折叠的面板暂停（见“一份观察里的对象会变化”）；
  * @hypermorph/state 把同一时刻的变化合成一次声明，其余卡片不受打扰。
  *
  * 描述在对象打开期间不变，整页一份描述缓存（@hypermorph/state 的 openDescriptorCache）：
@@ -26,7 +26,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
  * 服务重启时（开发时改了 Python，或升级），这一代的观察收到 ended：那个 Runtime 结束了，面板停在最终状态。
  * 页面是这个地址的长期视图，所以 provider 另开一份观察去敲门，敲开了就整页换一代——新的观察、新的描述缓存
  * ——再关掉旧的。观察与描述都在这里创建，只有这里能让两者一起换；持有它们的件依赖里本来就有这两样，换了就
- * 各自重新持有，子树不重新挂载，布局与写到一半的输入都还在（见 Hypermorph 的 observation-restart）。
+ * 各自重新持有，子树不重新挂载，布局与写到一半的输入都还在（见 Hypermorph 的“页面跨过一次重启”）。
  */
 
 export type { ObjectLife, WatchConnection, WatchDeclaration, WatchStatus }
@@ -54,7 +54,7 @@ function usePageHidden(enabled: boolean): boolean {
 
 /**
  * ``caller`` 是这一页背后是谁：页面的命令都带着它，声明了调用者参数的命令据此署名（见
- * Hypermorph 的 ui-projection-caller）。它属于这一页与服务的连接，不属于某一条命令；换人时
+ * Hypermorph 的“调用者：命令记下是谁按的”）。它属于这一页与服务的连接，不属于某一条命令；换人时
  * 换掉它，观察流不必重开。
  *
  * ``baseUrl`` 是对象协议挂在哪里：页面与协议同源，但不一定在根路径——嵌进别人的宿主时，
@@ -224,7 +224,7 @@ export function ObservationStatus() {
  * 宿主里此刻开着哪些对象：挂载期间持有目录，交回每个对象的描述（带着它的一生），按身份排序；还没收到、
  * 断线以后新的一份到达之前是 null。
  *
- * 目录与持有的对象走同一条观察流（Hypermorph 的 watch-directory），一页仍是一条流；几处同时用它时各自持有、
+ * 目录与持有的对象走同一条观察流（Hypermorph 的“目录在同一份观察里”），一页仍是一条流；几处同时用它时各自持有、
  * 读的是同一份。同一身份关了又开，目录里它的一生随之改变：看的人拿它与自己手里那一生比，就知道来了新的一个。
  */
 export function useDirectory(): readonly ObjectDescriptor[] | null {

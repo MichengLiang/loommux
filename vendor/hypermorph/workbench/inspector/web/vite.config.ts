@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// 首帧脚本（拷自 reui-poc）：在 React 挂载之前把记住的主题与排版设置写到根元素上，深色页面打开时不先闪白。
+// 首帧脚本（拷自 showhouse）：在 React 挂载之前把记住的主题与排版设置写到根元素上，深色页面打开时不先闪白。
 import firstPaint from './build/first-paint.ts'
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))

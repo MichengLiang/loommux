@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FileValue } from './file-field'
 import { defaultMatching, lookup, useMatching, Value, type ValueProps } from './matching'
+import { useCaller } from './watching'
 
 /*
  * 默认的看：每个形状词一个件，登记在 defaultMatching.values（matching.tsx）。品味是三句话
@@ -226,22 +227,61 @@ export function DurationValue({ value }: ValueProps) {
 // 只有这几种协议画成可点的链接：URL 类型也收 javascript: 这样的地址，点开就是执行。
 const OPENABLE = new Set(['http:', 'https:', 'mailto:'])
 
-/** 地址：可以打开的画成链接，在新标签页打开；其余照原文。 */
+/**
+ * 地址：可以打开的画成链接，在新标签页打开；其余照原文。
+ *
+ * 相对的地址（format uri-reference）以页面的地址为基准解析，与浏览器解析 href 用的是同一个基准，所以 href 写原文：一个服务在
+ * 自己的对象里写下相对自己的路，它自己的检查器就挂在那个地址下，照页面解析正好落到那里。解析出来的协议照样只放行上面几种。
+ * 没有页面（服务端渲染、Node 里的测试）时没有基准，相对的地址照原文。链接总在新标签页打开：它指向的是正在看的对象以外的地方，
+ * 这一页留着。
+ *
+ * 与这一页同源的链接带上这一页的署名（docs/explanation/matching/spec.rst）：署名像 Cookie，跟着同一个源走；不带过去，同源的另一页
+ * 就成了“未署名”，要署名的按钮按不了。地址里已经写了 caller 的照它写的；别的源不带，署名不外传给别人的服务。空字符串是一个署名，
+ * 只有 null（这一页没有署名）不带。带署名时 href 写解析后的地址：在相对的地址上补查询串要先知道它落在哪（它可能自带查询串或
+ * 片段），解析后的地址正是浏览器照原文会去的那一个。
+ *
+ * 给人读的字是 decodeURI 解码过的原文：中文名不再是一长串百分号；保留字符（%2F 这样的斜线）不解码，名字仍看得出是一段。
+ */
 export function LinkValue({ value }: ValueProps) {
   const raw = String(value)
-  let openable = false
-  try {
-    openable = OPENABLE.has(new URL(raw).protocol)
-  } catch {
-    openable = false
-  }
-  return openable ? (
-    <a href={raw} target="_blank" rel="noreferrer" className="underline underline-offset-4 wrap-anywhere">
-      {raw}
-    </a>
+  const href = linkHref(raw, typeof document === 'undefined' ? undefined : document.baseURI, useCaller())
+  const shown = readable(raw)
+  return href === null ? (
+    <span className="wrap-anywhere">{shown}</span>
   ) : (
-    <span className="wrap-anywhere">{raw}</span>
+    <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4 wrap-anywhere">
+      {shown}
+    </a>
   )
+}
+
+/** 一个地址画成链接时的 href；不能打开（解析不了、协议不放行）时为 null。``page`` 是页面的地址，没有页面时不给。 */
+export function linkHref(raw: string, page: string | undefined, caller: string | null): string | null {
+  let target: URL
+  try {
+    target = new URL(raw, page)
+  } catch {
+    return null
+  }
+  if (!OPENABLE.has(target.protocol)) return null
+  const signed = page !== undefined && caller !== null && target.origin === new URL(page).origin && !target.searchParams.has('caller')
+  return signed ? withCaller(target, caller) : raw
+}
+
+/** 在解析后的地址上补上署名：照原样留着已有的查询串（不经 URLSearchParams 重写），只在末尾接一项。 */
+function withCaller(target: URL, caller: string): string {
+  const url = new URL(target)
+  const pair = `caller=${encodeURIComponent(caller)}`
+  url.search = url.search ? `${url.search}&${pair}` : `?${pair}`
+  return url.href
+}
+
+function readable(raw: string): string {
+  try {
+    return decodeURI(raw)
+  } catch {
+    return raw
+  }
 }
 
 export function LogValue({ shape, value, inline }: ValueProps) {

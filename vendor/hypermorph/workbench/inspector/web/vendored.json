@@ -1,7 +1,7 @@
 {
   "sources": {
-    "poc": {
-      "path": "../../../../../../../poc/reui-poc",
+    "showhouse": {
+      "path": "../../../../../../../projects/showhouse",
       "commit": "5e6628b8898fb55640734e5d4351994ab0caf14d",
       "take": [
         {
@@ -168,7 +168,7 @@
     },
     {
       "file": "build/first-paint.ts",
-      "from": "poc/build/first-paint.ts",
+      "from": "showhouse/build/first-paint.ts",
       "sha256": "f872f7b17c49680ffe66dc74c92f191e5f943f2ccc2789c014da0f2abf60ddf3"
     },
     {
@@ -183,12 +183,12 @@
     },
     {
       "file": "scripts/vendor.mjs",
-      "from": "poc/scripts/vendor.mjs",
+      "from": "showhouse/scripts/vendor.mjs",
       "sha256": "8ad412a86e02b22ce1ce22b0342afd60116c09a942f4cba2c42efa07ff48d403"
     },
     {
       "file": "src/app.css",
-      "from": "poc/src/index.css",
+      "from": "showhouse/src/index.css",
       "sha256": "690d4379d4a22d2c66f6aa646bc5d3906238d58f95643e6a2ae87e43235f4d23"
     },
     {
@@ -234,7 +234,7 @@
     {
       "file": "src/components/live/parameter-input.tsx",
       "from": "sdk/live/parameter-input.tsx",
-      "sha256": "8d6ef887f01fea6d68209a7875e1a48744ead592cc982ecd0a0090640f65842c"
+      "sha256": "7ba8842e5ac1b5a14f02724b3904214a4a277a552b7b45b10a2d9480aa6bf324"
     },
     {
       "file": "src/components/live/pending.ts",
@@ -278,7 +278,7 @@
     },
     {
       "file": "src/components/reui/number-field.tsx",
-      "from": "poc/src/components/reui/number-field.tsx",
+      "from": "showhouse/src/components/reui/number-field.tsx",
       "sha256": "83c9fcc068ef75c1e59be98050490fd6a817e1fab6d1118111c5509a09050ed7"
     },
     {
@@ -288,7 +288,7 @@
     },
     {
       "file": "src/components/ui/button.tsx",
-      "from": "poc/src/components/ui/button.tsx",
+      "from": "showhouse/src/components/ui/button.tsx",
       "sha256": "313353436d0fcc8e44ab470adb614b9fd013d28626f624328ea0d66d41a6c81b"
     },
     {
@@ -298,7 +298,7 @@
     },
     {
       "file": "src/components/ui/combobox.tsx",
-      "from": "poc/src/components/ui/combobox.tsx",
+      "from": "showhouse/src/components/ui/combobox.tsx",
       "sha256": "ccc44c4aa4afca181f04a174359689b1cd55989f511271ac738c79c881e90010"
     },
     {
@@ -308,12 +308,12 @@
     },
     {
       "file": "src/components/ui/input-group.tsx",
-      "from": "poc/src/components/ui/input-group.tsx",
+      "from": "showhouse/src/components/ui/input-group.tsx",
       "sha256": "492310e6d519441c3e2a3b11330b3f35da71bd37630672f749271b9585a88e64"
     },
     {
       "file": "src/components/ui/input.tsx",
-      "from": "poc/src/components/ui/input.tsx",
+      "from": "showhouse/src/components/ui/input.tsx",
       "sha256": "dab990dfefa0ba78854ab6602ad074270dba9d7d1262184d9bfbb62bd990903b"
     },
     {
@@ -333,37 +333,37 @@
     },
     {
       "file": "src/components/ui/resizable.tsx",
-      "from": "poc/src/components/ui/resizable.tsx",
+      "from": "showhouse/src/components/ui/resizable.tsx",
       "sha256": "565714189484affdabde40be5028fa7232c91a045ad7e955423703fd8ed8c73b"
     },
     {
       "file": "src/components/ui/select.tsx",
-      "from": "poc/src/components/ui/select.tsx",
+      "from": "showhouse/src/components/ui/select.tsx",
       "sha256": "4ba225fb838887a2493a8908774f1294ffbc2030af1e372425c6de76f598f0eb"
     },
     {
       "file": "src/components/ui/separator.tsx",
-      "from": "poc/src/components/ui/separator.tsx",
+      "from": "showhouse/src/components/ui/separator.tsx",
       "sha256": "8a1d9397433ccf70631104f377b0e778754582a74c93a57cf13a2f2dcba778bf"
     },
     {
       "file": "src/components/ui/sheet.tsx",
-      "from": "poc/src/components/ui/sheet.tsx",
+      "from": "showhouse/src/components/ui/sheet.tsx",
       "sha256": "db422e2934b79774850defd2ea12bf2d469a77f7237bf93ce0416bde87d8a610"
     },
     {
       "file": "src/components/ui/sidebar.tsx",
-      "from": "poc/src/components/ui/sidebar.tsx",
+      "from": "showhouse/src/components/ui/sidebar.tsx",
       "sha256": "05245d7f48f9a3f3794b0259d0f106be1d0939913f097b28c7f725f60796c15b"
     },
     {
       "file": "src/components/ui/skeleton.tsx",
-      "from": "poc/src/components/ui/skeleton.tsx",
+      "from": "showhouse/src/components/ui/skeleton.tsx",
       "sha256": "4c2af7fa9c645358a0fb188779deab6f0b981733b62befc25e18aaebea1350dc"
     },
     {
       "file": "src/components/ui/slider.tsx",
-      "from": "poc/src/components/ui/slider.tsx",
+      "from": "showhouse/src/components/ui/slider.tsx",
       "sha256": "67286eb3dc0a8e5d80d196d496f8ea0e29980e0b2c4fcf6d72d2892fe221772a"
     },
     {
@@ -393,202 +393,202 @@
     },
     {
       "file": "src/components/ui/tooltip.tsx",
-      "from": "poc/src/components/ui/tooltip.tsx",
+      "from": "showhouse/src/components/ui/tooltip.tsx",
       "sha256": "f83d5f511812573f4ac98b866d397a46fda0f27eeb0af0ea89af01969eefbc5a"
     },
     {
       "file": "src/hooks/use-mobile.ts",
-      "from": "poc/src/hooks/use-mobile.ts",
+      "from": "showhouse/src/hooks/use-mobile.ts",
       "sha256": "1b43441b273aa21c1e74fefa774d5a7cb50068e5d4c192a8f63b9c95c5580431"
     },
     {
       "file": "src/pages/_template/meta.ts",
-      "from": "poc/src/pages/_template/meta.ts",
+      "from": "showhouse/src/pages/_template/meta.ts",
       "sha256": "e3e55a3b6c38ad748be652ad496880a9e79017be40b6325ea7b441ca94723042"
     },
     {
       "file": "src/pages/_template/page.tsx",
-      "from": "poc/src/pages/_template/page.tsx",
+      "from": "showhouse/src/pages/_template/page.tsx",
       "sha256": "67df082557c010a1b0880babbc2147e5c3b21a567f0d5275e021617d8e7415b7"
     },
     {
       "file": "src/pages/registry.ts",
-      "from": "poc/src/pages/registry.ts",
+      "from": "showhouse/src/pages/registry.ts",
       "sha256": "621f51b228015b10489f65f87c7fccdb42713ef4f5f3d8efe5eba8150146cbf2"
     },
     {
       "file": "src/pages/settings/controls.tsx",
-      "from": "poc/src/pages/settings/controls.tsx",
+      "from": "showhouse/src/pages/settings/controls.tsx",
       "sha256": "fc7d6223df46fa450886fb8d803f973393a7f8355dbcfecd6e95fe4aba98b2a4"
     },
     {
       "file": "src/pages/settings/list-input.tsx",
-      "from": "poc/src/pages/settings/list-input.tsx",
+      "from": "showhouse/src/pages/settings/list-input.tsx",
       "sha256": "9de031ec02482f7ceb1e89097981c9d256649a05873491a06d51e462848dbf5f"
     },
     {
       "file": "src/pages/settings/meta.ts",
-      "from": "poc/src/pages/settings/meta.ts",
+      "from": "showhouse/src/pages/settings/meta.ts",
       "sha256": "1f2c2ecfcb9635a9a6eb755c262ea016ecb1637fc790099efb2b3bd852bb2b18"
     },
     {
       "file": "src/pages/settings/page.tsx",
-      "from": "poc/src/pages/settings/page.tsx",
+      "from": "showhouse/src/pages/settings/page.tsx",
       "sha256": "fdde495abb75f5e031601085fb2592388e4e4f07f50c9a6015113b4cfa52baab"
     },
     {
       "file": "src/pages/settings/range-input.tsx",
-      "from": "poc/src/pages/settings/range-input.tsx",
+      "from": "showhouse/src/pages/settings/range-input.tsx",
       "sha256": "66df68607039c805c5466e85d1c02eaf66584c545c3d9d7175c65ad7a37537ba"
     },
     {
       "file": "src/pages/settings/reset.tsx",
-      "from": "poc/src/pages/settings/reset.tsx",
+      "from": "showhouse/src/pages/settings/reset.tsx",
       "sha256": "84e431b6c73239a402a5b474c817d6af6e7d7157a262929c85e5ff4779b2a877"
     },
     {
       "file": "src/pages/settings/row.tsx",
-      "from": "poc/src/pages/settings/row.tsx",
+      "from": "showhouse/src/pages/settings/row.tsx",
       "sha256": "44222ca57440ff34fef0b11efc2ea36e33fb5a26f8ed6502ee99c492182b5508"
     },
     {
       "file": "src/pages/settings/sample.tsx",
-      "from": "poc/src/pages/settings/sample.tsx",
+      "from": "showhouse/src/pages/settings/sample.tsx",
       "sha256": "eb88ec758d1b5eae457ba2d13b2a9aed3f21cdfa877e04dd012fcb763199e981"
     },
     {
       "file": "src/pages/settings/section.tsx",
-      "from": "poc/src/pages/settings/section.tsx",
+      "from": "showhouse/src/pages/settings/section.tsx",
       "sha256": "84db3ab8e909b8ad7f586dd1e90f238e6d618bce7412ec609a8bd89f5d9bdc07"
     },
     {
       "file": "src/pages/settings/segmented.tsx",
-      "from": "poc/src/pages/settings/segmented.tsx",
+      "from": "showhouse/src/pages/settings/segmented.tsx",
       "sha256": "593d5a44f95e9ffcde8b98f4a35908211decb4e53dcd3553e081ee26c8ac2547"
     },
     {
       "file": "src/settings/context.ts",
-      "from": "poc/src/settings/context.ts",
+      "from": "showhouse/src/settings/context.ts",
       "sha256": "385d66da7dfdb9e9654cb3d4c2c3893be6ada45f20b5d268c2d02b49ff3d6c94"
     },
     {
       "file": "src/settings/control.ts",
-      "from": "poc/src/settings/control.ts",
+      "from": "showhouse/src/settings/control.ts",
       "sha256": "be1ff6148c7490aaebc6aaefebcd462e8643ae05cde447d5f796ff0bc77eebe8"
     },
     {
       "file": "src/settings/controls/fontSize.ts",
-      "from": "poc/src/settings/controls/fontSize.ts",
+      "from": "showhouse/src/settings/controls/fontSize.ts",
       "sha256": "8aad9654b2b07a93dc7f372e68b2c78474029a7e2ee784a0dc3f5f448d93e98c"
     },
     {
       "file": "src/settings/controls/lineHeight.ts",
-      "from": "poc/src/settings/controls/lineHeight.ts",
+      "from": "showhouse/src/settings/controls/lineHeight.ts",
       "sha256": "b1321d4dc3cd991174053d3daa4886141605c34842f7ca2610dd8a8a73696bb6"
     },
     {
       "file": "src/settings/controls/measure.ts",
-      "from": "poc/src/settings/controls/measure.ts",
+      "from": "showhouse/src/settings/controls/measure.ts",
       "sha256": "27d752ea8cdc120620bfadd613d05f66103a459ddfc18ad0ed83fa5695b266c8"
     },
     {
       "file": "src/settings/controls/motion.ts",
-      "from": "poc/src/settings/controls/motion.ts",
+      "from": "showhouse/src/settings/controls/motion.ts",
       "sha256": "0023dca01499fdec31e7aac7ceb3b963a0ef54cefb882cd7e85510f36248e578"
     },
     {
       "file": "src/settings/controls/theme.ts",
-      "from": "poc/src/settings/controls/theme.ts",
+      "from": "showhouse/src/settings/controls/theme.ts",
       "sha256": "a201d3c03702e8aa560bc7740d63b2a6a23cba296773882e597bfc5a157032ef"
     },
     {
       "file": "src/settings/provider.tsx",
-      "from": "poc/src/settings/provider.tsx",
+      "from": "showhouse/src/settings/provider.tsx",
       "sha256": "1b94b02395f527bc941906cf20591b1dcf98b2eee3651b2f072cf0e9e8b03227"
     },
     {
       "file": "src/settings/schema.ts",
-      "from": "poc/src/settings/schema.ts",
+      "from": "showhouse/src/settings/schema.ts",
       "sha256": "018c7bd292e8e1b62f55096e054831fc1cab621268993dffb3704531d6c02bd1"
     },
     {
       "file": "src/settings/store.ts",
-      "from": "poc/src/settings/store.ts",
+      "from": "showhouse/src/settings/store.ts",
       "sha256": "898caafb6ffe3910332e855352e26e530d9aa0338e19d0e970a85722babdcfc6"
     },
     {
       "file": "src/shell/app-shell.tsx",
-      "from": "poc/src/shell/app-shell.tsx",
+      "from": "showhouse/src/shell/app-shell.tsx",
       "sha256": "7566e8cf22c11b99d3b141d89d4efa8c18f52727549979d370b662b7aa2c38b7"
     },
     {
       "file": "src/shell/app-sidebar.tsx",
-      "from": "poc/src/shell/app-sidebar.tsx",
+      "from": "showhouse/src/shell/app-sidebar.tsx",
       "sha256": "57d85fab399d277c11245089f60edd682183551ab4408b393da56e075a619a82"
     },
     {
       "file": "src/shell/contribution.ts",
-      "from": "poc/src/shell/contribution.ts",
+      "from": "showhouse/src/shell/contribution.ts",
       "sha256": "2318744cf9de82c4d30504e6ce8d90b9a24f538ab728abdd4c0ddbbe832849c9"
     },
     {
       "file": "src/shell/motion.tsx",
-      "from": "poc/src/shell/motion.tsx",
+      "from": "showhouse/src/shell/motion.tsx",
       "sha256": "a86cad749eb502a25e436fac2f3a3b46bb92b16bba4922a750b5e69a5a7ca7af"
     },
     {
       "file": "src/shell/nav-indicator.tsx",
-      "from": "poc/src/shell/nav-indicator.tsx",
+      "from": "showhouse/src/shell/nav-indicator.tsx",
       "sha256": "85c8cd243e6045588dc9c6b3769741d0cb3b37f3b3a91962609f3ef4c319bc7b"
     },
     {
       "file": "src/shell/nav-item.tsx",
-      "from": "poc/src/shell/nav-item.tsx",
+      "from": "showhouse/src/shell/nav-item.tsx",
       "sha256": "cca21aeccdc28e146004015597ec3a04090c944578c245b8e3e85f7ca49af26d"
     },
     {
       "file": "src/shell/page-chrome.tsx",
-      "from": "poc/src/shell/page-chrome.tsx",
+      "from": "showhouse/src/shell/page-chrome.tsx",
       "sha256": "f245171f823e4c09cffa346b98f8eaaa0c12fb1701c6a408059d5ff3b1035705"
     },
     {
       "file": "src/shell/page-context.tsx",
-      "from": "poc/src/shell/page-context.tsx",
+      "from": "showhouse/src/shell/page-context.tsx",
       "sha256": "daa4c0314ac50cf4ae83f6c7bbeb8ec0b5a5784668721b164fab4ff2f3ed7a49"
     },
     {
       "file": "src/shell/shell-prefs.ts",
-      "from": "poc/src/shell/shell-prefs.ts",
+      "from": "showhouse/src/shell/shell-prefs.ts",
       "sha256": "d4705b4b1cbaac52d2a2ef60acc5ec4e9ab0b60b776f378deb3282ebf307f779"
     },
     {
       "file": "src/shell/sidebar-frame.tsx",
-      "from": "poc/src/shell/sidebar-frame.tsx",
+      "from": "showhouse/src/shell/sidebar-frame.tsx",
       "sha256": "aa15803a89ac7039e9988e02b6a8f848d58a8b095e769641a3ef8b03bc14a87b"
     },
     {
       "file": "src/shell/theme-toggle.tsx",
-      "from": "poc/src/shell/theme-toggle.tsx",
+      "from": "showhouse/src/shell/theme-toggle.tsx",
       "sha256": "8748236c1c5054bb05986c5c742a98243a338a397ec4d4a87cef2b086a89c76b"
     },
     {
       "file": "src/shell/use-drag-flag.ts",
-      "from": "poc/src/shell/use-drag-flag.ts",
+      "from": "showhouse/src/shell/use-drag-flag.ts",
       "sha256": "299edc58e3b8ef11106bd8648e770921d31afdd0ea4bf4fd74baff1aa81557df"
     },
     {
       "file": "src/shell/use-hash-route.ts",
-      "from": "poc/src/shell/use-hash-route.ts",
+      "from": "showhouse/src/shell/use-hash-route.ts",
       "sha256": "c17f4979e2ae56aa7e7ad2982d5fd59c18f7c039cc0dc6f159b1bdaba5a9ea6d"
     },
     {
       "file": "src/shell/use-panel-motion.ts",
-      "from": "poc/src/shell/use-panel-motion.ts",
+      "from": "showhouse/src/shell/use-panel-motion.ts",
       "sha256": "df8adc39c0b0c2999c416c912a22819d9d5cf649aeb43a731565a783b9a3948c"
     },
     {
       "file": "src/shell/use-shell-geometry.ts",
-      "from": "poc/src/shell/use-shell-geometry.ts",
+      "from": "showhouse/src/shell/use-shell-geometry.ts",
       "sha256": "690a989fcb12aaf93edd7a6278dee7763a00f998e1b191b4d1fc90942ca7b28f"
     },
     {
@@ -610,7 +610,7 @@
   "modified": [
     {
       "file": "src/settings/storage-key.ts",
-      "from": "poc/src/settings/storage-key.ts",
+      "from": "showhouse/src/settings/storage-key.ts",
       "why": "存储命名空间：检查器与它挂进的宿主同源，localStorage 共用一份；设置与侧栏几何存在 hypermorph-inspector:settings、hypermorph-inspector:shell，不与宿主自己的键相撞。",
       "contains": "'hypermorph-inspector'",
       "sha256": "29e26b3dc89239e99f2314131f5854f303582568716898c69ed9a28240f30e5c"

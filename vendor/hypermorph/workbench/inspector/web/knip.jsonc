@@ -16,7 +16,7 @@
   ],
   "ignoreIssues": {
     "workbench/inspector/web/src/components/ui/**": ["exports", "types"],
-    // 进货的 ReUI 组件把整套 API 拷进来，用哪些由我们挑（同 reui-poc 的 knip 配置）；整个文件没人用照样报。
+    // 进货的 ReUI 组件把整套 API 拷进来，用哪些由我们挑（同 showhouse 的 knip 配置）；整个文件没人用照样报。
     "workbench/inspector/web/src/components/reui/**": ["exports", "types"],
     "workbench/inspector/web/src/components/live/**": ["exports", "types"],
   },

@@ -2,7 +2,7 @@
   "sources": {
     "hypermorph": {
       "repository": "../../../playground/Hypermorph",
-      "commit": "b317d31b76173e4e3869b62c0534080d1c012c03",
+      "commit": "885de656f8b51836dacc5b783d737894895d1586",
       "delivery": "scripts/delivery/deliver.py",
       "take": [
         {
@@ -14,8 +14,8 @@
         "hypermorph/examples/"
       ],
       "wheel": {
-        "file": "hypermorph-0.1.0+gb317d31b-py3-none-any.whl",
-        "sha256": "0811e76e1773d34affcbb0453dbcd400d6df852b179b7bea818409e004d4a463"
+        "file": "hypermorph-0.1.0+g885de656-py3-none-any.whl",
+        "sha256": "3e67d3361cacd0c0500e00cb8bd35ce6f6e67e226fd5d5de505a4713df919277"
       },
       "requires": [
         "anyio>=4.16.0,<5",
@@ -335,7 +335,7 @@
     {
       "file": "hypermorph/frontend-baseline/vendored.json",
       "from": "hypermorph/hypermorph/frontend-baseline/vendored.json",
-      "sha256": "c878f84f783e0f947ebd34dd7f751d6e6c1d5b9c4a95f797549b3412c5cd953d"
+      "sha256": "7cd1a0d5a04645397413d80367c9a86253784264de04f0cf58cd69149a01aa7c"
     },
     {
       "file": "hypermorph/hosting/__init__.py",
@@ -575,7 +575,7 @@
     {
       "file": "hypermorph/javascript/registry/live/parameter-input.tsx",
       "from": "hypermorph/hypermorph/javascript/registry/live/parameter-input.tsx",
-      "sha256": "8d6ef887f01fea6d68209a7875e1a48744ead592cc982ecd0a0090640f65842c"
+      "sha256": "7ba8842e5ac1b5a14f02724b3904214a4a277a552b7b45b10a2d9480aa6bf324"
     },
     {
       "file": "hypermorph/javascript/registry/live/pending.ts",
@@ -630,7 +630,7 @@
     {
       "file": "hypermorph/javascript/registry/r/hypermorph-live.json",
       "from": "hypermorph/hypermorph/javascript/registry/r/hypermorph-live.json",
-      "sha256": "5ed17161fa22cba75f217cdbfcc99f3a6fda440c09d05af26a1a113b0014f8be"
+      "sha256": "0bf0a767603b810c2e365a29a34b85f2f5934aa22e67cb6b3a77bebfd903d132"
     },
     {
       "file": "hypermorph/javascript/registry/r/registry.json",
@@ -915,7 +915,7 @@
     {
       "file": "hypermorph/pnpm-workspace.yaml",
       "from": "hypermorph/hypermorph/pnpm-workspace.yaml",
-      "sha256": "5ef60f0a9ad81228dd8969f6cfbea085aae649b30bb083bbc05e6062f6074d68"
+      "sha256": "c23e29d37d5d71f06bd3fbb5224aba4eca83b66b8b0e973507c1fec0f816a587"
     },
     {
       "file": "hypermorph/protocol/__init__.py",
@@ -3455,7 +3455,7 @@
     {
       "file": "hypermorph/workbench/inspector/web/knip.jsonc",
       "from": "hypermorph/hypermorph/workbench/inspector/web/knip.jsonc",
-      "sha256": "780f913f3a982ebad2069f86c10e0abf42841d454c58ad26f796a8d0b7797673"
+      "sha256": "095cd5a4c35441a6af0a969c1369d9aa7e956d6f7b62ae08a1458996e2eee220"
     },
     {
       "file": "hypermorph/workbench/inspector/web/package.json",
@@ -3475,7 +3475,7 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/App.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/App.tsx",
-      "sha256": "e656a7a281e7de14b3c7f013aa87791710f68f2948bbda8b7fd2973379275367"
+      "sha256": "7204e11d7f128233ca0e2962f19913ed7b524ec49b2a062293d75982944d444c"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/app.css",
@@ -3525,7 +3525,7 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/components/live/parameter-input.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/components/live/parameter-input.tsx",
-      "sha256": "8d6ef887f01fea6d68209a7875e1a48744ead592cc982ecd0a0090640f65842c"
+      "sha256": "7ba8842e5ac1b5a14f02724b3904214a4a277a552b7b45b10a2d9480aa6bf324"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/components/live/pending.ts",
@@ -3800,7 +3800,7 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/route.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/route.ts",
-      "sha256": "5f5e99165df7e12204c7548a458fac5e92d0750f42b5f593d0ff7535d1595f23"
+      "sha256": "1502c97357f357153ee5b669459eed19ec7bd461f98e0334ad621457e325f74e"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/settings/context.ts",
@@ -3935,7 +3935,7 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/styles.css",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/styles.css",
-      "sha256": "0824df3228e26cce1495664c0f77a3dc72134a01348a3c1e979f1c6c7e445a69"
+      "sha256": "9fc6df5d181426af1456313aa535b259849566ed6b50f68d9d8da45517832e5e"
     },
     {
       "file": "hypermorph/workbench/inspector/web/tsconfig.app.json",
@@ -3955,12 +3955,12 @@
     {
       "file": "hypermorph/workbench/inspector/web/vendored.json",
       "from": "hypermorph/hypermorph/workbench/inspector/web/vendored.json",
-      "sha256": "37b159012791e335068b3cd6872f9fe30f95c6e782c175d73ed0b24f566f4de0"
+      "sha256": "2c1026cc32f39ea2a3e4fa20733a19695ca7a7db86e3c2c60d3fa679d0826f55"
     },
     {
       "file": "hypermorph/workbench/inspector/web/vite.config.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/vite.config.ts",
-      "sha256": "bd4f43483caea1ca15e10c00f9f2a4d78cb938309762a6cd990b7062665fc74d"
+      "sha256": "1c6b728d32d3a3e011a38e26a5c5660f574d7b6d38bdd1820bb6c00ca808187a"
     },
     {
       "file": "hypermorph/workbench/observation.py",
