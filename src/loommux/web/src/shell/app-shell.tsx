@@ -19,20 +19,21 @@ type Props = {
   pageTitle: string
   /** 侧栏底部那一格：应用的环境事实。 */
   footer?: ReactNode
+  /** 侧栏最底下、主题那一行下面：应用自己的操作，一个一行，用 ShellAction。 */
+  actions?: ReactNode
   children: ReactNode
 }
 
 /**
- * 工作台的壳：侧栏 + 可拖拽分栏 + 内容列。
+ * 壳：侧栏、可拖拽的分栏与内容列。
  *
- * 它不知道有哪些页面，也不知道页面里有什么——导航节点与当前标题由组合根注入（见 docs/design）；
+ * 它不知道有哪些页面，也不知道页面里有什么——导航节点与当前标题由组合根注入（showhouse 的 02 号书《导航插槽》）；
  * 应用叫什么、底部那一格写什么，也由组合根注入，拷走壳的应用不改这里。
- * 几何（宽度、收起、拖拽、持久化）在 useShellGeometry 里；这里只把它装配成两个
- * 版面：窄屏是抽屉，宽屏是分栏。两套版面是事实，不是补丁。
- * 两个版面是同一棵树：变的只有正文的兄弟，正文那一栏的祖先链不变（README「可拖拽的侧栏」），
+ * 几何（宽度、收起、拖拽、持久化）在 useShellGeometry 里；这里只把它装配成两个版面：窄屏是抽屉，宽屏是分栏。
+ * 两个版面是同一棵树：变的只有正文的兄弟，正文那一栏的祖先链不变（showhouse 的 02 号书《侧栏的几何》），
  * 视口跨过断点时页面不重挂。页面作为 children 也在 ShellMotion 里，共用壳的动效设定。
  */
-export function AppShell({ brand, navigation, pageTitle, footer, children }: Props) {
+export function AppShell({ brand, navigation, pageTitle, footer, actions, children }: Props) {
   const isMobile = useIsMobile()
   const contentRef = useRef<HTMLElement>(null)
   const [initial] = useState(loadShellPrefs)
@@ -49,6 +50,7 @@ export function AppShell({ brand, navigation, pageTitle, footer, children }: Pro
       navigation={navigation}
       width={geometry.width}
       footer={footer}
+      actions={actions}
       // 页面切换会替换页头按钮；交给 Base UI 在关闭时读取当前节点，而非记住打开时的旧节点。
       finalFocus={() =>
         contentRef.current?.querySelector<HTMLButtonElement>('[data-sidebar="trigger"]') ?? false
@@ -105,7 +107,7 @@ export function AppShell({ brand, navigation, pageTitle, footer, children }: Pro
               </>
             )}
             {/*
-              正文的地板：33 字 × 14px + 内边距。侧栏的上限由它推出来。
+              正文的地板：默认字号下、默认行宽的一行字加内边距。侧栏的上限由它推出来。
               窄屏时分栏组里只剩这一栏，铺满整行，地板不适用。
             */}
             <ResizablePanel id="page" minSize={isMobile ? undefined : CONTENT_MIN}>
@@ -130,10 +132,10 @@ export function AppShell({ brand, navigation, pageTitle, footer, children }: Pro
 
   relative 让 main 成为正文里绝对定位后代的包含块（sr-only 的读屏文字就是）。
   main 不定位时，它们的包含块一路找到视口，内容列的滚动裁不住，正文一长过
-  视口就撑高文档，文档长出自己的滚动条、把内容列挤窄。见 README「滚动条」。
+  视口就撑高文档，文档长出自己的滚动条、把内容列挤窄。见 showhouse 的 02 号书《滚动归属》。
 
   ref 交给 AppShell：页头属于页面，窄屏抽屉关闭时从这一列里找当前页头的触发器
-  （docs/design/sidebar-focus.md）。
+  （showhouse 的 02 号书《窄屏抽屉的焦点返回》）。
 */
 function ContentColumn({ ref, children }: { ref: Ref<HTMLElement>; children: ReactNode }) {
   return (

@@ -14,9 +14,7 @@ import { usePanelMotion } from './use-panel-motion'
 /**
  * 壳的几何：宽度、收起态、拖拽与开合的接线。
  *
- * 从 AppShell 里分出来的唯一理由是**它是一条独立的变化轴**：改拖拽手感、
- * 改持久化、改边界判定，都只碰这个文件；改页面装配只碰 AppShell。
- * 两者混在一起时，AppShell 长到 140 行，而其中一半与"渲染什么"无关。
+ * 改拖拽手感、持久化与边界判定都只碰这个文件，改页面装配只碰 AppShell。
  */
 export function useShellGeometry({
   isMobile,
@@ -28,8 +26,7 @@ export function useShellGeometry({
   /*
     宽度不进 React 状态。
 
-    它是几何，不是渲染输入：拖拽时每帧都在变，而页面内容（六十行的表）
-    不该跟着重渲染。所以这里只在首帧读一次，之后一律走 DOM 与 localStorage。
+    拖拽时它每帧都在变，页面内容不该跟着重渲染。所以这里只在首帧读一次，之后一律走 DOM 与 localStorage。
     open 表达用户的最新目标，立即更新；动画位置留在 MotionValue，不等待画面落定才接受下一次操作。
   */
   const [open, setOpen] = useState(() => !initial.collapsed)
@@ -58,8 +55,7 @@ export function useShellGeometry({
   const onResize = useCallback(
     (size: { inPixels: number }) => {
       /*
-库按 APG 报的是「占整组的百分比」，读屏软件念出来是一个没有单位的数。
-补一句像素值——它才是用户真正在调的那个量。
+        库按 APG 报的是占整组的百分比，读屏软件念出来是一个没有单位的数；用户调的是像素，补上像素值。
       */
       document
         .querySelector('[data-slot="resizable-handle"]')

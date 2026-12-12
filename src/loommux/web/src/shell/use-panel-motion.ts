@@ -1,5 +1,6 @@
 import { animate, useMotionValue, useMotionValueEvent } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 
 import { CONTENT_MIN, WIDTH_ICON, WIDTH_MAX, WIDTH_MIN } from './shell-prefs'
@@ -23,8 +24,7 @@ export function usePanelMotion(
   useEffect(() => () => running.current?.stop(), [])
 
   const stop = useCallback(() => {
-    running.current?.stop()
-    running.current = null
+    halt(running)
     // 中途交给指针时保留当前宽度，松手再恢复最小尺寸，避免接手的一帧突然吸附。
   }, [])
 
@@ -36,12 +36,11 @@ export function usePanelMotion(
       if (!panel) return
       const run = () => {
         const to = Math.min(requested, maxPanelWidth())
-        running.current?.stop()
+        halt(running)
         const reduced =
           parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-move')) ===
           0
         if (reduced || Math.abs(width.get() - to) < 0.1) {
-          running.current = null
           panel.resize(to)
           width.jump(to)
           setMinSize(WIDTH_MIN)
@@ -49,7 +48,7 @@ export function usePanelMotion(
         }
         // 库会把 48–176px 之间的尺寸吸到端点；只在动画开始与落定时修改约束。
         setMinSize(WIDTH_ICON)
-        running.current = animate(width, to, {
+        const animation = animate(width, to, {
           type: 'spring',
           // 接近临界阻尼，改向时继承速度，但不以明显回弹越过分栏边界。
           stiffness: 800,
@@ -57,9 +56,9 @@ export function usePanelMotion(
           restDelta: 0.1,
           restSpeed: 2,
           onUpdate: (px) => {
+            if (running.current !== animation) return
             if (!panelRef.current) {
-              running.current?.stop()
-              running.current = null
+              halt(running)
               setMinSize(WIDTH_MIN)
               return
             }
@@ -72,8 +71,7 @@ export function usePanelMotion(
             */
             panel.resize(px)
             if (constrained === px) return
-            running.current?.stop()
-            running.current = null
+            halt(running)
             width.jump(constrained)
             // 目标仍在边界之内（例如收起）时，从边界继续走向目标，不能把这次请求丢在半路。
             if (requested < limit) {
@@ -83,10 +81,16 @@ export function usePanelMotion(
             setMinSize(WIDTH_MIN)
           },
           onComplete: () => {
+            if (running.current !== animation) return
             running.current = null
-            setMinSize(WIDTH_MIN)
+            /*
+              约束一变，库就重新登记这一组分栏，登记时丢掉正在进行的拖拽。留给 React 稍后渲染时，在落定与渲染
+              之间按住接缝，拖拽随即没了；所以当场改完。
+            */
+            flushSync(() => setMinSize(WIDTH_MIN))
           },
         })
+        running.current = animation
       }
       run()
     },
@@ -97,6 +101,17 @@ export function usePanelMotion(
     () => ({ width, minSize, running, animateTo, stop, restoreConstraints }),
     [width, minSize, animateTo, stop, restoreConstraints],
   )
+}
+
+/**
+ * 停下正在进行的开合，它落定时的收尾不再做。Motion 的 stop() 先把动画推进到此刻，推进以后正好到头时照样调
+ * onComplete，有时晚到下一段已经开始以后。所以每一段只在 running 还是自己时才动手：晚到的那一声若当成新的一段
+ * 落定，侧栏还是图标宽，用户刚点的展开就被改回收起。
+ */
+function halt(running: RefObject<ReturnType<typeof animate> | null>) {
+  const animation = running.current
+  running.current = null
+  animation?.stop()
 }
 
 function maxPanelWidth() {

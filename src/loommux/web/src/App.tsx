@@ -1,19 +1,20 @@
 /*
  * 组合根：唯一同时知道壳与页面的地方。页面清单由 registry 收集，这里把它写成侧栏的导航节点、把当前页的标题交给壳
- * （showhouse 的 02 号书《导航插槽》：壳不认识页面，路由也由这里注入 slug 清单）。
+ * （showhouse 的 02 号书《导航插槽》：壳不认识页面，路由也由这里注入清单）。
  *
  * WatchProvider 包在壳外面：页面之间切换时整页仍是同一条观察流，每一页持有自己看的对象（看板、各个 kernel）；
  * kernel 名单（目录）也由要它的页面自己持有。
  */
+import { ErrorBoundary } from 'react-error-boundary'
+
 import { WatchProvider } from '@/components/live/watching'
-import { FALLBACK_SLUG, PAGES, pageOf } from '@/pages/registry'
+import { FALLBACK_SLUG, PAGES, ROUTES, viewOf } from '@/pages/registry'
 import { SettingsProvider } from '@/settings/provider'
 import { AppShell } from '@/shell/app-shell'
 import { ShellNavItem } from '@/shell/nav-item'
 import { PageContext } from '@/shell/page-context'
+import { PageError } from '@/shell/page-error'
 import { useHashRoute } from '@/shell/use-hash-route'
-
-const SLUGS = PAGES.map((page) => page.slug)
 
 /** 壳把名字写进侧栏头与页签标题，收起侧栏时开合按钮里画这个标记。 */
 const BRAND = {
@@ -26,8 +27,8 @@ const BRAND = {
 }
 
 export default function App() {
-  const route = useHashRoute(SLUGS, FALLBACK_SLUG)
-  const current = pageOf(route)
+  const { pattern } = useHashRoute(ROUTES, FALLBACK_SLUG)
+  const view = viewOf(pattern)
 
   return (
     <SettingsProvider>
@@ -35,19 +36,22 @@ export default function App() {
       <WatchProvider caller="小亮">
         <AppShell
           brand={BRAND}
-          pageTitle={current.meta.zh}
+          pageTitle={view.meta.title}
           navigation={PAGES.map(({ slug, meta }) => (
             <ShellNavItem
               key={slug}
-              label={meta.zh}
+              label={meta.title}
               icon={meta.icon}
               href={`#/${slug}`}
-              current={current.slug === slug}
+              current={view.owner === slug}
             />
           ))}
         >
-          <PageContext.Provider value={current.meta}>
-            <current.Component />
+          <PageContext.Provider value={view.meta}>
+            {/* 出错的是这一页：侧栏、页头与地址照常，换一页或点重试，边界复位。 */}
+            <ErrorBoundary FallbackComponent={PageError} resetKeys={[pattern]}>
+              <view.Component />
+            </ErrorBoundary>
           </PageContext.Provider>
         </AppShell>
       </WatchProvider>

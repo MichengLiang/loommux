@@ -17,7 +17,7 @@
     sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
-  /* 托起与按下也给页面内容用（一列可以打开、关闭的东西），取值与侧栏同一处，见 README「侧栏的选中与悬停」。 */
+  /* 托起与压暗也给页面内容用（一列可以打开、关闭的东西），取值与侧栏同一处，见 showhouse 的 02 号书《选中与悬停》。 */
   --color-press: var(--press);
   --shadow-raise: var(--raise);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -87,7 +87,7 @@
   /*
       0.556 时，它在 bg-muted（oklch 0.97）上只有 4.35:1，低于 AA 的 4.5。
       次要文字最常见的落点就是浅底（表头、分段控件的未选中项、代码块的灰底），
-      所以这一条不是"某个角落"，是主干。压到 0.505 后两组都过线。
+      所以压到 0.505，两组都过线。
     */
   --muted-foreground: oklch(0.505 0 0);
   --accent: oklch(0.97 0 0);
@@ -112,9 +112,9 @@
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  /* 悬停 = #efefef（rgba(0,0,0,.05) 落在 #fcfcfc 上），往下按、比侧栏暗约 0.04。
-       shadcn 默认的 0.97 更浅，压在浅底上几乎看不见。当前项不用它，见 --raise。 */
-  --press: oklch(0.952 0 0);
+  /* 悬停：比背景暗 0.041（约 #eee，ChatGPT 的 rgba(0,0,0,.05) 落在 #fcfcfc 上是 #efefef）。悬停要比所在的面
+       至少暗 0.04 才看得出（MD3 的悬停层约 8%）；shadcn 用的 0.97 只差 0.02。当前项不用它，见 --raise。 */
+  --press: oklch(0.95 0 0);
   --sidebar-accent: var(--press);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
@@ -127,8 +127,9 @@
   --destructive-foreground: var(--color-red-800);
   --success: var(--color-emerald-500);
   --success-foreground: var(--color-emerald-900);
-  --info: var(--color-violet-500);
-  --info-foreground: var(--color-violet-900);
+  /* 进行中是蓝：Ant Design 的 processing、CircleCI 的 running 都用它。ReUI 默认的紫色在状态色里没有这个共识。 */
+  --info: var(--color-blue-500);
+  --info-foreground: var(--color-blue-900);
   --warning: var(--color-yellow-500);
   --warning-foreground: var(--color-yellow-900);
   --invert: var(--color-zinc-900);
@@ -139,7 +140,7 @@
   color-scheme: dark;
   /*
       深色是 shadcn 的阶梯整体抬高 0.09，相邻层之间的差沿用 shadcn。
-      shadcn 的底 0.145 近乎纯黑，整天开着的工作台看久了刺眼；抬高之后底落在
+      shadcn 的底 0.145 近乎纯黑，整天开着的应用看久了刺眼；抬高之后底落在
       VS Code Dark+ 编辑区 #1e1e1e（OKLCH 0.235），卡片与 JetBrains New UI
       工具窗 #2b2d30（0.296）同档。下面写着 +0.09 的值都出自这一条。
     */
@@ -155,12 +156,12 @@
   --secondary-foreground: oklch(0.985 0 0);
   /*
       深色四档与浅色同构：card 0.295 > background 0.235 > muted 0.214 > press 0.195。
-      浅色是 1.0 > 0.991 > 0.97 > 0.952，muted 落在背景之下 0.021、按下之上 0.018；
+      浅色是 1.0 > 0.991 > 0.97 > 0.952，muted 落在背景之下 0.021、压暗那一档之上 0.018；
       深色照抄这两个距离，所以 muted 也在背景之下。
 
       为什么不跟着 shadcn 的阶梯往亮走（0.359）：muted 最广的用处是 `hover:bg-muted`，
       也就是 outline 与 ghost 按钮的悬停底，而按钮就站在 background 上。往亮走，悬停变成「变亮」，
-      与浅色方向相反，也与「暗读作按下」这条约束相反。
+      与浅色方向相反，也与「悬停往暗走」这条约束相反。
 
       card 里的凹陷因此比浅色深（0.295 − 0.214 = 0.081，浅色是 0.03）：这是 card 被抬高
       0.06 之后「muted 低于背景」的必然结果，不是另一个选择。要让 card 内的凹陷与浅色同深，
@@ -173,7 +174,7 @@
       深色按 APCA 判，见 scripts/check-contrast.mjs。
     */
   --muted-foreground: oklch(0.81 0 0);
-  --accent: oklch(0.214 0 0); /* 与 muted 同值：浮层里的悬停项压到 popover 之下，读作按下 */
+  --accent: oklch(0.214 0 0); /* 与 muted 同值：浮层里的悬停项压到 popover 之下，往暗走 */
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
@@ -200,13 +201,17 @@
   --sidebar-ring: oklch(0.646 0 0); /* +0.09 */
   /* 暗部的投影看不见，托起只剩描边；卡片面 0.295 比侧栏亮，海拔由它表达。 */
   --raise: 0 0 0 1px var(--sidebar-border);
-  --destructive-foreground: var(--color-red-600);
+  /*
+    状态色的字：浅色下是 900 档的深字，深色下要反过来用 300 档的浅字。ReUI 原来给 600 档、浅底徽章在深色下
+    又直接用 500 档，压在深色的淡底上只有 WCAG 3.7–5.3、APCA 33–49，不够正文的 60。
+  */
+  --destructive-foreground: var(--color-red-300);
   --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-600);
-  --info: var(--color-violet-500);
-  --info-foreground: var(--color-violet-600);
+  --success-foreground: var(--color-emerald-300);
+  --info: var(--color-blue-500);
+  --info-foreground: var(--color-blue-300);
   --warning: var(--color-yellow-500);
-  --warning-foreground: var(--color-yellow-600);
+  --warning-foreground: var(--color-yellow-300);
   --invert: var(--color-zinc-700);
   --invert-foreground: var(--color-zinc-50);
 }
@@ -216,17 +221,17 @@
     @apply border-border outline-ring/50;
   }
   /*
-    字号、行宽、行高这三个旋钮改的是变量，不是散落在组件里的 class——
-    一处定义，全站生效；否则「字号」会变成一个要改四十个文件的概念。
+    字号、行宽、行高这三个旋钮改的是这三个变量：一处定义，全站生效，组件里不写各自的字号与行宽。
+    默认值在这里，可调的范围写在 src/settings/controls/ 的旋钮里。
   */
   :root {
-    --app-font-size: 16px; /* 设置页 14–20；rem 会自动跟着缩放 */
-    --app-measure: 33em; /* 行宽，单位是「字」：设置页 20–100；拉到最右是不限，写 100% */
-    --app-line-height: 1.7; /* 中文正文 1.6–1.8，拉丁 1.5 即可 */
+    --app-font-size: 16px; /* 根字号：rem 跟着它缩放 */
+    --app-measure: 33em; /* 行宽，单位是「字」；不限时写 100% */
+    --app-line-height: 1.7;
     /*
       通用动效：一条曲线，起步干脆、收尾很长，像纸片落定，不回弹；两档时长，
       状态（颜色、阴影、透明度）120ms，移动（位置、尺寸）240ms。
-      侧栏开合另用可改向的物理弹簧，见 README「动效：通用过渡与侧栏弹簧」。
+      侧栏开合另用可改向的物理弹簧，见 showhouse 的 02 号书《侧栏的开合》。
       Motion 读不到 CSS 变量，MotionConfig 写着同一组数，两处一起改。
     */
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -269,9 +274,8 @@
 
   Tailwind v4 的层序是 theme → base → components → utilities，**层的先后压过
   选择器特异性**：写在 base 里的 `.measure-text p` 会被 utilities 里的
-  `max-w-xl` / `leading-relaxed` 盖掉，哪怕前者的选择器更具体。第一版就是这么
-  失效的——量出来行宽 576px、行高 22.75px，全是页面自己的 utility 在说话。
-  无层规则优先于任何层，所以把这两个"只有一种来源"的属性放在这里。
+  `max-w-xl` / `leading-relaxed` 盖掉，哪怕前者的选择器更具体，行宽与行高就都由
+  页面自己的原子类决定。无层规则优先于任何层，所以把这两个"只有一种来源"的属性放在这里。
 
   背景：行宽用 em 而不是 rem。em 相对元素自身的字号，所以 33em 就是「33 个字」，
   字号一改，字数不变——这正是我们想要的不变量。
@@ -297,7 +301,7 @@
 
 /*
   侧栏容器自己不过渡，只跟着 --shell-width 走：宽度的唯一来源是 Panel，拖拽每帧、
-  开合由 Motion 逐帧（use-shell-geometry.ts）。shadcn 给它的 200ms 匀速过渡会让它
+  开合由 Motion 逐帧（use-panel-motion.ts）。shadcn 给它的 200ms 匀速过渡会让它
   追着 Panel 跑——拖拽时落后光标，开合时与正文错开。
 */
 [data-slot='sidebar-container'] {
@@ -388,14 +392,14 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   padding: 0.375rem 0.625rem; /* 6px 10px */
 }
 /*
-  选中托起、悬停按下：当前项是持久状态，靠形状（卡片面 + 描边 + 左缘的指示条）；
+  选中托起、悬停压暗：当前项是持久状态，靠形状（卡片面 + 描边 + 左缘的指示条）；
   悬停是临时状态，只往暗按一档（--sidebar-accent）。两者明暗方向相反，挨在一起也分得清。
   无层规则压过 shadcn 的 hover 工具类，所以指针停在当前项上时它仍是托起的样子。
 
   选择器只写 [data-active]，不写 [data-active='true']：shadcn 给它写的是
   空串（data-active=""），而不是 "true"。写成 ='true' 时这条规则永远不命中，
   而表面上「当前项看着更深一点」的错觉来自 active 那档 font-medium 的字重差——
-  实测两者的背景色完全一样。这种错只有量出来才会露馅。
+  实测两者的背景色完全一样，所以 e2e/design.spec.ts 按计算出的颜色量它。
 */
 [data-sidebar='menu-button'][data-active] {
   background-color: var(--card);
@@ -422,7 +426,7 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   }
 }
 /*
-  焦点只有一种样式：2px 实线描边，与元素之间隔 2px 的缝，不糊在元素身上（README「焦点、禁用与小字号」）。
+  焦点只有一种样式：2px 实线描边，与元素之间隔 2px 的缝，不糊在元素身上（showhouse 的 02 号书《焦点、禁用与小字号》）。
   shadcn 的组件各有一套：按钮是 3px 半透明光晕，侧栏是 2px 实线环，输入框还把边框染成 ring 色。
   这里清掉 ring 的两层阴影（offset 那层默认是白色，留着会在接缝这类元素外画一圈白边），
   再把被染色的边框还原成静止时的颜色，否则描边与外环会叠成两道线。
@@ -470,7 +474,7 @@ html[data-resizing] [data-slot='resizable-handle']::after {
 }
 
 /*
-  数值框（Number Field，W9）也是组合输入：拿焦点的是中间那个没有边框的 input，整个组又用 focus-within 画光晕、染边框，
+  数值框（Number Field）也是组合输入：拿焦点的是中间那个没有边框的 input，整个组又用 focus-within 画光晕、染边框，
   两处各画一道就成了双线；焦点落在加减按钮上时，按钮自己的描边又和组的光晕叠成两道。与 chips 同一个办法：
   组不画光晕，输入框拿到焦点时描边画在整个组上；加减按钮拿到焦点时照常由它们自己画。
 */
@@ -514,7 +518,7 @@ html[data-resizing] [data-slot='resizable-handle']::after {
 }
 
 /*
-  滑块（W9）拿焦点的是滑块头里视觉上隐藏的 range input：全局描边画在它身上等于没画，滑块头自己的 focus-visible 也不触发，
+  滑块拿焦点的是滑块头里视觉上隐藏的 range input：全局描边画在它身上等于没画，滑块头自己的 focus-visible 也不触发，
   键盘用户看不见焦点在哪。描边画在滑块头上，与别处同一种样子。
 */
 [data-slot='slider-thumb']:has(input:focus-visible) {
@@ -523,14 +527,14 @@ html[data-resizing] [data-slot='resizable-handle']::after {
 }
 
 /*
-  「按钮」有两种写法：底座的 Button 带 data-slot="button"；触发器经 render 合并按钮时，
-  data-slot 变成 *-trigger，靠调用处写上的 data-variant 认出它是按钮。base-nova 的 Button
-  不输出 data-variant / data-size，下面几条要认变体与尺寸的，都靠调用处把它们与 props 一起写上
-  （Hypermorph 的 command-control.tsx 就这样写）。侧栏的菜单按钮有自己的一套状态，按 data-sidebar 排除。
+  认按钮：底座的 Button 带 data-slot="button"，可组件常把它改名（触发器经 render 合并按钮时是 *-trigger，
+  日历的导航按钮是 event-calendar-nav-*）。不论叫什么，Button 都输出 data-variant 与 data-size（进货源码的
+  本地修改，见 docs/reference/vendored-changes.rst），同时带这两个属性的就是按钮。侧栏的菜单按钮有自己的一套
+  状态，按 data-sidebar 排除；切换组的项也输出这两个属性，按 slot 排除。
 */
 :is(
     [data-slot='button'],
-    [data-slot$='-trigger'][data-variant]:not([data-sidebar])
+    [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle'])
   ):focus-visible:not([aria-invalid='true']) {
   border-color: transparent;
 }
@@ -541,7 +545,7 @@ html[data-resizing] [data-slot='resizable-handle']::after {
 
 :is(
     [data-slot='button'],
-    [data-slot$='-trigger']:not([data-sidebar])
+    [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle'])
   )[data-variant='outline']:focus-visible {
   border-color: var(--border);
 }
@@ -549,7 +553,7 @@ html[data-resizing] [data-slot='resizable-handle']::after {
 .dark
   :is(
     [data-slot='button'],
-    [data-slot$='-trigger']:not([data-sidebar])
+    [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle'])
   )[data-variant='outline']:focus-visible {
   border-color: var(--input);
 }
@@ -560,7 +564,7 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   disabled 一样对待——Hypermorph 的命令按钮不可用时用它，键盘才走得到、读屏才读得出原因。
   忙碌中（aria-busy）的按钮在为你做事，不算禁用，保持原样。
 */
-:is([data-slot='button'], [data-slot$='-trigger'][data-variant]:not([data-sidebar])):is(
+:is([data-slot='button'], [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle'])):is(
     :disabled,
     [aria-disabled='true']
   ):not([aria-busy='true']) {
@@ -568,7 +572,7 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   color: var(--muted-foreground);
 }
 
-:is([data-slot='button'], [data-slot$='-trigger'][data-variant]:not([data-sidebar])):is(
+:is([data-slot='button'], [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle'])):is(
     [data-variant='default'],
     [data-variant='secondary'],
     [data-variant='destructive']
@@ -584,10 +588,40 @@ html[data-resizing] [data-slot='resizable-handle']::after {
 */
 :is(
   [data-slot='button'],
-  [data-slot$='-trigger'][data-variant]:not([data-sidebar]),
+  [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle']),
   [data-slot='toggle-group-item']
 )[data-size='sm'] {
   font-size: var(--text-sm);
+}
+
+/*
+  悬停只有一种：压暗到 --press（02 号书《选中与悬停》）。shadcn 与 ReUI 的悬停各写各的
+  （hover:bg-muted、dark:hover:bg-muted/50、表格行的 hover:bg-muted/40），落在背景上只差
+  0.009–0.021，深色下几乎看不见；侧栏与页面里自己写的列表却是 0.04。这里把它们接到同一个令牌上。
+  接的是静止时没有自己底色的控件：幽灵与描边按钮、下拉框、数值框的加减、表格行。实心按钮的悬停是变浅一档，各有各的底色。
+*/
+:is([data-slot='button'], [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle'])):is(
+    [data-variant='ghost'],
+    [data-variant='outline']
+  ):not(:disabled, [aria-disabled='true']):hover,
+:is(
+    [data-slot='select-trigger'],
+    [data-slot='number-field-decrement'],
+    [data-slot='number-field-increment']
+  ):not(:disabled, [aria-disabled='true']):hover,
+[data-slot='data-grid-table-body'] > tr:hover {
+  background-color: var(--press);
+}
+
+/*
+  代码块落回字号级数：代码 14px（registry 写的是 13px），语言标签 12px（写的是 11px，低于桌面的舒适下限）。
+*/
+[data-slot='code-block'] {
+  --code-block-font-size: var(--text-sm);
+}
+
+[data-slot='code-block-language'] {
+  font-size: var(--text-xs);
 }
 
 /* 中西文之间自动留出约 1/8em 的空隙，文案里不必手敲空格；不支持的浏览器忽略这条。 */
@@ -611,7 +645,7 @@ html {
 
   滑块比 ChatGPT 的 10% 深一档（16%）：我们底色是 #fcfcfc，10% 在上面近乎看不见。
   这一处是有意低于 3:1 非文本对比度的：滚动条是次要操作提示，轨道透明、
-  位置固定，而且系统的覆盖式滚动条本来也不满足这条。记在这里，不是忘了。
+  位置固定，而且系统的覆盖式滚动条本来也不满足这条。
 */
 :root {
   --scrollbar-thumb: color-mix(in oklab, var(--foreground) 16%, transparent);

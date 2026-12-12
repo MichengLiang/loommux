@@ -4,22 +4,15 @@ export function Sample() {
   return (
     <section>
       <SectionHeading>示例</SectionHeading>
-      <p className="text-muted-foreground mt-2 text-sm">
-        下面这段就是上面的设置正在起作用的样子。改一项，这里立刻变。
-      </p>
       {/* 框跟着文字一起窄。框比内容宽一倍时，眼睛要先跨过空白才知道从哪读。 */}
       <div className="mt-4 max-w-[var(--app-measure)] rounded-xl border p-6">
         <p className="text-sm leading-relaxed">
-          这段文字的行宽是三十三字：中文一行超过四十字，眼睛回行时会丢行。
-          你正在读的这一段，就是它算出来的结果。
+          昨天的评测报告缩成五条：检索的召回率比上周高了三个百分点；长文档的摘要仍会漏掉结尾的结论；代码类任务的通过率持平；平均每次运行的成本降到四美分；两次失败都出在日期格式上。
         </p>
         <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-          下面是同一行宽的英文：同样宽度，它能放的词数大约是中文的两倍。
-          这就是两种文字的理想行宽不一样的原因。
-        </p>
-        <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-          At the same measure, English fits about twice as many words as Chinese, which is why the
-          recommended line length differs by script.
+          Five takeaways from yesterday&apos;s eval: retrieval recall is up three points; long
+          summaries still drop the closing conclusion; coding tasks hold steady; the average run now
+          costs four cents; both failures came from date formats.
         </p>
       </div>
     </section>

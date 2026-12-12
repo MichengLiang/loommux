@@ -6,7 +6,7 @@ import { STORAGE_KEY } from '../src/settings/storage-key.ts'
 
 const directory = new URL('../src/settings/controls/', import.meta.url)
 
-/** fits 要看的那几样，写成字面量放进首帧脚本：range 带上两端与 none（W10），其余只有种类。 */
+/** fits 要看的那几样，写成字面量放进首帧脚本：range 带上两端与 none，其余只有种类。 */
 function shapeOf(control: SettingControl): Shape {
   return control.kind === 'range'
     ? { kind: control.kind, min: control.min, max: control.max, none: control.none }
@@ -36,7 +36,7 @@ export default function firstPaint(): Plugin {
       async handler() {
         const applications = (await controls())
           .map((control) => {
-            const source = Function.prototype.toString.call(control.boot)
+            const source = Function.prototype.toString.call(control.apply)
             // 对象方法的源码没有 function 前缀，补成可独立调用的表达式。
             const method = /^(async\s+)?([A-Za-z_$][\w$]*)\s*\(/.exec(source)
             const callable =

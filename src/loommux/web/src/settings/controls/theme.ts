@@ -1,6 +1,6 @@
 import type { SettingControl, SettingsRoot } from '../control'
 
-function boot(root: SettingsRoot, value: string) {
+function apply(root: SettingsRoot, value: string) {
   root.classList.toggle(
     'dark',
     value === 'dark' ||
@@ -12,7 +12,7 @@ export const control = {
   kind: 'choice',
   key: 'theme',
   label: '主题',
-  desc: '跟随系统会随时自动换色',
+  desc: '选“跟随系统”时，随系统的深浅色切换',
   section: '外观',
   order: 10,
   options: [
@@ -21,6 +21,5 @@ export const control = {
     { value: 'system', label: '跟随系统' },
   ],
   fallback: 'system',
-  apply: boot,
-  boot,
+  apply,
 } satisfies SettingControl<string>
