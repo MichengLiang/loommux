@@ -190,7 +190,7 @@ wheel 的元数据。
      - 来自
      - 取了什么
    * - 账本、哈希与离线核对
-     - ``web/vendored.json`` 与 ``poc/reui-poc`` 的 vendoring 合同（:ref:`页面工程`）
+     - ``web/vendored.json`` 与 ``projects/showhouse`` 的 vendoring 合同（:ref:`页面工程`）
      - 来源钉到提交，每个文件记哈希，副本里不改，修好上游再同步
    * - 副本随包走
      - pip 的 ``_vendor`` 与 pypa/vendoring

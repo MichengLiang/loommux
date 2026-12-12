@@ -38,7 +38,7 @@
   取；那一页是给有预算的读者的读法。人在浏览器里看原文：他自己会滚，不用替他省。
 
 页面照 Hypermorph 的前端基线分三层（Hypermorph 的 ``docs/explanation/frontend-baseline.rst``）：协议由守护者定；壳与
-工程手艺从 ``poc/reui-poc`` 拷来，账本记着来源的提交，渲染组件从 Hypermorph 的 registry 装进 ``components/live/``；
+工程手艺从 ``projects/showhouse`` 拷来，账本记着来源的提交，渲染组件从 Hypermorph 的 registry 装进 ``components/live/``；
 页面归 loommux。工程在 ``src/loommux/web``，构建产物在 ``src/loommux/browser``，不进 Git。``@hypermorph/view``
 与 ``@hypermorph/state`` 随 hypermorph 包分发、不在 npm 上，``just web`` 建一条符号链接指向已安装的包。这几样都照台镜
 （``projects/benchglass``）：它同样是 Hypermorph 仓库以外的应用。页面两页：

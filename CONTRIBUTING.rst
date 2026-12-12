@@ -297,20 +297,20 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 pnpm 的版本钉在项目根 ``package.json`` 的 ``packageManager``（pnpm 10.33.0）：锁文件只由这一个版本写。工作台里各人 PATH 上的
 pnpm 不同（fnm 的 Node 全局装的 10、官方独立安装的 12），pnpm 读到它会换成这个版本；CI 的 ``pnpm/action-setup`` 也读它。不钉的话，
 改依赖、重新解析时写锁的是谁 PATH 上的那一个；大版本之间 ``node_modules`` 的存储也不同，一个大版本装出的，另一个大版本要先删掉、重装
-才动得了（reui-poc 的 d4ccccd 实测）。只是装一次不会改写锁：2026-12-10 去掉 ``packageManager``、用 pnpm 12.26.0 完整 ``pnpm install``，
+才动得了（showhouse 的 d4ccccd 实测）。只是装一次不会改写锁：2026-12-10 去掉 ``packageManager``、用 pnpm 12.26.0 完整 ``pnpm install``，
 锁一字不变（“Lockfile is up to date”）。要升，改这一处、重锁、一起提交。
 
-壳、设置页与几件原子拷自 ``poc/reui-poc``，渲染组件（``components/live/``）拷自 SDK 的 registry；来源与每个副本的哈希记在
+壳、设置页与几件原子拷自 ``projects/showhouse``，渲染组件（``components/live/``）拷自 SDK 的 registry；来源与每个副本的哈希记在
 ``web/vendored.json``。有意保留的本地差异登记在它的 ``modified``，附理由。来源修了缺陷、提交以后再同步：
 
 .. code-block:: sh
 
    # 在 src/loommux/web 执行
-   node scripts/vendor.mjs . --commit <reui-poc 的提交>   # 壳跟到来源的这个提交；SDK 的组件按当前装着的包同步
+   node scripts/vendor.mjs . --commit <showhouse 的提交>   # 壳跟到来源的这个提交；SDK 的组件按当前装着的包同步
    node scripts/vendor.mjs . --check                       # 离线核对副本与账本一致（just check 里也跑）
 
-公共壳的缺陷回 reui-poc 修，SDK 渲染组件的缺陷回 Hypermorph 修，不在副本里改。同步合同见
-``poc/reui-poc/docs/design/vendoring.md``。
+公共壳的缺陷回 showhouse 修，SDK 渲染组件的缺陷回 Hypermorph 修，不在副本里改。同步合同见
+``projects/showhouse/bookshelf/books/02-showhouse-design/parts/060-docs-and-sync/020-vendoring.adoc``。
 
 ## 运行时副本
 

@@ -1,6 +1,6 @@
 /*
  * 环境事实：页面最底下那一行。左边是这台机器（board.machine，每两秒一轮），右边是这个守护者（daemon 的 python、开机文件、
- * kernel 连回来的地址）。它们不进设置页：设置页是从 reui-poc 拷来的壳、只做外观五项，而“这台机器与这个守护者”是这一页
+ * kernel 连回来的地址）。它们不进设置页：设置页是从 showhouse 拷来的壳、只做外观五项，而“这台机器与这个守护者”是这一页
  * 的内容，跟着对象走。
  */
 import type { ObjectView } from '@hypermorph/view'
