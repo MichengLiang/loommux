@@ -162,3 +162,18 @@ Hypermorph 的检查报地址找不到）、docparts#039、``projects/shellwork/
 * 用户不用先问“还用不用”：它们用到的是公开面，照上表迁。
 * 老实现有、这里还没有的功能（例如给 kernel 改名）是一项普通功能，排期在后，不挡叠回：loommux#022。
 * 不安排重启：改名不改行为，正在跑的守护者照常服务，下一次电脑重启时自然换成新名字。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/019-loommux-takeover.rst``）
+
+九步都做完，``kernel-wait`` 从此只在历史里。
+
+第 9 步的验收没有另起一个隔离的会话：守护者 2026-12-08 换代以后，每天的活就在它上面做，比走一遍更长、更杂。
+
+* 开桌、交格、看一眼、等、监视、shellwork 作业：12-08 到 12-11 它跑完 14760 格（``.loommux/logs/daemon.jsonl.*`` 里的
+  ``cell.finished``），几张 hora 桌面在上面开着做完。
+* 派伙伴：12-08 在真守护者上实测，派出的内置 Agent 在小汤名下的子 kernel 里照那一句交格，取信时回收（workbench ``5454687a``）。
+* 看体征：每一页末尾的体征行就是它在 kernel 里说的话（workbench ``60b71717``）。
+
+Windows 一节另开的记录是 loommux#029，已关闭。
