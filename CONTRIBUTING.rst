@@ -294,11 +294,9 @@ spec 的每一节是一份承诺，每一份都有测试指着它，或指着它
 ``web/hypermorph`` 指向已安装的 hypermorph 包里的 ``javascript/``（``@hypermorph/view``、``@hypermorph/state`` 与渲染组件的
 registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 
-pnpm 的版本钉在项目根 ``package.json`` 的 ``packageManager``（pnpm 10.33.0）：锁文件只由这一个版本写。工作台里各人 PATH 上的
-pnpm 不同（fnm 的 Node 全局装的 10、官方独立安装的 12），pnpm 读到它会换成这个版本；CI 的 ``pnpm/action-setup`` 也读它。不钉的话，
-改依赖、重新解析时写锁的是谁 PATH 上的那一个；大版本之间 ``node_modules`` 的存储也不同，一个大版本装出的，另一个大版本要先删掉、重装
-才动得了（showhouse 的 d4ccccd 实测）。只是装一次不会改写锁：2026-12-10 去掉 ``packageManager``、用 pnpm 12.26.0 完整 ``pnpm install``，
-锁一字不变（“Lockfile is up to date”）。要升，改这一处、重锁、一起提交。
+pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升级在工作台做一次，各个项目就都换了。大版本之间 ``node_modules`` 的存储不同，
+跨大版本以后第一次 ``pnpm install`` 会重建它，锁不变。CI 的机器上没有这个 pnpm，大版本写在 ``.github/workflows/ci.yml`` 的
+``pnpm/action-setup``，工作台换大版本时一起改。
 
 壳、设置页与几件原子拷自 ``projects/showhouse``，渲染组件（``components/live/``）拷自 SDK 的 registry；来源与每个副本的哈希记在
 ``web/vendored.json``。有意保留的本地差异登记在它的 ``modified``，附理由。来源修了缺陷、提交以后再同步：
