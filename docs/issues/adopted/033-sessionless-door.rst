@@ -48,3 +48,30 @@ MCP 2026-07-28 版协议（SEP-2575）去掉了握手与会话：没有 ``initia
 * 回收的正确性仍只看最后操作（``seen``）；宿主存活是给运维的信号。
 * 认不出宿主的（不在本机、隔着代理、别的用户的进程）照“认不出”判，不当成“走了”。
 * 与 MCP 是哪一版无关：先在今天的旧协议门上换掉会话，迁到无会话的门（postcard）时这一层不再动。
+
+## 采纳
+
+:采纳: 2026-12-14，小汤，照小亮的决定
+
+要做，与 Hypermorph 那边的 MCP 一起排期、一起改。小亮（2026-12-14）定的原则：MCP 是底下的实现，它怎么变，loommux 自己的语义都不变。
+实现还没开始；动手时设计写进 ``docs/explanation/mcp.rst``（“会话记得默认”“按住”）与 ``docs/explanation/recycling.rst``（“在场”）。
+
+**联动的现状。**2026-12-14 核对：loommux 的门（``src/loommux/door/mcp/``）与 Hypermorph 的投影（它的 ``src/hypermorph/mcp.py``）都建在
+FastMCP 3 上，锁 ``fastmcp>=3.4.13,<4``；postcard 还没有项目在用，只有 ``spikes/01-sessionless-door`` 的探针导入它。Hypermorph#166 写的去处是
+FastMCP 4。loommux 的门不经 Hypermorph 的投影，两边各自用 FastMCP，共用的是工作台那一份锁，所以换实现要一起换。落在哪一个实现上，
+两边一起定；这份记录要做的不取决于它。
+
+**默认的钥匙**（“要小亮定的”第一条）由那条原则推出：一个会话一个默认，照旧。正文写“宿主进程（零配置，行为与今天一样）”，对 Claude Code
+成立，对 dsh 不成立：``playground/dsh/patches/mcp.yml`` 配的是 ``connectionScope: agent``，一个 dsh 进程里每个 Agent 各开一个 MCP 会话、
+各有默认。只按进程认，几个 Agent 就共用一个默认，一个的格子会交进另一个的命名空间。所以钥匙是宿主进程，加上客户端自己带的一个标记
+（请求头，可以不带）：
+
+* 不带标记的，一个进程一个默认。Claude Code 不用配置；subagent 与主 Agent 共用默认，与今天一样。
+* dsh 由 ``playground/dsh/plugins/mcp-connections`` 给每个 Agent 的连接带上各自的标记；它的客户端的 ``headers`` 配置收额外的请求头
+  （读 ``dsh-mcp-client`` 0.2.1-rc.5 的说明，没有实跑）。
+* Claude Code 的 ``session_id`` 加钩子，换来的是“重启以后默认还在”，那是新的语义，不在这一份里。
+
+**在场的按钮**（第二条）留着：``loommux attend``、``POST /kernels/{kernel}/attend`` 与 ``heartbeat`` 是 loommux 自己的语义，不因为底下换了协议而拿掉。
+守护者自己看宿主存活，替下的只是 MCP 门凭 ``GET`` 流的那一种按住。
+
+**另外要守住的**：同一个进程里带不同标记的两个客户端，默认互不相干；写成测试。
