@@ -7,7 +7,7 @@ web_dir := justfile_directory() / "src/loommux/web"
 
 # 上次失败的先跑；不量覆盖率（docs/explanation/testing.rst 的时刻表）。
 # 改代码中：不给路径跑单元层，串行，几秒；给路径跑这些路径里的全部测试，8 个 worker（docs/explanation/testing.rst 的“三层”）。
-t *paths:
+t *paths: _tmp
     #!/usr/bin/env bash
     set -euo pipefail
     if [ -z "{{ paths }}" ]; then
@@ -18,11 +18,11 @@ t *paths:
     fi
 
 # 想看全部测试、不要覆盖率时；参数原样交给 pytest，例如 just test -k reaping。
-test *args:
+test *args: _tmp
     {{ python }} -m pytest --basetemp=tmp/pytest-test -n 8 --dist worksteal tests {{ args }}
 
 # 偶发时、改了并发与收尾的代码时：只给两个核跑全量，让“机器慢”这个条件常常出现（docs/explanation/testing.rst 的“判据只取决于被测的树”）。
-stress *args:
+stress *args: _tmp
     taskset -c 0,1 {{ python }} -m pytest --basetemp=tmp/pytest-stress -n 8 --dist worksteal tests {{ args }}
 
 # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
@@ -66,3 +66,7 @@ warm-cache:
 _web-deps:
     ln -sfn "$({{python}} -c 'import hypermorph, pathlib; print(pathlib.Path(hypermorph.__file__).parent / "javascript")')" {{web_dir}}/hypermorph
     env -u ALL_PROXY -u all_proxy pnpm install --frozen-lockfile
+
+# tmp/ 不入库，pytest 只建 --basetemp 的最后一级：新检出里没有它，用到 tmp_path 的测试都会报错。用 --basetemp=tmp/… 的配方都依赖这一条。
+_tmp:
+    @mkdir -p tmp
