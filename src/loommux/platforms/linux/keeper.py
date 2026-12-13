@@ -137,10 +137,17 @@ def cwd(pid: int) -> str | None:
         return None
 
 
-def client_at(host: str, port: int) -> int | None:
-    """扫一遍全机的 TCP 连接，找本地那一端是这个地址的（一百来条连接时 4–6 毫秒，``spikes/01-sessionless-door``）；别的用户的读不到进程号。"""
+def client_at(client: tuple[str, int], server_port: int) -> int | None:
+    """扫一遍全机的 TCP 连接，找两头都对得上的那一条（一百来条连接时 4–6 毫秒，``spikes/01-sessionless-door``）；别的用户的读不到进程号。
 
-    return next((found.pid for found in psutil.net_connections("tcp") if found.laddr == (host, port)), None)
+    只认本地那一头会认错：连往不同去处的连接可以用同一个本地端口，刚关掉、还在 TIME_WAIT 的那一条没有主人，先撞上它就成了认不出。宿主起步时
+    频频连代理，正是这样（2026-12-14 五个会话里有两个；压测 300 次里 73 次）。
+    """
+
+    return next(
+        (found.pid for found in psutil.net_connections("tcp") if found.laddr == client and found.raddr and found.raddr.port == server_port),
+        None,
+    )
 
 
 def transport(directory: Path) -> dict[str, str]:

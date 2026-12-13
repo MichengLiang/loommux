@@ -67,8 +67,8 @@ class Keeper(Protocol):
         """进程此刻的工作目录，不要进程配合；进程已经不在时为 None。"""
         ...
 
-    def client_at(self, host: str, port: int) -> int | None:
-        """本机上占着这个 TCP 地址的进程：连进来的一方报出的对端地址，问它是谁。要在连接开着时问；不在本机、或是别的用户的，为 None。"""
+    def client_at(self, client: tuple[str, int], server_port: int) -> int | None:
+        """从本机的 ``client`` 这个 TCP 地址连着 ``server_port`` 的进程：有人连进来，问他是谁。要在连接开着时问；不在本机、或是别的用户的，为 None。"""
         ...
 
     def transport(self, directory: Path) -> dict[str, str]:

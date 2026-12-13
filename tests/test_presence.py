@@ -5,6 +5,7 @@
 证明的规格：:ref:`对象 presence`。
 """
 
+import os
 import socket
 import subprocess
 import sys
@@ -83,11 +84,35 @@ async def test_the_host_is_the_process_at_the_other_end_of_the_connection() -> N
         async with await anyio.open_process(command, stdin=subprocess.PIPE) as child:
             connection, peer = await anyio.to_thread.run_sync(server.accept)
             with connection:
-                assert await host_at(peer) == child.pid
+                assert await host_at(peer, server.getsockname()) == child.pid
             # 标准输入合上，它读到末尾就退出。
-    # 没有对端地址（不是经 TCP 来的），或那个地址不在本机：认不出，不猜。
-    assert await host_at(None) is None
-    assert await host_at(("192.0.2.1", peer[1])) is None
+        # 没有对端地址（不是经 TCP 来的），或那个地址不在本机：认不出，不猜。
+        assert await host_at(None, server.getsockname()) is None
+        assert await host_at(peer, None) is None
+        assert await host_at(("192.0.2.1", peer[1]), server.getsockname()) is None
+
+
+@pytest.mark.integration
+async def test_a_connection_just_closed_from_the_same_port_does_not_hide_the_host() -> None:
+    # 同一个本地端口先连过别处：那一条关掉以后在 TIME_WAIT 里没有主人，不能拿它当答案。
+    def connect(server: socket.socket, port: int = 0) -> socket.socket:
+        client = socket.socket()
+        client.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        client.bind(("127.0.0.1", port))
+        client.connect(server.getsockname())
+        return client
+
+    with socket.create_server(("127.0.0.1", 0)) as proxy, socket.create_server(("127.0.0.1", 0)) as door:
+        earlier = connect(proxy)
+        port = earlier.getsockname()[1]
+        accepted, _ = proxy.accept()
+        # 先关的一头进 TIME_WAIT。
+        earlier.close()
+        accepted.close()
+        with connect(door, port):
+            connection, peer = door.accept()
+            with connection:
+                assert peer[1] == port and await host_at(peer, door.getsockname()) == os.getpid()
 
 
 async def test_attending_lets_go_however_the_stretch_ends_and_until_gone_says_why() -> None:

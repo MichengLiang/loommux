@@ -154,7 +154,7 @@ class ObserveSessions:
             if scope["method"] == "GET" and not opened and _opens_event_stream(message):
                 opened = True
                 # 先认人，再算流开：按住从第一刻起就说得出是谁。
-                session.host = await host_at(scope.get("client"))
+                session.host = await host_at(scope.get("client"), scope.get("server"))
                 session.streams += 1
                 self.sessions.settle(session)
             await send(message)

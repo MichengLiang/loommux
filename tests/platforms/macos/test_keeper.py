@@ -131,9 +131,9 @@ def test_client_at_names_the_process_behind_a_connection() -> None:
         server.settimeout(10)
         child = subprocess.Popen([sys.executable, "-S", "-c", connect, str(server.getsockname()[1])], stdin=subprocess.PIPE)
         try:
-            connection, (host, port) = server.accept()
+            connection, client = server.accept()
             with connection:
-                assert keeper.client_at(host, port) == child.pid
+                assert keeper.client_at(client, server.getsockname()[1]) == child.pid
         finally:
             child.kill()
             child.wait()

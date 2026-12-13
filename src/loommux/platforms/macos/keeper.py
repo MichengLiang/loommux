@@ -150,12 +150,13 @@ def cwd(pid: int) -> str | None:
     return None
 
 
-def client_at(host: str, port: int) -> int | None:
+def client_at(client: tuple[str, int], server_port: int) -> int | None:
     """逐个进程问它的 TCP 连接：全机一次读完的那个接口在 macOS 上要 root，自己用户的进程逐个读不用。"""
 
     for process in psutil.process_iter():
         with contextlib.suppress(*_UNREADABLE):
-            if any(found.laddr == (host, port) for found in process.net_connections("tcp")):
+            connections = process.net_connections("tcp")
+            if any(found.laddr == client and found.raddr and found.raddr.port == server_port for found in connections):
                 return process.pid
     return None
 

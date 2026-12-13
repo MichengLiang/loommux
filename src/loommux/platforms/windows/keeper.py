@@ -93,13 +93,16 @@ def cwd(pid: int) -> str | None:
     raise NotImplementedError(UNTRANSLATED)
 
 
-def client_at(host: str, port: int) -> int | None:
+def client_at(client: tuple[str, int], server_port: int) -> int | None:
     """全机的 TCP 连接一次读完（psutil；没有在 Windows 上跑过）。
 
     不说还没有译本：它在 MCP 客户端开流时就被问到，那时还没有 kernel，抛出会连门一起弄坏。
     """
 
-    return next((found.pid for found in psutil.net_connections("tcp") if found.laddr == (host, port)), None)
+    return next(
+        (found.pid for found in psutil.net_connections("tcp") if found.laddr == client and found.raddr and found.raddr.port == server_port),
+        None,
+    )
 
 
 def transport(directory: Path) -> dict[str, str]:

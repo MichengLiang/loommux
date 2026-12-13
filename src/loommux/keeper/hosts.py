@@ -12,13 +12,12 @@ import anyio
 from loommux.platforms.keeper import native
 
 
-async def host_at(peer: Sequence[str | int] | None) -> int | None:
-    """对端地址（ASGI 的 ``scope["client"]``）背后的进程号；没有地址、不在本机、读不到时为 None。
+async def host_at(client: Sequence[str | int] | None, server: Sequence[str | int | None] | None) -> int | None:
+    """从 ``client`` 连着 ``server`` 的进程号（ASGI 的 ``scope["client"]`` 与 ``scope["server"]``）；没有地址、不在本机、读不到时为 None。
 
     连接开着时才问得到。在线程里问：扫一遍连接要几毫秒，不占守护者的事件循环。
     """
 
-    if peer is None:
+    if client is None or server is None or server[1] is None:
         return None
-    host, port = peer
-    return await anyio.to_thread.run_sync(native.client_at, str(host), int(port))
+    return await anyio.to_thread.run_sync(native.client_at, (str(client[0]), int(client[1])), int(server[1]))
