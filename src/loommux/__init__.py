@@ -19,7 +19,8 @@
    ``display()`` 即可看图：PNG、JPEG、WebP、单帧 GIF。看哪一块、多大，在 kernel 里裁好、缩好再 ``display``。
 往 Python 里贴一大段别的文字
    补丁、脚本、文件内容写成 heredoc：``shellwork.run(<<BASH, cwd=here)``，正文从下一行起，到单独一行的 ``BASH`` 为止。它是一个普通的 ``str``，
-   引号与反斜杠都不用转义，后面接着写 Python。``%%bash`` 这类 cell magic 独占一格；同一格里还要接着做事，就写 heredoc。
+   引号与反斜杠都不用转义，后面接着写 Python。正文不展开，``<<BASH`` 与 ``<<'BASH'`` 相同：``$HOME`` 原样交给 bash；要填进 Python 的值，
+   接 ``.replace()``。``%%bash`` 这类 cell magic 独占一格；同一格里还要接着做事，就写 heredoc。
 另开一个终端跑长活
    登记成监视（kernel 里的 ``watches``）：格子只负责启动，主壳空出来接着用；等待在 kernel 外面。登记它的那一格像普通的
    格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时约个
