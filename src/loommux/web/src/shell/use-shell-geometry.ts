@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { usePanelRef, type PanelImperativeHandle } from 'react-resizable-panels'
+import { usePanelCallbackRef, type PanelImperativeHandle } from 'react-resizable-panels'
 
 import {
   WIDTH_DEFAULT,
@@ -9,7 +9,7 @@ import {
   type ShellPrefs,
 } from './shell-prefs'
 import { useDragFlag } from './use-drag-flag'
-import { usePanelMotion } from './use-panel-motion'
+import { splitWidth, usePanelMotion } from './use-panel-motion'
 
 /**
  * 壳的几何：宽度、收起态、拖拽与开合的接线。
@@ -31,7 +31,7 @@ export function useShellGeometry({
   */
   const [open, setOpen] = useState(() => !initial.collapsed)
   const saved = useRef<ShellPrefs>(initial)
-  const panelRef = usePanelRef()
+  const { panelRef, panel, attachPanel } = usePanelHandle()
 
   const remember = useCallback((patch: Partial<ShellPrefs>) => {
     const next = { ...saved.current, ...patch }
@@ -40,11 +40,11 @@ export function useShellGeometry({
     saveShellPrefs(next)
   }, [])
 
-  useRestoredShell({ isMobile, initial, panelRef })
-
   const beginDrag = useDragFlag()
 
   const motion = usePanelMotion(panelRef, initial.collapsed ? WIDTH_ICON : initial.width)
+
+  useRestoredShell({ isMobile, initial, saved, panel, motion })
 
   // 拖拽从此刻的宽度接手：正在进行的开合动画先停下，不与指针抢同一个 Panel。
   const beginDragAndStop = useCallback(() => {
@@ -78,16 +78,18 @@ export function useShellGeometry({
     collapsed 覆盖回 false，刷新就回到展开。）
   */
   const endDrag = useCallback(
-    (_layout: unknown, meta: { isUserInteraction?: boolean }) => {
+    (layout: Record<string, number>, meta: { isUserInteraction?: boolean }) => {
       if (!meta?.isUserInteraction) return
-      const size = panelRef.current?.getSize()
-      if (!size) return
+      const percent = layout.sidebar
+      if (percent === undefined) return
+      // 按键的那一刻页面还没有重新画，getSize() 交回的是按之前的像素，记下的就总慢一步；所以从新的布局换算。
+      const size = (percent / 100) * splitWidth()
       const interrupted = motion.minSize === WIDTH_ICON
-      const collapsed = size.inPixels < (WIDTH_ICON + WIDTH_MIN) / 2
-      const px = collapsed ? WIDTH_ICON : Math.max(WIDTH_MIN, size.inPixels)
+      const collapsed = size < (WIDTH_ICON + WIDTH_MIN) / 2
+      const px = collapsed ? WIDTH_ICON : Math.max(WIDTH_MIN, size)
       if (interrupted) {
         motion.restoreConstraints()
-        if (Math.abs(px - size.inPixels) > 0.5) panelRef.current?.resize(px)
+        if (Math.abs(px - size) > 0.5) panelRef.current?.resize(px)
       }
       // 收起时不记住 48px：那会把「上次的宽度」抹成图标条，再展开就回不去了。
       remember(collapsed ? { collapsed } : { width: Math.round(px), collapsed })
@@ -122,7 +124,7 @@ export function useShellGeometry({
   return {
     open,
     width: motion.width,
-    panelRef,
+    panelRef: attachPanel,
     minSize: motion.minSize,
     beginDrag: beginDragAndStop,
     stopMotion: motion.stop,
@@ -133,33 +135,67 @@ export function useShellGeometry({
   }
 }
 
-/** 首帧恢复上次的样子：宽度与收起态。只在挂载时发生一次。 */
+/** 侧栏那一栏的句柄：panelRef 给事件与动画现读，panel 是同一个，随挂上与拆下重新渲染。 */
+function usePanelHandle() {
+  const panelRef = useRef<PanelImperativeHandle | null>(null)
+  const [panel, setPanel] = usePanelCallbackRef()
+  const attachPanel = useCallback(
+    (handle: PanelImperativeHandle | null) => {
+      panelRef.current = handle
+      setPanel(handle)
+    },
+    [setPanel],
+  )
+  return { panelRef, panel, attachPanel }
+}
+
+/**
+ * 侧栏那一栏照记着的样子摆：装上时一次，此后窗口每变一次宽窄又一次。窄屏的侧栏是抽屉，这一栏那时不在。
+ */
 function useRestoredShell({
   isMobile,
   initial,
-  panelRef,
+  saved,
+  panel,
+  motion: { width, running },
 }: {
   isMobile: boolean
   initial: ShellPrefs
-  panelRef: RefObject<PanelImperativeHandle | null>
+  saved: RefObject<ShellPrefs>
+  /** 状态，不是 ref：装上以后分栏组要再渲染一次才登记它，登记以前摆不了，等的就是那一次。 */
+  panel: PanelImperativeHandle | null
+  motion: Pick<ReturnType<typeof usePanelMotion>, 'width' | 'running'>
 }) {
-  const restored = useRef(false)
-
   // 首帧就要拿到宽度：晚一帧，侧栏就会从 256px 弹到用户上次的宽度。
   useLayoutEffect(() => {
     const px = initial.collapsed ? WIDTH_ICON : initial.width
     document.documentElement.style.setProperty('--shell-width', `${px}px`)
   }, [initial.width, initial.collapsed])
 
-  // 上次是收起的，这一屏也收起。Panel 自己记得展开时的宽度，但我们仍用
-  // 存下来的那个数去展开——跨刷新之后库没有记忆，只有我们有。
+  /*
+    收起的照样收起，展开的照存下来的像素摆。不靠库的记忆：跨刷新之后它没有；从窄屏放大回来时，它照拆掉以前某个窗口
+    宽度下的百分比恢复，256px 在 1920 宽时是 13.3%，窗口回到 1440 就成了 192px。
+
+    只在装上时摆一次不够：人拖窗口是一点点变宽的，刚过断点时正文的地板把侧栏压窄，库就把压窄的当成原来的宽度。
+  */
   useLayoutEffect(() => {
-    if (isMobile || restored.current) return
-    restored.current = true
-    if (!initial.collapsed) return
-    const panel = panelRef.current
-    if (!panel) return
-    panel.collapse()
-    if (!panel.isCollapsed()) panel.collapse()
-  }, [isMobile, initial.collapsed, panelRef])
+    // 窄屏打开时，第一帧还当作宽屏：这一栏刚挂上就拆掉，panel 晚一次渲染才变回 null。
+    if (isMobile || !panel) return
+    const arrange = () => {
+      if (saved.current.collapsed) {
+        panel.collapse()
+        if (!panel.isCollapsed()) panel.collapse()
+        return
+      }
+      panel.resize(saved.current.width)
+      width.jump(panel.getSize().inPixels)
+    }
+    arrange()
+    const follow = new ResizeObserver(() => {
+      // 正在进行的开合动画自己会让着窗口。
+      if (!running.current) arrange()
+    })
+    follow.observe(document.querySelector('[data-slot="resizable-panel-group"]')!)
+    return () => follow.disconnect()
+  }, [isMobile, panel, saved, width, running])
 }

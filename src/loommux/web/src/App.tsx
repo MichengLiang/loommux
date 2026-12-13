@@ -12,9 +12,9 @@ import { FALLBACK_SLUG, PAGES, ROUTES, viewOf } from '@/pages/registry'
 import { SettingsProvider } from '@/settings/provider'
 import { AppShell } from '@/shell/app-shell'
 import { ShellNavItem } from '@/shell/nav-item'
-import { PageContext } from '@/shell/page-context'
+import { PageContext, ParamsContext } from '@/shell/page-context'
 import { PageError } from '@/shell/page-error'
-import { useHashRoute } from '@/shell/use-hash-route'
+import { addressOf, useHashRoute } from '@/shell/use-hash-route'
 
 /** 壳把名字写进侧栏头与页签标题，收起侧栏时开合按钮里画这个标记。 */
 const BRAND = {
@@ -27,8 +27,9 @@ const BRAND = {
 }
 
 export default function App() {
-  const { pattern } = useHashRoute(ROUTES, FALLBACK_SLUG)
-  const view = viewOf(pattern)
+  const route = useHashRoute(ROUTES, FALLBACK_SLUG)
+  const view = viewOf(route, addressOf)
+  const record = Object.values(route.params).join('/')
 
   return (
     <SettingsProvider>
@@ -36,7 +37,7 @@ export default function App() {
       <WatchProvider caller="小亮">
         <AppShell
           brand={BRAND}
-          pageTitle={view.meta.title}
+          pageTitle={view.tabTitle}
           navigation={PAGES.map(({ slug, meta }) => (
             <ShellNavItem
               key={slug}
@@ -47,11 +48,13 @@ export default function App() {
             />
           ))}
         >
-          <PageContext.Provider value={view.meta}>
-            {/* 出错的是这一页：侧栏、页头与地址照常，换一页或点重试，边界复位。 */}
-            <ErrorBoundary FallbackComponent={PageError} resetKeys={[pattern]}>
-              <view.Component />
-            </ErrorBoundary>
+          <PageContext.Provider value={view.page}>
+            <ParamsContext.Provider value={route.params}>
+              {/* 出错的是这一页：侧栏与地址照常；换一页、换一条记录或点重试，边界复位。 */}
+              <ErrorBoundary FallbackComponent={PageError} resetKeys={[route.pattern, record]}>
+                <view.Component key={view.identity} />
+              </ErrorBoundary>
+            </ParamsContext.Provider>
           </PageContext.Provider>
         </AppShell>
       </WatchProvider>

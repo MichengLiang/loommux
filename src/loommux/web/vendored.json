@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "bc4a7616d08b296d7cb5b0592c4a662989c2ee71",
+      "commit": "73d5bb30d1f277bffb57ed0538fa09127fc3e5fe",
       "take": [
         {
           "from": "src/shell/",
@@ -105,8 +105,28 @@
           "to": "src/components/ui/combobox.tsx"
         },
         {
+          "from": "src/components/ui/alert-dialog.tsx",
+          "to": "src/components/ui/alert-dialog.tsx"
+        },
+        {
+          "from": "src/components/ui/breadcrumb.tsx",
+          "to": "src/components/ui/breadcrumb.tsx"
+        },
+        {
+          "from": "src/components/ui/switch.tsx",
+          "to": "src/components/ui/switch.tsx"
+        },
+        {
+          "from": "src/components/ui/tabs.tsx",
+          "to": "src/components/ui/tabs.tsx"
+        },
+        {
           "from": "src/components/reui/number-field.tsx",
           "to": "src/components/reui/number-field.tsx"
+        },
+        {
+          "from": "src/biz/log-view.tsx",
+          "to": "src/biz/log-view.tsx"
         },
         {
           "from": "vite-plugins/first-paint.ts",
@@ -137,7 +157,12 @@
     {
       "file": "src/app.css",
       "from": "showhouse/src/index.css",
-      "sha256": "3d7dd6836f5c049e8f7f3bfb450aa12ec69a4b2b7f6a8f147ecc35f870c1e942"
+      "sha256": "dfd4b02b5809ce62f1dbc3fd4f1821910802ed72b4dcf3c14ed3b756e92f1120"
+    },
+    {
+      "file": "src/biz/log-view.tsx",
+      "from": "showhouse/src/biz/log-view.tsx",
+      "sha256": "fd03485d472be8631ee43cf6719bfc4044d80036810e6752a0249049b2b4d82d"
     },
     {
       "file": "src/components/live/ansi.tsx",
@@ -230,6 +255,16 @@
       "sha256": "83c9fcc068ef75c1e59be98050490fd6a817e1fab6d1118111c5509a09050ed7"
     },
     {
+      "file": "src/components/ui/alert-dialog.tsx",
+      "from": "showhouse/src/components/ui/alert-dialog.tsx",
+      "sha256": "f679acf47722af0435957a886e2f70bfbdd1e9e8438f08e4285e8c53f2237997"
+    },
+    {
+      "file": "src/components/ui/breadcrumb.tsx",
+      "from": "showhouse/src/components/ui/breadcrumb.tsx",
+      "sha256": "cbd2b85e7a0097438855ff1bba8ac0cc3d1229e4c94bda3d52176fd22ea2ac62"
+    },
+    {
       "file": "src/components/ui/button.tsx",
       "from": "showhouse/src/components/ui/button.tsx",
       "sha256": "c635b418a7ee7d1375f9a4764fa7aa98b3664e7d52905c41441bcd1dfabf4bca"
@@ -310,6 +345,16 @@
       "sha256": "67286eb3dc0a8e5d80d196d496f8ea0e29980e0b2c4fcf6d72d2892fe221772a"
     },
     {
+      "file": "src/components/ui/switch.tsx",
+      "from": "showhouse/src/components/ui/switch.tsx",
+      "sha256": "367ad27cfe2f4ce5648fd3941410d3c3504876ee23e4360a220f1e6cd05f5c2d"
+    },
+    {
+      "file": "src/components/ui/tabs.tsx",
+      "from": "showhouse/src/components/ui/tabs.tsx",
+      "sha256": "958b817b256cffae986d046168b70dd0153d542b4c521ee8bbdda349010011ef"
+    },
+    {
       "file": "src/components/ui/textarea.tsx",
       "from": "showhouse/src/components/ui/textarea.tsx",
       "sha256": "82601c91ffc6c727d924162c78d7cb853114bcced4e2eb922a68ca12d4239c0f"
@@ -337,12 +382,27 @@
     {
       "file": "src/pages/registry.ts",
       "from": "showhouse/src/pages/registry.ts",
-      "sha256": "d816a385cfb180543a793be81140f44514a0448adbba2a2d362edb55b971ed9d"
+      "sha256": "8fee2988c4ca0ca41afb0d45d513857c8a315c1889e81fc5f87523eb8254ab25"
+    },
+    {
+      "file": "src/pages/settings/commit-on-enter.ts",
+      "from": "showhouse/src/pages/settings/commit-on-enter.ts",
+      "sha256": "1050c41f1a3ac638f95561b1c8d3aa8145025f0fdddab3ea89824abba5891b95"
+    },
+    {
+      "file": "src/pages/settings/control-groups.ts",
+      "from": "showhouse/src/pages/settings/control-groups.ts",
+      "sha256": "0e5e6abb065ca6891fdbdec1458928ec3b0d43fc529a598398df9bd6b8719a22"
     },
     {
       "file": "src/pages/settings/controls.tsx",
       "from": "showhouse/src/pages/settings/controls.tsx",
-      "sha256": "fc7d6223df46fa450886fb8d803f973393a7f8355dbcfecd6e95fe4aba98b2a4"
+      "sha256": "5cd75ee98d66f461a5cd2b2ba92e05079149a2f939fb4a8faa9d1676c291d07d"
+    },
+    {
+      "file": "src/pages/settings/group.ts",
+      "from": "showhouse/src/pages/settings/group.ts",
+      "sha256": "5d0d13460231b57e5073b68eb923bbba91a5290f7a39a822d3adcb3660a3173b"
     },
     {
       "file": "src/pages/settings/list-input.tsx",
@@ -352,37 +412,37 @@
     {
       "file": "src/pages/settings/meta.ts",
       "from": "showhouse/src/pages/settings/meta.ts",
-      "sha256": "ccfe2a7ef84410fa186cdeda4b99abb4e4fa43b077ff0f8f8706281141582acb"
+      "sha256": "9307424db87124f25a15c85b8f7f5d4ab56fc40f2549f35485949a2416c686b0"
     },
     {
       "file": "src/pages/settings/page.tsx",
       "from": "showhouse/src/pages/settings/page.tsx",
-      "sha256": "d6f17c674cecdfa5c3a44b30fc761232a8ffe37bb4f940614d5d619b01ecd814"
+      "sha256": "89389beb36ae86087c82b9b02818cc4e29f95d3e217d5a7a3840ad35553cc582"
     },
     {
       "file": "src/pages/settings/range-input.tsx",
       "from": "showhouse/src/pages/settings/range-input.tsx",
-      "sha256": "7256ef147d09bfa0179d0d10ffcc984281bacbc98491adb1c636d7da8fe61b4a"
+      "sha256": "dbacb368fec6f206f14c8c706763445b1e57407a113fa273fcd4857deff3d51f"
     },
     {
       "file": "src/pages/settings/reset.tsx",
       "from": "showhouse/src/pages/settings/reset.tsx",
-      "sha256": "22ad61ed96f3432ece499abf383e92599caddf8311c04c3d4831c6f23040e22e"
+      "sha256": "f402e9b0c7c10fdaae5d5fb4d328e40578124ee91386a63dee0d5fd68b18c86d"
     },
     {
       "file": "src/pages/settings/row.tsx",
       "from": "showhouse/src/pages/settings/row.tsx",
-      "sha256": "94691dbca9f0aa7d96aa3ebd1a6c6ebad2c145ec7a8d912bcc319579da4c2345"
+      "sha256": "655de01fdb97a1a2568f90aeaa394eede10713cec76bc020d7df231e89aeb240"
     },
     {
       "file": "src/pages/settings/sample.tsx",
       "from": "showhouse/src/pages/settings/sample.tsx",
-      "sha256": "270f6a174fb04ef14f57d5a0b525e603fac6ea4c1da8a1de46a058d5d759703c"
+      "sha256": "52a81889e7b2b0579d238c6d1cd7c3f039935c795f007d04de6e31fd0c4a7775"
     },
     {
       "file": "src/pages/settings/section.tsx",
       "from": "showhouse/src/pages/settings/section.tsx",
-      "sha256": "c61c39f11f3b10abbfac1d85fc339cd0d4c5e551ce19e0b7c2f9b01a1bce52c5"
+      "sha256": "1262a28979a9ce618516a2cced92b992d435a363dbf82e025c413c4528438fae"
     },
     {
       "file": "src/pages/settings/segmented.tsx",
@@ -442,7 +502,7 @@
     {
       "file": "src/shell/app-shell.tsx",
       "from": "showhouse/src/shell/app-shell.tsx",
-      "sha256": "e56f9f3536238c9655505a73dd5d76668505db9f12b1ae52be779439817801b8"
+      "sha256": "26b1e8f6b21ce2c0bd16335a04f843b17edb27bcb07813f7cb625932d6081fb6"
     },
     {
       "file": "src/shell/app-sidebar.tsx",
@@ -452,7 +512,7 @@
     {
       "file": "src/shell/contribution.ts",
       "from": "showhouse/src/shell/contribution.ts",
-      "sha256": "0bda58ae30f0c044c51a902fb5199d799669c5f4c451afb4168ac2bdce41c376"
+      "sha256": "4d8fca66f3c78cee02d4a76a62e102c18daae849f370c0aa3bde36ede529f52e"
     },
     {
       "file": "src/shell/footer-row.tsx",
@@ -467,7 +527,7 @@
     {
       "file": "src/shell/nav-indicator.tsx",
       "from": "showhouse/src/shell/nav-indicator.tsx",
-      "sha256": "74a3e85d9486e58409196bd8c5b623095e57338941285a21e9a6014377f3bbc4"
+      "sha256": "dd080b2a4e137cea48a56065f543d2a05dcfb82c35e0b361d0b3ec0361d39a84"
     },
     {
       "file": "src/shell/nav-item.tsx",
@@ -477,17 +537,22 @@
     {
       "file": "src/shell/page-chrome.tsx",
       "from": "showhouse/src/shell/page-chrome.tsx",
-      "sha256": "8404cc986baee8b537353852d1038019b73e7a053a244356decd8bee3173fdf6"
+      "sha256": "fb9d8b5ddecfae5d6faa22c6c62232e00cfd982fd35ac55c57faaf5d53ac35e7"
     },
     {
       "file": "src/shell/page-context.tsx",
       "from": "showhouse/src/shell/page-context.tsx",
-      "sha256": "d16e45338bd7ff456fc76bbb260aa201b928f56cfddc69ce2c2af4b562f39312"
+      "sha256": "8aa828002fa9881d517b39b9a0c78a1423485d38ffe182614e3276e4d5a061eb"
     },
     {
       "file": "src/shell/page-error.tsx",
       "from": "showhouse/src/shell/page-error.tsx",
       "sha256": "ac8fdbfd44a7a4bd46f4bd414eb9e21ebe7e1cb75eb13089fe8ebfa1c0754a5a"
+    },
+    {
+      "file": "src/shell/page-outline.tsx",
+      "from": "showhouse/src/shell/page-outline.tsx",
+      "sha256": "c0ef7bba9e4e2bece464a41d5271862f83d57971378e234a5f25bb761325c295"
     },
     {
       "file": "src/shell/section-heading.tsx",
@@ -510,6 +575,16 @@
       "sha256": "971a356c00aa3a84ae805aa8da552cc553f232b6139f406f622f4adf92a2eedc"
     },
     {
+      "file": "src/shell/split.tsx",
+      "from": "showhouse/src/shell/split.tsx",
+      "sha256": "1ed44711414c570563b8b217fc0dab1645d375677172c416ebb122a375e7dd90"
+    },
+    {
+      "file": "src/shell/status-bar.tsx",
+      "from": "showhouse/src/shell/status-bar.tsx",
+      "sha256": "967509c6b7ed832c260fd3c104e5462070da8d666a679512b50dda6cd32f7b14"
+    },
+    {
       "file": "src/shell/theme-toggle.tsx",
       "from": "showhouse/src/shell/theme-toggle.tsx",
       "sha256": "3a38b7d8fca76ba163f3a8b8fdd050647717fb0bd70869cd951edbf8085e9c76"
@@ -522,17 +597,17 @@
     {
       "file": "src/shell/use-hash-route.ts",
       "from": "showhouse/src/shell/use-hash-route.ts",
-      "sha256": "af79529176ca1024ae26a802f428cdcb39a24b838bd1d172c52cfcff9309a389"
+      "sha256": "87a35d296193b7d6adb813a823ac209494d384dfc4f77c923488a34cee61dbf9"
     },
     {
       "file": "src/shell/use-panel-motion.ts",
       "from": "showhouse/src/shell/use-panel-motion.ts",
-      "sha256": "fff1dc6a00720df78c01c72ad09ebe3827777930b6a6c8a3092d9bee542e8688"
+      "sha256": "8755235632905e95e4658d1532d87d460cb1bd49a0015615f6f9669152d5902a"
     },
     {
       "file": "src/shell/use-shell-geometry.ts",
       "from": "showhouse/src/shell/use-shell-geometry.ts",
-      "sha256": "ecbb7606a24f207f2c87c9d064c21237996acbf5a5e951e5168f5dc73fc88ee9"
+      "sha256": "47e7d4ae6a1b9f648b6240a877d991ee57d9c5ca9ee693841ed19b8f709e4a8b"
     },
     {
       "file": "vite-plugins/first-paint.ts",
@@ -546,7 +621,7 @@
       "from": "showhouse/src/settings/storage-key.ts",
       "why": "存储命名空间：设置与侧栏几何存在 loommux 自己的键上（loommux:settings、loommux:shell），否则与同机其它拷走 showhouse 壳的应用共用一份。",
       "contains": "'loommux'",
-      "sha256": "8ad3bb3e2c914436079fac6889ef5b4d06c40249ae5a4a76cc52f279c43e3821"
+      "sha256": "5b25ea47b63a4f7faed0681f784bc3a2d37fdfeb26a739599f4f5adead089b41"
     }
   ]
 }

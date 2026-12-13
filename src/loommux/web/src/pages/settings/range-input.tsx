@@ -9,11 +9,13 @@ import {
 } from '@/components/reui/number-field'
 import { Slider } from '@/components/ui/slider'
 
+import { commitOnEnter } from './commit-on-enter'
+
 /**
  * 范围型旋钮：滑块粗调，数值框细调，两边是同一个值。照 ReUI 的 c-slider-7（Slider synced with number input）搭，
  * 数值框换成 ReUI 的 Number Field：c-slider-7 的普通 Input 清空时被 Number 读成 0，滑块跳到 0；NumberField 清空交回 null。
  *
- * 数值框只在“提交”时写设置（onValueCommitted：离开框、松开加减按钮、按上下键）：敲 15 的半路不先把字号设成 1。
+ * 数值框只在“提交”时写设置（onValueCommitted：离开框、按 Enter、松开加减按钮、按上下键）：敲 15 的半路不先把字号设成 1。
  * 框清空交回 null：没有声明 none 的旋钮不写，离开时框里显示回当前值。
  *
  * 滑块也只在提交时写设置（松手、按键）。这几个旋钮改的正是设置页自己的版面：字号让整页按 rem 缩放，
@@ -94,7 +96,7 @@ export function RangeInput({
       >
         <NumberFieldGroup>
           <NumberFieldDecrement aria-label={`${name}减一档`} />
-          <NumberFieldInput aria-label={name} placeholder={none} />
+          <NumberFieldInput aria-label={name} placeholder={none} onKeyDown={commitOnEnter} />
           <NumberFieldIncrement aria-label={`${name}加一档`} />
         </NumberFieldGroup>
       </NumberField>

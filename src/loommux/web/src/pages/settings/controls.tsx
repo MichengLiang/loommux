@@ -1,19 +1,13 @@
 import { useSettings } from '@/settings/context'
 import type { SettingControl } from '@/settings/control'
-import { CONTROLS, sameSetting } from '@/settings/schema'
+import { sameSetting } from '@/settings/schema'
 
+import { CONTROL_GROUPS } from './control-groups'
 import { ListInput } from './list-input'
 import { RangeInput } from './range-input'
 import { Row } from './row'
 import { Section } from './section'
 import { Segmented } from './segmented'
-
-const sections = new Map<string, SettingControl[]>()
-for (const control of CONTROLS) {
-  const group = sections.get(control.section)
-  if (group) group.push(control)
-  else sections.set(control.section, [control])
-}
 
 /** 按种类画控件：choice 分段，list chips，range 滑块加数值框。 */
 function Control({ control }: { control: SettingControl }) {
@@ -72,8 +66,8 @@ function ControlRow({ control }: { control: SettingControl }) {
 export function Controls() {
   return (
     <>
-      {[...sections].map(([title, controls]) => (
-        <Section key={title} title={title}>
+      {CONTROL_GROUPS.map(({ id, title, controls }) => (
+        <Section key={id} id={id} title={title}>
           {controls.map((control) => (
             <ControlRow key={control.key} control={control} />
           ))}

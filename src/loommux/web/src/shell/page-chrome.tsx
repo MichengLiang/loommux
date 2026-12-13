@@ -1,25 +1,69 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 import { cn } from 'cn'
 
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { useIsMobile } from '@/hooks/use-mobile'
 
 import { usePage } from './page-context'
+import { PageOutline, type OutlineItem } from './page-outline'
+import { climb } from './use-hash-route'
 
 /**
- * 内容列的横向边线：页头里面那一层与正文都用它，两处的内容因此落在同一条左右边线上。
+ * 内容列的横向边线：页头里面那一层与正文都用它，两处的内容因此落在同一条左右边线上。靠左排，放宽的页往右伸，
+ * 标题在每一页的同一个位置。
  *
  * 这一栏不窄于一行：平时是页面在 meta.ts 里写的 maxWidth（缺省 56rem），行宽设得更宽时跟着行宽走，不限
  * （--app-measure 是 100%）时铺满。加的 4rem 是宽屏两侧的内边距（md:px-8）：这个上限只在内容列宽过 56rem 时起作用，
  * 那时已在 md 以上。没有这一条，正文到 52 字就撞上栏的边，行宽的滑块再往右拖，页面不再有反应。
+ * 左侧有大纲的页再加上大纲那一列（--page-outline，index.css）。
  */
 function useColumn() {
   const { maxWidth = '56rem' } = usePage()
   return {
-    className: 'mx-auto w-full px-4 md:px-8',
-    style: { maxWidth: `max(${maxWidth}, calc(var(--app-measure) + 4rem))` },
+    className: 'w-full px-4 md:px-8',
+    style: { maxWidth: `max(${maxWidth}, calc(var(--app-measure) + 4rem + var(--page-outline)))` },
   }
+}
+
+/**
+ * 这是哪一页：顶层页只有标题，详情页的标题前面是上几级（showhouse 的 02 号书《面包屑》）。最后一级放 h1，不用
+ * BreadcrumbPage：那是一个 role="link" 的 span，读屏软件在标题里找不到它。
+ */
+function PageTitle() {
+  const { title, trail } = usePage()
+  // 顶层页的名字是定死的几个字，不让给右边的动作；详情页的名字来自地址，多长都可能。
+  if (trail.length === 0) return <h1 className="shrink-0 text-sm font-medium">{title}</h1>
+  return (
+    <Breadcrumb aria-label="所在位置" className="min-w-0">
+      <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+        {trail.map((crumb) => (
+          <Fragment key={crumb.href}>
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                href={crumb.href}
+                onClick={climb}
+                className="inline-flex min-h-6 items-center"
+              >
+                {crumb.title}
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+          </Fragment>
+        ))}
+        <BreadcrumbItem className="min-w-0">
+          <h1 className="text-foreground truncate text-sm font-medium">{title}</h1>
+        </BreadcrumbItem>
+      </BreadcrumbList>
+    </Breadcrumb>
+  )
 }
 
 /**
@@ -30,16 +74,14 @@ export function PageHeader({
   nav,
   actions,
 }: {
-  /** tabs 那一类：分面切换器由页面自己给，因为它要驱动页面自己的状态。 */
+  /** tabs 那一类：分面切换器由页面自己给，切到哪一面由页面记在地址里。 */
   nav?: ReactNode
   /** sticky-actions 那一类：页级动作。 */
   actions?: ReactNode
 }) {
-  const { title, header: kind } = usePage()
+  const { header: kind } = usePage()
   const column = useColumn()
   const isMobile = useIsMobile()
-  // 分面说明了这是哪一页，标题才收起来；没有分面可切时（这一页出错、要的记录找不到），标题照常显示。
-  const withTabs = kind === 'tabs' && nav != null
 
   return (
     <header
@@ -61,27 +103,55 @@ export function PageHeader({
         {/* 窄屏时侧栏是抽屉，页面上没有侧栏可点，打开它的按钮放在页头。 */}
         {isMobile && <SidebarTrigger className="-ml-1" aria-label="打开侧栏" />}
 
-        {/* tabs 那一类的页头被分面占满，标题收进 sr-only；h1 仍在，一页一个 h1 是读屏软件的第一个路标。 */}
-        <h1 className={withTabs ? 'sr-only' : 'truncate shrink-0 text-sm font-medium'}>{title}</h1>
+        <PageTitle />
         {/*
           分面在窄屏要能横向滚，但不能纵向滚：h-full 让它撑满头这条 56px，
           否则 overflow-x:auto 会把 overflow-y 也算成 auto，边框和焦点环会被裁掉。
+          放不下时只缩它：它滚得到，标题少一丝就画成省略号，所以比例写得很大。名字很长时也给它留一块。
         */}
         {nav && (
-          <div className="flex h-full min-w-0 flex-1 items-center overflow-x-auto">{nav}</div>
+          <div className="flex h-full min-w-24 shrink-[9999] items-center overflow-x-auto">
+            {nav}
+          </div>
         )}
-        <div className="ml-auto flex items-center gap-2">{actions}</div>
+        <div className="ml-auto flex min-w-0 items-center gap-2">{actions}</div>
       </div>
     </header>
   )
 }
 
-/** 正文：行宽与内边距。宽度不在这里改，写进 meta.ts 的 maxWidth，页头才跟得上。 */
-export function PageBody({ className, children }: { className?: string; children: ReactNode }) {
+/**
+ * 正文：行宽与内边距。宽度不在这里改，写进 meta.ts 的 maxWidth，页头才跟得上。
+ *
+ * 给了 outline 时左侧是页内大纲，吸在页头下面，所以这一页的页头要是吸顶的那几种；各组的容器写同一个 id。放不下
+ * 两列时只剩正文，按这一列自己的宽度判断：视口的断点不知道侧栏占了多少。
+ */
+export function PageBody({
+  outline,
+  className,
+  children,
+}: {
+  outline?: readonly OutlineItem[]
+  className?: string
+  children: ReactNode
+}) {
   const column = useColumn()
+  if (!outline)
+    return (
+      <article
+        style={column.style}
+        className={cn('measure-text py-8', column.className, className)}
+      >
+        {children}
+      </article>
+    )
   return (
-    <article style={column.style} className={cn('measure-text py-8', column.className, className)}>
-      {children}
+    <article style={column.style} className={cn('measure-text @container py-8', column.className)}>
+      <div className="@3xl:grid @3xl:grid-cols-[10rem_minmax(0,1fr)] @3xl:gap-8">
+        <PageOutline items={outline} className="sticky top-22 hidden self-start @3xl:block" />
+        {/* 停下来时组名与大纲的第一项同高。 */}
+        <div className={cn('[&_section[id]]:scroll-mt-22', className)}>{children}</div>
+      </div>
     </article>
   )
 }

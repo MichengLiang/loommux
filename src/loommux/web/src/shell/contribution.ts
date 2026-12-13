@@ -34,18 +34,24 @@ export type PageContribution = {
   Component: ComponentType
 }
 
-/**
- * 详情页的元数据：列表页目录下 `$参数` 子目录里的 meta.ts。它不进侧栏，用不上侧栏的顺序与图标。
- * 页头只读标题与种类，所以顶层页与详情页交给页头的都是这一种。
- */
-export type DetailMeta = Omit<PageMeta, 'order' | 'icon'>
+/** 地址里 `$参数` 段的值，例如 `runs/$id` 上的 `{ id: 'run-8f2a' }`。 */
+export type RouteParams = Readonly<Record<string, string>>
 
-/** 一个详情页：slug 是带参数的路由（`runs/$id`），owner 是它归属的顶层页，侧栏让 owner 当前。 */
-export type DetailContribution = {
-  slug: string
-  owner: string
-  meta: DetailMeta
-  Component: ComponentType
+/**
+ * 详情页的元数据：`$参数` 目录里的 meta.ts。它不进侧栏，用不上侧栏的顺序与图标。
+ * 标题从参数得出，不等数据：数据没到、没取到时，面包屑与页签标题照样说得出是哪一条。
+ */
+export type DetailMeta = Omit<PageMeta, 'order' | 'icon' | 'title'> & {
+  title: (params: RouteParams) => string
+  /**
+   * 左边留着同一级的列表，用 SplitPage 画（split.tsx）。换一条时只有右边那一栏重新挂载，列表的滚动位置与焦点都在。
+   */
+  split?: true
+}
+
+/** 组合根交给页头的：标题已经从参数得出，trail 是在它上面的各级与回去的地址，顶层页是空的。 */
+export type CurrentPage = Pick<PageMeta, 'title' | 'header' | 'maxWidth'> & {
+  trail: readonly { title: string; href: string }[]
 }
 
 /**

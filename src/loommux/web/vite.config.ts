@@ -10,19 +10,22 @@ import { defineConfig, searchForWorkspaceRoot } from 'vite'
 // 首帧脚本（拷自 showhouse）：在 React 挂载之前把记住的主题与排版设置写到根元素上，深色页面打开时不先闪白。
 import firstPaint from './vite-plugins/first-paint.ts'
 
+const DAEMON = 'http://127.0.0.1:8812'
+
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 export default defineConfig({
   plugins: [firstPaint(), react(), tailwindcss()],
   base: '/assets/',
-  // 开发时页面与协议不同源：vite 只发静态文件，对象协议与交回那一页的两条路由在守护进程上（just serve，8811）。
+  // 开发时页面与协议不同源：vite 只发静态文件，对象协议与交回那一页的几条路由在守护进程上。转给开发用的那一个
+  // （just serve，听 8812）：日常的 8811 上是大家正用着的 kernel，开发时按下回收，收的会是它们。
   // pnpm 的字体资源在工作区根的 node_modules，SDK 的源码在工作区之外；两者都要按真实归属放行。
   server: {
     proxy: {
-      '/object': 'http://127.0.0.1:8811',
-      '/objects': 'http://127.0.0.1:8811',
-      '/commands': 'http://127.0.0.1:8811',
-      '/kernels': 'http://127.0.0.1:8811',
+      '/object': DAEMON,
+      '/objects': DAEMON,
+      '/commands': DAEMON,
+      '/kernels': DAEMON,
     },
     fs: {
       allow: [searchForWorkspaceRoot(local('.')), realpathSync(local('./hypermorph'))],

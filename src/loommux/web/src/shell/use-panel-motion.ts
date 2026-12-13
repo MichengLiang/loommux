@@ -114,11 +114,11 @@ function halt(running: RefObject<ReturnType<typeof animate> | null>) {
   animation?.stop()
 }
 
-function maxPanelWidth() {
+/** 分栏组里两栏一共多宽，接缝不算；库的百分比是对它说的。 */
+export function splitWidth() {
   const group = document.querySelector('[data-slot="resizable-panel-group"]')!
   const handle = document.querySelector('[data-slot="resizable-handle"]')!
-  return Math.min(
-    WIDTH_MAX,
-    group.getBoundingClientRect().width - handle.getBoundingClientRect().width - CONTENT_MIN,
-  )
+  return group.getBoundingClientRect().width - handle.getBoundingClientRect().width
 }
+
+const maxPanelWidth = () => Math.min(WIDTH_MAX, splitWidth() - CONTENT_MIN)

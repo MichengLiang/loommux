@@ -21,7 +21,24 @@ type Props = {
   footer?: ReactNode
   /** 侧栏最底下、主题那一行下面：应用自己的操作，一个一行，用 ShellAction。 */
   actions?: ReactNode
+  /** 内容列最底下的一条，用 StatusBar；不给就不画，内容列占到底。 */
+  statusBar?: ReactNode
   children: ReactNode
+}
+
+/**
+ * --sidebar-width 转接 --shell-width：那个值由 React 之外写入（拖拽每帧、首帧一次），所以拖拽时整棵壳不重渲染。
+ * Panel 管几何，shadcn 管长相。窄屏的侧栏是抽屉，宽度归 shadcn 自己，不转接。
+ */
+const SIDEBAR_WIDTHS = {
+  '--sidebar-width': 'var(--shell-width)',
+  '--sidebar-width-icon': `${WIDTH_ICON}px`,
+} as CSSProperties
+
+function useDocumentTitle(title: string) {
+  useEffect(() => {
+    document.title = title
+  }, [title])
 }
 
 /**
@@ -33,17 +50,27 @@ type Props = {
  * 两个版面是同一棵树：变的只有正文的兄弟，正文那一栏的祖先链不变（showhouse 的 02 号书《侧栏的几何》），
  * 视口跨过断点时页面不重挂。页面作为 children 也在 ShellMotion 里，共用壳的动效设定。
  */
-export function AppShell({ brand, navigation, pageTitle, footer, actions, children }: Props) {
+export function AppShell({
+  brand,
+  navigation,
+  pageTitle,
+  footer,
+  actions,
+  statusBar,
+  children,
+}: Props) {
   const isMobile = useIsMobile()
   const contentRef = useRef<HTMLElement>(null)
   const [initial] = useState(loadShellPrefs)
   const geometry = useShellGeometry({ isMobile, initial })
 
-  useEffect(() => {
-    document.title = `${pageTitle} · ${brand.name}`
-  }, [pageTitle, brand.name])
+  useDocumentTitle(`${pageTitle} · ${brand.name}`)
 
-  const body = <ContentColumn ref={contentRef}>{children}</ContentColumn>
+  const body = (
+    <ContentColumn ref={contentRef} statusBar={statusBar}>
+      {children}
+    </ContentColumn>
+  )
   const sidebar = (
     <AppSidebar
       brand={brand}
@@ -61,22 +88,10 @@ export function AppShell({ brand, navigation, pageTitle, footer, actions, childr
   return (
     <ShellMotion>
       <TooltipProvider>
-        {/*
-        --sidebar-width 转接 --shell-width：那个值由 React 之外写入（拖拽每帧、
-        首帧一次），所以拖拽时整棵壳不重渲染。Panel 管几何，shadcn 管长相。
-        窄屏的侧栏是抽屉，宽度归 shadcn 自己，不转接。
-      */}
         <SidebarProvider
           open={geometry.open}
           onOpenChange={geometry.handleOpenChange}
-          style={
-            isMobile
-              ? undefined
-              : ({
-                  '--sidebar-width': 'var(--shell-width)',
-                  '--sidebar-width-icon': `${WIDTH_ICON}px`,
-                } as CSSProperties)
-          }
+          style={isMobile ? undefined : SIDEBAR_WIDTHS}
         >
           {/*
             条件兄弟各占一个固定的位置（false 也占位）：分栏组与正文那一栏的位置在两种版面下都不变。
@@ -111,7 +126,7 @@ export function AppShell({ brand, navigation, pageTitle, footer, actions, childr
               窄屏时分栏组里只剩这一栏，铺满整行，地板不适用。
             */}
             <ResizablePanel id="page" minSize={isMobile ? undefined : CONTENT_MIN}>
-              <div className="bg-background flex h-svh min-w-0 flex-col">{body}</div>
+              {body}
             </ResizablePanel>
           </ResizablePanelGroup>
         </SidebarProvider>
@@ -123,7 +138,7 @@ export function AppShell({ brand, navigation, pageTitle, footer, actions, childr
 /*
   内容列：滚动归 main，不归窗口。
 
-  壳锁成一屏（AppShell 里正文那一栏的 h-svh），所以文档本身永远不滚——这正是应用外壳与
+  壳锁成一屏（这一栏的 h-svh），所以文档本身永远不滚——这正是应用外壳与
   网页的区别：窗口边框不动，滚的是内容列。顺带换来两件事：页头的 sticky
   相对的是这一列而不是整个文档；滚动条固定在内容列右边，不压着侧栏。
 
@@ -137,11 +152,23 @@ export function AppShell({ brand, navigation, pageTitle, footer, actions, childr
   ref 交给 AppShell：页头属于页面，窄屏抽屉关闭时从这一列里找当前页头的触发器
   （showhouse 的 02 号书《窄屏抽屉的焦点返回》）。
 */
-function ContentColumn({ ref, children }: { ref: Ref<HTMLElement>; children: ReactNode }) {
+function ContentColumn({
+  ref,
+  statusBar,
+  children,
+}: {
+  ref: Ref<HTMLElement>
+  statusBar?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <main ref={ref} id="content" className="app-scroll relative min-w-0 flex-1 overflow-y-auto">
-      {children}
-    </main>
+    <div className="bg-background flex h-svh min-w-0 flex-col">
+      <main ref={ref} id="content" className="app-scroll relative min-w-0 flex-1 overflow-y-auto">
+        {children}
+      </main>
+      {/* 在 main 外面：它与在看哪一页无关，正文滚动时也不动。 */}
+      {statusBar}
+    </div>
   )
 }
 

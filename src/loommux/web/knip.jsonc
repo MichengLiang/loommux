@@ -7,14 +7,15 @@
     "src/components/reui/**",
     "src/components/live/**",
     "src/pages/_template/**",
-    // 壳整目录拷来：侧栏底部没有自己的操作，用不上它。
-    "src/shell/shell-action.tsx",
+    // 壳与设置页整套拷来，log-view 是 showhouse 的一样做法：随来源整体替换，用哪些由页面挑。
+    "src/shell/**",
+    "src/settings/**",
+    "src/pages/settings/**",
+    "src/biz/log-view.tsx",
   ],
   "ignoreIssues": {
     "src/components/ui/**": ["exports", "types"],
     "src/components/reui/**": ["exports", "types"],
     "src/components/live/**": ["exports", "types"],
-    // 壳给详情页取路由参数用的，这里没有详情页。
-    "src/shell/page-context.tsx": ["exports"],
   },
 }
