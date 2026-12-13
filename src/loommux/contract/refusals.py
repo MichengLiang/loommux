@@ -40,6 +40,10 @@ class NoParentError(ValueError):
     """要放进的组不在：没有这个号的 kernel，或它正在回收。"""
 
 
+class NoDirectoryError(ValueError):
+    """申请时写的工作目录不存在，或不是目录。"""
+
+
 class TimelessPolicyError(ValueError):
     """要存成自动回收的筛选没有时间：每个 kernel 一申请就合上它，存下来就是一开就收。"""
 

@@ -263,7 +263,7 @@ async def _cell(
         return (cell_part(state), *(watch_part(name)(state) for name in waited(state)))
 
     woke = await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part)
-    woke = replace(woke, ticket=ticket, full_output=full_output, watches=waited(woke.state))
+    woke = replace(woke, ticket=ticket, watches=waited(woke.state))
     if woke.reason == "reached" and woke.overtaken_by is not None:
         woke = replace(woke, entry=await _recall(handle, ticket, deadline))
     # 送到是交回这一页：取回可能要轮询到时限，报在它之后，读的人在这期间走了，这一页没交出去，信就不算送到。
@@ -295,13 +295,18 @@ async def page_of(handle: ObjectHandle[Any], number: int) -> tuple[list[str | Pi
     """这一生第 ``number`` 格的那一页，按块，与它有没有换成提示语；这一生没有这一格时为 None。不交格子，不等它跑完。
 
     刚被后来的格子覆盖的那一格，记录线程可能还没写下它的输出（同 :func:`_recall`），短轮询一小会儿；仍没写下，那一页照实说。
+    认不出票号的一格（一格里再执行的）从来不写输出，不等它。
 
     :raises CommandUnavailableError: kernel 此刻翻不了历史。
     """
 
+    # 格子从 1 数起：地址里写 0 与写一个还没数到的号，说的是同一件事。
+    if number < 1:
+        return None
     deadline = anyio.current_time() + _WRITTEN_SECONDS
     while True:
-        # 先翻历史，再看槽位：翻不了时守卫在这里说出原因；两次之间它被覆盖了，下一轮历史里就有它留下的那几样。
+        # 先翻历史，再看槽位：翻不了时守卫在这里说出原因。两次之间它结束、又被覆盖了，手上这一份还说它在跑，再读一轮，
+        # 历史里就有它留下的那几样。
         entries = cast("list[Mapping[str, Any]]", await handle.history(number, number))
         state = (await handle.snapshot()).to_dict()
         if state["cell"] is not None and state["cell"]["number"] == number:
@@ -309,7 +314,8 @@ async def page_of(handle: ObjectHandle[Any], number: int) -> tuple[list[str | Pi
         if not entries:
             return None
         (entry,) = entries
-        if entry["output"] is not None or anyio.current_time() >= deadline:
+        settled = entry["output"] is not None and entry["status"] not in ("queued", "running")
+        if settled or entry["ticket"] is None or anyio.current_time() >= deadline:
             return redrawn({"cell": entry, "notices": entry["notices"]}, datetime.now(UTC))
         await anyio.sleep(0.05)
 

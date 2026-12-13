@@ -17,7 +17,7 @@ from pydantic import TypeAdapter
 
 from loommux.contract import logs
 from loommux.contract.names import child_of, kernel_id_problem
-from loommux.contract.refusals import AwayUndeclaredError, NoParentError, TimelessPolicyError
+from loommux.contract.refusals import AwayUndeclaredError, NoDirectoryError, NoParentError, TimelessPolicyError
 from loommux.keeper.selection import Filter, Group, check
 from loommux.keeper.state import KernelDescription
 
@@ -42,7 +42,7 @@ def _rule(group: Group, condition: Filter) -> Filter:
 def checked_policy(policy: Mapping[Group, Filter] | None) -> Policy:
     """托管时交进来的策略。
 
-    经客户端设定时 Runtime 照 ``Filter`` 的声明校验（分钟数不小于 1）；直接构造 ``Daemon`` 不经过
+    经客户端设定时 Runtime 照 ``Filter`` 的声明校验（分钟数从 1 到一年）；直接构造 ``Daemon`` 不经过
     Runtime，这里照同一份声明再校验一次：0 分钟写了时间，“要写时间”那一条拦不住它，存下来同样是一开就收。"""
 
     return {group: _rule(group, _filter().validate_python(condition)) for group, condition in (policy or {}).items()}
@@ -56,7 +56,7 @@ def _filter() -> TypeAdapter[Filter]:
 class Daemon(LiveObject):
     """守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。"""
 
-    public_errors = (NoParentError, TimelessPolicyError, AwayUndeclaredError)
+    public_errors = (NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError)
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
@@ -105,13 +105,18 @@ class Daemon(LiveObject):
         当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成"没能启动"，原因写在它的 error 里。
 
         :param description: 这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。
-        :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
+        :param cwd: kernel 的工作目录，开头的 ``~`` 是家目录；省略时取守护者此刻的工作目录，相对路径按它解析。
         :param parent: 放进哪个 kernel 的组，写它的号：孩子的号在它名下另起，那个 kernel 被回收时孩子随之回收。
         :returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。
         :raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。
+        :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
         """
 
-        directory = str(Path(cwd or os.getcwd()).resolve())
+        directory = Path(cwd or os.getcwd()).expanduser().resolve()
+        # 工作目录改不了，等进程起不来再说，这台就废了；所以同样在发号之前判。
+        if not directory.is_dir():
+            logs.event(_log, "kernel.create_refused", parent=parent, cwd=str(directory), reason="no_directory")
+            raise NoDirectoryError(f"工作目录 {directory} {'不是目录' if directory.exists() else '不存在'}")
         if parent is not None:
             # 拒收在发号之前判：被拒的申请不占号。三扇门的申请都经过这里，写法在这一处核对。
             try:
@@ -124,8 +129,8 @@ class Daemon(LiveObject):
         issued = self._issued.get(parent, 0) + 1
         self._issued[parent] = issued
         identity = child_of(parent, issued)
-        self._open_kernel(identity, directory, description)
-        logs.event(_log, "kernel.created", kernel=identity, description=description, parent=parent, cwd=directory)
+        self._open_kernel(identity, str(directory), description)
+        logs.event(_log, "kernel.created", kernel=identity, description=description, parent=parent, cwd=str(directory))
         return identity
 
     @modifies("recycle_when")

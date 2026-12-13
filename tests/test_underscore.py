@@ -95,6 +95,25 @@ def test_a_cell_that_runs_during_a_look_is_recorded(shell: InteractiveShell) -> 
     assert shell.user_ns["Out"] == {1: "foreground"}
 
 
+def test_a_cell_that_starts_before_a_look_and_ends_inside_it_is_recorded(shell: InteractiveShell) -> None:
+    # 前台先开始、先结束，一眼夹在中间：两边共用一本账，前台收尾时看到的就是那一眼的。
+    running, looking, ended = threading.Event(), threading.Event(), threading.Event()
+    shell.push({"running": running, "looking": looking, "ended": ended}, interactive=False)
+
+    def glance() -> None:
+        assert running.wait(10)
+        look(shell, "looking.set(); ended.wait(10)\n'glance'")
+
+    other = threading.Thread(target=glance)
+    other.start()
+    cell(shell, "running.set(); looking.wait(10)\n'foreground'")
+    ended.set()
+    other.join(10)
+    assert not other.is_alive()
+    assert underscores(shell) == ["foreground", "", ""]
+    assert shell.user_ns["Out"] == {1: "foreground"}
+
+
 @pytest.mark.parametrize("inner", ["'inner'", "   "], ids=["a cell", "a blank one"])
 def test_a_look_stays_unrecorded_after_running_another_cell_inside(shell: InteractiveShell, inner: str) -> None:
     # 空白的一次只触发 post_run_cell，不触发 pre_run_cell：不能把外面那一眼的记号带走。

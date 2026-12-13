@@ -173,14 +173,20 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         assert not (await _call(session, "cell", source="%cd /"))[0]
         refused, said = await _call(session, "use", kernel="1")
         assert not refused and said.splitlines()[2:] == [*opening, f"工作目录  /（开在 {tmp_path}，重启回到那里）"], said
-        refused, said = await _call(session, "use", create=True, description="broken", cwd=str(tmp_path / "nowhere"))
+        assert await _call(session, "use", create=True, description="broken", cwd=str(tmp_path / "nowhere")) == (
+            True,
+            f"工作目录 {tmp_path / 'nowhere'} 不存在",
+        )
+        locked = tmp_path / "locked"
+        locked.mkdir(mode=0o000)
+        refused, said = await _call(session, "use", create=True, description="broken", cwd=str(locked))
         assert (
             not refused
             and said.startswith("申请了 2：broken（failed")
             and said.splitlines()[-2:]
             == [
                 opening[1],
-                f"工作目录  {tmp_path / 'nowhere'}",
+                f"工作目录  {locked}",
             ]
         ), said
         assert not any(line.startswith("Python ") for line in said.splitlines()), said

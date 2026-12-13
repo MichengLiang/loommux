@@ -16,7 +16,7 @@ import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
 import loommux
-from loommux.contract.refusals import NoParentError
+from loommux.contract.refusals import NoDirectoryError, NoParentError
 from loommux.keeper.daemon_object import Daemon
 from loommux.keeper.supervision import _orphans
 
@@ -130,3 +130,16 @@ def test_a_child_whose_parent_number_is_gone_is_an_orphan() -> None:
     assert orphans({("1/1", object()), ("1/1/1", object())}) == ["1/1"]
     # 父 kernel 还在：不是孤儿；顶层的 kernel 从来不是。号不再发给别人，目录里有父号，就是它的那一个父亲。
     assert orphans({("1", object()), ("1/1", object()), ("2", object())}) == []
+
+
+async def test_a_working_directory_must_be_there(tmp_path: Path, daemon, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "file").touch()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    async with _daemon(daemon) as (runtime, keeper, client):
+        with pytest.raises(NoDirectoryError, match="nowhere 不存在"):
+            await runtime.submit(keeper.create, "a", str(tmp_path / "nowhere"))
+        with pytest.raises(NoDirectoryError, match="file 不是目录"):
+            await runtime.submit(keeper.create, "a", "~/file")
+        # 被拒的不占号；~ 是家目录。
+        assert (await runtime.submit(keeper.create, "a", "~")).value == "1"
+        assert (await (await client.get("1")).snapshot())["cwd"] == str(tmp_path)

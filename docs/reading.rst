@@ -82,6 +82,9 @@
 .. autoexception:: loommux.contract.refusals.NoParentError
    :show-inheritance:
 
+.. autoexception:: loommux.contract.refusals.NoDirectoryError
+   :show-inheritance:
+
 .. autoexception:: loommux.contract.refusals.TimelessPolicyError
    :show-inheritance:
 

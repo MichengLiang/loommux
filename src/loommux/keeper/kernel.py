@@ -75,7 +75,7 @@ def _stamp(at: datetime | None) -> datetime:
 
 
 def _marked(number: int, cell: Cell | None) -> HistoryCell:
-    """历史里的一格是哪一格、成没成、什么时候；``cell`` 为 None 是没有经守护者交的（开机文件里的），这几样不替它编。"""
+    """历史里的一格是哪一格、成没成、什么时候；``cell`` 为 None 是没有经守护者交的（一格里再执行的一格），这几样不替它编。"""
 
     if cell is None:
         return HistoryCell(number=number, ticket=None, status=None, started=None, finished=None)
@@ -165,7 +165,8 @@ class Kernel(LiveObject):
         # 这一生里被后来的格子覆盖了的各格，与它们各自的环境的话；最近一格还在槽位上，不在这里。历史库里只有输入与输出，
         # 票号、状态、时刻这几样从这里取（:ref:`每一格的状态与时刻：覆盖之前留下`）。格子号随这一生重数，重启时清空。
         self._covered: list[tuple[Cell, list[str]]] = []
-        # 这一生的历史库：监督在这一生就绪时交来。路径由监督在事务外建的目录定，所以不在打开对象时给。
+        # 这一生的历史库：监督在这一生就绪时交来，重启时放下；没有它就是还没有一生就绪。路径由监督在事务外建的目录定，
+        # 所以不在打开对象时给。
         self._history: Path | None = None
 
     @modifies("cell", "output", "notices", "mailbox", "watches", "status", "touched")
@@ -273,14 +274,14 @@ class Kernel(LiveObject):
         :raises ValueError: 同时给了 ``ticket`` 与 ``first`` 或 ``last``。
         """
 
+        told = self._told()
         if ticket is not None:
             if first != 1 or last is not None:
                 raise ValueError("给了 ticket 就只翻那一格，不再给 first 与 last")
-            number = next((number for number, (cell, _) in self._told().items() if cell["ticket"] == ticket), None)
+            number = next((number for number, (cell, _) in told.items() if cell["ticket"] == ticket), None)
             if number is None:
                 return []
             first = last = number
-        told = self._told()
         entries = []
         for number, (source, output) in self._rows(first, last, output=True):
             cell, notices = told.get(number, (None, None))
@@ -415,6 +416,7 @@ class Kernel(LiveObject):
         self.launch += 1
         self.touched = now = wall_clock()
         self._covered.clear()
+        self._history = None
         # 与回收同一个道理：重启是使用者结束这一生的决定，没跑完的随它没了，等它们的人当场醒来，不等新一生起来。launch 已经
         # 加一，旧一生迟到的事件都会被放下，这些格子不会再变。
         self._lose(now)
@@ -477,8 +479,8 @@ class Kernel(LiveObject):
 
     @guard(history, contents)
     def _browsable(self) -> str | None:
-        # 进程自己退出（dead）以后照样能翻：这一生的历史留到重启或回收。
-        return refusal(self.status) if self.status in ("starting", "restarting", "stopping", "failed") else None
+        # 进程自己退出（dead）以后照样能翻：这一生的历史留到重启或回收。还没就绪就退出的那一生没有历史。
+        return refusal(self.status) if self._history is None or self.status == "stopping" else None
 
     @guard(restart)
     def _restartable(self) -> str | None:

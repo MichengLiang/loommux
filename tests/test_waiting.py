@@ -456,32 +456,45 @@ def test_a_look_over_the_limit_points_at_its_own_output() -> None:
     ]
 
 
+def recalled(output: list[Any] | None, **cell: Any) -> dict[str, Any]:
+    """从历史里取回的 In [3]（keeper/state.py 的 Entry），跑了 2 秒。"""
+
+    ran = {"status": "ok", "error": None, "full_output": False, "started": T0, "finished": T0 + timedelta(seconds=2), "notices": []}
+    return {"number": 3, "ticket": "cell-7", "source": "x", "output": output} | ran | cell
+
+
 def test_a_page_overtaken_by_a_later_cell_draws_its_own_cell_from_the_history() -> None:
     state = kernel_state(ticket="cell-8") | {"notices": ["属于 cell-8 的话"]}
-    entry = {"number": 3, "ticket": "cell-7", "source": "x", "output": ["mine\n"]}
-    woke = waiting.Wakeup("reached", state, ticket="cell-7", entry=entry)
+    woke = waiting.Wakeup("reached", state, ticket="cell-7", entry=recalled(["mine\n"]))
     assert woke.output == "mine\n"
-    # 历史库不按格记时间：这一段不写耗时；环境的话属于后来那一格，不画。
-    assert repr(woke).splitlines() == ["In [3]（取自历史；之后 cell-8 已交进来）:", "mine"]
+    # 状态里的环境的话属于后来那一格，不画。
+    assert repr(woke).splitlines() == ["In [3] · 2.0 s · 之后 cell-8 已交进来:", "mine"]
     state["cell"]["number"] = 4
-    assert repr(woke).splitlines()[0] == "In [3]（取自历史；之后 In [4] 已交进来）:"
+    assert repr(woke).splitlines()[0] == "In [3] · 2.0 s · 之后 In [4] 已交进来:"
 
 
 def test_a_recalled_cell_is_delivered_as_its_submitter_said() -> None:
-    # 槽位上的 full_output 是后来那一格的；取回的那一格照 cell() 交它时说的交付。
+    # 槽位上的 full_output 是后来那一格的；取回的那一格照交它时说的交付。
     state = kernel_state(ticket="cell-8", full_output=True)
-    entry = {"number": 3, "ticket": "cell-7", "source": "x", "output": [ROWS]}
-    limited = repr(waiting.Wakeup("reached", state, ticket="cell-7", entry=entry)).splitlines()
+    limited = repr(waiting.Wakeup("reached", state, ticket="cell-7", entry=recalled([ROWS]))).splitlines()
     assert limited[1].startswith("输出已省略：3,000 行") and "Outputs[3]" in limited[2]
-    whole = repr(waiting.Wakeup("reached", state, ticket="cell-7", full_output=True, entry=entry)).splitlines()
+    whole = repr(waiting.Wakeup("reached", state, ticket="cell-7", entry=recalled([ROWS], full_output=True))).splitlines()
     assert whole[1:] == ["row 1"] * 3000
+
+
+def test_a_recalled_cell_says_how_it_went_and_what_it_was_told() -> None:
+    # 回溯随输出一起换成了提示语：第一行不写，读的人就看不出它失败了。
+    state = kernel_state(ticket="cell-8")
+    entry = recalled([ROWS], status="error", error="ZeroDivisionError: division by zero", notices=["内存紧"])
+    page = repr(waiting.Wakeup("reached", state, ticket="cell-7", entry=entry)).splitlines()
+    assert page[0] == "In [3] · 2.0 s · ZeroDivisionError: division by zero · 之后 cell-8 已交进来:"
+    assert page[-3:] == ["<notice>", "内存紧", "</notice>"]
 
 
 def test_a_page_overtaken_says_when_the_output_is_not_written_yet_or_gone() -> None:
     state = kernel_state(ticket="cell-8")
-    unwritten = {"number": 3, "ticket": "cell-7", "source": "x", "output": None}
-    assert repr(waiting.Wakeup("reached", state, ticket="cell-7", entry=unwritten)).splitlines() == [
-        "In [3]（取自历史，输出还没写下；之后 cell-8 已交进来）"
+    assert repr(waiting.Wakeup("reached", state, ticket="cell-7", entry=recalled(None))).splitlines() == [
+        "In [3] · 2.0 s · 输出还没写进历史 · 之后 cell-8 已交进来"
     ]
     assert repr(waiting.Wakeup("reached", state, ticket="cell-7")).splitlines() == ["cell-7 · 已被 cell-8 覆盖，不在这一生的历史里，取不回"]
 
@@ -860,7 +873,7 @@ async def test_cell_gives_up_polling_when_its_time_is_up(tmp_path: Path) -> None
         with anyio.fail_after(5):
             woke = await waiting.cell(handle, "mine", timeout=0.3, silence=60)
     assert woke.entry is not None and woke.entry["output"] is None
-    assert repr(woke).splitlines()[0] == "In [1]（取自历史，输出还没写下；之后 cell-2 已交进来）"
+    assert repr(woke).splitlines()[0] == "In [1] · 输出还没写进历史 · 之后 cell-2 已交进来"
 
 
 async def test_cell_says_its_cell_is_gone_when_the_life_ended(tmp_path: Path) -> None:

@@ -69,7 +69,7 @@
 
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
-   :A: refusal, refused, NoParentError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
+   :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
    :R: → ``-``
    :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_groups.py, test_kernel.py, test_logs.py, test_recycling.py, test_selection.py
    :S: ``-``
@@ -334,7 +334,7 @@
    :R: ← board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
    :S: ``-``
 
-``selection.py`` [S]
+``selection.py`` [M]
    :F: 筛选：哪些 kernel 合一个条件。人在页面上挑、回收器照策略收，问的都是这一处。
    :A: Running, Group, Filter, Pick, Sight, Household, family, household, group_of, sights_of, check, matching, due, until_next
    :R: → names.py, refusals.py, state.py

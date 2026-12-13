@@ -193,7 +193,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``kernel.created``、``kernel.create_refused``
      - INFO
      - daemon 对象的 ``create``
-     - kernel（发出的号）、description、parent、cwd；被拒的没有号，记 parent 与 reason（``no_parent``）
+     - kernel（发出的号）、description、parent、cwd；被拒的没有号，记 parent、reason（``no_parent``、``no_directory``）与写错的 cwd
    * - ``kernel.described``
      - INFO
      - kernel 对象的 ``set_description``

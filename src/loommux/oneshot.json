@@ -32,7 +32,7 @@
     "commands": [
       {
         "cli": "create",
-        "help": "申请一个 kernel，交回守护者发给它的号。\n\n守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。\n当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n交回：发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。",
+        "help": "申请一个 kernel，交回守护者发给它的号。\n\n守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。\n当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n交回：发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。\n    NoDirectoryError: ``cwd`` 不存在，或不是目录。",
         "name": "create",
         "parameters": [
           {
@@ -44,7 +44,7 @@
             "required": true
           },
           {
-            "help": "工作目录：kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。",
+            "help": "工作目录：kernel 的工作目录，开头的 ``~`` 是家目录；省略时取守护者此刻的工作目录，相对路径按它解析。",
             "kind": "positional_or_keyword",
             "mode": "string",
             "name": "cwd",
@@ -85,7 +85,7 @@
         ]
       }
     ],
-    "contract": "cc4839f95660de56a59b9076dcc9a0047369f2fcffb5cd0339e86a0b461a4977",
+    "contract": "04b64208b088bc17a0e9028b4336d5eced7ab511c079f01af07c4c8c8c5320b3",
     "help": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。"
   },
   "Kernel": {

@@ -182,7 +182,8 @@ class KernelProcess:
     def execute(self, source: str) -> str:
         """交一格，交回它的父消息号。"""
         # stop_on_error=False：一格出错以后，kernel 不在随后的一小段时间里丢弃接着交来的格子。
-        return self.client.execute(source, stop_on_error=False)
+        # allow_stdin=False：没有一扇门送得进键盘输入。不说的话 input() 一直等，那一格永远在跑；说了它当场报错。
+        return self.client.execute(source, stop_on_error=False, allow_stdin=False)
 
     def look(self, source: str) -> str:
         """看一眼：在这一生的子壳里执行，不进历史；交回它的父消息号。

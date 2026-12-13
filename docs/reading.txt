@@ -315,7 +315,7 @@ kernel 正在执行一格时，再交一格被拒（``CommandUnavailableError``�
    await build.history(ticket="cell-7")        # 被后来的格子覆盖了的那一格
    await build.contents()                      # 一格一行，不带输出：格子号、状态、起止时刻、代码的第一行
 
-每一格还带着状态、错误、起止时刻与环境在这一格说的话；没有经守护者交的格子（开机文件里的）这几样为空。格子多时先取
+每一格还带着状态、错误、起止时刻与环境在这一格说的话；一格里用 ``run_cell`` 再执行的一格这几样为空，输出也归外面那一格。格子多时先取
 ``contents``，看定哪一格再取那一格：``history`` 一次交回全部输出，一台用了一天的 kernel 有十几兆。
 
 ``cell`` 醒来时自己那一格已经被后来的格子覆盖，它会凭票号从这里取回，不用自己翻。历史随这一生，重启、回收、关掉守护者时
@@ -622,7 +622,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
    :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
 
-.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
+.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
@@ -632,8 +632,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    （``slot="glance"``）；环境的话属于格子，不在这一页上。
 
    ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
-   那一格（``entry``），照交它时说的 ``full_output`` 交付，取不回时如实说；这时状态里的环境的话属于后来的那一格，不在
-   这一页上。槽位是空的（重启以后新一生就绪时清空），说它随重启丢了；``look`` 的那一页同样认得自己的票。
+   那一格（``entry``），与它还在槽位上时画得一样，连同它自己的环境的话，第一行末尾多说一句之后交进来的是哪一格；取不回时
+   如实说。槽位是空的（重启以后新一生就绪时清空），说它随重启丢了；``look`` 的那一页同样认得自己的票。
 
    ``cell`` 等监视（``watches``：点名的那几个，没点名时是这一格登记的全部）时，这一格之后为每个画一段，照它登记时说的
    ``full_output`` 交付；点名的这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait``
@@ -654,7 +654,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    .. py:property:: notices
       :type: list[str]
 
-      环境在最近一格说的话。
+      环境在这一页画的那一格说的话：最近一格的，或从历史里取回的那一格自己的。
 
    .. py:property:: overtaken_by
       :type: str | None
@@ -833,10 +833,11 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成"没能启动"，原因写在它的 error 里。
 
       :param description: 这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。
-      :param cwd: kernel 的工作目录；省略时取守护者此刻的工作目录，相对路径按它解析。
+      :param cwd: kernel 的工作目录，开头的 ``~`` 是家目录；省略时取守护者此刻的工作目录，相对路径按它解析。
       :param parent: 放进哪个 kernel 的组，写它的号：孩子的号在它名下另起，那个 kernel 被回收时孩子随之回收。
       :returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。
       :raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。
+      :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
 
    .. py:method:: set_recycle_when(group: Annotated[Group, Title('哪一组'), Description('declared 是有人声明过在场的一家，undeclared 是没有的')], condition: Annotated[Filter | None, Title('筛选')] = None) -> None
 
@@ -855,6 +856,12 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    Bases: ``ValueError``
 
    要放进的组不在：没有这个号的 kernel，或它正在回收。
+
+.. py:exception:: loommux.contract.refusals.NoDirectoryError
+
+   Bases: ``ValueError``
+
+   申请时写的工作目录不存在，或不是目录。
 
 .. py:exception:: loommux.contract.refusals.TimelessPolicyError
 
@@ -1050,11 +1057,12 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       立即返回，kernel 这时在启动中：``await loommux.wait(handle)`` 等它启动好，再交格子。
 
       :param description: 这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。
-      :param cwd: 它的工作目录；省略时取这个 kernel 此刻的工作目录，相对路径也按它解析。在 kernel 里写下的路径说的是
+      :param cwd: 它的工作目录，开头的 ``~`` 是家目录；省略时取这个 kernel 此刻的工作目录，相对路径也按它解析。在 kernel 里写下的路径说的是
           这个 kernel 所在的地方，守护者的工作目录对它没有意义。
       :param parent: 放进哪个 kernel 的组，写它的号；放进自己的组写 ``parent=Kernels.id``。孩子的号在它名下另起，那个
           kernel 被回收时它随之回收。不给就是顶层的，不随这个 kernel 回收。
       :raises NoParentError: 没有这个号的 kernel，或它正在回收。
+      :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
       :raises RuntimeError: 守护者没有交出地址。
 
 .. py:function:: loommux.in_kernel.sideband.notify(text: str) -> None

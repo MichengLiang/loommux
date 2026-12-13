@@ -19,7 +19,7 @@ from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runt
 from IPython.core.history import HistoryAccessor
 
 import loommux
-from loommux.contract.events import CellFinished, CellRunning, Notice
+from loommux.contract.events import CellFinished, CellRunning, Notice, WatchStarted
 from loommux.keeper.kernel import Kernel
 from loommux.observer import waiting
 
@@ -112,7 +112,7 @@ async def test_a_covered_cell_still_says_how_it_went(tmp_path: Path) -> None:
     library = _library(tmp_path / "history.sqlite", [(number, "x", ["1\n"]) for number in (1, 2, 3)])
     started, finished = datetime(2026, 12, 13, 12, 0, tzinfo=UTC), datetime(2026, 12, 13, 12, 0, 2, tzinfo=UTC)
     async with _kernel(library) as (runtime, instance, handle):
-        # 1 号不经守护者交，例如开机文件里的：没有票号，什么都不替它编。
+        # 1 号不经守护者交，例如一格里再执行的一格：没有票号，什么都不替它编。
         failed = str(await handle.submit("1/0", full_output=True))
         await runtime.submit(instance._accept, 1, CellRunning(failed, 2, started))
         await runtime.submit(instance._accept, 1, Notice("内存紧"))
@@ -166,6 +166,69 @@ async def test_the_page_of_a_cell_whose_output_never_got_written_says_so(tmp_pat
         assert await waiting.page_of(handle, 1) == (["In [1] · 输出还没写进历史"], False)
         assert await waiting.page_of(handle, 2) == (["In [2]"], False)
         assert await waiting.page_of(handle, 3) is None
+        assert await waiting.page_of(handle, 0) is None
+
+
+async def test_the_page_waits_for_the_recorder_to_write_the_output(tmp_path: Path) -> None:
+    library = _library(tmp_path / "history.sqlite", [(1, "x", None), (2, "x", [])])
+    async with _kernel(library) as (runtime, instance, handle):
+        await _ran(runtime, instance, handle, 1)
+        await _ran(runtime, instance, handle, 2)
+        page = None
+
+        async def draw() -> None:
+            nonlocal page
+            page = await waiting.page_of(handle, 1)
+
+        with anyio.fail_after(5):
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(draw)
+                # 停下来时它已经读过一次、没读到，正睡在两次读之间。
+                await anyio.wait_all_tasks_blocked()
+                with closing(sqlite3.connect(library)) as connection, connection:
+                    connection.execute("INSERT INTO output_history VALUES (1, 1, ?)", (json.dumps(["written\n"]),))
+        assert page == (["In [1]:\nwritten"], False)
+
+
+async def test_a_cell_run_inside_another_is_not_waited_for(tmp_path: Path) -> None:
+    # 它没有票，打印的都归外面那一格，历史里永远没有它的输出。
+    library = _library(tmp_path / "history.sqlite", [(1, "run_cell(…)", ["inner\n"]), (2, "inner", None)])
+    async with _kernel(library) as (runtime, instance, handle):
+        await _ran(runtime, instance, handle, 1)
+        with anyio.fail_after(waiting._WRITTEN_SECONDS / 2):
+            assert await waiting.page_of(handle, 2) == (["In [2] · 在另一格里执行的，它的输出在那一格里"], False)
+
+
+async def test_the_page_of_the_cell_in_the_slot_leaves_its_watches_out(tmp_path: Path) -> None:
+    library = _library(tmp_path / "history.sqlite", [(1, "x", [])])
+    async with _kernel(library) as (runtime, instance, handle):
+        ticket = await _ran(runtime, instance, handle, 1)
+        long_ago = datetime(2026, 12, 13, tzinfo=UTC)
+        await runtime.submit(instance._accept, 1, WatchStarted("train", None, False, long_ago, 1.0, False))
+        assert "⏰" in repr(await waiting.wait(handle, timeout=5))
+        assert (await waiting.page_of(handle, 1), ticket) == ((["In [1]"], False), "cell-1")
+
+
+async def test_a_cell_that_ends_and_is_covered_between_two_reads_is_drawn_ended(tmp_path: Path) -> None:
+    library = _library(tmp_path / "history.sqlite", [(1, "x", ["1\n"]), (2, "x", [])])
+    async with _kernel(library) as (runtime, instance, handle):
+        running = str(await handle.submit("x"))
+        await runtime.submit(instance._accept, 1, CellRunning(running, 1))
+
+        class Covering:
+            """读过历史以后、读槽位之前，这一格结束，下一格交了进来。"""
+
+            def __getattr__(self, name: str) -> Any:
+                return getattr(handle, name)
+
+            async def history(self, *args: int) -> object:
+                entries = await handle.history(*args)
+                if cast("list[dict[str, Any]]", entries)[0]["status"] == "running":
+                    await runtime.submit(instance._accept, 1, CellFinished(running, "ok", None))
+                    await handle.submit("later")
+                return entries
+
+        assert await waiting.page_of(cast("ObjectHandle[Any]", Covering()), 1) == (["In [1]:\n1"], False)
 
 
 async def test_a_ticket_with_a_range_is_refused(tmp_path: Path) -> None:
@@ -206,6 +269,11 @@ async def test_history_is_refused_while_there_is_no_life_to_read(tmp_path: Path)
         assert "kernel 正在重启" in await refused(handle)
         await handle.recycle()
         assert "kernel 正在回收" in await refused(handle)
+    # 还没就绪进程就没了：上一生的历史已经放下，新的一生没有历史。
+    async with _kernel(library) as (runtime, instance, handle):
+        await handle.restart()
+        await runtime.submit(instance._died, 2, "进程自己退出了，退出码 3")
+        assert "kernel 的进程已经退出" in await refused(handle)
 
 
 async def test_the_daemon_reads_the_life_it_runs(idle_kernel) -> None:

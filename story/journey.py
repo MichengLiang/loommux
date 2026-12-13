@@ -177,12 +177,21 @@ async def act_2_kernels(bench: Workbench, daemon: ObjectHandle[Any], work: str) 
         tell(f"放进一个不在的组：{refused}；被拒的申请不占号")
     else:
         raise AssertionError("组不在，应当被拒绝")
-    astray = await bench.client.get(await daemon.create("astray", cwd=str(Path(work) / "nowhere")))
+    try:
+        await daemon.create("迷路的", cwd=str(Path(work) / "nowhere"))
+    except loommux.NoDirectoryError as refused:
+        tell(f"工作目录写错了：{refused}；同样不占号")
+    else:
+        raise AssertionError("目录不在，应当被拒绝")
+    locked = Path(work) / "locked"
+    locked.mkdir(mode=0o000)
+    astray = await bench.client.get(await daemon.create("astray", cwd=str(locked)))
     assert astray.descriptor.object_id == "3", astray.descriptor.object_id
     woke = await loommux.wait(astray, lambda state: state["status"] == "failed", timeout=30, silence=30)
-    assert woke.reason == "reached" and "nowhere" in woke.state["error"], woke
-    tell(f"工作目录不存在的 kernel：{woke.state['status']}，{woke.state['error'][:60]}…")
+    assert woke.reason == "reached" and "locked" in woke.state["error"], woke
+    tell(f"工作目录进不去的 kernel：{woke.state['status']}，{woke.state['error'][:60]}…")
     await astray.recycle()
+    locked.rmdir()
     return build, train
 
 

@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict
 
-from annotated_types import Ge
+from annotated_types import Ge, Le
 from hypermorph import Description, Title
 
 from loommux.contract.names import root_of, within
@@ -27,16 +27,20 @@ Running = Literal["exclude", "include", "only"]
 Group = Literal["declared", "undeclared"]
 
 
+# 上界是一年：再长就等于不自动收；放任它，过期的那一刻会算到 datetime 装不下，回收器抛错，守护者随之退出，各台 kernel 都没了。
+type Minutes = Annotated[int, Ge(1), Le(365 * 24 * 60)]
+
+
 class Filter(TypedDict):
     """一个筛选：最后操作超过多少分钟，离开超过多少分钟，在跑的怎样对待。正在回收的不论怎样写都不选：它已经在收了。"""
 
     idle_minutes: Annotated[
-        Annotated[int, Ge(1)] | None,
+        Minutes | None,
         Title("最后操作超过（分钟）"),
         Description("最后一次被使用者操作以来过了这么多分钟；空着是不按它筛"),
     ]
     away_minutes: Annotated[
-        Annotated[int, Ge(1)] | None,
+        Minutes | None,
         Title("离开超过（分钟）"),
         Description("此刻这一家没人按住，离最晚一次见到人过了这么多分钟；只对有声明的一组；空着是不按它筛"),
     ]

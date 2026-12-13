@@ -100,8 +100,8 @@ CATALOG: dict[str, Event] = {
             "kernel.create_refused",
             INFO,
             "申请被拒",
-            ("parent", "reason", "door"),
-            {"reason": ("no_parent",)},
+            ("parent", "cwd", "reason", "door"),
+            {"reason": ("no_parent", "no_directory")},
         ),
         # 每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生；按下重启的那一刻另记 kernel.restarted，它带着门。
         Event("kernel.launched", INFO, "拉起", ("kernel", "launch", "pid", "python", "ipython", "seconds")),

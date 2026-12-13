@@ -29,6 +29,14 @@ type Item = str | Picture
 # 服务每隔这么多格巡检一次：学体征的平安报，按格数而不按钟表，20 也是它的默认间隔（:ref:`约定与安灯：活过了等待的监视`）。
 PATROL_EVERY = 20
 
+# 这几种状态没有输出可画，一行说完。没有状态的是历史里有号而没有票的一格：一格里再执行的一格（``run_cell(…, store_history=True)``），
+# 它打印的都归外面那一格。
+_OUTPUTLESS = {
+    "queued": "排队，还没开始执行",
+    "aborted": "没有执行，kernel 中止了它",
+    None: "在另一格里执行的，它的输出在那一格里",
+}
+
 # 一段输出换成提示语时告诉谁：它在哪里（``In [3]``、``watch test``）、登记它的票号、有多少 token。
 type Omitting = Callable[[str, str | None, int], None]
 
@@ -47,8 +55,8 @@ class Wakeup:
     （``slot="glance"``）；环境的话属于格子，不在这一页上。
 
     ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
-    那一格（``entry``），照交它时说的 ``full_output`` 交付，取不回时如实说；这时状态里的环境的话属于后来的那一格，不在
-    这一页上。槽位是空的（重启以后新一生就绪时清空），说它随重启丢了；``look`` 的那一页同样认得自己的票。
+    那一格（``entry``），与它还在槽位上时画得一样，连同它自己的环境的话，第一行末尾多说一句之后交进来的是哪一格；取不回时
+    如实说。槽位是空的（重启以后新一生就绪时清空），说它随重启丢了；``look`` 的那一页同样认得自己的票。
 
     ``cell`` 等监视（``watches``：点名的那几个，没点名时是这一格登记的全部）时，这一格之后为每个画一段，照它登记时说的
     ``full_output`` 交付；点名的这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait``
@@ -64,8 +72,6 @@ class Wakeup:
     state: State
     slot: Literal["cell", "glance"] = "cell"
     ticket: str | None = None
-    # 取回的那一格已经不在槽位上，槽位上的 full_output 是后来那一格的；交它的人说过的，只有 cell() 自己记得。
-    full_output: bool = False
     entry: Mapping[str, Any] | None = None
     watches: tuple[str, ...] = ()
     # 这次等待的静默闹钟：静默醒来时那一页说“多久没有新输出”。
@@ -91,7 +97,9 @@ class Wakeup:
 
     @property
     def notices(self) -> list[str]:
-        """环境在最近一格说的话。"""
+        """环境在这一页画的那一格说的话：最近一格的，或从历史里取回的那一格自己的。"""
+        if self.overtaken_by is not None:
+            return [] if self.entry is None else list(self.entry["notices"] or ())
         return list(self.state.get("notices") or ())
 
     @property
@@ -163,7 +171,7 @@ class Wakeup:
             lines = _appended(lines, "kernel 已被回收")
         # 环境的话不随输出省略：输出换成提示语时，越线的那一句往往正属于那一格（loommux 0.4 为同一个原因给 notice 单独一条
         # 通道）。信封放在最后，读的人分得清哪些是这一格打的、哪些是环境说的；它的上界由 kernel 对象守着。
-        if self.slot == "cell" and self.overtaken_by is None and (envelope := self._envelope(pictures)):
+        if self.slot == "cell" and (envelope := self._envelope(pictures)):
             lines += ["<notice>", *envelope, "</notice>"]
         return lines
 
@@ -198,8 +206,11 @@ class Wakeup:
     def _envelope(self, pictures: bool) -> list[Item]:
         """信封里的几样：环境的话，与本子的话（:ref:`约定与安灯：活过了等待的监视`）。
 
-        环境的话、信与巡检属于最近一格，只在画它的那一页上；⏰ 是此刻的事实，``wait`` 点名监视的那一页上同样亮。"""
+        环境的话跟着画的那一格；信与巡检属于最近一格，只在画它的那一页上；⏰ 是此刻的事实，``wait`` 点名监视的那一页上同样亮，
+        后来那一格的那一页上也会亮，所以取回的那一页上不画。"""
 
+        if self.overtaken_by is not None:
+            return [*self.notices]
         own = self._own()
         if own is None:
             return self._lamps(None)
@@ -291,10 +302,8 @@ class Wakeup:
         """一格、一眼或一个监视的一段：第一行是它的全部元信息，下面是它的输出。"""
 
         status = item["status"]
-        if status == "queued":
-            return [f"{coordinate} · 排队，还没开始执行"]
-        if status == "aborted":
-            return [f"{coordinate} · 没有执行，kernel 中止了它"]
+        if (said := _OUTPUTLESS.get(status)) is not None:
+            return [f"{coordinate} · {said}"]
         head = [coordinate]
         if (took := self._took(item)) is not None:
             head.append(took)
@@ -377,7 +386,7 @@ class Wakeup:
                 return "kernel 空闲，这一生还没交过格子"
 
     def _recalled(self, later: str, pictures: bool) -> list[Item]:
-        """被后来的格子占了槽位时，从这一生的历史里取回的那一格；历史库不按格记时间，这一段不写耗时。"""
+        """被后来的格子占了槽位时，从这一生的历史里取回的那一格：照它还在槽位上时画，第一行末尾说之后交进来的是哪一格。"""
 
         current = self.state["cell"]
         after = later if current["number"] is None else f"In [{current['number']}]"
@@ -385,17 +394,8 @@ class Wakeup:
             # 取不回的有两种：这一生已经结束（重启、回收），或这一格没有执行（被中止）；两种都不在这一生的历史里。
             return [f"{self.ticket} · 已被 {after} 覆盖，不在这一生的历史里，取不回"]
         number = self.entry["number"]
-        if self.entry["output"] is None:
-            return [f"In [{number}]（取自历史，输出还没写下；之后 {after} 已交进来）"]
-        omitted = partial(delivery.omitted_cell, number=number)
-        body = _delivered(
-            self.entry["output"],
-            full_output=self.full_output,
-            omitted=omitted,
-            pictures=pictures,
-            omitting=partial(self.omitting, f"In [{number}]", self.ticket),
-        )
-        return _section([f"In [{number}]（取自历史；之后 {after} 已交进来）"], body)
+        section = self._section(f"In [{number}]", self.entry, partial(delivery.omitted_cell, number=number), pictures)
+        return _appended(section, f"之后 {after} 已交进来")
 
 
 def redrawn(state: State, at: datetime) -> tuple[list[str | Picture], bool]:

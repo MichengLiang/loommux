@@ -173,3 +173,11 @@ async def test_an_interrupt_in_an_opening_hook_ends_the_cell_before_its_code(tmp
         # 原文照常进历史，格子号照常推进。核对的这一格里也写着记号：先开门，钩子不再停它。
         door.open()
         assert (await loommux.cell(build, f"print(In[{cell['number']}].rstrip() == {source!r})")).output == "True\n"
+
+
+async def test_input_ends_the_cell_instead_of_waiting_for_a_keyboard(idle_kernel) -> None:
+    # 没有一扇门送得进键盘输入：不拒绝的话，这一格永远在跑。
+    async with idle_kernel() as build:
+        woke = await loommux.cell(build, "input('名字？')", timeout=20, silence=20)
+        assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
+        assert "StdinNotImplementedError" in woke.state["cell"]["error"], woke

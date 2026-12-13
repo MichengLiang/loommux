@@ -28,7 +28,7 @@ from loommux.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
 from loommux.contract.refusals import AwayUndeclaredError, NotAKernelError, TimelessPolicyError
 from loommux.keeper.application import _is_kernel
 from loommux.keeper.board import Board, summary_of
-from loommux.keeper.daemon_object import Daemon
+from loommux.keeper.daemon_object import Daemon, checked_policy
 from loommux.keeper.kernel import Kernel
 from loommux.keeper.presence import Arrived, Left, Presence
 from loommux.keeper.recycling import _recycle, recycle_idle
@@ -169,6 +169,23 @@ async def test_a_policy_without_time_is_refused() -> None:
             check_parent=lambda parent: None,
             recycle_when={"undeclared": Filter(idle_minutes=None, away_minutes=None, running="include")},
         )
+
+
+async def test_minutes_beyond_a_year_are_refused_before_they_overflow() -> None:
+    # 到期的那一刻装不进 datetime，回收器抛错，守护者随之退出：存不下来才算守住。
+    huge = Filter(idle_minutes=99_999_999_999, away_minutes=None, running="exclude")
+    async with keeper(None) as (_runtime, _kernels, client):
+        daemon = await client.get(DAEMON_ID)
+        board = await client.get(BOARD_ID)
+        with pytest.raises(PublicValueError):
+            await daemon.set_recycle_when("undeclared", huge)
+        with pytest.raises(PublicValueError):
+            await board.select("undeclared", huge)
+        year = Filter(idle_minutes=365 * 24 * 60, away_minutes=None, running="exclude")
+        await daemon.set_recycle_when("undeclared", year)
+        assert await board.select("undeclared", year) == []
+    with pytest.raises(ValueError, match="less than or equal to"):
+        checked_policy({"undeclared": huge})
 
 
 async def test_minutes_below_one_are_refused_on_every_path() -> None:

@@ -83,28 +83,29 @@ class Kernels:
         立即返回，kernel 这时在启动中：``await loommux.wait(handle)`` 等它启动好，再交格子。
 
         :param description: 这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。
-        :param cwd: 它的工作目录；省略时取这个 kernel 此刻的工作目录，相对路径也按它解析。在 kernel 里写下的路径说的是
+        :param cwd: 它的工作目录，开头的 ``~`` 是家目录；省略时取这个 kernel 此刻的工作目录，相对路径也按它解析。在 kernel 里写下的路径说的是
             这个 kernel 所在的地方，守护者的工作目录对它没有意义。
         :param parent: 放进哪个 kernel 的组，写它的号；放进自己的组写 ``parent=Kernels.id``。孩子的号在它名下另起，那个
             kernel 被回收时它随之回收。不给就是顶层的，不随这个 kernel 回收。
         :raises NoParentError: 没有这个号的 kernel，或它正在回收。
+        :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
         :raises RuntimeError: 守护者没有交出地址。
         """
 
         import anyio
 
-        directory = str(await anyio.Path(os.getcwd() if cwd is None else cwd).resolve())
+        directory = str(await (await anyio.Path(os.getcwd() if cwd is None else cwd).expanduser()).resolve())
         daemon = await self.get(DAEMON_ID)
         from hypermorph.clients.errors import RemoteCommandError, restore_error
 
         try:
             identity = cast("str", await daemon.create(description, cwd=directory, parent=parent))
         except RemoteCommandError as refused:
-            # 通用的句柄把守护者的公开异常交成 RemoteCommandError；照共享的类型还原它，组不在就是 NoParentError。在这里才
+            # 通用的句柄把守护者的公开异常交成 RemoteCommandError；照共享的类型还原它，组不在就是 NoParentError，目录不在就是 NoDirectoryError。在这里才
             # 导入守护者一侧的模块：只有被拒的这一刻要它。
-            from loommux.contract.refusals import NoParentError
+            from loommux.contract.refusals import NoDirectoryError, NoParentError
 
-            restored = restore_error(refused, (NoParentError,))
+            restored = restore_error(refused, (NoParentError, NoDirectoryError))
             if restored is refused:
                 raise
             raise restored from refused
