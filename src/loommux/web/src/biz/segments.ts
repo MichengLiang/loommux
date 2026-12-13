@@ -87,3 +87,28 @@ export function tail(parts: readonly Segment[], count: number): Segment[] {
   }
   return kept
 }
+
+/** 从第 count 行后面切成两半：照终端的原文数行，一张图算它占位符的那一行。 */
+export function cut(parts: readonly Segment[], count: number): [Segment[], Segment[]] {
+  let left = count
+  for (const [index, part] of parts.entries()) {
+    if (left === 0) return [parts.slice(0, index), parts.slice(index)]
+    if (typeof part !== 'string') {
+      left -= 1
+      continue
+    }
+    let at = 0
+    while (left > 0) {
+      const end = part.indexOf('\n', at)
+      if (end < 0) break
+      at = end + 1
+      left -= 1
+    }
+    if (left === 0 && at < part.length)
+      return [
+        [...parts.slice(0, index), part.slice(0, at)],
+        [part.slice(at), ...parts.slice(index + 1)],
+      ]
+  }
+  return [[...parts], []]
+}

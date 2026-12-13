@@ -7,11 +7,10 @@
     "src/components/reui/**",
     "src/components/live/**",
     "src/pages/_template/**",
-    // 壳与设置页整套拷来，log-view 是 showhouse 的一样做法：随来源整体替换，用哪些由页面挑。
+    // 壳与设置页整套拷来：随来源整体替换，用哪些由页面挑。
     "src/shell/**",
     "src/settings/**",
     "src/pages/settings/**",
-    "src/biz/log-view.tsx",
   ],
   "ignoreIssues": {
     "src/components/ui/**": ["exports", "types"],

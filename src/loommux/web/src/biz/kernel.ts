@@ -37,6 +37,26 @@ export interface Entry {
   output: Segment[] | null
 }
 
+/** 目录里的一行（keeper/state.py 的 Line）：一格，不带输出。 */
+export interface Line {
+  number: number
+  ticket: string | null
+  status: string | null
+  started: string | null
+  finished: string | null
+  /** 代码里格子头以后第一行有字的。 */
+  head: string
+}
+
+/** 同 contract/header.py 的 head：最近一格照槽位画，它那一行的代码由页面取，两处取的要是同一行。 */
+export function firstLine(source: string): string {
+  const lines = source
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+  return (/^%%loommux(\s|$)/.test(lines[0] ?? '') ? lines[1] : lines[0])?.slice(0, 120) ?? ''
+}
+
 export interface Watch {
   status: string
   /** 一串分段，同最近一格的输出。 */
@@ -44,6 +64,8 @@ export interface Watch {
   error: string | null
   ticket: string | null
   full_output: boolean
+  started: string | null
+  finished: string | null
 }
 
 /** 目录里的 kernel，按组排：守护者与看板也住在同一个目录里，按类名认出 kernel。 */

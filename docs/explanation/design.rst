@@ -195,6 +195,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
 * :doc:`history`：被覆盖的格子去了哪里，``Outputs`` 怎样读它。
 * :doc:`waiting`：观察者怎样等，醒来那一页画什么、上界加在哪里，格子头。
 * :doc:`doors`：隔着网络的读者经门上的路由、页面与命令行拿到同一页。
+* :doc:`pages`：人在浏览器里：一眼看完各台 kernel，走进去看一台。
 * :doc:`mcp`：只会说 MCP 的 Agent，会话记得自己的默认。
 * :doc:`kernels`：在 kernel 里领别的 kernel。
 * :doc:`recycling`：给管理员：看板、最后操作、在场与组，回收没人用的。

@@ -113,9 +113,7 @@ export default function Page() {
       <PageHeader />
       <PageBody className="space-y-6">
         {ids.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            还没有 kernel：先在“kernel 们”里申请一个。
-          </p>
+          <p className="text-muted-foreground text-sm">还没有 kernel：先在“Kernel”里申请一个。</p>
         ) : (
           <Compose
             ids={ids}

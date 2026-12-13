@@ -1,5 +1,5 @@
 /*
- * kernel 们：看板，与每个 kernel 的此刻。人在这里看原文（整段，自己会滚）；Agent 读到的是哪一页，在“Agent 视角”。
+ * Kernel：看板，与每个 kernel 的此刻。人在这里看原文（整段，自己会滚）；Agent 读到的是哪一页，在“Agent 视角”。
  */
 import { useLive } from '@/components/live/use-live'
 import { LayoutGroup } from 'motion/react'

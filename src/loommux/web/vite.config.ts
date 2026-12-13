@@ -26,6 +26,8 @@ export default defineConfig({
       '/objects': DAEMON,
       '/commands': DAEMON,
       '/kernels': DAEMON,
+      // 页面上的地址相对于它自己（document.baseURI），开发时它在 base 之下，构建后由门在根上发出。
+      '/assets/kernels': { target: DAEMON, rewrite: (path) => path.replace(/^\/assets/, '') },
     },
     fs: {
       allow: [searchForWorkspaceRoot(local('.')), realpathSync(local('./hypermorph'))],

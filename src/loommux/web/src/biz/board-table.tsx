@@ -222,8 +222,13 @@ function Rows({
             title={`${id} ${row.description}`}
             style={{ paddingLeft: `${0.5 + depthOf(id) * 1.25}rem` }}
           >
-            <span className="font-mono tabular-nums">{id}</span>{' '}
-            <span className="ml-1">{row.description}</span>
+            <a
+              href={`#/kernels/${encodeURIComponent(id)}`}
+              className="underline-offset-4 hover:underline"
+            >
+              <span className="font-mono tabular-nums">{id}</span>{' '}
+              <span className="ml-1">{row.description}</span>
+            </a>
           </TableCell>
           <TableCell>
             <Status row={row} shape={shape} />

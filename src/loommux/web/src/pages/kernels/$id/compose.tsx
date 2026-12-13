@@ -1,0 +1,146 @@
+/*
+ * 写一格：这台 kernel 的又一个键盘，一直在最下面。运行是对象的 submit，看一眼是 look，不经门里的等待：结果本来就在这一页上长
+ * 出来。能不能交由守卫说，页面不另判；它的原话写在按钮左边留好的位置上。
+ */
+import type { CommandView } from '@hypermorph/view'
+import { type KeyboardEvent, useId, useState } from 'react'
+
+import { CodeInput } from '@/components/live/code-input'
+import type { Live } from '@/components/live/use-live'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+
+import { commandOf } from './use-kernel'
+
+const PYTHON = { name: 'python' }
+const ignore = () => {}
+
+/** 草稿按 kernel 各留一份，活在这个标签页里：刷新、去别处再回来都在，关掉标签页就清掉。 */
+function useDraft(id: string) {
+  const key = `loommux:draft:${id}`
+  const [draft, setDraft] = useState(() => {
+    try {
+      return sessionStorage.getItem(key) ?? ''
+    } catch {
+      return ''
+    }
+  })
+  const put = (next: string) => {
+    setDraft(next)
+    try {
+      sessionStorage.setItem(key, next)
+    } catch {
+      // 隐私模式下会抛；草稿活在这一屏里也够用。
+    }
+  }
+  return [draft, put] as const
+}
+
+function useCompose(id: string, live: Live, onSent: (kind: 'submit' | 'look') => void) {
+  const [draft, setDraft] = useDraft(id)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  const submit = commandOf(live, 'submit')
+  const look = commandOf(live, 'look')
+  const send = async (command: CommandView | undefined) => {
+    if (command === undefined || sending || draft.trim() === '') return
+    if (command.unavailable !== null) return setRefusal(command.unavailable)
+    setSending(true)
+    const outcome = await live.invoke(command, { source: draft })
+    setSending(false)
+    if (!outcome.ok) return setRefusal(outcome.message)
+    setRefusal(null)
+    // 交出去的一格在列表里找得到；看一眼常要接着再看，字留着。
+    if (command === submit) setDraft('')
+    onSent(command === submit ? 'submit' : 'look')
+  }
+  const edit = (text: string) => {
+    setDraft(text)
+    setRefusal(null)
+  }
+  return { draft, edit, refusal, sending, submit, look, send }
+}
+
+/** 按钮左边那一行：刚才为什么没交成，此刻为什么不能运行，都没有时写怎样运行。它一直占着这一行，字换了别的不动。 */
+function Said({ refusal, reason }: { refusal: string | null; reason: string | null }) {
+  const words = refusal ?? reason ?? 'Ctrl + Enter 运行'
+  return (
+    <output
+      title={words}
+      className={`min-w-0 flex-1 truncate text-sm ${refusal === null ? 'text-muted-foreground' : 'text-destructive-foreground'}`}
+    >
+      {words}
+    </output>
+  )
+}
+
+/** 编辑器只把 Ctrl 加 Enter 交给表单；笔记本里 Shift 加 Enter 也是运行，在它换行之前截下。 */
+function runOnShiftEnter(event: KeyboardEvent<HTMLFormElement>) {
+  if (event.key !== 'Enter' || !event.shiftKey || event.nativeEvent.isComposing) return
+  event.preventDefault()
+  event.stopPropagation()
+  event.currentTarget.requestSubmit()
+}
+
+/** 按不了的用 aria-disabled：按下去说得出为什么，焦点也不会因为它忽然没了。 */
+const off = (command: CommandView | undefined, sending: boolean) =>
+  sending || command?.available === false || undefined
+
+export function Compose({
+  id,
+  live,
+  onSent,
+}: {
+  id: string
+  live: Live
+  onSent: (kind: 'submit' | 'look') => void
+}) {
+  const field = useId()
+  const label = useId()
+  const { draft, edit, refusal, sending, submit, look, send } = useCompose(id, live, onSent)
+  const shape = submit?.parameters[0]?.shape
+  if (shape === undefined) return null
+  return (
+    <form
+      aria-label="写一格"
+      className="shrink-0 space-y-2 [&_.cm-content]:min-h-9! [&_.cm-editor]:max-h-[30svh]!"
+      onKeyDownCapture={runOnShiftEnter}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void send(submit)
+      }}
+    >
+      <Label id={label} htmlFor={field} className="sr-only">
+        代码
+      </Label>
+      <CodeInput
+        id={field}
+        shape={{ ...shape, examples: ['写一格…'] }}
+        value={draft}
+        onChange={(value) => edit(typeof value === 'string' ? value : '')}
+        onBlur={ignore}
+        inputRef={ignore}
+        required={false}
+        error={null}
+        described={{ 'aria-labelledby': label }}
+        mark={PYTHON}
+      />
+      <div className="flex items-center gap-2">
+        <Said refusal={refusal} reason={submit?.unavailable ?? null} />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          title={look?.unavailable ?? '不进历史，kernel 忙着也能看'}
+          aria-disabled={off(look, sending)}
+          onClick={() => void send(look)}
+        >
+          看一眼
+        </Button>
+        <Button type="submit" size="sm" aria-disabled={off(submit, sending)}>
+          运行
+        </Button>
+      </div>
+    </form>
+  )
+}
