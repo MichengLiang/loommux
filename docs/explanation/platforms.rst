@@ -185,6 +185,7 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
   别的工具：argv 原样，就绪以后边界立刻认得出，拉起失败时没有另一个工具的原话。
 * 等退出：kqueue 登记 ``KQ_FILTER_PROC`` 与 ``KQ_NOTE_EXIT``，kqueue 的描述符本身可以等，只看不收。
 * 工作目录：psutil。
+* 连进来的是谁：原文一次读完全机的 TCP 连接，macOS 上那要 root，所以逐个进程问它自己的连接。
 * 拉起时的环境：``sysctl`` 的 ``KERN_PROCARGS2``，以标准库的 ctypes 读，与 ``/proc/self/environ`` 是同一样东西。venv 的 ``bin/python`` 在
   macOS 上是启动器，带着 ``__PYVENV_LAUNCHER__`` 与 ``__CF_USER_TEXT_ENCODING`` exec 真解释器，读到的环境里有这两项（CI 实测）；kernel 只取
   颜色那四项，不受影响。

@@ -6,6 +6,7 @@
 """
 
 import inspect
+import os
 import platform
 import re
 import sys
@@ -283,7 +284,9 @@ async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path:
             assert not (await _call(first, "use", create=True, description="b", cwd=str(tmp_path)))[0]
             # 两个会话把同一台设成默认：没有什么可限制，各按各的。
             assert not (await _call(second, "use", kernel="2"))[0]
-            await _attendees(client, lambda kernels: _held(kernels, "2") == 2 and _held(kernels, "1") == 0)
+            both = await _attendees(client, lambda kernels: _held(kernels, "2") == 2 and _held(kernels, "1") == 0)
+            # 两个会话在同一个进程里（就是跑测试的这个），宿主只记一次。
+            assert both["2"]["hosts"] == [os.getpid()] and both["1"]["hosts"] == []
             # 换默认：松开旧的、按住新的，什么都不回收。
             assert not (await _call(first, "use", kernel="1"))[0]
             await _attendees(client, lambda kernels: _held(kernels, "1") == 1 and _held(kernels, "2") == 1)
@@ -293,7 +296,7 @@ async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path:
             await _attendees(client, lambda kernels: _held(kernels, "1") == 1)
         # 会话断开，流随之合上，按住松开；默认的那一台照常在。
         kernels = await _attendees(client, lambda kernels: _held(kernels, "1") == 0 and _held(kernels, "2") == 0)
-        assert set(kernels) >= {"1", "2"}
+        assert set(kernels) >= {"1", "2"} and kernels["1"]["hosts"] == kernels["2"]["hosts"] == []
 
 
 async def test_a_recycled_default_is_not_held_again_and_a_gone_default_holds_nothing(tmp_path: Path, daemon) -> None:

@@ -29,15 +29,21 @@ class Seen(TypedDict):
     """一个声明过在场的 kernel：此刻按住的有几处，最近一次见到人的时刻。"""
 
     attendees: Annotated[int, Title("按住"), Description("此刻开着的按住连接数"), Ge(0)]
+    hosts: Annotated[
+        list[int],
+        Title("宿主"),
+        Description("此刻按住它的是本机上哪几个进程（MCP 会话的宿主，例如一个 Claude Code）；认不出的、attend 按住的不在里面"),
+    ]
     last_seen: Annotated[datetime, Title("最后见到"), Description("最近一次点一下、按住开始或结束的时刻")]
 
 
 @dataclass(frozen=True)
 class Arrived:
-    """门：一条按住的连接开始了。记号由门为这一条连接取，走的时候凭它摘掉。"""
+    """门：一条按住的连接开始了。记号由门为这一条连接取，走的时候凭它摘掉；``host`` 是连着的那个进程，认不出时为 None。"""
 
     kernel: str
     token: str
+    host: int | None = None
 
 
 @dataclass(frozen=True)
@@ -64,7 +70,8 @@ class Presence(LiveObject):
         # 应用交来的：这个号此刻是不是开着、不在回收的 kernel。在命令里同步地问，刚申请的 kernel 马上就认得。号不再发给
         # 别人，所以声明只按号记，不必记是哪一生（:ref:`号与描述：号不变，描述可改`）。
         self._is_kernel = is_kernel
-        self._holds: dict[str, set[str]] = {}
+        # kernel → 记号 → 宿主的进程号。
+        self._holds: dict[str, dict[str, int | None]] = {}
 
     @modifies("kernels")
     def heartbeat(self, kernel: Annotated[str, MinLen(1), Title("kernel")]) -> None:
@@ -87,13 +94,13 @@ class Presence(LiveObject):
 
         del sender
         match message:
-            case Arrived(kernel=kernel, token=token):
+            case Arrived(kernel=kernel, token=token, host=host):
                 if self._is_kernel(kernel):
-                    self._holds.setdefault(kernel, set()).add(token)
+                    self._holds.setdefault(kernel, {})[token] = host
                     self._mark(kernel)
             case Left(kernel=kernel, token=token):
-                if token in self._holds.get(kernel, set()):
-                    self._holds[kernel].discard(token)
+                if token in self._holds.get(kernel, {}):
+                    del self._holds[kernel][token]
                     self._mark(kernel)
 
     def _directory(self, current: Sequence[ObjectDescriptor]) -> None:
@@ -108,7 +115,9 @@ class Presence(LiveObject):
             self._forget(kernel)
 
     def _mark(self, kernel: str) -> None:
-        self.kernels[kernel] = Seen(attendees=len(self._holds.get(kernel, ())), last_seen=wall_clock())
+        holds = self._holds.get(kernel, {})
+        hosts = sorted({host for host in holds.values() if host is not None})
+        self.kernels[kernel] = Seen(attendees=len(holds), hosts=hosts, last_seen=wall_clock())
 
     def _forget(self, kernel: str) -> None:
         self._holds.pop(kernel, None)

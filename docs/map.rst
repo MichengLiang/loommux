@@ -172,7 +172,7 @@
 ``sessions.py`` [M]
    :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
    :A: SESSION_HEADER, Sessions, ObserveSessions
-   :R: → contract/logs.py, attendance.py
+   :R: → contract/logs.py, attendance.py, hosts.py
    :R: ← door.py, tools.py, test_mcp.py
    :S: ``-``
 
@@ -406,6 +406,13 @@
    :R: ← application.py, supervision.py, test_readings.py
    :S: ``-``
 
+``hosts.py`` [T]
+   :F: 宿主：连进来的是本机上的哪个进程（:ref:`在场：有人一直踩，就别收` 的“按住的是谁”）。
+   :A: ``-``
+   :R: → platforms/keeper.py
+   :R: ← sessions.py, test_presence.py
+   :S: ``-``
+
 ``recycling.py`` [T]
    :F: 自动回收：守护者里的一位客户端，照存下来的筛选（``daemon`` 的 ``recycle_when``，每组至多一条）用 ``recycle(seen=)`` 收。
    :A: ``-``
@@ -466,18 +473,18 @@
 
 ## src/loommux/platforms
 
+``platforms/keeper.py`` [S]
+   :F: 守护者进程向操作系统要的几样：接口，与选出本机的那一份。
+   :A: Boundary, Keeper, here
+   :R: → linux/keeper.py, macos/keeper.py, windows/keeper.py
+   :R: ← hosts.py, kernel.py, process.py, readings.py, supervision.py, serving.py
+   :S: ``-``
+
 ``platforms/in_kernel.py`` [T]
    :F: kernel 进程向操作系统要的几样：接口，与选出本机的那一份。
    :A: InKernel, here
    :R: → linux/in_kernel.py, macos/in_kernel.py, windows/in_kernel.py
    :R: ← environment.py, history.py, lifeline.py, in_kernel/logs.py, wakeup.py
-   :S: ``-``
-
-``platforms/keeper.py`` [T]
-   :F: 守护者进程向操作系统要的几样：接口，与选出本机的那一份。
-   :A: Boundary, Keeper, here
-   :R: → linux/keeper.py, macos/keeper.py, windows/keeper.py
-   :R: ← kernel.py, process.py, readings.py, supervision.py, serving.py
    :S: ``-``
 
 ``platforms/`` [T]
@@ -491,7 +498,7 @@
 
 ``linux/keeper.py`` [S]
    :F: Linux 上守护者向操作系统要的几样：原文。
-   :A: SCOPE, Scope, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, transport, hand_over, unstarted_reason, dump_stacks_on_request
+   :A: SCOPE, Scope, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, unstarted_reason, dump_stacks_on_request
    :R: → ``-``
    :R: ← platforms/keeper.py, macos/keeper.py, test_board.py, test_lifeline.py, test_readings.py, test_reaping.py
    :S: ``-``
@@ -521,7 +528,7 @@
 
 ``macos/keeper.py`` [S]
    :F: macOS 上守护者向操作系统要的几样：译本。
-   :A: ProcessGroup, enclose, boundary_of, settled, exit_descriptor, cwd, unstarted_reason
+   :A: ProcessGroup, enclose, boundary_of, settled, exit_descriptor, cwd, client_at, unstarted_reason
    :R: → linux/keeper.py
    :R: ← platforms/keeper.py, test_keeper.py
    :S: ``-``
@@ -565,7 +572,7 @@
 
 ``windows/keeper.py`` [S]
    :F: Windows 上守护者向操作系统要的几样：留好的口。
-   :A: Job, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, transport, hand_over, unstarted_reason, dump_stacks_on_request
+   :A: Job, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, unstarted_reason, dump_stacks_on_request
    :R: → windows/
    :R: ← platforms/keeper.py
    :S: ``-``
@@ -803,10 +810,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_presence.py`` [T]
+``test_presence.py`` [S]
    :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的 kernel 的声明随之删去，新申请的号从没声明开始。
    :A: ``-``
-   :R: → names.py, attendance.py, application.py, kernel.py, presence.py
+   :R: → names.py, attendance.py, application.py, hosts.py, kernel.py, presence.py
    :R: ← ``-``
    :S: ``-``
 

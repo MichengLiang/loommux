@@ -17,6 +17,8 @@ import os
 from collections.abc import Sequence
 from pathlib import Path
 
+import psutil
+
 from loommux.platforms.windows import UNTRANSLATED
 
 
@@ -89,6 +91,15 @@ def cwd(pid: int) -> str | None:
     """读真解释器的工作目录，不是启动器的：kernel 的进程号是启动器的（psutil）。"""
 
     raise NotImplementedError(UNTRANSLATED)
+
+
+def client_at(host: str, port: int) -> int | None:
+    """全机的 TCP 连接一次读完（psutil；没有在 Windows 上跑过）。
+
+    不说还没有译本：它在 MCP 客户端开流时就被问到，那时还没有 kernel，抛出会连门一起弄坏。
+    """
+
+    return next((found.pid for found in psutil.net_connections("tcp") if found.laddr == (host, port)), None)
 
 
 def transport(directory: Path) -> dict[str, str]:

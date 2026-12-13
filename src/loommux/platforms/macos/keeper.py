@@ -150,6 +150,16 @@ def cwd(pid: int) -> str | None:
     return None
 
 
+def client_at(host: str, port: int) -> int | None:
+    """逐个进程问它的 TCP 连接：全机一次读完的那个接口在 macOS 上要 root，自己用户的进程逐个读不用。"""
+
+    for process in psutil.process_iter():
+        with contextlib.suppress(*_UNREADABLE):
+            if any(found.laddr == (host, port) for found in process.net_connections("tcp")):
+                return process.pid
+    return None
+
+
 def unstarted_reason() -> str | None:
     """拉起不经过别的工具，没有另一个工具的话。"""
 

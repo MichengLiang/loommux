@@ -589,7 +589,7 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
 
 * 点一下：公开命令 ``heartbeat(kernel)``；
 * 按住：门上的 ``POST /kernels/{kernel}/attend``（见“门”），连接开着算一处。门与守护者同一个进程，开始与结束各向在场簿投一条
-  进程内的消息（``Arrived(name, token)``、``Left(name, token)``，``Runtime.send``）；对象协议上没有它们。
+  进程内的消息（``Arrived(name, token, host)``、``Left(name, token)``，``Runtime.send``）；对象协议上没有它们。
 
 .. list-table:: 状态
    :header-rows: 1
@@ -600,7 +600,8 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
      - 含义
    * - ``kernels``
      - ``dict[str, Seen]``
-     - 每个声明过在场的 kernel 一条：``attendees``（按住：此刻开着的按住连接数）、``last_seen``（最后见到：最近一次点一下、
+     - 每个声明过在场的 kernel 一条：``attendees``（按住：此刻开着的按住连接数）、``hosts``（宿主：此刻按住它的 MCP 会话各在本机上哪个进程里，进程号从小到大，
+       同一个只记一次；认不出的与 ``attend`` 按住的不在里面）、``last_seen``（最后见到：最近一次点一下、
        按住开始或结束的墙上时刻）。没有那一条就是没人声明过：没有信号，不是人走了
 
 ``heartbeat(kernel: str) -> None``
@@ -1394,7 +1395,8 @@ kernel，几个会话把同一台设成默认也一样。一条在这个会话�
 按住：门在 ASGI 那一层看带 ``Mcp-Session-Id`` 的 ``GET``，回应以 ``200`` 与 ``text/event-stream`` 开始算一条流开，回应结束算合。
 这个会话有流开着、又有默认时，MCP 门按住默认的那一台，与 ``POST /kernels/{kernel}/attend`` 同一个动作（向在场簿投
 ``Arrived``、结束时投 ``Left``，见“门”）；换默认时松开旧的、按住新的，流都合上时松开，那一台开始回收或结束时按住随之结束，
-默认的那一台已经不在时不按。格子头写 ``--kernel`` 交给别的 kernel 不按住它。守护者收尾时先结束各个会话与它们的流，
+默认的那一台已经不在时不按。流开始的那一刻，门凭请求的对端地址认出对面是本机上的哪个进程，随 ``Arrived`` 报给在场簿；认不出时为
+None。格子头写 ``--kernel`` 交给别的 kernel 不按住它。守护者收尾时先结束各个会话与它们的流，
 松开全部按住，再收 kernel。
 
 

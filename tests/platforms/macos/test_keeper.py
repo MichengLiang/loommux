@@ -6,6 +6,7 @@
 import os
 import select
 import signal
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -122,6 +123,20 @@ def test_the_cpu_of_members_that_have_exited_stays_in_the_usage() -> None:
     finally:
         kernel.kill()
         kernel.wait()
+
+
+def test_client_at_names_the_process_behind_a_connection() -> None:
+    connect = "import socket, sys; s = socket.create_connection(('127.0.0.1', int(sys.argv[1]))); sys.stdin.read()"
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        server.settimeout(10)
+        child = subprocess.Popen([sys.executable, "-S", "-c", connect, str(server.getsockname()[1])], stdin=subprocess.PIPE)
+        try:
+            connection, (host, port) = server.accept()
+            with connection:
+                assert keeper.client_at(host, port) == child.pid
+        finally:
+            child.kill()
+            child.wait()
 
 
 def test_cwd_reads_where_the_process_is(tmp_path: Path) -> None:

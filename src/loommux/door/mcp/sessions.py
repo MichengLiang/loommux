@@ -21,6 +21,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from loommux.contract import logs
 from loommux.door.attendance import attending, until_gone
+from loommux.keeper.hosts import host_at
 
 SESSION_HEADER = "mcp-session-id"
 _log = logging.getLogger(__name__)
@@ -46,6 +47,8 @@ class _Session:
     # 这个会话此刻开着几条 GET 流、有几个请求在跑；都是 0 满 30 分钟，MCP 的会话管理丢掉它，门里这一条随之删。
     streams: int = 0
     requests: int = 0
+    # 对面的宿主进程：开流的那一刻凭对端地址认出，按住时一起报给在场簿；认不出时为 None。
+    host: int | None = None
     quiet_since: float = field(default_factory=time.monotonic)
     # 此刻替它按住的那一台，与结束这次按住的取消域。按住的那一台不在了，任务自己结束，这一项留着，免得流重开时再按。
     holding: tuple[str, anyio.CancelScope] | None = None
@@ -93,7 +96,7 @@ class Sessions:
             return
         scope = anyio.CancelScope()
         session.holding = (wanted, scope)
-        self.tasks.start_soon(_hold, self.runtime, wanted, scope)
+        self.tasks.start_soon(_hold, self.runtime, wanted, session.host, scope)
 
     async def forget_idle(self) -> None:
         """照 MCP 的会话管理丢掉会话的条件删门里的那一条：既没有请求在跑、也没有流开着，满 30 分钟。"""
@@ -108,7 +111,7 @@ class Sessions:
                     logs.event(_log, "mcp.session.forgotten", session=key, idle=round(now - session.quiet_since))
 
 
-async def _hold(runtime: Runtime, target: str, scope: anyio.CancelScope) -> None:
+async def _hold(runtime: Runtime, target: str, host: int | None, scope: anyio.CancelScope) -> None:
     """替一个会话按住默认的那一台，直到被取消（流合上、换了默认、守护者收尾）或那一台结束。"""
 
     with scope:
@@ -116,7 +119,7 @@ async def _hold(runtime: Runtime, target: str, scope: anyio.CancelScope) -> None
             runtime.describe(target)
         except ObjectNotFoundError:
             return
-        async with attending(runtime, target):
+        async with attending(runtime, target, host):
             await until_gone(runtime, target)
 
 
@@ -150,6 +153,8 @@ class ObserveSessions:
             nonlocal opened
             if scope["method"] == "GET" and not opened and _opens_event_stream(message):
                 opened = True
+                # 先认人，再算流开：按住从第一刻起就说得出是谁。
+                session.host = await host_at(scope.get("client"))
                 session.streams += 1
                 self.sessions.settle(session)
             await send(message)

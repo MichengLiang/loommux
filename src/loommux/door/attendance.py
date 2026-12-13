@@ -22,15 +22,15 @@ _log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def attending(runtime: Runtime, kernel: str) -> AsyncIterator[None]:
-    """在这一段里按住 ``kernel``：进入时投“来了一位”，离开时（正常结束、取消或出错）投“走了一位”。
+async def attending(runtime: Runtime, kernel: str, host: int | None = None) -> AsyncIterator[None]:
+    """在这一段里按住 ``kernel``：进入时投“来了一位”，离开时（正常结束、取消或出错）投“走了一位”。``host`` 是按住它的宿主进程。
 
     调用的一方先确认 ``kernel`` 是一个不在回收中的 kernel；在场簿按号记，号不复用。
     """
 
     # 每次按住一个自己的记号：走的时候只摘这一个，同一台上别人的按住不受这一位迟到的“走了”影响。
     token = uuid.uuid4().hex
-    runtime.send(PRESENCE_ID, Arrived(kernel, token))
+    runtime.send(PRESENCE_ID, Arrived(kernel, token, host))
     # 心跳不记，只记按住的开与合：复盘“为什么没被自动回收”看它。
     logs.event(_log, "presence.held", kernel=kernel)
     try:

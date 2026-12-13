@@ -18,6 +18,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import psutil
+
 # --scope 让 systemd-run 把自己放进 scope 再 exec 成 kernel，进程号不变；--collect 让 scope 空了就被收走，不论里面的进程怎样退出。
 SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect")
 
@@ -133,6 +135,12 @@ def cwd(pid: int) -> str | None:
         return os.readlink(f"/proc/{pid}/cwd")
     except OSError:
         return None
+
+
+def client_at(host: str, port: int) -> int | None:
+    """扫一遍全机的 TCP 连接，找本地那一端是这个地址的（一百来条连接时 4–6 毫秒，``spikes/01-sessionless-door``）；别的用户的读不到进程号。"""
+
+    return next((found.pid for found in psutil.net_connections("tcp") if found.laddr == (host, port)), None)
 
 
 def transport(directory: Path) -> dict[str, str]:
