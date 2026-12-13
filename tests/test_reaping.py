@@ -146,29 +146,26 @@ async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
         assert "bus" in woke.state["error"], woke.state["error"]
 
 
-@pytest.mark.parametrize("misread", ["daemon", "slice"], ids=["the-daemons-own-cgroup", "not-a-scope"])
-async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cgroup(
-    misread: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon
-) -> None:
-    """就绪以后读到的 cgroup 是守护者自己的、或不是一个 scope：这一生以 failed 结束，不记下它。
+def _misread_once(monkeypatch: pytest.MonkeyPatch, read_as: Path) -> None:
+    """kernel 那一侧的第一次读交回 ``read_as``，之后照真的读；守护者自己的总是真的（:ref:`会收进程的代码怎样测`）。"""
 
-    记下了，回收时的 cgroup.kill 收掉的就是守护者与它周围的一切。读数换成 tmp_path 下的假目录，守护者自己的 cgroup 也换成
-    假的：守卫失守时 cgroup.kill 写进假目录，不碰真的 cgroup。只换就绪时那一次，停下时照真的读，进程照常收掉。
-    """
-
-    own = tmp_path / "daemon.scope"
-    read_as = own if misread == "daemon" else tmp_path / "app.slice"
-    for directory in {own, read_as}:
-        directory.mkdir()
     real = linux._cgroup_of
     once = [read_as]
+    monkeypatch.setattr(linux, "_cgroup_of", lambda pid: once.pop() if once and pid != os.getpid() else real(pid))
 
-    def cgroup_of(pid: int) -> Path:
-        if pid == os.getpid():
-            return own
-        return once.pop() if once else real(pid)
 
-    monkeypatch.setattr(linux, "_cgroup_of", cgroup_of)
+async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cgroup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon
+) -> None:
+    """就绪以后读到的 cgroup 不是一个 scope：这一生以 failed 结束，不记下它。
+
+    记下了，回收时的 cgroup.kill 收掉的就是守护者与它周围的一切。读数换成 tmp_path 下的假目录：守卫失守时 cgroup.kill 写进
+    那里，不碰真的 cgroup。只换就绪时那一次，停下时照真的读，进程照常收掉。
+    """
+
+    read_as = tmp_path / "app.slice"
+    read_as.mkdir()
+    _misread_once(monkeypatch, read_as)
     async with daemon() as hosted:
         identity = (await hosted.runtime.submit(hosted.keeper.create, "misread", str(tmp_path))).value
         handle = await hosted.client.get(identity)
@@ -178,6 +175,40 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
     # scope 的描述是号与守护者的进程号：守护者就在这个测试进程里。
     await procfs.until(lambda: not procfs.scopes([procfs.label(identity, os.getpid())]), within=10)
     assert not (read_as / "cgroup.kill").exists()
+
+
+@pytest.mark.parametrize(
+    ("read_as", "its_own"),
+    [("daemon.scope", False), ("app.slice", False), ("kernel.scope", True)],
+    ids=["the-daemons-own-cgroup", "not-a-scope", "another-scope"],
+)
+def test_the_boundary_is_a_scope_other_than_the_daemons_own(read_as: str, its_own: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """两侧的读数都是假的：``boundary_of`` 只读、只交回一个值，这里没有进程，也没有人写 ``cgroup.kill``。"""
+
+    life, own = Path("/fake") / read_as, Path("/fake/daemon.scope")
+    kernel = os.getpid() + 1
+    monkeypatch.setattr(linux, "_cgroup_of", {kernel: life, os.getpid(): own}.__getitem__)
+    if its_own:
+        assert linux.boundary_of(kernel) == linux.Scope(life)
+    else:
+        with pytest.raises(RuntimeError, match="没有进它自己的 scope"):
+            linux.boundary_of(kernel)
+
+
+@pytest.mark.integration
+def test_misreading_the_kernel_never_lets_the_guard_hand_over_the_tests_own_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """loommux#032：守护者在 kernel 启动途中收尾时，读到的是测试进程自己的 scope；换过读数以后守卫照样拒绝它。
+
+    子进程与测试进程在同一个 cgroup 里，正对应还没搬进新 scope 的 kernel。只读：守卫失守时这里失败，不写 cgroup.kill。
+    """
+
+    _misread_once(monkeypatch, tmp_path / "app.slice")
+    with subprocess.Popen(["sleep", "60"]) as unmoved:
+        try:
+            assert linux.settled(unmoved.pid) is None  # 换掉的那一次
+            assert linux.settled(unmoved.pid) is None  # 真的读数，与真的“自己”比
+        finally:
+            unmoved.kill()
 
 
 # systemd-run 与 systemd 握手的窗口在 start() 开始后的几毫秒到几十毫秒之间，随机器快慢移动；按 4 毫秒一档扫过去

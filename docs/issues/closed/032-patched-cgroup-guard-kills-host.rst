@@ -35,3 +35,15 @@ systemd-run 还没把自己搬进新 scope 时，kernel 进程读到的是 pytes
   不让真实的 kernel 读数去和假的“自己”比。
 * 测试进程跑在一台 loommux kernel 里（scope 里）时，全量测试与门禁照样安全，不必另套一层 scope。
 * 守卫失守时 ``cgroup.kill`` 写不进真的 cgroup，这条测试原来的意图保留。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/032-patched-cgroup-guard-kills-host.rst``）
+
+测试守住两条（设计在 ``docs/explanation/testing.rst`` 的“会收进程的代码怎样测”）：起真 kernel 的那一条只换 kernel 一侧的第一次读数，守卫的“自己”总是真的；
+“读到的正是守护者自己的 cgroup”改由不起进程的单元测试直接问 ``boundary_of``。产品代码没有改。
+
+``tests/test_reaping.py``：``test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cgroup`` 去掉换掉“自己”的那一种；新增
+``test_the_boundary_is_a_scope_other_than_the_daemons_own``（三种读数）与
+``test_misreading_the_kernel_never_lets_the_guard_hand_over_the_tests_own_scope``（换过读数以后，对一个与测试进程同 scope 的子进程问守卫，只读）。
+贡献指南里“外面套一层 scope”那一段随之删去。
