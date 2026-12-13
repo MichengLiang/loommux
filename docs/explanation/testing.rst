@@ -207,7 +207,7 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 由测试的夹具交出地址，8 个 worker 并行。Python 的测试与旅程也一样写临时配置目录（``tests/support/configs.py``）：``serve`` 的值只从
 配置目录来，在项目里往上找，找到的是 loommux 自己那一份，开发时常开着它（听 8812；:doc:`config`）。
 它们原先共用一个守护者，看板的筛选、自动回收的策略、目录里排第一的 kernel 都是全局的，一条测试的结论取决于别的测试做过
-什么（``smoke.spec.ts`` 里有一条因此绕开的注释）；拆开以后翻出了一个被别的测试盖住的页面缺陷（loommux#006）。不取“每个
+什么（当时有一条为此写着绕开的注释）；拆开以后翻出了一个被别的测试盖住的页面缺陷（loommux#006）。不取“每个
 worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
 
 不取“``just check`` 里 docparts check 与页面检查同时跑”：页面检查的 ``vite build`` 写 ``src/loommux/browser``，源码包

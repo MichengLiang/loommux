@@ -1,134 +1,88 @@
 /*
- * Agent 视角右边的原文：只在槽位已经不认这一格时才问历史，取不到时说得出为什么。每条测试有自己的守护进程
- * （e2e/fixtures.ts）。
+ * 翻这一生的历史：最近一格读活对象，被后来的格子覆盖以后才按号去取（src/pages/kernels/$id/use-entry.ts）。每条测试有自己的
+ * 守护进程（e2e/fixtures.ts）。
  */
+import type { Page } from '@playwright/test'
+
+import { hold, kernel, submit } from './api.ts'
 import { expect, test } from './fixtures.ts'
 
-import { kernel, state, submit } from './api.ts'
-import { optionOf } from './locate.ts'
+const original = (page: Page) => page.getByRole('region', { name: '原文', exact: true })
+const cell = (page: Page, number: number) =>
+  page.getByRole('region', { name: `In [${number}]`, exact: true })
 
-test('原文：槽位还认这一格时不问历史、不轮询；槽位被后来的格子夺走才按票号取', async ({
+/** 页面向 history 要过什么；asking 说这一次怎样答，不给就照常去问守护者。 */
+async function watchHistory(page: Page, asking?: (values: object) => Promise<object | undefined>) {
+  const asked: object[] = []
+  await page.route('**/commands', async (route) => {
+    const { name, values } = route.request().postDataJSON() as { name?: string; values?: object }
+    if (name !== 'history') return route.continue()
+    asked.push(values ?? {})
+    const answer = await asking?.(values ?? {})
+    await (answer === undefined ? route.continue() : route.fulfill({ json: { value: [answer] } }))
+  })
+  return asked
+}
+
+test('停在最近一格时不问历史；它被覆盖、历史还在路上的那一段，正在看的一个字不变', async ({
   page,
   request,
 }) => {
-  const id = await kernel(request, 'quill')
-
-  const asked: Record<string, unknown>[] = []
-  await page.route('**/commands', async (route) => {
-    const body = JSON.parse(route.request().postData() ?? '{}') as {
-      name?: string
-      values?: Record<string, unknown>
-    }
-    if (body.name === 'history') asked.push(body.values ?? {})
-    await route.continue()
+  const id = await kernel(request, '覆盖')
+  await submit(request, id, 1, "print('留着')")
+  const gate = hold()
+  const asked = await watchHistory(page, async () => {
+    await gate.opened
+    return undefined
   })
-
-  await page.goto('/#/agent')
-  await page.getByRole('combobox', { name: 'kernel' }).click()
-  await optionOf(page, id).click()
-  await page.getByLabel('代码').fill("print('first')")
-  await page.getByRole('button', { name: '交一格并等' }).click()
-  await expect(page.getByLabel('那一页的正文')).toContainText('first', { timeout: 20_000 })
-  const original = page.getByRole('region', { name: '原文', exact: true })
-  await expect(original).toContainText('first')
-
-  /*
-    槽位还认这一格：原文就在手上，一次历史都不问，也就不轮询。“没有发过”只能看一段时间：轮询的缺陷只在这一秒里才现形，
-    又没有一个“已经决定不问了”的事实可以等。这一秒只会漏报（机器慢时轮询的间隔可能落在窗口之外），不会在没有缺陷时
-    失败（docs/explanation/testing.rst 的“判据只取决于被测的树”第 4 条）。
-  */
-  await page.waitForTimeout(1_000)
+  await page.goto(`/#/kernels/${id}?cell=1`)
+  await expect(original(page)).toContainText('留着')
+  const before = await cell(page, 1).textContent()
   expect(asked).toEqual([])
 
-  // 别人交了第二格，槽位不再认它：这才凭票号去取，取到的仍是刚才交的那一格。
-  await submit(request, id, 2, "print('second')")
-  await expect(original).toContainText('first')
-  await expect
-    .poll(async () => asked.filter((values) => values.ticket === 'cell-1').length, {
-      timeout: 20_000,
-    })
-    .toBeGreaterThan(0)
+  await submit(request, id, 2, "print('后来的')")
+  await expect.poll(() => asked).toEqual([{ first: 1, last: 1 }])
+  await expect(cell(page, 1)).toHaveAttribute('aria-busy', 'true')
+  expect(await cell(page, 1).textContent()).toBe(before)
+  gate.release()
+  await expect(cell(page, 1)).toHaveAttribute('aria-busy', 'false')
+  expect(await cell(page, 1).textContent()).toBe(before)
 })
 
-test('一眼被拒时右栏仍是上一眼：没有交回一页，就按敲的那条路读', async ({ page, request }) => {
-  const id = await kernel(request, 'squint')
-  // 槽位里先放一格：没有这一页时，按槽位读就会拿它冒充那一眼。
-  await submit(request, id, 1, "print('cell')")
-
-  await page.goto('/#/agent')
-  await page.getByRole('combobox', { name: 'kernel' }).click()
-  await optionOf(page, id).click()
-  await page.getByLabel('代码').fill('1 + 2')
-  await page.getByRole('button', { name: '看一眼并等' }).click()
-  const original = page.getByRole('region', { name: '原文', exact: true })
-  await expect(original).toContainText('look-1')
-
-  /*
-    重启之后 kernel 还在起：这一眼被门拒掉（409），没有交回一页，也就没有 Loommux-Slot。
-    那一刻右边读的仍是上一眼——问的是一眼就看上一眼，不是拿槽位里 cell-1 冒充。
-  */
-  await expect.poll(async () => (await state(request, id)).status, { timeout: 30_000 }).toBe('idle')
-  const restarted = await request.post(`/objects/${id}/commands/restart`, { data: {} })
-  expect(restarted.ok()).toBe(true)
-  await page.getByRole('button', { name: '看一眼并等' }).click()
-  await expect(page.getByRole('heading', { name: /HTTP 409/ })).toBeVisible({ timeout: 20_000 })
-  await expect(original).toContainText('look-1')
-  await expect(original).toContainText('1 行，2 字')
-  await expect(original).not.toContainText('cell-1')
+test('历史里一直没有写下它的输出：照实说没有写下，不说它没有输出', async ({ page, request }) => {
+  const id = await kernel(request, '没写下')
+  await submit(request, id, 1, "print('甲')")
+  await submit(request, id, 2, "print('乙')")
+  // 记录线程没赶上：守护者交回的那一格 output 是 null，再问也还是。
+  await watchHistory(page, async () => ({
+    number: 1,
+    ticket: 'cell-1',
+    status: 'ok',
+    error: null,
+    full_output: false,
+    started: null,
+    finished: null,
+    notices: [],
+    source: "print('甲')",
+    output: null,
+  }))
+  await page.goto(`/#/kernels/${id}?cell=1`)
+  await expect(cell(page, 1)).toContainText('历史里还没有写下这一格的输出', { timeout: 20_000 })
 })
 
-test('历史里一再没有写下的输出：说历史里还没有写下，不拿它正在跑冒充', async ({
+test('子 kernel 的号里有斜杠：在页面上交的一格、Agent 读到的那一页，都是那一台的', async ({
   page,
   request,
 }) => {
-  const id = await kernel(request, 'tardy')
-
-  await page.goto('/#/agent')
-  await page.getByRole('combobox', { name: 'kernel' }).click()
-  await optionOf(page, id).click()
-  await page.getByLabel('代码').fill("print('first')")
-  await page.getByRole('button', { name: '交一格并等' }).click()
-  await expect(page.getByLabel('那一页的正文')).toContainText('first', { timeout: 20_000 })
-  const original = page.getByRole('region', { name: '原文', exact: true })
-  await expect(original).toContainText('first')
-
-  /*
-    记录线程一直没把输出写进这一格的历史：再交一格把槽位换掉，原文这一栏才会凭票号去问历史，而历史一再交回
-    output: null（useEntry 追 40 次、约 4 秒后放弃）。那一刻说的必须是“历史里还没有写下”，不许再说“它正在跑”：
-    槽位被换掉说明这一格必然已经结束（kernel 一次只执行一格、忙时拒收）。
-  */
-  await page.route('**/commands', async (route) => {
-    const body = JSON.parse(route.request().postData() ?? '{}') as {
-      name?: string
-      values?: Record<string, unknown>
-    }
-    if (body.name === 'history' && typeof body.values?.ticket === 'string') {
-      const ticket = body.values.ticket
-      await route.fulfill({
-        json: { value: [{ number: 1, ticket, source: "print('first')", output: null }] },
-      })
-      return
-    }
-    await route.continue()
-  })
-  await submit(request, id, 2, "print('second')")
-
-  await expect(original).toContainText('历史里还没有写下这一格的输出', { timeout: 20_000 })
-  await expect(original).not.toContainText('它正在跑')
-})
-
-test('跑完却没有输出的格子：原文说没有输出，不是还没有写下', async ({ page, request }) => {
-  const id = await kernel(request, 'silent')
-
-  await page.goto('/#/agent')
-  await page.getByRole('combobox', { name: 'kernel' }).click()
-  await optionOf(page, id).click()
-  await page.getByLabel('代码').fill('x = 1')
-  await page.getByRole('button', { name: '交一格并等' }).click()
-  await expect(page.getByLabel('那一页的正文')).toContainText(/In \[1\]/, { timeout: 20_000 })
-
-  // 这一格跑完了、output 是空的一串：说“没有输出”，不是“还没有写下”（那是还在跑或进程死在这一格的说法）。
-  const original = page.getByRole('region', { name: '原文', exact: true })
-  await expect(original).toContainText('这一格没有输出。')
-  await expect(original).not.toContainText('还没有写下输出')
+  const child = await kernel(request, '跑测试', await kernel(request, '主刀'))
+  await page.goto(`/#/kernels/${encodeURIComponent(child)}`)
+  const editor = page.getByRole('form', { name: '写一格' }).getByRole('textbox')
+  // 那一台自己说它是几号：守护者拉起它时把号写进它的环境。
+  await editor.fill("import os; print('我是', os.environ['LOOMMUX_KERNEL'])")
+  await editor.press('Control+Enter')
+  await expect(original(page)).toContainText(`我是 ${child}`)
+  await page.getByRole('button', { name: 'Agent 读到的' }).click()
+  await expect(page.getByRole('region', { name: 'Agent 读到的', exact: true })).toContainText(
+    new RegExp(`In \\[1\\] · .*我是 ${child}`, 's'),
+  )
 })

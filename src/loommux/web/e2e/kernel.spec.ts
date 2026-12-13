@@ -296,6 +296,29 @@ watches.start('train', train(), remind=600);`
   await expect(cell(1)).toContainText('watches.start')
 })
 
+test('“更多”顶上写着这台的工作目录、进程号、第几次拉起与版本；工作目录写全，拖着选得中', async ({
+  page,
+  request,
+}) => {
+  const id = await kernel(request, '细节')
+  await page.goto(addressOf(id))
+  await page.getByRole('button', { name: '更多' }).click()
+  const about = page.getByRole('group', { name: '这台 Kernel' })
+  const now = await state(request, id)
+  for (const value of [now.cwd, now.pid, now.launch, now.python, now.ipython])
+    await expect(about.getByText(String(value), { exact: true })).toBeVisible()
+  const cwd = about.getByText(now.cwd, { exact: true })
+  const { x, y, width, height } = (await cwd.boundingBox())!
+  await page.mouse.move(x + 1, y + 4)
+  await page.mouse.down()
+  await page.mouse.move(x + width - 1, y + height - 4, { steps: 5 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => window.getSelection()!.toString())).toContain(
+    now.cwd.slice(1, 12),
+  )
+  await expect(page.getByRole('menuitem', { name: '重启' })).toBeVisible()
+})
+
 test('页头：中断只在执行时按得了；重启以后格子从头数，原来那一格说没有；回收以后说没有这台', async ({
   page,
   request,

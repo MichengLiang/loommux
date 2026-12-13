@@ -1,6 +1,9 @@
-/* 页头一行：这台 kernel 此刻的样子，与能对它做的几件事。重启与回收撤不回来，收在“更多”里，按下先确认。 */
+/*
+ * 页头一行：这台 kernel 此刻的样子，与能对它做的几件事。重启与回收撤不回来，收在“更多”里，按下先确认；工作目录、进程号这些要找的时候
+ * 才找的，写在那里的顶上。
+ */
 import { Ellipsis, RotateCcw, Square, Trash2 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 
 import { moment } from '@/biz/ago'
 import { useBoard } from '@/biz/board'
@@ -23,7 +26,9 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
@@ -156,6 +161,33 @@ interface After {
   onRestarted: () => void
 }
 
+/** 要找的时候才找的几样，写全：工作目录多长都折行，拖着选得中。还没有的（没启动好、没能启动）不写。 */
+function About({ live: { view } }: Kernel) {
+  const facts = [
+    ['工作目录', 'cwd'],
+    ['进程号', 'pid'],
+    ['第几次拉起', 'launch'],
+    ['Python', 'python'],
+    ['IPython', 'ipython'],
+  ].flatMap(([label, name]) => {
+    const value = fieldOf(view, name)?.value
+    return value === null || value === undefined ? [] : [{ label, value: String(value) }]
+  })
+  return (
+    <DropdownMenuGroup
+      aria-label="这台 Kernel"
+      className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 px-1.5 py-1 text-sm select-text"
+    >
+      {facts.map(({ label, value }) => (
+        <Fragment key={label}>
+          <span className="text-muted-foreground">{label}</span>
+          <span className="font-mono break-all">{value}</span>
+        </Fragment>
+      ))}
+    </DropdownMenuGroup>
+  )
+}
+
 function More({ kernel, onRestarted }: { kernel: Kernel } & After) {
   const [asking, setAsking] = useState<'restart' | 'recycle' | null>(null)
   const [seen, setSeen] = useState('')
@@ -168,7 +200,9 @@ function More({ kernel, onRestarted }: { kernel: Kernel } & After) {
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="更多" />}>
           <Ellipsis />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
+          <About {...kernel} />
+          <DropdownMenuSeparator />
           <DropdownMenuItem disabled={!can('restart')} onClick={() => setAsking('restart')}>
             <RotateCcw />
             重启…
