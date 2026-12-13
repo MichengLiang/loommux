@@ -581,6 +581,27 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   border-color: var(--primary);
 }
 
+/*
+  勾了一部分（表头的全选）：实心的底上一道横线。base-nova 的勾选框这时画的是空底上的一个勾，看着像已经全选。
+*/
+[data-slot='checkbox'][data-indeterminate] {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+[data-slot='checkbox'][data-indeterminate] svg {
+  display: none;
+}
+
+[data-slot='checkbox'][data-indeterminate] [data-slot='checkbox-indicator']::after {
+  content: '';
+  width: 0.5rem;
+  height: 2px;
+  border-radius: 1px;
+  background-color: currentColor;
+}
+
 :is(
     [data-slot='button'],
     [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle'])

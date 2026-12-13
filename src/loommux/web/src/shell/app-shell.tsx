@@ -149,6 +149,8 @@ export function AppShell({
   main 不定位时，它们的包含块一路找到视口，内容列的滚动裁不住，正文一长过
   视口就撑高文档，文档长出自己的滚动条、把内容列挤窄。见 showhouse 的 02 号书《滚动归属》。
 
+  竖着排成一列：内容再短，选中条也沉在这一列的底边（showhouse 的 02 号书《选中几条一起做》）。各块照自己的高，不压扁。
+
   ref 交给 AppShell：页头属于页面，窄屏抽屉关闭时从这一列里找当前页头的触发器
   （showhouse 的 02 号书《窄屏抽屉的焦点返回》）。
 */
@@ -163,7 +165,11 @@ function ContentColumn({
 }) {
   return (
     <div className="bg-background flex h-svh min-w-0 flex-col">
-      <main ref={ref} id="content" className="app-scroll relative min-w-0 flex-1 overflow-y-auto">
+      <main
+        ref={ref}
+        id="content"
+        className="app-scroll relative flex min-w-0 flex-1 flex-col overflow-y-auto *:shrink-0"
+      >
         {children}
       </main>
       {/* 在 main 外面：它与在看哪一页无关，正文滚动时也不动。 */}

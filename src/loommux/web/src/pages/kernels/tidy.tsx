@@ -5,12 +5,11 @@
 import { BrushCleaning } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
-import { ago, useNow } from '@/biz/ago'
 import type { BoardRows } from '@/biz/board'
 import { Choice } from '@/biz/choice'
+import { carrierOf } from '@/biz/group'
 import { type Condition, isTimeless, RUNNING } from '@/biz/idle'
 import { Minutes } from '@/biz/minutes'
-import { sessionText } from '@/biz/presence'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -24,7 +23,9 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 
-import { type Candidate, type Outcomes, useCandidates, useRecycling } from './use-tidy'
+import { CandidateItem } from './candidate-item'
+import { type Candidate, countOf, type Outcomes, useRecycling } from './use-recycling'
+import { useCandidates } from './use-tidy'
 
 const HALF_HOUR: Condition = { idle_minutes: 30, away_minutes: 30, running: 'exclude' }
 
@@ -77,62 +78,6 @@ function Conditions({
   )
 }
 
-/** 一台随哪一台回收：名单里勾着的、它上面的那一台；没有就是自己收自己。 */
-const carrierOf = (id: string, chosen: readonly Candidate[]) =>
-  chosen.find((other) => id.startsWith(`${other.id}/`))?.id
-
-/** 凭什么说它闲着，与回收时谁随着谁。 */
-function Facts({
-  candidate: { touched, row, along },
-  carrier,
-}: Pick<LineProps, 'candidate' | 'carrier'>) {
-  const now = useNow()
-  const said = [`最后操作 ${ago(touched, now)}`]
-  if (row !== undefined) said.push(sessionText(row, now))
-  if (row?.running) said.push(row.watching > 0 ? `${row.watching} 个监视在跑` : '正在执行')
-  if (carrier !== undefined) said.push(`随 ${carrier} 一起回收`)
-  else if (along.length > 0) said.push(`连同 ${along.join('、')}`)
-  return <div className="text-muted-foreground wrap-anywhere tabular-nums">{said.join(' · ')}</div>
-}
-
-interface LineProps {
-  candidate: Candidate
-  /** 随哪一台回收。 */
-  carrier: string | undefined
-  checked: boolean
-  /** undefined：还没有结果。 */
-  outcome: string | null | undefined
-  locked: boolean
-  onCheck: (checked: boolean) => void
-}
-
-function Line({ candidate, carrier, checked, outcome, locked, onCheck }: LineProps) {
-  const { id, row } = candidate
-  const description = row?.description ?? ''
-  return (
-    <li className="flex items-start gap-3 px-3 py-2">
-      <Checkbox
-        className="mt-1"
-        aria-label={`${id} ${description}`}
-        checked={checked}
-        disabled={locked || carrier !== undefined}
-        onCheckedChange={onCheck}
-      />
-      <div className="min-w-0 flex-1 text-sm">
-        <div className="truncate" title={description}>
-          <span className="text-muted-foreground mr-1 font-mono tabular-nums">{id}</span>{' '}
-          {description}
-        </div>
-        <Facts candidate={candidate} carrier={carrier} />
-        {outcome && <div className="text-destructive-foreground wrap-anywhere">{outcome}</div>}
-      </div>
-      {outcome !== undefined && (
-        <span className="shrink-0 text-sm">{outcome === null ? '已回收' : '没有收'}</span>
-      )}
-    </li>
-  )
-}
-
 /** 名单上面说的那句：问不成、没有写时间、一台都没有。 */
 function Nothing({ children, failed = false }: { children: string; failed?: boolean }) {
   return (
@@ -161,20 +106,27 @@ function Lines({
   if (answer === null) return null
   if ('failure' in answer) return <Nothing failed>{answer.failure}</Nothing>
   if (answer.candidates.length === 0) return <Nothing>没有合条件的 Kernel</Nothing>
+  const ids = chosen.map(({ id }) => id)
   return (
     <ul aria-label="合条件的 Kernel" className="divide-y">
       {answer.candidates.map((candidate) => {
-        const carrier = carrierOf(candidate.id, chosen)
+        const { id, row } = candidate
+        const carrier = carrierOf(id, ids)
         return (
-          <Line
-            key={candidate.id}
+          <CandidateItem
+            key={id}
             candidate={candidate}
             carrier={carrier}
-            checked={carrier !== undefined || chosen.includes(candidate)}
-            outcome={outcomes.get(carrier ?? candidate.id)}
-            locked={locked}
-            onCheck={(checked) => onSkip(candidate.id, !checked)}
-          />
+            outcome={outcomes.get(carrier ?? id)}
+          >
+            <Checkbox
+              className="mt-1"
+              aria-label={`${id} ${row?.description ?? ''}`}
+              checked={carrier !== undefined || chosen.includes(candidate)}
+              disabled={locked || carrier !== undefined}
+              onCheckedChange={(checked) => onSkip(id, !checked)}
+            />
+          </CandidateItem>
         )
       })}
     </ul>
@@ -183,9 +135,7 @@ function Lines({
 
 function summary(chosen: readonly Candidate[], outcomes: Outcomes): string {
   const refused = chosen.filter(({ id }) => outcomes.get(id) !== null)
-  const gone = chosen
-    .filter((each) => !refused.includes(each))
-    .reduce((sum, { along }) => sum + 1 + along.length, 0)
+  const gone = countOf(chosen.filter((each) => !refused.includes(each)))
   return [gone > 0 && `回收了 ${gone} 台`, refused.length > 0 && `${refused.length} 台没有收`]
     .filter(Boolean)
     .join('，')
@@ -208,9 +158,10 @@ function Body({
   const answer = useCandidates(condition, rows)
   const candidates = answer !== null && 'candidates' in answer ? answer.candidates : []
   const kept = candidates.filter(({ id }) => !skipped.has(id))
+  const keptIds = kept.map(({ id }) => id)
   // 父 kernel 勾着时孩子随它走，不再单独收。
-  const chosen = kept.filter(({ id }) => carrierOf(id, kept) === undefined)
-  const going = new Set(chosen.flatMap(({ id, along }) => [id, ...along]))
+  const chosen = kept.filter(({ id }) => carrierOf(id, keptIds) === undefined)
+  const going = countOf(chosen)
   const skip = (id: string, skipping: boolean) => {
     const next = new Set(skipped)
     if (skipping) next.add(id)
@@ -252,17 +203,13 @@ function Body({
             <Button
               variant="destructive"
               className="min-w-28 tabular-nums"
-              disabled={going.size === 0 || step === 'recycling'}
+              disabled={going === 0 || step === 'recycling'}
               onClick={() => {
                 onStep('recycling')
                 void recycle(chosen).then(() => onStep('done'))
               }}
             >
-              {step === 'recycling'
-                ? '正在回收…'
-                : going.size === 0
-                  ? '回收'
-                  : `回收 ${going.size} 台`}
+              {step === 'recycling' ? '正在回收…' : going === 0 ? '回收' : `回收 ${going} 台`}
             </Button>
           </>
         )}

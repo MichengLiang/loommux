@@ -3,10 +3,11 @@
  * 才找的，写在那里的顶上。
  */
 import { Ellipsis, RotateCcw, Square, Trash2 } from 'lucide-react'
-import { Fragment, type ReactNode, useState } from 'react'
+import { Fragment, useState } from 'react'
 
 import { moment } from '@/biz/ago'
 import { useBoard } from '@/biz/board'
+import { Confirm } from '@/biz/confirm'
 import { descendantsOf } from '@/biz/group'
 import { useKernelIds } from '@/biz/kernel-ids'
 import { KernelStatus } from '@/biz/kernel-status'
@@ -14,15 +15,6 @@ import { cpuText, memoryText } from '@/biz/readings'
 import { recycleSeen } from '@/biz/recycle'
 import { fieldOf } from '@/biz/view'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -53,72 +45,13 @@ function Facts({ kernel: { id, status, sayStatus, error } }: { kernel: Kernel })
   )
 }
 
-/** 确认一件撤不回来的事：等它有了结果才关，没成时原话写在这里。 */
-function Confirm({
-  title,
-  action,
-  open,
-  onClose,
-  onConfirm,
-  children,
-}: {
-  title: string
-  action: string
-  open: boolean
-  onClose: () => void
-  /** 成了交回 null，没成交回为什么。 */
-  onConfirm: () => Promise<string | null>
-  children: ReactNode
-}) {
-  const [failure, setFailure] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const close = () => {
-    setFailure(null)
-    onClose()
-  }
-  const confirm = async () => {
-    setBusy(true)
-    const said = await onConfirm()
-    setBusy(false)
-    if (said === null) close()
-    else setFailure(said)
-  }
-  return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && !busy && close()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription render={<div />} className="space-y-2 wrap-anywhere">
-            {children}
-          </AlertDialogDescription>
-          {failure !== null && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {failure}
-            </p>
-          )}
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>取消</AlertDialogCancel>
-          {/* 不用 disabled：按下去的那一刻它就失去焦点，被拒以后键盘要从页面开头走回来。 */}
-          <Button
-            variant="destructive"
-            aria-disabled={busy || undefined}
-            onClick={() => !busy && void confirm()}
-          >
-            {action}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
 function Restart({ kernel: { id, live }, open, onClose, onRestarted }: Asked & After) {
   const command = commandOf(live, 'restart')
   return (
     <Confirm
       title={`重启 ${id}？`}
       action="重启"
+      acting="正在重启…"
       open={open}
       onClose={onClose}
       onConfirm={async () => {
@@ -152,6 +85,7 @@ function Recycle({
     <Confirm
       title={`回收 ${id}？`}
       action="回收"
+      acting="正在回收…"
       open={open}
       onClose={onClose}
       onConfirm={async () => {

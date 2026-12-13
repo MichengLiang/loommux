@@ -76,7 +76,7 @@ test('一行一台：按组排、按层缩进；点一行的任何地方进去�
   expect(await left(other)).toBe(await left(team))
   // 在场按一家算：孩子跟着父 kernel。
   await expect(rowOf(page, helper)).toContainText('刚刚还在')
-  await expect(rowOf(page, other).getByRole('cell').nth(3)).toHaveText('没有')
+  await expect(rowOf(page, other).getByRole('cell').nth(4)).toHaveText('没有')
   await expect(rowOf(page, other)).toContainText(/\d+ MiB/, { timeout: 20_000 })
 
   // 最久没动的在上：新建的先后是 team、other、helper；再点反过来。
@@ -90,7 +90,7 @@ test('一行一台：按组排、按层缩进；点一行的任何地方进去�
   await expect(head).toHaveAttribute('aria-sort', 'descending')
   expect(await order(page)).toEqual([helper, other, team])
 
-  await rowOf(page, other).getByRole('cell').nth(1).click()
+  await rowOf(page, other).getByRole('cell').nth(2).click()
   await expect(page).toHaveURL(new RegExp(`#/kernels/${other}$`))
   await page.goBack()
   await expect(page).toHaveURL(/\?sort=touched\.desc$/)
@@ -137,7 +137,7 @@ test('窄屏：其余几样写在描述下面，横向不溢出', async ({ page,
   await expect(rowOf(page, id).getByText(/^刚刚 · 没有会话 · \d+ MiB$/)).toBeVisible({
     timeout: 20_000,
   })
-  await expect(page.getByRole('columnheader')).toHaveText(['Kernel', '状态'])
+  await expect(page.getByRole('columnheader')).toHaveText(['', 'Kernel', '状态'])
   expect(await overflow(page)).toBe(0)
   for (const name of ['清理闲置', '新建'])
     await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })

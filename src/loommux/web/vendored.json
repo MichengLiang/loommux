@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "24719181dcc27fec5790fe51b26e3269cfa02e40",
+      "commit": "32f32d05a3f432df98bcb967ff7b447e783c7955",
       "take": [
         {
           "from": "src/shell/",
@@ -129,6 +129,14 @@
           "to": "src/biz/log-view.tsx"
         },
         {
+          "from": "src/biz/confirm.tsx",
+          "to": "src/biz/confirm.tsx"
+        },
+        {
+          "from": "src/biz/row-checkbox.tsx",
+          "to": "src/biz/row-checkbox.tsx"
+        },
+        {
           "from": "vite-plugins/first-paint.ts",
           "to": "vite-plugins/first-paint.ts"
         },
@@ -157,12 +165,22 @@
     {
       "file": "src/app.css",
       "from": "showhouse/src/index.css",
-      "sha256": "2082b26fbfe403ed07e99905b3f99a93d37dcbd93dfe3b07b53beaca79547ce3"
+      "sha256": "5e3e6cac27c9d0902c439adc0bebecea1a77ff891418b827fda08677a1fd57d6"
+    },
+    {
+      "file": "src/biz/confirm.tsx",
+      "from": "showhouse/src/biz/confirm.tsx",
+      "sha256": "1bb49d71ad821f9c7ecb0b0a908e7a26c871a4da917c23af80f53b7a423f3bdd"
     },
     {
       "file": "src/biz/log-view.tsx",
       "from": "showhouse/src/biz/log-view.tsx",
       "sha256": "1ed9a32344c3b3349e7dea52b6ccc180385dfc79aff594115507b280c34e0492"
+    },
+    {
+      "file": "src/biz/row-checkbox.tsx",
+      "from": "showhouse/src/biz/row-checkbox.tsx",
+      "sha256": "6899afa29fdcfaf006c768ebcb738b54f176478db47b66a0952adf7e7b5988ea"
     },
     {
       "file": "src/components/live/ansi.tsx",
@@ -217,7 +235,7 @@
     {
       "file": "src/components/live/provenance.ts",
       "from": "sdk/live/provenance.ts",
-      "sha256": "b6258ee8e6832b22711f34f94770d4dc71f3b54469b8ccad75d2a0804d1afeb3"
+      "sha256": "a03898c7e6cf05caa60b80403cd442026ebadb67020afaef9c09a593055119bc"
     },
     {
       "file": "src/components/live/receipt.tsx",
@@ -502,7 +520,7 @@
     {
       "file": "src/shell/app-shell.tsx",
       "from": "showhouse/src/shell/app-shell.tsx",
-      "sha256": "26b1e8f6b21ce2c0bd16335a04f843b17edb27bcb07813f7cb625932d6081fb6"
+      "sha256": "8883f0afdb09f470527ec23db55a78146e9bfe8524bafeb26a6890343c3cfb1d"
     },
     {
       "file": "src/shell/app-sidebar.tsx",
@@ -537,7 +555,7 @@
     {
       "file": "src/shell/page-chrome.tsx",
       "from": "showhouse/src/shell/page-chrome.tsx",
-      "sha256": "fb9d8b5ddecfae5d6faa22c6c62232e00cfd982fd35ac55c57faaf5d53ac35e7"
+      "sha256": "360d97f527f216baa9d25264c477b6b2652447fc5b7c3abea55890a2b98a31dc"
     },
     {
       "file": "src/shell/page-context.tsx",

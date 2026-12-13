@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from 'react'
 
 import { cn } from 'cn'
+import { X } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 
 import {
   Breadcrumb,
@@ -9,6 +11,7 @@ import {
   BreadcrumbList,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
+import { Button } from '@/components/ui/button'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { useIsMobile } from '@/hooks/use-mobile'
 
@@ -153,5 +156,61 @@ export function PageBody({
         <div className={cn('[&_section[id]]:scroll-mt-22', className)}>{children}</div>
       </div>
     </article>
+  )
+}
+
+/**
+ * 选中条：列表里选中了几条，能对它们一起做的事（showhouse 的 02 号书《选中几条一起做》）。放在 PageBody 后面；
+ * 有选中的才浮出来，在内容列的底边、这一栏的中间。said 写选中了多少，例如“已选 3 条”，null 是一条都没有选。
+ *
+ * 它占的这一截一直在，连同正文底下的内边距，正好放得下浮出来的那一条：滚到底时最后一行不被盖住，出现与消失时
+ * 整页的高度也不变。
+ */
+export function SelectionBar({
+  said,
+  onClear,
+  children,
+}: {
+  said: string | null
+  onClear: () => void
+  children: ReactNode
+}) {
+  const column = useColumn()
+  return (
+    <div
+      style={column.style}
+      className={cn(column.className, 'pointer-events-none sticky bottom-0 z-10 mt-auto h-8')}
+    >
+      {/* 读屏只念已经在页面上的状态区里变了的字：跟着那一条一起出现的，它不念。 */}
+      <output className="sr-only">{said}</output>
+      <div className="absolute inset-x-0 bottom-4 flex justify-center">
+        <AnimatePresence>
+          {said !== null && (
+            <motion.fieldset
+              aria-label={said}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 16 }}
+              className="bg-popover pointer-events-auto flex h-12 items-center gap-2 rounded-full border pr-2.5 pl-5 shadow-lg"
+            >
+              <span aria-hidden="true" className="mr-2 text-sm whitespace-nowrap tabular-nums">
+                {said}
+              </span>
+              {children}
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="rounded-full"
+                aria-label="取消选择"
+                title="取消选择"
+                onClick={onClear}
+              >
+                <X />
+              </Button>
+            </motion.fieldset>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
   )
 }

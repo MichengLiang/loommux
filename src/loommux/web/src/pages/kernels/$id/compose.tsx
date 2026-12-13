@@ -65,6 +65,8 @@ function useCompose(id: string, live: Live, onSent: (kind: 'submit' | 'look') =>
     onSent(running ? 'submit' : 'look')
   }
   const edit = (text: string) => {
+    // 没交成时把字还回编辑器，它也回报一次：那不是人在改，说为什么的那句话要留着。
+    if (text === draft) return
     setDraft(text)
     setRefused(undefined)
   }

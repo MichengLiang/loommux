@@ -58,19 +58,22 @@ test('交出去的一格还没有回答时接着打字：打的留着；没有�
     await (cut ? route.abort() : route.continue())
   })
   await page.goto(addressOf(id))
-  const { editor, cell, said } = on(page)
+  const { editor, run, cell, said } = on(page)
   await editor.fill("print('先交的')")
   await editor.press('Control+Enter')
   await editor.pressSequentially('second = 2')
   gate.release()
   await expect(cell(1)).toContainText('先交的')
   await expect(editor).toHaveText('second = 2')
+  // 那一格出现在列表里时，它也许还在跑，交它的回答也许还没到：这时再交的不收。
+  await expect(run).not.toHaveAttribute('aria-disabled')
 
   gate = hold()
   cut = true
   await editor.press('Control+Enter')
   await editor.pressSequentially('third = 3')
   gate.release()
-  await expect(said).toContainText('没有收到命令的回答')
   await expect(editor.locator('.cm-line')).toHaveText(['second = 2', 'third = 3'])
+  // 字还回编辑器以后再看：还字不是人在接着改，那句话不该跟着没了。
+  await expect(said).toContainText('没有收到命令的回答')
 })

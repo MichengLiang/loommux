@@ -1,6 +1,6 @@
 /*
  * 一组 kernel（docs/explanation/recycling.rst 的“一组 kernel”）：号就是组的路径，7/1 是 7 的孩子。页面只用它排序、
- * 缩进与数孩子；哪些行合筛选、回收带走什么，都在守护者那一侧。
+ * 缩进、数孩子与说出谁随谁走；哪些行合筛选、回收带走什么，都在守护者那一侧。
  */
 
 /**
@@ -24,3 +24,7 @@ export const depthOf = (id: string): number => id.split('/').length - 1
  */
 export const descendantsOf = (ids: readonly string[], id: string): string[] =>
   ids.filter((other) => other.startsWith(`${id}/`))
+
+/** 回收 ids 里的这几台时，id 随哪一台走：其中它上面的那一台。没有就是自己收自己。 */
+export const carrierOf = (id: string, ids: readonly string[]): string | undefined =>
+  ids.find((other) => id.startsWith(`${other}/`))

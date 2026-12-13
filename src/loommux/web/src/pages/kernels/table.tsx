@@ -1,17 +1,18 @@
 /*
  * 一张表，一行一台（docs/explanation/pages.rst 的“Kernel 列表”）。Kernel 一列拿剩下的全部宽度：描述是认出一台的依据。
- * 放不下六列时只留 Kernel 与状态，其余几样写在描述下面。
+ * 放不下时只留勾、Kernel 与状态，其余几样写在描述下面。
  */
 import type { Shape } from '@hypermorph/view'
 import { cn } from 'cn'
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 import { ago, moment, useNow } from '@/biz/ago'
 import { depthOf } from '@/biz/group'
 import { KernelStatus } from '@/biz/kernel-status'
 import { session, sessionText } from '@/biz/presence'
 import { cpuText, memoryText } from '@/biz/readings'
+import { RowCheckbox } from '@/biz/row-checkbox'
 import { memberOf, said } from '@/biz/view'
 import {
   Table,
@@ -24,6 +25,7 @@ import {
 
 import { addressOf, LATEST } from './$id/place'
 import type { By, Entry, Sort } from './order'
+import type { Selection } from './use-selection'
 
 /** 宽得下时才有的几列。 */
 const WIDE = 'hidden @4xl:table-cell'
@@ -90,6 +92,23 @@ function HeadCell({
   )
 }
 
+/** 眼前这几台一起勾、一起取消。都随着别的一台走时，勾不勾不由它们说了算。 */
+function SelectAll({ ids, selection }: { ids: readonly string[]; selection: Selection }) {
+  const { going, carrier, toggle } = selection
+  const picked = ids.filter((id) => going.has(id)).length
+  return (
+    <TableHead className="relative w-10">
+      <RowCheckbox
+        aria-label="全选"
+        checked={picked > 0 && picked === ids.length}
+        indeterminate={picked > 0 && picked < ids.length}
+        disabled={ids.every((id) => carrier(id) !== undefined)}
+        onCheckedChange={(checked) => toggle(ids, checked)}
+      />
+    </TableHead>
+  )
+}
+
 /** 点一行的任何地方都进去。在行里拖着选字，松手时也算一次点击，这时留在原地。 */
 function enter(address: string) {
   if (window.getSelection()?.type === 'Range') return
@@ -101,17 +120,33 @@ function Row({
   shape,
   now,
   grouped,
+  selection: { going, carrier, toggle },
 }: {
   entry: Entry
   shape: Shape | undefined
   now: number
   grouped: boolean
+  selection: Selection
 }) {
   const address = addressOf(id, LATEST, false)
   const touched = ago(row.touched, now)
   const watching = row.watching > 0 && `${row.watching} 个监视`
+  const along = carrier(id)
   return (
-    <TableRow className="cursor-pointer" onClick={() => enter(address)}>
+    <TableRow
+      className="cursor-pointer"
+      data-state={going.has(id) ? 'selected' : undefined}
+      onClick={() => enter(address)}
+    >
+      <TableCell className="relative">
+        <RowCheckbox
+          aria-label={`选中 ${id}`}
+          title={along && `随 ${along} 一起回收`}
+          checked={going.has(id)}
+          disabled={along !== undefined}
+          onCheckedChange={(checked) => toggle([id], checked)}
+        />
+      </TableCell>
       {/* 缩进说的是上一行的孩子，换了排法，上一行就不是父 kernel 了。 */}
       <TableCell
         className="py-2.5"
@@ -161,25 +196,30 @@ function Row({
 }
 
 export function KernelTable({
+  ref,
   entries,
   shape,
   sort,
   onSort,
+  selection,
   empty,
 }: {
+  ref: Ref<HTMLDivElement>
   entries: readonly Entry[]
   /** 看板一行的形状，状态的说法取自它。 */
   shape: Shape | undefined
   sort: Sort | null
   onSort: (by: By | null) => void
+  selection: Selection
   empty: ReactNode
 }) {
   const now = useNow()
   return (
-    <div className="@container">
+    <div ref={ref} className="@container">
       <Table className="table-fixed">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
+            <SelectAll ids={entries.map(([id]) => id)} selection={selection} />
             {HEADS.map((head) => (
               <HeadCell key={head.label} head={head} sort={sort} onSort={onSort} />
             ))}
@@ -187,7 +227,14 @@ export function KernelTable({
         </TableHeader>
         <TableBody>
           {entries.map((entry) => (
-            <Row key={entry[0]} entry={entry} shape={shape} now={now} grouped={sort === null} />
+            <Row
+              key={entry[0]}
+              entry={entry}
+              shape={shape}
+              now={now}
+              grouped={sort === null}
+              selection={selection}
+            />
           ))}
         </TableBody>
       </Table>
