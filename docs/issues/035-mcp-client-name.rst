@@ -23,9 +23,23 @@
 
 ``mcp.session.opened`` 写在 ASGI 那一层（``Sessions.session``），那里看不到 ``clientInfo``；所以名字要在第一次工具调用时接上。
 
+## 一起记：它会不会说新协议
+
+2026-12-14 补。门换成 postcard 要等客户端都会说 MCP 2026-07-28（loommux#033、Hypermorph#181），这件事在门上看得见，眼下没有记。
+实测（Claude Code 2.1.346 连今天的门，中间隔一层只看不改的 TCP 转发）：
+
+.. code-block:: text
+
+   POST  mcp-protocol-version: 2026-07-28  server/discover
+   POST  （没有版本头）                     initialize，protocolVersion 2025-11-25，clientInfo.name claude-code
+
+会说新协议的先以新协议试一次，不成才退回旧的；只说旧协议的一上来就是 ``initialize``（推断，没有拿这样的客户端测过）。试的那一次还没有
+会话号，与后面的会话怎样接上，要做的时候定。
+
 ## 修复要守住的
 
 * 一个 MCP 会话能从日志查到客户端的名字与版本；凭 ``mcp.default`` 已有的“会话 → kernel”，就查得到一台 kernel 是哪家在用。
+* 从日志数得出，近来还有哪几家客户端没有以 2026-07-28 试过。
 * 只进 ``mcp.*`` 那几条，不进每一条请求：``docs/explanation/logs.rst`` 的“记下调用方”不取的是按调用方组织日志，这里记的是连接的
   一件事实，像会话号一样。
 * 客户端没有报名字时照常开会话，记空。
