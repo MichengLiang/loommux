@@ -29,6 +29,8 @@
 
 ### 新增
 
+- 在一格里等别的 kernel（`loommux.cell`、`look`、`wait`），那台在动，这一格也算有动静：静默的闹钟重新计时，不再十秒就被叫回来；那台
+  停住了，照样响。套几层都成立，页面上不多一个字。别的工具照 `application/vnd.workbench.activity` 这条约定也能这样说。
 - 给另一台 kernel 前面的人写信：`await Kernels.post(8, "改完了")`，落在他的下一页末尾，写着寄信的是几号、在做什么。命令行是
   `loommux --caller 名字 kernel 8 post "…"`。
 - 在场簿说得出此刻按住一台 kernel 的 MCP 会话各在本机上哪个进程里：`presence` 的 `hosts`。

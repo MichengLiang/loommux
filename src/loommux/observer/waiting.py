@@ -23,6 +23,7 @@ from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundErro
 
 from loommux.contract import header, logs, refusals
 from loommux.contract.segments import Picture
+from loommux.observer import relay
 from loommux.observer.conditions import (
     State,
     cell_part,
@@ -116,7 +117,10 @@ async def _wait(
         until = watches_settled(named) if named else main_shell_settled()
         if on is None:
             on = watch_parts(named) if named else main_shell_part
-    woke = await hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=on)
+    # 在一格或一个监视里等时，等的这件事动了，也替它往外说一层（:ref:`动静往外说一层`）。
+    woke = await relay.relayed(
+        lambda moved: hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=relay.telling(on, moved)), relay.voice()
+    )
     return Wakeup(woke.reason, woke.snapshot.to_dict(), watches=named, silence=silence, at=datetime.now(UTC))
 
 
@@ -174,8 +178,8 @@ async def cell(
     两个闹钟，对应 HTTP 客户端的总超时与 read timeout（CI 里是 job timeout 与 no_output_timeout）：
 
     * ``--wait SECONDS``：这一次最多等多久；
-    * ``--silence SECONDS``：连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时。只看这一格与它要等的
-      监视，别的监视在打印不算。
+    * ``--silence SECONDS``：连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时；这一格里等着的别的 kernel 在动，
+      也重新计时。只看这一格与它要等的监视，别的监视在打印不算。
 
     到点只是先回来，这一格照常在跑：那一页写着 ``还在跑`` 与最后几行，接着 ``wait``（同样两个闹钟），或看一眼、中断。
 

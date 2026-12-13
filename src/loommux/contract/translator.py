@@ -9,12 +9,14 @@ from typing import Any, Literal
 from loommux.contract import segments, sideband
 from loommux.contract.events import (
     CellFinished,
+    CellMoved,
     CellOutput,
     CellRunning,
     Event,
     Notice,
     WatchCancelling,
     WatchFinished,
+    WatchMoved,
     WatchOutput,
     WatchReminded,
     WatchStarted,
@@ -67,27 +69,7 @@ class Translator:
             case "stream":
                 return self._output(parent, content["text"])
             case "display_data" | "execute_result":
-                data = content["data"]
-                if (notice := sideband.notice_in(data)) is not None:
-                    # 环境的话不看父消息号；同一个 bundle 里附着的 text/plain 是给别的前端的，不另成输出。
-                    fields = sideband.notice_fields(content.get("metadata"))
-                    return [
-                        Notice(
-                            notice,
-                            fields.get("speaker"),
-                            fields.get("budget"),
-                            tuple(fields.get("registered", ())),
-                            tuple(fields.get("spoke", ())),
-                        )
-                    ]
-                payload = sideband.payload_in(data)
-                if payload is not None:
-                    return self._sideband(parent, payload, _date(message))
-                if segments.has_bitmap(data):
-                    # 带位图的展示是一张图，存它交来的整个 bundle：挑哪一种表示是读的那一方的事（:ref:`存：一串分段`）。
-                    return self._output(parent, segments.Display(data=dict(data)))
-                text = data.get("text/plain")
-                return [] if text is None else self._output(parent, text + "\n")
+                return self._displayed(parent, content, _date(message))
             case "error":
                 if (closing := self._closing.get(parent)) is not None:
                     closing.error = f"{content['ename']}: {content['evalue']}"
@@ -108,12 +90,45 @@ class Translator:
             return self._finish(parent)
         return []
 
+    def _displayed(self, parent: str, content: dict[str, Any], at: datetime | None) -> list[Event]:
+        """一条展示消息：先认几种约定，都不是才是输出。"""
+
+        data = content["data"]
+        if (notice := sideband.notice_in(data)) is not None:
+            # 环境的话不看父消息号；同一个 bundle 里附着的 text/plain 是给别的前端的，不另成输出。
+            fields = sideband.notice_fields(content.get("metadata"))
+            return [
+                Notice(
+                    notice,
+                    fields.get("speaker"),
+                    fields.get("budget"),
+                    tuple(fields.get("registered", ())),
+                    tuple(fields.get("spoke", ())),
+                )
+            ]
+        if sideband.ACTIVITY_MIME in data:
+            return self._moved(parent, at)
+        if (payload := sideband.payload_in(data)) is not None:
+            return self._sideband(parent, payload, at)
+        if segments.has_bitmap(data):
+            # 带位图的展示是一张图，存它交来的整个 bundle：挑哪一种表示是读的那一方的事（:ref:`存：一串分段`）。
+            return self._output(parent, segments.Display(data=dict(data)))
+        text = data.get("text/plain")
+        return [] if text is None else self._output(parent, text + "\n")
+
     def _output(self, parent: str, piece: segments.Segment) -> list[Event]:
         # 格子起的后台任务与线程在这一格结束以后打印的内容，父消息号仍是这一格的，所以仍归它。
         if (ticket := self._cells.get(parent)) is not None:
             return [CellOutput(ticket, piece)]
         if (name := self._watches.get(parent)) is not None:
             return [WatchOutput(name, piece)]
+        return []
+
+    def _moved(self, parent: str, at: datetime | None) -> list[Event]:
+        if (ticket := self._cells.get(parent)) is not None:
+            return [CellMoved(ticket, at)]
+        if (name := self._watches.get(parent)) is not None:
+            return [WatchMoved(name, at)]
         return []
 
     def _sideband(self, parent: str, payload: sideband.Payload, at: datetime | None) -> list[Event]:

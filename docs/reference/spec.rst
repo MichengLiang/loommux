@@ -324,7 +324,8 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``started``、``finished``（kernel 开始执行与结束这一格的时刻，取自那几条消息头里的 ``date``，带时区；还没开始、还没
 结束时为 None，没有执行就结束的 ``aborted`` 只有 ``finished``，``lost`` 的 ``finished`` 是守护者记下它丢了的那一刻）。
 ``unread``（等它的人在它跑完以前先走了、跑完的那一页还没有画过时，是走的时候已经读到几句环境的话；不欠时为 None，见 ``left``）。
-标题依次是票号、格子号、代码、状态、错误、完整输出、开始、结束、欠着一页。
+``moved``（它等着的事最近一次动了的时刻，取自那条消息头里的 ``date``，见“动静”；没有时为 None）。
+标题依次是票号、格子号、代码、状态、错误、完整输出、开始、结束、欠着一页、最近一次动静。
 最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；它不进历史，``number``
 与 ``unread`` 总是 None；状态的取值与格子相同。
 格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
@@ -337,8 +338,8 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``service`` 服务）、``remind``（约好的时刻：带约定的是登记或改约那条旁路消息的 ``date`` 加上秒数，普通的是登记它的那一格结束的
 时刻，服务与开机文件里登记的普通监视为 None）、``belongs``（结局归哪一格：结束时正在跑的那一格的票号；没有格子在跑时结束的
 先为 None，下一格交进来时写成它的票号；还没送到的，每交进来一格写成那一格的）、``delivered``（它的结局已经画在某一页上，见 ``delivered``）、``reminded_by``（最近一次
-改约它的那一格的票号；一眼里改的、没改过的为 None）、``cancelling``（有人请求取消它、取消还没落地），标题依次是状态、输出、
-错误、登记它的格子、完整输出、开始、结束、等不等、约好的时刻、结局归哪一格、结局已送到、改约它的格子、已请求取消。
+改约它的那一格的票号；一眼里改的、没改过的为 None）、``cancelling``（有人请求取消它、取消还没落地）、``moved``（同 ``Cell`` 的），标题依次是
+状态、输出、错误、登记它的格子、完整输出、开始、结束、等不等、约好的时刻、结局归哪一格、结局已送到、改约它的格子、已请求取消、最近一次动静。
 
 输出不裁：``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 都是 ``Annotated[list[Annotated[str, UpdateMode("append"),
 Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 ``Output``，监视的嵌在 ``watches`` 里）：末段是字、
@@ -849,6 +850,18 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 有人请求取消一个监视，取消还没落地
 
 
+## 动静
+
+正在等一件事的代码看见那件事动了，发一条 MIME 类型为 ``application/vnd.workbench.activity`` 的展示消息：内容不看，不附 ``text/plain``，
+只看它发在谁的父消息头下。约定的家在 workbench 的 ``.aktant/notifications/docs/design.md``，说话的一方一秒至多说一次。
+
+* 父消息是一格或一眼，写它的 ``moved``；是一个监视，写那个监视的。它已经结束、不在槽位上或没有登记时不理。
+* 它不是输出：``output``、``Outputs`` 与历史里没有它，同一个 bundle 里别的内容也不取。
+* ``cell_part``、``glance_part``、``watch_part`` 包含 ``moved``，所以它算动静，重拨等这一格、这一眼、这个监视的静默闹钟。
+* loommux 的 ``cell``、``look``、``wait`` 在守护者拉起的 kernel 里等时照它说：看的那一部分（``on``）每变一次说一声，第一帧不算，相隔不到一秒
+  的合成一声，等待结束时欠着的补上。不在这样的 kernel 里、或者是门在等时不说。
+
+
 ## 读者的翻译
 
 读者同时读一个 kernel 的 iopub 与 shell 通道，把消息译成事件交给 kernel 对象。它知道两种地址：
@@ -882,6 +895,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
      - ``Notice(text, speaker, budget, registered, spoke)``，后四样取自约定的 metadata（见“kernel 里”）；同一个 bundle
        里的 ``text/plain`` 不另成输出
+   * - 带 ``application/vnd.workbench.activity`` 的展示消息
+     - ``CellMoved(ticket, at)`` 或 ``WatchMoved(name, at)``，``at`` 是它头里的 ``date``（见“动静”）；同一个 bundle 里别的内容不另成输出
    * - 不是消息：译出 ``CellFinished`` 或 ``WatchFinished`` 时
      - ``WorkingDirectory(path)``，读者读 ``/proc/<进程号>/cwd``，排在那个结束事件前面：一格、一眼、一个监视交回时
        ``cwd`` 已经是此刻的；进程已经不在、读不到时不出

@@ -39,12 +39,14 @@ from pydantic import StringConstraints
 from loommux.contract import header, logs, segments
 from loommux.contract.events import (
     CellFinished,
+    CellMoved,
     CellOutput,
     CellRunning,
     Event,
     Notice,
     WatchCancelling,
     WatchFinished,
+    WatchMoved,
     WatchOutput,
     WatchReminded,
     WatchStarted,
@@ -220,6 +222,7 @@ class Kernel(LiveObject):
             started=None,
             finished=None,
             unread=None,
+            moved=None,
         )
         self.output = []
         self.notices, self.mailbox = self.mailbox, []
@@ -273,6 +276,7 @@ class Kernel(LiveObject):
             started=None,
             finished=None,
             unread=None,
+            moved=None,
         )
         self.glance_output = []
         self.touched = wall_clock()
@@ -594,7 +598,9 @@ class Kernel(LiveObject):
                 self._output(ticket, piece)
             case CellFinished():
                 self._finished(event)
-            case WatchStarted() | WatchOutput() | WatchFinished() | WatchReminded() | WatchCancelling():
+            case CellMoved():
+                self._moved(event)
+            case WatchStarted() | WatchOutput() | WatchMoved() | WatchFinished() | WatchReminded() | WatchCancelling():
                 self._watch_event(event)
             case Notice():
                 self._hear(event)
@@ -607,6 +613,11 @@ class Kernel(LiveObject):
             segments.append(self.output, piece)
         elif self._glancing(ticket) is not None:
             segments.append(self.glance_output, piece)
+
+    def _moved(self, event: CellMoved) -> None:
+        # 结束以后没有人再等它：迟到的不记，免得白提交一个版本。
+        if (cell := self._slot(event.ticket)) is not None and cell["status"] in _UNFINISHED:
+            cell["moved"] = _stamp(event.at)
 
     def _running(self, event: CellRunning) -> None:
         if (cell := self._slot(event.ticket)) is not None and cell["status"] == "queued":
@@ -632,13 +643,16 @@ class Kernel(LiveObject):
         if self._current(event.ticket) is not None and self.status == "busy":
             self.status = "idle"
 
-    def _watch_event(self, event: WatchStarted | WatchOutput | WatchFinished | WatchReminded | WatchCancelling) -> None:
+    def _watch_event(self, event: WatchStarted | WatchOutput | WatchMoved | WatchFinished | WatchReminded | WatchCancelling) -> None:
         match event:
             case WatchStarted():
                 self._watch_started(event)
             case WatchOutput(name, piece):
                 if (watch := self.watches.get(name)) is not None:
                     segments.append(watch["output"], piece)
+            case WatchMoved(name, at):
+                if (watch := self.watches.get(name)) is not None and watch["status"] == "running":
+                    watch["moved"] = _stamp(at)
             case WatchFinished():
                 self._watch_finished(event)
             case WatchReminded():
@@ -669,6 +683,7 @@ class Kernel(LiveObject):
             delivered=False,
             reminded_by=None,
             cancelling=False,
+            moved=None,
         )
         logs.event(_log, "watch.registered", kernel=self._id, name=event.name, ticket=event.ticket)
 

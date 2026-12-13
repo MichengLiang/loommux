@@ -11,6 +11,10 @@ MIME = "application/vnd.loommux.watch+json"
 # notice 的前端看。
 NOTICE_MIME = "application/vnd.workbench.notice"
 
+# “动了”的约定也是 workbench 的，家在同一篇：正在等一件事的代码，看见那件事有了动静，就发一条带着它的展示消息。内容不看，只看它发在
+# 谁的父消息头下；不附 text/plain，哪一种前端都画不出字。shellwork 等命令、loommux 的观察者等别的 kernel，都照它说。
+ACTIVITY_MIME = "application/vnd.workbench.activity"
+
 
 class NoticeFields(TypedDict, total=False):
     """约定的 metadata（``metadata[NOTICE_MIME]``），每一样都可以省略。"""

@@ -155,7 +155,7 @@ def watch_finished(name: str) -> Callable[[State], bool]:
 
 
 def cell_part(state: State) -> object:
-    """最近一格：槽位（票号、状态、错误）与它的输出。环境的话不算：体征说内存越线，不说明这一格在往前走。"""
+    """最近一格：槽位（票号、状态、错误、它等着的事最近一次动了的时刻）与它的输出。环境的话不算：体征说内存越线，不说明这一格在往前走。"""
 
     return state["cell"], state["output"]
 

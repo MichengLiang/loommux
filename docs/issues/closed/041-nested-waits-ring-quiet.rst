@@ -41,3 +41,18 @@
 * 说话的一方不必导入 loommux：shellwork 在没有 loommux 的地方照常用，照环境的话那样约定一种消息。
 
 道理在 docs/explanation/design.rst 的“一层套一层”，定时报平安与跟着里面的 ``wait`` 走为什么不取，也在那一篇。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/041-nested-waits-ring-quiet.rst``）
+
+等着的那一方看见那件事动了，在自己的父消息头下发一条 ``application/vnd.workbench.activity``，守护者把时刻记在那一格、那一眼或那个监视的
+``moved`` 上。静默看的本来就是槽位，闹钟随之重拨；套着的外层看到槽位变了，再往外说一层。设计在 :ref:`动静往外说一层`，规格在 :ref:`动静`，
+约定的家在 workbench 的 ``.aktant/notifications/docs/design.md``。
+
+* 说的一方在 ``src/loommux/observer/relay.py``：``cell``、``look``、``wait`` 在 kernel 里等时说，一秒至多一声，最后一声不吞。
+* 命令那一半由 shellwork 照同一条约定说，在 shellwork#002 里做；在那以前，``shellwork.run(…, echo=False)`` 仍会误响。
+
+新增测试 ``tests/test_relay.py``（三台套三台、登记成监视、节奏、谁不该说），``tests/test_reader.py`` 与 ``tests/test_kernel.py`` 各一条。
+2026-12-14 另起临时的守护者实测：照上面的复现，14.2 秒以 ``reached`` 回来；里面动三秒后卡住，12.2 秒以 ``quiet`` 回来；短等一台卡住的
+kernel，10.0 秒以 ``quiet`` 回来；里面 5 秒打了 9331 行，外面那一格多了 11 个版本。

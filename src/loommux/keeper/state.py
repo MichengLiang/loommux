@@ -81,6 +81,12 @@ type WatchKind = Annotated[
 # 新一段推导成列表的追加，观察者都只收新长出来的一截。contract 不认识 Hypermorph，注解在这里包上。
 type Output = Annotated[list[Annotated[str, UpdateMode("append"), Language("ansi")] | Display], UpdateMode("append")]
 
+type Moved = Annotated[
+    datetime | None,
+    Title("最近一次动静"),
+    Description("它等着的事最近一次动了的时刻：它等的命令吐了字，它等的别的 kernel 在往前走。自己的输出不记在这里；没有时为空"),
+]
+
 
 def wall_clock() -> datetime:
     """此刻的墙上时间，带本地时区。最后操作与看板的读数用同一个钟（:ref:`最后操作与回收`）。"""
@@ -107,6 +113,7 @@ class Cell(TypedDict):
         Title("欠着一页"),
         Description("等它的人在它跑完以前先走了，跑完的那一页还没有画过：走的时候已经读到几句环境的话；不欠时为空"),
     ]
+    moved: Moved
 
 
 class Watch(TypedDict):
@@ -154,6 +161,7 @@ class Watch(TypedDict):
         Title("已请求取消"),
         Description("有人请求取消它，取消还没落地：请求一发出就算处理过，不再亮 ⏰"),
     ]
+    moved: Moved
 
 
 class HistoryCell(TypedDict):

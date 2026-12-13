@@ -11,11 +11,13 @@ import pytest
 from loommux.contract import sideband
 from loommux.contract.events import (
     CellFinished,
+    CellMoved,
     CellOutput,
     CellRunning,
     Notice,
     WatchCancelling,
     WatchFinished,
+    WatchMoved,
     WatchOutput,
     WatchReminded,
     WatchStarted,
@@ -116,6 +118,14 @@ def test_a_watch_registers_speaks_and_finishes(translator: Translator) -> None:
 def test_a_notice_is_heard_whoever_sent_it_and_its_plain_line_is_no_output(translator: Translator, parent: str | None) -> None:
     said = {sideband.NOTICE_MIME: "可用内存 1.9G", "text/plain": "可用内存 1.9G"}
     assert translator.iopub(message("display_data", parent, data=said, metadata={})) == [Notice("可用内存 1.9G")]
+
+
+def test_movement_belongs_to_whoever_is_waiting_and_is_no_output(translator: Translator) -> None:
+    translator.iopub(side("m1", {"event": "registered", "name": "test", "msg_id": "w1", "full_output": False}))
+    moved = {sideband.ACTIVITY_MIME: "", "text/plain": "别的前端看的"}
+    assert translator.iopub(message("display_data", "m1", data=moved, metadata={})) == [CellMoved("cell-1")]
+    assert translator.iopub(message("display_data", "w1", data=moved, metadata={})) == [WatchMoved("test")]
+    assert translator.iopub(message("display_data", "nobody", data=moved, metadata={})) == []
 
 
 def test_a_notice_carries_the_conventional_fields_and_ignores_what_breaks_the_convention(translator: Translator) -> None:

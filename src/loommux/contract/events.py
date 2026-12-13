@@ -44,6 +44,14 @@ class CellFinished:
 
 
 @dataclass(frozen=True)
+class CellMoved:
+    """这一格等着的事动了；不带是什么事、动了什么（:ref:`动静往外说一层`）。"""
+
+    ticket: str
+    at: datetime | None = None
+
+
+@dataclass(frozen=True)
 class WatchStarted:
     """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的，``at`` 是登记那条旁路消息头里的时刻。
 
@@ -64,6 +72,14 @@ class WatchOutput:
 
     name: str
     piece: Segment
+
+
+@dataclass(frozen=True)
+class WatchMoved:
+    """一个监视等着的事动了，同 :class:`CellMoved`。"""
+
+    name: str
+    at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -120,8 +136,10 @@ type Event = (
     CellRunning
     | CellOutput
     | CellFinished
+    | CellMoved
     | WatchStarted
     | WatchOutput
+    | WatchMoved
     | WatchFinished
     | WatchReminded
     | WatchCancelling

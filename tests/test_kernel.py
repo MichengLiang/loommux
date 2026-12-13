@@ -24,11 +24,13 @@ from testguards.tiers import tier
 from loommux.contract import delivery
 from loommux.contract.events import (
     CellFinished,
+    CellMoved,
     CellOutput,
     CellRunning,
     Notice,
     WatchCancelling,
     WatchFinished,
+    WatchMoved,
     WatchOutput,
     WatchReminded,
     WatchStarted,
@@ -37,6 +39,7 @@ from loommux.contract.refusals import LetterTooLongError, OperatedSinceError
 from loommux.contract.segments import Display
 from loommux.keeper import kernel as kernel_module
 from loommux.keeper.kernel import Kernel
+from loommux.observer import conditions
 
 # 监督在就绪时交来这一生的历史库；这些测试不翻历史，一个不存在的路径就够。
 HISTORY = Path("/nonexistent/history.sqlite")
@@ -304,6 +307,7 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
             "started": None,
             "finished": None,
             "unread": None,
+            "moved": None,
         }
         assert "没有正在执行的格子" in await refused(handle.interrupt)
 
@@ -491,6 +495,7 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
             "delivered": False,
             "reminded_by": None,
             "cancelling": False,
+            "moved": None,
         }
         # 新登记的同名监视换掉旧的：登记它的格子与它的约定都是新的。
         await runtime.submit(instance._accept, 1, WatchStarted("test", None, False))
@@ -508,6 +513,7 @@ async def test_watches_stream_into_their_slots_and_a_new_watch_replaces_the_old(
             "delivered": False,
             "reminded_by": None,
             "cancelling": False,
+            "moved": None,
         }
 
 
@@ -920,6 +926,35 @@ async def test_a_picture_is_its_own_segment_and_the_words_after_it_start_the_nex
         assert (await state(handle))["output"] == ["epoch 1\n", figure, "done\n"]
 
 
+async def test_movement_redials_the_silence_of_the_one_it_belongs_to_and_adds_no_output() -> None:
+    # 静默看的就是 cell_part 与 watch_part（:ref:`等待属于观察者`）：等着的事动了，只有它所属的那一部分变。
+    at = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    async with kernel() as (runtime, instance, handle):
+        await handle.submit("wait()")
+        await handle.look("wait()")
+        await runtime.submit(instance._accept, 1, WatchStarted("w", "cell-1", False))
+
+        async def parts() -> tuple[object, ...]:
+            now = await state(handle)
+            assert now["output"] == now["glance_output"] == now["watches"]["w"]["output"] == []
+            return conditions.cell_part(now), conditions.glance_part(now), conditions.watch_part("w")(now)
+
+        before = await parts()
+        for which, event in enumerate((CellMoved("cell-1", at), CellMoved("look-1", at), WatchMoved("w", at))):
+            await runtime.submit(instance._accept, 1, event)
+            after = await parts()
+            assert [old != new for old, new in zip(before, after, strict=True)] == [place == which for place in range(3)]
+            before = after
+
+        # 结束以后迟到的不记：没有人在等它了。
+        await runtime.submit(instance._accept, 1, CellFinished("cell-1", "ok", None))
+        await runtime.submit(instance._accept, 1, WatchFinished("w", "ok", None))
+        before = await parts()
+        for event in (CellMoved("cell-1"), WatchMoved("w"), CellMoved("cell-0"), WatchMoved("nobody")):
+            await runtime.submit(instance._accept, 1, event)
+        assert await parts() == before
+
+
 async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> None:
     async with kernel() as (runtime, instance, handle):
         assert await handle.submit("train()") == "cell-1"
@@ -936,6 +971,7 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
             "started": None,
             "finished": None,
             "unread": None,
+            "moved": None,
         }
         assert "正在看 look-1，等它看完再看" in await refused(handle.look, "x")
 
