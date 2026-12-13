@@ -836,7 +836,8 @@ async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path
         with anyio.fail_after(5):
             woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
     assert (woke.reason, woke.ticket, woke.overtaken_by) == ("reached", "cell-1", "cell-2")
-    assert woke.entry == {"number": 1, "ticket": "cell-1", "source": "mine", "output": ["mine\n"]}
+    assert woke.entry is not None
+    assert (woke.entry["number"], woke.entry["ticket"], woke.entry["source"], woke.entry["output"]) == (1, "cell-1", "mine", ["mine\n"])
     assert woke.output == "mine\n"
 
 

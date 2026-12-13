@@ -1,4 +1,4 @@
-"""门：一个地址上的对象协议、检查器、loommux 的页面，三条交回醒来那一页的路由，与一条按住的路由。
+"""门：一个地址上的对象协议、检查器、loommux 的页面，三条交回醒来那一页的路由，一条交回历史里那一页的，与一条按住的路由。
 
 醒来那一页只在观察者那一侧出生（``Wakeup`` 显示的那一刻）；守护者、对象协议与检查器交出的都是状态，状态里是原文。
 手里没有这个 Python 包的读者（curl、浏览器、命令行）要那一页，就由住在门里的观察者替它等：路由在服务端
@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import anyio
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
 from hypermorph.http.application import create_app as create_runtime_app
@@ -41,8 +43,8 @@ BROWSER = Path(__file__).parents[1] / "browser"
 
 type Seconds = Annotated[float | None, Field(gt=0)]
 
-# 三条交回那一页的路由与按住；其余的路径（对象协议、检查器、页面）都是对象协议那扇门。
-_ROUTE = re.compile(r"/kernels/.+/(cell|look|wait|attend)")
+# 交回那一页的几条路由与按住；其余的路径（对象协议、检查器、页面）都是对象协议那扇门。
+_ROUTE = re.compile(r"/kernels/.+/(cell|look|wait|attend|page)")
 
 
 class _Door:
@@ -89,9 +91,9 @@ class WaitRequest(BaseModel):
 
 
 def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None = None) -> FastAPI:
-    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，三条交回醒来那一页的路由，与按住的路由；给了 MCP 门时它挂在 ``/mcp``。
+    """为宿主的 Runtime 装配一个地址：对象协议、挂在 ``/inspector`` 的检查器、页面，交回那一页的几条路由，与按住的路由；给了 MCP 门时它挂在 ``/mcp``。
 
-    页面还没构建（``browser`` 不存在）时只是不挂 ``/`` 与 ``/assets``：协议、检查器与三条路由不必等页面。
+    页面还没构建（``browser`` 不存在）时只是不挂 ``/`` 与 ``/assets``：协议、检查器与这几条路由不必等页面。
 
     :param runtime: 守护者托在其中的 Runtime。
     :param browser: 页面构建产物的目录。
@@ -145,6 +147,7 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
     app.add_api_route("/kernels/{kernel:path}/cell", cell, methods=["POST"], response_class=PlainTextResponse)
     app.add_api_route("/kernels/{kernel:path}/look", look, methods=["POST"], response_class=PlainTextResponse)
     app.add_api_route("/kernels/{kernel:path}/wait", keep_waiting, methods=["POST"], response_class=PlainTextResponse)
+    app.add_api_route("/kernels/{kernel:path}/cells/{number:int}/page", partial(_history_page, runtime), methods=["GET"])
     app.add_api_route("/kernels/{kernel:path}/attend", attend, methods=["POST"], response_class=PlainTextResponse)
     if browser.is_dir():
         _mount_page(app, browser)
@@ -190,6 +193,25 @@ async def _page(
         # 读的人已经走了，这份回答没人收。
         return Response(status_code=499)
     return PlainTextResponse(repr(woke), headers=_page_headers(woke))
+
+
+async def _history_page(runtime: Runtime, kernel: str, number: int) -> Response:
+    """历史里一格的那一页：人翻历史时看 Agent 读到了什么，不交格子，不等。
+
+    按块写成 JSON：读它的是页面，图要画出来（:ref:`取：各扇门各取所需`）。
+    """
+
+    async with PythonClient.local(runtime) as client:
+        try:
+            page = await waiting.page_of(await find_kernel(client, kernel), number)
+        except NoKernelError as missing:
+            return PlainTextResponse(str(missing), status_code=404)
+        except CommandUnavailableError as refused:
+            return PlainTextResponse(str(refused), status_code=409)
+    if page is None:
+        return PlainTextResponse(f"kernel {kernel} 的这一生没有 In [{number}]", status_code=404)
+    blocks, omitted = page
+    return JSONResponse({"blocks": [{"text": block} if isinstance(block, str) else asdict(block) for block in blocks], "omitted": omitted})
 
 
 def _page_headers(woke: Wakeup) -> dict[str, str]:

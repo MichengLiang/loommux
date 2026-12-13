@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Literal
@@ -28,6 +28,13 @@ type Item = str | Picture
 
 # 服务每隔这么多格巡检一次：学体征的平安报，按格数而不按钟表，20 也是它的默认间隔（:ref:`约定与安灯：活过了等待的监视`）。
 PATROL_EVERY = 20
+
+# 一段输出换成提示语时告诉谁：它在哪里（``In [3]``、``watch test``）、登记它的票号、有多少 token。
+type Omitting = Callable[[str, str | None, int], None]
+
+
+def _log_omitted(where: str, ticket: str | None, tokens: int) -> None:
+    logs.event(_log, "page.omitted", ticket=ticket, where=where, tokens=tokens)
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,8 @@ class Wakeup:
     # 这次等待的静默闹钟：静默醒来时那一页说“多久没有新输出”。
     silence: float | None = None
     at: datetime | None = None
+    # 画页时换成提示语就告诉它，缺省记日志；不是醒来、只是把一页重新画给人看的（redrawn），换成自己的。
+    omitting: Omitting = field(default=_log_omitted, compare=False)
 
     @property
     def output(self) -> str:
@@ -289,7 +298,9 @@ class Wakeup:
         head = [coordinate]
         if (took := self._took(item)) is not None:
             head.append(took)
-        parts: Sequence[Segment] = item["output"] if "output" in item else self.parts
+        parts: Sequence[Segment] | None = item["output"] if "output" in item else self.parts
+        if parts is None:
+            return [f"{' · '.join(head)} · 输出还没写进历史"]
         output = segments.terminal(parts)
         match status:
             case "running":
@@ -308,7 +319,11 @@ class Wakeup:
             case _:
                 pass
         delivered = _delivered(
-            parts, full_output=item["full_output"], omitted=omitted, pictures=pictures, where=coordinate, ticket=item.get("ticket")
+            parts,
+            full_output=item["full_output"],
+            omitted=omitted,
+            pictures=pictures,
+            omitting=partial(self.omitting, coordinate, item.get("ticket")),
         )
         return _section(head, delivered)
 
@@ -378,10 +393,21 @@ class Wakeup:
             full_output=self.full_output,
             omitted=omitted,
             pictures=pictures,
-            where=f"In [{number}]",
-            ticket=self.ticket,
+            omitting=partial(self.omitting, f"In [{number}]", self.ticket),
         )
         return _section([f"In [{number}]（取自历史；之后 {after} 已交进来）"], body)
+
+
+def redrawn(state: State, at: datetime) -> tuple[list[str | Picture], bool]:
+    """``state`` 的最近一格等到它结束时读到的那一页：按块的那一页，与它的输出有没有换成提示语。还在跑的照此刻的样子画。
+
+    人翻历史时看的是它（:ref:`每一格的状态与时刻：覆盖之前留下`）：把那一格的输入摆成一次醒来，交给同一个 :class:`Wakeup` 画。
+    监视各自怎样了是那一刻的事，不属于这一格，不画。
+    """
+
+    omitted: list[str] = []
+    page = Wakeup("reached", {**state, "watches": {}}, at=at, omitting=lambda where, _ticket, _tokens: omitted.append(where))
+    return page.blocks(), bool(omitted)
 
 
 # 超了上界时的提示语：看得见的字与有几张图。
@@ -432,17 +458,17 @@ def _appended(lines: list[Item], item: str) -> list[Item]:
 
 
 def _delivered(
-    parts: Sequence[Segment], *, full_output: bool, omitted: Omitted, pictures: bool, where: str, ticket: str | None
+    parts: Sequence[Segment], *, full_output: bool, omitted: Omitted, pictures: bool, omitting: Callable[[int], None]
 ) -> list[Item]:
     """一段结束了的输出画在那一页上的几项：整段时原样；超了上界时整段换成提示语，图也在其中（:ref:`交付：一格整段去留`）。
 
     上界数终端那一页看得见的字（占位符也算）。终端那一页从派生的整串剥一次；按块时每个文字块各自剥，图原样。
-    换成提示语的那一刻写 ``page.omitted``：省略是画页时才判的，各扇门各画一次，同一页可能记几次，复盘按票号去重。
+    换成提示语的那一刻告诉 ``omitting``，缺省写 ``page.omitted``：省略是画页时才判的，各扇门各画一次，同一页可能记几次，复盘按票号去重。
     """
 
     text, whole = delivery.deliver(segments.terminal(parts), full_output=full_output)
     if not whole:
-        logs.event(_log, "page.omitted", ticket=ticket, where=where, tokens=delivery.tokens(text))
+        omitting(delivery.tokens(text))
         return list(omitted(text, pictures=segments.pictures(parts)).splitlines())
     if not pictures:
         return list(text.splitlines())

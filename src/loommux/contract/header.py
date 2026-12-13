@@ -230,6 +230,16 @@ def read(source: str, reader: Reader = "cell") -> Header:
     return Header() if arguments is None else parse_text(arguments, reader)
 
 
+def head(source: str) -> str:
+    """``source`` 里格子头以后第一行有字的，去掉两头的空白；没有这样的一行时是空字符串。一列格子里认一格靠它，格子头在每格都差不多。"""
+
+    # 格子头前面的空行与缩进 IPython 也跳过（_first_line），所以第一行有字的就是它看的那一行。
+    lines = [line.strip() for line in source.splitlines() if line.strip()]
+    if lines and arguments_of(lines[0]) is not None:
+        del lines[0]
+    return lines[0] if lines else ""
+
+
 HELP = f"""在格子的第一行说这一格的约定与等它的说法。
 
     {PREFIX} [--kernel KERNEL] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...

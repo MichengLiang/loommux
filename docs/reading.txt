@@ -308,6 +308,10 @@ kernel 正在执行一格时，再交一格被拒（``CommandUnavailableError``�
    await build.history()                       # 每一格的输入与完整输出
    await build.history(3, 5)                   # In[3] 到 In[5]
    await build.history(ticket="cell-7")        # 被后来的格子覆盖了的那一格
+   await build.contents()                      # 一格一行，不带输出：格子号、状态、起止时刻、代码的第一行
+
+每一格还带着状态、错误、起止时刻与环境在这一格说的话；没有经守护者交的格子（开机文件里的）这几样为空。格子多时先取
+``contents``，看定哪一格再取那一格：``history`` 一次交回全部输出，一台用了一天的 kernel 有十几兆。
 
 ``cell`` 醒来时自己那一格已经被后来的格子覆盖，它会凭票号从这里取回，不用自己翻。历史随这一生，重启、回收、关掉守护者时
 删掉；要留下，在那之前自己导出，格子里 ``get_ipython().history_manager.hist_file`` 说出库在哪里。
@@ -613,7 +617,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
    :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
 
-.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None)
+.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, full_output: bool = False, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), silence: float | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
@@ -705,15 +709,26 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       翻这一生的历史。
 
-      按格子号从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）交回每一格的输入与完整输出；给了 ``ticket``
-      时只交回那一格，这张票在这一生里没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回空列表。守护者在
-      kernel 外面读这一生的历史库，不经过格子：kernel 忙着、卡住、进程已经退出时都照样交回。结果只交给调用的一方。
+      按格子号从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）交回每一格的输入与完整输出，连同它的状态、起止时刻与
+      环境的话；给了 ``ticket`` 时只交回那一格，这张票在这一生里没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回
+      空列表。守护者在 kernel 外面读这一生的历史库，不经过格子：kernel 忙着、卡住、进程已经退出时都照样交回。结果只交给调用的
+      一方。只要一列格子，不要输出，用 ``contents``。
 
       :param first: 从第几格起。
       :param last: 到第几格止，含这一格。
       :param ticket: 只翻这张票的那一格；给了它就不再给 ``first`` 与 ``last``。
       :returns: 按格子号排的每一格。
       :raises ValueError: 同时给了 ``ticket`` 与 ``first`` 或 ``last``。
+
+   .. py:method:: contents(first: Annotated[int, Ge(1), Title('从第几格')] = 1, last: Annotated[int, Ge(1), Title('到第几格')] | None = None) -> list[Line]
+
+      列出这一生的格子。
+
+      同 ``history``，只是不带输出，代码只给格子头以后的第一行：先看这一列，看定哪一格，再用 ``history`` 取那一格。
+
+      :param first: 从第几格起。
+      :param last: 到第几格止，含这一格。
+      :returns: 按格子号排，一格一行。
 
    .. py:method:: interrupt() -> None
 
@@ -764,11 +779,23 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    回收时带上的 ``seen`` 已经不是这个 kernel 的最后操作：调用的一方看到以后，又有人操作过它。
 
-.. py:class:: loommux.keeper.state.Entry
+.. py:class:: loommux.keeper.state.HistoryCell
 
    Bases: ``TypedDict``
 
-   这一生的历史里的一格。
+   这一生的历史里的一格：哪一格，成没成，什么时候。没有经守护者交的格子认不出票号，其余也为空。
+
+.. py:class:: loommux.keeper.state.Line
+
+   Bases: ``HistoryCell``
+
+   目录里的一行：一格，不带输出。
+
+.. py:class:: loommux.keeper.state.Entry
+
+   Bases: ``HistoryCell``
+
+   历史里的一格，连同它的输入、完整输出，与画出醒来那一页要的其余几样。
 
 .. py:function:: loommux.keeper.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None, mcp: Serving | None = None, board_seconds: float = BOARD_SECONDS) -> AsyncIterator[Daemon]
    :async:

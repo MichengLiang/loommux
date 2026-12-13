@@ -22,6 +22,7 @@ import hypermorph
 from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError
 
 from loommux.contract import header, logs, refusals
+from loommux.contract.segments import Picture
 from loommux.observer.conditions import (
     State,
     cell_part,
@@ -35,10 +36,13 @@ from loommux.observer.conditions import (
     watch_parts,
     watches_settled,
 )
-from loommux.observer.page import Wakeup
+from loommux.observer.page import Wakeup, redrawn
 
 # 两个闹钟都没人说时的长度：直接调用 cell 最多这么久就带着原因回来，格子在 kernel 里照常跑。
 DEFAULT_SECONDS = 10.0
+
+# 画历史里的一页时，至多等记录线程这么久：它与守护者各自收到收尾消息，平常只差几毫秒。
+_WRITTEN_SECONDS = 2.0
 
 _log = logging.getLogger(__name__)
 
@@ -284,6 +288,29 @@ async def _recall(handle: ObjectHandle[Any], ticket: str, deadline: float) -> Ma
         if entry["output"] is not None or anyio.current_time() >= deadline:
             return entry
         # 等的是 kernel 里另一个线程写下的文件，没有可以观察的版本。
+        await anyio.sleep(0.05)
+
+
+async def page_of(handle: ObjectHandle[Any], number: int) -> tuple[list[str | Picture], bool] | None:
+    """这一生第 ``number`` 格的那一页，按块，与它有没有换成提示语；这一生没有这一格时为 None。不交格子，不等它跑完。
+
+    刚被后来的格子覆盖的那一格，记录线程可能还没写下它的输出（同 :func:`_recall`），短轮询一小会儿；仍没写下，那一页照实说。
+
+    :raises CommandUnavailableError: kernel 此刻翻不了历史。
+    """
+
+    deadline = anyio.current_time() + _WRITTEN_SECONDS
+    while True:
+        # 先翻历史，再看槽位：翻不了时守卫在这里说出原因；两次之间它被覆盖了，下一轮历史里就有它留下的那几样。
+        entries = cast("list[Mapping[str, Any]]", await handle.history(number, number))
+        state = (await handle.snapshot()).to_dict()
+        if state["cell"] is not None and state["cell"]["number"] == number:
+            return redrawn(state, datetime.now(UTC))
+        if not entries:
+            return None
+        (entry,) = entries
+        if entry["output"] is not None or anyio.current_time() >= deadline:
+            return redrawn({"cell": entry, "notices": entry["notices"]}, datetime.now(UTC))
         await anyio.sleep(0.05)
 
 

@@ -151,12 +151,29 @@ class Watch(TypedDict):
     ]
 
 
-class Entry(TypedDict):
-    """这一生的历史里的一格。"""
+class HistoryCell(TypedDict):
+    """这一生的历史里的一格：哪一格，成没成，什么时候。没有经守护者交的格子认不出票号，其余也为空。"""
 
     number: Annotated[int, Title("格子号"), Description("In[n] 的 n")]
     ticket: Annotated[str | None, Title("票号"), Description("这一格的票号；认不出时为空")]
+    status: Annotated[CellStatus | None, Title("状态")]
+    started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻")]
+    finished: Annotated[datetime | None, Title("结束"), Description("kernel 结束这一格的时刻；还在跑时为空")]
+
+
+class Line(HistoryCell):
+    """目录里的一行：一格，不带输出。"""
+
+    head: Annotated[str, Title("代码的第一行"), Description("格子头以后第一行有字的，至多 120 个字；没有这样的一行时是空的")]
+
+
+class Entry(HistoryCell):
+    """历史里的一格，连同它的输入、完整输出，与画出醒来那一页要的其余几样。"""
+
     source: Annotated[str, Title("代码"), Language("python")]
+    error: Annotated[str | None, Title("错误")]
+    full_output: Annotated[bool | None, Title("完整输出"), Description("交的时候说了要一次读完；认不出票号的格子为空")]
+    notices: Annotated[list[str] | None, Title("环境的话"), Description("环境在这一格说的话；认不出票号的格子为空")]
     output: Annotated[
         list[Segment] | None,
         Title("输出"),

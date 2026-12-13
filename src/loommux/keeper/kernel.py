@@ -16,7 +16,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from annotated_types import Ge, MinLen
 from hypermorph import (
@@ -49,10 +49,13 @@ from loommux.contract.events import (
 )
 from loommux.contract.refusals import OperatedSinceError, refusal
 from loommux.keeper.notices import Ledger
-from loommux.keeper.state import Cell, Entry, KernelDescription, KernelStatus, Output, Watch, WatchName, wall_clock
+from loommux.keeper.state import Cell, Entry, HistoryCell, KernelDescription, KernelStatus, Line, Output, Watch, WatchName, wall_clock
 from loommux.platforms.keeper import native
 
 _UNFINISHED = ("queued", "running")
+
+# 目录里一行代码至多这么多字：列表的一行放得下的还要少，一行压成几万字的代码不该整段进目录。
+_HEAD_LIMIT = 120
 
 _log = logging.getLogger(__name__)
 
@@ -69,6 +72,14 @@ def _stamp(at: datetime | None) -> datetime:
     不用 ``wall_clock``：那是“最后操作”的钟，读 kernel 自己的动静不该拨动它。"""
 
     return datetime.now(UTC) if at is None else at
+
+
+def _marked(number: int, cell: Cell | None) -> HistoryCell:
+    """历史里的一格是哪一格、成没成、什么时候；``cell`` 为 None 是没有经守护者交的（开机文件里的），这几样不替它编。"""
+
+    if cell is None:
+        return HistoryCell(number=number, ticket=None, status=None, started=None, finished=None)
+    return HistoryCell(number=number, ticket=cell["ticket"], status=cell["status"], started=cell["started"], finished=cell["finished"])
 
 
 class Kernel(LiveObject):
@@ -151,9 +162,9 @@ class Kernel(LiveObject):
         # 送过去的信算进那一格（loommux#021）。
         self._ledger = Ledger()
         self._between = Ledger()
-        # 这一生里每张开始执行过的票是第几格。票号是这个对象数的，格子号是 kernel 里的 IPython 数的，两半在读者那里
-        # 碰头；翻历史凭票号找格子号要用它。格子号随这一生重数，重启时清空。
-        self._numbers: dict[str, int] = {}
+        # 这一生里被后来的格子覆盖了的各格，与它们各自的环境的话；最近一格还在槽位上，不在这里。历史库里只有输入与输出，
+        # 票号、状态、时刻这几样从这里取（:ref:`每一格的状态与时刻：覆盖之前留下`）。格子号随这一生重数，重启时清空。
+        self._covered: list[tuple[Cell, list[str]]] = []
         # 这一生的历史库：监督在这一生就绪时交来。路径由监督在事务外建的目录定，所以不在打开对象时给。
         self._history: Path | None = None
 
@@ -183,6 +194,10 @@ class Kernel(LiveObject):
         full_output = full_output or said.full_output
         self._cells += 1
         ticket = f"cell-{self._cells}"
+        if self.cell is not None:
+            # 输入在历史库里，这里不再留一份。
+            covered: Cell = {**self.cell, "source": ""}
+            self._covered.append((covered, list(self.notices)))
         self.cell = Cell(
             ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output, started=None, finished=None
         )
@@ -246,9 +261,10 @@ class Kernel(LiveObject):
     ) -> list[Entry]:
         """翻这一生的历史。
 
-        按格子号从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）交回每一格的输入与完整输出；给了 ``ticket``
-        时只交回那一格，这张票在这一生里没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回空列表。守护者在
-        kernel 外面读这一生的历史库，不经过格子：kernel 忙着、卡住、进程已经退出时都照样交回。结果只交给调用的一方。
+        按格子号从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）交回每一格的输入与完整输出，连同它的状态、起止时刻与
+        环境的话；给了 ``ticket`` 时只交回那一格，这张票在这一生里没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回
+        空列表。守护者在 kernel 外面读这一生的历史库，不经过格子：kernel 忙着、卡住、进程已经退出时都照样交回。结果只交给调用的
+        一方。只要一列格子，不要输出，用 ``contents``。
 
         :param first: 从第几格起。
         :param last: 到第几格止，含这一格。
@@ -260,25 +276,67 @@ class Kernel(LiveObject):
         if ticket is not None:
             if first != 1 or last is not None:
                 raise ValueError("给了 ticket 就只翻那一格，不再给 first 与 last")
-            if (number := self._numbers.get(ticket)) is None:
+            number = next((number for number, (cell, _) in self._told().items() if cell["ticket"] == ticket), None)
+            if number is None:
                 return []
             first = last = number
+        told = self._told()
+        entries = []
+        for number, (source, output) in self._rows(first, last, output=True):
+            cell, notices = told.get(number, (None, None))
+            entries.append(
+                Entry(
+                    **_marked(number, cell),
+                    source=source,
+                    # 记录器把一串分段写成 JSON（:ref:`回看：Outputs`）；NULL 说这一格还没写下。
+                    output=None if output is None else json.loads(output),
+                    error=None if cell is None else cell["error"],
+                    full_output=None if cell is None else cell["full_output"],
+                    notices=notices,
+                )
+            )
+        return entries
+
+    @modifies()
+    def contents(
+        self,
+        first: Annotated[int, Ge(1), Title("从第几格")] = 1,
+        last: Annotated[int, Ge(1), Title("到第几格")] | None = None,
+    ) -> list[Line]:
+        """列出这一生的格子。
+
+        同 ``history``，只是不带输出，代码只给格子头以后的第一行：先看这一列，看定哪一格，再用 ``history`` 取那一格。
+
+        :param first: 从第几格起。
+        :param last: 到第几格止，含这一格。
+        :returns: 按格子号排，一格一行。
+        """
+
+        told = self._told()
+        return [
+            Line(**_marked(number, told.get(number, (None, None))[0]), head=header.head(source)[:_HEAD_LIMIT])
+            for number, source in self._rows(first, last, output=False)
+        ]
+
+    def _told(self) -> dict[int, tuple[Cell, list[str]]]:
+        """这一生里开始执行过的、经守护者交的各格与它们的环境的话，按格子号：覆盖之前留下的，加上还在槽位上的那一格。"""
+
+        told = [*self._covered, *([] if self.cell is None else [(self.cell, self.notices)])]
+        return {number: (cell, list(notices)) for cell, notices in told if (number := cell["number"]) is not None}
+
+    def _rows(self, first: int, last: int | None, *, output: bool) -> list[tuple[int, Any]]:
+        """历史库里从 ``first`` 到 ``last`` 的各行，按格子号排：（格子号, 输入），要输出时是（格子号,（输入, 输出））。"""
+
         # 守卫保证这一生已经就绪，监督交来了历史库；不存在时不能交给 HistoryAccessor，它会建一个空库。
         assert self._history is not None
         if not self._history.exists():
             return []
-        tickets = {number: ticket for ticket, number in self._numbers.items()}
         with HistoryAccessor(hist_file=str(self._history)) as accessor:
             # 一生一个库，会话只有一个；仍取最后一个，不写死它的号。
             if (session := accessor.get_last_session_id()) is None:
                 return []
-            rows = accessor.get_range(session, first, None if last is None else last + 1, raw=True, output=True)
-            entries = [
-                # 记录器把一串分段写成 JSON（:ref:`回看：Outputs`）；NULL 说这一格还没写下。
-                Entry(number=line, ticket=tickets.get(line), source=source, output=None if output is None else json.loads(output))
-                for _, line, (source, output) in rows  # pyright: ignore[reportGeneralTypeIssues] -- output=True 时是三元组
-            ]
-        return sorted(entries, key=lambda entry: entry["number"])
+            rows = accessor.get_range(session, first, None if last is None else last + 1, raw=True, output=output)
+            return sorted(((number, row) for _, number, row in rows), key=lambda row: row[0])
 
     @modifies("watches")
     def delivered(self, names: Annotated[list[str], Title("监视的名字")]) -> None:
@@ -356,7 +414,7 @@ class Kernel(LiveObject):
         self.status = "restarting"
         self.launch += 1
         self.touched = now = wall_clock()
-        self._numbers.clear()
+        self._covered.clear()
         # 与回收同一个道理：重启是使用者结束这一生的决定，没跑完的随它没了，等它们的人当场醒来，不等新一生起来。launch 已经
         # 加一，旧一生迟到的事件都会被放下，这些格子不会再变。
         self._lose(now)
@@ -417,7 +475,7 @@ class Kernel(LiveObject):
             return f"{self.cell['ticket']} 还没开始执行：kernel 只在执行格子时接收中断"
         return None
 
-    @guard(history)
+    @guard(history, contents)
     def _browsable(self) -> str | None:
         # 进程自己退出（dead）以后照样能翻：这一生的历史留到重启或回收。
         return refusal(self.status) if self.status in ("starting", "restarting", "stopping", "failed") else None
@@ -472,7 +530,6 @@ class Kernel(LiveObject):
         # 一眼不进历史：它带的号是下一格的（它不推进计数），不记。
         if (cell := self._current(event.ticket)) is not None:
             cell["number"] = event.number
-            self._numbers[event.ticket] = event.number
 
     def _finished(self, event: CellFinished) -> None:
         if (cell := self._slot(event.ticket)) is None or cell["status"] not in _UNFINISHED:

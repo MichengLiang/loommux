@@ -813,8 +813,8 @@ async def test_a_look_is_refused_for_the_same_reasons_a_cell_is_when_the_process
         assert "kernel 的进程已经退出：restart 或 recycle" in await refused(handle.look, "1")
 
 
-async def test_a_cell_keeps_the_number_the_kernel_gave_it_and_a_restart_forgets_the_pairs() -> None:
-    """格子号取自源头（execute_input）；一眼带的号是下一格的，不记；格子号随这一生重数，重启时私下的对应清空。"""
+async def test_a_cell_keeps_the_number_the_kernel_gave_it_and_a_look_has_none() -> None:
+    """格子号取自源头（execute_input）；一眼带的号是下一格的，不记。"""
 
     async with kernel() as (runtime, instance, handle):
         await handle.submit("train()")
@@ -823,9 +823,6 @@ async def test_a_cell_keeps_the_number_the_kernel_gave_it_and_a_restart_forgets_
         await runtime.submit(instance._accept, 1, CellRunning("look-1", 8))
         now = await state(handle)
         assert (now["cell"]["number"], now["glance"]["number"]) == (7, None)
-        assert instance._numbers == {"cell-1": 7}
-        await handle.restart()
-        assert instance._numbers == {}
 
 
 async def test_a_restart_loses_a_look_that_had_not_finished() -> None:

@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_history_page.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -85,7 +85,7 @@
    :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
    :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
    :R: → ``-``
-   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, test_kernel.py, test_pictures.py, test_reader.py
+   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_history_page.py, test_kernel.py, test_pictures.py, test_reader.py
    :S: ``-``
 
 ``delivery.py`` [S]
@@ -97,7 +97,7 @@
 
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
-   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, HELP
+   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
    :R: → names.py
    :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
    :S: ``-``
@@ -154,7 +154,7 @@
    :S: ``-``
 
 ``app.py`` [M]
-   :F: 门：一个地址上的对象协议、检查器、loommux 的页面，三条交回醒来那一页的路由，与一条按住的路由。
+   :F: 门：一个地址上的对象协议、检查器、loommux 的页面，三条交回醒来那一页的路由，一条交回历史里那一页的，与一条按住的路由。
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
    :R: → contract/logs.py, attendance.py, lookup.py, waiting.py, page.py, door.py
    :R: ← serving.py
@@ -324,12 +324,12 @@
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
    :R: → contract/header.py, contract/logs.py, segments.py, events.py, refusals.py, notices.py, state.py, platforms/keeper.py
-   :R: ← tools.py, application.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_mcp.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
+   :R: ← tools.py, application.py, supervision.py, test_board.py, test_history_command.py, test_history_page.py, test_kernel.py, test_logs.py, test_mcp.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
    :S: ``-``
 
 ``state.py`` [S]
    :F: kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。
-   :A: wall_clock, Cell, Watch, Entry
+   :A: wall_clock, Cell, Watch, HistoryCell, Line, Entry
    :R: → segments.py
    :R: ← board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
    :S: ``-``
@@ -423,8 +423,8 @@
 ``waiting.py`` [L]
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
    :A: DEFAULT_SECONDS, refused_at_door
-   :R: → contract/header.py, contract/logs.py, refusals.py, conditions.py, page.py
-   :R: ← app.py, tools.py, test_cli.py, test_door.py, test_mcp.py, test_waiting.py
+   :R: → contract/header.py, contract/logs.py, refusals.py, segments.py, conditions.py, page.py
+   :R: ← app.py, tools.py, test_cli.py, test_door.py, test_history_command.py, test_mcp.py, test_waiting.py
    :S: ``-``
 
 ``conditions.py`` [S]
@@ -436,7 +436,7 @@
 
 ``page.py`` [L]
    :F: 醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
-   :A: PATROL_EVERY, Wakeup, format_duration
+   :A: PATROL_EVERY, Wakeup, redrawn, format_duration
    :R: → delivery.py, contract/logs.py, segments.py, conditions.py
    :R: ← app.py, tools.py, waiting.py, test_pictures.py
    :S: ``-``
@@ -640,10 +640,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_history_command.py`` [S]
-   :F: kernel 对象的只读命令 ``history``：翻这一生的历史（:ref:`历史`）。
+``test_history_command.py`` [M]
+   :F: kernel 对象的只读命令 ``history`` 与 ``contents``：翻这一生的历史（:ref:`历史`），以及照它画出的那一页。
    :A: ``-``
-   :R: → loommux/, events.py, kernel.py
+   :R: → loommux/, events.py, kernel.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -651,6 +651,13 @@
    :F: kernel 里的记录器（``loommux.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
    :A: ``-``
    :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_history_page.py`` [S]
+   :F: 历史里一格的那一页（:ref:`每一格的状态与时刻：覆盖之前留下`）：下一格交进来以后画出的，与当时交到 Agent 眼前的逐字相同。
+   :A: ``-``
+   :R: → loommux/, segments.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 

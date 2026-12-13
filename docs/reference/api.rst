@@ -18,7 +18,7 @@
 一个 kernel 的此刻与它的命令（``loommux.keeper.kernel``）：句柄由 ``client.get(号)`` 取得，命令经句柄调用。
 
 .. autoclass:: loommux.keeper.kernel.Kernel()
-   :members: submit, look, history, interrupt, restart, recycle
+   :members: submit, look, history, contents, interrupt, restart, recycle
    :member-order: bysource
 
 .. autoexception:: loommux.contract.refusals.OperatedSinceError
@@ -28,6 +28,12 @@
    :show-inheritance:
 
 .. autoclass:: loommux.keeper.state.Watch
+   :show-inheritance:
+
+.. autoclass:: loommux.keeper.state.HistoryCell
+   :show-inheritance:
+
+.. autoclass:: loommux.keeper.state.Line
    :show-inheritance:
 
 .. autoclass:: loommux.keeper.state.Entry

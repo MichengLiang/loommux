@@ -58,10 +58,16 @@
 .. autofunction:: loommux.observer.conditions.cell_part
 
 .. autoclass:: loommux.keeper.kernel.Kernel()
-   :members: submit, look, history, interrupt, restart, recycle
+   :members: submit, look, history, contents, interrupt, restart, recycle
    :member-order: bysource
 
 .. autoexception:: loommux.contract.refusals.OperatedSinceError
+   :show-inheritance:
+
+.. autoclass:: loommux.keeper.state.HistoryCell
+   :show-inheritance:
+
+.. autoclass:: loommux.keeper.state.Line
    :show-inheritance:
 
 .. autoclass:: loommux.keeper.state.Entry

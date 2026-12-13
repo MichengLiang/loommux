@@ -21,11 +21,17 @@ export interface Cell {
   finished: string | null
 }
 
-/** 这一生的历史里的一格（keeper/state.py 的 Entry）：只有输入与完整输出，不记状态，也不记时刻。 */
+/** 这一生的历史里的一格（keeper/state.py 的 Entry）。 */
 export interface Entry {
   number: number
-  /** 这一格的票号；认不出时为空（开机文件这类不经过守护者的格子）。 */
+  /** 这一格的票号；认不出时为空（开机文件这类不经过守护者的格子），状态、时刻这几样随之为空。 */
   ticket: string | null
+  status: string | null
+  error: string | null
+  full_output: boolean | null
+  started: string | null
+  finished: string | null
+  notices: string[] | null
   source: string
   /** 完整输出，一串分段；这一格还在跑、或进程死在这一格时为空。 */
   output: Segment[] | null

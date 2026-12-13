@@ -138,7 +138,7 @@
       },
       {
         "cli": "history",
-        "help": "翻这一生的历史。\n\n按格子号从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）交回每一格的输入与完整输出；给了 ``ticket``\n时只交回那一格，这张票在这一生里没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回空列表。守护者在\nkernel 外面读这一生的历史库，不经过格子：kernel 忙着、卡住、进程已经退出时都照样交回。结果只交给调用的一方。\n\n交回：按格子号排的每一格。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    ValueError: 同时给了 ``ticket`` 与 ``first`` 或 ``last``。\n\n这条命令不改动对象的状态。",
+        "help": "翻这一生的历史。\n\n按格子号从 ``first`` 到 ``last``（含两端；``last`` 省略时到最后一格）交回每一格的输入与完整输出，连同它的状态、起止时刻与\n环境的话；给了 ``ticket`` 时只交回那一格，这张票在这一生里没有开始执行过（被中止、丢失、属于上一生，或是一眼）时交回\n空列表。守护者在 kernel 外面读这一生的历史库，不经过格子：kernel 忙着、卡住、进程已经退出时都照样交回。结果只交给调用的\n一方。只要一列格子，不要输出，用 ``contents``。\n\n交回：按格子号排的每一格。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    ValueError: 同时给了 ``ticket`` 与 ``first`` 或 ``last``。\n\n这条命令不改动对象的状态。",
         "name": "history",
         "parameters": [
           {
@@ -163,6 +163,29 @@
             "mode": "string",
             "name": "ticket",
             "option": "--ticket",
+            "required": false
+          }
+        ]
+      },
+      {
+        "cli": "contents",
+        "help": "列出这一生的格子。\n\n同 ``history``，只是不带输出，代码只给格子头以后的第一行：先看这一列，看定哪一格，再用 ``history`` 取那一格。\n\n交回：按格子号排，一格一行。\n\n这条命令不改动对象的状态。",
+        "name": "contents",
+        "parameters": [
+          {
+            "help": "从第几格：从第几格起。1 ≤ first",
+            "kind": "positional_or_keyword",
+            "mode": "integer",
+            "name": "first",
+            "option": "--first",
+            "required": false
+          },
+          {
+            "help": "到第几格：到第几格止，含这一格。1 ≤ last；可以是 None",
+            "kind": "positional_or_keyword",
+            "mode": "integer",
+            "name": "last",
+            "option": "--last",
             "required": false
           }
         ]
@@ -225,7 +248,7 @@
         ]
       }
     ],
-    "contract": "c6a7d514f3d933d3980c4c4227e94a47b6333ab28d4872de287b96f1fd7114c9",
+    "contract": "f1b5bdf0f83bb2eb19d309d66ddac46ad1541d77d945bdcdbb74fc9e4a512328",
     "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"
   },
   "Presence": {

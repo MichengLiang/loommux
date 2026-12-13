@@ -16,6 +16,10 @@
    await build.history()                       # 每一格的输入与完整输出
    await build.history(3, 5)                   # In[3] 到 In[5]
    await build.history(ticket="cell-7")        # 被后来的格子覆盖了的那一格
+   await build.contents()                      # 一格一行，不带输出：格子号、状态、起止时刻、代码的第一行
+
+每一格还带着状态、错误、起止时刻与环境在这一格说的话；没有经守护者交的格子（开机文件里的）这几样为空。格子多时先取
+``contents``，看定哪一格再取那一格：``history`` 一次交回全部输出，一台用了一天的 kernel 有十几兆。
 
 ``cell`` 醒来时自己那一格已经被后来的格子覆盖，它会凭票号从这里取回，不用自己翻。历史随这一生，重启、回收、关掉守护者时
 删掉；要留下，在那之前自己导出，格子里 ``get_ipython().history_manager.hist_file`` 说出库在哪里。

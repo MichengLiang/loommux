@@ -440,6 +440,9 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
    * - ``history(first: int = 1, last: int | None = None, *, ticket: str | None = None) -> list[Entry]``
      - 翻这一生的历史（见“历史”）。只读，不改状态；结果只交给调用的一方
      - ``kernel 还在启动``；``kernel 正在重启``；``kernel 正在回收``；``kernel 没能启动：restart 或 recycle``
+   * - ``contents(first: int = 1, last: int | None = None) -> list[Line]``
+     - 列出这一生的格子（见“历史”）。只读，不改状态
+     - 同 ``history``
    * - ``delivered(names: list[str]) -> None``
      - 这几个监视的结局已经画在一页上：已经结束的写下 ``delivered``，还在跑的与没有的名字不理。``cell`` 与 ``wait`` 画完一页时调用
        （见“醒来那一页”）
@@ -499,11 +502,17 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 ``Entry`` 的字段：``number``（格子号）、``ticket``（这一格的票号；认不出时为 None）、``source``（输入）、``output``
 （完整输出，``list[str | Display]``，同 ``output`` 的一串；什么都没打印时是空列表；还没写进历史时为 None：这一格正在跑，
 刚结束、记录线程还没写下，或进程死在这一格）。进程在一格开始时
-当场退出（例如 ``os._exit``）时，IPython 的保存线程可能还没写下它的输入，这一格整行都不在。
+当场退出（例如 ``os._exit``）时，IPython 的保存线程可能还没写下它的输入，这一格整行都不在。还有 ``status``、``error``、
+``full_output``、``started``、``finished``（意思同 ``Cell``）与 ``notices``（这一格的环境的话，同 ``notices``）：取自最近一格的槽位，
+已经被覆盖的取自覆盖之前留下的那一份；认不出票号的格子六项都是 None。
+
+``contents(first=1, last=None)`` 交回 ``list[Line]``，范围的写法同 ``history``。``Line`` 的字段：``number``、``ticket``、``head``、
+``status``、``started``、``finished``。``head`` 是代码里格子头以后第一行有字的，至多 120 个字，没有这样的一行时是空字符串；其余同 ``Entry``。
 
 记录线程与守护者的读者各自收到一份收尾消息，两边没有先后：``cell`` 醒来的那一刻，这一格可能还没写进历史。
 
-kernel 对象私下记着这一生里票号与格子号的对应（读者交来 ``CellRunning`` 时记下），重启时清空；它不在公开状态里。
+kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号、格子号、状态、错误、``full_output``、起止时刻与环境的话（``submit`` 覆盖槽位时
+留下），重启时清空；它不在公开状态里。按票号翻查的是这一份与槽位。
 
 
 ## 对象 ``board``
@@ -1170,6 +1179,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      - 看一眼并等，交回醒来那一页
    * - ``POST /kernels/{kernel}/wait``
      - 接着等主壳此刻的这一格或点名的监视，交回醒来那一页
+   * - ``GET /kernels/{kernel}/cells/{number}/page``
+     - 这一生第 ``number`` 格的那一页，按块
    * - ``POST /kernels/{kernel}/attend``
      - 按住：连接开着，这个 kernel 所在的一家就算有人在（见“对象 ``presence``”）
    * - ``/mcp/``
@@ -1201,6 +1212,15 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   kernel 被回收。
 
 连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。
+
+``GET /kernels/{kernel}/cells/{number}/page`` 的回答：
+
+* ``200``，JSON：``{"blocks": [...], "omitted": false}``。``blocks`` 是按块的那一页（见“醒来那一页”），字块是
+  ``{"text": …}``，图片块是 ``{"mime": …, "data": …, "alt": …}``，``data`` 是 base64；``omitted`` 说这一格的输出有没有换成提示语。
+  最近一格照槽位此刻的样子画，还在跑的写“还在跑”与最后几行；已经被覆盖的照历史画，第一行同它结束时读到的，不写“取自历史”。监视的各段、``⏰``、``📬`` 与巡检不在里面。
+  刚被覆盖、输出还没写进历史的，至多等 2 秒；仍没写下时第一行末尾是 ``输出还没写进历史``。不记 ``page.omitted``。
+* ``404``：没有这个号的 kernel，写的不是号，或这一生没有这一格。
+* ``409``：kernel 此刻翻不了历史，正文是原因。
 
 ``POST /kernels/{kernel}/attend`` 没有请求体。回答：
 
