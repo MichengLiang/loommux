@@ -24,11 +24,11 @@ loommux：IPython 的 Agent 前端。
 另开一个终端跑长活
    登记成监视（kernel 里的 ``watches``）：格子只负责启动，主壳空出来接着用；等待在 kernel 外面。登记它的那一格像普通的
    格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时约个
-   时间（``remind=秒``）。外部命令（测试、构建、开发服务器）交给 shellwork：``run("uv run pytest -q", background=300)``
+   时间（``remind=秒``）。外部命令（测试、构建、开发服务器）交给 shellwork：``shellwork.run("uv run pytest -q", background=300)``
    起一个作业，它自己登记成以作业号为名的监视（``%3``），``background=`` 就是约好的时间。
 Ctrl+C
    中断（``interrupt``）只到前台：信号只给 kernel 进程，监视与子进程都收不到这个信号。卡住的作业在看一眼里
-   ``jobs[-1].cancel()``，监视 ``watches["名字"].cancel()``；哪些停、哪些不停，见 ``interrupt`` 的说明。
+   ``shellwork.jobs[-1].cancel()``，监视 ``watches["名字"].cancel()``；哪些停、哪些不停，见 ``interrupt`` 的说明。
 另开一本笔记本做实验
    开一个子 kernel（kernel 里的 ``Kernels``），在那里做，用完回收。
 余光里的动静
@@ -207,9 +207,7 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   from shellwork import run
-
-   test = run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
+   test = shellwork.run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
 
 想等时在前台等它，格子头的闹钟比里面的长；被中断时作业照常跑，``test`` 还在：
 
@@ -227,7 +225,7 @@ kernel 的命名空间里有 ``watches``：
 .. code-block:: python
 
    async def 流水线():
-       job = run(["uv", "run", "pytest", "-q"], wait=0)
+       job = shellwork.run(["uv", "run", "pytest", "-q"], wait=0)
        try:
            await job
        finally:
@@ -311,9 +309,9 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。
 
    监视放的是 Python 里的活：一个协程、一个“等它就绪”的条件、另一台 kernel 的一格。外部命令（测试、构建、训练、开发服务器）
-   交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
+   交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
    以作业号为名的监视（``%3``），约好的时刻、⏰ 与 📬 照样有。这个监视只跟着作业：取消它只是不跟了，作业照常跑；停作业是
-   ``jobs["%3"].cancel()``，整组一起收。
+   ``shellwork.jobs["%3"].cancel()``，整组一起收。
 
    协程里起的作业归这个协程收：``await job`` 只是在等它，监视被取消时作业不跟着停::
 

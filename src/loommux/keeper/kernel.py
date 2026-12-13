@@ -364,15 +364,15 @@ class Kernel(LiveObject):
         * ``subprocess.Popen`` 起、留在变量里的照常跑，停它用 ``p.terminate()``；
         * ``%%bash`` 退出时，它起的进程留下接着跑；``await anyio.run_process(...)`` 要等子进程自己结束。
 
-        外部命令交给 shellwork（``from shellwork import run, jobs``，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的
-        进程组里，这个信号碰不到它。作业号写在它的结局行里，``jobs`` 一行一个作业，``jobs[-1]`` 是最近起的那个。
+        外部命令交给 shellwork（开机就在，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的
+        进程组里，这个信号碰不到它。作业号写在它的结局行里，``shellwork.jobs`` 一行一个作业，``shellwork.jobs[-1]`` 是最近起的那个。
 
-        * 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，
+        * 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``shellwork.jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，
           三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。
         * 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。
-          ``test = run(...)`` 这样的赋值没有完成，从 ``jobs["%3"]`` 找回。想中断以后名字还在，先放到后台再等：
-          ``test = run("uv run pytest -q", background=300)``，下一格 ``test.wait(秒)``。
-        * 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``jobs["%3"].cancel()``。
+          ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs["%3"]`` 找回。想中断以后名字还在，先放到后台再等：
+          ``test = shellwork.run("uv run pytest -q", background=300)``，下一格 ``test.wait(秒)``。
+        * 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs["%3"].cancel()``。
 
         Python 里的协程登记成监视，停它是 ``watches["名字"].cancel()``，前台正忙时在看一眼里写。
 

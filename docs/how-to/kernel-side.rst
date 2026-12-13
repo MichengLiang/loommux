@@ -26,9 +26,7 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   from shellwork import run
-
-   test = run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
+   test = shellwork.run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
 
 想等时在前台等它，格子头的闹钟比里面的长；被中断时作业照常跑，``test`` 还在：
 
@@ -46,7 +44,7 @@ kernel 的命名空间里有 ``watches``：
 .. code-block:: python
 
    async def 流水线():
-       job = run(["uv", "run", "pytest", "-q"], wait=0)
+       job = shellwork.run(["uv", "run", "pytest", "-q"], wait=0)
        try:
            await job
        finally:

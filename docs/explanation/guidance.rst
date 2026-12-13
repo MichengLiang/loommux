@@ -48,7 +48,7 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
    * - 读者照着示例写；说出 IPython 本来的样子，读者会当成“这里不一样、要小心”（loommux 0.4 的提交 834a015、c4a813d）
      - 示例写推荐的写法，示例里的数有依据；只写与 IPython、与 Jupyter 不同的地方
    * - 读的人是这间工作区里的 Agent（:ref:`服务于谁 <loommux 的设计：为什么是这个形状::服务于谁>`）；每台 kernel 开机就由
-       ``.loommux/startup/20-shellwork.ipy`` 装上 shellwork 的扩展，``run``、``jobs`` 一 import 就有
+       ``.loommux/startup/20-shellwork.ipy`` 导入 shellwork 并装上它的扩展，``shellwork.run`` 开机就能用
      - 说明直接点名工作区的工具，例子照它们的写法；教程指到它们自己的那一份（shellwork 是 ``projects/shellwork/IPYTHON.md``），
        不在这里另写一份
 

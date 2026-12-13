@@ -65,11 +65,11 @@
 ## 外部命令是 shellwork 的作业
 
 测试、构建、训练、开发服务器是外部进程：有进程号、进程组、信号与退出码。它们交给 shellwork（``projects/shellwork/IPYTHON.md``）：
-``run("uv run pytest -q", background=300)`` 起一个作业，作业超出等待、放到后台或是服务时，shellwork 把它交给一个以作业号为名的
+``shellwork.run("uv run pytest -q", background=300)`` 起一个作业，作业超出等待、放到后台或是服务时，shellwork 把它交给一个以作业号为名的
 监视（``%3``）跟着；输出由跟随协程照原样打印，约定、⏰、📬 与服务巡检都是这块板的（shellwork 的设计决策 D-021、D-022，
 ``projects/shellwork/docs/shellwork-design-decisions.adoc``）。
 
-跟随的监视只观察，不控制（shellwork 的 D-006）：取消 ``%3`` 停的是跟随，作业照常跑；停作业是 ``jobs["%3"].cancel()``。
+跟随的监视只观察，不控制（shellwork 的 D-006）：取消 ``%3`` 停的是跟随，作业照常跑；停作业是 ``shellwork.jobs["%3"].cancel()``。
 协程里起的作业同样：``await job`` 只是在等它，监视被取消时作业不跟着停，所以起它的协程在 ``finally`` 里收它。每一层只停
 自己：中断停前台这一格（:ref:`中断只打前台`），取消监视停那个协程，``job.cancel()`` 停那个作业；谁起的谁收。
 

@@ -156,9 +156,9 @@ class Watches:
     不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。
 
     监视放的是 Python 里的活：一个协程、一个“等它就绪”的条件、另一台 kernel 的一格。外部命令（测试、构建、训练、开发服务器）
-    交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
+    交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
     以作业号为名的监视（``%3``），约好的时刻、⏰ 与 📬 照样有。这个监视只跟着作业：取消它只是不跟了，作业照常跑；停作业是
-    ``jobs["%3"].cancel()``，整组一起收。
+    ``shellwork.jobs["%3"].cancel()``，整组一起收。
 
     协程里起的作业归这个协程收：``await job`` 只是在等它，监视被取消时作业不跟着停::
 

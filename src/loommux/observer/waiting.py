@@ -183,7 +183,7 @@ async def cell(
 
     **什么时候登记监视、开子 kernel 呢？**
 
-    1. 跑测试、构建、训练，跑的时候还要接着交别的格子：外部命令（测试、构建）交给 shellwork，``run("uv run pytest -q",
+    1. 跑测试、构建、训练，跑的时候还要接着交别的格子：外部命令（测试、构建）交给 shellwork，``shellwork.run("uv run pytest -q",
        background=300)`` 起一个作业，它自己登记成以作业号为名的监视（``%3``），用法见 ``projects/shellwork/IPYTHON.md``；
        Python 里的活（一个训练循环、一个协程）登记成监视，主壳空出来接着交别的::
 
@@ -338,7 +338,7 @@ async def look(
         progress                                                  # 前台那一格一边跑一边写的变量
 
     旧格子里的一张图：把 ``Outputs.raw(12)`` 里的那一项作为最后一个表达式，它就再交回一次。要停一个监视，在这里写
-    ``watches["名字"].cancel()``；前台在 ``run()`` 里等的作业卡住了，在这里写 ``jobs[-1].cancel()``，作业整组收掉，``run()``
+    ``watches["名字"].cancel()``；前台在 ``run()`` 里等的作业卡住了，在这里写 ``shellwork.jobs[-1].cancel()``，作业整组收掉，``run()``
     看到它结束就返回，名字照常赋上：前台忙着时，看一眼是能去取消它们的地方。``Outputs.raw(12)`` 是那一格按先后的一串，字是 ``str``，
     图是会显示自己的对象；先找出图在第几项，再取那一项::
 
