@@ -157,6 +157,9 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    * - Ctrl+C
      - 中断只打前台这一格
      - :doc:`foreground`
+   * - 从头来过
+     - 重启：同一台，新的一生
+     - :doc:`life`
    * - 另开一本笔记本做实验
      - 在 kernel 里开子 kernel
      - :doc:`kernels`

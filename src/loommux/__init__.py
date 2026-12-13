@@ -28,6 +28,8 @@
 Ctrl+C
    中断（``interrupt``）只到前台：信号只给 kernel 进程，监视与子进程都收不到这个信号。卡住的作业在看一眼里
    ``shellwork.jobs[-1].cancel()``，监视 ``watches["名字"].cancel()``；哪些停、哪些不停，见 ``interrupt`` 的说明。
+从头来过
+   重启（``restart``）：还是这一台，命名空间是空的，源码重新导入。
 另开一本笔记本做实验
    开一个子 kernel（kernel 里的 ``Kernels``），在那里做，用完回收。
 余光里的动静

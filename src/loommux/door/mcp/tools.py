@@ -123,7 +123,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             str | None, Field(description="申请时放进哪个 kernel 的组，写它的号：孩子的号在它名下另起（7 的孩子是 7/1），随它回收")
         ] = None,
     ) -> ToolResult:
-        """声明这个会话用哪台 kernel：申请一台新的并设为默认，把一台已有的设为默认，或者换一台。
+        """声明这个会话用哪台 kernel：申请一台新的，或者接上一台已有的，设为默认。
 
         之后 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 不写 kernel 时都交给它。交回时它已经启动好
         （至多等一分钟），接着就能交格子；交回这台 kernel 的号、描述与开场白：Python 与 IPython 的版本、解释器、此刻的工作目录。
@@ -131,7 +131,8 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
         任务变了，改一句描述：``use(kernel=<它的号>, description="…")``，或在格子里 ``await Kernels.set_description("…")``。
         看板、页面与这里的开场白读到的都是这一句。
 
-        如果是第一次使用，请创建一台新的kernel给自己哟。
+        如果是第一次使用，请创建一台新的kernel给自己哟。之后一个会话从头到尾用这一台，它不在了才再申请：换了任务，改一句描述；
+        想要干净的，``restart``；它还要留着、另要一块地方，开子 kernel。
         """
 
         _check_use(kernel, create=create, description=description, cwd=cwd, parent=parent)
