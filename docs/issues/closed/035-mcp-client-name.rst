@@ -46,3 +46,17 @@
 
 不需要另记 Claude Code 在 ``_meta`` 里带的 ``claudecode/toolUseId``：按格子号与交回时刻配对，正确率 99.96%
 （``.aktant/stumbles/docs/design.md``）。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/035-mcp-client-name.rst``）
+
+门在 ASGI 那一层看客户端开口的那一个请求（``src/loommux/door/mcp/sessions.py`` 的 ``ObserveSessions._first_words``）：请求体一边转交一边留一份，
+``initialize`` 以 200 开始回答、头里有 ``Mcp-Session-Id`` 时，``mcp.session.opened`` 带上 ``client``、``version``、``protocol``。会话号与名字在同一个请求的
+两头，不必等第一次工具调用；“原因”一节说要在第一次工具调用时接上，没有照那样做，一个工具都没调过的会话因此也记得到。
+
+会不会说新协议，是另一条 ``mcp.protocol_tried``：客户端以 ``server/discover`` 问了一次。它没有能用的会话号（mcp 1.30 给这个 400 也发了一个，客户端不用），
+与会话凭 ``client``、``version`` 对。设计写在 ``docs/explanation/logs.rst`` 的“对面是哪家客户端”。
+
+新增 ``tests/test_logs.py`` 的 ``test_the_mcp_door_writes_who_opened_a_session_and_who_tried_another_protocol``：同一进程里两个客户端、新协议的一问、没报名字的、
+读不出的请求体、守护者重启以前的会话号。真的 Claude Code 2.1.346 走过一遍，两条都记下。

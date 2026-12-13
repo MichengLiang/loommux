@@ -243,7 +243,12 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``mcp.session.opened``、``mcp.session.forgotten``、``mcp.default``
      - INFO
      - MCP 门
-     - session；空闲多久以后忘掉（会话没有显式的结束，门在空闲以后才删它）；``use`` 设的默认 kernel
+     - session；开始时另记对面自报的 client、version（``clientInfo`` 的名字与版本，没报时为空）与 protocol（它要说的那一版协议）；
+       空闲多久以后忘掉（会话没有显式的结束，门在空闲以后才删它）；``use`` 设的默认 kernel
+   * - ``mcp.protocol_tried``
+     - INFO
+     - MCP 门
+     - client、version、protocol：客户端以 ``server/discover`` 问了一次，这扇门不说它那一版，它随后会退回 ``initialize``。这一次没有会话
    * - ``history.unrecorded``
      - WARNING
      - kernel 里的记录线程（``_guarded``）
@@ -314,6 +319,20 @@ DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令�
 * 这是哪一次守护者：``daemon``，这一次守护进程起来的时刻。号只在这一次里唯一（:ref:`约束 <日志：发生过什么，写给看守的人与复盘的人::约束>`），
   文件出口按天滚动、几次守护者的记录同在一个文件里，所以文件出口的每一条都带上它，复盘按它与号分组。它在这一次里不变，
   是守护进程的常量，不放进 ``contextvars``，由文件出口的格式器写上。终端出口只属于这一次守护者，不印它。
+
+### 对面是哪家客户端
+
+复盘会问“这几台 kernel 是谁在用”，凭 ``mcp.default`` 已有的“会话 → kernel”，只差会话对面是谁（loommux#035：十天里有两台始终认不出）。
+MCP 的 ``initialize`` 必报名字与版本，会话号在同一个请求的回应头里，所以门在 ASGI 那一层看这一个请求就接得上两头：请求体一边转交一边
+留一份，回应以 200 开始、头里有 ``Mcp-Session-Id`` 时，写下 ``mcp.session.opened``。一个工具都没调过的会话也记得到；FastMCP 的
+``on_initialize`` 里的 ``session_id`` 与请求头不是同一个（:ref:`约束 <MCP 那扇门：管自己的 kernel，会话记得默认::约束>`），不从那里取。
+
+同一处还看得见它会不会说新协议：会说 2026-07-28 的先发 ``server/discover``，这扇门不认，它再退回 ``initialize``。前一个请求没有能用的会话
+号，单记一条 ``mcp.protocol_tried``，与会话凭 client、version 对。门什么时候换协议（:ref:`边界 <MCP 那扇门：管自己的 kernel，会话记得默认::边界>`），
+就数近来开过会话、却没有这样试过的是哪几家。
+
+只记连接的这一件事实，不记进每一条请求：日志仍按 kernel 组织（“考虑过、因何不取”的“记下调用方”）。名字是对面自报的，只用来认人，
+不据它行事。
 
 ### 两种进程，汇成一条流
 

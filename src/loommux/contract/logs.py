@@ -122,8 +122,10 @@ CATALOG: dict[str, Event] = {
         Event("presence.held", INFO, "按住在场", ("kernel", "door")),
         Event("presence.released", INFO, "松开在场", ("kernel", "door")),
         Event("notice.over_budget", INFO, "环境的话超了上界", ("kernel", "speaker", "over")),
-        Event("mcp.session.opened", INFO, "MCP 会话开始", ("session",)),
+        # client、version、protocol 是对面在开口的那个请求里自报的；没见过那个请求（守护者重启以前的会话）或没报时为空。
+        Event("mcp.session.opened", INFO, "MCP 会话开始", ("session", "client", "version", "protocol")),
         Event("mcp.session.forgotten", INFO, "MCP 会话空闲太久，忘掉", ("session", "idle")),
+        Event("mcp.protocol_tried", INFO, "客户端以这扇门不说的协议问了一次", ("client", "version", "protocol")),
         Event("mcp.default", INFO, "会话的默认", ("session", "kernel")),
         Event("history.unrecorded", WARNING, "这一格的输出没记全", ("number",)),
         # 执行请求的处理函数冲出中断或异常、回执还没发：kernel 补了一份（loommux#026）。landed 是冲出来的那一段在正文之前还是之后；不计号的执行分不出，记 uncounted。

@@ -1,10 +1,16 @@
-"""会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。"""
+"""会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
+
+会话开始时记下对面是哪家客户端，以及它有没有先以新协议问过（:ref:`对面是哪家客户端`）。
+"""
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 import anyio
 from anyio.abc import TaskGroup
@@ -18,6 +24,15 @@ from loommux.door.attendance import attending, until_gone
 
 SESSION_HEADER = "mcp-session-id"
 _log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _Peer:
+    """对面自报的名字、版本与它要说的那一版协议；没报的为 None。只进日志，不据它行事。"""
+
+    client: str | None = None
+    version: str | None = None
+    protocol: str | None = None
 
 
 @dataclass
@@ -48,9 +63,12 @@ class Sessions:
         self._sessions.clear()
         self.runtime = self.tasks = None
 
-    def session(self, key: str) -> _Session:
+    def session(self, key: str, peer: _Peer | None = None) -> _Session:
+        """这个会话记的东西，第一次见到时开一条；``peer`` 是对面自报的，只有看见 ``initialize`` 的那一处说得出。"""
+
         if key not in self._sessions:
-            logs.event(_log, "mcp.session.opened", session=key)
+            peer = peer or _Peer()
+            logs.event(_log, "mcp.session.opened", session=key, client=peer.client, version=peer.version, protocol=peer.protocol)
         return self._sessions.setdefault(key, _Session(key=key))
 
     def caller(self) -> _Session | None:
@@ -103,7 +121,10 @@ async def _hold(runtime: Runtime, target: str, scope: anyio.CancelScope) -> None
 
 
 class ObserveSessions:
-    """ASGI 那一层看每个带会话 ID 的请求：数在跑的请求；``GET`` 回应以 200 与 ``text/event-stream`` 开始算一条流开，结束算合。
+    """ASGI 那一层看每个请求：会话的请求与流，以及客户端开口的那一个。
+
+    带会话 ID 的：数在跑的请求；``GET`` 回应以 200 与 ``text/event-stream`` 开始算一条流开，结束算合。还没有会话 ID 的 ``POST``
+    是客户端在开口，看它是谁、要说哪一版协议。
 
     只依赖 MCP 规范（loommux 0.4 的 ``mcp/stream_presence.py`` 也这样看）。被拒的 ``GET``（不认得的会话、第二条并发的流）到不了
     200，不算。
@@ -116,7 +137,10 @@ class ObserveSessions:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         key = _session_key(scope)
         if key is None:
-            await self.app(scope, receive, send)
+            if scope["type"] == "http" and scope["method"] == "POST":
+                await self._first_words(scope, receive, send)
+            else:
+                await self.app(scope, receive, send)
             return
         session = self.sessions.session(key)
         session.requests += 1
@@ -139,14 +163,71 @@ class ObserveSessions:
                 session.streams -= 1
                 self.sessions.settle(session)
 
+    async def _first_words(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """转交客户端开口的那一个请求，请求体留一份；回应开始时记下它是谁（:ref:`对面是哪家客户端`）。"""
+
+        body = bytearray()
+
+        async def kept() -> Message:
+            message = await receive()
+            if message["type"] == "http.request":
+                body.extend(message.get("body", b""))
+            return message
+
+        async def observed(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                self._heard(bytes(body), message)
+            await send(message)
+
+        await self.app(scope, kept, observed)
+
+    def _heard(self, body: bytes, response: Message) -> None:
+        method, params = _request(body)
+        if method == "initialize":
+            # 会话号由这个回应发给客户端；没有 200 就没有开成。
+            if response["status"] == 200 and (key := _header(response.get("headers", []), SESSION_HEADER)) is not None:
+                self.sessions.session(key, _peer(params.get("clientInfo"), params.get("protocolVersion")))
+        elif method == "server/discover":
+            # mcp 1.30 给这个被拒的请求也发一个会话号，客户端不用它：不算会话开始。
+            meta = _mapping(params.get("_meta"))
+            peer = _peer(meta.get("io.modelcontextprotocol/clientInfo"), meta.get("io.modelcontextprotocol/protocolVersion"))
+            logs.event(_log, "mcp.protocol_tried", client=peer.client, version=peer.version, protocol=peer.protocol)
+
 
 def _session_key(scope: Scope) -> str | None:
     if scope["type"] != "http":
         return None
-    for name, value in scope["headers"]:
-        if name == SESSION_HEADER.encode():
+    return _header(scope["headers"], SESSION_HEADER)
+
+
+def _header(headers: Iterable[tuple[bytes, bytes]], wanted: str) -> str | None:
+    for name, value in headers:
+        if name == wanted.encode():
             return value.decode("latin-1") or None
     return None
+
+
+def _request(body: bytes) -> tuple[object, Mapping[str, Any]]:
+    """请求体的方法与参数；读不出的当作什么都没说：答它、拒它是 MCP 那一层的事。"""
+
+    try:
+        request = _mapping(json.loads(body))
+    except (ValueError, RecursionError):
+        return None, {}
+    return request.get("method"), _mapping(request.get("params"))
+
+
+def _mapping(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _peer(info: object, protocol: object) -> _Peer:
+    told = _mapping(info)
+    return _Peer(_text(told.get("name")), _text(told.get("version")), _text(protocol))
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
 
 
 def _opens_event_stream(message: Message) -> bool:

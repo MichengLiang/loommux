@@ -169,7 +169,7 @@
 
 ## src/loommux/door/mcp
 
-``sessions.py`` [S]
+``sessions.py`` [M]
    :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
    :A: SESSION_HEADER, Sessions, ObserveSessions
    :R: → contract/logs.py, attendance.py
