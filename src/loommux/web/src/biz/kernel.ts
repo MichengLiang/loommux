@@ -24,7 +24,7 @@ export interface Cell {
 /** 这一生的历史里的一格（keeper/state.py 的 Entry）。 */
 export interface Entry {
   number: number
-  /** 这一格的票号；认不出时为空（开机文件这类不经过守护者的格子），状态、时刻这几样随之为空。 */
+  /** 这一格的票号；认不出时为空（一格里再执行的一格，不经过守护者），状态、时刻这几样随之为空。 */
   ticket: string | null
   status: string | null
   error: string | null

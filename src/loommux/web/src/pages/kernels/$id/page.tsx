@@ -6,7 +6,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { useBoard } from '@/biz/board'
-import type { Line } from '@/biz/kernel'
 import { Button } from '@/components/ui/button'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { PageBody, PageHeader } from '@/shell/page-chrome'
@@ -20,7 +19,7 @@ import { Actions } from './header'
 import { addressOf, LATEST, type Place, usePlace } from './place'
 import { Faces, Latest, SideList } from './side-list'
 import { GlancePane, WatchPane } from './side-panes'
-import { useContents } from './use-contents'
+import { type Contents, useContents } from './use-contents'
 import { type Kernel, useKernel } from './use-kernel'
 
 /** 是不是同一处；看一眼只有一处，不参与。 */
@@ -36,7 +35,7 @@ function Narrow({
   agent,
 }: {
   kernel: Kernel
-  contents: ReturnType<typeof useContents>
+  contents: Contents
   place: Place
   agent: boolean
 }) {
@@ -63,7 +62,7 @@ function Narrow({
       <Faces kernel={kernel} place={place} agent={agent} />
       {step(at > 0 ? stops[at - 1] : undefined, '前', <ChevronLeft />)}
       {step(at >= 0 ? stops[at + 1] : undefined, '后', <ChevronRight />)}
-      <Latest kernel={kernel} contents={contents} place={place} agent={agent} />
+      <Latest key={kernel.era} kernel={kernel} contents={contents} place={place} agent={agent} />
     </div>
   )
 }
@@ -74,22 +73,21 @@ const nothingYet = ({ error, status, sayStatus }: Kernel) =>
 
 function Pane({
   kernel,
-  lines,
+  contents: { lines, last },
   place,
   agent,
 }: {
   kernel: Kernel
-  lines: readonly Line[]
+  contents: Contents
   place: Place
   agent: boolean
 }) {
   if (place.face === 'watches') return <WatchPane kernel={kernel} name={place.name} lines={lines} />
   if (place.face === 'look') return <GlancePane kernel={kernel} />
-  const last = lines.at(-1)?.number ?? null
-  if (place.number === null && last === null && kernel.slot === null)
+  if (place.number === null && !last && kernel.slot === null)
     return <p className="text-muted-foreground flex-1 text-sm">{nothingYet(kernel)}</p>
   // 重启以后格子号从头数：同一个号不是那一格，手上的都不要。
-  return <CellPane key={kernel.launch} kernel={kernel} place={place} last={last} agent={agent} />
+  return <CellPane key={kernel.era} kernel={kernel} place={place} last={last} agent={agent} />
 }
 
 function Present({ id }: { id: string }) {
@@ -135,7 +133,7 @@ function Present({ id }: { id: string }) {
         <div className="flex h-full flex-col gap-4">
           {isMobile && about}
           <Narrow kernel={kernel} contents={contents} place={place} agent={agent} />
-          <Pane kernel={kernel} lines={contents.lines} place={place} agent={agent} />
+          <Pane kernel={kernel} contents={contents} place={place} agent={agent} />
           <Compose
             id={id}
             live={kernel.live}

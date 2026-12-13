@@ -27,7 +27,8 @@ const DESCENDING: Record<By, boolean> = { touched: false, memory: true, cpu: tru
 /** 地址是人能手改的：认不出的当作没有写。 */
 function parse(text: string | null): Sort | null {
   const [by, direction, ...rest] = (text ?? '').split('.')
-  if (!(by in READINGS) || !['asc', 'desc'].includes(direction) || rest.length > 0) return null
+  if (!Object.hasOwn(READINGS, by) || !['asc', 'desc'].includes(direction) || rest.length > 0)
+    return null
   return { by: by as By, desc: direction === 'desc' }
 }
 

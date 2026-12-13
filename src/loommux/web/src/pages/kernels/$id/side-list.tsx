@@ -81,15 +81,31 @@ const Say = ({ children }: { children: string }) => (
 )
 
 function Cells({ kernel, contents, place, agent }: Props) {
-  const { lines, pending, unsupported, failure } = contents
-  const last = lines.at(-1)?.number ?? null
+  const { lines, last, pending, unsupported, failure, retry } = contents
   const current = place.face === 'cells' ? (place.number ?? last) : null
   if (unsupported) return <Say>守护进程还是旧的一版，重启以后才列得出格子</Say>
-  if (failure !== null) return <Say>{`格子没有列出来：${failure}`}</Say>
   if (pending || kernel.status === null) return <Skeleton className="h-28 w-full rounded-md" />
-  if (last === null) return <Say>还没有格子</Say>
   return (
-    <Rows id={kernel.id} lines={lines} current={current} agent={agent} sayCell={kernel.sayCell} />
+    <>
+      {lines.length > 0 && (
+        <Rows
+          id={kernel.id}
+          lines={lines}
+          current={current}
+          agent={agent}
+          sayCell={kernel.sayCell}
+        />
+      )}
+      {lines.length === 0 && failure === null && <Say>还没有格子</Say>}
+      {failure !== null && (
+        <div role="alert" className="space-y-2 px-3 py-2 text-sm">
+          <p className="text-destructive-foreground wrap-anywhere">{`格子没有列全：${failure}`}</p>
+          <Button variant="outline" size="sm" onClick={retry}>
+            重试
+          </Button>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -147,7 +163,7 @@ function Watches({ kernel, place, agent }: Props) {
   )
 }
 
-/** 点了哪一格、停在那里以后，又来了几格。跟着最新的走时是 0。 */
+/** 点了哪一格、停在那里以后，又来了几格。跟着最新的走时是 0。格子号每一生从头数，所以用它的地方按哪一生换新。 */
 function useArrived(last: number | null, following: boolean): number {
   const [left, setLeft] = useState<number | null>(null)
   if (following && left !== null) setLeft(null)
@@ -164,7 +180,7 @@ export function Latest({
   className,
 }: Props & { className?: string }) {
   const following = place.face === 'cells' && place.number === null
-  const arrived = useArrived(contents.lines.at(-1)?.number ?? null, following)
+  const arrived = useArrived(contents.last, following)
   const words = arrived === 0 ? '回到最新' : `最新 · 又来了 ${arrived} 格`
   return (
     <Button
@@ -195,7 +211,7 @@ export function SideList(props: Props) {
         {place.face === 'look' && <Say>只有最近的一眼，看一眼不进历史</Say>}
       </div>
       <div className="bg-background sticky -bottom-3 z-10 py-2">
-        <Latest {...props} className="w-full justify-start" />
+        <Latest key={props.kernel.era} {...props} className="w-full justify-start" />
       </div>
     </div>
   )

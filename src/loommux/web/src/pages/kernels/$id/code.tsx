@@ -2,6 +2,8 @@
 import { code, type HighlightResult } from '@streamdown/code'
 import { type CSSProperties, Fragment, useEffect, useState } from 'react'
 
+import { SHARES } from './shares'
+
 const THEMES = code.getThemes()
 
 type Token = HighlightResult['tokens'][number][number]
@@ -31,7 +33,7 @@ export function Code({ text }: { text: string }) {
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 里面没有可聚焦的东西，不聚焦它，只用键盘的人滚不动。
       tabIndex={0}
       aria-label="代码"
-      className="min-h-0 overflow-y-auto px-3 py-2 group-data-[compare=beside]/compare:flex-1 group-data-[compare=stacked]/compare:max-h-[40svh] focus-visible:outline-offset-[-2px]"
+      className={`min-h-0 overflow-y-auto px-3 py-2 group-data-[compare=beside]/compare:flex-1 focus-visible:outline-offset-[-2px]! ${SHARES.code}`}
     >
       <pre className="font-mono text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
         {tokens?.text === text

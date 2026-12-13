@@ -85,16 +85,17 @@ const carrierOf = (id: string, chosen: readonly Candidate[]) =>
 function Facts({
   candidate: { touched, row, along },
   carrier,
-}: Pick<Line, 'candidate' | 'carrier'>) {
+}: Pick<LineProps, 'candidate' | 'carrier'>) {
   const now = useNow()
   const said = [`最后操作 ${ago(touched, now)}`]
   if (row !== undefined) said.push(sessionText(row, now))
+  if (row?.running) said.push(row.watching > 0 ? `${row.watching} 个监视在跑` : '正在执行')
   if (carrier !== undefined) said.push(`随 ${carrier} 一起回收`)
   else if (along.length > 0) said.push(`连同 ${along.join('、')}`)
   return <div className="text-muted-foreground wrap-anywhere tabular-nums">{said.join(' · ')}</div>
 }
 
-interface Line {
+interface LineProps {
   candidate: Candidate
   /** 随哪一台回收。 */
   carrier: string | undefined
@@ -105,7 +106,7 @@ interface Line {
   onCheck: (checked: boolean) => void
 }
 
-function Line({ candidate, carrier, checked, outcome, locked, onCheck }: Line) {
+function Line({ candidate, carrier, checked, outcome, locked, onCheck }: LineProps) {
   const { id, row } = candidate
   const description = row?.description ?? ''
   return (
@@ -288,7 +289,10 @@ export function Tidy({ rows }: { rows: BoardRows | undefined }) {
         <BrushCleaning data-icon="inline-start" />
         <span className="max-sm:sr-only">清理闲置</span>
       </DialogTrigger>
-      <DialogContent showCloseButton={false} className="sm:max-w-2xl">
+      <DialogContent
+        showCloseButton={false}
+        className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-2xl"
+      >
         <DialogHeader>
           <DialogTitle>清理闲置</DialogTitle>
           <DialogDescription>

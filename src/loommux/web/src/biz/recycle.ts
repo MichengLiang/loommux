@@ -23,6 +23,7 @@ export async function recycleSeen(
     await invokeCommand(kernel, 'recycle', { seen }, where)
     return null
   } catch (error) {
-    return commandFailure(error).message
+    const { status, message } = commandFailure(error)
+    return status === 404 ? '它已经不在了' : message
   }
 }

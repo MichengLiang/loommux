@@ -10,6 +10,7 @@ import { useBoard } from '@/biz/board'
 import { descendantsOf } from '@/biz/group'
 import { useKernelIds } from '@/biz/kernel-ids'
 import { KernelStatus } from '@/biz/kernel-status'
+import { cpuText, memoryText } from '@/biz/readings'
 import { recycleSeen } from '@/biz/recycle'
 import { fieldOf } from '@/biz/view'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
@@ -34,9 +35,6 @@ import {
 
 import { commandOf, type Kernel } from './use-kernel'
 
-const amount = (value: number | null | undefined, words: (value: number) => string) =>
-  value === null || value === undefined ? '—' : words(value)
-
 /** 状态、内存、CPU 各占定宽：数字在跳，旁边的按钮不动。窄的时候先收起读数。 */
 function Facts({ kernel: { id, status, sayStatus, error } }: { kernel: Kernel }) {
   const row = useBoard().rows?.get(id)
@@ -46,10 +44,10 @@ function Facts({ kernel: { id, status, sayStatus, error } }: { kernel: Kernel })
         <KernelStatus status={status}>{sayStatus}</KernelStatus>
       </span>
       <span className="hidden min-w-18 text-right lg:inline" title="内存">
-        {amount(row?.memory_mib, (mib) => `${mib} MiB`)}
+        {memoryText(row?.memory_mib)}
       </span>
       <span className="hidden min-w-14 text-right lg:inline" title="CPU">
-        {amount(row?.cpu_percent, (percent) => `${percent.toFixed(1)}%`)}
+        {cpuText(row?.cpu_percent)}
       </span>
     </div>
   )
@@ -101,7 +99,12 @@ function Confirm({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <Button variant="destructive" disabled={busy} onClick={() => void confirm()}>
+          {/* 不用 disabled：按下去的那一刻它就失去焦点，被拒以后键盘要从页面开头走回来。 */}
+          <Button
+            variant="destructive"
+            aria-disabled={busy || undefined}
+            onClick={() => !busy && void confirm()}
+          >
             {action}
           </Button>
         </AlertDialogFooter>
@@ -131,8 +134,17 @@ function Restart({ kernel: { id, live }, open, onClose, onRestarted }: Asked & A
   )
 }
 
-/** 带上打开确认那一刻看到的最后操作：之后有人用过它，kernel 拒绝（docs/explanation/recycling.rst 的“最后操作与回收”）。 */
-function Recycle({ kernel: { id }, open, onClose, seen }: Asked & { seen: string }) {
+/**
+ * 带上打开确认那一刻看到的最后操作：之后有人用过它，kernel 拒绝（docs/explanation/recycling.rst 的“最后操作与回收”）。被拒以后换成
+ * 此刻的最后操作，写在眼前，再按一次才收。
+ */
+function Recycle({
+  kernel: { id },
+  open,
+  onClose,
+  seen,
+  onRefused,
+}: Asked & { seen: string; onRefused: () => void }) {
   const caller = useCaller()
   const baseUrl = useBaseUrl()
   const along = descendantsOf(useKernelIds() ?? [], id)
@@ -142,7 +154,11 @@ function Recycle({ kernel: { id }, open, onClose, seen }: Asked & { seen: string
       action="回收"
       open={open}
       onClose={onClose}
-      onConfirm={() => recycleSeen(id, seen, { caller, baseUrl })}
+      onConfirm={async () => {
+        const refused = await recycleSeen(id, seen, { caller, baseUrl })
+        if (refused !== null) onRefused()
+        return refused
+      }}
     >
       <p>进程停下，变量、格子与它起的进程都没有了，撤不回来。</p>
       <p>{`你看到的最后操作是 ${moment(seen)}；那以后有人用过它，就不收。`}</p>
@@ -227,7 +243,13 @@ function More({ kernel, onRestarted }: { kernel: Kernel } & After) {
         onRestarted={onRestarted}
       />
       {seen !== '' && (
-        <Recycle kernel={kernel} open={asking === 'recycle'} onClose={close} seen={seen} />
+        <Recycle
+          kernel={kernel}
+          open={asking === 'recycle'}
+          onClose={close}
+          seen={seen}
+          onRefused={() => setSeen(String(touched))}
+        />
       )}
     </>
   )

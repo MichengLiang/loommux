@@ -10,13 +10,14 @@ import { cut, type Segment, terminal } from '@/biz/segments'
 import { lines } from '@/biz/lines'
 import { Button } from '@/components/ui/button'
 
+import { SHARES } from './shares'
 import type { AgentPage } from './use-agent-page'
 
 /** 一次画多少行：几万行一起排版，滚动会卡。 */
 const CHUNK = 2000
 
-/** 占满框里余下的高；上下排时框照内容长，给它一个自己的最大高度。 */
-const FRAME = 'flex-1 group-data-[compare=stacked]/compare:max-h-[60svh]'
+/** 占满框里余下的高；上下排时框照内容长，有自己的最大高度。 */
+const FRAME = `flex-1 ${SHARES.output}`
 
 const Note = ({ children }: { children: ReactNode }) => (
   <p className="text-muted-foreground px-3 py-2 text-sm">{children}</p>
@@ -30,7 +31,7 @@ function Still({ label, children }: { label: string; children: ReactNode }) {
       tabIndex={0}
       data-slot="log"
       aria-label={label}
-      className={`min-h-0 overflow-y-auto px-3 py-2 focus-visible:outline-offset-[-2px] ${FRAME}`}
+      className={`min-h-0 overflow-y-auto px-3 py-2 ${FRAME}`}
     >
       {children}
     </section>

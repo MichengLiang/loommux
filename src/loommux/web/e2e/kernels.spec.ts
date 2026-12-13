@@ -220,6 +220,24 @@ test('清理闲置：勾着的才收，孩子随父 kernel；看到以后有人�
   await expect(rowOf(page, kept)).toBeVisible()
 })
 
+test('清理闲置在手机上放得下；正在执行的写着正在执行', async ({ page, request }) => {
+  const id = await kernel(request, '忙着')
+  await request.post(`/objects/${id}/commands/submit`, {
+    data: { source: 'import time; time.sleep(600)' },
+  })
+  await askWithoutTime(page)
+  await page.setViewportSize({ width: 375, height: 667 })
+  const { dialog } = await openTidy(page)
+  await dialog.getByRole('button', { name: '也收' }).click()
+  await expect(lineOf(page, id)).toContainText('正在执行')
+  await dialog.evaluate((node) => Promise.all(node.getAnimations().map((each) => each.finished)))
+  const { y, height } = (await dialog.boundingBox())!
+  expect(y).toBeGreaterThanOrEqual(0)
+  expect(y + height).toBeLessThanOrEqual(667)
+  await dialog.getByRole('button', { name: '取消' }).scrollIntoViewIfNeeded()
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeInViewport({ ratio: 1 })
+})
+
 test('收掉的是最后一台：表空了，收了哪一台还写在那里', async ({ page, request }) => {
   const last = await kernel(request, '最后一台')
   await askWithoutTime(page)
@@ -238,6 +256,13 @@ test('新建：描述必须写；放进一组，建好就到它那一页', async
   const dialog = page.getByRole('dialog', { name: '新建 Kernel' })
   await dialog.getByRole('button', { name: '新建' }).click()
   await expect(dialog.getByRole('alert')).toHaveText('必须填写')
+  await dialog.getByRole('textbox', { name: '描述' }).fill('   ')
+  await expect(dialog.getByRole('alert')).toHaveText('必须填写')
+  await dialog.getByRole('textbox', { name: '描述' }).fill('先写错目录')
+  await dialog.getByRole('textbox', { name: '工作目录' }).fill('/没有这里')
+  await dialog.getByRole('button', { name: '新建' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('工作目录 /没有这里 不存在')
+  await dialog.getByRole('textbox', { name: '工作目录' }).fill('')
   await dialog.getByRole('textbox', { name: '描述' }).fill('跑测试')
   await dialog.getByRole('combobox', { name: '放进哪一组' }).click()
   await page.getByRole('option', { name: `${team} 主刀` }).click()

@@ -3,7 +3,7 @@
  * 出来。能不能交由守卫说，页面不另判；它的原话写在按钮左边留好的位置上。
  */
 import type { CommandView } from '@hypermorph/view'
-import { type KeyboardEvent, useId, useState } from 'react'
+import { type KeyboardEvent, useEffect, useId, useState } from 'react'
 
 import { CodeInput } from '@/components/live/code-input'
 import type { Live } from '@/components/live/use-live'
@@ -25,39 +25,52 @@ function useDraft(id: string) {
       return ''
     }
   })
-  const put = (next: string) => {
-    setDraft(next)
+  useEffect(() => {
     try {
-      sessionStorage.setItem(key, next)
+      sessionStorage.setItem(key, draft)
     } catch {
       // 隐私模式下会抛；草稿活在这一屏里也够用。
     }
-  }
-  return [draft, put] as const
+  }, [key, draft])
+  return [draft, setDraft] as const
 }
 
 function useCompose(id: string, live: Live, onSent: (kind: 'submit' | 'look') => void) {
   const [draft, setDraft] = useDraft(id)
-  const [refusal, setRefusal] = useState<string | null>(null)
+  /** 没有交成的话；reason 是守卫那时的原因，原因变了，这句话就过时了。 */
+  const [refused, setRefused] = useState<{
+    words: string
+    by: CommandView
+    reason: string | null
+  }>()
   const [sending, setSending] = useState(false)
   const submit = commandOf(live, 'submit')
   const look = commandOf(live, 'look')
   const send = async (command: CommandView | undefined) => {
     if (command === undefined || sending || draft.trim() === '') return
-    if (command.unavailable !== null) return setRefusal(command.unavailable)
+    const refuse = (words: string, reason: string | null = null) =>
+      setRefused({ words, by: command, reason })
+    if (command.unavailable !== null) return refuse(command.unavailable, command.unavailable)
+    // 交出去的一格在列表里找得到，当场清空：回答还在路上时接着打的是下一格。看一眼常要接着再看，字留着。
+    const running = command === submit
+    if (running) setDraft('')
     setSending(true)
     const outcome = await live.invoke(command, { source: draft })
     setSending(false)
-    if (!outcome.ok) return setRefusal(outcome.message)
-    setRefusal(null)
-    // 交出去的一格在列表里找得到；看一眼常要接着再看，字留着。
-    if (command === submit) setDraft('')
-    onSent(command === submit ? 'submit' : 'look')
+    if (!outcome.ok) {
+      if (running) setDraft((since) => (since === '' ? draft : `${draft}\n${since}`))
+      return refuse(outcome.message)
+    }
+    setRefused(undefined)
+    onSent(running ? 'submit' : 'look')
   }
   const edit = (text: string) => {
     setDraft(text)
-    setRefusal(null)
+    setRefused(undefined)
   }
+  const now = refused && commandOf(live, refused.by.name)?.unavailable
+  const stale = refused?.reason != null && refused.reason !== now
+  const refusal = refused === undefined || stale ? null : refused.words
   return { draft, edit, refusal, sending, submit, look, send }
 }
 

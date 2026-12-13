@@ -5,7 +5,7 @@
  * 槽位上看到过的也留着：它被覆盖、补的那几行还没到之间，那一行不会先没了再出现。
  */
 import { invokeCommand } from '@hypermorph/state'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
 
 import { commandFailure } from '@/components/live/use-live'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
@@ -13,17 +13,17 @@ import { firstLine, type Line } from '@/biz/kernel'
 
 import { commandOf, type Kernel, type Shown } from './use-kernel'
 
-/** 哪一次拉起的：格子号每一生从头数，换了一生，手上的都不作数。 */
+/** era 是哪一生的：格子号每一生从头数，换了一生，手上的都不作数。 */
 interface Book {
-  launch: number | null
+  era: string | null
   lines: ReadonlyMap<number, Line>
   /** 整列到过了；在那以前手上至多只有槽位上的一格。 */
   filled: boolean
   failure: string | null
 }
 
-const fresh = (launch: number | null): Book => ({
-  launch,
+const fresh = (era: string | null): Book => ({
+  era,
   lines: new Map(),
   filled: false,
   failure: null,
@@ -50,11 +50,15 @@ const NOTHING: Omit<Shown, 'error' | 'output'> = {
 
 export interface Contents {
   lines: readonly Line[]
+  /** 最后一格的号：0 是这一生还没有格子，null 是还不知道。 */
+  last: number | null
   /** 整列还在路上。先画槽位上那一格，后到的各行会把它顶下去。 */
   pending: boolean
   /** 守护进程太旧，对象上没有这条命令。 */
   unsupported: boolean
+  /** 最近一次没有取成的原因。已经列出的各行还作数，下一格来时从缺的那里接着取。 */
   failure: string | null
+  retry: () => void
 }
 
 /** 槽位上的一格在列表里的那一行；排着队的还没有号，不成一行。 */
@@ -69,32 +73,29 @@ function useCurrentLine(slot: Shown | null): Line | null {
   )
 }
 
-export function useContents({ id, live, launch, slot }: Kernel): Contents {
+/** 去取，写进 setBook；交回重试。stale 变了就有新的一行要补。 */
+function useFetching(
+  { id, era }: Kernel,
+  { ready, stale }: { ready: boolean; stale: unknown },
+  setBook: Dispatch<SetStateAction<Book>>,
+): () => void {
   const caller = useCaller()
   const baseUrl = useBaseUrl()
-  const [book, setBook] = useState(() => fresh(launch))
-  const here = book.launch === launch ? book : fresh(launch)
-  const current = useCurrentLine(slot)
-  if (current !== null && here.lines.get(current.number) !== current)
-    setBook({ ...here, lines: new Map(here.lines).set(current.number, current) })
-
-  const command = commandOf(live, 'contents')
-  const ready = command?.available === true
-  const ticket = slot?.ticket
+  const [retries, setRetries] = useState(0)
   /** 取到过第几格：它取的时候可能还在跑，所以下一次从它取起。 */
-  const reached = useRef({ launch, upTo: 1 })
+  const reached = useRef({ era, upTo: 1 })
   useEffect(() => {
     if (!ready) return
-    if (reached.current.launch !== launch) reached.current = { launch, upTo: 1 }
+    if (reached.current.era !== era) reached.current = { era, upTo: 1 }
     const first = reached.current.upTo
     let alive = true
     const update = (edit: (base: Book) => Book) => {
-      if (alive) setBook((last) => edit(last.launch === launch ? last : fresh(launch)))
+      if (alive) setBook((last) => edit(last.era === era ? last : fresh(era)))
     }
     invokeCommand(id, 'contents', { first }, { caller, baseUrl }).then(
       ({ value }) => {
         const lines = value as unknown as Line[]
-        if (alive) reached.current = { launch, upTo: lines.at(-1)?.number ?? first }
+        if (alive) reached.current = { era, upTo: lines.at(-1)?.number ?? first }
         update((base) => ({
           ...base,
           lines: merged(base.lines, lines),
@@ -107,15 +108,35 @@ export function useContents({ id, live, launch, slot }: Kernel): Contents {
     return () => {
       alive = false
     }
-    // ticket 不在函数里用：换了一格就有新的一行要补。
-  }, [id, caller, baseUrl, ready, launch, ticket])
+    // stale 与 retries 不在函数里用：来了新的一格，或者没有取成时人按了重试。
+  }, [id, caller, baseUrl, ready, era, setBook, stale, retries])
+  return () => setRetries(retries + 1)
+}
 
-  const { lines: held } = here
+/** 这一生的那一本，槽位上那一格的一行总在里面。 */
+function useBook({ era, slot }: Kernel) {
+  const [book, setBook] = useState(() => fresh(era))
+  const here = book.era === era ? book : fresh(era)
+  const current = useCurrentLine(slot)
+  if (current !== null && here.lines.get(current.number) !== current)
+    setBook({ ...here, lines: new Map(here.lines).set(current.number, current) })
+  return [here, setBook] as const
+}
+
+export function useContents(kernel: Kernel): Contents {
+  const { live, slot } = kernel
+  const [{ lines: held, filled, failure }, setBook] = useBook(kernel)
+  const command = commandOf(live, 'contents')
+  const ready = command?.available === true
+  const retry = useFetching(kernel, { ready, stale: slot?.ticket }, setBook)
+
   const lines = useMemo(() => [...held.values()].sort((a, b) => a.number - b.number), [held])
   return {
     lines,
-    pending: ready && !here.filled,
+    last: lines.at(-1)?.number ?? (filled ? 0 : null),
+    pending: ready && !filled && failure === null,
     unsupported: live.view !== null && command === undefined,
-    failure: here.failure,
+    failure,
+    retry,
   }
 }

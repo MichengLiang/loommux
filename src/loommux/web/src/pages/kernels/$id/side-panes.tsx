@@ -86,7 +86,7 @@ export function GlancePane({ kernel: { glance, sayCell } }: { kernel: Kernel }) 
   return (
     <CellView
       key={glance.ticket}
-      heading={glance.ticket ?? '看一眼'}
+      heading="看一眼"
       cell={glance}
       words={glance.status === null ? '' : sayCell(glance.status)}
       page={null}

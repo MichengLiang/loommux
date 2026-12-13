@@ -11,6 +11,7 @@ import { ago, moment, useNow } from '@/biz/ago'
 import { depthOf } from '@/biz/group'
 import { KernelStatus } from '@/biz/kernel-status'
 import { session, sessionText } from '@/biz/presence'
+import { cpuText, memoryText } from '@/biz/readings'
 import { memberOf, said } from '@/biz/view'
 import {
   Table,
@@ -89,9 +90,6 @@ function HeadCell({
   )
 }
 
-const mib = (value: number | null) => (value === null ? '—' : `${value} MiB`)
-const percent = (value: number | null) => (value === null ? '—' : `${value.toFixed(1)}%`)
-
 /** 点一行的任何地方都进去。在行里拖着选字，松手时也算一次点击，这时留在原地。 */
 function enter(address: string) {
   if (window.getSelection()?.type === 'Range') return
@@ -130,7 +128,7 @@ function Row({
           {row.description}
         </a>
         <div className="text-muted-foreground truncate tabular-nums @4xl:hidden">
-          {[touched, sessionText(row, now), mib(row.memory_mib), watching]
+          {[touched, sessionText(row, now), memoryText(row.memory_mib), watching]
             .filter(Boolean)
             .join(' · ')}
         </div>
@@ -152,9 +150,11 @@ function Row({
       >
         {session(row, now)}
       </TableCell>
-      <TableCell className={cn('text-right tabular-nums', WIDE)}>{mib(row.memory_mib)}</TableCell>
       <TableCell className={cn('text-right tabular-nums', WIDE)}>
-        {percent(row.cpu_percent)}
+        {memoryText(row.memory_mib)}
+      </TableCell>
+      <TableCell className={cn('text-right tabular-nums', WIDE)}>
+        {cpuText(row.cpu_percent)}
       </TableCell>
     </TableRow>
   )

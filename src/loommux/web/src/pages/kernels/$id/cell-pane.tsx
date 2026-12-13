@@ -21,9 +21,9 @@ type Drawn =
   | { kind: 'failed'; number: number; message: string }
 
 /** 要看的那一格：在槽位上的读活对象，其余按号去取。stamp 变了，Agent 读到的那一页就要重取。 */
-function useCell({ id, launch, slot }: Kernel, number: number | null) {
+function useCell({ id, era, slot }: Kernel, number: number | null, last: number | null) {
   const inSlot = slot?.number === number ? slot : null
-  const { got, retry } = useEntry(id, launch, inSlot === null ? number : null)
+  const { got, retry } = useEntry(id, era, inSlot === null ? number : null, last)
   if (inSlot !== null) {
     const running = isRunning(inSlot.status)
     return { cell: inSlot, missed: null, retry, growth: { stamp: String(inSlot.status), running } }
@@ -34,8 +34,8 @@ function useCell({ id, launch, slot }: Kernel, number: number | null) {
 }
 
 /** 连同 Agent 读到的那一页；没到齐时 target 是 null。 */
-function useTarget(kernel: Kernel, number: number | null, agent: boolean) {
-  const { cell, missed, retry, growth } = useCell(kernel, number)
+function useTarget(kernel: Kernel, number: number | null, last: number | null, agent: boolean) {
+  const { cell, missed, retry, growth } = useCell(kernel, number, last)
   // 排着队的还没有号，也就没有那一页：先画原文。
   const asked = agent && cell !== null ? cell.number : null
   const page = useAgentPage(kernel.id, asked, growth)
@@ -48,8 +48,8 @@ function useTarget(kernel: Kernel, number: number | null, agent: boolean) {
 }
 
 /** 此刻画什么；还什么都画不出来时 drawn 是 null。 */
-function useDrawn(kernel: Kernel, number: number | null, agent: boolean) {
-  const { target, retry } = useTarget(kernel, number, agent)
+function useDrawn(kernel: Kernel, number: number | null, last: number | null, agent: boolean) {
+  const { target, retry } = useTarget(kernel, number, last, agent)
   const [held, setHeld] = useState(target)
   if (target !== null && target !== held) setHeld(target)
   return { drawn: target ?? held, busy: target === null, retry }
@@ -63,13 +63,13 @@ export function CellPane({
 }: {
   kernel: Kernel
   place: Extract<Place, { face: 'cells' }>
-  /** 这一生的最后一格；还没有格子时是 null。 */
+  /** 这一生的最后一格（use-contents.ts 的 last）。 */
   last: number | null
   agent: boolean
 }) {
   const { id, slot, sayCell } = kernel
   const number = place.number ?? (slot === null ? last : slot.number)
-  const { drawn, busy, retry } = useDrawn(kernel, number, agent)
+  const { drawn, busy, retry } = useDrawn(kernel, number, last, agent)
   if (drawn === null)
     return <Skeleton className="min-h-64 w-full flex-1 rounded-xl" aria-label="正在取" />
   if (drawn.kind === 'missing')

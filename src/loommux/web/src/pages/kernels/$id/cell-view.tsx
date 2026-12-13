@@ -36,7 +36,8 @@ function Copy({ text }: { text: string }) {
 }
 
 /** 一个字都没有，是哪一种没有。 */
-function emptyOf({ status, output }: Shown): string {
+function emptyOf({ ticket, status, output }: Shown): string {
+  if (ticket === null) return '在另一格里执行的，它的输出在那一格里'
   if (isRunning(status)) return '还没有写出内容'
   if (status === 'lost') return '没有输出：进程死在这一格'
   return output === null ? '历史里还没有写下这一格的输出' : '没有输出'
@@ -77,8 +78,9 @@ export function CellView({
     <section
       aria-label={heading}
       aria-busy={busy}
-      // 代码与输出上下排时，整格在写一格的上面滚，不把它挤下去。
-      className="flex min-h-0 flex-1 flex-col gap-3 has-data-[compare=stacked]:overflow-y-auto"
+      // 代码与输出上下排时，两块的最大高度照这一格的高分（shares.ts），所以它是一个量得出高的容器；矮得分不下时，
+      // 整格在写一格的上面滚，不把它挤下去。
+      className="[container-type:size] flex min-h-0 flex-1 flex-col gap-3 has-data-[compare=stacked]:overflow-y-auto"
     >
       <div className="flex h-7 shrink-0 items-center gap-4 text-sm">
         <h2 className="shrink-0 font-mono text-base font-semibold">{heading}</h2>

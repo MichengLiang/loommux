@@ -24,6 +24,8 @@ export function Minutes({
         size="sm"
         className="w-28"
         min={1}
+        // 同 keeper/selection.py 的 Minutes：最长一年。
+        max={365 * 24 * 60}
         format={{ maximumFractionDigits: 0 }}
         {...field}
       >

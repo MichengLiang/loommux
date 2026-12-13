@@ -477,6 +477,11 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   outline: none;
 }
 
+/* 输出占满卡片的整个宽，卡片的边会裁掉画在外面的描边：画在里面。 */
+[data-slot='log']:focus-visible {
+  outline-offset: -2px;
+}
+
 :is(
     [data-slot='input'],
     [data-slot='textarea'],

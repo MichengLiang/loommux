@@ -27,9 +27,9 @@ export function addressOf(id: string, place: Place, agent: boolean): string {
   return `#/kernels/${encodeURIComponent(id)}${text && `?${text}`}`
 }
 
-/** 地址是人能手改的：不是格子号的当作没有写。 */
+/** 地址是人能手改的：不是格子号的当作没有写；15 位以内的整数 Number 才存得准。 */
 const numberOf = (text: string | null) =>
-  text !== null && /^[1-9]\d*$/.test(text) ? Number(text) : null
+  text !== null && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : null
 
 export function usePlace(): { place: Place; agent: boolean } {
   const [cell] = useQueryState('cell')

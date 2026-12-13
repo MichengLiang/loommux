@@ -29,6 +29,9 @@ const LIST_MAX = 28
 const DETAIL_MIN = 26
 /** 对着看的两栏各自至少多宽。 */
 const SIDE_MIN = 18
+/** 两条分隔各占多宽：下面的 w-2 与 w-4。 */
+const LIST_HANDLE = 0.5
+const SIDE_HANDLE = 1
 
 const rem = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
 
@@ -70,10 +73,13 @@ function writeSize(name: string, size: string | null) {
  * （showhouse 的 02 号书《侧栏的几何》）。
  */
 function useFirstSize({
+  id,
   name,
   start,
   unit,
 }: {
+  /** 第一栏的 id。 */
+  id: string
   name: string
   start: string
   /** 列表只要放得下名字，存像素；对着看的两栏随窗口一起变宽，存占几成。 */
@@ -96,15 +102,15 @@ function useFirstSize({
 
   const onLayoutChanged = useCallback<NonNullable<GroupProps['onLayoutChanged']>>(
     (layout, meta) => {
-      if (!meta.isUserInteraction || layout.first === undefined) return
+      const share = layout[id]
+      if (!meta.isUserInteraction || share === undefined) return
       // 按键的那一刻页面还没有重新画，量到的是按之前的像素，所以从新的布局换算。
       const panels = [...group.current!.children].filter((node) => node.matches('[data-panel]'))
       const width = panels.reduce((sum, node) => sum + node.getBoundingClientRect().width, 0)
-      size.current =
-        unit === '%' ? `${layout.first}%` : `${Math.round((layout.first / 100) * width)}px`
+      size.current = unit === '%' ? `${share}%` : `${Math.round((share / 100) * width)}px`
       writeSize(name, size.current)
     },
-    [name, unit],
+    [id, name, unit],
   )
 
   const reset = useCallback(() => {
@@ -134,11 +140,14 @@ function Split({
   flat?: boolean
   first: ReactNode
   second: ReactNode
-  size: Parameters<typeof useFirstSize>[0]
+  size: Omit<Parameters<typeof useFirstSize>[0], 'id'>
   bounds: { min: string; max?: string; rest: string }
   handle: { label: string; className: string; grip?: boolean }
 }) {
-  const { group, panelRef, onLayoutChanged, reset } = useFirstSize(size)
+  // 库把它写成 DOM 的 id，分隔条靠它说自己管的是哪一栏；两处分栏套着用，所以带上各自的名字。
+  const id = `split-${size.name}`
+  const { group, panelRef, onLayoutChanged, reset } = useFirstSize({ id, ...size })
+  const handleRef = useRef<HTMLDivElement>(null)
   return (
     <ResizablePanelGroup
       elementRef={group}
@@ -150,17 +159,22 @@ function Split({
     >
       {first && (
         <ResizablePanel
-          id="first"
+          id={id}
           panelRef={panelRef}
           defaultSize={size.start}
           minSize={fits ? bounds.min : undefined}
           maxSize={fits ? bounds.max : undefined}
+          // 库报的是占几成，读屏软件念出来是一个没有单位的数；补上像素，同侧栏那一条。
+          onResize={({ inPixels }) =>
+            handleRef.current?.setAttribute('aria-valuetext', `${Math.round(inPixels)} 像素`)
+          }
         >
           {first}
         </ResizablePanel>
       )}
       {first && (
         <ResizableHandle
+          elementRef={handleRef}
           data-slot="split-handle"
           aria-label={handle.label}
           withHandle={handle.grip}
@@ -169,7 +183,7 @@ function Split({
           className={handle.className}
         />
       )}
-      <ResizablePanel id="second" minSize={fits ? bounds.rest : undefined}>
+      <ResizablePanel id={`${id}-rest`} minSize={fits ? bounds.rest : undefined}>
         {second}
       </ResizablePanel>
     </ResizablePanelGroup>
@@ -201,7 +215,7 @@ export function SplitPage({
   children: ReactNode
 }) {
   const path = useCurrentPath()
-  const { ref, fits } = useRoom<HTMLElement>(LIST_MIN + 0.5 + DETAIL_MIN)
+  const { ref, fits } = useRoom<HTMLElement>(LIST_MIN + LIST_HANDLE + DETAIL_MIN)
   const locked = fits || pinned
   return (
     <article
@@ -322,7 +336,7 @@ export function Compare({
   first: ReactNode
   second: ReactNode
 }) {
-  const { ref, fits } = useRoom<HTMLDivElement>(SIDE_MIN + 1 + SIDE_MIN)
+  const { ref, fits } = useRoom<HTMLDivElement>(SIDE_MIN + SIDE_HANDLE + SIDE_MIN)
   return (
     <div
       ref={ref}

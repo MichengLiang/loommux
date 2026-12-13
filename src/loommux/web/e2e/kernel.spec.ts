@@ -3,31 +3,11 @@
  * Kernel 详情页：一屏里左边是这一生的格子，右边是正在看的这一格，最下面写一格（docs/explanation/pages.rst 的“Kernel 详情：
  * 一屏里的三栏”）。每条测试有自己的守护进程（e2e/fixtures.ts）。
  */
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-import { hold, kernel, state, submit } from './api.ts'
+import { kernel, state, submit } from './api.ts'
 import { expect, test } from './fixtures.ts'
-
-const addressOf = (id: string, query = '') => `/#/kernels/${encodeURIComponent(id)}${query}`
-
-/** 这一页上的几处：列表、正在看的那一格、写一格。 */
-const on = (page: Page) => {
-  const form = page.getByRole('form', { name: '写一格' })
-  return {
-    rows: page.getByRole('navigation', { name: '格子' }).getByRole('link'),
-    current: page.getByRole('navigation', { name: '格子' }).locator('[aria-current]'),
-    cell: (number: number) => page.getByRole('region', { name: `In [${number}]`, exact: true }),
-    code: page.getByRole('region', { name: '代码', exact: true }),
-    original: page.getByRole('region', { name: '原文', exact: true }),
-    agent: page.getByRole('region', { name: 'Agent 读到的', exact: true }),
-    toAgent: page.getByRole('button', { name: 'Agent 读到的' }),
-    form,
-    editor: form.getByRole('textbox'),
-    run: form.getByRole('button', { name: '运行' }),
-    glance: form.getByRole('button', { name: '看一眼' }),
-    said: form.getByRole('status'),
-  }
-}
+import { addressOf, busy, GATE, on, open, send } from './kernel-page.ts'
 
 /** 几个框此刻的位置与大小；框动没动，看它们一不一样。 */
 const frames = (page: Page) =>
@@ -43,21 +23,6 @@ const frames = (page: Page) =>
       return { selector, x, y, width, height }
     }),
   )
-
-/** 一格停在一扇由用例打开的门前：kernel 的工作目录里出现 ``gate`` 这个文件才往下走。 */
-const GATE = `import pathlib, time
-while not pathlib.Path('gate').exists(): time.sleep(0.02)`
-
-const send = async (request: APIRequestContext, id: string, name: string, source: string) =>
-  expect((await request.post(`/objects/${id}/commands/${name}`, { data: { source } })).ok()).toBe(
-    true,
-  )
-
-const open = (request: APIRequestContext, id: string) =>
-  send(request, id, 'look', "import pathlib; pathlib.Path('gate').touch()")
-
-const busy = (request: APIRequestContext, id: string) =>
-  expect.poll(async () => (await state(request, id)).cell?.status).toBe('running')
 
 test('从列表点进来看一台；子 kernel 的号里有斜杠，地址与面包屑都认得', async ({
   page,
@@ -159,29 +124,6 @@ test('输出在长：框不动，跟着最新的往下走，跑完以后仍在�
     .toBeLessThan(2)
 })
 
-test('要换上的一格还在路上时，画面仍是原来那一格；到了整块换掉', async ({ page, request }) => {
-  const id = await kernel(request, '路上')
-  await submit(request, id, 1, "print('甲')")
-  await submit(request, id, 2, "print('乙')")
-  const gate = hold()
-  await page.route('**/commands', async (route) => {
-    const { name } = route.request().postDataJSON() as { name?: string }
-    if (name === 'history') await gate.opened
-    await route.continue()
-  })
-  await page.goto(addressOf(id))
-  const { rows, cell, current, original } = on(page)
-  await expect(original).toContainText('乙')
-  await rows.first().click()
-  // 列表先认下点了哪一格，右边说自己正忙，字还是原来的。
-  await expect(current).toContainText("print('甲')")
-  await expect(cell(2)).toHaveAttribute('aria-busy', 'true')
-  await expect(original).toContainText('乙')
-  gate.release()
-  await expect(cell(1)).toContainText('甲')
-  await expect(cell(2)).toHaveCount(0)
-})
-
 test('停在旧的一格时来了新的：正在看的与已有各行都不动，按“最新”接着跟', async ({
   page,
   request,
@@ -238,39 +180,18 @@ test('Agent 读到的：与门交回的逐字相同，换一格视图留着，�
   await expect(original).toContainText('y'.repeat(50))
 })
 
-test('写一格：运行以后回到最新一格；忙着时说得出为什么不收，字还在，看一眼照样有结果', async ({
+test('停在还没有的一格上：说没有；数到它时当场画出来，又来了几格也数得对', async ({
   page,
   request,
 }) => {
-  const id = await kernel(request, '键盘')
-  await submit(request, id, 1, "print('先')")
-  await page.goto(addressOf(id, '?cell=1'))
-  const { form, editor, run, glance, said, cell, original } = on(page)
-  await editor.fill("print('我写的')")
-  await editor.press('Shift+Enter')
-  await expect(cell(2)).toContainText('我写的')
-  await expect(editor).not.toContainText('我写的')
-  await expect(page).toHaveURL(new RegExp(`#/kernels/${id}$`))
-
-  await send(request, id, 'submit', GATE)
-  await busy(request, id)
-  await expect(run).toHaveAttribute('aria-disabled', 'true')
-  await editor.fill('21 * 2')
-  const before = await form.boundingBox()
-  await editor.press('Control+Enter')
-  await expect(said).toHaveClass(/text-destructive-foreground/)
-  await expect(said).toContainText('正在执行')
-  await expect(editor).toContainText('21 * 2')
-  expect(await form.boundingBox()).toEqual(before)
-
-  await glance.click()
-  await expect(page).toHaveURL(/\?look=latest$/)
-  await expect(original).toContainText('42')
-  await expect(editor).toContainText('21 * 2')
-  // 草稿活在这个标签页里。
-  await page.reload()
-  await expect(editor).toContainText('21 * 2')
-  await open(request, id)
+  const id = await kernel(request, '从头数')
+  await page.goto(addressOf(id, '?cell=2'))
+  const { cell, rows } = on(page)
+  await expect(page.getByText('这一生没有第 2 格')).toBeVisible()
+  for (const number of [1, 2, 3]) await submit(request, id, number, `print('第', ${number})`)
+  await expect(rows).toHaveCount(3)
+  await expect(cell(2)).toContainText('第 2')
+  await expect(page.getByRole('button', { name: '最新 · 又来了 3 格' })).toBeVisible()
 })
 
 test('监视各一行，右边是它的输出；登记它的那一格点得过去', async ({ page, request }) => {
@@ -355,26 +276,16 @@ test('页头：中断只在执行时按得了；重启以后格子从头数，�
 
   await more.click()
   await page.getByRole('menuitem', { name: '回收' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: '回收' }).click()
+  const recycle = page.getByRole('alertdialog').getByRole('button', { name: '回收' })
+  await expect(recycle).toBeVisible()
+  // 打开确认以后有人用过它：被拒，焦点还在按钮上，再按一次照新的最后操作收。
+  await send(request, id, 'look', '1')
+  await expect.poll(async () => (await state(request, id)).glance?.status).toBe('ok')
+  await recycle.click()
+  await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText('又被操作过')
+  await expect(recycle).toBeFocused()
+  await recycle.click()
   await expect(page.getByText(`没有 ${id} 号 kernel`)).toBeVisible({ timeout: 30_000 })
-})
-
-test('守护进程还是旧的一版：列不出格子照实说，最近一格与写一格照常', async ({ page, request }) => {
-  const id = await kernel(request, '旧的')
-  await submit(request, id, 1, "print('还看得到')")
-  // 旧的一版没有 contents：从它交出的描述里去掉这一条。
-  await page.route('**/object/descriptor?*', async (route) => {
-    const response = await route.fetch()
-    const body = await response.text()
-    await route.fulfill({ response, body: body.replaceAll('"contents"', '"contents_later"') })
-  })
-  await page.goto(addressOf(id))
-  const { original, editor, cell } = on(page)
-  await expect(page.getByText('守护进程还是旧的一版，重启以后才列得出格子')).toBeVisible()
-  await expect(original).toContainText('还看得到')
-  await editor.fill("print('照常')")
-  await editor.press('Control+Enter')
-  await expect(cell(2)).toContainText('照常')
 })
 
 for (const [width, height] of [
@@ -392,6 +303,8 @@ for (const [width, height] of [
     await page.goto(addressOf(id))
     const { cell, form } = on(page)
     await expect(cell(2)).toContainText('乙 299')
+    // 代码与输出上下排，两块一起放得下，不用再滚一层。
+    expect(await cell(2).evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
     const before = await form.boundingBox()
     expect(before!.y + before!.height).toBeLessThanOrEqual(height)
     await page.getByRole('button', { name: '前一格' }).click()

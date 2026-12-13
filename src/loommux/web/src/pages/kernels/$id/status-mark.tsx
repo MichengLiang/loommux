@@ -19,7 +19,7 @@ const MARKS: Record<string, { icon: LucideIcon; tone: string; spin?: true }> = {
   lost: { icon: TriangleAlert, tone: 'text-warning-foreground' },
 }
 
-/** status 为 null（开机文件里的格子，认不出票号）时只占着位置。words 是它的说法；bare 时只画图标，字留给读屏。 */
+/** status 为 null（一格里再执行的一格，认不出票号）时只占着位置。words 是它的说法；bare 时只画图标，字留给读屏。 */
 export function StatusMark({
   status,
   words,

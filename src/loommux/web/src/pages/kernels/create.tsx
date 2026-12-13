@@ -74,7 +74,9 @@ function TextField({
   placeholder: string
 }) {
   const id = useId()
-  const error = errors[name]
+  // 这几栏的写法只挡空白与换行，单行框里打不出换行；照声明说，写出来是一段正则。
+  const blank = String(form.watch(name) ?? '').trim() === ''
+  const error = errors[name] && (blank ? '必须填写' : errors[name])
   return (
     <Field id={id} error={error} {...words}>
       <Controller
@@ -160,7 +162,7 @@ function Form({ live, command, rows }: { live: Live; command: CommandView; rows?
         form={form}
         name="cwd"
         label="工作目录"
-        hint="空着就用守护者的工作目录"
+        hint="已经有的目录，~ 是家目录；空着就用守护者的"
         placeholder="/home/…"
       />
       <ParentField form={form} rows={rows} />

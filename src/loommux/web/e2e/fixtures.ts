@@ -29,8 +29,53 @@ const PYTHON = resolve(PROJECT, '../../.venv/bin/python')
 const START_MS = 30_000
 const STOP_MS = 20_000
 
-/** 这条测试自己的守护进程：它的地址，与让它停下（Ctrl+C）。 */
-type Daemon = URL & { stop: () => Promise<void> }
+/** 这条测试自己的守护进程：它的地址，让它停下（Ctrl+C），停下再在同一个地址起来。 */
+type Daemon = URL & { stop: () => Promise<void>; restart: () => Promise<void> }
+
+/** 在 cwd 里起一个，听在 port（0 是随便哪个），等它报出地址。 */
+async function launch(cwd: string, port: string) {
+  const config = join(cwd, '.loommux')
+  mkdirSync(config, { recursive: true })
+  writeFileSync(join(config, 'config.py'), `host = "::1"\nport = ${port}\nlog_dir = None\n`)
+  const server = spawn(PYTHON, ['-m', 'loommux', 'serve', '--config', config, '--announce'], {
+    cwd,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  // 它说的话先收着：几个 worker 各起几十个守护进程，原样转到终端会淹没测试报告；起不来时随错误交出去。
+  let said = ''
+  server.stderr.on('data', (chunk: Buffer) => {
+    said = (said + chunk.toString()).slice(-4000)
+  })
+  const exited = new Promise<number | null>((done) => server.once('exit', done))
+  const stop = async () => {
+    // Ctrl+C：守护进程先收掉它领的全部 kernel，再关网络。
+    server.kill('SIGINT')
+    const stopped = await Promise.race([
+      exited.then(() => true),
+      new Promise((done) => setTimeout(() => done(false), STOP_MS)),
+    ])
+    if (!stopped) server.kill('SIGKILL')
+  }
+  try {
+    const address = await new Promise<string>((ready, failed) => {
+      const timer = setTimeout(
+        () => failed(new Error(`守护进程 ${START_MS} ms 没有报出地址：\n${said}`)),
+        START_MS,
+      )
+      createInterface({ input: server.stdout }).once('line', (line) => {
+        clearTimeout(timer)
+        ready(line.trim())
+      })
+      void exited.then((code) =>
+        failed(new Error(`守护进程还没报出地址就以 ${code} 退出：\n${said}`)),
+      )
+    })
+    return { url: new URL(address), stop }
+  } catch (error) {
+    await stop()
+    throw error
+  }
+}
 
 export const test = base.extend<{ daemon: Daemon }>({
   daemon: [
@@ -39,45 +84,20 @@ export const test = base.extend<{ daemon: Daemon }>({
     async ({}, provide) => {
       mkdirSync(KERNELS, { recursive: true })
       const cwd = mkdtempSync(join(KERNELS, 'daemon-'))
-      const config = join(cwd, '.loommux')
-      mkdirSync(config)
-      writeFileSync(join(config, 'config.py'), 'host = "::1"\nport = 0\nlog_dir = None\n')
-      const server = spawn(PYTHON, ['-m', 'loommux', 'serve', '--config', config, '--announce'], {
-        cwd,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-      // 它说的话先收着：几个 worker 各起几十个守护进程，原样转到终端会淹没测试报告；起不来时随错误交出去。
-      let said = ''
-      server.stderr.on('data', (chunk: Buffer) => {
-        said = (said + chunk.toString()).slice(-4000)
-      })
-      const exited = new Promise<number | null>((done) => server.once('exit', done))
-      const stop = async () => {
-        // Ctrl+C：守护进程先收掉它领的全部 kernel，再关网络。
-        server.kill('SIGINT')
-        const stopped = await Promise.race([
-          exited.then(() => true),
-          new Promise((done) => setTimeout(() => done(false), STOP_MS)),
-        ])
-        if (!stopped) server.kill('SIGKILL')
-      }
       try {
-        const address = await new Promise<string>((ready, failed) => {
-          const timer = setTimeout(
-            () => failed(new Error(`守护进程 ${START_MS} ms 没有报出地址：\n${said}`)),
-            START_MS,
-          )
-          createInterface({ input: server.stdout }).once('line', (line) => {
-            clearTimeout(timer)
-            ready(line.trim())
-          })
-          void exited.then((code) =>
-            failed(new Error(`守护进程还没报出地址就以 ${code} 退出：\n${said}`)),
-          )
-        })
-        await provide(Object.assign(new URL(address), { stop }))
+        let running = await launch(cwd, '0')
+        const { url } = running
+        const stop = () => running.stop()
+        const restart = async () => {
+          await stop()
+          running = await launch(cwd, url.port)
+        }
+        try {
+          await provide(Object.assign(new URL(url), { stop, restart }))
+        } finally {
+          await stop()
+        }
       } finally {
-        await stop()
         rmSync(cwd, { recursive: true, force: true })
       }
     },

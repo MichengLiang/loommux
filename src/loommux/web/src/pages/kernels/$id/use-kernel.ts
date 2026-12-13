@@ -15,7 +15,7 @@ import { fieldOf, memberOf, said } from '@/biz/view'
 export interface Shown {
   /** 还没开始执行的一格、一眼没有号。 */
   number: number | null
-  /** 开机文件里的格子认不出票号。 */
+  /** 一格里再执行的一格没有票。 */
   ticket: string | null
   status: string | null
   error: string | null
@@ -30,7 +30,8 @@ export interface Kernel {
   id: string
   live: Live
   status: string | null
-  launch: number | null
+  /** 哪一生：重启换一生；守护进程重启以后号从头发，同一个号、同样是第一次拉起的，也可能是另一台。 */
+  era: string | null
   /** 进程为什么没能启动，或为什么不在了。 */
   error: string | null
   /** 槽位上这一生的那一格。 */
@@ -52,7 +53,11 @@ const valueOf = (view: View, name: string) => fieldOf(view, name)?.value
 const shapeOf = (view: View, name: string) => fieldOf(view, name)?.shape
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : null)
-const countOf = (value: unknown) => (typeof value === 'number' ? value : null)
+
+const eraOf = ({ view, life }: Live) =>
+  view === null || life === null
+    ? null
+    : [life.runtime, life.order, valueOf(view, 'launch')].join('/')
 
 /** 一个槽位与它的输出；hidden 时挂着的不是这一生的。 */
 function useShown(view: View, [cell, output]: [string, string], hidden: boolean): Shown | null {
@@ -78,7 +83,7 @@ export function useKernel(id: string): Kernel {
     id,
     live,
     status,
-    launch: countOf(valueOf(view, 'launch')),
+    era: eraOf(live),
     error: textOf(valueOf(view, 'error')),
     slot: useShown(view, ['cell', 'output'], previousLife),
     glance: useShown(view, ['glance', 'glance_output'], previousLife),

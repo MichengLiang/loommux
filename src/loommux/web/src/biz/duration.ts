@@ -8,6 +8,13 @@
 
 const MILLISECONDS = 1000
 
+/** 两个时刻相差几秒。Date 只到毫秒，各舍一次再相减，会与 Python 算的差 1 ms：毫秒后面的三位自己接上。 */
+export function secondsBetween(from: string, to: string): number {
+  const micros = (iso: string) =>
+    Date.parse(iso) * 1000 + Number(/\.\d{3}(\d{3})/.exec(iso)?.[1] ?? 0)
+  return (micros(to) - micros(from)) / 1_000_000
+}
+
 /** 秒数说成人读的一格：`7 ms`、`1.4 s`。负的按 0 算（时钟回拨时结束时刻会早于开始时刻）。 */
 export function formatDuration(seconds: number): string {
   const milliseconds = Math.round(Math.max(seconds, 0) * MILLISECONDS)

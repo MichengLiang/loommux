@@ -4,6 +4,8 @@
  */
 import { useEffect, useState } from 'react'
 
+import { useBaseUrl } from '@/components/live/watching'
+
 /** 一段字，或一张图（base64）。 */
 type Block = { text: string } | { mime: string; data: string; alt: string }
 
@@ -14,12 +16,7 @@ export type AgentPage =
 /** 还在跑的一格，隔这么久再取一次它写到哪里。 */
 const GROWING_MS = 1_000
 
-async function fetchPage(id: string, number: number, signal: AbortSignal): Promise<AgentPage> {
-  // 页面可能挂在子路径下，地址相对于这一页。
-  const address = new URL(
-    `kernels/${encodeURIComponent(id)}/cells/${number}/page`,
-    document.baseURI,
-  )
+async function fetchPage(address: string, signal: AbortSignal): Promise<AgentPage> {
   const response = await fetch(address, { signal })
   if (!response.ok) return { kind: 'failed', message: await response.text() }
   return { kind: 'page', ...((await response.json()) as { blocks: Block[]; omitted: boolean }) }
@@ -35,13 +32,15 @@ export function useAgentPage(
   number: number | null,
   { stamp, running }: { stamp: string; running: boolean },
 ): AgentPage | null {
+  const baseUrl = useBaseUrl()
   const [held, setHeld] = useState<{ number: number; page: AgentPage } | null>(null)
   useEffect(() => {
     if (number === null) return
+    const address = `${baseUrl}/kernels/${encodeURIComponent(id)}/cells/${number}/page`
     const leaving = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const take = () =>
-      void fetchPage(id, number, leaving.signal)
+      void fetchPage(address, leaving.signal)
         .catch((error: unknown): AgentPage => ({ kind: 'failed', message: String(error) }))
         .then((page) => {
           if (leaving.signal.aborted) return
@@ -53,6 +52,6 @@ export function useAgentPage(
       leaving.abort()
       clearTimeout(timer)
     }
-  }, [id, number, stamp, running])
+  }, [baseUrl, id, number, stamp, running])
   return held !== null && held.number === number ? held.page : null
 }
