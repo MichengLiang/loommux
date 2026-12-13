@@ -36,6 +36,10 @@
    :target: 管别的 kernel：Kernels
    :placement: sibling
 
+.. include-section:: how-to/letters.rst
+   :target: 和别的 kernel 前面的人说话
+   :placement: sibling
+
 ## API
 
 .. autoclass:: loommux.in_kernel.watches.Watches()

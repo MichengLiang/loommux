@@ -181,7 +181,7 @@ Runtime，所以它用 Hypermorph 的消息（``Runtime.send``，在场簿的 ``
 读到结尾。``loommux attend KERNEL`` 是一个按住它的常驻命令，Ctrl+C 或被杀就松开。
 
 **按住的是谁。**MCP 门替会话按住时，连着的那个进程就是会话的宿主（一个 Claude Code、一个 dsh）。在场簿把它的进程号一起记下
-（``hosts``），松开就没有。用它的是知道那一家客户端的人：拿进程号去认出是哪个会话，把话说进它的对话里（工作区的 ``.claude/claude-code-door/``）。
+（``hosts``），松开就没有。用它的是知道那一家客户端的人：拿进程号去认出是哪个会话，把话说进它的对话里（工作区的 ``.claude/claude-code-door/``，用法在 :ref:`和别的 kernel 前面的人说话`）。
 守护者只说到进程为止，不认得哪一家。它不参与回收：在场的判据仍是有没有人按住。
 
 * 认法是开流的那一刻问操作系统：对端地址那一头是本机上的哪个进程（``keeper/hosts.py``，loommux#033 的 ``spikes/01-sessionless-door``：4–6
