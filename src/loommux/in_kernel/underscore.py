@@ -1,21 +1,16 @@
-"""kernel 里：不进历史的执行（看一眼）不改 ``_``，作为 IPython 扩展加载（``--ext loommux.in_kernel.underscore``）。
+"""kernel 里：不进历史的执行（看一眼）只显示值，不记下它，作为 IPython 扩展加载（``--ext loommux.in_kernel.underscore``）。
 
-``store_history=False`` 的执行不进 ``In``、不推进执行计数，可 displayhook 照样把最后一行的值设成 ``_``，把原来的
-``_``、``__`` 往后挤（实测）。看一眼不该改动使用者以为的“上一格的结果”，所以执行结束时把这三个名字换回去
+``store_history=False`` 的执行不进 ``In``、不推进执行计数，displayhook 却照样记下最后一行的值：``update_user_ns`` 把它记成 ``_``、
+``_n`` 与 ``Out[n]``，``log_output`` 把它记进 ``%history -o`` 与 ``%notebook`` 读的那一份。``n`` 是执行计数减一，所以改的是上一格、
+或正在跑的那一格的。这里包住这两步：这个线程上正在执行的不进历史，就不记；显示是另一步，照常。
+
+不在事后换回：displayhook 记着自己上次写下的 ``_``，换回时漏了那本账，它就当作使用者自己赋过 ``_``，从此不再更新（loommux#027）；
+前台又可能恰好在这时结束，还要认出最后一次设 ``_`` 的是谁（loommux#008）。没有记下，就没有要换回的
 （:ref:`看一眼：不走格子的一扇门`）。
-
-只在最后一次设 ``_`` 的正是这一眼时才换：一眼在子壳的线程里跑，前台这一格可能恰好在这时结束、刚设好 ``_``，那一个不能
-被换掉。``pre_run_cell`` 与 ``post_run_cell`` 在前台与子壳里交错触发，按线程记。
-
-“谁最后设了 ``_``”由 displayhook 设它的那一刻记下，不看执行结果里的 ``result``：IPython 的 displayhook 是整个 shell 共用的
-一个对象，``run_cell`` 开头把 ``displayhook.exec_result`` 设成这一次的结果，displayhook 往它里面填值。前台这一格还在
-``run_cell`` 的准备阶段时一眼开始执行，前台随后把 ``exec_result`` 换成自己的，一眼的值就填进了前台的结果，一眼自己的
-``result`` 是 None（loommux#008，实测）。
 """
 
 from __future__ import annotations
 
-import itertools
 import threading
 from typing import TYPE_CHECKING
 
@@ -24,57 +19,38 @@ if TYPE_CHECKING:
 
     from IPython.core.interactiveshell import ExecutionInfo, ExecutionResult, InteractiveShell
 
-_NAMES = ("_", "__", "___")
-_ABSENT = object()
 
+class _Running(threading.local):
+    """这个线程上正在执行的各次，外面的在前，各记进不进历史。一眼在子壳的线程里跑，前台同时在主线程上跑，各看各的。"""
 
-class _Underscores:
-    """一个 shell 上的记账：每个线程看一眼之前的 ``_``、``__``、``___``，与谁最后经 displayhook 设了 ``_``。"""
+    def __init__(self) -> None:
+        self._stores: list[bool] = []
 
-    def __init__(self, shell: InteractiveShell) -> None:
-        self._shell = shell
-        self._update: Callable[[object], None] = shell.displayhook.update_user_ns
-        self._before: dict[int, tuple[object, ...]] = {}
-        # 每个线程最近一次经 displayhook 设 _ 的序号，与全局最后一次设 _ 的（序号, 线程）。设 _ 与按它换回都在 _settled 下：
-        # 换回之前核对“最后一次是我”，到真的换回之间前台不能插进来设一个新的 _。
-        self._settled = threading.Lock()
-        self._stamps = itertools.count(1)
-        self._mine: dict[int, int] = {}
-        self._latest: tuple[int, int] | None = None
+    def enter(self, info: ExecutionInfo) -> None:
+        self._stores.append(bool(info.store_history))
 
-    def stamped(self, result: object) -> None:
-        """displayhook 设 ``_`` 的那一步，换成它：照原样设，再记下是哪个线程、第几次。"""
-        with self._settled:
-            self._update(result)
-            stamp = next(self._stamps)
-            self._mine[threading.get_ident()] = stamp
-            self._latest = (stamp, threading.get_ident())
-
-    def remember(self, info: ExecutionInfo) -> None:
-        if not info.store_history:
-            thread = threading.get_ident()
-            self._before[thread] = tuple(self._shell.user_ns.get(name, _ABSENT) for name in _NAMES)
-            self._mine.pop(thread, None)
-
-    def restore(self, result: ExecutionResult) -> None:
-        thread = threading.get_ident()
-        kept = self._before.pop(thread, None)
-        stamp = self._mine.pop(thread, None)
-        # 这一眼没有经 displayhook 设过 _（最后一行不是表达式、出错了），没有要换回的。
-        if kept is None or stamp is None:
+    def leave(self, result: ExecutionResult | None) -> None:
+        # 空白的一次只触发 post_run_cell，不触发 pre_run_cell（IPython 9.19.1 的 run_cell_async）：它没有压入，弹出的会是外面
+        # 那一次。被取消的异步格子，ipykernel 交来的结果是 None。
+        if result is not None and result.info is not None and not (result.info.raw_cell or "").strip():
             return
-        with self._settled:
-            if self._latest != (stamp, thread):
-                return
-            for name, value in zip(_NAMES, kept, strict=True):
-                if value is _ABSENT:
-                    self._shell.user_ns.pop(name, None)
-                else:
-                    self._shell.user_ns[name] = value
+        if self._stores:
+            self._stores.pop()
+
+    def recording[**P](self, record: Callable[P, None]) -> Callable[P, None]:
+        """包住记下值的一步：最里面那一次不进历史时跳过。不在任何一次执行里（例如使用者自己的线程）照常记。"""
+
+        def recorded(*args: P.args, **kwargs: P.kwargs) -> None:
+            if not self._stores or self._stores[-1]:
+                record(*args, **kwargs)
+
+        return recorded
 
 
 def load_ipython_extension(shell: InteractiveShell) -> None:
-    underscores = _Underscores(shell)
-    shell.displayhook.update_user_ns = underscores.stamped  # pyright: ignore[reportAttributeAccessIssue] -- 包住实例上的方法
-    shell.events.register("pre_run_cell", underscores.remember)
-    shell.events.register("post_run_cell", underscores.restore)
+    running = _Running()
+    hook = shell.displayhook
+    hook.update_user_ns = running.recording(hook.update_user_ns)  # pyright: ignore[reportAttributeAccessIssue] -- 包住实例上的方法
+    hook.log_output = running.recording(hook.log_output)  # pyright: ignore[reportAttributeAccessIssue] -- 同上
+    shell.events.register("pre_run_cell", running.enter)
+    shell.events.register("post_run_cell", running.leave)

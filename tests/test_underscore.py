@@ -1,94 +1,103 @@
-"""kernel 里：不进历史的执行不改 ``_``（:ref:`看一眼：不走格子的一扇门`）。替身只有命名空间、displayhook 与事件。"""
+"""kernel 里：不进历史的执行只显示值，不记下它（:ref:`看一眼：不走格子的一扇门`）。
+
+用真的 IPython shell：``_`` 停住、``Out[n]`` 被改这两样都出在 displayhook 自己的账上（loommux#027），替身里没有那本账。
+
+证明的规格：:ref:`kernel 进程 <loommux 规格::kernel 进程>`。
+"""
 
 import threading
-from types import SimpleNamespace
+from pathlib import Path
+from types import ModuleType
 from typing import Any
+
+import pytest
+from IPython.core.interactiveshell import InteractiveShell
+from traitlets.config import Config
 
 from loommux.in_kernel import underscore
 
-# 执行结果里的值：照实的写法是这一次显示的那个值；loommux#008 那种交错里，它被填进了前台的结果，这一眼的是 None。
-_SHOWN = object()
+
+@pytest.fixture
+def shell(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> InteractiveShell:
+    """一个装上扩展的 shell。它把 user_module 登记进 sys.modules：另起名字，不顶掉 pytest 的 ``__main__``，测试完摘掉。"""
+
+    module = ModuleType("loommux_test_shell")
+    monkeypatch.setitem(__import__("sys").modules, module.__name__, module)
+    made = InteractiveShell(ipython_dir=str(tmp_path), user_module=module, config=Config({"HistoryManager": {"enabled": False}}))
+    underscore.load_ipython_extension(made)
+    return made
 
 
-class DisplayHook:
-    """IPython 的 displayhook 设 ``_`` 的那一步：把旧的往后挤。"""
-
-    def __init__(self, user_ns: dict[str, Any]) -> None:
-        self.user_ns = user_ns
-
-    def update_user_ns(self, value: object) -> None:
-        self.user_ns["___"], self.user_ns["__"], self.user_ns["_"] = self.user_ns["__"], self.user_ns["_"], value
+def cell(shell: InteractiveShell, source: str) -> None:
+    assert shell.run_cell(source, store_history=True).success, source
 
 
-class Shell:
-    def __init__(self) -> None:
-        self.user_ns: dict[str, Any] = {"_": "previous", "__": "older", "___": "oldest"}
-        self.displayhook = DisplayHook(self.user_ns)
-        self.callbacks: dict[str, Any] = {}
-        self.events = SimpleNamespace(register=self.callbacks.__setitem__)
-
-    def run(self, value: object, *, store_history: bool, between: Any = None, result: object = _SHOWN) -> None:
-        """照 IPython 的次序：pre_run_cell，displayhook 把值设成 _（value 为 None 时最后一行不是表达式，不设），（别处的事），post_run_cell。"""
-        self.callbacks["pre_run_cell"](SimpleNamespace(store_history=store_history))
-        if value is not None:
-            self.displayhook.update_user_ns(value)
-        if between is not None:
-            between()
-        self.callbacks["post_run_cell"](SimpleNamespace(result=value if result is _SHOWN else result))
+def look(shell: InteractiveShell, source: str) -> None:
+    shell.run_cell(source, store_history=False)
 
 
-def loaded() -> Shell:
-    shell = Shell()
-    underscore.load_ipython_extension(shell)
-    return shell
-
-
-def underscores(shell: Shell) -> list[Any]:
+def underscores(shell: InteractiveShell) -> list[Any]:
     return [shell.user_ns[name] for name in ("_", "__", "___")]
 
 
-def test_a_look_puts_the_underscores_back() -> None:
-    shell = loaded()
-    shell.run(42, store_history=False)
-    assert underscores(shell) == ["previous", "older", "oldest"]
+def test_a_look_shows_its_value_and_records_it_nowhere(shell: InteractiveShell, capsys: pytest.CaptureFixture[str]) -> None:
+    cell(shell, "'cell'")
+    capsys.readouterr()
+    look(shell, "'glance'")
+    assert "'glance'" in capsys.readouterr().out
+    assert underscores(shell) == ["cell", "", ""]
+    # 一眼不推进执行计数，displayhook 眼里它就是上一格：记下来的话，改的是上一格的。
+    assert (shell.user_ns["Out"], shell.user_ns["_1"]) == ({1: "cell"}, "cell")
+    assert shell.history_manager is not None
+    assert shell.history_manager.output_hist_reprs == {1: "'cell'"}
 
 
-def test_a_cell_keeps_what_the_displayhook_set() -> None:
-    shell = loaded()
-    shell.run(42, store_history=True)
-    assert shell.user_ns["_"] == 42
+def test_cells_after_a_look_go_on_moving_the_underscores(shell: InteractiveShell) -> None:
+    cell(shell, "'first'")
+    look(shell, "'glance'")
+    cell(shell, "'second'")
+    assert underscores(shell) == ["second", "first", ""]
+    look(shell, "'glance'")
+    cell(shell, "'third'")
+    assert underscores(shell) == ["third", "second", "first"]
 
 
-def test_a_foreground_result_that_lands_during_the_look_is_kept() -> None:
-    shell = loaded()
-
-    def foreground_finishes() -> None:
-        # 前台在主线程上结束，它的 displayhook 设下自己的 _。
-        other = threading.Thread(target=shell.displayhook.update_user_ns, args=("foreground",))
-        other.start()
-        other.join()
-
-    shell.run(42, store_history=False, between=foreground_finishes)
-    assert shell.user_ns["_"] == "foreground"
+def test_a_look_that_fails_leaves_the_next_cell_recorded(shell: InteractiveShell) -> None:
+    look(shell, "1 / 0")
+    look(shell, "not python")
+    cell(shell, "'cell'")
+    assert underscores(shell) == ["cell", "", ""]
 
 
-def test_a_look_whose_value_landed_in_the_foreground_result_is_still_put_back() -> None:
-    # loommux#008：displayhook 共用的 exec_result 被前台换成了它的，这一眼的值填了过去，这一眼的 result 是 None。
-    shell = loaded()
-    shell.run(42, store_history=False, result=None)
-    assert underscores(shell) == ["previous", "older", "oldest"]
+def test_an_underscore_the_user_assigned_is_kept(shell: InteractiveShell) -> None:
+    cell(shell, "_ = 'mine'")
+    look(shell, "'glance'")
+    cell(shell, "'cell'")
+    assert shell.user_ns["_"] == "mine"
 
 
-def test_a_look_that_shows_nothing_changes_nothing() -> None:
-    shell = loaded()
-    shell.run(None, store_history=False)
-    assert underscores(shell) == ["previous", "older", "oldest"]
+def test_an_underscore_assigned_in_a_look_is_the_users_own(shell: InteractiveShell) -> None:
+    look(shell, "_ = 'mine'")
+    assert shell.user_ns["_"] == "mine"
 
 
-def test_looks_and_cells_on_different_threads_are_remembered_apart() -> None:
-    shell = loaded()
-    shell.callbacks["pre_run_cell"](SimpleNamespace(store_history=False))
-    other = threading.Thread(target=shell.run, args=(7,), kwargs={"store_history": True})
+def test_a_cell_that_runs_during_a_look_is_recorded(shell: InteractiveShell) -> None:
+    looking, finished = threading.Event(), threading.Event()
+    shell.push({"looking": looking, "finished": finished}, interactive=False)
+    other = threading.Thread(target=look, args=(shell, "looking.set(); finished.wait(10)\n'glance'"))
     other.start()
-    other.join()
-    assert shell.user_ns["_"] == 7
+    assert looking.wait(10)
+    cell(shell, "'foreground'")
+    finished.set()
+    other.join(10)
+    assert not other.is_alive()
+    assert underscores(shell) == ["foreground", "", ""]
+    assert shell.user_ns["Out"] == {1: "foreground"}
+
+
+@pytest.mark.parametrize("inner", ["'inner'", "   "], ids=["a cell", "a blank one"])
+def test_a_look_stays_unrecorded_after_running_another_cell_inside(shell: InteractiveShell, inner: str) -> None:
+    # 空白的一次只触发 post_run_cell，不触发 pre_run_cell：不能把外面那一眼的记号带走。
+    shell.push({"shell": shell}, interactive=False)
+    look(shell, f"shell.run_cell({inner!r}, store_history=True);\n'outer'")
+    assert "outer" not in [*underscores(shell), *shell.user_ns["Out"].values()]

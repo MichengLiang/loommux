@@ -44,7 +44,7 @@ kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎�
 
 ### kernel 进程
 
-kernel 用守护者自己的解释器启动（与守护者同一个环境），加载监视登记处、唤醒、开头钩子里的中断、补回执、``_`` 的复原、一眼自己的分号、历史的记录与
+kernel 用守护者自己的解释器启动（与守护者同一个环境），加载监视登记处、唤醒、开头钩子里的中断、补回执、一眼的值不记下、一眼自己的分号、历史的记录与
 ``Outputs``、守夜人、格子头的转换、不剥提示符、环境的话的来源与连回守护者的 ``Kernels``（``--ext loommux.in_kernel.watches``、
 ``loommux.in_kernel.wakeup``、``loommux.in_kernel.interrupt``、``loommux.in_kernel.reply``、``loommux.in_kernel.underscore``、``loommux.in_kernel.quiet``、``loommux.in_kernel.history``、``loommux.in_kernel.lifeline``、``loommux.in_kernel.header``、
 ``loommux.in_kernel.verbatim``、``loommux.in_kernel.sideband``、``loommux.in_kernel.kernels``）以及守护者的开机文件；环境里多两个变量，这个 kernel 的号与守护者的

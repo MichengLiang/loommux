@@ -1,14 +1,16 @@
 """看一眼（:ref:`看一眼：不走格子的一扇门`）：起真实的守护者与 kernel。
 
-一眼走这一生的子壳：前台占着主线程时照样回答，不进 ``In``，``_`` 不变；子壳里先跑的一眼不夺走主线程的唤醒登记。
+一眼走这一生的子壳：前台占着主线程时照样回答，不进 ``In``，``_``、``Out`` 不变；子壳里先跑的一眼不夺走主线程的唤醒登记。
 
 证明的规格：:ref:`命令 <kernel 对象::命令>`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`。
 """
 
 import re
 from pathlib import Path
+from typing import Any
 
 import anyio
+from hypermorph import ObjectHandle
 
 import loommux
 
@@ -46,11 +48,27 @@ async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_lea
         after = await loommux.cell(build, "print([line for line in In[1:-1]], repr(_))")
         expected = ["x = 41\nx", foreground.rstrip("\n")]
         assert after.output == f"{expected!r} 41\n", after
+        await _goes_on_recording(build)
+
+
+async def _goes_on_recording(build: ObjectHandle[Any]) -> None:
+    """看过以后：``Out`` 里只有格子的值，后面的表达式格子照常进 ``_`` 与 ``__``（loommux#027）。"""
+
+    assert (await loommux.cell(build, "'next'")).output == "'next'\n"
+    after = await loommux.cell(build, "print(list(Out.values()), _1, repr(_), repr(__))")
+    assert after.output == "[41, 'next'] 41 'next' 41\n", after
+
+
+async def test_a_look_at_an_idle_kernel_is_shown_and_recorded_nowhere(idle_kernel) -> None:
+    async with idle_kernel() as build:
+        assert (await loommux.cell(build, "41")).output == "41\n"
+        assert (await loommux.look(build, "'glance'")).output == "'glance'\n"
+        await _goes_on_recording(build)
 
 
 async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_leaves_no_underscore(tmp_path: Path, daemon, gate) -> None:
     """loommux#008：前台一格还在 run_cell 的准备阶段时一眼开始执行，前台随后把 displayhook 共用的 exec_result 换成自己的，
-    一眼的值填进前台的结果。一眼的 _ 仍要换回去。
+    一眼的值填进前台的结果。``_`` 仍是前台上一格的。
 
     这个交错由几扇门确定地造出来：一眼先走到它的代码（开 looking），前台再走过准备阶段（开 prepared）、走到它的代码（开
     foreground_ran），一眼这才算出它的值。

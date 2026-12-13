@@ -16,10 +16,14 @@
      - 对设计的约束
    * - ipykernel 7.4 有子壳（JEP 91）：control 通道上的 ``create_subshell_request`` 开一个线程，消息头带着它的 ``subshell_id`` 的 shell 消息在那个线程里执行。实测前台一格 ``time.sleep`` 时，子壳里的执行 7 毫秒、``inspect_request`` 13 毫秒回答；主壳上的一切（``inspect_request``、``silent`` 执行、``user_expressions``）排在前台这一格后面
      - 不交格子地看 kernel 里面，走子壳
-   * - ``store_history=False`` 的执行不进 ``In``、不推进执行计数，最后一行的值照常作为 ``execute_result`` 交回；但 displayhook 照样把这个值设成 ``_``。IPython 的 ``pre_run_cell``、``post_run_cell`` 照样触发，``info.store_history`` 是 False（实测）
-     - 看一眼以 ``store_history=False`` 执行；``_`` 由 kernel 里恢复；挂在这两个事件上的环境凭 ``store_history`` 认出它不是一格（体征本来就这样认）
-   * - IPython 的 displayhook 是整个 shell 共用的一个对象：``run_cell`` 在执行用户代码之前把 ``displayhook.exec_result`` 设成这一次的结果，displayhook 往里填值。前台一格还在 ``run_cell`` 的准备阶段时一眼开始执行，前台随后换掉它，一眼的值就填进前台的结果，一眼的 ``result`` 是 None（loommux#008，实测）
-     - 认“是不是这一眼设的 ``_``”，看 displayhook 设它的那一刻是哪个线程，不看执行结果
+   * - ``store_history=False`` 的执行不进 ``In``、不推进执行计数，最后一行的值照常作为 ``execute_result`` 交回。IPython 的 ``pre_run_cell``、``post_run_cell`` 照样触发，``info.store_history`` 是 False（实测）
+     - 看一眼以 ``store_history=False`` 执行；挂在这两个事件上的环境凭 ``store_history`` 认出它不是一格（体征本来就这样认）
+   * - displayhook 显示一个值与记下它是分开的几步：``write_format_data`` 把它发出去；``update_user_ns`` 把它记成 ``_``、``_n`` 与 ``Out[n]``，``log_output`` 把它记进 ``%history -o`` 与 ``%notebook`` 读的那一份。``store_history=False`` 时后两步照做，``n`` 取执行计数减一，也就是上一格、或正在跑的那一格的号：``6*7`` 之后看一眼 ``'glance'``，``Out[1]``、``_1`` 与 ``%history -o 1`` 都成了 ``'glance'``（IPython 9.19.1，实测）
+     - 一眼的值只显示，不记下
+   * - ``update_user_ns`` 记着自己上次写下的 ``_``、``__``、``___``（displayhook 的同名属性与 ``user_ns_hidden``），与 ``user_ns`` 里的不是同一个对象时，当作使用者自己赋过 ``_``，从此不再更新（读源码）。只把 ``user_ns`` 换回一眼之前的样子，两边就对不上，此后的 ``_`` 一直停住（loommux#027，实测：空闲时看一眼就会）
+     - 不在事后换回：记下的地方有三处，漏一处就对不上
+   * - 空白的一次执行只触发 ``post_run_cell``，不触发 ``pre_run_cell``（IPython 9.19.1 的 ``run_cell_async``，实测）
+     - 靠这一对事件记“正在执行的是哪一次”时，空白的那一次不弹出
    * - SIGINT 打不断子壳里的执行（实测卡 4 秒的一眼，发 SIGINT 后照样睡完）；``signal.set_wakeup_fd`` 只能在主线程调用
      - 卡住的一眼只能重启；唤醒描述符只在主线程上登记
    * - matplotlib 的 inline 后端把 ``flush_figures`` 挂在 IPython 的 ``post_execute`` 上：画过图以后，它把所有开着的图展示出去、
@@ -52,10 +56,11 @@
 
 看一眼不留痕迹、只听自己的：不进 ``In``、不推进执行计数是 ``store_history=False`` 本身给的；剩下四处由 kernel 里补上：
 
-* displayhook 仍会把这一眼的值设成 ``_``。kernel 开机时加载 ``loommux.in_kernel.underscore``：不进历史的执行结束时，若
-  最后一次设 ``_`` 的正是这一眼，就把 ``_``、``__``、``___`` 换回这一眼之前的样子。核对“最后一次是不是这一眼”，是为了
-  不误伤恰好在这时结束的前台格子刚设好的 ``_``。它在 displayhook 设 ``_`` 的那一刻按线程记下，不看执行结果：执行结果
-  经 displayhook 共用的 ``exec_result`` 填值，两个线程同时执行时会填错地方（:ref:`约束 <看一眼：不走格子的一扇门::约束>`）。
+* displayhook 仍会把这一眼的值记成 ``_``、``_n`` 与 ``Out[n]``。kernel 开机时加载 ``loommux.in_kernel.underscore``：它包住
+  displayhook 记下值的两步（``update_user_ns`` 与 ``log_output``），此刻这个线程上执行的不进历史，就不记。值照常显示。没有记下，就没有要
+  换回的，前台与一眼怎样交错都一样：前台在自己的线程上照常记。线程上正在执行的是哪一种，由 ``pre_run_cell`` 压入、
+  ``post_run_cell`` 弹出：一眼的代码里可以再调 ``run_cell``，里面那一次结束以后，外面的仍不进历史。使用者在一眼里自己写
+  ``_ = …``，是他赋的值，照常留下。
 * displayhook 判断“以分号结尾就不显示值”时读历史里最后一格，一眼不进历史，读到的是上一格前台格子：上一格以分号结尾，
   这一眼的值就交回空页（loommux#009）。``loommux.in_kernel.quiet`` 按线程记下这一眼转换以后的源码，判断时用它。
   上游改过一次又撤回（ipython#14163、#14198：读的是没转换的源码，魔法命令那一行分词出错），所以用转换以后的。
@@ -90,6 +95,10 @@
 
 
 ## 考虑过、因何不取
+
+**一眼结束以后，把 ``_``、``__``、``___`` 换回一眼之前的样子。**换回之前要认出最后一次设 ``_`` 的是不是这一眼，免得盖掉恰好
+在这时结束的前台格子（loommux#008）；``user_ns_hidden``、displayhook 自己的三个属性、``_n`` 与 ``Out[n]`` 也都要换，漏了前两处
+就是 loommux#027。一开始就不记，这些都不必做。
 
 **在主壳上不交格子地看：``silent`` 执行、只带 ``user_expressions`` 的执行、``inspect_request``。**它们不进历史，
 可主壳一次只处理一条消息，前台一格没跑完，它们都排在后面（实测 2.7 秒，正是前台睡完的那一刻），最想看的时候看不到。

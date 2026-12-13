@@ -242,7 +242,7 @@
    :S: 补发时现取 session.send，不用加载时的那一个：history 扩展晚于本扩展加载，在 session.send 外又包一层，(99)
 
 ``underscore.py`` [T]
-   :F: kernel 里：不进历史的执行（看一眼）不改 ``_``，作为 IPython 扩展加载（``--ext loommux.in_kernel.underscore``）。
+   :F: kernel 里：不进历史的执行（看一眼）只显示值，不记下它，作为 IPython 扩展加载（``--ext loommux.in_kernel.underscore``）。
    :A: load_ipython_extension
    :R: → ``-``
    :R: ← test_underscore.py
@@ -836,8 +836,8 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_underscore.py`` [T]
-   :F: kernel 里：不进历史的执行不改 ``_``（:ref:`看一眼：不走格子的一扇门`）。替身只有命名空间、displayhook 与事件。
+``test_underscore.py`` [S]
+   :F: kernel 里：不进历史的执行只显示值，不记下它（:ref:`看一眼：不走格子的一扇门`）。
    :A: ``-``
    :R: → underscore.py
    :R: ← ``-``
