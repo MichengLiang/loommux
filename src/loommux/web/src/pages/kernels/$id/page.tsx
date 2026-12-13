@@ -128,10 +128,11 @@ function Present({ id }: { id: string }) {
       />
       <SplitPage
         name="cells"
+        // 写一格一直在最下面，放不下列表时也是。
+        pinned
         list={<SideList kernel={kernel} contents={contents} place={place} agent={agent} />}
       >
-        {/* 放不下列表时壳让整页滚，这里仍锁成一屏（页头 3.5rem，上下内边距 4rem）：写一格才一直在最下面。 */}
-        <div className="flex flex-col gap-4 group-data-[split=both]/split:h-full group-data-[split=one]/split:h-[calc(100svh-7.5rem)] group-data-[split=one]/split:min-h-96">
+        <div className="flex h-full flex-col gap-4">
           {isMobile && about}
           <Narrow kernel={kernel} contents={contents} place={place} agent={agent} />
           <Pane kernel={kernel} lines={contents.lines} place={place} agent={agent} />

@@ -122,6 +122,7 @@ function useFirstSize({
  */
 function Split({
   fits,
+  flat = !fits,
   first,
   second,
   size,
@@ -129,6 +130,8 @@ function Split({
   handle,
 }: {
   fits: boolean
+  /** 放不下时摊平，缺省是；只剩第二栏、又要锁在一屏里的不摊平。 */
+  flat?: boolean
   first: ReactNode
   second: ReactNode
   size: Parameters<typeof useFirstSize>[0]
@@ -141,7 +144,7 @@ function Split({
       elementRef={group}
       orientation="horizontal"
       data-slot="split-group"
-      data-flat={fits ? undefined : ''}
+      data-flat={flat ? '' : undefined}
       disabled={!fits}
       onLayoutChanged={onLayoutChanged}
     >
@@ -175,7 +178,7 @@ function Split({
 
 /**
  * 一条接一条看的详情页：左边同一级的列表，右边这一条。代替 PageBody，占满页头到状态栏之间；meta.ts 里写
- * `split: true` 与 `maxWidth: '100%'`。放不下时只画右边，照普通的一页整页滚。
+ * `split: true` 与 `maxWidth: '100%'`。放不下时只画右边，照普通的一页整页滚；给了 pinned 时仍锁在一屏里。
  *
  * 最外层带着 `data-split`（both 或 one）与 `group/split`：只在没有列表时才要的东西，例如前一条与后一条的按钮，写
  * `group-data-[split=both]/split:hidden`。
@@ -183,26 +186,34 @@ function Split({
 export function SplitPage({
   name,
   list,
+  pinned = false,
   children,
 }: {
   /** 这一处分栏的名字，列表的宽度照它存。 */
   name: string
   /** SplitList，或者它还没到时的骨架。 */
   list: ReactNode
+  /**
+   * 右边底下有一直要在眼前的东西，例如写一行的输入框：只剩右边时也锁在一屏里。两种样子里，右边那一块都写 `h-full`，
+   * 长的在自己里面滚。
+   */
+  pinned?: boolean
   children: ReactNode
 }) {
   const path = useCurrentPath()
   const { ref, fits } = useRoom<HTMLElement>(LIST_MIN + 0.5 + DETAIL_MIN)
+  const locked = fits || pinned
   return (
     <article
       ref={ref}
       data-slot="split-page"
       data-split={fits ? 'both' : 'one'}
       // 3.5rem 是页头（page-chrome.tsx 的 h-14）。窗口矮过 24rem 时两栏挤得没法看，改由整页滚。
-      className={cn('group/split measure-text', fits && 'h-[calc(100%-3.5rem)] min-h-96')}
+      className={cn('group/split measure-text', locked && 'h-[calc(100%-3.5rem)] min-h-96')}
     >
       <Split
         fits={fits}
+        flat={!locked}
         size={{ name, start: `${LIST_START}rem`, unit: 'px' }}
         bounds={{ min: `${LIST_MIN}rem`, max: `${LIST_MAX}rem`, rest: `${DETAIL_MIN}rem` }}
         handle={{
@@ -227,7 +238,10 @@ export function SplitPage({
           <div
             key={path}
             data-slot="split-pane"
-            className={fits ? 'h-full overflow-y-auto px-6 py-5' : 'px-4 py-8 md:px-8'}
+            className={cn(
+              locked && 'h-full overflow-y-auto',
+              fits ? 'px-6 py-5' : 'px-4 py-8 md:px-8',
+            )}
           >
             {children}
           </div>

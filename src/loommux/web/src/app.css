@@ -397,6 +397,12 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   display: none;
 }
 
+/* 库在每一栏里另包一层自己滚的：留着的话，里面的 position: sticky 粘的是它，不是整页。 */
+[data-slot='split-group'][data-flat] > [data-panel] > div {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
 [data-slot='split-group'][data-flat] > [data-panel] ~ [data-panel] {
   margin-top: 1.5rem !important;
 }

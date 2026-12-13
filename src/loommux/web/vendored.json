@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "73d5bb30d1f277bffb57ed0538fa09127fc3e5fe",
+      "commit": "7d38cfefd44a79a9623538dba67e8d979711b7f4",
       "take": [
         {
           "from": "src/shell/",
@@ -157,7 +157,7 @@
     {
       "file": "src/app.css",
       "from": "showhouse/src/index.css",
-      "sha256": "dfd4b02b5809ce62f1dbc3fd4f1821910802ed72b4dcf3c14ed3b756e92f1120"
+      "sha256": "ecab763207a40dabba59ef76160f5c977d63fe0fc7fdc26473f3a8b37181d439"
     },
     {
       "file": "src/biz/log-view.tsx",
@@ -577,7 +577,7 @@
     {
       "file": "src/shell/split.tsx",
       "from": "showhouse/src/shell/split.tsx",
-      "sha256": "1ed44711414c570563b8b217fc0dab1645d375677172c416ebb122a375e7dd90"
+      "sha256": "bfd509cec29c286f263d798f9412ada9da2f6f87f33dcba025f601a742f8b63b"
     },
     {
       "file": "src/shell/status-bar.tsx",
