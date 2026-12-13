@@ -46,3 +46,16 @@ IPython 9.19.1 的 ``run_cell`` 在 ``finally`` 里触发 ``post_run_cell``，``
 
 * ``post_run_cell`` 收到 ``None`` 时不报错；这一格照样算结束，``_running`` 复位。
 * 在两格之间结束的监视照旧留给下一格。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/028-watches-cell-ends-none.rst``）
+
+``src/loommux/in_kernel/watches.py`` 的 ``_cell_ends`` 收到 ``None`` 时照样算这一格结束，不再读它的 ``info``。同挂在 ``post_run_cell`` 上的
+``quiet.forget``、``underscore.leave`` 本来就接得住，注解与注释写成实际的样子。
+
+正文里推断的后果没有发生（2026-12-14 实测，IPython 9.19.1）：中断落在 ``_run_cell`` 的输入转换里时 ``pre_run_cell`` 还没触发，``_running`` 本来就是 ``False``，
+之后在两格之间结束的监视照旧留给下一格。坏处只是那一格多出几十行内部回溯。
+
+新增 ``tests/test_reply.py`` 的 ``test_an_interrupt_inside_ipythons_own_transform_shows_nothing_of_the_insides``：开机文件让 ``_run_cell`` 调的那一次转换停在门上，
+中断它；输出里没有内部回溯，以那句中断结束，两格之间结束的监视留给下一格。

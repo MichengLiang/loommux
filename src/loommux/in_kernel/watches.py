@@ -287,8 +287,12 @@ class Watches:
         self._leaving, self._staying = self._staying, []
         self._running = True
 
-    def _cell_ends(self, result: ExecutionResult) -> None:
-        if threading.current_thread() is threading.main_thread() and result.info is not None and result.info.store_history:
+    def _cell_ends(self, result: ExecutionResult | None) -> None:
+        if threading.current_thread() is not threading.main_thread():
+            return
+        # 中断落在 IPython 的 _run_cell 还没交回结果的时候（例如输入转换里），run_cell 的 finally 照样触发这个事件，交来的是 None
+        # （loommux#028）：这一格到此为止。
+        if result is None or (result.info is not None and result.info.store_history):
             self._running = False
 
     def __getitem__(self, name: str) -> Watch:

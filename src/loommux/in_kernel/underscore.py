@@ -31,7 +31,7 @@ class _Running(threading.local):
 
     def leave(self, result: ExecutionResult | None) -> None:
         # 空白的一次只触发 post_run_cell，不触发 pre_run_cell（IPython 9.19.1 的 run_cell_async）：它没有压入，弹出的会是外面
-        # 那一次。被取消的异步格子，ipykernel 交来的结果是 None。
+        # 那一次。结果是 None：IPython 还没交回结果就被中断打断了（loommux#028）。
         if result is not None and result.info is not None and not (result.info.raw_cell or "").strip():
             return
         if self._stores:

@@ -37,7 +37,7 @@ class _Quiet:
         with contextlib.suppress(SyntaxError):
             self._cells[threading.get_ident()] = self._shell.transform_cell(info.raw_cell)
 
-    def forget(self, result: ExecutionResult) -> None:
+    def forget(self, result: ExecutionResult | None) -> None:
         del result
         self._cells.pop(threading.get_ident(), None)
 

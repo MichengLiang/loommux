@@ -21,10 +21,11 @@ from loommux.in_kernel import reply
 from loommux.in_kernel.interrupt import BEFORE_BODY
 from loommux.in_kernel.reply import AFTER_BODY
 
-# 开机文件：两段不在 IPython 手里的地方各停一下。带记号的格子在 ipykernel 替 IPython 做输入转换时（正文之前）、或组装回执的
-# finish_metadata 里（正文之后）先写一扇门说“到了”，再等测试开另一扇；中断不来它就不走。另一个记号让 finish_metadata 抛出。
+# 开机文件：正文前后的几处各停一下。带记号的格子在 ipykernel 替 IPython 做输入转换时（stuck before）、IPython 的 _run_cell 自己再转换
+# 一次时（stuck inside）、或组装回执的 finish_metadata 里（正文之后，stuck after）先写一扇门说“到了”，再等测试开另一扇；中断不来它就
+# 不走。另一个记号让 finish_metadata 抛出。
 _STOPS = """
-import functools as _functools, os as _os, time as _time
+import functools as _functools, os as _os, sys as _sys, time as _time
 
 def _stop(reached):
     open(reached, "w").close()
@@ -36,7 +37,7 @@ _transform = _shell.transform_cell
 
 @_functools.wraps(_transform)
 def _transforming(code, *args, **kwargs):
-    if "# stuck before" in code:
+    if "# stuck before" in code or ("# stuck inside" in code and _sys._getframe(1).f_code.co_name == "_run_cell"):
         _stop({before!r})
     return _transform(code, *args, **kwargs)
 
@@ -152,3 +153,24 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Pa
         (logging.WARNING, "after"),
         (logging.WARNING, "after"),
     ]
+
+
+async def test_an_interrupt_inside_ipythons_own_transform_shows_nothing_of_the_insides(tmp_path: Path, daemon, gate) -> None:
+    """loommux#028：IPython 还没交回结果就被打断，``post_run_cell`` 收到的是 None；挂在上面的各样都接得住，输出里只有那句中断。"""
+
+    before, door, done = gate("before"), gate("door"), gate("done")
+    startup = tmp_path / "stops.py"
+    startup.write_text(_STOPS.format(door=str(door.path), before=str(before.path), after=str(gate("after").path)))
+    body = "\n".join(f"    {line}" for line in done.awaits.splitlines())
+
+    async with daemon(startup=[startup]) as hosted:
+        build = await hosted.kernel()
+        await loommux.cell(build, f"async def job():\n{body}\nwatches.start('w', job(), remind=600);", timeout=30)
+        woke = await _stopped(build, "# stuck inside\nprint('body ran')", before)
+        assert woke.state["cell"]["error"] == f"KeyboardInterrupt: {BEFORE_BODY}", woke
+        assert "Error in callback" not in woke.output and "AttributeError" not in woke.output, woke.output
+        assert "body ran" not in woke.output, woke.output
+        # 这一格算结束了：在它以后、下一格以前结束的监视，留给下一格。
+        done.open()
+        assert (await loommux.wait(build, watches=["w"], timeout=20, silence=20)).reason == "reached"
+        assert (await loommux.cell(build, "print(watches['w'].status)", timeout=30)).output == "ok\n"
