@@ -64,30 +64,6 @@ export function blocks(parts: readonly Segment[]): Block[] {
   return result
 }
 
-/**
- * 一串的最后 count 行：照终端的原文数行，一张图算它占位符的那一行。折叠历史里很长的一格时用它，图仍在它原来的位置上。
- */
-export function tail(parts: readonly Segment[], count: number): Segment[] {
-  const kept: Segment[] = []
-  let left = count
-  for (let index = parts.length - 1; index >= 0 && left > 0; index -= 1) {
-    const part = parts[index]
-    if (typeof part !== 'string') {
-      kept.unshift(part)
-      left -= 1
-      continue
-    }
-    const rows = part.split('\n')
-    // 末尾的换行只是最后一行的收尾，不多算一行（同 lines.ts）。
-    const closed = rows[rows.length - 1] === ''
-    if (closed) rows.pop()
-    const taken = rows.slice(-left)
-    left -= taken.length
-    kept.unshift(taken.join('\n') + (closed ? '\n' : ''))
-  }
-  return kept
-}
-
 /** 从第 count 行后面切成两半：照终端的原文数行，一张图算它占位符的那一行。 */
 export function cut(parts: readonly Segment[], count: number): [Segment[], Segment[]] {
   let left = count

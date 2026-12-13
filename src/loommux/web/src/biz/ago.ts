@@ -18,13 +18,19 @@ export function useNow(every = 10_000): number {
 
 const minutesSince = (iso: string, now: number): number => (now - Date.parse(iso)) / MINUTE
 
-export function ago(iso: string, now: number): string {
+/** 过了多久：“12 分钟”“2 小时 27 分钟”“3 天”；不到一分钟是 null。 */
+export function lasting(iso: string, now: number): string | null {
   const minutes = Math.floor(minutesSince(iso, now))
-  if (minutes < 1) return '刚刚'
-  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 1) return null
+  if (minutes < 60) return `${minutes} 分钟`
   const hours = Math.floor(minutes / 60)
-  if (hours >= 24) return `${Math.floor(hours / 24)} 天前`
-  return minutes % 60 === 0 ? `${hours} 小时前` : `${hours} 小时 ${minutes % 60} 分钟前`
+  if (hours >= 24) return `${Math.floor(hours / 24)} 天`
+  return minutes % 60 === 0 ? `${hours} 小时` : `${hours} 小时 ${minutes % 60} 分钟`
+}
+
+export function ago(iso: string, now: number): string {
+  const time = lasting(iso, now)
+  return time === null ? '刚刚' : `${time}前`
 }
 
 /** 完整的时刻，悬停时给。 */

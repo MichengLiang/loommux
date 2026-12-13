@@ -8,6 +8,7 @@
 import { ErrorBoundary } from 'react-error-boundary'
 
 import { WatchProvider } from '@/components/live/watching'
+import { DaemonStatus } from '@/daemon-status'
 import { FALLBACK_SLUG, PAGES, ROUTES, viewOf } from '@/pages/registry'
 import { SettingsProvider } from '@/settings/provider'
 import { AppShell } from '@/shell/app-shell'
@@ -38,6 +39,7 @@ export default function App() {
         <AppShell
           brand={BRAND}
           pageTitle={view.tabTitle}
+          statusBar={<DaemonStatus />}
           navigation={PAGES.map(({ slug, meta }) => (
             <ShellNavItem
               key={slug}

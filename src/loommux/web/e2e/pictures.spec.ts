@@ -4,9 +4,8 @@
 import { expect, test } from './fixtures.ts'
 
 import { kernel, submit } from './api.ts'
-import { cardOf } from './locate.ts'
 
-test('一格 display 的图画在卡片上，与前后的字按先后；翻回历史里的那一格，图还在原处', async ({
+test('一格 display 的图画在详情页上，与前后的字按先后；翻回历史里的那一格，图还在原处', async ({
   page,
   request,
 }) => {
@@ -21,9 +20,8 @@ test('一格 display 的图画在卡片上，与前后的字按先后；翻回�
   ].join('\n')
   await submit(request, id, 1, drawn)
 
-  await page.goto('/#/kernels')
-  const card = cardOf(page, id)
-  const output = card.getByRole('region', { name: '输出' })
+  await page.goto(`/#/kernels/${id}`)
+  const output = page.getByRole('region', { name: '原文', exact: true })
   // 图的名字取自它的 text/plain：PIL 写的是 <PIL.Image.Image image mode=RGB size=4x4>。
   const picture = output.getByRole('img', { name: /PIL\.Image\.Image/ })
   await expect(picture).toBeVisible()
@@ -43,12 +41,10 @@ test('一格 display 的图画在卡片上，与前后的字按先后；翻回�
   )
   expect(order).toEqual(['before', 'img', 'after'])
 
-  // 下一格把槽位换掉以后，从这一生的历史里翻回第 1 格：图仍在两段字中间。
+  // 下一格把槽位换掉以后，翻回第 1 格，这时图取自历史：仍在两段字中间。
   await submit(request, id, 2, "print('next')")
-  await card.getByRole('button', { name: '历史' }).click()
-  await card.getByRole('button', { name: '第 1 格' }).click()
-  await expect(card.getByRole('heading', { name: /取自历史/ })).toBeVisible()
-  await expect(
-    card.getByRole('region', { name: '输出' }).getByRole('img', { name: /PIL\.Image\.Image/ }),
-  ).toBeVisible()
+  await expect(output).toContainText('next')
+  await page.getByRole('navigation', { name: '格子' }).getByRole('link').first().click()
+  await expect(output).toContainText('before')
+  await expect(picture).toBeVisible()
 })

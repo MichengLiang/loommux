@@ -5,5 +5,6 @@ export const meta = {
   order: 10,
   title: 'Kernel',
   icon: Cpu,
-  header: 'sticky',
+  header: 'sticky-actions',
+  maxWidth: '80rem',
 } satisfies PageMeta

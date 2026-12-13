@@ -6,6 +6,7 @@ import { moment } from '@/biz/ago'
 import { useBoard } from '@/biz/board'
 import { descendantsOf } from '@/biz/group'
 import { useKernelIds } from '@/biz/kernel-ids'
+import { KernelStatus } from '@/biz/kernel-status'
 import { recycleSeen } from '@/biz/recycle'
 import { fieldOf } from '@/biz/view'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
@@ -31,23 +32,13 @@ import { commandOf, type Kernel } from './use-kernel'
 const amount = (value: number | null | undefined, words: (value: number) => string) =>
   value === null || value === undefined ? '—' : words(value)
 
-const TONES: Record<string, string> = {
-  busy: 'text-info-foreground',
-  dead: 'text-destructive-foreground',
-  failed: 'text-destructive-foreground',
-}
-
 /** 状态、内存、CPU 各占定宽：数字在跳，旁边的按钮不动。窄的时候先收起读数。 */
 function Facts({ kernel: { id, status, sayStatus, error } }: { kernel: Kernel }) {
   const row = useBoard().rows?.get(id)
   return (
     <div className="text-muted-foreground flex shrink-0 items-center gap-3 text-sm tabular-nums">
-      <span
-        title={error ?? undefined}
-        className={`flex min-w-16 items-center justify-end gap-1.5 ${TONES[status ?? ''] ?? ''}`}
-      >
-        {status === 'busy' && <span aria-hidden="true" className="bg-info size-1.5 rounded-full" />}
-        {sayStatus}
+      <span title={error ?? undefined} className="flex min-w-16 justify-end">
+        <KernelStatus status={status}>{sayStatus}</KernelStatus>
       </span>
       <span className="hidden min-w-18 text-right lg:inline" title="内存">
         {amount(row?.memory_mib, (mib) => `${mib} MiB`)}

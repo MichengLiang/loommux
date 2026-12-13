@@ -1,0 +1,39 @@
+/* 这个守护者：kernel 用哪个解释器、开机时执行什么、连回哪里。 */
+import { fieldOf } from '@/biz/view'
+import { useLive } from '@/components/live/use-live'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Row } from '@/pages/settings/row'
+
+/** 可以选中复制；一项一行。 */
+function Fact({ children }: { children: string }) {
+  return <code className="block font-mono text-sm break-all">{children}</code>
+}
+
+export default function Rows() {
+  const { view } = useLive('daemon')
+  if (view === null) return <Skeleton className="my-5 h-52 rounded-lg" />
+  const value = (name: string) => fieldOf(view, name)?.value
+  const startup = value('startup') as string[]
+  const url = value('url') as string | null
+  return (
+    <>
+      <Row label="解释器" desc="每台 Kernel 都用它启动">
+        <Fact>{String(value('python'))}</Fact>
+      </Row>
+      <Row label="开机文件" desc="每台 Kernel 启动与重启时依次执行">
+        {startup.length === 0 ? (
+          <span className="block text-sm">没有</span>
+        ) : (
+          startup.map((path) => <Fact key={path}>{path}</Fact>)
+        )}
+      </Row>
+      <Row label="地址" desc="Kernel 里的 Kernels 连回这里">
+        {url === null ? (
+          <span className="block text-sm">没有，Kernel 里用不了 Kernels</span>
+        ) : (
+          <Fact>{url}</Fact>
+        )}
+      </Row>
+    </>
+  )
+}

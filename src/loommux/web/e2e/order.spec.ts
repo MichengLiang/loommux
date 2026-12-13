@@ -1,6 +1,6 @@
 /*
  * 号的结构（src/biz/group.ts）与按号找（src/biz/find.ts）：要在页面上看到第 10 台、第 11 台得开十几台 kernel，这里直接比号，
- * 所以从 @playwright/test 取 test，不起守护者（fixtures.ts 的 daemon）。页面上那一头由 smoke 的“一组 kernel”看着：孩子紧跟父
+ * 所以从 @playwright/test 取 test，不起守护者（fixtures.ts 的 daemon）。页面上那一头由 kernels.spec.ts 看着：孩子紧跟父
  * kernel、缩进一层、按号找带出整组，那几台的号只到 1/1 与 2。
  */
 import { expect, test } from '@playwright/test'

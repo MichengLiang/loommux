@@ -6,13 +6,13 @@
 import { ArrowDownToLine } from 'lucide-react'
 import { memo, useState } from 'react'
 
+import { Choice } from '@/biz/choice'
 import type { Line } from '@/biz/kernel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SplitList } from '@/shell/split'
 import { replaceAddress } from '@/shell/use-hash-route'
 
-import { Choice } from './choice'
 import { addressOf, LATEST, type Place } from './place'
 import { StatusMark } from './status-mark'
 import { Took } from './took'

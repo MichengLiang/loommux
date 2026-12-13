@@ -463,8 +463,8 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 
 ``submit``、``look``、``interrupt``、``set_description``、``restart`` 与 ``recycle`` 被接受时都把 ``touched`` 写成此刻；被守卫拒绝、或
 ``recycle`` 因 ``seen`` 对不上而拒绝时不写；``delivered`` 是读的人看了一页，不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
-``seen`` 的标题是“看到的最后操作”，说明写着留空就是无条件回收、填看板或卡片上的最后操作则那以后有人用过就不收。页面上的
-回收（kernel 卡片与批量）都带上它：卡片在打开确认的那一刻取它显示的 ``touched``，批量取看板那一行的。
+``seen`` 的标题是“看到的最后操作”，说明写着留空就是无条件回收、填看板上的最后操作则那以后有人用过就不收。页面上的
+回收都带上它：详情页取打开确认那一刻的 ``touched``，清理闲置取问出名单那一刻的。
 
 ``submit`` 与 ``look`` 的 ``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``（检查器里用代码编辑器填）。
 它们先读 ``source`` 第一行的格子头（见“格子头”）：语法不对，或 ``look`` 的格子头写了 ``--watch``，``ValueError``，

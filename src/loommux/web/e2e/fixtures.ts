@@ -29,7 +29,10 @@ const PYTHON = resolve(PROJECT, '../../.venv/bin/python')
 const START_MS = 30_000
 const STOP_MS = 20_000
 
-export const test = base.extend<{ daemon: URL }>({
+/** 这条测试自己的守护进程：它的地址，与让它停下（Ctrl+C）。 */
+type Daemon = URL & { stop: () => Promise<void> }
+
+export const test = base.extend<{ daemon: Daemon }>({
   daemon: [
     // Playwright 从第一个参数的解构认出这个夹具依赖谁：不依赖别的夹具，就写空的解构（它的文档也这样写）。
     // oxlint-disable-next-line no-empty-pattern
@@ -49,6 +52,15 @@ export const test = base.extend<{ daemon: URL }>({
         said = (said + chunk.toString()).slice(-4000)
       })
       const exited = new Promise<number | null>((done) => server.once('exit', done))
+      const stop = async () => {
+        // Ctrl+C：守护进程先收掉它领的全部 kernel，再关网络。
+        server.kill('SIGINT')
+        const stopped = await Promise.race([
+          exited.then(() => true),
+          new Promise((done) => setTimeout(() => done(false), STOP_MS)),
+        ])
+        if (!stopped) server.kill('SIGKILL')
+      }
       try {
         const address = await new Promise<string>((ready, failed) => {
           const timer = setTimeout(
@@ -63,15 +75,9 @@ export const test = base.extend<{ daemon: URL }>({
             failed(new Error(`守护进程还没报出地址就以 ${code} 退出：\n${said}`)),
           )
         })
-        await provide(new URL(address))
+        await provide(Object.assign(new URL(address), { stop }))
       } finally {
-        // Ctrl+C：守护进程先收掉它领的全部 kernel，再关网络。
-        server.kill('SIGINT')
-        const stopped = await Promise.race([
-          exited.then(() => true),
-          new Promise((done) => setTimeout(() => done(false), STOP_MS)),
-        ])
-        if (!stopped) server.kill('SIGKILL')
+        await stop()
         rmSync(cwd, { recursive: true, force: true })
       }
     },

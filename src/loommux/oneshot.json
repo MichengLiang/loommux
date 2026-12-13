@@ -238,7 +238,7 @@
         "name": "recycle",
         "parameters": [
           {
-            "help": "看到的最后操作：留空就是无条件回收；填看板或卡片上写着的最后操作，那以后有人用过它就不收",
+            "help": "看到的最后操作：留空就是无条件回收；填看板上写着的最后操作，那以后有人用过它就不收",
             "kind": "positional_or_keyword",
             "mode": "string",
             "name": "seen",

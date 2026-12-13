@@ -4,12 +4,12 @@
  */
 import { useMemo, useState } from 'react'
 
+import { Choice } from '@/biz/choice'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { replaceAddress, replaceOnClick } from '@/shell/use-hash-route'
 
 import { CellView } from './cell-view'
-import { Choice } from './choice'
 import { addressOf, LATEST, type Place } from './place'
 import { type AgentPage, useAgentPage } from './use-agent-page'
 import { useEntry } from './use-entry'

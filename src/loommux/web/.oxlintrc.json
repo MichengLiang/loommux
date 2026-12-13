@@ -81,7 +81,13 @@
           {
             "patterns": [
               {
-                "group": ["@/pages/*", "@/biz/*", "**/pages/**", "**/biz/**"],
+                "group": [
+                  "@/pages/*",
+                  "@/setting-groups/**",
+                  "@/biz/*",
+                  "**/pages/**",
+                  "**/biz/**"
+                ],
                 "message": "壳不认识页面与业务：它只提供槽（页头、内容列、侧栏），谁填进去是别人的事。"
               }
             ]
@@ -97,7 +103,13 @@
           {
             "patterns": [
               {
-                "group": ["@/pages/*", "@/shell/*", "**/pages/**", "**/shell/**"],
+                "group": [
+                  "@/pages/*",
+                  "@/setting-groups/**",
+                  "@/shell/*",
+                  "**/pages/**",
+                  "**/shell/**"
+                ],
                 "message": "业务组件不知道壳，也不知道页面：只许往下引 components。"
               }
             ]
@@ -124,6 +136,30 @@
                   "**/components/**"
                 ],
                 "message": "设置那一套是自包含的：只认 CSS 变量这层契约，不认我们的任何一层。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/setting-groups/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/shell/*",
+                  "**/shell/**",
+                  "**/pages/**",
+                  "!@/pages/settings/commit-on-enter",
+                  "!@/pages/settings/group",
+                  "!@/pages/settings/row",
+                  "!@/pages/settings/segmented"
+                ],
+                "message": "应用自己的设置只认设置页的行与契约，不认识别的页面与壳：整组删掉，别处什么也不用改。"
               }
             ]
           }
