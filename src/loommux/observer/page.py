@@ -116,6 +116,19 @@ class Wakeup:
         return named + ([] if own is None else self._letter_names(own))
 
     @property
+    def turned(self) -> tuple[str, int | None] | None:
+        """这一页画的最近一格的票号，与这一页之后它该记着的 ``unread``：还在跑时是读到了几句环境的话，跑完了为 None。
+
+        守护者已经这样记着时、或这一页没有画最近一格时为 None：没有要说的。画什么只在这里算，说的一方不另算一遍。
+        """
+
+        if (own := self._own()) is None:
+            return None
+        cell = self.state["cell"]
+        unread = len(self.notices) if cell["status"] in ("queued", "running") else None
+        return None if cell.get("unread", unread) == unread else (own, unread)
+
+    @property
     def overtaken_by(self) -> str | None:
         """醒来时占着槽位的后来那一格的票号；自己那一格还在槽位上，或不知道自己等的是哪张票时为 None。"""
         current = self.state.get("cell")

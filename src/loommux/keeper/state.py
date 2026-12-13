@@ -102,6 +102,11 @@ class Cell(TypedDict):
     # 时刻取自 kernel 打在消息头里的 date，耗时由它们算。
     started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻；还没开始、没有执行时为空")]
     finished: Annotated[datetime | None, Title("结束"), Description("kernel 结束这一格的时刻；丢了时是守护者记下它丢了的那一刻")]
+    unread: Annotated[
+        int | None,
+        Title("欠着一页"),
+        Description("等它的人在它跑完以前先走了，跑完的那一页还没有画过：走的时候已经读到几句环境的话；不欠时为空"),
+    ]
 
 
 class Watch(TypedDict):

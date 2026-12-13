@@ -42,3 +42,11 @@
 ## 要小亮定的
 
 现在改，还是等真的丢过一封再改。照 ``delivered`` 的样子补，要改 kernel 对象、画页面的一方与规格三处。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/040-letter-on-an-unread-page.rst``）
+
+下一格的那一页先说一声是哪一格没看过，再接上它那里没有人读到的话：设计见 docs/explanation/waiting.rst 的“没看过就过去了的一格”，形状是小亮定的，连没看过的输出一起提。欠不欠只在人走的那一刻记（``Kernel.left``），画了跑完的样子就划掉（``Kernel.delivered`` 的 ``cell``）。新增测试在 tests/test_kernel.py、tests/test_waiting.py 与 tests/test_notices.py。
+
+记录里的 48 格数错了 4 格：那 4 格在等监视，闹钟响时回来的那一页已经画着跑完的样子，实际是 44 格。逐格对过会话记录：29 格是自己中断的，8 格随后把输出读了回来，4 格是小亮按了停，没有发现一次因为没读而误了事。

@@ -19,6 +19,9 @@ _FRAME = re.compile(r'File "(.*)", line \d+, in (.*)')
 type Speaker = tuple[str, str]
 """一个说话者的认法：登记的名字，或说话处的文件与函数。"""
 
+# 没看过的那一格的那一句说明占着的位置：没有哪个说话者认得成它。
+_OPENING: Speaker = ("没看过的一格", "")
+
 
 @dataclass
 class _Said:
@@ -44,6 +47,21 @@ class Ledger:
         said = self._said.get(_speaker(notice))
         spent = 0 if said is None else said.tokens
         return (notice.budget or delivery.LIMIT) - spent - delivery.tokens(delivery.visible(notice.text))
+
+    def precede(self, earlier: Ledger, opening: str, missed: Sequence[str], notices: Sequence[str]) -> list[str]:
+        """上一格没有人读到的话接到这一格前面以后，notices 该是什么样。
+
+        先是说明来处的一句 ``opening``，再是 ``missed``（``earlier`` 那一格的最后几句），然后是本来就有的。带来的算进各自说话者在
+        这一格的账；``opening`` 不是谁说的，不算。
+        """
+
+        speakers = earlier._speakers[len(earlier._speakers) - len(missed) :]
+        for speaker, text in zip(speakers, missed, strict=True):
+            if speaker != _OPENING:
+                said = self._said.setdefault(speaker, _Said(budget=earlier._said[speaker].budget))
+                said.tokens += delivery.tokens(delivery.visible(text))
+        self._speakers = [_OPENING, *speakers, *self._speakers]
+        return [opening, *missed, *notices]
 
     def hear(self, notices: Sequence[str], notice: Notice) -> list[str]:
         """听到一句话以后 notices 该是什么样。

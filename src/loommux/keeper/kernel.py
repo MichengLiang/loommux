@@ -169,6 +169,8 @@ class Kernel(LiveObject):
         # 送过去的信算进那一格（loommux#021）。
         self._ledger = Ledger()
         self._between = Ledger()
+        # 最近一次被中断的那一格的票号：中断它的人已经不要它了，欠着的那一页不用再提。
+        self._interrupted: str | None = None
         # 这一生里被后来的格子覆盖了的各格，与它们各自的环境的话；最近一格还在槽位上，不在这里。历史库里只有输入与输出，
         # 票号、状态、时刻这几样从这里取（:ref:`每一格的状态与时刻：覆盖之前留下`）。格子号随这一生重数，重启时清空。
         self._covered: list[tuple[Cell, list[str]]] = []
@@ -185,6 +187,7 @@ class Kernel(LiveObject):
         """交一格。
 
         这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。
+        上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话。
         结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。
 
         第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
@@ -202,12 +205,21 @@ class Kernel(LiveObject):
         full_output = full_output or said.full_output
         self._cells += 1
         ticket = f"cell-{self._cells}"
+        self._bring_unread()
         if self.cell is not None:
             # 输入在历史库里，这里不再留一份。
             covered: Cell = {**self.cell, "source": ""}
             self._covered.append((covered, list(self.notices)))
         self.cell = Cell(
-            ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output, started=None, finished=None
+            ticket=ticket,
+            number=None,
+            source=source,
+            status="queued",
+            error=None,
+            full_output=full_output,
+            started=None,
+            finished=None,
+            unread=None,
         )
         self.output = []
         self.notices, self.mailbox = self.mailbox, []
@@ -252,7 +264,15 @@ class Kernel(LiveObject):
         self._looks += 1
         ticket = f"look-{self._looks}"
         self.glance = Cell(
-            ticket=ticket, number=None, source=source, status="queued", error=None, full_output=full_output, started=None, finished=None
+            ticket=ticket,
+            number=None,
+            source=source,
+            status="queued",
+            error=None,
+            full_output=full_output,
+            started=None,
+            finished=None,
+            unread=None,
         )
         self.glance_output = []
         self.touched = wall_clock()
@@ -346,19 +366,36 @@ class Kernel(LiveObject):
             rows = accessor.get_range(session, first, None if last is None else last + 1, raw=True, output=output)
             return sorted(((number, row) for _, number, row in rows), key=lambda row: row[0])
 
-    @modifies("watches")
-    def delivered(self, names: Annotated[list[str], Title("监视的名字")]) -> None:
-        """醒来那一页画了这几个监视的结局：它们的信不再送。
+    @modifies("cell", "watches")
+    def delivered(self, names: Annotated[list[str], Title("监视的名字")], cell: Annotated[str | None, Title("票号")] = None) -> None:
+        """醒来那一页画了这几个监视的结局，与跑完了的这一格：它们的信不再送，这一格不再欠着一页。
 
         等待的一方（``cell``、``wait``）画完一页时说。只记监视的这一个事实，不记谁读、有几个人读；读的人看了一页，不是对
         kernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。
 
         :param names: 那一页画了结局的监视。
+        :param cell: 那一页画了的、跑完了的那一格的票号；已经不是最近一格时不理。
         """
 
         for name in names:
             if (watch := self.watches.get(name)) is not None and watch["status"] != "running":
                 watch["delivered"] = True
+        if cell is not None and (drawn := self._current(cell)) is not None:
+            drawn["unread"] = None
+
+    @modifies("cell")
+    def left(self, ticket: Annotated[str, Title("票号")], heard: Annotated[int, Ge(0), Title("读到几句环境的话")]) -> None:
+        """等这一格的人在它跑完以前先走了：它欠着一页。
+
+        等待的一方（``cell``、``wait``）说：闹钟先响，那一页画的是它还在跑；或者等的人被取消了。之后哪一页画了它跑完的样子，就不欠了
+        （``delivered``）。一直没有，下一格的环境的话先提这一格。同样不算最后操作。
+
+        :param ticket: 那一格的票号；已经不是最近一格时不理。
+        :param heard: 走的时候已经读到它的几句环境的话：没读到的才再说一遍。
+        """
+
+        if (cell := self._current(ticket)) is not None:
+            cell["unread"] = heard
 
     @modifies("touched")
     def interrupt(self) -> None:
@@ -392,6 +429,7 @@ class Kernel(LiveObject):
         # 信号本身是真发出去了的。守卫保证这一格正在执行，进程号就在。
         assert self.pid is not None
         self.touched = wall_clock()
+        self._interrupted = self._ticket()
         # 不对进程组发：组里混着监视起的子进程，执行格子期间起的那些收到 SIGINT 就会退出。前台在 kernel 里面才分得清。
         # 进程恰好已经退出：没有要中断的，它退出的结论由监督交回。
         with contextlib.suppress(ProcessLookupError):
@@ -666,6 +704,31 @@ class Kernel(LiveObject):
             speaker, tokens, budget = crossing
             logs.event(_log, "notice.over_budget", kernel=self._id, speaker=speaker, over=tokens - budget)
 
+    def _bring_unread(self) -> None:
+        """最近一格欠着一页就要过去了：在信箱最前面说一声是哪一格，接上它那里没有人读到的话（:ref:`没看过就过去了的一格`）。
+
+        中断它的人已经不要它了，随上一生丢了的也没有输出可看：这两种没有漏掉的话就不提。"""
+
+        cell = self.cell
+        if cell is None or cell["unread"] is None:
+            return
+        missed = self.notices[cell["unread"] :]
+        interrupted = cell["ticket"] == self._interrupted
+        if not missed and (interrupted or cell["status"] == "lost"):
+            return
+        where = cell["ticket"] if cell["number"] is None else f"In [{cell['number']}]"
+        match cell["status"]:
+            case "lost":
+                said = f"↩ {where} 没跑完就随上一生丢了，那一页你没有看到"
+            case "aborted":
+                said = f"↩ {where} 没有执行，kernel 中止了它，那一页你没有看到"
+            case status:
+                how = "被中断了" if interrupted else "出错了" if status == "error" else "跑完了"
+                said = f"↩ {where} {how}，你还没看过：输出在 Outputs[{cell['number']}]"
+        if missed:
+            said += "。它那一页上还有这些话："
+        self.mailbox = self._between.precede(self._ledger, said, missed, self.mailbox)
+
     def _ready(self, launch: int, pid: int, history: Path, versions: tuple[str, str], cwd: str | None) -> None:
         """进程启动或重启完成，这一生的历史库在 ``history``，Python 与 IPython 版本是 ``versions``，此刻在 ``cwd``（读不到时为 None）。
 
@@ -685,6 +748,7 @@ class Kernel(LiveObject):
         # 重启时已经醒来；读得慢、跳过了那一版的，读到空槽位，那一页照样说它丢了。监视按名字留着：点名等的人读得到它丢了，
         # 过了新一生的第一格才退场。
         # 环境的话随最近一格清空；信箱留着（loommux#021）：里面的信还没送到谁眼前，交给新一生的第一格。
+        self._bring_unread()
         self.cell = None
         self.output = []
         self.notices = []

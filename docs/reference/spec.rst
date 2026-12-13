@@ -323,9 +323,10 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``full_output``（交的时候说了要一次读完：醒来那一页整段交付它的输出，不受上界，见“醒来那一页”）。
 ``started``、``finished``（kernel 开始执行与结束这一格的时刻，取自那几条消息头里的 ``date``，带时区；还没开始、还没
 结束时为 None，没有执行就结束的 ``aborted`` 只有 ``finished``，``lost`` 的 ``finished`` 是守护者记下它丢了的那一刻）。
-标题依次是票号、格子号、代码、状态、错误、完整输出、开始、结束。
+``unread``（等它的人在它跑完以前先走了、跑完的那一页还没有画过时，是走的时候已经读到几句环境的话；不欠时为 None，见 ``left``）。
+标题依次是票号、格子号、代码、状态、错误、完整输出、开始、结束、欠着一页。
 最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；它不进历史，``number``
-总是 None；状态的取值与格子相同。
+与 ``unread`` 总是 None；状态的取值与格子相同。
 格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
 ``ok``（成功）、``error``（出错）、``aborted``（中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``）、
 ``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
@@ -445,9 +446,13 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
    * - ``contents(first: int = 1, last: int | None = None) -> list[Line]``
      - 列出这一生的格子（见“历史”）。只读，不改状态
      - 同 ``history``
-   * - ``delivered(names: list[str]) -> None``
-     - 这几个监视的结局已经画在一页上：已经结束的写下 ``delivered``，还在跑的与没有的名字不理。``cell`` 与 ``wait`` 画完一页时调用
-       （见“醒来那一页”）
+   * - ``delivered(names: list[str], cell: str | None = None) -> None``
+     - 这几个监视的结局已经画在一页上：已经结束的写下 ``delivered``，还在跑的与没有的名字不理。给了 ``cell``（票号）时，这一格跑完的样子
+       也画过了，``unread`` 写回 None；它已经不是最近一格时不理。``cell`` 与 ``wait`` 画完一页时调用（见“醒来那一页”）
+     - （无）
+   * - ``left(ticket: str, heard: int) -> None``
+     - 等这一格的人在它跑完以前先走了：它的 ``unread`` 写成 ``heard``，走的时候已经读到它的几句环境的话。已经不是最近一格时不理。``cell`` 与
+       ``wait`` 画了它还在跑的一页时、``cell`` 的等待被取消时调用（:ref:`没看过就过去了的一格`）
      - （无）
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子；监视、格子与监视起的子进程都收不到它，由起它的一方收（见“收束与所有权”）；进程恰好已经不在时什么都不做。写下 ``touched``
@@ -470,7 +475,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
      - ``已经在回收``
 
 ``submit``、``look``、``interrupt``、``set_description``、``restart`` 与 ``recycle`` 被接受时都把 ``touched`` 写成此刻；被守卫拒绝、或
-``recycle`` 因 ``seen`` 对不上而拒绝时不写；``delivered`` 是读的人看了一页，``post`` 是别人寄来的，都不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
+``recycle`` 因 ``seen`` 对不上而拒绝时不写；``delivered`` 是读的人看了一页，``left`` 是他走了，``post`` 是别人寄来的，都不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
 ``seen`` 的标题是“看到的最后操作”，说明写着留空就是无条件回收、填看板上的最后操作则那以后有人用过就不收。页面上的
 回收都带上它：详情页与列表里勾着的几台取打开确认那一刻的 ``touched``，清理闲置取问出名单那一刻的。
 
@@ -954,6 +959,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    ``full_output`` 交付；``wait`` 不带这个说法。
 
    醒来以后，那一页画了结局的监视（``Wakeup.endings``），调 ``delivered(names)`` 记下送到了；``ended`` 时不调。
+   那一页画了最近一格、而它的 ``unread`` 不是该记着的那样（``Wakeup.turned``）时也说一声：还在跑，调 ``left(ticket, heard)``，``heard`` 是
+   那一页上环境的话的条数；跑完了，随 ``delivered`` 带上 ``cell=ticket``。
 
 ``cell(handle, source, *, full_output=False, watches=(), timeout=None, silence=None) -> Wakeup``
    读 ``source`` 的格子头（见“格子头”），``submit(source, full_output)``，再 ``wait`` 到下面的条件之一：
@@ -968,6 +975,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    交回的 ``Wakeup.watches`` 是醒来那一刻它要等的那几个名字，那一页为它们各画一段。
    那一页画了结局的监视（``Wakeup.endings``：由这一格登记、画了结局的，与以信送的），交回之前最后一步调 ``delivered(names)``
    记下送到了，在取回被覆盖的那一格之后：送到就是交回这一页；``ended`` 时不调。
+   画的最近一格照 ``wait`` 同样说一声。等待被取消时，不随这次取消中断地调 ``left(ticket, 0)``，至多等一秒，再把取消抛出。
    ``timeout``、``silence`` 省略时取格子头的 ``--wait``、``--silence``，格子头也没说时各 10 秒。同一个说法参数与格子头
    都给了（``timeout`` 与 ``--wait``、``silence`` 与 ``--silence``、``watches`` 与 ``--watch``），``ValueError``，什么都
    不交；``full_output`` 与 ``--full-output`` 哪一处说了都算。kernel 不能交格子时，守卫的 ``CommandUnavailableError``
@@ -1161,6 +1169,21 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   * 巡检：这一页的格子号是 20 的倍数时，一行 ``· 服务｜watch <名字> 跑了 <耗时> · …``，列出还在跑的服务；没有时不写。
 
   信封里没有任何一样时不画信封。
+
+* 没看过就过去了的一格（:ref:`没看过就过去了的一格`）：``submit`` 时最近一格的 ``unread`` 不为 None，``mailbox`` 的最前面加一句说明，再接上
+  它的 ``notices`` 里第 ``unread`` 条以后的，随后照常成为新一格的 ``notices``。说明是下面之一，有接上的话时末尾再加
+  ``。它那一页上还有这些话：``：
+
+  .. code-block:: text
+
+     ↩ In [12] 跑完了，你还没看过：输出在 Outputs[12]
+     ↩ In [12] 出错了，你还没看过：输出在 Outputs[12]
+     ↩ In [12] 被中断了，你还没看过：输出在 Outputs[12]
+     ↩ In [12] 没跑完就随上一生丢了，那一页你没有看到
+     ↩ cell-12 没有执行，kernel 中止了它，那一页你没有看到
+
+  被 ``interrupt`` 过的与丢了的，没有要接上的话时什么都不加。重启完成时照同一条规矩加进 ``mailbox``，再清空 ``notices``。接上的话算进各自
+  说话者在新一格的上界，说明不算。
 
 ## 环境的话的上界
 

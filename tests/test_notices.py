@@ -5,6 +5,8 @@
 
 from pathlib import Path
 
+import hypermorph
+
 import loommux
 
 # 一个环境工具：挂在 post_run_cell 上的钩子，照约定直接发消息（像体征那样，不导入 loommux）。
@@ -53,6 +55,27 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(i
         # 上界以内的话照常留下，一句一条。
         quiet = await loommux.cell(build, 'say = speaker("短话", budget=100)\nsay("一")\nsay("二")', timeout=30)
         assert quiet.notices == ["一", "二"], quiet
+
+
+async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_kernel) -> None:
+    # loommux#040，从头到尾走一遍：闹钟先响，走开，环境又说了一句，格子跑完，没有回来看就交下一格。
+    async with idle_kernel() as build:
+        source = "import anyio, loommux\nawait anyio.sleep(1)\nloommux.notify('走开以后说的')\nprint('跑完了')"
+        early = await loommux.cell(build, source, timeout=0.3)
+        assert early.reason == "timeout" and early.notices == [], repr(early)
+        await loommux.wait(build, loommux.is_idle, on=lambda state: state["status"], timeout=10, silence=10)
+        read = await loommux.cell(build, "1 + 1", timeout=30)
+        assert read.notices == [], repr(read)
+        # 上面那次 wait 画了它跑完的样子，所以不提。这一次真的没有人回来看。
+        await loommux.cell(build, source, timeout=0.3)
+        await hypermorph.wait(build, loommux.is_idle, timeout=10, silence=10)
+        late = await loommux.cell(build, "Outputs[3]", timeout=30)
+        lines = repr(late).splitlines()
+        assert lines[lines.index("<notice>") + 1 :] == [
+            "↩ In [3] 跑完了，你还没看过：输出在 Outputs[3]。它那一页上还有这些话：",
+            "走开以后说的",
+            "</notice>",
+        ], repr(late)
 
 
 async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_page(idle_kernel) -> None:

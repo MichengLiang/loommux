@@ -17,7 +17,7 @@ from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runt
 from IPython.core.history import HistoryAccessor
 
 from loommux.contract import delivery
-from loommux.contract.events import CellFinished, CellRunning, WatchFinished, WatchOutput, WatchStarted
+from loommux.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
 from loommux.keeper.kernel import Kernel
 from loommux.observer import conditions, waiting
 
@@ -763,6 +763,33 @@ async def test_waiting_twice_on_a_cell_brings_its_letter_once() -> None:
             second = await waiting.wait(handle, timeout=60, silence=60)
         assert second.reason == "reached" and "📬" not in repr(second)
         assert (await handle.snapshot()).to_dict()["watches"]["short"]["delivered"]
+
+
+async def test_leaving_early_owes_a_page_until_one_shows_how_it_ended() -> None:
+    # :ref:`没看过就过去了的一格`：画了“还在跑”的那一页说他先走了，画了跑完的样子就不欠；点名监视的那一页没有画它，不算。
+    async with _kernel() as (runtime, kernel, handle):
+
+        async def owed() -> int | None:
+            return (await handle.snapshot()).to_dict()["cell"]["unread"]
+
+        woke = await waiting.cell(handle, "long", timeout=0.1, silence=60)
+        assert woke.reason == "timeout" and await owed() == 0
+        await _ended_while_the_cell_ran(runtime, kernel, "cell-1")
+        await runtime.submit(kernel._accept, 1, Notice(text="说了一句"))
+        await waiting.wait(handle, timeout=0.1, silence=60)
+        assert await owed() == 1
+        await runtime.submit(kernel._accept, 1, CellFinished("cell-1", "ok", None))
+        await waiting.wait(handle, watches=["short"], timeout=5, silence=5)
+        assert await owed() == 1
+        await waiting.wait(handle, timeout=5, silence=5)
+        assert await owed() is None
+
+
+async def test_a_wait_that_is_called_off_owes_the_whole_page() -> None:
+    async with _kernel() as (_runtime, _kernel_object, handle):
+        with anyio.move_on_after(0.1):
+            await waiting.cell(handle, "long", timeout=60, silence=60)
+        assert (await handle.snapshot()).to_dict()["cell"]["unread"] == 0
 
 
 async def test_cell_reports_the_letter_its_page_brought() -> None:

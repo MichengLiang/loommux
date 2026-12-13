@@ -13,7 +13,8 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, Literal
 
 import anyio
 import pytest
@@ -162,6 +163,100 @@ async def test_a_letter_waits_for_the_next_life_but_not_for_a_kernel_being_recyc
         assert "kernel 正在回收" in await refused(eight.post, "来不及了")
 
 
+async def _ran(runtime: Runtime, instance: Kernel, number: int, status: Literal["ok", "error"] = "ok") -> None:
+    """这一生第 ``number`` 格跑完。"""
+
+    await runtime.submit(instance._accept, 1, CellFinished(f"cell-{number}", status, None))
+
+
+async def test_the_next_cell_says_which_one_was_never_read_and_brings_what_nobody_heard() -> None:
+    # loommux#040：闹钟先响，读的人走开以后信才到；他没有回来看就交了下一格（:ref:`没看过就过去了的一格`）。
+    async with mailed() as (runtime, instance, eight, person):
+        await eight.submit("long")
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
+        await person.post("走之前读到了")
+        before = (await state(eight))["touched"]
+        await eight.left("cell-1", 1)
+        assert (await state(eight))["touched"] == before, "走了不算操作过它"
+        await person.post("走之后才到")
+        await _ran(runtime, instance, 1)
+        await eight.post("两格之间到的")
+
+        # 下一格也没有人看：一格接一格带下去，各自写着是哪一格。
+        await eight.submit("long too")
+        first = "↩ In [1] 跑完了，你还没看过：输出在 Outputs[1]。它那一页上还有这些话："
+        missed = ["✉ 来自 小亮：走之后才到", "✉ 来自 kernel 8（改 store.py）：两格之间到的"]
+        assert (await state(eight))["notices"] == [first, *missed]
+        await runtime.submit(instance._accept, 1, CellRunning("cell-2", 2))
+        await eight.left("cell-2", 0)
+        await _ran(runtime, instance, 2, "error")
+        await eight.submit("read")
+        second = "↩ In [2] 出错了，你还没看过：输出在 Outputs[2]。它那一页上还有这些话："
+        assert (await state(eight))["notices"] == [second, first, *missed]
+        # 带来的照旧算在寄信的人名下，账与话仍一一对得上。
+        with pytest.raises(LetterTooLongError):
+            await person.post(" x" * (delivery.LIMIT - 5))
+        await person.post("还装得下")
+        assert (await state(eight))["notices"][-1] == "✉ 来自 小亮：还装得下"
+
+
+async def test_a_cell_read_to_its_end_or_never_waited_for_is_not_brought_up() -> None:
+    async with mailed() as (runtime, instance, eight, _person):
+        # 没有人在等的一格（页面上交的）不欠。
+        await eight.submit("a")
+        await runtime.submit(instance._accept, 1, CellRunning("cell-1", 1))
+        await _ran(runtime, instance, 1)
+        await eight.submit("b")
+        assert (await state(eight))["notices"] == []
+        # 走了又回来看到跑完的样子。
+        await runtime.submit(instance._accept, 1, CellRunning("cell-2", 2))
+        await eight.left("cell-2", 0)
+        await _ran(runtime, instance, 2)
+        assert (await state(eight))["cell"]["unread"] == 0
+        await eight.delivered([], cell="cell-2")
+        assert (await state(eight))["cell"]["unread"] is None
+        await eight.submit("c")
+        assert (await state(eight))["notices"] == []
+        # 说得晚了，那一格已经过去：不记到后来的这一格上。
+        await eight.left("cell-2", 0)
+        assert (await state(eight))["cell"]["unread"] is None
+
+
+async def test_an_interrupted_cell_is_brought_up_only_for_what_nobody_heard(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(kernel_module, "native", SimpleNamespace(interrupt=lambda _pid: None))
+    async with mailed() as (runtime, instance, eight, person):
+        for number, letter in ((1, None), (2, "别跑了，用我这份")):
+            await eight.submit("stuck")
+            await runtime.submit(instance._accept, 1, CellRunning(f"cell-{number}", number))
+            await eight.left(f"cell-{number}", 0)
+            if letter is not None:
+                await person.post(letter)
+            await eight.interrupt()
+            await _ran(runtime, instance, number, "error")
+        await eight.submit("next")
+        assert (await state(eight))["notices"] == [
+            "↩ In [2] 被中断了，你还没看过：输出在 Outputs[2]。它那一页上还有这些话：",
+            "✉ 来自 小亮：别跑了，用我这份",
+        ]
+
+
+async def test_what_nobody_heard_before_a_restart_waits_for_the_next_life() -> None:
+    async with mailed() as (runtime, instance, eight, person):
+        for launch, letter in ((1, None), (2, "先别提交")):
+            await eight.submit("long")
+            ticket = f"cell-{launch}"
+            await runtime.submit(instance._accept, launch, CellRunning(ticket, 1))
+            await eight.left(ticket, 0)
+            if letter is not None:
+                await person.post(letter)
+            await eight.restart()
+            await runtime.submit(instance._ready, launch + 1, 4242, HISTORY, ("3.13", "9.0"), None)
+        assert (await state(eight))["mailbox"] == [
+            "↩ In [1] 没跑完就随上一生丢了，那一页你没有看到。它那一页上还有这些话：",
+            "✉ 来自 小亮：先别提交",
+        ]
+
+
 async def test_a_header_that_does_not_parse_submits_nothing() -> None:
     async with kernel() as (_, _instance, handle):
         with pytest.raises(ValueError, match="--wai"):
@@ -208,6 +303,7 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
             "full_output": False,
             "started": None,
             "finished": None,
+            "unread": None,
         }
         assert "没有正在执行的格子" in await refused(handle.interrupt)
 
@@ -839,6 +935,7 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
             "full_output": False,
             "started": None,
             "finished": None,
+            "unread": None,
         }
         assert "正在看 look-1，等它看完再看" in await refused(handle.look, "x")
 

@@ -92,7 +92,7 @@
     "commands": [
       {
         "cli": "submit",
-        "help": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。\n\n交回：这一格的票号，例如 ``cell-3``。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n这条命令只改动 cell、output、notices、mailbox、watches、status、touched。",
+        "help": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。\n上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。\n\n交回：这一格的票号，例如 ``cell-3``。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n这条命令只改动 cell、output、notices、mailbox、watches、status、touched。",
         "name": "submit",
         "parameters": [
           {
@@ -192,7 +192,7 @@
       },
       {
         "cli": "delivered",
-        "help": "醒来那一页画了这几个监视的结局：它们的信不再送。\n\n等待的一方（``cell``、``wait``）画完一页时说。只记监视的这一个事实，不记谁读、有几个人读；读的人看了一页，不是对\nkernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。\n\n这条命令只改动 watches。",
+        "help": "醒来那一页画了这几个监视的结局，与跑完了的这一格：它们的信不再送，这一格不再欠着一页。\n\n等待的一方（``cell``、``wait``）画完一页时说。只记监视的这一个事实，不记谁读、有几个人读；读的人看了一页，不是对\nkernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。\n\n这条命令只改动 cell、watches。",
         "name": "delivered",
         "parameters": [
           {
@@ -201,6 +201,37 @@
             "mode": "JSON",
             "name": "names",
             "option": "--names",
+            "required": true
+          },
+          {
+            "help": "票号：那一页画了的、跑完了的那一格的票号；已经不是最近一格时不理。",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "cell",
+            "option": "--cell",
+            "required": false
+          }
+        ]
+      },
+      {
+        "cli": "left",
+        "help": "等这一格的人在它跑完以前先走了：它欠着一页。\n\n等待的一方（``cell``、``wait``）说：闹钟先响，那一页画的是它还在跑；或者等的人被取消了。之后哪一页画了它跑完的样子，就不欠了\n（``delivered``）。一直没有，下一格的环境的话先提这一格。同样不算最后操作。\n\n这条命令只改动 cell。",
+        "name": "left",
+        "parameters": [
+          {
+            "help": "票号：那一格的票号；已经不是最近一格时不理。",
+            "kind": "positional_or_keyword",
+            "mode": "string",
+            "name": "ticket",
+            "option": "--ticket",
+            "required": true
+          },
+          {
+            "help": "读到几句环境的话：走的时候已经读到它的几句环境的话：没读到的才再说一遍。0 ≤ heard",
+            "kind": "positional_or_keyword",
+            "mode": "integer",
+            "name": "heard",
+            "option": "--heard",
             "required": true
           }
         ]
@@ -263,7 +294,7 @@
         ]
       }
     ],
-    "contract": "f44edb9b317f6763c8f1f468c4652c06080b164e3341835cea8bea965c5735ad",
+    "contract": "f92f68c4d6d216ec956f6996fade19370acf1a293123843c962a239e30fc543a",
     "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、寄信、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"
   },
   "Presence": {

@@ -420,7 +420,7 @@
    :R: ← application.py, test_recycling.py
    :S: ``-``
 
-``notices.py`` [T]
+``notices.py`` [S]
    :F: 环境的话的账：一个说话者在一格里说了多少，越过上界时它的话换成一条报告。
    :A: Ledger
    :R: → delivery.py, events.py
@@ -754,7 +754,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_notices.py`` [T]
+``test_notices.py`` [S]
    :F: 环境的话从哪里来（:ref:`环境的话：信封、上界与来源`）：起真实的守护者与 kernel。
    :A: ``-``
    :R: → loommux/

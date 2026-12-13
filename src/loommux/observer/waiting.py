@@ -126,12 +126,25 @@ async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:
     画了哪些是 :attr:`Wakeup.endings`：点名画的与以信送的。只有画页面的这一方知道一段结局有没有已经在读的人眼前：
     普通监视在两格之间结束，等它的那次调用醒来画了它，
     守护者却把它的结局归给下一格；同一格醒来几次，第一页以信送过的，后面几页不再送。kernel 已被回收（``ended``）时对象
-    已经结束，不再说。"""
+    已经结束，不再说。
+
+    画的最近一格同样说一声（:attr:`Wakeup.turned`）：它还在跑，这一页就回来了，它欠着一页；画了它跑完的样子，就不欠了
+    （:ref:`没看过就过去了的一格`）。"""
 
     drawn = woke.endings
-    if drawn and woke.reason != "ended":
-        # 对象恰好在这之间被回收：没有信可送了。
-        with suppress(CommandUnavailableError, ObjectNotFoundError):
+    if woke.reason == "ended":
+        return woke
+    # 对象恰好在这之间被回收：没有信可送了。
+    with suppress(CommandUnavailableError, ObjectNotFoundError):
+        match woke.turned:
+            case (ticket, None):
+                await handle.delivered(drawn, cell=ticket)
+                return woke
+            case (ticket, heard):
+                await handle.left(ticket, heard)
+            case None:
+                pass
+        if drawn:
             await handle.delivered(drawn)
     return woke
 
@@ -262,7 +275,13 @@ async def _cell(
     def part(state: State) -> object:
         return (cell_part(state), *(watch_part(name)(state) for name in waited(state)))
 
-    woke = await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part)
+    try:
+        woke = await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part)
+    except anyio.get_cancelled_exc_class():
+        # 等的人走开了（按了停、断开、中断）：一页都没拿到。这一句要送到才算数，不随这次取消中断；守护者就在本机，一秒够了。
+        with anyio.move_on_after(1, shield=True), suppress(CommandUnavailableError, ObjectNotFoundError):
+            await handle.left(ticket, 0)
+        raise
     woke = replace(woke, ticket=ticket, watches=waited(woke.state))
     if woke.reason == "reached" and woke.overtaken_by is not None:
         woke = replace(woke, entry=await _recall(handle, ticket, deadline))
