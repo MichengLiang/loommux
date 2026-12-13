@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_history_command.py, test_history_outputs.py, test_history_page.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_heredoc.py, test_history_command.py, test_history_outputs.py, test_history_page.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -99,7 +99,7 @@
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
    :R: → names.py
-   :R: ← cli.py, tools.py, in_kernel/header.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
+   :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
    :S: ``-``
 
 ``config.py`` [M]
@@ -199,6 +199,13 @@
 
 ## src/loommux/in_kernel
 
+``in_kernel/header.py`` [T]
+   :F: kernel 里：化掉格子头，并在写错时说出怎样写（语法在 :mod:`loommux.contract.header`）。
+   :A: dissolve, load_ipython_extension
+   :R: → contract/header.py
+   :R: ← test_header.py, test_heredoc.py
+   :S: ``-``
+
 ``interrupt.py`` [T]
    :F: kernel 里：中断落在开头的钩子里也结束这一格，作为 IPython 扩展加载（``--ext loommux.in_kernel.interrupt``）。
    :A: BEFORE_BODY, load_ipython_extension
@@ -211,13 +218,6 @@
    :A: FRAMES, send, notify, speaker, here, load_ipython_extension
    :R: → delivery.py, contract/sideband.py
    :R: ← history.py, watches.py
-   :S: ``-``
-
-``in_kernel/header.py`` [T]
-   :F: kernel 里：化掉格子头，并在写错时说出怎样写（语法在 :mod:`loommux.contract.header`）。
-   :A: dissolve, load_ipython_extension
-   :R: → contract/header.py
-   :R: ← test_header.py
    :S: ``-``
 
 ``kernels.py`` [S]
@@ -315,6 +315,22 @@
    :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
    :A: Watch, Watches, load_ipython_extension
    :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
+   :R: ← ``-``
+   :S: ``-``
+
+## src/loommux/in_kernel/prelude
+
+``heredoc.py`` [M]
+   :F: kernel 里：heredoc，``f(<<PATCH, cwd=here)`` 把下面一段文字原样当作一个 ``str``，作为 IPython 扩展加载。
+   :A: Bodies, Transform, Fill, load_ipython_extension
+   :R: → contract/header.py
+   :R: ← test_heredoc.py
+   :S: ``-``
+
+``prelude/`` [T]
+   :F: kernel 里生来就有的能力：不用导入、开机就在的写法与名字，一样一个模块，各是一个 IPython 扩展。
+   :A: ``-``
+   :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 
@@ -637,6 +653,13 @@
    :F: 格子头：语法、kernel 里的转换（:ref:`loommux 规格::格子头`）。
    :A: ``-``
    :R: → contract/header.py, in_kernel/header.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_heredoc.py`` [S]
+   :F: heredoc：``f(<<PATCH)`` 把下面一段文字原样当作一个 ``str``。
+   :A: ``-``
+   :R: → loommux/, in_kernel/header.py, heredoc.py
    :R: ← ``-``
    :S: ``-``
 

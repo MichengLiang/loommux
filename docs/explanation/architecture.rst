@@ -57,6 +57,7 @@
        observer/                   观察者的等与醒来那一页
        door/                       门：对象协议、页面、三条交回那一页的路由、按住、MCP 门
        in_kernel/                  kernel 里的 IPython 扩展：监视、记录器、Outputs、环境说话、守夜人、Kernels
+           prelude/                使用者写格子时直接碰的、生来就有的能力，一样一个扩展：heredoc
        platforms/                  向操作系统要的几样：Linux 的原文与各平台的译本，守护者与 kernel 里的代码经它碰操作系统
        web/、browser/              页面工程与它的构建产物
 
@@ -82,6 +83,8 @@
    守护者叫 keeper（``keeper/application.py`` 里打开 daemon 对象的那个变量、测试里托管守护者的 ``keepers.py``）。
 ``in_kernel``
    这些模块的说明本来就以“kernel 里：”开头。
+``prelude``
+   不用导入就在手边的那一组，Haskell 与 Rust 都这样叫（:doc:`prelude`）。不叫 ``builtins``：那是 Python 一个模块的名字。
 ``contract``
    约定。准入只看一条：至少两处照它说话。它只依赖标准库与几个纯库（tiktoken；IPython 只在用到的那一刻导入），所以每一处都能导入它，
    导入它不带进任何一处的依赖。不叫 ``shared`` 或 ``common``：那样的名字预测不了内容，什么都放得进去；也不叫 ``protocol``：

@@ -21,6 +21,9 @@ loommux：IPython 的 Agent 前端。
    看得见的字超过 8,192 token 时，整格换成一段提示语，说清原文在哪、怎样一次读完；要整段，交的时候写 ``--full-output``。
 图画在眼前
    ``display()`` 即可看图：PNG、JPEG、WebP、单帧 GIF。看哪一块、多大，在 kernel 里裁好、缩好再 ``display``。
+往 Python 里贴一大段别的文字
+   补丁、脚本、文件内容写成 heredoc：``run(<<BASH, cwd=here)``，正文从下一行起，到单独一行的 ``BASH`` 为止。它是一个普通的 ``str``，
+   引号与反斜杠都不用转义，后面接着写 Python。``%%bash`` 这类 cell magic 独占一格；同一格里还要接着做事，就写 heredoc。
 另开一个终端跑长活
    登记成监视（kernel 里的 ``watches``）：格子只负责启动，主壳空出来接着用；等待在 kernel 外面。登记它的那一格像普通的
    格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时约个
@@ -226,6 +229,25 @@ kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
 .. code-block:: python
 
    await loommux.wait(build, lambda state: "epoch 3" in loommux.as_text(state["output"]), timeout=600)
+
+### 把一段文字原样交给函数：heredoc
+
+补丁、脚本、要写进文件的内容，写 ``<<名字``，正文从下一行起，到单独一行的同一个名字为止。它是一个普通的 ``str``，引号与反斜杠都不用
+转义，后面接着写 Python：
+
+.. code-block:: text
+
+   (project / "greet.py").write_text(<<PY)
+   def hi(name):
+       return f"你好 {name}\n"
+   PY
+   done = shellwork.run(<<BASH, cwd=project)
+   for f in *.py; do wc -l "$f"; done
+   BASH
+   done.ok
+
+名字自己起，挑一个正文里不会独占一行的。收尾顶格写，正文一字不动；写在 ``for``、``if`` 里时，收尾与开头那一行对齐，正文去掉同样的
+缩进。正文不替换变量，要替换接 ``.format()`` 或 ``.replace()``。只在格子与 ``.ipy`` 里有，``.py`` 文件里不能这样写。
 
 ### 登记监视
 

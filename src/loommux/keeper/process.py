@@ -83,6 +83,8 @@ class _OwnInterpreter(KernelSpecManager):
             *("--ext", "loommux.in_kernel.sideband"),
             # 连回守护者、管别的 kernel；号与地址在环境里。
             *("--ext", "loommux.in_kernel.kernels"),
+            # 生来就有的能力，一样一行（:doc:`/explanation/prelude`）；排在水电后面：它们站在接好的 kernel 上。
+            *("--ext", "loommux.in_kernel.prelude.heredoc"),
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生。
             f"--HistoryManager.hist_file={self._history}",
             *(f"--IPKernelApp.exec_files={path}" for path in self._startup),

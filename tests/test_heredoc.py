@@ -1,0 +1,165 @@
+"""heredoc：``f(<<PATCH)`` 把下面一段文字原样当作一个 ``str``。
+
+设计见 :ref:`heredoc：一段原样的文字当作一个值`。前半在进程里走 IPython 整条转换链，后半起真实的守护者与 kernel。
+
+证明的规格：:ref:`loommux 规格::kernel 里`。
+"""
+
+import ast
+from typing import Any
+
+import pytest
+from IPython.core.inputtransformer2 import TransformerManager
+
+import loommux
+from loommux.in_kernel.header import dissolve
+from loommux.in_kernel.prelude.heredoc import Bodies, Fill, Transform
+
+
+class Kernel:
+    """kernel 里与写法有关的那一段：同样次序的输入转换，同样的 AST 变换，再执行。"""
+
+    def __init__(self) -> None:
+        bodies = Bodies()
+        self._manager = TransformerManager()
+        self._manager.cleanup_transforms = [Transform(bodies), *self._manager.cleanup_transforms[:2], dissolve]
+        self._fill = Fill(bodies)
+
+    def source(self, cell: str) -> str:
+        return self._manager.transform_cell(cell)
+
+    def run(self, cell: str) -> dict[str, Any]:
+        tree = ast.fix_missing_locations(self._fill.visit(ast.parse(self.source(cell))))
+        names: dict[str, Any] = {"echo": lambda *texts, **options: (*texts, *options.items())}
+        exec(compile(tree, "<cell>", "exec"), names)
+        return names
+
+
+@pytest.fixture
+def kernel() -> Kernel:
+    return Kernel()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "\n",
+        "带 ''' 与 \"\"\" 与 \\n 反斜杠 \\\n",
+        "只含空白的行\n   \n\t\n末尾有空格  \n",
+        '  缩进\n# 注释\n!ls\n%time x\nwhat?\ncolor = "#fff"\n',
+        ">>> f(1)\n... more\nIn [3]: x\n",
+        "别的 heredoc：f(<<OTHER)\nOTHER\n PATCH\nPATCH)\n",
+        "回车\rraise SystemExit\r\n分页\x0c空字符\x00行分隔\u2028完\n",
+    ],
+)
+@pytest.mark.parametrize("header", ["", "%%loommux --wait 5\n", "\n\n%%loommux\n"])
+def test_the_body_arrives_as_written(kernel: Kernel, header: str, body: str) -> None:
+    assert kernel.run(f"{header}x = echo(<<PATCH, 1)\n{body}PATCH\n")["x"] == (body, 1)
+
+
+def test_the_call_is_finished_on_its_own_line_and_the_next_statement_keeps_its_line_number(kernel: Kernel) -> None:
+    cell = "x = echo(<<PATCH, cwd=1)\n甲\n乙\nPATCH\ny = 2\n"
+    assert kernel.run(cell)["x"] == ("甲\n乙\n", ("cwd", 1))
+    assert [node.lineno for node in ast.parse(kernel.source(cell)).body] == [1, 5]
+    # 回溯里那一行是短的，下面几行读得到正文的开头。
+    assert kernel.source(cell).splitlines()[:2] == ["x = echo(__PATCH_1__, cwd=1)", "# 甲"]
+
+
+def test_two_on_one_line_are_read_one_after_the_other(kernel: Kernel) -> None:
+    assert kernel.run("x = echo(<<A, <<B)\n一\nA\n二\nB\n")["x"] == ("一\n", "二\n")
+
+
+def test_a_call_spread_over_lines_goes_on_after_the_body(kernel: Kernel) -> None:
+    assert kernel.run("x = echo(\n    <<A,\n一\nA\n    2,\n)\n")["x"] == ("一\n", 2)
+
+
+def test_a_closing_tag_aligned_with_its_statement_takes_the_indent_off(kernel: Kernel) -> None:
+    aligned = "for n in [1]:\n    x = <<TXT\n      多两格\n\n    齐\n    TXT\n    y = n\n"
+    assert kernel.run(aligned)["x"] == "  多两格\n\n齐\n"
+    # 顶格收尾就一字不动。
+    flush = "for n in [1]:\n    x = <<TXT\n    原样\nTXT\n    y = n\n"
+    names = kernel.run(flush)
+    assert (names["x"], names["y"]) == ("    原样\n", 1)
+
+
+def test_quotes_around_the_tag_mean_the_same(kernel: Kernel) -> None:
+    # bash 里 <<'EOF' 说的是“不展开”；这里本来就不展开，手照 bash 写出来的也认。
+    assert kernel.run("x = echo(<<'EOF')\n$HOME\nEOF\n")["x"] == ("$HOME\n",)
+    assert kernel.run('x = echo(<<"EOF")\n$HOME\nEOF\n')["x"] == ("$HOME\n",)
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "x = 1 << n\n",
+        "x <<EOF\n",
+        "x = y[0] <<EOF\n",
+        "x = f() <<EOF\n",
+        "x <<= n\n",
+        's = "f(<<EOF)"\n',
+        "s = '''\nf(<<EOF)\n'''\n",
+        "x = 1  # f(<<EOF)\n",
+        "!cat <<EOF\n",
+        "    !cat (<<EOF\n",
+        "lines = !cat <<EOF\n",
+        "%sql (<<EOF\n",
+        "%%bash\ncat <<EOF\nhi\nEOF\n",
+        "%%loommux --wait 5\n%%bash\ncat (<<EOF\nEOF\n",
+        "print(1)\n",
+    ],
+)
+def test_everything_that_already_meant_something_is_left_alone(cell: str) -> None:
+    lines = cell.splitlines(keepends=True)
+    assert Transform(Bodies())(lines) == lines
+
+
+@pytest.mark.parametrize(
+    ("cell", "line"),
+    [("a = 1\nf(<<PATCH)\n正文\n PATCH\n", 2), ("f(<<PATCH)", 1), ("f(<<PATCH)\n", 1), ("f(<<A, <<PATCH)\nA\n正文\n", 1)],
+)
+def test_a_body_without_its_closing_tag_says_so_and_where(kernel: Kernel, cell: str, line: int) -> None:
+    with pytest.raises(SyntaxError, match="<<PATCH 没有收尾|<<A 没有收尾") as told:
+        Transform(Bodies())(cell.splitlines(keepends=True))
+    assert told.value.lineno == line
+
+
+def test_transforming_the_same_cell_again_gives_the_same_source(kernel: Kernel) -> None:
+    cell = "x = echo(<<A)\n一\nA\n"
+    assert kernel.source(cell) == kernel.source(cell)
+    # 正文不同，名字就不同：这一格编译以前，别的线程可能又转换了一格。
+    assert kernel.source(cell) != kernel.source(cell.replace("一", "二"))
+
+
+async def test_every_kernel_is_born_with_it(daemon) -> None:
+    body = "'''\\n\n   \n>>> f(1)\n"
+    cell = f"%%loommux --full-output\nimport anyio\nawait anyio.sleep(0)\ntext = <<TXT\n{body}TXT\nprint(repr(text))"
+    async with daemon() as hosted:
+        build = await hosted.kernel()
+        for life in (1, 2):
+            assert (await loommux.cell(build, cell, timeout=30)).output == f"{body!r}\n", life
+            # 看一眼走同一条转换；cell magic 把正文交回 IPython 的，里面照样认。
+            assert (await loommux.look(build, "len(<<T)\nabc\nT", timeout=30)).output == "4\n", life
+            assert (await loommux.cell(build, "%%capture said\nprint(<<T)\nabc\nT", timeout=30)).output == "", life
+            assert (await loommux.cell(build, "len(<<T);\nabc\nT", timeout=30)).output == "", life
+
+            await build.restart()
+            assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+
+
+async def test_an_error_shows_the_short_line_and_the_history_keeps_the_original(daemon) -> None:
+    failing = "len(<<N, 1)\n" + "很长的正文\n" * 40 + "N\n"
+    async with daemon() as hosted:
+        build = await hosted.kernel()
+        failed = await loommux.cell(build, failing, timeout=30)
+        assert failed.state["cell"]["status"] == "error"
+        assert "----> 1 len(__N_1__, 1)" in repr(failed)
+        (entry,) = await build.history(1, 1)
+        assert entry["source"].rstrip("\n") == failing.rstrip("\n")
+
+        unclosed = await loommux.cell(build, "x = 1\nint(<<N)\n正文", timeout=30)
+        assert unclosed.state["cell"]["status"] == "error"
+        assert "<<N 没有收尾" in repr(unclosed)
+        assert "int(<<N)" in repr(unclosed)
+        # 没写对的一格什么都没执行。
+        assert "NameError" in (await loommux.cell(build, "x", timeout=30)).output

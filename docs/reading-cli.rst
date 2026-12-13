@@ -25,6 +25,10 @@
    :placement: sibling
 
 .. include-section:: how-to/kernel-side.rst
+   :target: 把一段文字原样交给函数：heredoc
+   :placement: sibling
+
+.. include-section:: how-to/kernel-side.rst
    :target: 登记监视
    :placement: sibling
 

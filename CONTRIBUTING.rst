@@ -41,6 +41,9 @@
      - ``in_kernel/``
      - :ref:`这一生的历史`、:ref:`看一眼：不走格子的一扇门`、:ref:`守护者不在了，这一生自己收掉`、
        :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`
+   * - 每个 kernel 生来就有的写法与名字：heredoc；想再加一样，先看准入的三条
+     - ``in_kernel/prelude/``，一样一个模块；登记在 ``keeper/process.py`` 的清单
+     - :doc:`/explanation/prelude`
    * - 命令行
      - ``cli.py``、``help.json``、``oneshot.json``
      - :ref:`命令行：每一样公共能力一条命令`

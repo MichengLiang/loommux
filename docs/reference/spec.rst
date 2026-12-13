@@ -761,6 +761,26 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
 * ``url`` 为 None 时，``get``、``create`` 与 ``set_description`` 抛 ``RuntimeError``，说清守护者没有交出地址、托管时怎样给。
 * 显示为两行：号、地址与连没连上，以及怎样用。
 
+以及 ``loommux.in_kernel.prelude.heredoc``（IPython 扩展）：``<<TAG`` 把下面一段文字原样当作一个 ``str``
+（:ref:`heredoc：一段原样的文字当作一个值`）。
+
+.. code-block:: text
+
+   apply_patch(<<PATCH, cwd=project)
+   *** Begin Patch
+   ...
+   PATCH
+
+* 认得的是 ``<<TAG``、``<<'TAG'``、``<<"TAG"``，三种意思相同，``<<`` 与名字之间没有空白，前面是还缺一个值的地方：``( [ { , = :``、
+  运算符与比较符、``;``、``@``，或 ``return``、``yield``、``in``、``is``、``and``、``or``、``not``、``if``、``elif``、``else``、``while``、
+  ``assert``、``await``、``raise``、``from``。别处的 ``<<`` 照旧；字符串、注释、以 ``!`` 或 ``%`` 开头的语句里的不认。格子头以后第一行以
+  ``%%`` 开头时整格不碰。
+* 正文从下一行起，到只有 ``TAG`` 的一行为止（末尾的空白不计），每行连同换行。那一行顶格，正文原样；缩进与开头那一行相同，
+  正文各行去掉这段缩进，没有它的行不变。一行上有几个时，正文照先后各读一段。
+* 没有收尾时 ``SyntaxError``，行号是开头那一行，这一格不执行。
+* 转换以后行数不变：那一处是一个名字 ``__TAG_<编号>__``，正文与收尾的各行是注释；同一个 ``TAG`` 的同一段正文在这一生里总是同一个名字。
+  AST 变换把它换成 ``str`` 常量。输入转换排在 ``input_transformers_cleanup`` 的最前。
+
 环境（开机文件装进 kernel 的代码）对使用者说话用：
 
 .. code-block:: python
@@ -862,7 +882,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.interrupt``、``--ext loommux.in_kernel.reply``、``--ext loommux.in_kernel.pager``、
   ``--ext loommux.in_kernel.history``、``--ext loommux.in_kernel.lifeline``、``--ext loommux.in_kernel.header``、
   ``--ext loommux.in_kernel.verbatim``、``--ext loommux.in_kernel.sideband``、
-  ``--ext loommux.in_kernel.kernels``、
+  ``--ext loommux.in_kernel.kernels``、``--ext loommux.in_kernel.prelude.heredoc``、
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。

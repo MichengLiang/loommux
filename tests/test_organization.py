@@ -59,13 +59,18 @@ def _extensions() -> list[str]:
 
 
 def test_the_extensions_are_exactly_the_modules_in_the_kernel() -> None:
+    # 连同 in_kernel/prelude/：那里的一样能力也是一个扩展，登记在同一份清单里。
+    paths = {
+        ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts): path
+        for path in (PACKAGE / "in_kernel").rglob("*.py")
+        if path.stem != "__init__"
+    }
     defined = {
-        f"loommux.in_kernel.{path.stem}"
-        for path in (PACKAGE / "in_kernel").glob("*.py")
+        name
+        for name, path in paths.items()
         if any(isinstance(node, ast.FunctionDef) and node.name == "load_ipython_extension" for node in ast.parse(path.read_text()).body)
     }
-    modules = {f"loommux.in_kernel.{path.stem}" for path in (PACKAGE / "in_kernel").glob("*.py") if path.stem != "__init__"}
-    assert set(_extensions()) == defined == modules
+    assert set(_extensions()) == defined == set(paths)
 
 
 # 入口 -> (它之后不得出现的 loommux 子包, 不得出现的第三方包)

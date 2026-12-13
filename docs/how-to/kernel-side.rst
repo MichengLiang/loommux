@@ -1,5 +1,24 @@
 # kernel 里：监视、环境的话与别的 kernel
 
+## 把一段文字原样交给函数：heredoc
+
+补丁、脚本、要写进文件的内容，写 ``<<名字``，正文从下一行起，到单独一行的同一个名字为止。它是一个普通的 ``str``，引号与反斜杠都不用
+转义，后面接着写 Python：
+
+.. code-block:: text
+
+   (project / "greet.py").write_text(<<PY)
+   def hi(name):
+       return f"你好 {name}\n"
+   PY
+   done = shellwork.run(<<BASH, cwd=project)
+   for f in *.py; do wc -l "$f"; done
+   BASH
+   done.ok
+
+名字自己起，挑一个正文里不会独占一行的。收尾顶格写，正文一字不动；写在 ``for``、``if`` 里时，收尾与开头那一行对齐，正文去掉同样的
+缩进。正文不替换变量，要替换接 ``.format()`` 或 ``.replace()``。只在格子与 ``.ipy`` 里有，``.py`` 文件里不能这样写。
+
 ## 登记监视
 
 kernel 的命名空间里有 ``watches``：
