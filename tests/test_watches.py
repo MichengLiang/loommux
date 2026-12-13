@@ -37,6 +37,8 @@ async def test_a_watch_that_exits_or_raises_keyboard_interrupt_ends_in_error_and
             source = f"async def job():\n    raise {raised}\nwatches.start({name!r}, job())"
             woke = await loommux.cell(build, source, watches=(name,), timeout=20, silence=20)
             assert woke.state["watches"][name]["status"] == "error", woke
+            # cell 在监视结束时就醒（wait -n），登记它的那一格可能还差一点收尾：等它空闲再交下一格。
+            assert (await loommux.wait(build, loommux.is_idle, timeout=20)).reason == "reached"
         assert [woke.state["watches"][name]["error"] for name in ("exits", "stops")] == ["SystemExit: 3", "KeyboardInterrupt: "]
         assert (await loommux.cell(build, "print('kernel 还在')", timeout=20)).output == "kernel 还在\n"
         assert (await loommux.cell(build, "async def ok():\n    return 7\nwatches.start('ok', ok());", watches=("ok",), timeout=20)).state[

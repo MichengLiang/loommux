@@ -64,6 +64,11 @@ async def _stopped(build: ObjectHandle[Any], source: str, reached: Gate) -> Any:
         while not reached.path.exists():  # noqa: ASYNC110
             await anyio.sleep(0.01)
     reached.path.unlink()
+    # 门说的是 kernel 到了那里；“开始执行”的消息这时可能还在去守护者的路上，守护者看到它以前照规矩拒收中断。
+    running = await loommux.wait(
+        build, lambda state: state["cell"]["ticket"] == ticket and state["cell"]["status"] == "running", timeout=10
+    )
+    assert running.reason == "reached", running
     await build.interrupt()
     woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
     assert woke.reason == "reached", woke

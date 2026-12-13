@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import anyio
 import doors
 import httpx
 import pytest
@@ -58,6 +59,15 @@ def _written(blocks: list[str | Picture]) -> list[dict[str, str]]:
     return [{"text": block} if isinstance(block, str) else {"mime": block.mime, "data": block.data, "alt": block.alt} for block in blocks]
 
 
+async def _recorded(build: ObjectHandle[Any], number: int) -> None:
+    """等 kernel 里的记录线程写下这一格的输出：它与守护者的读者各自收尾，没有先后，所以有界地等。"""
+
+    with anyio.fail_after(30):
+        # 等的是 kernel 里另一个线程写下的文件，没有可以观察的版本。
+        while (await build.history(number, number))[0]["output"] is None:  # noqa: ASYNC110
+            await anyio.sleep(0.05)
+
+
 async def test_a_covered_cell_is_drawn_as_the_page_its_agent_read(tmp_path: Path, daemon, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="loommux")
     async with _door(daemon, tmp_path) as (http, build):
@@ -87,6 +97,8 @@ async def test_the_cell_in_the_slot_is_drawn_as_it_is_now(tmp_path: Path, daemon
         assert await _page(http, 1) == {"blocks": _written(ended.blocks()), "omitted": False}
 
         # 进程死在下一格上：前一格照历史画，这一格照槽位画，说它丢了。
+        # os._exit 不等别的线程：前一格先写下，进程再死，不然那一页照实说“还没写进历史”。
+        await _recorded(build, 1)
         await build.submit("print('here', flush=True)\n" + leaving.holds + "import os\nos._exit(3)")
         assert (await loommux.wait(build, lambda state: "here" in loommux.as_text(state["output"]), timeout=30)).reason == "reached"
         leaving.open()

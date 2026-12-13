@@ -79,6 +79,8 @@ async def test_a_watch_replaced_under_its_name_says_so_instead_of_reading_the_ne
         build = await hosted.kernel()
         first = "async def say(word):\n    print(word)\nold = watches.start('w', say('old'));"
         await loommux.cell(build, first, watches=("w",), timeout=30, silence=30)
+        # cell 在监视结束时就醒（wait -n），登记它的那一格可能还差一点收尾：等它空闲再交下一格。
+        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
         await loommux.cell(build, "watches.start('w', say('new'));", watches=("w",), timeout=30, silence=30)
         # 在看一眼里读：再交一格，结束的 w 可能随之退场（它在那一格里结束时）；看一眼不交格子。
         woke = await loommux.look(
