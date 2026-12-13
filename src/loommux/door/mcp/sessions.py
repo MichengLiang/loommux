@@ -152,9 +152,10 @@ class ObserveSessions:
         async def observed(message: Message) -> None:
             nonlocal opened
             if scope["method"] == "GET" and not opened and _opens_event_stream(message):
-                opened = True
-                # 先认人，再算流开：按住从第一刻起就说得出是谁。
+                # 先认人，再算流开：按住从第一刻起就说得出是谁。认人要等几毫秒，对面可能正好在这时断开，所以 opened 与流数在它之后
+                # 一起改：先记下 opened，收尾就会减掉一条没加过的流，这个会话从此少算一条，再开流也不按住。
                 session.host = await host_at(scope.get("client"), scope.get("server"))
+                opened = True
                 session.streams += 1
                 self.sessions.settle(session)
             await send(message)

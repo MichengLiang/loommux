@@ -31,6 +31,7 @@
 
 - 给另一台 kernel 前面的人写信：`await Kernels.post(8, "改完了")`，落在他的下一页末尾，写着寄信的是几号、在做什么。命令行是
   `loommux --caller 名字 kernel 8 post "…"`。
+- 在场簿说得出此刻按住一台 kernel 的 MCP 会话各在本机上哪个进程里：`presence` 的 `hosts`。
 - 格子里能写 heredoc：`apply_patch(<<PATCH, cwd=here)`，正文从下一行起，到单独一行的 `PATCH` 为止，原样当作一个 `str`，后面接着写
   Python。每个 kernel 生来就有，不用加载。
 - 页面：一台 kernel 有了自己的一页，从列表点它的号进去。左边是这一生的格子，一格一行；右边是正在看的这一格，代码与输出对着看，

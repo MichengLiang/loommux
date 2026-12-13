@@ -437,7 +437,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. py:class:: loommux.in_kernel.kernels.Kernels
 
-   这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄。
+   这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄、给别的 kernel 前面的人写信。
 
    ::
 
@@ -459,8 +459,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
        watches.start("build", loommux.cell(build, source, timeout=900, silence=120));
 
-   中断等待的那一格只是不等了，被等的 kernel 照常跑；要停下它，``await build.interrupt()``。第一次 ``get`` 或 ``create`` 时
-   连上，连接跨格子活着；主壳、监视与看一眼里都能用。
+   中断等待的那一格只是不等了，被等的 kernel 照常跑；要停下它，``await build.interrupt()``。第一次用时连上，连接跨格子活着；
+   主壳、监视与看一眼里都能用。
 
    .. py:method:: get(identity: str) -> ObjectHandle[Any]
       :async:

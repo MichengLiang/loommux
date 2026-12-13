@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import os
 import threading
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, cast
 
 from loommux.contract.names import DAEMON_ID, KERNEL_VARIABLE, URL_VARIABLE
+from loommux.contract.refusals import LetterTooLongError, NoDirectoryError, NoParentError
 
 if TYPE_CHECKING:
     from hypermorph import ObjectHandle
@@ -31,7 +34,7 @@ _NO_ADDRESS = (
 
 
 class Kernels:
-    """这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄。
+    """这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄、给别的 kernel 前面的人写信。
 
     ::
 
@@ -53,15 +56,15 @@ class Kernels:
 
         watches.start("build", loommux.cell(build, source, timeout=900, silence=120));
 
-    中断等待的那一格只是不等了，被等的 kernel 照常跑；要停下它，``await build.interrupt()``。第一次 ``get`` 或 ``create`` 时
-    连上，连接跨格子活着；主壳、监视与看一眼里都能用。
+    中断等待的那一格只是不等了，被等的 kernel 照常跑；要停下它，``await build.interrupt()``。第一次用时连上，连接跨格子活着；
+    主壳、监视与看一眼里都能用。
     """
 
     def __init__(self, identity: str, url: str | None) -> None:
         self.id = identity
         """这个 kernel 的号，也是它在守护者里的对象身份；组里的是完整的号，例如 ``7/1``。"""
         self.url = url
-        """守护者的地址；守护者没有交出地址时为 None，这时 ``get`` 与 ``create`` 用不了。"""
+        """守护者的地址；守护者没有交出地址时为 None，这时除了 ``id`` 都用不了。"""
         self._lock = threading.Lock()
         # 连接只建一次，主壳、监视与看一眼（子壳的线程，另一个事件循环）都可能是第一个用的：所以等它的是一个线程间的
         # Future，谁都能在自己的循环里等。
@@ -97,19 +100,8 @@ class Kernels:
 
         directory = str(await (await anyio.Path(os.getcwd() if cwd is None else cwd).expanduser()).resolve())
         daemon = await self.get(DAEMON_ID)
-        from hypermorph.clients.errors import RemoteCommandError, restore_error
-
-        try:
+        with _restoring(NoParentError, NoDirectoryError):
             identity = cast("str", await daemon.create(description, cwd=directory, parent=parent))
-        except RemoteCommandError as refused:
-            # 通用的句柄把守护者的公开异常交成 RemoteCommandError；照共享的类型还原它，组不在就是 NoParentError，目录不在就是 NoDirectoryError。在这里才
-            # 导入守护者一侧的模块：只有被拒的这一刻要它。
-            from loommux.contract.refusals import NoDirectoryError, NoParentError
-
-            restored = restore_error(refused, (NoParentError, NoDirectoryError))
-            if restored is refused:
-                raise
-            raise restored from refused
         return await self.get(identity)
 
     async def set_description(self, description: str) -> None:
@@ -131,22 +123,14 @@ class Kernels:
 
         :param kernel: 收信的 kernel 的号，组里的写完整的号，例如 ``"7/1"``。
         :raises ObjectNotFoundError: 没有这个号。
+        :raises CommandUnavailableError: 它正在回收，不会再有下一页。
         :raises LetterTooLongError: 一页装不下（8,192 token）：长的写成文件，信里写路径。
         :raises RuntimeError: 守护者没有交出地址。
         """
 
         receiver = await self.get(str(kernel))
-        from hypermorph.clients.errors import RemoteCommandError, restore_error
-
-        try:
+        with _restoring(LetterTooLongError):
             await receiver.post(text)
-        except RemoteCommandError as refused:
-            from loommux.contract.refusals import LetterTooLongError
-
-            restored = restore_error(refused, (LetterTooLongError,))
-            if restored is refused:
-                raise
-            raise restored from refused
 
     async def _connected(self) -> WorkbenchConnection:
         if self.url is None:
@@ -178,7 +162,7 @@ class Kernels:
 
     def __repr__(self) -> str:
         if self.url is None:
-            where = "守护者没有交出地址，get 与 create 用不了"
+            where = "守护者没有交出地址，连不回去"
         else:
             connection = self._connection
             connected = connection is not None and connection.done() and not connection.cancelled() and connection.exception() is None
@@ -186,8 +170,24 @@ class Kernels:
         return (
             f"Kernels：这个 kernel 是 {self.id} 号，{where}。\n"
             "await Kernels.get(号) 取句柄（kernel、daemon、board），await Kernels.create(描述) 申请一个 kernel，"
-            "await Kernels.set_description(描述) 改这台的描述；等它用 loommux.cell、look、wait。"
+            "await Kernels.post(号, 信) 给那一台前面的人写信，await Kernels.set_description(描述) 改这台的描述；"
+            "等它用 loommux.cell、look、wait。"
         )
+
+
+@contextlib.contextmanager
+def _restoring(*errors: type[Exception]) -> Iterator[None]:
+    """通用的句柄把守护者的公开异常交成 ``RemoteCommandError``：照共享的类型还原它，组不在就是 ``NoParentError``；不在 ``errors`` 里的原样抛。"""
+
+    from hypermorph.clients.errors import RemoteCommandError, restore_error
+
+    try:
+        yield
+    except RemoteCommandError as refused:
+        restored = restore_error(refused, errors)
+        if restored is refused:
+            raise
+        raise restored from refused
 
 
 async def _connect(url: str, caller: str) -> WorkbenchConnection:

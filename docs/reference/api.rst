@@ -18,7 +18,7 @@
 一个 kernel 的此刻与它的命令（``loommux.keeper.kernel``）：句柄由 ``client.get(号)`` 取得，命令经句柄调用。
 
 .. autoclass:: loommux.keeper.kernel.Kernel()
-   :members: submit, look, history, contents, interrupt, restart, recycle
+   :members: submit, look, history, contents, interrupt, post, set_description, restart, recycle
    :member-order: bysource
 
 .. autoexception:: loommux.contract.refusals.LetterTooLongError
@@ -124,7 +124,7 @@
 
 ## kernel 里
 
-开机时装进每个 kernel 的东西：命名空间里的 ``watches`` 与 ``Outputs``，环境说话用的 ``notify`` 与 ``speaker``。
+开机时装进每个 kernel 的东西：命名空间里的 ``watches``、``Outputs`` 与 ``Kernels``，环境说话用的 ``notify`` 与 ``speaker``。
 
 .. autoclass:: loommux.in_kernel.watches.Watches()
    :members: start
@@ -135,6 +135,10 @@
 
 .. autoclass:: loommux.in_kernel.history.Outputs()
    :members: raw, numbers
+   :member-order: bysource
+
+.. autoclass:: loommux.in_kernel.kernels.Kernels()
+   :members: get, create, post, set_description
    :member-order: bysource
 
 .. autofunction:: loommux.in_kernel.sideband.notify

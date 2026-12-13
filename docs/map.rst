@@ -173,7 +173,7 @@
    :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
    :A: SESSION_HEADER, Sessions, ObserveSessions
    :R: → contract/logs.py, attendance.py, hosts.py
-   :R: ← door.py, tools.py, test_mcp.py
+   :R: ← door.py, tools.py, test_mcp.py, test_presence.py
    :S: ``-``
 
 ``door.py`` [T]
@@ -813,7 +813,7 @@
 ``test_presence.py`` [S]
    :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的 kernel 的声明随之删去，新申请的号从没声明开始。
    :A: ``-``
-   :R: → names.py, attendance.py, application.py, hosts.py, kernel.py, presence.py
+   :R: → names.py, attendance.py, sessions.py, application.py, hosts.py, kernel.py, presence.py
    :R: ← ``-``
    :S: ``-``
 

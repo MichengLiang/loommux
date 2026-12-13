@@ -86,7 +86,7 @@ def _marked(number: int, cell: Cell | None) -> HistoryCell:
 
 
 class Kernel(LiveObject):
-    """一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"""
+    """一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、寄信、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"""
 
     public_errors = (LetterTooLongError, OperatedSinceError)
 

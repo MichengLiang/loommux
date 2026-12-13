@@ -760,7 +760,7 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
    await Kernels.post(8, "改完了")         # 给 8 号写一封信
 
 * ``id`` 取环境里的 ``LOOMMUX_KERNEL``，``url`` 取 ``LOOMMUX_URL``（没有时为 None），见“kernel 进程”。
-* 模块顶层只导入标准库。第一次 ``get`` 或 ``create`` 时才导入 Hypermorph，用 ``Workbench.connect(url, caller=id, http=…)``
+* 模块顶层只导入标准库与 ``loommux.contract``。第一次用时才导入 Hypermorph，用 ``Workbench.connect(url, caller=id, http=…)``
   连上，连接池 ``trust_env=False``。只连一次：并发的第一次共用这一次；等它的那一位被取消只是它走开，连接照样建成；没连上
   （抛异常）时腾空，下一次用时再连。主壳、监视与子壳（看一眼）里都能用，第一次连可以发生在其中任何一处。
 * ``create(description, cwd=None, parent=None)``：``cwd`` 省略时取这个 kernel 的 ``os.getcwd()``，相对路径按它解析成绝对路径，连同
