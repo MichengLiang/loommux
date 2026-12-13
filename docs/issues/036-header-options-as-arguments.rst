@@ -17,7 +17,7 @@
        For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument
 
 12-04 到 12-12 有 26 次：dsh 的 deepseek-flash 写 ``full_output`` 11 次、``timeout``（多半连同 ``silence``）11 次，Claude 的
-claude-sonnet-5-5 写 ``kernel`` 4 次。同一段时间 claude-opus-5-5 交了约 1.7 万格、gpt-6.2-sol 约 2,500 格，一次都没有。下一格都改对了：写进格子头。
+claude-sonnet-5-5 写 ``kernel`` 4 次。同一段时间 claude-opus-5-5 交了约 1.7 万格、gpt-6.2-sol 约 2,500 格，一次都没有。多数在下一格就改成写进格子头。
 
 ## 原因
 
