@@ -1,0 +1,31 @@
+# 044 四条测试各白等 10 秒：格子在等一个不会结束的监视
+
+:发现: 2026-12-14，小汤，设计测试体系时看最慢的几条
+:代码版本: ``55a035f``
+:影响: 跑测试的人：180 条要起真 kernel 的测试合计 336 秒，其中 40 秒是白等
+:涉及: ``tests/test_watches.py``、``tests/test_interrupt.py``
+
+## 现象与复现
+
+最慢的六条里有四条停在 10.9 到 11.5 秒：
+
+* ``test_watches.py``：``test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it``、
+  ``test_a_name_still_running_is_refused_and_the_refused_coroutine_is_closed``、
+  ``test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_the_main_loop``；
+* ``test_interrupt.py``：``test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_started``。
+
+把每一次请求的结局记下来看，全套测试里只有这四条，各有一次 ``cell`` 等满 10 秒，以 ``quiet`` 或 ``timeout`` 回来。
+
+## 原因
+
+它们先交一格登记一个监视，再去取消它、中断别的。格子会等它登记的普通监视，这个监视有意不结束，于是等满静默闹钟。测试只断言了格子的 ``status``
+是 ``ok``，没有看醒来的原因，所以一直是绿的。
+
+## 试过的
+
+在副本里给前三条的登记加上 ``remind=600``，说清“此刻不等它”：11 秒变成 1 秒，断言全过。第四条同一个写法，没有试。
+
+## 修复要守住的
+
+* 改的是测试怎样说，不动产品的规矩。
+* 每一次 ``cell`` 为什么醒来，测试要么断言，要么不可能是闹钟响：怎样让它当场露出来，见 loommux 的测试体系那一份愿望里的“时间”。
