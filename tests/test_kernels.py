@@ -167,6 +167,26 @@ print(Kernels.id, b.descriptor.object_id)"""
         assert (await (await client.get("2")).snapshot())["description"] == "改看日志"
 
 
+async def test_a_kernel_writes_to_another_even_while_it_is_being_looked_at(daemon, gate) -> None:
+    held = gate()
+    async with _daemon(daemon) as (client, a):
+        await loommux.cell(
+            a, 'import loommux\nb = await Kernels.create("写文档")\nawait loommux.wait(b, loommux.is_idle, timeout=30);', timeout=40
+        )
+        b = await client.get("2")
+        # 看一眼占着子壳的那一刻，信照样投得进：它走 kernel 对象的信箱，不进那台的进程。
+        ticket = await b.look(held.holds)
+        woke = await loommux.cell(
+            a,
+            'await Kernels.post(2, "store.py 改完了")\ntry:\n    await Kernels.post(2, " x" * 9000)\nexcept Exception as refused:\n    print(type(refused).__name__)',
+        )
+        assert woke.output == "LetterTooLongError\n", repr(woke)
+        assert (await b.snapshot())["glance"]["ticket"] == ticket
+        held.open()
+        read = await loommux.cell(b, "1 + 1", timeout=30)
+        assert read.notices == ["✉ 来自 kernel 1（a）：store.py 改完了"], repr(read)
+
+
 async def test_without_a_door_kernels_says_why(daemon) -> None:
     source = "try:\n    await Kernels.get('1')\nexcept RuntimeError as refused:\n    print(refused)"
     async with _daemon(daemon, door=False) as (_client, a):

@@ -200,6 +200,10 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - INFO
      - kernel 对象的 ``set_description``
      - kernel、description（改成的那一句）。复盘照号读到它在做什么：申请时的一句在 ``kernel.created``，此后每改一次一条
+   * - ``letter.posted``
+     - INFO
+     - kernel 对象的 ``post``
+     - kernel（收信的）、sender（寄信的那条连接的署名：一台 kernel 的号，或一个人的名字）。正文不记，同格子的源码；被拒的没有寄出，不记
    * - ``kernel.launched``
      - INFO
      - 监督的 ``_launch``（``launch`` 在每次拉起时更新，见下一节）

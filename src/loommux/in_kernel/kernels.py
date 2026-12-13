@@ -43,6 +43,7 @@ class Kernels:
         board = await Kernels.get("board")                             # 守护者目录里的对象：kernel（写号）、daemon、board
         Kernels.id                                                     # 这台自己的号
         await Kernels.set_description("改跑全量测试")                   # 任务变了，改一句这台的描述
+        await Kernels.post(8, "store.py 改完了，重启一下再用")          # 给 8 号写一封信，落在它的下一页末尾
 
     子 kernel 进了这台的组：这台被回收时它随之回收，重启时不受影响。它的号在句柄上（``build.descriptor.object_id``），
     访问它写完整的号，``await Kernels.get("7/1")``，在格子头里写 ``--kernel 7/1``。不给 ``parent`` 就是顶层的：不随这台
@@ -122,6 +123,30 @@ class Kernels:
         """
 
         await (await self.get(self.id)).set_description(description)
+
+    async def post(self, kernel: int | str, text: str) -> None:
+        """给 ``kernel`` 号写一封信，落在用它的人的下一页末尾。署名不用写：对方看到的是这台的号与描述。
+
+        他正在跑一格，就在那一格的那一页上看到；闲着时等他交下一格，不叫醒他。
+
+        :param kernel: 收信的 kernel 的号，组里的写完整的号，例如 ``"7/1"``。
+        :raises ObjectNotFoundError: 没有这个号。
+        :raises LetterTooLongError: 一页装不下（8,192 token）：长的写成文件，信里写路径。
+        :raises RuntimeError: 守护者没有交出地址。
+        """
+
+        receiver = await self.get(str(kernel))
+        from hypermorph.clients.errors import RemoteCommandError, restore_error
+
+        try:
+            await receiver.post(text)
+        except RemoteCommandError as refused:
+            from loommux.contract.refusals import LetterTooLongError
+
+            restored = restore_error(refused, (LetterTooLongError,))
+            if restored is refused:
+                raise
+            raise restored from refused
 
     async def _connected(self) -> WorkbenchConnection:
         if self.url is None:

@@ -1057,6 +1057,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        board = await Kernels.get("board")                             # 守护者目录里的对象：kernel（写号）、daemon、board
        Kernels.id                                                     # 这台自己的号
        await Kernels.set_description("改跑全量测试")                   # 任务变了，改一句这台的描述
+       await Kernels.post(8, "store.py 改完了，重启一下再用")          # 给 8 号写一封信，落在它的下一页末尾
 
    子 kernel 进了这台的组：这台被回收时它随之回收，重启时不受影响。它的号在句柄上（``build.descriptor.object_id``），
    访问它写完整的号，``await Kernels.get("7/1")``，在格子头里写 ``--kernel 7/1``。不给 ``parent`` 就是顶层的：不随这台

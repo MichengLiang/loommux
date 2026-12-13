@@ -69,7 +69,7 @@
 
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
-   :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, OperatedSinceError
+   :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, LetterTooLongError, OperatedSinceError
    :R: → ``-``
    :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_groups.py, test_kernel.py, test_logs.py, test_recycling.py, test_selection.py
    :S: ``-``
@@ -220,7 +220,7 @@
    :R: ← history.py, watches.py
    :S: ``-``
 
-``kernels.py`` [S]
+``kernels.py`` [M]
    :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
    :A: Kernels, load_ipython_extension
    :R: → names.py, refusals.py
@@ -705,7 +705,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_kernels.py`` [S]
+``test_kernels.py`` [M]
    :F: kernel 里的 Kernels（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）：连回守护者，管别的 kernel。
    :A: ``-``
    :R: → loommux/, kernels.py

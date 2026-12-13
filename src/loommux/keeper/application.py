@@ -98,7 +98,7 @@ async def daemon(
             def open_kernel(identity: str, cwd: str, description: str) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
                 # 守护者在目录里看见这个对象，才为它起监督。
-                objects.open(identity, Kernel(identity=identity, cwd=cwd, description=description))
+                objects.open(identity, Kernel(identity=identity, cwd=cwd, description=description, describe=partial(_description, objects)))
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(
                     runtime.views(identity, summary_of), into=partial(board._see, identity), on_complete=partial(board._gone, identity)
@@ -144,6 +144,15 @@ def _check_parent(objects: ObjectGroup, parent: str) -> None:
         raise NoParentError(f"没有号为 {parent} 的 kernel，放不进它的组") from None
     if holder.status == "stopping":
         raise NoParentError(f"{parent} 正在回收，放不进它的组")
+
+
+def _description(objects: ObjectGroup, identity: str) -> str | None:
+    """这个号的 kernel 此刻的描述；没有这个号、或它不是 kernel 时为 None。读别的对象，不在它的锁里，同 ``_check_parent``。"""
+
+    try:
+        return objects.get(identity, as_type=Kernel).description
+    except (ObjectNotFoundError, TypeError):
+        return None
 
 
 def _is_kernel(objects: ObjectGroup, identity: str) -> bool:

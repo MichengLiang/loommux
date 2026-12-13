@@ -424,7 +424,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 ### 命令
 
 命令都立即返回。此刻按不了的由守卫拒绝，客户端收到 ``CommandUnavailableError``，消息里是下表的原因。
-命令 docstring 的第一句是按钮上的字：交一格、看一眼、翻这一生的历史、中断正在执行的格子、改这台 kernel 的描述、重启 kernel、回收 kernel。
+命令 docstring 的第一句是按钮上的字：交一格、看一眼、翻这一生的历史、中断正在执行的格子、寄一封信、改这台 kernel 的描述、重启 kernel、回收 kernel。
 
 .. list-table::
    :header-rows: 1
@@ -452,6 +452,12 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子；监视、格子与监视起的子进程都收不到它，由起它的一方收（见“收束与所有权”）；进程恰好已经不在时什么都不做。写下 ``touched``
      - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
+   * - ``post(text: str) -> None``
+     - 寄一封信：``✉ 来自 <谁>：<text>``，照环境的话的规矩落下：有一格没结束时进 ``notices``，否则进 ``mailbox``。谁取自连接的署名（``Caller``，
+       必有）：是此刻开着的 kernel 的号时写 ``kernel 8（它此刻的描述）``，不是时原样写。说话者是 ``来信·<署名>``，上界 8,192 token；这一封会越线时抛
+       ``LetterTooLongError``（``ValueError`` 的子类，公开的错误），什么都不改：``信没有寄出：连同你已经寄给 8 号、还没被读到的，超出一页 809 token。
+       长的写成文件，信里写路径``。``text`` 不能全是空白。记一条 ``letter.posted``
+     - ``kernel 正在回收``
    * - ``set_description(description: str) -> None``
      - 把 ``description`` 换成这一句（规矩同 ``daemon`` 的 ``create``：一行，不全是空白；不合时 Runtime 照声明拒收，什么都不改），写下 ``touched``，
        记一条 ``kernel.described``。号不变；这一生环境里只有号，不跟着变
@@ -464,7 +470,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
      - ``已经在回收``
 
 ``submit``、``look``、``interrupt``、``set_description``、``restart`` 与 ``recycle`` 被接受时都把 ``touched`` 写成此刻；被守卫拒绝、或
-``recycle`` 因 ``seen`` 对不上而拒绝时不写；``delivered`` 是读的人看了一页，不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
+``recycle`` 因 ``seen`` 对不上而拒绝时不写；``delivered`` 是读的人看了一页，``post`` 是别人寄来的，都不写。``OperatedSinceError`` 是 kernel 对象公开的错误，远程客户端收到同一句话。
 ``seen`` 的标题是“看到的最后操作”，说明写着留空就是无条件回收、填看板上的最后操作则那以后有人用过就不收。页面上的
 回收都带上它：详情页与列表里勾着的几台取打开确认那一刻的 ``touched``，清理闲置取问出名单那一刻的。
 
@@ -750,6 +756,7 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
    build = await Kernels.get("7/1")        # 守护者目录里任何对象的句柄：kernel（写号）、daemon、board
    Kernels.id                              # 这个 kernel 的号
    await Kernels.set_description("跑全量") # 改这个 kernel 的描述
+   await Kernels.post(8, "改完了")         # 给 8 号写一封信
 
 * ``id`` 取环境里的 ``LOOMMUX_KERNEL``，``url`` 取 ``LOOMMUX_URL``（没有时为 None），见“kernel 进程”。
 * 模块顶层只导入标准库。第一次 ``get`` 或 ``create`` 时才导入 Hypermorph，用 ``Workbench.connect(url, caller=id, http=…)``
@@ -760,7 +767,9 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
   ``parent=Kernels.id``。守护者拒收时抛同名的公开异常（``NoParentError``）：通用的句柄交来的是 ``RemoteCommandError``，
   按这个共享的类型还原。
 * ``set_description(description)``：取自己（``id``）的句柄，按它的 ``set_description``。
-* ``url`` 为 None 时，``get``、``create`` 与 ``set_description`` 抛 ``RuntimeError``，说清守护者没有交出地址、托管时怎样给。
+* ``post(kernel, text)``：取 ``kernel`` 号（整数或字符串）的句柄，按它的 ``post``；署名就是连接的 ``caller``。没有这个号抛
+  ``ObjectNotFoundError``，装不下抛 ``LetterTooLongError``（还原同上）。
+* ``url`` 为 None 时，``get``、``create``、``post`` 与 ``set_description`` 抛 ``RuntimeError``，说清守护者没有交出地址、托管时怎样给。
 * 显示为两行：号、地址与连没连上，以及怎样用。
 
 以及 ``loommux.in_kernel.prelude.heredoc``（IPython 扩展）：``<<TAG`` 把下面一段文字原样当作一个 ``str``

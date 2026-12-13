@@ -56,5 +56,9 @@ class NotAKernelError(ValueError):
     """要声明在场的不是此刻开着的 kernel：没有这个号，它是守护者、看板或在场簿，或它正在回收。"""
 
 
+class LetterTooLongError(ValueError):
+    """这封信，连同寄信的人已经寄去、对方还没读到的，一页装不下。信没有寄出，先前寄到的照旧在。"""
+
+
 class OperatedSinceError(ValueError):
     """回收时带上的 ``seen`` 已经不是这个 kernel 的最后操作：调用的一方看到以后，又有人操作过它。"""

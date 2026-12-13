@@ -32,7 +32,7 @@ from loommux.contract.events import (
     WatchReminded,
     WatchStarted,
 )
-from loommux.contract.refusals import OperatedSinceError
+from loommux.contract.refusals import LetterTooLongError, OperatedSinceError
 from loommux.contract.segments import Display
 from loommux.keeper import kernel as kernel_module
 from loommux.keeper.kernel import Kernel
@@ -105,6 +105,61 @@ async def test_set_description_changes_the_description_and_counts_as_an_operatio
             with pytest.raises(ValueError):
                 await handle.set_description(wrong)
         assert (await state(handle))["description"] == "改跑全量测试"
+
+
+def _works(identity: str) -> str | None:
+    return {"8": "改 store.py"}.get(identity)
+
+
+@asynccontextmanager
+async def mailed() -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any], ObjectHandle[Any]]]:
+    """1 号 kernel，与两个寄信的人手里它的句柄：8 号 kernel 的，和命令行前的小亮的。"""
+
+    async with Runtime() as runtime, runtime.object_group() as objects:
+        instance = objects.open("1", Kernel(identity="1", cwd="/work", description="测试", describe=_works))
+        await runtime.submit(instance._ready, 1, 4242, HISTORY, ("3.13", "9.0"), None)
+        async with PythonClient.local(runtime, caller="8") as eight, PythonClient.local(runtime, caller="小亮") as person:
+            yield runtime, instance, await eight.get("1"), await person.get("1")
+
+
+async def test_a_letter_lands_on_the_next_page_signed_by_the_connection() -> None:
+    # 信走信箱：闲着时等下一格，跑着时落在这一格；署名取自连接，kernel 的带上它此刻的描述（:ref:`寄信：写给另一台 kernel 前面的人`）。
+    async with mailed() as (runtime, instance, eight, person):
+        before = (await state(eight))["touched"]
+        await eight.post("改完了\n重启一下再用")
+        waiting = await state(eight)
+        assert waiting["mailbox"] == ["✉ 来自 kernel 8（改 store.py）：改完了\n重启一下再用"] and waiting["notices"] == []
+        assert waiting["touched"] == before, "寄信不算操作过收信的那一台"
+
+        ticket = str(await eight.submit("1"))
+        await runtime.submit(instance._accept, 1, CellRunning(ticket, 1))
+        await person.post("先停一下")
+        now = await state(eight)
+        assert now["notices"] == [*waiting["mailbox"], "✉ 来自 小亮：先停一下"] and now["mailbox"] == []
+
+
+async def test_a_letter_that_does_not_fit_is_refused_and_the_earlier_ones_stay() -> None:
+    # 越线换成报告是对环境里的工具说的；信的另一头有人，当场告诉他没寄出。别人的信各记各的。
+    async with mailed() as (_, _instance, eight, person):
+        await eight.post("第一封")
+        with pytest.raises(LetterTooLongError, match="没有寄出"):
+            await eight.post(" x" * delivery.LIMIT)
+        await person.post("别人的照收")
+        assert (await state(eight))["mailbox"] == ["✉ 来自 kernel 8（改 store.py）：第一封", "✉ 来自 小亮：别人的照收"]
+        with pytest.raises(ValueError):
+            await eight.post("  \n ")
+
+
+async def test_a_letter_waits_for_the_next_life_but_not_for_a_kernel_being_recycled() -> None:
+    async with mailed() as (runtime, instance, eight, _person):
+        await runtime.submit(instance._died, 1, "进程退出了")
+        await eight.post("起来以后看")
+        await eight.restart()
+        await runtime.submit(instance._ready, 2, 4343, HISTORY, ("3.13", "9.0"), None)
+        await eight.submit("1")
+        assert (await state(eight))["notices"] == ["✉ 来自 kernel 8（改 store.py）：起来以后看"]
+        await eight.recycle()
+        assert "kernel 正在回收" in await refused(eight.post, "来不及了")
 
 
 async def test_a_header_that_does_not_parse_submits_nothing() -> None:

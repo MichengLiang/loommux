@@ -38,6 +38,13 @@ class Ledger:
         # 刚听到的那一句让它的说话者越线时：（说话者, 这一格说了多少 token, 上界）。每听一句重新算，日志只记越线的那一刻。
         self.crossing: tuple[str, int, int] | None = None
 
+    def room(self, notice: Notice) -> int:
+        """听下这一句以后，它的说话者离上界还剩多少 token；负的就是会越线。只问，不记账。"""
+
+        said = self._said.get(_speaker(notice))
+        spent = 0 if said is None else said.tokens
+        return (notice.budget or delivery.LIMIT) - spent - delivery.tokens(delivery.visible(notice.text))
+
     def hear(self, notices: Sequence[str], notice: Notice) -> list[str]:
         """听到一句话以后 notices 该是什么样。
 

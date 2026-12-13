@@ -10,6 +10,7 @@ from . import platforms as platforms
 from . import serving as serving
 from .contract.config import init as init
 from .contract.refusals import AwayUndeclaredError as AwayUndeclaredError
+from .contract.refusals import LetterTooLongError as LetterTooLongError
 from .contract.refusals import NoDirectoryError as NoDirectoryError
 from .contract.refusals import NoParentError as NoParentError
 from .contract.refusals import NotAKernelError as NotAKernelError

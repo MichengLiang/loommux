@@ -21,6 +21,9 @@
    :members: submit, look, history, contents, interrupt, restart, recycle
    :member-order: bysource
 
+.. autoexception:: loommux.contract.refusals.LetterTooLongError
+   :show-inheritance:
+
 .. autoexception:: loommux.contract.refusals.OperatedSinceError
    :show-inheritance:
 

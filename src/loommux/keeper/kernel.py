@@ -14,12 +14,14 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
 from annotated_types import Ge, MinLen
 from hypermorph import (
+    Caller,
     Description,
     Language,
     LiveObject,
@@ -32,6 +34,7 @@ from hypermorph import (
     state_field,
 )
 from IPython.core.history import HistoryAccessor
+from pydantic import StringConstraints
 
 from loommux.contract import header, logs, segments
 from loommux.contract.events import (
@@ -47,7 +50,7 @@ from loommux.contract.events import (
     WatchStarted,
     WorkingDirectory,
 )
-from loommux.contract.refusals import OperatedSinceError, refusal
+from loommux.contract.refusals import LetterTooLongError, OperatedSinceError, refusal
 from loommux.keeper.notices import Ledger
 from loommux.keeper.state import Cell, Entry, HistoryCell, KernelDescription, KernelStatus, Line, Output, Watch, WatchName, wall_clock
 from loommux.platforms.keeper import native
@@ -85,7 +88,7 @@ def _marked(number: int, cell: Cell | None) -> HistoryCell:
 class Kernel(LiveObject):
     """一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"""
 
-    public_errors = (OperatedSinceError,)
+    public_errors = (LetterTooLongError, OperatedSinceError)
 
     # 没有默认：申请时必写（:ref:`号与描述：号不变，描述可改`）。
     description: KernelDescription
@@ -147,7 +150,11 @@ class Kernel(LiveObject):
     ] = state_field(default_factory=list)
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
 
-    def __init__(self, *, identity: str, cwd: str, description: str) -> None:
+    def __init__(
+        self, *, identity: str, cwd: str, description: str, describe: Callable[[str], str | None] = lambda _identity: None
+    ) -> None:
+        # 守护者交来的：这个号的 kernel 此刻在做什么，不是 kernel 时为 None。来信的署名用它，一个 kernel 对象读不到别的。
+        self._describe = describe
         # 自己在目录里的身份：Hypermorph 的对象不知道自己被打开在哪个 ID 下，守护者申请时交给它。格子头的 --kernel 核对的
         # 就是它，经过这个对象的每扇门都在这里挡住“写着交给另一台”的一格。
         self._id = identity
@@ -391,6 +398,36 @@ class Kernel(LiveObject):
             native.interrupt(self.pid)
         logs.event(_log, "kernel.interrupted", kernel=self._id)
 
+    @modifies("notices", "mailbox")
+    def post(
+        self,
+        text: Annotated[str, StringConstraints(pattern=r"\S"), Title("信"), Multiline()],
+        *,
+        sender: Annotated[str, Caller()],
+    ) -> None:
+        """寄一封信。
+
+        信落在用这台 kernel 的人的下一页末尾：有一格正在跑，就在那一格的那一页上；没有，等他交下一格。不叫醒谁，也不算操作过这台
+        kernel。进程退出了、正在重启的也收得到，新的一生的第一格读到它。
+
+        署名取自寄信的那条连接，不用写：一台 kernel 寄来的，写着它的号与此刻的描述，``✉ 来自 kernel 8（改 store.py）：……``；别处寄来的，
+        写连接的署名（命令行的 ``--caller``）。
+
+        :param text: 信的正文，可以有几行。
+        :raises LetterTooLongError: 连同你已经寄来、还没被读到的，超过 8,192 token，一页装不下：长的写成文件，信里写路径。
+        """
+
+        about = self._describe(sender)
+        who = sender if about is None else f"kernel {sender}（{about}）"
+        letter = Notice(text=f"✉ 来自 {who}：{text}", speaker=f"来信·{sender}")
+        # 环境的话越线时换成一条报告，说话的是工具，它自己听不到也无妨；信的另一头有人，越线要当场告诉他，不能换成报告以后石沉大海。
+        if (room := (self._ledger if self._cell_running() else self._between).room(letter)) < 0:
+            raise LetterTooLongError(
+                f"信没有寄出：连同你已经寄给 {self._id} 号、还没被读到的，超出一页 {-room:,} token。长的写成文件，信里写路径"
+            )
+        self._hear(letter)
+        logs.event(_log, "letter.posted", kernel=self._id, sender=sender)
+
     @modifies("description", "touched")
     def set_description(self, description: KernelDescription) -> None:
         """改这台 kernel 的描述：它此后在做什么，一行。
@@ -465,6 +502,11 @@ class Kernel(LiveObject):
         if self.glance is not None and self.glance["status"] in _UNFINISHED and self.status in ("idle", "busy"):
             return refusal("glance_busy", busy_with=self.glance["ticket"])
         return None if self.status == "busy" else self._unreachable()
+
+    @guard(post)
+    def _postable(self) -> str | None:
+        # 只有正在回收的收不到：它不会再有下一页。
+        return refusal("stopping") if self.status == "stopping" else None
 
     def _unreachable(self) -> str | None:
         """进程此刻接不了代码的原因；空闲时为 None。"""

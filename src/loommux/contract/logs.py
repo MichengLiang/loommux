@@ -114,6 +114,8 @@ CATALOG: dict[str, Event] = {
         Event("kernel.interrupted", INFO, "中断", ("kernel", "door")),
         # 申请时的描述在 kernel.created，此后每改一次一条：复盘照号读到它当时在做什么。
         Event("kernel.described", INFO, "改描述", ("kernel", "description", "door")),
+        # 信的正文不记，同格子的源码；sender 是寄信那条连接的署名：一台 kernel 的号，或一个人的名字。
+        Event("letter.posted", INFO, "寄信", ("kernel", "sender", "door")),
         Event("kernel.recycled", INFO, "回收", ("kernel", "door")),
         Event("recycle.policy", INFO, "自动回收的筛选", ("group", "filter", "door")),
         Event("recycle.auto", INFO, "自动回收", ("kernel", "group", "filter")),
