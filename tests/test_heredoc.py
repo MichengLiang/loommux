@@ -118,10 +118,30 @@ def test_everything_that_already_meant_something_is_left_alone(cell: str) -> Non
     ("cell", "line"),
     [("a = 1\nf(<<PATCH)\n正文\n PATCH\n", 2), ("f(<<PATCH)", 1), ("f(<<PATCH)\n", 1), ("f(<<A, <<PATCH)\nA\n正文\n", 1)],
 )
-def test_a_body_without_its_closing_tag_says_so_and_where(kernel: Kernel, cell: str, line: int) -> None:
-    with pytest.raises(SyntaxError, match="<<PATCH 没有收尾|<<A 没有收尾") as told:
+def test_a_body_without_its_closing_tag_says_so_and_where(cell: str, line: int) -> None:
+    with pytest.raises(SyntaxError, match="<<PATCH 没有收尾") as told:
         Transform(Bodies())(cell.splitlines(keepends=True))
     assert told.value.lineno == line
+
+
+def test_the_arrow_points_at_the_one_that_is_not_closed() -> None:
+    for cell, line, column in [("f(<<A, <<B)\n一\nB\n", 1, 3), ("x = <<A + \\\n  'tail'\n一\n", 1, 5)]:
+        with pytest.raises(SyntaxError, match="<<A 没有收尾") as told:
+            Transform(Bodies())(cell.splitlines(keepends=True))
+        assert (told.value.lineno, told.value.offset) == (line, column)
+        assert told.value.text == cell.splitlines()[0]
+
+
+def test_a_statement_continued_with_a_backslash_is_aligned_by_the_line_that_opened_it(kernel: Kernel) -> None:
+    # 正文从续完的那一行的下一行起，同 shell。
+    assert kernel.run("if 1:\n    x = <<T + \\\n  'tail'\n    正文\n    T\n    y = 1\n")["x"] == "正文\ntail"
+
+
+def test_an_f_string_that_reuses_its_own_quotes_does_not_upset_the_lines_after_it() -> None:
+    # PEP 701：花括号里可以再用外面的那种引号。里面的括号不算数，后面的 !cmd 仍在语句开头。
+    for string in ('f"{q["("]}"', "rf'{q['(']:>{w}}'", 'f"{{{q["("]}"'):
+        lines = [f"s = {string}\n", "!cat (<<EOF\n"]
+        assert Transform(Bodies())(lines) == lines, string
 
 
 def test_transforming_the_same_cell_again_gives_the_same_source(kernel: Kernel) -> None:
@@ -161,5 +181,8 @@ async def test_an_error_shows_the_short_line_and_the_history_keeps_the_original(
         assert unclosed.state["cell"]["status"] == "error"
         assert "<<N 没有收尾" in repr(unclosed)
         assert "int(<<N)" in repr(unclosed)
+        # 看一眼同样只说一遍：quiet 在开头的钩子里也转换这段源码，那里不另报一次。
+        glanced = await loommux.look(build, "int(<<N)\n正文", timeout=30)
+        assert glanced.output.count("<<N 没有收尾") == 1 and "Error in callback" not in glanced.output, glanced
         # 没写对的一格什么都没执行。
         assert "NameError" in (await loommux.cell(build, "x", timeout=30)).output

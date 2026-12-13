@@ -11,6 +11,7 @@ IPython 的 displayhook 判断“输入以分号结尾就不显示”时读历�
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import tokenize
 from typing import TYPE_CHECKING
@@ -30,7 +31,10 @@ class _Quiet:
         self._cells: dict[int, str] = {}
 
     def remember(self, info: ExecutionInfo) -> None:
-        if not info.store_history and info.raw_cell is not None:
+        if info.store_history or info.raw_cell is None:
+            return
+        # 转换时就认出写错了的（没收尾的 heredoc）：IPython 随后自己报它，走不到显示值这一步；从钩子里抛出去，同一个错就报两遍。
+        with contextlib.suppress(SyntaxError):
             self._cells[threading.get_ident()] = self._shell.transform_cell(info.raw_cell)
 
     def forget(self, result: ExecutionResult) -> None:

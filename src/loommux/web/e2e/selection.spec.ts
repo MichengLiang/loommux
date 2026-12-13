@@ -107,6 +107,26 @@ test('守护进程重启以后，同一个号是另一台：原来勾着的不�
   await expect(bar(page)).toHaveCount(0)
 })
 
+test('名单开着时守护进程重启：名单里的那台不在了，不换成同号的另一台', async ({
+  page,
+  request,
+  daemon,
+}) => {
+  const id = await kernel(request, '原来的')
+  await page.goto('/#/kernels')
+  await tick(page, id).click()
+  await ask(page)
+  const { dialog } = confirmOf(page)
+  await expect(dialog.getByRole('listitem')).toHaveText(/原来的/)
+  await daemon.restart()
+  expect(await kernel(request, '新来的')).toBe(id)
+  await expect(page.getByRole('row').filter({ hasText: '新来的' })).toHaveCount(1, {
+    timeout: 20_000,
+  })
+  await expect(dialog).toHaveCount(0)
+  expect((await state(request, id)).status).toBe('idle')
+})
+
 test('手机宽度：勾得着，名单放得下，横向不溢出', async ({ page, request }) => {
   const id = await kernel(
     request,
