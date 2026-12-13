@@ -91,8 +91,8 @@ def _not_a_closed_sse_writer(record: logging.LogRecord) -> bool:
 
     客户端发 DELETE，``terminate()`` 关掉 standalone SSE writer 还在读的那条流，它以 ``ClosedResourceError`` 报“Error in standalone
     SSE writer”。只认这一条（消息与异常类型都对上），同一个 logger 的别的错照收。上游 2026-12-11 以 NOT_PLANNED 关了它：mcp 2.x
-    已经把会话收尾关掉的流当作正常结束，1.x 只收严重与安全修复，这条日志够不上。升到 mcp 2.x 时删掉它与登记它的那一行：
-    整个工作区一起换到 mcp 2.x 是 Hypermorph#166（``playground/Hypermorph/docs/issues/166-fastmcp-4.rst``），这一条记在那里。
+    已经把会话收尾关掉的流当作正常结束，1.x 只收严重与安全修复，这条日志够不上。门换成 postcard、不再用 mcp 的服务端时，删掉它与登记它
+    的那一行（loommux#033，Hypermorph#181）。
     """
 
     closed = record.exc_info is not None and isinstance(record.exc_info[1], anyio.ClosedResourceError)
