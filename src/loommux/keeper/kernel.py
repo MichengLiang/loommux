@@ -364,7 +364,7 @@ class Kernel(LiveObject):
         * ``subprocess.Popen`` 起、留在变量里的照常跑，停它用 ``p.terminate()``；
         * ``%%bash`` 退出时，它起的进程留下接着跑；``await anyio.run_process(...)`` 要等子进程自己结束。
 
-        外部命令交给 shellwork（``from shellwork import run, spawn, jobs``，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的
+        外部命令交给 shellwork（``from shellwork import run, jobs``，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的
         进程组里，这个信号碰不到它。作业号写在它的结局行里，``jobs`` 一行一个作业，``jobs[-1]`` 是最近起的那个。
 
         * 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，

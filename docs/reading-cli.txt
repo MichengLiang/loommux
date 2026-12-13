@@ -253,7 +253,7 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   from shellwork import run, spawn
+   from shellwork import run
 
    test = run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
 
@@ -273,7 +273,7 @@ kernel 的命名空间里有 ``watches``：
 .. code-block:: python
 
    async def 流水线():
-       job = spawn(["uv", "run", "pytest", "-q"], wait=0)
+       job = run(["uv", "run", "pytest", "-q"], wait=0)
        try:
            await job
        finally:
