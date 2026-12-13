@@ -1360,11 +1360,12 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
 
        说的是一台 kernel 时（``申请了``、``设为默认``、``默认``），结果的 ``_meta`` 带 ``{"loommux/kernel": KERNEL}``；
        还没有默认、默认已经不在时没有 ``_meta``。只有一个文字块，没有 ``outputSchema`` 与 ``structuredContent``
-   * - ``cell(source)``、``look(source)``
-     - 交给格子头 ``--kernel`` 指的那一台，不写时交给会话的默认；照 ``loommux.cell``、``look`` 交并等，交回醒来那一页，
+   * - ``cell(source, kernel=None, timeout=None, silence=None, full_output=False, watches=[])``、
+       ``look(source, kernel=None, timeout=None, silence=None, full_output=False)``
+     - 交给 ``kernel`` 指的那一台，没写时是格子头 ``--kernel`` 指的那一台，都不写时交给会话的默认；其余参数同 ``loommux.cell``、``look`` 的同名参数，
+       也是 ``POST /kernels/{kernel}/cell``、``/look`` 的请求体，``source`` 第一行的格子头照样认。照它们交并等，交回醒来那一页，
        照 ``Wakeup.blocks()`` 的块交出：文字块是 ``TextContent``，图是 ``ImageContent``（``data`` 是 base64 原样，``mimeType``
-       是挑中的那一种），按先后；没有图时只有一个文字块，与 ``POST /kernels/{kernel}/cell``、``/look`` 交回的逐字相同。说法都写在
-       格子头里（见“格子头”）
+       是挑中的那一种），按先后；没有图时只有一个文字块，与那两条路由交回的逐字相同
    * - ``wait(kernel=None, watches=[], timeout=None, silence=None)``
      - 照 ``POST /kernels/{kernel}/wait`` 接着等，参数同它的请求体，``kernel`` 不写时是会话的默认；交回醒来那一页，照块交出，同上
    * - ``interrupt(kernel=None)``、``restart(kernel=None)``、``recycle(kernel=None)``
@@ -1376,14 +1377,9 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
 
 拒绝交回 ``isError``，内容是一句原因，什么都不交：
 
-* 没有这个 kernel 或写的不是号：与门的 404 同一句；格子头里 ``--kernel`` 写的不是号是格子头不对；守卫拒收、格子头不对：门的 409、422 交回的那一句。
-  ``cell``、``look`` 只收一段源码、交给 ``--kernel`` 指的那一台，所以门上“同一个说法两处都说了”“``--kernel`` 指的不是交到的
-  那一台”这两种拒绝从这里到不了。
-* ``cell``、``look`` 除了 ``source`` 还收到格子头说得出的参数（``kernel``、``full_output``、``timeout``、``silence``、``watches``，或选项自己的名字
-  ``wait``、``watch``）：``cell 只收 source：这几样写进第一行的格子头，已经有格子头就并进去：%%loommux --full-output --wait 30``，那一行照收到的值
-  拼出。值说的就是默认（``false``、``null``、空的列表）的那几样不用写；全是这样时：``cell 只收 source：这几样说的就是默认，去掉就好``。``look`` 收到
-  ``watches``，是格子头那一句“一眼不认 --watch”。别的参数由 schema 拒。
-* 没写 kernel、会话也没有默认：``这个会话还没有默认，格子头也没写 --kernel：先 use``。
+* 没有这个 kernel 或写的不是号：与门的 404 同一句；格子头里 ``--kernel`` 写的不是号是格子头不对；守卫拒收、格子头不对、同一个说法参数与格子头
+  都说了、``--kernel`` 指的不是参数 ``kernel`` 那一台：门的 409、422 交回的那一句。
+* 没写 kernel、会话也没有默认：``这个会话还没有默认，也没写 kernel：先 use``。
 * 默认的那一台已经不在了（回收了）：``默认的那一台（KERNEL）已经不在了，先 use``。号不再发给别人，默认不会落到另一台上。
 * ``use`` 设的那一台正在回收：``kernel KERNEL 正在回收，设不成默认``；申请被拒：``daemon`` 的 ``create`` 的原话（没有这个父 kernel、
   描述不合）；改描述被拒：``set_description`` 的原话（描述不合）。

@@ -1,15 +1,10 @@
 """格子头：语法、kernel 里的转换（:ref:`loommux 规格::格子头`）。"""
 
-import inspect
-import shlex
-from typing import Any
-
 import pytest
 
 from loommux.contract import header
 from loommux.contract.header import Header, HeaderError
 from loommux.in_kernel import header as kernel_header
-from loommux.observer import waiting
 
 
 def test_a_cell_without_a_header_says_nothing() -> None:
@@ -90,34 +85,6 @@ def test_each_reader_is_told_the_options_it_takes() -> None:
     assert "--full-output" not in header.options_help("wait")
     # 格子头的求助读的是同一张表。
     assert every in header.HELP
-
-
-@pytest.mark.parametrize(
-    ("arguments", "line"),
-    [
-        ({"source": "1", "full_output": True, "timeout": 30, "silence": 12.5}, "--full-output --wait 30 --silence 12.5"),
-        ({"kernel": "7/2", "watches": ["test", "my job"]}, "--kernel 7/2 --watch test --watch 'my job'"),
-        # 选项自己的名字也认；点名一个监视时没写成列表，一样看得懂。
-        ({"wait": 5, "watch": "test"}, "--wait 5 --watch test"),
-        # 说的就是默认的不用写；0 不是默认，照抄，由解析去拒。
-        ({"full_output": False, "kernel": None, "watches": [], "timeout": 0}, "--wait 0"),
-        ({"full_output": False, "timeout": None}, ""),
-        ({"source": "1", "odd": 1}, None),
-    ],
-)
-def test_what_was_said_as_arguments_is_written_as_options(arguments: dict[str, object], line: str | None) -> None:
-    options = header.options_for(arguments, "cell")
-    assert (None if options is None else shlex.join(options)) == line
-
-
-def test_the_options_written_for_arguments_read_back_as_what_was_said() -> None:
-    said: dict[str, Any] = {"kernel": "7/2", "full_output": True, "timeout": 30, "silence": 5, "watches": ["a b", "c"]}
-    # 参数名就是 loommux.cell 的那几个，另加 MCP 的 wait 也收的 kernel：函数改了名，这里对不上。
-    assert set(said) - {"kernel"} == set(inspect.signature(waiting.cell).parameters) - {"handle", "source"}
-    options = header.options_for(said, "cell")
-    assert options is not None and header.read(f"%%loommux {shlex.join(options)}\nx") == Header("7/2", True, 30.0, 5.0, ("a b", "c"))
-    with pytest.raises(HeaderError, match="一眼不认 --watch"):
-        header.options_for({"watches": ["test"]}, "look")
 
 
 def test_the_kernel_dissolves_the_header_into_a_blank_line() -> None:

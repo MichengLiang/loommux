@@ -58,8 +58,7 @@ Ctrl+C
 
 Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门上的 ``/mcp/`` 管自己的 kernel。思路与命令行一样：每样操作一个
 工具，交回的醒来那一页与 IPython、命令行看到的逐字相同。不同的是会话记得默认：先 ``use`` 一台，此后交格子不用每次带号。
-各个工具收什么参数，以工具表为准；``wait``、``interrupt``、``restart``、``recycle`` 都可以写 ``kernel``（它的号），不写时是
-默认的那一台。
+各个工具收什么参数，以工具表为准；除了 ``use``，都可以写 ``kernel``（它的号），不写时是默认的那一台。
 
 #### 一轮从头到尾
 
@@ -74,14 +73,15 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 说出它此后在做什么；看板、页面与开场白上读到的就是这一句。号不变，握着号的地方都不受影响。在格子里改，写
 ``await Kernels.set_description("改查日志")``。只写描述、不写号，``use`` 不替你猜是要申请还是要改哪一台，会说出两种写法。
 
-然后交、看、等，说法都写在格子头里：
+然后交、看、等。等多久、要不要全文是参数，``source`` 里只有源码：
 
 .. code-block:: text
 
-   cell:  %%loommux --wait 300 --silence 40
-          import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])
-   look:  Outputs[3].splitlines()[-40:]
-   wait:  timeout=600, silence=60
+   cell(timeout=300, silence=40, source='import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])')
+   look(source='Outputs[3].splitlines()[-40:]')
+   wait(timeout=600, silence=60)
+
+写在源码第一行的格子头里（``%%loommux --wait 300 --silence 40``）也认，意思一样；同一件事只写一处，两处都写了会被拒。
 
 闹钟先响时那一格照常在跑，第一行写着 ``还在跑``，用 ``wait`` 接着等。查状态、读旧输出、在输出里找一个词，都是 ``look``
 一段 Python；kernel 里的 ``Kernels`` 能问守护者别的事。
@@ -109,15 +109,14 @@ SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它
 
 #### 子 kernel 与别人的 kernel
 
-往子 kernel 交一格，在格子头写完整的号，它只管这一格，不改默认：
+往子 kernel 交一格，``kernel`` 写完整的号，它只管这一格，不改默认：
 
 .. code-block:: text
 
-   %%loommux --kernel 7/1 --wait 600
-   ...
+   cell(kernel="7/1", timeout=600, source="...")
 
 用 ``use(create=true, description="跑测试", parent="7")`` 申请一个孩子时，默认随之换到孩子；只想开一台而不换默认，在默认的那一台里
-写 ``await Kernels.create("跑测试", parent=Kernels.id)``。看一眼别人的 kernel 也写 ``--kernel``：不设默认，就不算在用它。
+写 ``await Kernels.create("跑测试", parent=Kernels.id)``。看一眼别人的 kernel 也写 ``kernel``：不设默认，就不算在用它。
 默认换走时按住也跟着换走（下面“在场”）：主 kernel 正跑着长任务、又想开一个孩子时，用 ``Kernels.create`` 开，默认与按住都留在
 主 kernel 上。守护进程把自己的地址交给了每个 kernel，kernel 里的 ``Kernels`` 照常能用。
 

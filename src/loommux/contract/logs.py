@@ -52,7 +52,6 @@ REASONS = (
     "header_syntax",
     "header_kernel",
     "header_twice",
-    "header_as_argument",
     "missing",
     "no_default",
     "default_gone",

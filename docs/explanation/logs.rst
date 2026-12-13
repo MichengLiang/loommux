@@ -155,8 +155,6 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - kernel 不在能交的状态
    * - ``header_syntax``、``header_kernel``、``header_twice``
      - 格子头语法不对；``--kernel`` 指的不是这一台；同一个说法格子头与参数都写了
-   * - ``header_as_argument``
-     - MCP：格子头的说法写成了工具的参数
    * - ``missing``
      - 没有这个 kernel
    * - ``no_default``、``default_gone``

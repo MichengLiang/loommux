@@ -31,8 +31,7 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
      - 正文里 Python 的写法（句柄、``until``、``on``，``:param``、``:returns``、``:raises``）对每扇门都用得上：读的人在格子里
        操控 kernel 时写的就是它。正文整段交给每扇门，不切字段；终端与 MCP 的追加段点明“进了格子就是 IPython”
    * - ``cell``、``look``、``wait`` 都对一台 kernel 操作，各门指名的办法三条相同：IPython 是第一个参数的句柄；命令行是位置参数
-       ``KERNEL``，格子头的 ``--kernel`` 只核对；MCP 是格子头的 ``--kernel``（``wait`` 没有源码，写成结构化参数 ``kernel``），
-       不写时是会话的默认
+       ``KERNEL``，格子头的 ``--kernel`` 只核对；MCP 是参数 ``kernel``，``cell``、``look`` 写在格子头的 ``--kernel`` 也认，不写时是会话的默认
      - ``--kernel`` 的说明写三条共有的意思：哪一台 kernel。怎样指名、不写时是谁，写在各门自己的话里
    * - 命令行要 ``KERNEL`` 写在格子头的选项前面（``cli.py`` 的 ``main`` 拒收写在号前面的选项：argparse 会把选项的值当成号）；
        argparse 自己写的 usage 把位置参数排在选项后面
@@ -90,7 +89,7 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
      - ``contract/header.py`` 的选项表
      - ``%%loommux?``
      - 帮助末尾的选项表
-     - ``wait`` 工具的参数说明
+     - ``cell``、``look``、``wait`` 的参数说明
    * - 对象
      - ``Watches``、``Outputs``、``Kernels`` 的 docstring；守护者那一侧是 ``Daemon``、``Kernel`` 与它们的命令
      - 反射
@@ -127,8 +126,8 @@ IPython，``loommux`` 的 Python 接口与 ``Kernels`` 都在手边。读的人�
 
 正文整段交给每扇门，各门在后面接一段自己的：这扇门的命令与正文怎样对应，进了格子就是 IPython。
 
-* MCP：先 ``use``；会话记得默认，工具不写 kernel 时都交给它；往别的 kernel 交一格写 ``--kernel``，只管这一格。格子里正文的
-  Python 写法照样用，句柄由 ``Kernels.get``、``Kernels.create`` 交回。
+* MCP：先 ``use``；会话记得默认，工具不写 kernel 时都交给它；往别的 kernel 交一格写 ``kernel``，只管这一格；正文讲的格子头选项各是哪个参数。
+  格子里正文的 Python 写法照样用，句柄由 ``Kernels.get``、``Kernels.create`` 交回。
 * 命令行：“当前是终端”：每次调用是一个新进程，``KERNEL`` 必写；源码走 stdin 或 ``--source``；退出码；地址从
   ``LOOMMUX_URL`` 来；图在这里是占位符；``daemon create`` 按下就返回，接着 ``wait`` 等它启动好（:ref:`命令行：每一样公共能力一条命令`
   早就这样定，帮助里原来没写）；交进去的格子里，正文的 Python 写法照样用。
@@ -144,8 +143,8 @@ IPython，``loommux`` 的 Python 接口与 ``Kernels`` 都在手边。读的人�
   字段在内。终端的追加段在 ``cli.py``，接在后面；usage 行照格子头的选项表写，``KERNEL`` 在前，选项的说明照旧印在帮助末尾。
   对象命令（``daemon create``、``kernel KERNEL history``……）的帮助是 Hypermorph 的 ``terminal_help``，切走 ``:param``：那些参数
   一一投成了命令行的选项，说明就印在选项旁边，字段换了地方，没有丢。
-* MCP：门建工具表时取包与函数的 docstring 整段，接上 MCP 的追加段；instructions 也是这样来的，不另写一份。``wait`` 工具的
-  结构化参数取格子头选项的说明，后面接 MCP 自己的半句（``kernel`` 不写时是会话的默认）。
+* MCP：门建工具表时取包与函数的 docstring 整段，接上 MCP 的追加段；instructions 也是这样来的，不另写一份。``cell``、``look``、
+  ``wait`` 的参数取格子头选项的说明，``kernel`` 后面接 MCP 自己的半句（不写时是会话的默认）。
 * 测试核对每扇门交出的说明以同一份正文开头。
 
 

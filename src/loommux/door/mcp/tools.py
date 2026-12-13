@@ -8,17 +8,15 @@ from __future__ import annotations
 
 import inspect
 import logging
-import shlex
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, cast
 
 import hypermorph
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
-from mcp.types import CallToolRequestParams, ContentBlock, ImageContent, TextContent
+from mcp.types import ContentBlock, ImageContent, TextContent
 from pydantic import Field
 
 import loommux
@@ -47,6 +45,13 @@ _START_SECONDS = 60
 # interrupt、restart、recycle 共用的参数。在模块层：工具的注解由 pydantic 按模块的名字求值，函数里的局部名字它看不见。
 _Which = Annotated[str | None, Field(description="kernel 的号，组里的写完整的号（7/2）；不给时是会话的默认，要动子 kernel 一定写它")]
 
+# cell、look、wait 共用的参数：名字随观察者的同名函数，说明取自格子头的选项表，同一件事两种写法说的是同一句。
+_Kernel = Annotated[str | None, Field(description=f"{header.option_help('--kernel')}；不写时是会话的默认")]
+_Watches = Annotated[list[str], Field(description=header.option_help("--watch"))]
+_Timeout = Annotated[float | None, Field(gt=0, description=header.option_help("--wait"))]
+_Silence = Annotated[float | None, Field(gt=0, description=header.option_help("--silence"))]
+_FullOutput = Annotated[bool, Field(description=header.option_help("--full-output"))]
+
 # 申请的写法：还没有默认时，与写了 cwd、parent 却没说要申请时，都照它说。
 _APPLY = 'use(create=true, description="这台 kernel 在做什么，一行")'
 
@@ -61,8 +66,7 @@ _OVERVIEW = """\
 上下文压缩以后它也还在；``use()`` 不带参数，交回此刻的默认、它的描述与开场白。
 
 上面的 ``cell``、``look``、``wait``、``interrupt``、``restart``、``recycle`` 在这里各是一个工具。往别的 kernel 交一格、看一眼，
-在格子头写 ``--kernel 7/2``（它的号，组里的写完整的号）：只管这一格，不改默认。回看旧格子、查状态、问守护者，都是
-``look`` 一段 Python。
+``kernel`` 写它的号（组里的写完整的号，``7/2``）：只管这一次，不改默认。回看旧格子、查状态、问守护者，都是 ``look`` 一段 Python。
 
 开子 kernel 有两条路：``use(create=true, description="跑测试", parent=<默认那台的号>)`` 一次办成，默认随之换到它；在默认那台的
 格子里 ``await Kernels.create("跑测试", parent=Kernels.id)``，默认不动。
@@ -73,13 +77,16 @@ _OVERVIEW = """\
 用得上。"""
 
 _CELL = """\
-**经 MCP。**这里只收一个参数 ``source``，说法都写在格子头里；不写 ``--kernel`` 时交给会话的默认（``use`` 设的那台）。
-``--kernel`` 写哪台就交给哪台。上面格子里的写法（``watches.start``、``Kernels.create``、``await loommux.wait(build)``）原样
-写进 ``source``。"""
+**经 MCP。**格子头的几样，这里直接写成参数：``--wait`` 是 ``timeout``，``--watch`` 是 ``watches``，``kernel``、``silence``、
+``full_output`` 同名。写在第一行也认，同一件事只写一处。``kernel`` 不写时交给会话的默认（``use`` 设的那台）。
+
+上面格子里的写法（``watches.start``、``Kernels.create``、``await loommux.wait(build)``）原样写进 ``source``。"""
 
 _LOOK = """\
-**经 MCP。**这里只收一个参数 ``source``，说法都写在格子头里；不写 ``--kernel`` 时看会话的默认（``use`` 设的那台）。
-``--kernel`` 写哪台就看哪台。``source`` 也是 IPython 源码，在子壳里跑：查变量、反射、``Outputs[n]`` 照写。"""
+**经 MCP。**格子头的几样，这里直接写成参数：``--wait`` 是 ``timeout``，``kernel``、``silence``、``full_output`` 同名。写在第一行也认，
+同一件事只写一处。``kernel`` 不写时看会话的默认（``use`` 设的那台）。
+
+``source`` 也是 IPython 源码，在子壳里跑：查变量、反射、``Outputs[n]`` 照写。"""
 
 _WAIT = """\
 **经 MCP。**``watches``、``timeout``、``silence`` 与格子头的 ``--watch``、``--wait``、``--silence`` 同义；``kernel`` 不写时
@@ -103,11 +110,10 @@ def _told(body: object, door: str) -> str:
 def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     """工具表：只投管自己 kernel 的几样。
 
-    输入的形状跟着写的是什么：写 Python 的只收一段文字，说法在格子头里；不写代码的给
-    结构化参数（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
+    源码一个参数，说给工具的话各一个参数，名字与门上的路由相同；源码第一行的格子头照样认
+    （:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
 
     server = FastMCP("loommux", instructions=_told(loommux, _OVERVIEW))
-    server.add_middleware(_SaysTheHeader())
 
     @server.tool
     async def use(
@@ -147,25 +153,44 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.cell, _CELL))
     async def cell(
-        source: Annotated[str, Field(min_length=1, description="整格源码；交给谁、等多久都写在第一行的格子头里")],
+        source: Annotated[str, Field(min_length=1, description="整格源码")],
+        kernel: _Kernel = None,
+        # 名字随门上路由的请求体；它是观察者的闹钟，到点交回一页，不是取消（observer/waiting.py 同一个理由）。
+        timeout: _Timeout = None,  # noqa: ASYNC109
+        silence: _Silence = None,
+        full_output: _FullOutput = False,
+        watches: _Watches = [],  # noqa: B006 - 工具参数的默认值，FastMCP 不改它
     ) -> list[ContentBlock]:
-        said = _header(source, "cell")
-        return await _page(sessions, runtime, said.kernel, "cell", lambda handle: waiting.cell(handle, source))
+        return await _page(
+            sessions,
+            runtime,
+            _named(source, "cell", kernel),
+            "cell",
+            lambda handle: waiting.cell(handle, source, full_output=full_output, watches=watches, timeout=timeout, silence=silence),
+        )
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.look, _LOOK))
     async def look(
-        source: Annotated[str, Field(min_length=1, description="要看的代码；第一行可以是格子头")],
+        source: Annotated[str, Field(min_length=1, description="要看的代码")],
+        kernel: _Kernel = None,
+        timeout: _Timeout = None,  # noqa: ASYNC109 - 同 cell
+        silence: _Silence = None,
+        full_output: _FullOutput = False,
     ) -> list[ContentBlock]:
-        said = _header(source, "look")
-        return await _page(sessions, runtime, said.kernel, "look", lambda handle: waiting.look(handle, source))
+        return await _page(
+            sessions,
+            runtime,
+            _named(source, "look", kernel),
+            "look",
+            lambda handle: waiting.look(handle, source, full_output=full_output, timeout=timeout, silence=silence),
+        )
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.wait, _WAIT))
     async def wait(
-        kernel: Annotated[str | None, Field(description=f"{header.option_help('--kernel')}；不写时是会话的默认")] = None,
-        watches: Annotated[list[str], Field(description=header.option_help("--watch"))] = [],  # noqa: B006 - 工具参数的默认值，FastMCP 不改它
-        # 名字随门上 wait 路由的请求体；它是观察者的闹钟，到点交回一页，不是取消（observer/waiting.py 同一个理由）。
-        timeout: Annotated[float | None, Field(gt=0, description=header.option_help("--wait"))] = None,  # noqa: ASYNC109
-        silence: Annotated[float | None, Field(gt=0, description=header.option_help("--silence"))] = None,
+        kernel: _Kernel = None,
+        watches: _Watches = [],  # noqa: B006 - 同 cell
+        timeout: _Timeout = None,  # noqa: ASYNC109 - 同 cell
+        silence: _Silence = None,
     ) -> list[ContentBlock]:
         return await _page(
             sessions,
@@ -204,35 +229,6 @@ class _UnreachedError(ToolError):
         self.reason = reason
 
 
-class _SaysTheHeader(Middleware):
-    """``cell``、``look`` 的说法写成了工具的参数时，拒收的话说出该写的那一行格子头。
-
-    排在 schema 的校验前面：那里的原话只说“没料到这个参数”。格子头说不出的参数照旧放过去，由它拒
-    （:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
-
-    async def on_call_tool(
-        self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]
-    ) -> ToolResult:
-        tool = context.message.name
-        if tool == "cell" or tool == "look":
-            _check_arguments(tool, context.message.arguments or {})
-        return await call_next(context)
-
-
-def _check_arguments(tool: Literal["cell", "look"], arguments: dict[str, Any]) -> None:
-    try:
-        options = header.options_for(arguments, tool)
-        if options is None:
-            return
-        line = f"{header.PREFIX} {shlex.join(options)}"
-        said = f"这几样写进第一行的格子头，已经有格子头就并进去：{line}" if options else "这几样说的就是默认，去掉就好"
-        refusal = f"{tool} 只收 source：{said}"
-    except header.HeaderError as wrong:
-        refusal = str(wrong)
-    waiting.refused_at_door(tool, None, "header_as_argument", "mcp")
-    raise ToolError(refusal)
-
-
 def _check_use(kernel: str | None, *, create: bool, description: str | None, cwd: str | None, parent: str | None) -> None:
     """``use`` 的几样说法放在一起成不成一句话；不成就拒，说出该怎样写。要不要新申请由调用的一方说，这里不替它猜。"""
 
@@ -260,7 +256,7 @@ async def _target(sessions: Sessions, client: PythonClient, kernel: str | None) 
     session = sessions.caller()
     default = None if session is None else session.default
     if default is None:
-        raise _UnreachedError("这个会话还没有默认，格子头也没写 --kernel：先 use", kernel=None, reason="no_default")
+        raise _UnreachedError("这个会话还没有默认，也没写 kernel：先 use", kernel=None, reason="no_default")
     try:
         return await find_kernel(client, default)
     except NoKernelError:
@@ -379,7 +375,7 @@ async def _mine(sessions: Sessions, runtime: Runtime) -> ToolResult:
 def _standing(made: str, kernel: str, state: dict[str, Any], python: str) -> ToolResult:
     # 第一句带着描述：上下文压缩以后，Agent 最要知道的就是手上这台在做什么。
     said = f"{made}{kernel}：{state['description']}（{_status(state)}）"
-    return _said(f"{said}。这个会话的 cell、look、wait 不写 --kernel 时交给它。\n\n{_opening(state, python)}", kernel)
+    return _said(f"{said}。这个会话的 cell、look、wait 不写 kernel 时交给它。\n\n{_opening(state, python)}", kernel)
 
 
 def _said(text: str, kernel: str | None = None) -> ToolResult:
@@ -405,13 +401,16 @@ async def _state(handle: ObjectHandle[Any]) -> dict[str, Any]:
     return cast("dict[str, Any]", (await handle.snapshot()).to_dict())
 
 
-def _header(source: str, reader: header.Reader) -> header.Header:
+def _named(source: str, reader: header.Reader, kernel: str | None) -> str | None:
+    """这一格点名交给哪一台：参数，或格子头的 ``--kernel``；都没写是 None。两处都写时是不是同一台，由 kernel 对象核对。"""
+
     try:
-        return header.read(source, reader)
+        said = header.read(source, reader)
     except header.HeaderError as wrong:
         # 读格子头是为了挑 kernel，还没交给观察者：门上拒的照样记一行这一类请求的结局。
         waiting.refused_at_door(reader, None, "header_syntax", "mcp")
         raise ToolError(str(wrong)) from None
+    return said.kernel if kernel is None else kernel
 
 
 async def _kernel(client: PythonClient, kernel: str) -> ObjectHandle[Any]:
