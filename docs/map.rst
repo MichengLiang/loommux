@@ -97,7 +97,7 @@
 
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
-   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
+   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, options_for, parse_text, read, head, HELP
    :R: → names.py
    :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
    :S: ``-``
@@ -183,7 +183,7 @@
    :R: ← app.py, serving.py
    :S: ``-``
 
-``tools.py`` [M]
+``tools.py`` [L]
    :F: MCP 的工具表：只投管自己 kernel 的几样；``cell``、``look``、``wait`` 调观察者的同一组函数，交回同一页。
    :A: KERNEL_META, server
    :R: → loommux/, contract/header.py, contract/logs.py, names.py, lookup.py, sessions.py, kernel.py, waiting.py, conditions.py, page.py
@@ -440,7 +440,7 @@
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
    :A: DEFAULT_SECONDS, refused_at_door
    :R: → contract/header.py, contract/logs.py, refusals.py, segments.py, conditions.py, page.py
-   :R: ← app.py, tools.py, test_cli.py, test_door.py, test_history_command.py, test_mcp.py, test_waiting.py
+   :R: ← app.py, tools.py, test_cli.py, test_door.py, test_header.py, test_history_command.py, test_mcp.py, test_waiting.py
    :S: ``-``
 
 ``conditions.py`` [S]
@@ -652,7 +652,7 @@
 ``test_header.py`` [S]
    :F: 格子头：语法、kernel 里的转换（:ref:`loommux 规格::格子头`）。
    :A: ``-``
-   :R: → contract/header.py, in_kernel/header.py
+   :R: → contract/header.py, in_kernel/header.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 

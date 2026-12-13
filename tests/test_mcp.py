@@ -252,6 +252,30 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         assert not refused and page.splitlines()[1:] == ["again"], page
 
 
+async def test_what_belongs_in_the_header_is_refused_with_the_line_to_write(tmp_path: Path, daemon) -> None:
+    """loommux#036：格子头的说法写成了工具的参数，拒收的话说出该写的那一行；照着写，重交就成。"""
+
+    write = "只收 source：这几样写进第一行的格子头，已经有格子头就并进去："
+    async with _door(daemon, tmp_path) as (url, _), _session(url) as session:
+        assert not (await _call(session, "use", create=True, description="main", cwd=str(tmp_path)))[0]
+        refused, said = await _call(session, "cell", source="print('row ' * 9000)", full_output=True, timeout=30, silence=30)
+        assert refused and said == f"cell {write}%%loommux --full-output --wait 30 --silence 30", said
+        refused, page = await _call(session, "cell", source=f"{said.removeprefix(f'cell {write}')}\nprint('row ' * 9000)")
+        # 被拒的那一次什么都没交：这是第一格；整段交回，没有换成提示语。
+        assert not refused and page.startswith("In [1]") and page.count("row ") == 9000, page[:200]
+
+        assert await _call(session, "look", source="1", kernel="1", wait=3) == (True, f"look {write}%%loommux --kernel 1 --wait 3")
+        assert await _call(session, "cell", source="1", full_output=False) == (True, "cell 只收 source：这几样说的就是默认，去掉就好")
+        refused, said = await _call(session, "look", source="1", watches=["test"])
+        assert refused and said.startswith("一眼不认 --watch"), said
+        # 混着一个不认识的参数：先说格子头的；只有不认识的，照旧由 schema 拒。
+        assert await _call(session, "cell", source="1", odd=1, timeout=5) == (True, f"cell {write}%%loommux --wait 5")
+        refused, said = await _call(session, "cell", source="1", odd=1)
+        assert refused and "odd" in said and "格子头" not in said, said
+        # wait 本来就收这几样。
+        assert not (await _call(session, "wait", timeout=5, silence=5))[0]
+
+
 async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path: Path, daemon) -> None:
     async with _door(daemon, tmp_path) as (url, client):
         async with _session(url) as first, _session(url) as second:

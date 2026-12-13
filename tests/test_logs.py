@@ -589,6 +589,7 @@ async def test_the_doors_say_which_door_and_what_they_refused_themselves(
             async with Client(StreamableHttpTransport(f"{url}/mcp/"), timeout=60) as session:
                 assert (await session.call_tool("look", {"source": "1"}, raise_on_error=False)).is_error
                 assert (await session.call_tool("cell", {"source": "%%loommux --wait\n1"}, raise_on_error=False)).is_error
+                assert (await session.call_tool("cell", {"source": "1", "timeout": 5}, raise_on_error=False)).is_error
                 await session.call_tool("use", {"kernel": "1"})
                 await session.call_tool("look", {"source": "1"})
     seen = [(name, fields.get("door"), fields.get("kernel"), fields["outcome"], fields.get("reason")) for name, fields in _requests(caplog)]
@@ -597,6 +598,7 @@ async def test_the_doors_say_which_door_and_what_they_refused_themselves(
         ("cell.request", "route", "1", "reached", None),
         ("look.request", "mcp", None, "refused", "no_default"),
         ("cell.request", "mcp", None, "refused", "header_syntax"),
+        ("cell.request", "mcp", None, "refused", "header_as_argument"),
         ("look.request", "mcp", "1", "reached", None),
     ]
     sessions = [(record.event, record.fields) for record in caplog.records if str(getattr(record, "event", "")).startswith("mcp.")]  # pyright: ignore[reportAttributeAccessIssue]

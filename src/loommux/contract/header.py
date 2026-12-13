@@ -12,6 +12,7 @@
 * 观察者的 ``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；
 * 命令行的 ``cell``、``look``、``wait`` 把收到的选项交给 :func:`parse`，帮助里的选项说明取自 :func:`options_help`，usage 行里的
   选项取自 :func:`usage`；选项里的 ``--kernel`` 与位置参数 ``KERNEL`` 也用 :func:`same_kernel` 核对。
+* MCP 门收到写成了工具参数的说法时，用 :func:`options_for` 拼出该写的那几个选项，交回去。
 
 守护者一侧与命令行都导入本模块，所以模块顶层只用标准库：命令行是一次调用一个进程的信使，它的导入闭包就是每次调用的
 启动成本（:ref:`命令行：每一样公共能力一条命令`）。IPython 的输入清理函数在读源码第一行时才导入。
@@ -22,7 +23,7 @@ from __future__ import annotations
 import argparse
 import math
 import shlex
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
 
@@ -88,6 +89,7 @@ def kernel_id(value: str) -> str:
 # 观察者要分得出“参数与格子头都说了”。
 # help 是每个选项唯一的说明：解析器、格子头的求助（%%loommux?）与命令行的帮助都从这张表取。
 # 说明只写三个读者共有的意思：cell、look、wait 都对一台 kernel 操作，--kernel 说的就是哪一台（:ref:`说明：一份正文，各扇门各自读`）。
+# dest 是同一个说法写成 Python 参数时的名字（loommux.cell、look、wait 的参数）；没写的，就是选项的名字。
 _OPTIONS: dict[str, dict[str, Any]] = {
     "--kernel": {
         "type": kernel_id,
@@ -95,10 +97,11 @@ _OPTIONS: dict[str, dict[str, Any]] = {
         "help": "哪一台 kernel：写它的号，组里的写完整的号，例如 7/2",
     },
     "--full-output": {"action": "store_true", "help": "这一格的输出整段交回，不受 8,192 token 的上限"},
-    "--wait": {"type": _seconds, "metavar": "SECONDS", "help": "这一次最多等多久（默认 10 秒）"},
+    "--wait": {"type": _seconds, "dest": "timeout", "metavar": "SECONDS", "help": "这一次最多等多久（默认 10 秒）"},
     "--silence": {"type": _seconds, "metavar": "SECONDS", "help": "等的那一格或监视连续这么久没有新输出就先回来（默认 10 秒）"},
     "--watch": {
         "action": "append",
+        "dest": "watches",
         "default": [],
         "metavar": "NAME",
         "help": "等这个名字的监视；可以写几个，任何一个结束就醒",
@@ -145,7 +148,11 @@ def parse(arguments: Sequence[str], reader: Reader = "cell") -> Header:
     """
     options = _PARSER.parse_args(list(arguments))
     said = Header(
-        kernel=options.kernel, full_output=options.full_output, wait=options.wait, silence=options.silence, watches=tuple(options.watch)
+        kernel=options.kernel,
+        full_output=options.full_output,
+        wait=options.timeout,
+        silence=options.silence,
+        watches=tuple(options.watches),
     )
     given = {"--full-output": said.full_output, "--watch": bool(said.watches)}
     for flag, why in _REFUSED[reader].items():
@@ -199,6 +206,42 @@ def option_help(flag: str) -> str:
     """一个选项的说明，例如 ``option_help("--wait")``；MCP 门的 ``wait`` 工具用它说明与这个选项同义的结构化参数。"""
 
     return _OPTIONS[flag]["help"]
+
+
+def options_for(arguments: Mapping[str, object], reader: Reader) -> list[str] | None:
+    """写成了参数的说法，换成格子头里该写的选项，例如 ``{"timeout": 30}`` 是 ``["--wait", "30"]``；没有一样是格子头说得出的为 None。
+
+    认参数名，也认选项自己的名字（``wait``、``watch``）。值说的就是默认（``False``、``None``、空的列表）的不用写，所以可能是空的。
+    值原样照抄，对不对由 :func:`parse` 判。
+
+    :raises HeaderError: 写了 ``reader`` 不认的选项，消息说出为什么。
+    """
+
+    known = False
+    options: list[str] = []
+    for flag, spec in _OPTIONS.items():
+        own = flag.removeprefix("--").replace("-", "_")
+        given = [arguments[name] for name in dict.fromkeys((spec.get("dest", own), own)) if name in arguments]
+        known = known or bool(given)
+        values = [value for value in given if value is not None and value is not False and value != []]
+        if not values:
+            continue
+        if (why := _REFUSED[reader].get(flag)) is not None:
+            raise HeaderError(why)
+        options += _written(flag, spec, values[0])
+    return options if known else None
+
+
+def _written(flag: str, spec: Mapping[str, Any], value: object) -> list[str]:
+    """一个选项与它的值写成格子头里的几个词：开关只写选项，可以写几个的一个一个写。"""
+
+    match spec.get("action"):
+        case "store_true":
+            return [flag]
+        case "append" if isinstance(value, list | tuple):
+            return [word for each in value for word in (flag, str(each))]
+        case _:
+            return [flag, str(value)]
 
 
 def parse_text(arguments: str, reader: Reader = "cell") -> Header:

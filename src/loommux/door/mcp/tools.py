@@ -8,15 +8,17 @@ from __future__ import annotations
 
 import inspect
 import logging
+import shlex
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, cast
 
 import hypermorph
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
-from mcp.types import ContentBlock, ImageContent, TextContent
+from mcp.types import CallToolRequestParams, ContentBlock, ImageContent, TextContent
 from pydantic import Field
 
 import loommux
@@ -105,6 +107,7 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     结构化参数（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
 
     server = FastMCP("loommux", instructions=_told(loommux, _OVERVIEW))
+    server.add_middleware(_SaysTheHeader())
 
     @server.tool
     async def use(
@@ -199,6 +202,35 @@ class _UnreachedError(ToolError):
         super().__init__(message)
         self.kernel = kernel
         self.reason = reason
+
+
+class _SaysTheHeader(Middleware):
+    """``cell``、``look`` 的说法写成了工具的参数时，拒收的话说出该写的那一行格子头。
+
+    排在 schema 的校验前面：那里的原话只说“没料到这个参数”。格子头说不出的参数照旧放过去，由它拒
+    （:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。"""
+
+    async def on_call_tool(
+        self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        tool = context.message.name
+        if tool == "cell" or tool == "look":
+            _check_arguments(tool, context.message.arguments or {})
+        return await call_next(context)
+
+
+def _check_arguments(tool: Literal["cell", "look"], arguments: dict[str, Any]) -> None:
+    try:
+        options = header.options_for(arguments, tool)
+        if options is None:
+            return
+        line = f"{header.PREFIX} {shlex.join(options)}"
+        said = f"这几样写进第一行的格子头，已经有格子头就并进去：{line}" if options else "这几样说的就是默认，去掉就好"
+        refusal = f"{tool} 只收 source：{said}"
+    except header.HeaderError as wrong:
+        refusal = str(wrong)
+    waiting.refused_at_door(tool, None, "header_as_argument", "mcp")
+    raise ToolError(refusal)
 
 
 def _check_use(kernel: str | None, *, create: bool, description: str | None, cwd: str | None, parent: str | None) -> None:

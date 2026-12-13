@@ -1369,6 +1369,10 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
 * 没有这个 kernel 或写的不是号：与门的 404 同一句；格子头里 ``--kernel`` 写的不是号是格子头不对；守卫拒收、格子头不对：门的 409、422 交回的那一句。
   ``cell``、``look`` 只收一段源码、交给 ``--kernel`` 指的那一台，所以门上“同一个说法两处都说了”“``--kernel`` 指的不是交到的
   那一台”这两种拒绝从这里到不了。
+* ``cell``、``look`` 除了 ``source`` 还收到格子头说得出的参数（``kernel``、``full_output``、``timeout``、``silence``、``watches``，或选项自己的名字
+  ``wait``、``watch``）：``cell 只收 source：这几样写进第一行的格子头，已经有格子头就并进去：%%loommux --full-output --wait 30``，那一行照收到的值
+  拼出。值说的就是默认（``false``、``null``、空的列表）的那几样不用写；全是这样时：``cell 只收 source：这几样说的就是默认，去掉就好``。``look`` 收到
+  ``watches``，是格子头那一句“一眼不认 --watch”。别的参数由 schema 拒。
 * 没写 kernel、会话也没有默认：``这个会话还没有默认，格子头也没写 --kernel：先 use``。
 * 默认的那一台已经不在了（回收了）：``默认的那一台（KERNEL）已经不在了，先 use``。号不再发给别人，默认不会落到另一台上。
 * ``use`` 设的那一台正在回收：``kernel KERNEL 正在回收，设不成默认``；申请被拒：``daemon`` 的 ``create`` 的原话（没有这个父 kernel、

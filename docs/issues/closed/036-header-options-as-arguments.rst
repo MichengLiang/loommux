@@ -32,3 +32,19 @@ claude-sonnet-5-5 写 ``kernel`` 4 次。同一段时间 claude-opus-5-5 交了�
   ``kernel`` → ``--kernel``；``watches`` → ``--watch``。对应关系取自格子头的解析器那一处，不另写一张表。
 * 工具的 schema 照旧只有 ``source``：``docs/explanation/mcp.rst`` 已经否掉“另开结构化参数”，理由仍在。
 * 别的不认识的参数照旧拒收。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/036-header-options-as-arguments.rst``）
+
+``cell``、``look`` 收到格子头说得出的参数时，MCP 门排在 schema 的校验前面拒收，说出照收到的值拼好的那一行，例如
+``cell 只收 source：这几样写进第一行的格子头，已经有格子头就并进去：%%loommux --full-output --wait 30``。设计在 ``docs/explanation/mcp.rst`` 的“推出的形状”与
+“考虑过、因何不取”，原话在规格的“MCP 门”。
+
+* 对应关系在格子头的选项表里（``src/loommux/contract/header.py`` 的 ``_OPTIONS``）：``--wait``、``--watch`` 的 ``dest`` 写成参数名，解析与 ``options_for`` 读同一处。
+  选项自己的名字（``wait``、``watch``）也认。
+* schema 照旧只有 ``source``；格子头说不出的参数照旧由它拒。
+* 日志记一条 ``cell.request`` 或 ``look.request``，``reason`` 是 ``header_as_argument``：以后数得出还有没有人这样写。
+
+新增 ``tests/test_header.py`` 两条（参数与选项互换，参数名与 ``loommux.cell`` 的对得上）、``tests/test_mcp.py`` 一条（经 MCP 被拒，照那一行重交就成），
+``tests/test_logs.py`` 的门那一条多核对一种。
