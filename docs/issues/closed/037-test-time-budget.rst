@@ -32,3 +32,15 @@ touchstone 已经把“防挂住”与“预算”分成两件事（``playground
 * 不为了消红去放宽预算：先问它在等什么、算什么。
 
 这是建议，取不取、什么时候做，由维护这里的人定。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/037-test-time-budget.rst``）
+
+照来信的做法取了，设计在 ``docs/explanation/testing.rst`` 的“预算：变慢了有人知道”。
+
+* ``just t`` 末尾列出最慢的五条；不给路径时准备或正文超过一秒就红（``--fail-slow 1 --fail-slow-setup 1``）。给路径时不用一秒判。
+* 门禁（``[tool.docparts] pytest``）、``just test`` 与 ``just stress`` 写 ``-p no:fail-slow``，标记在 ini 里登记。
+* 唯一超过一秒的 ``tests/test_vendor.py::test_the_copies_are_what_the_ledger_says`` 写了预算六秒：八百个副本逐个算哈希、解析导入。时限仍是 60 秒。
+
+没有新增测试。看它失败过：临时放一条睡 1.2 秒的单元测试，``just t`` 变红，写着用了 1.2 秒、超过 1.0 秒；同一条关掉插件跑照过。

@@ -250,6 +250,8 @@ addopts = [
 timeout = 60
 # 写错或没登记的标记在收集时就报错，而不是悄悄成为一个谁也不选的新标记。integration 由 testguards 登记。
 strict_markers = true
+# pytest-fail-slow 自己也登记它；门禁关掉了那个插件，标记仍要认得（docs/explanation/testing.rst 的“预算：变慢了有人知道”）。
+markers = ["fail_slow(duration): 估计超过一秒的单元测试写下自己的预算，just t 里超了就红"]
 # 每个 async def 测试都由 AnyIO 插件跑，后端由 tests/conftest.py 的 anyio_backend 决定（只 asyncio）。
 anyio_mode = "auto"
 # 共用的夹具与辅助住在 tests/support（keepers、doors、procfs），测试文件与 conftest 按名字导入它们。
@@ -287,7 +289,8 @@ check-script = false
 # 门禁专用的 pytest 参数，只有 docparts check 的测试车道读（docs/explanation/testing.rst 的“门禁”）：8 个 worker 跑全量，
 # 覆盖率照 [tool.coverage.run] 量（含 kernel 里的代码），门槛 94：2026-12-01 实测 95.5%～96.2%，SIGKILL 前最后一段
 # 写不下的那几行会浮动，留一个多点。平时的 pytest 不背它们：只跑一个文件不必并行，也不必量覆盖率。
-pytest = ["-n", "8", "--dist", "worksteal", "--cov", "--cov-report=term-missing", "--cov-fail-under=94"]
+# 不判时间预算（no:fail-slow）：用时随机器忙不忙而变，门禁的结论只取决于被测的树；预算在 just t 里判。
+pytest = ["-p", "no:fail-slow", "-n", "8", "--dist", "worksteal", "--cov", "--cov-report=term-missing", "--cov-fail-under=94"]
 # 门禁的指纹要算上的项目外目录：旅程（tests/test_story.py 跑它）把体征当开机文件装进每个 kernel，体征改了，同一棵树的
 # 旅程也可能变（docs/explanation/testing.rst 的“门禁”）。
 inputs = ["../../.aktant/vitals_ipython"]
