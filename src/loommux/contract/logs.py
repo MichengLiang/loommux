@@ -109,6 +109,7 @@ CATALOG: dict[str, Event] = {
         Event("kernel.launch_failed", WARNING, "起不来", ("kernel", "launch", "stale")),
         Event("kernel.died", WARNING, "进程自己退出了", ("kernel", "launch", "code")),
         Event("kernel.boundary_missing", WARNING, "认不出这一生的边界，回收时可能漏进程", ("kernel", "launch")),
+        Event("kernel.unread", WARNING, "读不出它的用量，看板留着上一次的", ("kernel", "launch")),
         Event("kernel.interrupted", INFO, "中断", ("kernel", "door")),
         # 申请时的描述在 kernel.created，此后每改一次一条：复盘照号读到它当时在做什么。
         Event("kernel.described", INFO, "改描述", ("kernel", "description", "door")),

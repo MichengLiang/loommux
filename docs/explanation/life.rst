@@ -26,6 +26,8 @@ kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎�
      - kernel 的每一生占一个 cgroup；这一生结束时对它写 ``cgroup.kill``
    * - 守护者托在 IPython 里时，所在的 cgroup（``/non-systemd``）归 root；systemd 用户实例的委派子树归使用者。``systemd-run --user --scope`` 让 systemd 把命令放进这棵子树里一个新的 scope，再 exec 它，进程号不变；实测启动时间无差
      - kernel 经 ``systemd-run --user --scope`` 启动；守护者要求 systemd 用户实例在运行
+   * - scope 空了，systemd 随时收走它的目录。目录已经不在，打开里面的文件是 ``FileNotFoundError``；打开以后才被收走，读与写都是 ``ENODEV``（``OSError``，2026-12-14 实测 ``memory.current``、``memory.stat``、``cpu.stat`` 与 ``cgroup.kill``）
+     - 读数与收这一生，两种都当作“已经收走了”
    * - systemd-run 与 systemd 握手的那几毫秒里被 SIGKILL、又没被立刻回收，留下的 scope 是空的却一直“running”，``--collect`` 不起作用（实测 systemd 255.4：杀在启动后 5–20 毫秒、0.3 秒后才回收，每次都留；杀后立刻回收、或 scope 建好以后写 ``cgroup.kill``，几十次一个不留；loommux#004）
      - 拉起到一半就收时，先等 kernel 进了自己的 scope 再收
    * - 守护者会在来不及收尾时消失：进程被 SIGKILL；托在 IPython 里时，宿主不经 ``bench.aclose()`` 退出（重启宿主 kernel 就是这样），Workbench 收不收它托管的应用看垃圾回收赶不赶得上（实测 5 次收 3 次，``bench`` 被别处引用着就一次不收；Hypermorph#126）。实测这几种情形，每一生派生的进程、它们的 scope 与守护者的临时目录全部留下

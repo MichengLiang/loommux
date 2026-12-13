@@ -57,7 +57,7 @@
    :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
    :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
    :R: → ``-``
-   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, recycling.py, supervision.py, page.py, waiting.py, serving.py, test_logs.py
+   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, readings.py, recycling.py, supervision.py, page.py, waiting.py, serving.py, test_logs.py
    :S: ``-``
 
 ``names.py`` [T]
@@ -400,10 +400,10 @@
    :S: ``-``
 
 ``readings.py`` [T]
-   :F: 看板的读数：照监督记下的每一生读它的边界，再读主机。
+   :F: 看板的读数：照监督记下的每一生读它的边界，再读主机；一台读不出，只少它这一台。
    :A: BOARD_SECONDS, Life
-   :R: → board.py, state.py, platforms/keeper.py
-   :R: ← application.py, supervision.py
+   :R: → contract/logs.py, board.py, state.py, platforms/keeper.py
+   :R: ← application.py, supervision.py, test_readings.py
    :S: ``-``
 
 ``recycling.py`` [T]
@@ -493,7 +493,7 @@
    :F: Linux 上守护者向操作系统要的几样：原文。
    :A: SCOPE, Scope, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, transport, hand_over, unstarted_reason, dump_stacks_on_request
    :R: → ``-``
-   :R: ← platforms/keeper.py, macos/keeper.py, test_board.py, test_lifeline.py, test_reaping.py
+   :R: ← platforms/keeper.py, macos/keeper.py, test_board.py, test_lifeline.py, test_readings.py, test_reaping.py
    :S: ``-``
 
 ``linux/in_kernel.py`` [S]
@@ -817,10 +817,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_readings.py`` [T]
-   :F: 看板的读数：这一生的 cgroup 的工作集。起真实的守护者与 kernel。
+``test_readings.py`` [M]
+   :F: 看板的读数：这一生的 cgroup 的工作集；一台读不出，只淹这一台。
    :A: ``-``
-   :R: → loommux/
+   :R: → loommux/, readings.py, linux/keeper.py
    :R: ← ``-``
    :S: ``-``
 

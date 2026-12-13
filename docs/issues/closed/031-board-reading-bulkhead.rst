@@ -40,3 +40,20 @@ uss 那条路怎样抛（读码，psutil 7.2.2 的 ``psutil/arch/osx/proc.c`` �
 * 接的是“这一台这一轮读不到”，不为某个平台的某种异常开口子：Linux 原文里不出现 macOS 的 ``RuntimeError``。
 
 跨平台的那张桌面（loommux#029）没有修它，留给它自己的一包。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/031-board-reading-bulkhead.rst``）
+
+逐台接住（``src/loommux/keeper/readings.py`` 的 ``_usage``）：哪一台的 ``usage()`` 抛了异常，这一轮只少它一台，看板留着它上一次的读数，下一轮再读；开始读不出时写一条
+``kernel.unread``（kernel、launch、回溯），读出来过再坏才再写。不认异常的种类。设计在 ``docs/explanation/keeper.rst`` 的“一台出错，只淹这一台”。
+
+与正文不同的两处，都是 2026-12-14 在 Linux 上实测的：
+
+* “之后的请求等满超时、守护者停不下来”没有复现。看板的来源坏掉以后，读数停在那一刻，kernel 与命令照常；``loommux serve`` 收到 SIGINT 半秒退出，只是以 1 退出、写成
+  ``crash``。现在以 0 退出。
+* “Linux 上读 cgroup 没有别的失败”不对：文件打开以后 scope 才被收走，读与写报的是 ``ENODEV``，不是 ``FileNotFoundError``。``Scope.usage`` 与 ``Scope.reap`` 现在把
+  两种都当作已经收走了，别的 ``OSError`` 照抛。
+
+新增 ``tests/test_readings.py`` 四条：一台读不出时别的照常更新、日志只在开始坏时写；真的 scope 在打开与读写之间被收走；别的失败不当成收走了；每一台都读不出的
+``loommux serve`` 照常干活、以 0 退出。

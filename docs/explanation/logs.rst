@@ -219,6 +219,10 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - WARNING
      - ``keeper/process.py`` 的 ``_settled`` 等不到
      - kernel、launch：认不出这一生的边界（Linux 上是它的 scope），回收时可能漏进程
+   * - ``kernel.unread``
+     - WARNING
+     - 看板的来源（``keeper/readings.py``）
+     - kernel、launch、回溯：这一台的用量读不出，看板上留着它上一次的读数。一直读不出只写一条，读出来过再坏才再写（:ref:`一台出错，只淹这一台`）
    * - ``kernel.interrupted``、``kernel.recycled``
      - INFO
      - kernel 对象的 ``interrupt``、``recycle``

@@ -1,20 +1,33 @@
-"""看板的读数：这一生的 cgroup 的工作集。起真实的守护者与 kernel。
+"""看板的读数：这一生的 cgroup 的工作集；一台读不出，只淹这一台。
 
-设计见 :ref:`看板：守护者去问，大家来看`。
+设计见 :ref:`看板：守护者去问，大家来看`与 :ref:`一台出错，只淹这一台`。
 
-前两条只有 cgroup 这条边界数得到：过继给 init 的进程不在 kernel 的进程树里；kernel 自己退出以后，那一生留下的进程还在
-它的 cgroup 里。第三条钉住口径：写文件留下的页缓存随时可以回收，不算这一份占的。
+前三条起真实的守护者与 kernel。前两条只有 cgroup 这条边界数得到：过继给 init 的进程不在 kernel 的进程树里；kernel 自己退出以后，
+那一生留下的进程还在它的 cgroup 里。第三条钉住口径：写文件留下的页缓存随时可以回收，不算这一份占的。
+后几条是读不出的时候（loommux#031）。
 """
 
+import logging
+import signal
+import subprocess
 import sys
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+import time
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import aclosing, asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from hypermorph import ObjectHandle
+import anyio
+import httpx
+import pytest
+from anyio.streams.buffered import BufferedByteReceiveStream
+from configs import config_dir
+from hypermorph import ObjectHandle, PythonClient
 
 import loommux
+from loommux.keeper.readings import Life, rounds
+from loommux.platforms.linux import keeper as linux
 
 # 看板读一轮的间隔。
 _ROUND_SECONDS = 0.1
@@ -92,3 +105,137 @@ async def test_page_cache_from_writing_a_file_does_not_count(tmp_path: Path, dae
         settled = await _row(board, lambda row: _read(row) and row["at"] > before["at"])
         settled = await _row(board, lambda row: _read(row) and row["at"] > settled["at"])
         assert settled["memory_mib"] < before["memory_mib"] + 100, (before, settled)
+
+
+@dataclass(eq=False)
+class _Answers:
+    """一生的边界的替身：每一轮照单子答一句，是异常就抛；单子说完以后一直答最后一句。"""
+
+    said: list[tuple[int, int] | Exception | None]
+
+    def reap(self) -> None: ...
+
+    def usage(self) -> tuple[int, int] | None:
+        answer = self.said.pop(0) if len(self.said) > 1 else self.said[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+async def test_a_kernel_that_cannot_be_read_misses_the_round_and_the_others_go_on(caplog: pytest.LogCaptureFixture) -> None:
+    """一台的读法抛异常，这一轮只少它一台；一直读不出只写一条，读出来过再坏才再写。异常是哪一种不问。"""
+
+    fine = (50 << 20, 1000)
+    broken = RuntimeError("读数坏了")
+    lives = {
+        "1": Life(1, _Answers([broken, broken, fine, OSError("又坏了"), None, broken, broken])),
+        "2": Life(3, _Answers([fine])),
+    }
+    seen: list[set[str]] = []
+    async with aclosing(rounds(lives, 0)) as source:
+        async for taken in source:
+            seen.append(set(taken.answers))
+            assert taken.answers["2"]["memory_mib"] == 50
+            if len(seen) == 7:
+                break
+    assert seen == [{"2"}, {"2"}, {"1", "2"}, {"2"}, {"2"}, {"2"}, {"2"}]
+    told = [record for record in caplog.records if getattr(record, "event", None) == "kernel.unread"]
+    assert [(record.levelno, record.fields) for record in told] == [(logging.WARNING, {"kernel": "1", "launch": 1})] * 3  # pyright: ignore[reportAttributeAccessIssue]
+    assert [str(record.exc_info and record.exc_info[1]) for record in told] == ["读数坏了", "又坏了", "读数坏了"]
+
+
+@contextmanager
+def _scope() -> Iterator[tuple[linux.Scope, Callable[[], None]]]:
+    """一个真的 scope，里面只有一个睡着的进程；交回它与“收走它”：进程死了，systemd 随后收走目录。"""
+
+    with subprocess.Popen([*linux.SCOPE, "sleep", "60"]) as sleeper:
+
+        def collect() -> None:
+            sleeper.kill()
+            sleeper.wait()
+            # 在同步的读写中间等 systemd 收走目录，没有可以等的事件。
+            _until(lambda: not scope.directory.exists())
+
+        try:
+            _until(lambda: linux.settled(sleeper.pid) is not None)
+            scope = linux.boundary_of(sleeper.pid)
+            yield scope, collect
+        finally:
+            sleeper.kill()
+
+
+def _until(check: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 20
+    while not check():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+@pytest.mark.integration
+def test_a_scope_collected_between_opening_and_reading_counts_as_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """打开以后 scope 才被收走，读与写报的是 ENODEV，不是 FileNotFoundError：都是“已经收走了”。"""
+
+    with _scope() as (scope, collect):
+
+        def read_late(path: Path) -> str:
+            with path.open() as file:
+                collect()
+                return file.read()
+
+        monkeypatch.setattr(Path, "read_text", read_late)
+        assert scope.usage() is None
+    with _scope() as (scope, collect):
+
+        def write_late(path: Path, text: str) -> None:
+            with path.open("w") as file:
+                collect()
+                file.write(text)
+
+        monkeypatch.undo()
+        monkeypatch.setattr(Path, "write_text", write_late)
+        scope.reap()
+
+
+def test_other_failures_of_the_cgroup_files_are_not_taken_for_gone(tmp_path: Path) -> None:
+    for file in ("memory.current", "cgroup.kill"):
+        (tmp_path / file).mkdir()
+    with pytest.raises(IsADirectoryError):
+        linux.Scope(tmp_path).usage()
+    with pytest.raises(IsADirectoryError):
+        linux.Scope(tmp_path).reap()
+
+
+# loommux serve，只是每一台的用量都读不出。
+_UNREADABLE = """
+import sys
+from loommux.cli import main
+from loommux.platforms.linux import keeper
+def usage(self): raise RuntimeError("读数坏了")
+keeper.Scope.usage = usage
+sys.exit(main(sys.argv[1:]))
+"""
+
+
+@pytest.mark.integration
+async def test_a_daemon_that_cannot_read_its_kernels_still_works_and_stops_on_request(tmp_path: Path) -> None:
+    """看板的来源不因一台坏掉：kernel 照常干活，守护者照请求停下、以 0 退出（原来以 1 退出，写成 crash）。"""
+
+    command = [sys.executable, "-c", _UNREADABLE, "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
+        assert server.stdout is not None and server.stderr is not None
+        errors = BufferedByteReceiveStream(server.stderr)
+        try:
+            with anyio.fail_after(50):
+                address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+                async with httpx.AsyncClient(trust_env=False) as http, PythonClient.remote(address, client=http) as client:
+                    build = await client.get(await (await client.get("daemon")).create("build"))
+                    assert (await loommux.wait(build, loommux.is_idle, timeout=40)).reason == "reached"
+                    said = (await errors.receive_until(b"kernel.unread", 1 << 20)).decode()
+                    assert (await loommux.cell(build, "print(6 * 7)", timeout=20)).output == "42\n"
+        finally:
+            if server.returncode is None:
+                server.send_signal(signal.SIGINT)
+            with anyio.fail_after(30):
+                code = await server.wait()
+        said += "".join([chunk.decode(errors="replace") async for chunk in errors])
+    assert code == 0 and " crash " not in said, said

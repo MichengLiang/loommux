@@ -9,6 +9,7 @@ kernel 的每一生放进 systemd 用户实例的一个新 scope：派生的进�
 from __future__ import annotations
 
 import contextlib
+import errno
 import faulthandler
 import os
 import signal
@@ -30,8 +31,11 @@ class Scope:
     def reap(self) -> None:
         """里面的进程全部收到 SIGKILL。scope 空了已经被 systemd 收走（目录不在）时什么都不做。"""
 
-        with contextlib.suppress(FileNotFoundError):
+        try:
             (self.directory / "cgroup.kill").write_text("1")
+        except OSError as error:
+            if not _collected(error):
+                raise
 
     def usage(self) -> tuple[int, int] | None:
         """此刻的（工作集字节数, CPU 累计微秒）；scope 已经被 systemd 收走时为 None。
@@ -44,9 +48,17 @@ class Scope:
             current = int((self.directory / "memory.current").read_text())
             memory = _fields((self.directory / "memory.stat").read_text())
             cpu = _fields((self.directory / "cpu.stat").read_text())
-        except FileNotFoundError:
+        except OSError as error:
+            if not _collected(error):
+                raise
             return None
         return max(current - memory["inactive_file"], 0), cpu["usage_usec"]
+
+
+def _collected(error: OSError) -> bool:
+    """读写 cgroup 的文件时出的这个错，说的是 scope 已经被 systemd 收走：打开时目录不在是 ENOENT；打开以后才被收走，读写是 ENODEV。"""
+
+    return error.errno in (errno.ENOENT, errno.ENODEV)
 
 
 def enclose(argv: Sequence[str], label: str) -> list[str]:
