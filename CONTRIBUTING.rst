@@ -124,7 +124,7 @@
 * 一份问题记录写 ``名字#编号``：``loommux#004``、``Hypermorph#112``；上游的讨论串写完整链接（工作台的订阅凭它找到引用处）。
 
 不写“design.rst 的‘在场’”这种自由文字：它不受检，标题一改就悄悄断了，图上也看不见它。写成 reST，门禁就查它：文档里的 ``:ref:`` 与
-``:doc:`` 由文章检查查，docstring 里的由 ``docparts check`` 文档车道的 ``docstrings`` 一步在 quire 的图上查，都要恰好对上一处。
+``:doc:`` 由文章检查查，docstring 与注释里的也是，都在 quire 的图上查，要恰好对上一处。
 
 页面工程的 TypeScript 不在图上，只能写文字：注释指向文档时写路径加标题，``docs/explanation/recycling.rst 的“最后操作与回收”``
 （标题写全文，或冒号前的那一段），``scripts/page_comments.py`` 核对文件在、标题对得上，``just check`` 每次都跑它；改了标题想当场知道，单独跑
