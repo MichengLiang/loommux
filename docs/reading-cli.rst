@@ -25,7 +25,7 @@
    :placement: sibling
 
 .. include-section:: how-to/kernel-side.rst
-   :target: 把一段文字原样交给函数：heredoc
+   :target: 把一段文字原样当作一个值：heredoc
    :placement: sibling
 
 .. include-section:: how-to/kernel-side.rst

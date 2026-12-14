@@ -18,9 +18,22 @@
 图画在眼前
    ``display()`` 即可看图：PNG、JPEG、WebP、单帧 GIF。看哪一块、多大，在 kernel 里裁好、缩好再 ``display``。
 往 Python 里贴一大段别的文字
-   补丁、脚本、文件内容写成 heredoc：``shellwork.run(<<BASH, cwd=here)``，正文从下一行起，到单独一行的 ``BASH`` 为止。它是一个普通的 ``str``，
-   引号与反斜杠都不用转义，后面接着写 Python。正文不展开，``<<BASH`` 与 ``<<'BASH'`` 相同：``$HOME`` 原样交给 bash；要填进 Python 的值，
-   接 ``.replace()``。``%%bash`` 这类 cell magic 独占一格；同一格里还要接着做事，就写 heredoc。
+   用 heredoc：这台 IPython 给 Python 加的写法，手感同 Ruby。``<<名字`` 就是一个普通的 ``str``，正文从下一行起，到单独一行的同一个名字为止，
+   引号与反斜杠都不用转义。表达式里该写一个值的地方都能写，赋值、交给哪个函数都行，后面接着写 Python::
+
+       信 = <<TPL.replace("{名}", name)
+       你好，{名}
+       TPL
+       (here / "a.py").write_text(<<PY)
+       print("a")
+       PY
+       shellwork.run(<<BASH, cwd=here)
+       wc -l *.py
+       BASH
+
+   与 Ruby 不同的两处：正文从不展开，``<<BASH`` 与 ``<<'BASH'`` 相同，``$HOME`` 原样交给 bash；没有 ``<<-`` 与 ``<<~``，收尾顶格写，正文一字不动，
+   收尾与开头那一行对齐，正文去掉同样的缩进。``%%bash``、``%%writefile`` 这类 cell magic 独占一格；同一格里还要接着做事，就写 heredoc。
+   只在格子里有，``.py`` 文件里没有。
 另开一个终端跑长活
    登记成监视（kernel 里的 ``watches``）：格子只负责启动，主壳空出来接着用；等待在 kernel 外面。登记它的那一格像普通的
    格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时约个
