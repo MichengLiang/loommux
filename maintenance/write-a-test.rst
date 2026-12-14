@@ -100,7 +100,7 @@
    cd tmp/broken                                    # 改坏这里的 src/，再跑；看完删掉 tmp/broken
    PYTHONPATH=$PWD/src ../../../../.venv/bin/python -m pytest tests/in_kernel/test_watches.py
 
-提交前跑 ``just check``。
+提交之前跑完你动过的那几家（``just t tests/keeper``）；交付前再跑 ``just check``，整个验收一遍。
 
 ## 红了怎么办
 

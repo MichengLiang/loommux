@@ -82,7 +82,7 @@
 
    %run /home/t103o/workbench/projects/loommux/maintenance/workbench.ipy
 
-它重建路径、命令对象、受检提交（门禁是 ``just check``）与上游订阅。订阅的是 loommux 还在等的上游讨论串：修好以后这里有
+它重建路径、命令对象与上游订阅。订阅的是 loommux 还在等的上游讨论串：修好以后这里有
 东西要删或要改的那几个，每一条为什么在等写在配方里。哪一个有了动静，单元格末尾提醒一行，并指到引用它的地方，所以文档与
 代码里引用上游写完整链接。
 
@@ -97,8 +97,9 @@
    just test      # 全部测试，8 个 worker，不量覆盖率；参数原样交给 pytest
    just stress    # 偶发时、改了并发与收尾的代码时：只给两个核跑全量
    just mutate    # 怀疑测试不管用时、大批搬动测试的前后：往纯逻辑里埋错，列出没有一条测试认得出的；给名字只埋那几块，just mutate keeper.selection
-   just check     # 门禁：docparts check（代码、测试、地图、文章、文章里的例子、源码包；输入没变时只报一行）
-                  # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、副本的离线核对、起真守护进程的浏览器冒烟
+   just check     # 门禁，交付前跑：docparts check（代码、测试、地图、文章、文章里的例子、源码包），核对页面注释指着的那几节，
+                  # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、副本的离线核对、起真守护进程的浏览器冒烟。
+                  # 动了什么就重新验什么，没变的沿用上一次的通过；just check --force 全部重跑
    just map       # 改了源码以后重算 docs/map.rst
    just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
    just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
@@ -126,7 +127,8 @@
 ``:doc:`` 由文章检查查，docstring 里的由 ``docparts check`` 文档车道的 ``docstrings`` 一步在 quire 的图上查，都要恰好对上一处。
 
 页面工程的 TypeScript 不在图上，只能写文字：注释指向文档时写路径加标题，``docs/explanation/recycling.rst 的“最后操作与回收”``
-（标题写全文，或冒号前的那一段），``tests/repository/test_organization.py`` 核对文件在、标题对得上，文章搬家或改标题时当场报出来。
+（标题写全文，或冒号前的那一段），``scripts/page_comments.py`` 核对文件在、标题对得上，``just check`` 每次都跑它；改了标题想当场知道，单独跑
+``python scripts/page_comments.py``，不到一秒。
 ``components/live/`` 是从 Hypermorph 的 registry 拷来的，那里的路径指 Hypermorph 的文档，不在此列。终端的帮助取自 docstring，
 原样印出，reST 本来就是给人读的标记，角色与字面量照样读得懂：对象命令（``oneshot.json``）照 Hypermorph 的“说明有结构：切一次，
 原样交出”取用，参数投成了选项，字段切走；``cell``、``look``、``wait`` 与程序的帮助（``help.json``）是 docstring 整段，字段在内，
@@ -282,9 +284,10 @@ spec 的每一节是一份承诺，每一份都有测试指着它，或指着它
 
 ## 提交
 
-一个工作包一个提交，经工作台配方里的受检提交，门禁随提交跑。提交只含可以明确归属这一包的路径（``git commit --only -- <路径>``，
+一个工作包一个提交。提交是给这份改动一个号，别人才指得着它；它站不站得住，是交付前 ``just check`` 回答的事（:ref:`谁在什么时候要测试的回答`）。所以提交不等
+门禁：改了什么、可能碰坏什么，动手的人最清楚，跑答得出它的那几条。收桌、推送、发布之前，整个验收一遍。提交只含可以明确归属这一包的路径（``git commit --only -- <路径>``，
 新文件先跟踪）。标题概括动作与对象；正文写触发它的使用过程或失败、采用的设计与它依赖的条件、同步了哪些调用方与文档、实际跑了
-哪些验证与结果。
+哪些验证与结果，没跑的也写明。
 
 一个工作包完成时确认：
 
@@ -344,7 +347,7 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
 #. ``pyproject.toml`` 的 ``version`` 改成要发的版本；``CHANGELOG.md`` 加 ``## [<版本>] - <日期>`` 一节，写对用的人的变化，末尾的比较链接
    跟上。没有这一节，建 GitHub Release 的那一步停下。
 #. workbench 根 ``uv lock``：版本变了，锁跟着变；在根仓库单独提交 ``uv.lock``（``git commit --only -- uv.lock``）。
-#. 受检提交（``just check``），推 main，等这次 run 绿。
+#. 提交，``just check`` 全绿以后推 main，等这次 run 绿。
 #. CI 上没有 Linux（GitHub 的 ubuntu 机器不一定有 systemd 用户实例）：把这次 run 的 ``dist`` 取下来（``gh run download <run> -n dist``），
    在工作台之外的全新环境里装（``uv venv``、``uv pip install --python <那个环境> dist/*.whl``），``loommux serve``、``loommux daemon create``、
    ``loommux cell`` 交一格。

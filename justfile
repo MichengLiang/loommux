@@ -67,13 +67,16 @@ serve *args: web
 web: _web-deps
     cd {{web_dir}} && pnpm build
 
-# 门禁（提交一包、收桌前）：docparts check 分车道同时跑代码（ruff、格式、basedpyright、complexipy）、测试（8 个 worker 与覆盖率，
-# 参数在 pyproject 的 [tool.docparts] pytest）、地图与文章、文章里的例子、源码包，并核对地图与阅读文档仍与源一致；输入没变时只报
-# 一行、不重跑。它从 workbench 根运行，用的是工作区共享的环境。
-# 再跑页面工程的检查：类型、lint、格式、查重、无用代码、壳与组件副本的离线核对，与起真守护进程的浏览器冒烟。
-check: _web-deps
-    cd {{justfile_directory()}}/../.. && uv run --package loommux docparts check {{justfile_directory()}}
-    cd {{web_dir}} && pnpm check
+# 门禁，交付前跑（收桌、推送、发布）；提交时自己挑相关的几条（docs/explanation/testing.rst 的时刻表）。动了什么就重新验什么，没变的沿用
+# 上一次的通过，写明是几时的；--force 全部重跑。
+# 先是 docparts check，分车道同时跑代码（ruff、格式、basedpyright、complexipy）、测试（8 个 worker 与覆盖率，参数在 pyproject 的
+# [tool.docparts] pytest）、地图与文章、文章里的例子、源码包；再核对页面注释指着的那几节还在；最后是页面工程的检查：类型、lint、格式、查重、
+# 无用代码、壳与组件副本的离线核对，与起真守护进程的浏览器冒烟，所以 Python 源码也是它的条件。
+# 先后跑，不同时：页面的 vite build 写 src/loommux/browser，源码包正读 src。
+check *args: _web-deps
+    uv run --package loommux docparts check . {{ args }}
+    {{ python }} scripts/page_comments.py
+    uv run --package loommux docparts once 页面 {{ args }} --unread docs --unread tests --unread story --unread maintenance --unread spikes --unread .github --unread CONTRIBUTING.rst --unread CHANGELOG.md -- pnpm -C {{ web_dir }} check
 
 # 改了领域类或 cell、look、wait、serve 的 docstring 以后重写命令行随包的两份生成物（测试核对它们与源码一致）
 terminal:

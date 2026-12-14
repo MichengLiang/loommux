@@ -323,6 +323,9 @@ pytest_add_cli_args = [
 # docparts - 门禁
 # ========================================
 [tool.docparts]
+# 测试不读的：它们变了，测试沿用上一次的通过（docs/explanation/testing.rst 的“通过各记各的”）。没写的都算读，拿不准就不写；写错了，读到它的那条
+# 测试当场失败。子进程里读的钩子看不见，改了这一行用 strace 核对一次（docparts 的 build-and-check.rst 的“说出测试不读什么”）。
+tests-unread = ["docs", "maintenance", "spikes", ".github", "CONTRIBUTING.rst", "CHANGELOG.md", "justfile"]
 # 门禁专用的 pytest 参数，只有 docparts check 的测试车道读（docs/explanation/testing.rst 的“门禁”）：8 个 worker 跑全量，
 # 覆盖率照 [tool.coverage.run] 量（含 kernel 里的代码），门槛 94：2026-12-01 实测 95.5%～96.2%，SIGKILL 前最后一段
 # 写不下的那几行会浮动，留一个多点。平时的 pytest 不背它们：只跑一个文件不必并行，也不必量覆盖率。

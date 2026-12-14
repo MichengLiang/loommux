@@ -18,7 +18,7 @@ import agora
 git = local["git"].with_cwd(kw)
 just = local["just"].with_cwd(kw)
 
-# 提交用桌子的 await 桌.commit(路径, 说明, done=编号)。它不跑检查：先自己跑 just check，绿了再按。
+# 提交用桌子的 await 桌.commit(路径, 说明, done=编号)。它不跑检查：先自己挑相关的几条跑过再按，交付前跑 just check。
 
 # 上游订阅：只收还在等、修好以后这里有东西要删或要改的（.aktant/notifications/docs/upstream.md）。有动静时单元格末尾说
 # 一行，并指到这个项目里引用这个链接的地方，所以文档与代码里引用上游写完整链接。对外的事用小亮的 GitHub 账号，他授权过。
