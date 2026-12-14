@@ -25,7 +25,7 @@ Agent、只有 Bash 的 Agent 与终端前的人、经 MCP 的 Agent。用法是
        照样反射得到
      - 细节放在对象上，说明只做入口（loommux 0.4 的工具说明也这样：``loommux?``、``help(loommux)``，提交 941d81d）
    * - 每扇门交进去的格子都在 loommux 的 kernel 里跑，kernel 里有 ``loommux`` 的 Python 接口与 ``Kernels``：
-       ``tests/test_kernels.py`` 的 ``test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it`` 交进 kernel 的那一格里写着
+       ``tests/in_kernel/test_kernels.py`` 的 ``test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it`` 交进 kernel 的那一格里写着
        ``Kernels.create``、``loommux.wait(b, loommux.is_idle)``、``loommux.cell(b, ...)``。终端与 MCP 的命令是从外面
        进门的路
      - 正文里 Python 的写法（句柄、``until``、``on``，``:param``、``:returns``、``:raises``）对每扇门都用得上：读的人在格子里

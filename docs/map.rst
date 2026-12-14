@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, test_segments.py, test_environment.py, test_groups.py, test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, cells.py, keepers.py, test_cli.py, test_door.py, test_entry.py, test_heredoc.py, test_history_outputs.py, test_history_page.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_lifeline.py, tests/test_logs.py, test_look.py, test_mcp.py, tests/test_notices.py, test_organization.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py
+   :R: ← tools.py, test_segments.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, cells.py, keepers.py, test_cli.py, test_door.py, test_entry.py, test_history_page.py, test_mcp.py, test_organization.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -64,7 +64,7 @@
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
    :A: CellRunning, CellOutput, CellFinished, CellMoved, WatchStarted, WatchOutput, WatchMoved, WatchFinished, WatchReminded, WatchCancelling, Notice, WorkingDirectory
    :R: → segments.py
-   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_translator.py, test_board.py, test_commands.py, test_history.py, test_letters.py, test_lives.py, keeper/test_logs.py, keeper/test_notices.py, test_recycling.py, test_slots.py, test_watch_slots.py, test_delivered.py, test_recalled.py, seams/test_waiting.py, puppets.py
+   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_translator.py, test_board.py, test_commands.py, keeper/test_history.py, test_letters.py, test_lives.py, keeper/test_logs.py, keeper/test_notices.py, test_recycling.py, test_slots.py, test_watch_slots.py, test_delivered.py, test_recalled.py, seams/test_waiting.py, puppets.py
    :S: ``-``
 
 ``names.py`` [T]
@@ -92,7 +92,7 @@
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
    :R: → ``-``
-   :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, test_letters.py, keeper/test_notices.py, test_lamps.py, test_page.py, tests/test_logs.py
+   :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, in_kernel/test_logs.py, test_letters.py, keeper/test_notices.py, test_lamps.py, test_page.py
    :S: ``-``
 
 ``contract/header.py`` [M]
@@ -203,7 +203,7 @@
    :F: kernel 里：化掉格子头，并在写错时说出怎样写（语法在 :mod:`loommux.contract.header`）。
    :A: dissolve, load_ipython_extension
    :R: → contract/header.py
-   :R: ← tests/test_header.py, test_heredoc.py
+   :R: ← in_kernel/test_header.py, test_heredoc.py
    :S: ``-``
 
 ``interrupt.py`` [T]
@@ -231,7 +231,7 @@
    :F: kernel 里：loommux 自己的记录写成 JSON 一行，经守护者给的专用管道汇进守护者那一条流。
    :A: OWN, load_ipython_extension
    :R: → contract/logs.py, names.py, platforms/in_kernel.py
-   :R: ← tests/test_logs.py
+   :R: ← in_kernel/test_logs.py
    :S: ``-``
 
 ``reply.py`` [S]
@@ -621,27 +621,6 @@
    :R: ← ``-``
    :S: ``-``
 
-``tests/test_header.py`` [T]
-   :F: 格子头：语法、kernel 里的转换（:ref:`loommux 规格::格子头`）。
-   :A: ``-``
-   :R: → in_kernel/header.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_heredoc.py`` [S]
-   :F: heredoc：``f(<<PATCH)`` 把下面一段文字原样当作一个 ``str``。
-   :A: ``-``
-   :R: → loommux/, in_kernel/header.py, heredoc.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_history_outputs.py`` [S]
-   :F: kernel 里的记录器（``loommux.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
-   :A: ``-``
-   :R: → loommux/
-   :R: ← ``-``
-   :S: ``-``
-
 ``test_history_page.py`` [S]
    :F: 历史里一格的那一页（:ref:`每一格的状态与时刻：覆盖之前留下`）：下一格交进来以后画出的，与当时交到 Agent 眼前的逐字相同。
    :A: ``-``
@@ -649,45 +628,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_interrupt.py`` [S]
-   :F: 中断只打前台（:ref:`中断只打前台`），落在开头钩子里的也算（:ref:`落在开头钩子里的中断`）：起真实的守护者与 kernel。
-   :A: ``-``
-   :R: → loommux/
-   :R: ← ``-``
-   :S: ``-``
-
-``test_kernels.py`` [M]
-   :F: kernel 里的 Kernels（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）：连回守护者，管别的 kernel。
-   :A: ``-``
-   :R: → loommux/, kernels.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_life_history.py`` [S]
-   :F: 每一生一个历史库（:ref:`这一生的历史`）：kernel 的输入写进这一生自己的库，这一生结束时删掉。
-   :A: ``-``
-   :R: → loommux/
-   :R: ← ``-``
-   :S: ``-``
-
-``test_lifeline.py`` [S]
-   :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
-   :A: ``-``
-   :R: → loommux/, linux/keeper.py
-   :R: ← ``-``
-   :S: ``-``
-
 ``tests/test_logs.py`` [M]
    :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
    :A: ``-``
-   :R: → loommux/, serving.py, delivery.py, in_kernel/logs.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_look.py`` [S]
-   :F: 看一眼（:ref:`看一眼：不走格子的一扇门`）：起真实的守护者与 kernel。
-   :A: ``-``
-   :R: → loommux/
+   :R: → serving.py
    :R: ← ``-``
    :S: ``-``
 
@@ -698,13 +642,6 @@
    :R: ← ``-``
    :S: ``-``
 
-``tests/test_notices.py`` [S]
-   :F: 环境的话从哪里来（:ref:`环境的话：信封、上界与来源`）：起真实的守护者与 kernel。
-   :A: ``-``
-   :R: → loommux/
-   :R: ← ``-``
-   :S: ``-``
-
 ``test_organization.py`` [S]
    :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
    :A: ``-``
@@ -712,24 +649,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_outputs.py`` [T]
-   :F: ``Outputs``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
-   :A: ``-``
-   :R: → loommux/
-   :R: ← ``-``
-   :S: ``-``
-
 ``test_package.py`` [T]
    :F: 包的公开名字：导入子模块不改变它们指的东西。
    :A: ``-``
    :R: → ``-``
-   :R: ← ``-``
-   :S: ``-``
-
-``test_pager.py`` [T]
-   :F: ``obj?`` 与 ``obj??`` 的说明交到那一页（loommux#014）：起真实的守护者与 kernel。
-   :A: ``-``
-   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
@@ -747,13 +670,6 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_reply.py`` [S]
-   :F: 回执一定发出（:ref:`回执一定发出`）：起真实的守护者与 kernel。
-   :A: ``-``
-   :R: → loommux/, reply.py, interrupt.py
-   :R: ← ``-``
-   :S: ``-``
-
 ``test_story.py`` [T]
    :F: 旅程进门禁：子进程跑 story/journey.py（与 just story 同一个入口），每一幕带断言，非零退出就把它说的交出来。
    :A: ``-``
@@ -761,31 +677,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_underscore.py`` [S]
-   :F: kernel 里：不进历史的执行只显示值，不记下它（:ref:`看一眼：不走格子的一扇门`）。
-   :A: ``-``
-   :R: → underscore.py
-   :R: ← ``-``
-   :S: ``-``
-
 ``test_vendor.py`` [T]
    :F: 运行时副本（``vendor/``）：与账本逐一相符，副本之间的导入落在副本里，git 不忽略其中任何一个文件。
    :A: ``-``
    :R: → ``-``
-   :R: ← ``-``
-   :S: ``-``
-
-``test_verbatim.py`` [T]
-   :F: 交来的源码原样执行：IPython 的会话提示符剥离不改写 cell magic 的正文与字符串。
-   :A: ``-``
-   :R: → loommux/
-   :R: ← ``-``
-   :S: ``-``
-
-``test_watches.py`` [S]
-   :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
-   :A: ``-``
-   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
@@ -847,6 +742,120 @@
    :R: ← ``-``
    :S: ``-``
 
+## tests/in_kernel
+
+``in_kernel/conftest.py`` [T]
+   :F: kernel 里这一家（``src/loommux/in_kernel``）：使用者写格子时碰得到的，与替它记录、收尾的那些扩展。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``in_kernel/test_header.py`` [T]
+   :F: kernel 里怎样化掉格子头：换成一个空行，行号不变，下一行的 cell magic 照常开头（:ref:`loommux 规格::格子头`）。
+   :A: ``-``
+   :R: → in_kernel/header.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_heredoc.py`` [S]
+   :F: heredoc：``f(<<PATCH)`` 把下面一段文字原样当作一个 ``str``。
+   :A: ``-``
+   :R: → loommux/, in_kernel/header.py, heredoc.py
+   :R: ← ``-``
+   :S: ``-``
+
+``in_kernel/test_history.py`` [S]
+   :F: kernel 里的记录器（``loommux.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_interrupt.py`` [S]
+   :F: 中断只打前台（:ref:`中断只打前台`），落在开头钩子里的也算（:ref:`落在开头钩子里的中断`）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_kernels.py`` [M]
+   :F: kernel 里的 Kernels（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）：连回守护者，管别的 kernel。
+   :A: ``-``
+   :R: → loommux/, kernels.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_life_history.py`` [S]
+   :F: 每一生一个历史库（:ref:`这一生的历史`）：kernel 的输入写进这一生自己的库，这一生结束时删掉。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``in_kernel/test_logs.py`` [S]
+   :F: kernel 这一侧的日志：经一根管道交给守护者，管道满了、断了都不碍使用者的事（:doc:`/explanation/logs`）。
+   :A: ``-``
+   :R: → loommux/, delivery.py, in_kernel/logs.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_look.py`` [S]
+   :F: 看一眼（:ref:`看一眼：不走格子的一扇门`）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``in_kernel/test_notices.py`` [S]
+   :F: 环境的话从哪里来（:ref:`环境的话：信封、上界与来源`）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_outputs.py`` [T]
+   :F: ``Outputs``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_pager.py`` [T]
+   :F: ``obj?`` 与 ``obj??`` 的说明交到那一页（loommux#014）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_reply.py`` [S]
+   :F: 回执一定发出（:ref:`回执一定发出`）：起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → loommux/, reply.py, interrupt.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_underscore.py`` [S]
+   :F: kernel 里：不进历史的执行只显示值，不记下它（:ref:`看一眼：不走格子的一扇门`）。
+   :A: ``-``
+   :R: → underscore.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_verbatim.py`` [T]
+   :F: 交来的源码原样执行：IPython 的会话提示符剥离不改写 cell magic 的正文与字符串。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_watches.py`` [S]
+   :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
 ## tests/keeper
 
 ``keeper/conftest.py`` [T]
@@ -884,7 +893,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_history.py`` [M]
+``keeper/test_history.py`` [M]
    :F: kernel 对象的只读命令 ``history`` 与 ``contents``：翻这一生的历史（:ref:`历史`）。
    :A: ``-``
    :R: → loommux/, events.py
@@ -1058,6 +1067,22 @@
    :F: 等待的四种醒法，与说法冲突时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
    :R: → waiting.py, page.py
+   :R: ← ``-``
+   :S: ``-``
+
+## tests/platforms
+
+``platforms/conftest.py`` [T]
+   :F: 平台这一家（``src/loommux/platforms``）：只认操作系统的那一层，现在是守夜人等守护者退出、收掉这一生。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_lifeline.py`` [S]
+   :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
+   :A: ``-``
+   :R: → loommux/, linux/keeper.py
    :R: ← ``-``
    :S: ``-``
 

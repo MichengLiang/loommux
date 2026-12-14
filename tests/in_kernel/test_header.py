@@ -1,4 +1,7 @@
-"""格子头：语法、kernel 里的转换（:ref:`loommux 规格::格子头`）。"""
+"""kernel 里怎样化掉格子头：换成一个空行，行号不变，下一行的 cell magic 照常开头（:ref:`loommux 规格::格子头`）。
+
+语法在 ``tests/contract/test_header.py``。
+"""
 
 import pytest
 

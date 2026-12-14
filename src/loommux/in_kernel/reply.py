@@ -97,7 +97,7 @@ class _Closing:
                 "payload": [],
             }
             # constraint: 补发时现取 session.send，不用加载时的那一个：history 扩展晚于本扩展加载，在 session.send 外又包一层， @7ede3e5c
-            # 记录器靠它认出一格收尾；绕过它，这一格的输出永远不写进这一生的历史（tests/test_reply.py 核对守护者那边的历史）。
+            # 记录器靠它认出一格收尾；绕过它，这一格的输出永远不写进这一生的历史（tests/in_kernel/test_reply.py 核对守护者那边的历史）。
             # metadata 不用 finish_metadata：它可能正是冲出来的那一处。
             kernel = self._shell.kernel
             kernel.session.send(stream, "execute_reply", reply, parent, metadata=kernel.init_metadata(parent), ident=ident)
