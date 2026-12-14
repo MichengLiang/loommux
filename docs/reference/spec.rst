@@ -1217,8 +1217,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
      ⚠ 环境的话越过上界：「训练进度」在这一格说了 9,012 token，上界 8,192（登记时给的）；它在这一格说的话没有留下。
      说话的地方：
-       File "/home/t103o/workbench/.aktant/vitals_ipython/api.py", line 245, in _say
-       File "/home/t103o/workbench/.aktant/vitals_ipython/api.py", line 439, in _after_cell
+       File "/home/t103o/workbench/.aktant/vitals/vitals/_vitals.py", line 314, in _say
+       File "/home/t103o/workbench/.aktant/vitals/vitals/_vitals.py", line 196, in _see_machine
      登记的地方：
        File "/home/t103o/work/train.py", line 12, in <module>
 

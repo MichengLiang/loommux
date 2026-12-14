@@ -328,10 +328,10 @@ pytest_add_cli_args = [
 # 写不下的那几行会浮动，留一个多点。平时的 pytest 不背它们：只跑一个文件不必并行，也不必量覆盖率。
 # 不判时间预算（no:fail-slow）：用时随机器忙不忙而变，门禁的结论只取决于被测的树；预算在 just t 里判。
 pytest = ["-p", "no:fail-slow", "-n", "8", "--dist", "worksteal", "--cov", "--cov-report=term-missing", "--cov-fail-under=94"]
-# 门禁的指纹要算上的项目外目录：旅程（tests/journeys/test_story.py 跑它）把体征当开机文件装进每个 kernel，体征又导入 notifications 与
-# shellwork；它们改了，同一棵树的旅程也可能变（docs/explanation/testing.rst 的“门禁”）。体征按路径装载，它再导入谁，锁里看不出来，
+# 门禁的指纹要算上的项目外目录：旅程（tests/journeys/test_story.py 跑它）用工作台的开机文件把体征装进每个 kernel：
+# 开机文件经 toolsmith 的装载器取它，体征又导入 notifications 与 shellwork；它们改了，同一棵树的旅程也可能变（docs/explanation/testing.rst 的“门禁”）。体征按路径装载，它再导入谁，锁里看不出来，
 # 所以写在这里；体征多导入一样工作区里的东西时，这里跟着加。
-inputs = ["../../.aktant/vitals_ipython", "../../.aktant/notifications", "../shellwork"]
+inputs = ["../../.loommux/startup", "../../.aktant/toolsmith", "../../.aktant/vitals", "../../.aktant/notifications", "../shellwork"]
 # docs/ 以外的文章：贡献指南在项目根（与 Hypermorph 一样），“写一条测试”在 maintenance/，照样受文章检查、进名表、跑例子（贡献指南的图查询
 # 就是例子，“写一条测试”的例子取自 tests/ 的实物）。
 articles = ["CONTRIBUTING.rst", "maintenance/write-a-test.rst"]

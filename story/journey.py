@@ -29,8 +29,8 @@ from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Work
 import loommux
 
 ENVIRONMENT = Path(__file__).with_name("environment.ipy")
-# 体征：workbench 里每个 kernel 的环境（.aktant/vitals_ipython），越线时经 notice 说话，每 every 个格子报一次平安。
-VITALS = Path("/home/t103o/workbench/.aktant/vitals_ipython/api.py")
+# 体征：workbench 里每个 kernel 的环境（.aktant/vitals，由开机文件装载），越线时经 notice 说话，每 every 个格子报一次平安。
+VITALS = Path("/home/t103o/workbench/.loommux/startup/00-vitals.ipy")
 
 
 def config_dir(root: Path, *startup: Path) -> Path:

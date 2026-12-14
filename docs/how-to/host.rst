@@ -34,7 +34,7 @@ Hypermorph 的检查器，``POST /kernels/{kernel}/cell``、``/look`` 与 ``/wai
 
 .. code-block:: python
 
-   await bench.enter(partial(loommux.daemon, url=door.address, startup=["/home/t103o/workbench/.aktant/vitals_ipython/api.py"]))
+   await bench.enter(partial(loommux.daemon, url=door.address, startup=["/home/t103o/workbench/.loommux/startup/00-vitals.ipy"]))
 
 ## 领一个 kernel
 

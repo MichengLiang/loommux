@@ -20,7 +20,7 @@ kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎�
      - kernel 进程自己退出（崩溃、被内核杀掉、``os._exit``）能被当场发现，不必轮询
    * - jupyter_client 的心跳通道是一条线程：``stop()`` 落在它第一次建 socket 的途中时，线程把 ``_running`` 改回 True、空转重建 socket，撞满 1023 个以线程异常退出（loommux#007，实测；https://github.com/jupyter/jupyter_client/issues/1167）；客户端由 manager 建时，问死活问的是 manager 的进程，不看心跳
      - 不起心跳通道（``start_channels(hb=False)``）：死活由读者、一生的 cgroup 与守夜人看
-   * - IPython 支持开机执行文件（``exec_files``），重启后会再执行一遍；workbench 的体征（``.aktant/vitals_ipython``）就是这样成为每个 kernel 里的环境的
+   * - IPython 支持开机执行文件（``exec_files``），重启后会再执行一遍；workbench 的体征（``.aktant/vitals``）就是这样成为每个 kernel 里的环境的
      - 环境由开机文件提供，守护者只负责把文件交给每个 kernel
    * - 进程组、会话、父子关系，派生出的进程都换得掉（``start_new_session``、``setsid``、双重 fork 以后过继给 init）；cgroup 由子进程继承，没有特权出不去，cgroup v2 的 ``cgroup.kill`` 一次收掉其中全部进程。实测 jupyter_client 关 kernel（对进程组 SIGKILL）以后，这三种派生的进程都还活着
      - kernel 的每一生占一个 cgroup；这一生结束时对它写 ``cgroup.kill``
