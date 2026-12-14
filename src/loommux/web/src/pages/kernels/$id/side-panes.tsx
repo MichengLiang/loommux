@@ -5,7 +5,7 @@ import { replaceOnClick } from '@/shell/use-hash-route'
 
 import { Card } from './card'
 import { CellView } from './cell-view'
-import { Original } from './output'
+import { CopyOutput, Original } from './output'
 import { addressOf } from './place'
 import { StatusMark } from './status-mark'
 import { Took } from './took'
@@ -55,6 +55,7 @@ export function WatchPane({
       </Empty>
     )
   const running = isRunning(watch.status)
+  const parts = segmentsOf(watch.output)
   return (
     <section key={name} aria-label={`监视 ${name}`} className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex h-7 shrink-0 items-center gap-4 text-sm">
@@ -70,12 +71,8 @@ export function WatchPane({
           </span>
         )}
       </div>
-      <Card title="输出" fill>
-        <Original
-          parts={segmentsOf(watch.output)}
-          running={running}
-          empty={running ? '还没有写出内容' : '没有输出'}
-        />
+      <Card title="输出" fill aside={<CopyOutput parts={parts} />}>
+        <Original parts={parts} running={running} empty={running ? '还没有写出内容' : '没有输出'} />
       </Card>
     </section>
   )

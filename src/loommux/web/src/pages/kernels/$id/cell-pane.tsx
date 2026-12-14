@@ -97,7 +97,7 @@ export function CellPane({
   const { cell, page } = drawn
   return (
     <CellView
-      // 换一格从头读：滚到哪里、展开了几段，都不带过去。认票号：排队的还没有格子号，开始执行以后仍是它。
+      // 换一格从头读：滚到哪里、选中了什么，都不带过去。认票号：排队的还没有格子号，开始执行以后仍是它。
       key={cell.ticket ?? cell.number}
       heading={`In [${cell.number ?? ' '}]`}
       cell={cell}

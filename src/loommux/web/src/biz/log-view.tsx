@@ -96,6 +96,21 @@ function useTail(
 }
 
 /**
+ * 浏览器按这几个键是一路滚过去；路上每量准一行，virtualizer 都要改一次滚动位置，那一趟就断在半路，翻不足一屏、到不了头。所以
+ * 换成一步到位。交回这个键归不归它管。
+ */
+function scrollByKey(virtualizer: ReturnType<typeof useTail>, key: string, height: number) {
+  // 上一屏的末尾留一点在眼前，接得上；八分之七是浏览器自己的翻法。
+  const page = (height * 7) / 8
+  if (key === 'Home') virtualizer.scrollToOffset(0)
+  else if (key === 'End') virtualizer.scrollToEnd()
+  else if (key === 'PageUp') virtualizer.scrollBy(-page)
+  else if (key === 'PageDown') virtualizer.scrollBy(page)
+  else return false
+  return true
+}
+
+/**
  * 不断增长的输出在里面滚的那一块（showhouse 的 02 号书《不断增长的输出》）：只画看得见的几十行，多长都一样快；停在底部时
  * 跟着新内容走，往上翻了就停住；离开底部时，右下角浮出“回到底部”。
  *
@@ -104,6 +119,7 @@ function useTail(
 export function LogView({
   label,
   count,
+  text,
   from = 'end',
   className,
   children,
@@ -112,6 +128,8 @@ export function LogView({
   label: string
   /** 一共多少行。 */
   count: number
+  /** 全文，不带颜色；全选再复制时用。 */
+  text: () => string
   /** 从哪一头读起。end：打开就在最新一行，接着跟，给还在长的。start：从第一行读起，不跟，也没有“回到底部”，给写完了的。 */
   from?: 'start' | 'end'
   className?: string
@@ -123,19 +141,26 @@ export function LogView({
 
   return (
     <div className={cn('relative flex min-h-0 flex-col', className)}>
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 滚得动的一块，浏览器本来就认这两个键，这里只换走法。 */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 滚得动的一块，浏览器本来就认这几个键，这里只换走法。 */}
       <section
         ref={scrollRef}
         data-slot="log"
         aria-label={label}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 里面多半没有可聚焦的东西，不聚焦这一块，只用键盘的人滚不动它。
         tabIndex={0}
-        // 浏览器按这两个键是一路滚过去；路上每量准一行，virtualizer 都要改一次滚动位置，那一趟就断在半路。
         onKeyDown={(event) => {
-          if (event.target !== event.currentTarget || event.shiftKey || event.altKey) return
-          if (event.key === 'Home') virtualizer.scrollToOffset(0)
-          else if (event.key === 'End') virtualizer.scrollToEnd()
-          else return
+          const { currentTarget: node, key, ctrlKey, metaKey } = event
+          if (event.target !== node || event.shiftKey || event.altKey) return
+          // 只选这一块，不选整页。选的是装着各行的那一层，以后滚到的行也算选中。
+          if (key === 'a' && (ctrlKey || metaKey)) document.getSelection()!.selectAllChildren(node)
+          else if (!scrollByKey(virtualizer, key, node.clientHeight)) return
+          event.preventDefault()
+        }}
+        // 整块都选中了，复制的就是全文，不是画着的那几十行。拖着选的，两头落在字上；落在这一块本身的只有全选。
+        onCopy={(event) => {
+          const { anchorNode, focusNode } = document.getSelection()!
+          if (anchorNode !== event.currentTarget || focusNode !== event.currentTarget) return
+          event.clipboardData.setData('text/plain', text())
           event.preventDefault()
         }}
         // 眼前的行由 virtualizer 留在原处，浏览器再挪一次就挪过了头。

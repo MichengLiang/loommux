@@ -202,6 +202,46 @@ test('Agent 读到的：与门交回的逐字相同，换一格视图留着，�
   await expect(original).toContainText('y'.repeat(50))
 })
 
+test('复制输出：看着哪一种就复制哪一种的全部；代码也能整份复制', async ({
+  page,
+  request,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const id = await kernel(request, '复制')
+  const source = "print('\\x1b[32m绿\\x1b[0m\\n'); [print(i, 'y' * 50) for i in range(3000)];"
+  const read = await (
+    await request.post(`/kernels/${id}/cell`, { data: { source, timeout: 30 } })
+  ).text()
+  await submit(request, id, 2, 'x = 1')
+  await page.goto(addressOf(id, '?cell=1'))
+  const { original, agent, toAgent, rows, cell } = on(page)
+  const copy = page.getByRole('button', { name: '复制输出' })
+  const copied = () => page.evaluate(() => navigator.clipboard.readText())
+  const whole = ['绿', '', ...Array.from({ length: 3000 }, (_, i) => `${i} ${'y'.repeat(50)}`)]
+
+  await expect(original).toContainText('绿')
+  await copy.click()
+  await expect.poll(copied).toBe(whole.join('\n'))
+  await page.getByRole('button', { name: '复制代码' }).click()
+  await expect.poll(copied).toBe(source)
+  await original.focus()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+c')
+  await expect.poll(copied).toBe(whole.join('\n'))
+
+  await toAgent.click()
+  await expect(agent).toContainText('输出已省略')
+  await copy.click()
+  await expect.poll(copied).toBe(read)
+  await page.getByRole('button', { name: '原文' }).click()
+
+  // 没有输出的一格，没有东西可复制。
+  await rows.nth(1).click()
+  await expect(cell(2)).toContainText('没有输出')
+  await expect(copy).toHaveCount(0)
+})
+
 test('停在还没有的一格上：说没有；数到它时当场画出来，又来了几格也数得对', async ({
   page,
   request,

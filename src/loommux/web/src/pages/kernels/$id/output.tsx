@@ -4,10 +4,11 @@
  */
 import { type ReactNode, useState } from 'react'
 
+import { CopyButton } from '@/biz/copy-button'
 import { LogView } from '@/biz/log-view'
 import { RowView } from '@/biz/row-view'
 import type { Segment } from '@/biz/segments'
-import { useRows } from '@/biz/use-rows'
+import { plainText, useRows } from '@/biz/use-rows'
 
 import { SHARES } from './shares'
 import type { AgentPage } from './use-agent-page'
@@ -52,10 +53,33 @@ export function Original({
   const rows = useRows(parts)
   if (parts.length === 0) return <Note>{empty}</Note>
   return (
-    <LogView label="原文" count={rows.length} from={growing ? 'end' : 'start'} className={FRAME}>
+    <LogView
+      label="原文"
+      count={rows.length}
+      text={() => plainText(parts)}
+      from={growing ? 'end' : 'start'}
+      className={FRAME}
+    >
       {(index) => <RowView row={rows[index]} />}
     </LogView>
   )
+}
+
+/** 复制此刻看着的那一种的全部：原文去掉颜色码，Agent 读到的一字不改，图写它的名字。没有东西可复制时不画。 */
+export function CopyOutput({
+  parts,
+  page = null,
+}: {
+  parts: readonly Segment[]
+  /** 给了就复制 Agent 读到的。 */
+  page?: AgentPage | null
+}) {
+  if (page?.kind === 'failed' || (page === null && parts.length === 0)) return null
+  const text = () =>
+    page === null
+      ? plainText(parts)
+      : page.blocks.map((block) => ('text' in block ? block.text : `${block.alt}\n`)).join('')
+  return <CopyButton label="复制输出" text={text} />
 }
 
 /** 那一页是等宽的纯文字与图，一个字不改。 */

@@ -28,6 +28,12 @@ function rowReader(): (parts: readonly Segment[]) => Row[] {
     })
 }
 
+/** 看见的字，不带颜色码；一张图写它的名字。复制出去是给人读的。 */
+export const plainText = (parts: readonly Segment[]) =>
+  rowReader()(parts)
+    .map((row) => (isPicture(row) ? row.alt : row.map(({ text }) => text).join('')))
+    .join('\n')
+
 export function useRows(parts: readonly Segment[]): readonly Row[] {
   const [read] = useState(rowReader)
   return useMemo(() => read(parts), [read, parts])

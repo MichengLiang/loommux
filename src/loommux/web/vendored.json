@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "104d1ad1957a4326cee694f2dc070d038a93e2a9",
+      "commit": "11c3c5ef16a2f8e9668d4238b6725fe9075a7ebb",
       "take": [
         {
           "from": "src/shell/",
@@ -133,6 +133,10 @@
           "to": "src/biz/confirm.tsx"
         },
         {
+          "from": "src/biz/copy-button.tsx",
+          "to": "src/biz/copy-button.tsx"
+        },
+        {
           "from": "src/biz/row-checkbox.tsx",
           "to": "src/biz/row-checkbox.tsx"
         },
@@ -173,9 +177,14 @@
       "sha256": "1bb49d71ad821f9c7ecb0b0a908e7a26c871a4da917c23af80f53b7a423f3bdd"
     },
     {
+      "file": "src/biz/copy-button.tsx",
+      "from": "showhouse/src/biz/copy-button.tsx",
+      "sha256": "caf0cef66160a816d4232f44a249cfc6c1dee0fcf82ee13f3cd56bb10afa5889"
+    },
+    {
       "file": "src/biz/log-view.tsx",
       "from": "showhouse/src/biz/log-view.tsx",
-      "sha256": "fa6ef71f6437cc611a37b51838c924ed3899be7dea75847d0788e2686d112eac"
+      "sha256": "374a9388d874e247877fe2dccc4eb5bcc741e97bc92475ee713c73bee67a34f8"
     },
     {
       "file": "src/biz/row-checkbox.tsx",

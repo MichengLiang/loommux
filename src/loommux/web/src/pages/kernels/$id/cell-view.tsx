@@ -1,39 +1,18 @@
 /* 一格：第一行是它的号、成没成、跑了多久，下面代码与输出对着看。最近一眼也是这个样子，只是没有号。 */
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useMemo } from 'react'
 
+import { CopyButton } from '@/biz/copy-button'
 import { lines } from '@/biz/lines'
 import { terminal } from '@/biz/segments'
-import { Button } from '@/components/ui/button'
 import { Compare } from '@/shell/split'
 
 import { Card } from './card'
 import { Code } from './code'
-import { AgentRead, Original } from './output'
+import { AgentRead, CopyOutput, Original } from './output'
 import { StatusMark } from './status-mark'
 import { Took } from './took'
 import type { AgentPage } from './use-agent-page'
 import { isRunning, type Shown } from './use-kernel'
-
-function Copy({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(timer)
-  }, [copied])
-  // 浏览器只在安全的来源（https 与本机）给剪贴板；局域网里用 http 打开时没有它。
-  if (!('clipboard' in navigator)) return null
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="w-16"
-      onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
-    >
-      {copied ? '已复制' : '复制'}
-    </Button>
-  )
-}
 
 /** 一个字都没有，是哪一种没有。 */
 function emptyOf({ ticket, status, output }: Shown): string {
@@ -97,12 +76,21 @@ export function CellView({
       <Compare
         name="cell"
         first={
-          <Card title="代码" aside={<Copy text={cell.source} />}>
+          <Card title="代码" aside={<CopyButton label="复制代码" text={() => cell.source} />}>
             <Code text={cell.source} />
           </Card>
         }
         second={
-          <Card title="输出" note={note} aside={choice}>
+          <Card
+            title="输出"
+            note={note}
+            aside={
+              <>
+                {choice}
+                <CopyOutput parts={cell.output ?? []} page={page} />
+              </>
+            }
+          >
             {page === null ? (
               <Original
                 parts={cell.output ?? []}
