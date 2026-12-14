@@ -292,6 +292,14 @@ def test_a_json_line_comes_back_as_the_same_record(caplog: pytest.LogCaptureFixt
     assert json.loads(logs.JsonFormatter("守护者").format(back)) == json.loads(line)
 
 
+@pytest.mark.parametrize("nanoseconds", [457_999_600, 999_999_600], ids=["end-of-a-millisecond", "end-of-a-second"])
+def test_both_ways_of_writing_a_record_say_the_same_millisecond(nanoseconds: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(logging.time, "time_ns", lambda: 1_781_000_000 * 10**9 + nanoseconds)  # pyright: ignore[reportAttributeAccessIssue]
+    record = _record_for("一条")
+    on_terminal = logs.TerminalFormatter("kernel 7").format(record).split()[0]
+    assert json.loads(logs.JsonFormatter("kernel 7").format(record))["time"].split("T")[1].startswith(on_terminal)
+
+
 def test_a_line_that_does_not_parse_is_kept_as_it_is() -> None:
     back = logs.record_from_json('{"time": "2026-12-02T15:', "kernel 7")
     line = logs.TerminalFormatter("守护者").format(back)

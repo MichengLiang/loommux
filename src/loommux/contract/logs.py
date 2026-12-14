@@ -266,8 +266,10 @@ class JsonFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         name, sentence, fields = _parts(record)
+        # 毫秒取自 record.msecs，与终端那一行同一个数：从浮点的时刻换算会四舍五入，落在一毫秒末尾的那一条，两处就差一毫秒。
+        written = datetime.fromtimestamp(int(record.created)).replace(microsecond=int(record.msecs) * 1000)
         line = {
-            "time": datetime.fromtimestamp(record.created).astimezone().isoformat(timespec="milliseconds"),
+            "time": written.astimezone().isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "process": getattr(record, "origin", self._process),
             "event": name,

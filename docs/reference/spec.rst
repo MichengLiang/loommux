@@ -1144,11 +1144,11 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
        输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
        原文都在 Outputs[<格子号>] 里，不用重跑这一格。
-       如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print(Outputs[<格子号>])。
-       如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 Outputs[<格子号>].splitlines()[-40:]、[l for l in Outputs[<格子号>].splitlines() if "Error" in l]，再读需要的那一段。
+       如果这一次就要完整读：交一格，第一行写 %%loommux --full-output，下面 print(Outputs[<格子号>])。
+       如果不确定要不要全读：先交一格用 Python 找位置，例如 Outputs[<格子号>].splitlines()[-40:]、[l for l in Outputs[<格子号>].splitlines() if "Error" in l]，再读需要的那一段。
        如果事先就知道要完整读：交格子时第一行写 %%loommux --full-output。
 
-    有图时在第三行之后多一行 ``图在 Outputs.raw(<格子号>) 里，照先后与字排在一起；看一眼里把要看的那一张作为最后一个表达式，它就再显示一次。``
+    有图时在第三行之后多一行 ``图在 Outputs.raw(<格子号>) 里，照先后与字排在一起；在一格里把要看的那一张作为最后一个表达式，它就再显示一次。``
     没有格子号的一格（还没开始执行）第二行是 ``这一格不在这一生的历史里：原文在 kernel 对象的 output 上（Wakeup.output），下一格会覆盖它。``，
     有图时接着一行 ``图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。``，最后一行是“如果事先就知道要完整读”那一句。
 
@@ -1166,11 +1166,12 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
        输出已省略：<行数> 行，<字数> 字，<大小>；超过 8,192 token 的上限。
        原文都在 await watches["<名字>"].output() 里，不用重新登记。
+       再交一格它就退场、读不到了，所以读它走看一眼；结局也在登记它的人手里（start 交回的 Watch 的 result）。
        如果这一次就要完整读：看一眼，第一行写 %%loommux --full-output，下面 print(await watches["<名字>"].output())。
        如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 (await watches["<名字>"].output()).splitlines()[-40:]，再读需要的那一段。
        如果事先就知道要完整读：登记时写 watches.start("<名字>", …, full_output=True)。
 
-    有图时第三行的 ``print(…)`` 后面多“（图处是占位符）”。
+    有图时 ``print(…)`` 那一行的后面多“（图处是占位符）”。
 
 * 环境的话：``notices`` 不为空时，最后是 ``<notice>`` 一行、每条一段（报告是多行的）、``</notice>`` 一行。只在画
   最近一格的那一页上有：一眼的那一页、画取回的那一格的那一页都没有，那时的 ``notices`` 属于别的格子。
