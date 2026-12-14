@@ -825,8 +825,8 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_watches.py`` [S]
-   :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
+``test_watches.py`` [M]
+   :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值、同名再登记与约错时间。起真守护者与 kernel。
    :A: ``-``
    :R: → loommux/
    :R: ← ``-``

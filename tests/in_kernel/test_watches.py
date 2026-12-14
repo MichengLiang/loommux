@@ -1,4 +1,4 @@
-"""kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
+"""kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值、同名再登记与约错时间。起真守护者与 kernel。
 
 这几段原先只有旅程走到（:ref:`门禁`）；旅程是一条长路，失败时指不到合同，所以各有一条。
 
@@ -134,7 +134,7 @@ async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_clos
 
 
 async def test_a_watch_kept_for_later_does_not_hold_its_cell_and_can_be_kept_again(idle_kernel: KernelFactory, gate: GateFactory) -> None:
-    # :ref:`约定与安灯：活过了等待的监视`：带约定的此刻不等，登记它的那一格照常回来；改约与服务在 kernel 里说。
+    # :ref:`约定与安灯：活过了等待的监视`：带约定的此刻不等，登记它的那一格照常回来；改约在 kernel 里说。
     held = gate("held")
     async with idle_kernel() as build:
         try:
@@ -153,13 +153,74 @@ async def test_a_watch_kept_for_later_does_not_hold_its_cell_and_can_be_kept_aga
             assert "⏰" not in repr(stopped), stopped
         finally:
             held.open()
-        refused = (
-            "async def nothing():\n    pass\n"
-            "for kwargs in ({'remind': 1, 'service': True}, {'remind': -1}, {'remind': float('inf')}):\n"
-            "    try:\n        watches.start('bad', nothing(), **kwargs)\n"
-            "    except ValueError as error:\n        print(type(error).__name__)\n"
-            "try:\n    watches.start('svc', nothing(), service=True).remind(5)\n"
-            "except ValueError as error:\n    print('service', type(error).__name__)"
+
+
+async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothing_behind(idle_kernel: KernelFactory) -> None:
+    # 每种写法用自己的名字：前一种若留下了登记，后一种不会因为撞上同名的而碰巧也抛 ValueError。
+    tried = (
+        "import inspect\n"
+        "async def nothing():\n    pass\n"
+        "wrong = {\n"
+        "    'both': {'remind': 1, 'service': True},\n"
+        "    'negative': {'remind': -1},\n"
+        "    'infinite': {'remind': float('inf')},\n"
+        "    'nan': {'remind': float('nan')},\n"
+        "    'bool': {'remind': True},\n"
+        "    'text': {'remind': '90'},\n"
+        "}\n"
+        "for name, kwargs in wrong.items():\n"
+        "    job = nothing()\n"
+        "    try:\n        watches.start(name, job, **kwargs)\n        said = 'accepted'\n"
+        "    except Exception as error:\n        said = type(error).__name__\n"
+        "    print(name, said, inspect.getcoroutinestate(job))\n"
+        "print(watches)"
+    )
+    async with idle_kernel() as build:
+        refused = await ran(build, tried)
+        # 交来的协程已经关掉：不会再有人等它，留着不关，回收它时解释器报“从未被等待”。
+        assert refused.output.splitlines() == [
+            "both ValueError CORO_CLOSED",
+            "negative ValueError CORO_CLOSED",
+            "infinite ValueError CORO_CLOSED",
+            "nan ValueError CORO_CLOSED",
+            "bool ValueError CORO_CLOSED",
+            "text ValueError CORO_CLOSED",
+            "Watches()",
+        ], refused
+        # 守护者那一侧也没有听说过它们。
+        assert refused.state["watches"] == {}, refused
+
+
+async def test_a_senseless_new_appointment_is_refused_and_changes_no_watch(idle_kernel: KernelFactory) -> None:
+    tried = (
+        "wrong = [(later, -1), (later, float('inf')), (later, float('nan')), (later, True), (later, '90'), (web, 5), (ended, 5)]\n"
+        "for watch, seconds in wrong:\n"
+        "    try:\n        watch.remind(seconds)\n        said = 'accepted'\n"
+        "    except Exception as error:\n        said = type(error).__name__\n"
+        "    print(watch, repr(seconds), said)"
+    )
+    async with idle_kernel() as build:
+        # 已经结束的那一个，名字随后给了 later：改约只认名字，替它发出去的约会落到正在跑的同名监视头上。
+        await ran(build, "async def nothing():\n    pass\nended = watches.start('later', nothing());")
+        source = (
+            "import anyio\n"
+            "later = watches.start('later', anyio.sleep_forever(), remind=600)\n"
+            "web = watches.start('web', anyio.sleep_forever(), service=True)"
         )
-        said = await loommux.cell(build, refused, timeout=8)
-        assert said.output == "ValueError\nValueError\nValueError\nservice ValueError\n", said
+        before = (await ran(build, source)).state["watches"]
+        assert {name: (watch["status"], watch["kind"]) for name, watch in before.items()} == {
+            "later": ("running", "appointment"),
+            "web": ("running", "service"),
+        }, before
+        refused = await ran(build, tried)
+        assert refused.output.splitlines() == [
+            "<Watch 'later' running> -1 ValueError",
+            "<Watch 'later' running> inf ValueError",
+            "<Watch 'later' running> nan ValueError",
+            "<Watch 'later' running> True ValueError",
+            "<Watch 'later' running> '90' ValueError",
+            "<Watch 'web' running> 5 ValueError",
+            "<Watch 'later' ok> 5 ValueError",
+        ], refused
+        # 约好的时刻、谁改的约，都还是原来的。
+        assert refused.state["watches"] == before, refused
