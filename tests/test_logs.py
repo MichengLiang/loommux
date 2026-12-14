@@ -29,9 +29,10 @@ from anyio.streams.buffered import BufferedByteReceiveStream
 from configs import config_dir
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
-from hypermorph import CommandUnavailableError, Runtime
+from hypermorph import CommandUnavailableError
 from mcp.types import Implementation
 from project import SOURCE
+from puppets import puppet_kernel
 
 import loommux
 from loommux import serving
@@ -39,7 +40,6 @@ from loommux.contract import delivery, header, logs, refusals
 from loommux.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchStarted
 from loommux.door.attendance import attending
 from loommux.in_kernel import logs as in_kernel_logs
-from loommux.keeper.kernel import Kernel
 
 
 def _events() -> list[tuple[Path, int, ast.Call]]:
@@ -743,25 +743,24 @@ async def test_the_mcp_door_writes_who_opened_a_session_and_who_tried_another_pr
 
 
 async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptureFixture) -> None:
-    # 没有进程的 kernel 对象：读者的事件由测试经私有入口提交，与监督交来的一样。
+    # 没有进程的 kernel 对象：读者的事件由测试说出，与监督交来的一样。
     caplog.set_level(logging.INFO)
     start = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
-    async with Runtime() as runtime, runtime.object_group() as objects:
-        kernel = objects.open("7", Kernel(identity="7", cwd="/work", description="测试"))
-        await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None)
-        ticket = (await runtime.submit(kernel.submit, "x = 1\nx")).value
-        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1, at=start))
-        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None, at=start + timedelta(seconds=1.5)))
-        await runtime.submit(kernel.look, "x")
-        await runtime.submit(kernel._accept, 1, WatchStarted("train", ticket, False, at=start))
-        await runtime.submit(kernel._accept, 1, WatchFinished("train", "ok", None, at=start + timedelta(seconds=2)))
-        await runtime.submit(kernel._accept, 1, WatchStarted("crawl", None, False))
+    async with puppet_kernel("7") as puppet:
+        handle = puppet.handle
+        ticket = str(await handle.submit("x = 1\nx"))
+        await puppet.hears(CellRunning(ticket, 1, at=start), CellFinished(ticket, "ok", None, at=start + timedelta(seconds=1.5)))
+        await handle.look("x")
+        await puppet.hears(
+            WatchStarted("train", ticket, False, at=start),
+            WatchFinished("train", "ok", None, at=start + timedelta(seconds=2)),
+            WatchStarted("crawl", None, False),
+        )
         # 一个说话者越过它的上界：只记越线的那一刻，之后再说的不记。
-        for _ in range(3):
-            await runtime.submit(kernel._accept, 1, Notice("内存紧，" * 20, speaker="体征", budget=5))
-        await runtime.submit(kernel.set_description, "改跑测试")
-        await runtime.submit(kernel.restart)
-        await runtime.submit(kernel.recycle)
+        await puppet.hears(*[Notice("内存紧，" * 20, speaker="体征", budget=5)] * 3)
+        await handle.set_description("改跑测试")
+        await handle.restart()
+        await handle.recycle()
     written = [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None)]  # pyright: ignore[reportAttributeAccessIssue]
     on = {"kernel": "7"}
     over = [fields for name, fields in written if name == "notice.over_budget"]

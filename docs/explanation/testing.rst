@@ -88,7 +88,7 @@
    * - 单元
      - 不标（默认）
      - 单进程：不开 ``AF_INET``/``AF_INET6`` socket，不起子进程。允许线程与 ``AF_UNIX``；Runtime、kernel 对象、SQLite
-       都在进程里。kernel 对象由 ``runtime.submit(kernel._accept, …)`` 喂确定的事件，读者由 Jupyter 消息喂。
+       都在进程里。kernel 对象由测试推着走（``puppets``，下文“共用的夹具”），读者由 Jupyter 消息喂。
    * - 集成
      - ``integration``
      - 其余全部：本机端口（进程内的门、MCP 门），工具子进程（``systemd-run``、``systemctl``），进程内的守护者领起的真
@@ -214,7 +214,7 @@ test_…`` 就够），``-p no:asyncio`` 关掉共享环境里的 pytest-asyncio
 
    * - 它给什么
      - 为什么值得共用
-   * - 没有进程的 kernel 对象，由测试推着走
+   * - ``puppets``：没有进程的 kernel 对象，由测试推着走
      - 在本地 Runtime 里打开，没有监督。就绪、读者交来的事件、进程退出都由测试说出，经它的方法，测试不直接按 ``Kernel`` 的私有入口。
        2026-12-02 给 ``_ready`` 加两个参数，6 个文件里 20 处测试陪着改
    * - 交一格，要它跑完

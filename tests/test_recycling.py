@@ -16,12 +16,12 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from functools import partial
-from pathlib import Path
 from typing import Any
 
 import anyio
 import pytest
 from hypermorph import ObjectHandle, PublicValueError, PythonClient, Runtime
+from puppets import Puppet, place
 
 from loommux.contract.events import CellRunning, WatchStarted
 from loommux.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
@@ -36,7 +36,6 @@ from loommux.keeper.selection import Filter, Group
 from loommux.keeper.state import wall_clock
 from loommux.keeper.supervision import _follow_parent
 
-HISTORY = Path("/nonexistent/history.sqlite")
 # 三台没有进程的 kernel 的号，名字说它们各自的样子。
 IDLE, BUSY, WATCHING = "1", "2", "3"
 
@@ -59,17 +58,17 @@ async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tupl
                 recycle_when=recycle_when,
             ),
         )
-        kernels: dict[str, Kernel] = {}
+        puppets: dict[str, Puppet] = {}
         for identity in (IDLE, BUSY, WATCHING):
-            kernels[identity] = objects.open(identity, Kernel(identity=identity, cwd="/work", description="测试"))
+            puppet = puppets[identity] = await place(runtime, objects, client, identity)
             runtime.attach(
                 runtime.views(identity, summary_of), into=partial(board._see, identity), on_complete=partial(board._gone, identity)
             )
-            await runtime.submit(kernels[identity]._ready, 1, 4242, HISTORY, ("3.13", "9.0"), None)
-        ticket = (await runtime.submit(kernels[BUSY].submit, "await forever()")).value
-        await runtime.submit(kernels[BUSY]._accept, 1, CellRunning(ticket, 1))
-        await runtime.submit(kernels[WATCHING]._accept, 1, WatchStarted("crawl", None, False))
-        yield runtime, kernels, client
+            await puppet.ready()
+        ticket = str(await puppets[BUSY].handle.submit("await forever()"))
+        await puppets[BUSY].hears(CellRunning(ticket, 1))
+        await puppets[WATCHING].hears(WatchStarted("crawl", None, False))
+        yield runtime, {identity: puppet.kernel for identity, puppet in puppets.items()}, client
 
 
 async def statuses(client: PythonClient) -> dict[str, str]:

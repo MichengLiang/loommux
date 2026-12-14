@@ -16,10 +16,10 @@ import anyio
 import pytest
 from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runtime, modifies
 from IPython.core.history import HistoryAccessor
+from puppets import Puppet, puppet_kernel
 
 from loommux.contract import delivery
 from loommux.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
-from loommux.keeper.kernel import Kernel
 from loommux.observer import conditions, waiting
 
 
@@ -823,23 +823,26 @@ async def test_a_letter_reported_once_is_not_sent_again_when_its_cell_wakes_agai
     assert "📬" not in repr(second) and reported == [["short"]]
 
 
-async def _ended_while_the_cell_ran(runtime: Runtime, kernel: Kernel, ticket: str) -> None:
+async def _ended_while_the_cell_ran(puppet: Puppet, ticket: str) -> None:
     """这一格跑着时，它登记的一个带约定的监视结束了：格子不等它，结局归这一格。"""
 
-    await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
-    await runtime.submit(kernel._accept, 1, WatchStarted("short", ticket, False, remind=100))
-    await runtime.submit(kernel._accept, 1, WatchOutput("short", "done\n"))
-    await runtime.submit(kernel._accept, 1, WatchFinished("short", "ok", None))
+    await puppet.hears(
+        CellRunning(ticket, 1),
+        WatchStarted("short", ticket, False, remind=100),
+        WatchOutput("short", "done\n"),
+        WatchFinished("short", "ok", None),
+    )
 
 
 async def test_waiting_twice_on_a_cell_brings_its_letter_once() -> None:
     # 经真的 wait 与 kernel 对象：闹钟先响的那一页送信并报送到，跑完的那一页不再送（2026-12-11 实测改之前两页都送）。
-    async with _kernel() as (runtime, kernel, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
         ticket = str(await handle.submit("watches.start('short', job(), remind=100); await later()"))
-        await _ended_while_the_cell_ran(runtime, kernel, ticket)
+        await _ended_while_the_cell_ran(puppet, ticket)
         first = await waiting.wait(handle, timeout=0.2, silence=60)
         assert first.reason == "timeout" and "📬 watch short:" in repr(first).splitlines()
-        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
+        await puppet.hears(CellFinished(ticket, "ok", None))
         with anyio.fail_after(5):
             second = await waiting.wait(handle, timeout=60, silence=60)
         assert second.reason == "reached" and "📬" not in repr(second)
@@ -848,18 +851,19 @@ async def test_waiting_twice_on_a_cell_brings_its_letter_once() -> None:
 
 async def test_leaving_early_owes_a_page_until_one_shows_how_it_ended() -> None:
     # :ref:`没看过就过去了的一格`：画了“还在跑”的那一页说他先走了，画了跑完的样子就不欠；点名监视的那一页没有画它，不算。
-    async with _kernel() as (runtime, kernel, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
 
         async def owed() -> int | None:
             return (await handle.snapshot()).to_dict()["cell"]["unread"]
 
         woke = await waiting.cell(handle, "long", timeout=0.1, silence=60)
         assert woke.reason == "timeout" and await owed() == 0
-        await _ended_while_the_cell_ran(runtime, kernel, "cell-1")
-        await runtime.submit(kernel._accept, 1, Notice(text="说了一句"))
+        await _ended_while_the_cell_ran(puppet, "cell-1")
+        await puppet.hears(Notice(text="说了一句"))
         await waiting.wait(handle, timeout=0.1, silence=60)
         assert await owed() == 1
-        await runtime.submit(kernel._accept, 1, CellFinished("cell-1", "ok", None))
+        await puppet.hears(CellFinished("cell-1", "ok", None))
         await waiting.wait(handle, watches=["short"], timeout=5, silence=5)
         assert await owed() == 1
         await waiting.wait(handle, timeout=5, silence=5)
@@ -867,18 +871,20 @@ async def test_leaving_early_owes_a_page_until_one_shows_how_it_ended() -> None:
 
 
 async def test_a_wait_that_is_called_off_owes_the_whole_page() -> None:
-    async with _kernel() as (_runtime, _kernel_object, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
         with anyio.move_on_after(0.1):
             await waiting.cell(handle, "long", timeout=60, silence=60)
         assert (await handle.snapshot()).to_dict()["cell"]["unread"] == 0
 
 
 async def test_cell_reports_the_letter_its_page_brought() -> None:
-    async with _kernel() as (runtime, kernel, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
 
         async def run() -> None:
-            await _ended_while_the_cell_ran(runtime, kernel, "cell-1")
-            await runtime.submit(kernel._accept, 1, CellFinished("cell-1", "ok", None))
+            await _ended_while_the_cell_ran(puppet, "cell-1")
+            await puppet.hears(CellFinished("cell-1", "ok", None))
 
         woke = await waits_then(lambda: waiting.cell(handle, "watches.start('short', job(), remind=100)", timeout=60, silence=60), run)
         assert "📬 watch short:" in repr(woke).splitlines()
@@ -925,34 +931,29 @@ class _Overtaken:
     情形。restart 为真时，结束以后先重启、换到新的一生再交下一格。
     """
 
-    def __init__(self, handle: ObjectHandle[Any], runtime: Runtime, kernel: Kernel, library: Path, *, restart: bool) -> None:
-        self._handle = handle
-        self._runtime = runtime
-        self._kernel = kernel
+    def __init__(self, puppet: Puppet, library: Path, *, restart: bool) -> None:
+        self._puppet = puppet
         self._library = library
         self._restart = restart
 
     def __getattr__(self, name: str) -> Any:
-        return getattr(self._handle, name)
+        return getattr(self._puppet.handle, name)
 
     async def submit(self, source: str, full_output: bool = False) -> str:
-        ticket = str(await self._handle.submit(source, full_output=full_output))
-        await self._runtime.submit(self._kernel._accept, 1, CellRunning(ticket, 1))
-        await self._runtime.submit(self._kernel._accept, 1, CellFinished(ticket, "ok", None))
+        puppet, handle = self._puppet, self._puppet.handle
+        ticket = str(await handle.submit(source, full_output=full_output))
+        await puppet.hears(CellRunning(ticket, 1), CellFinished(ticket, "ok", None))
         if self._restart:
-            await self._handle.restart()
-            await self._runtime.submit(self._kernel._ready, 2, 4343, self._library, ("3.13", "9.0"), None)
-        await self._handle.submit("later")
+            await handle.restart()
+            await puppet.ready(2, history=self._library)
+        await handle.submit("later")
         return ticket
 
 
 @asynccontextmanager
 async def _overtaken(library: Path, *, restart: bool = False) -> AsyncIterator[ObjectHandle[Any]]:
-    async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        kernel = objects.open("7", Kernel(identity="7", cwd="/work", description="测试"))
-        await runtime.submit(kernel._ready, 1, 4242, library, ("3.13", "9.0"), None)
-        handle = await client.get("7")
-        yield cast("ObjectHandle[Any]", _Overtaken(handle, runtime, kernel, library, restart=restart))
+    async with puppet_kernel(history=library) as puppet:
+        yield cast("ObjectHandle[Any]", _Overtaken(puppet, library, restart=restart))
 
 
 async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path: Path) -> None:
@@ -1036,24 +1037,15 @@ def test_an_alarm_is_said_in_one_place_or_defaults_to_ten_seconds() -> None:
     assert waiting._one_of("timeout", None, "--wait", 900) == 900
 
 
-# 不给唤醒条件的 wait：接着等主壳此刻的这一格，或点名的监视。没有监督：
-# 读者的事件由测试经私有入口提交。
-@asynccontextmanager
-async def _kernel() -> AsyncIterator[tuple[Runtime, Kernel, ObjectHandle[Any]]]:
-    async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        kernel = objects.open("7", Kernel(identity="7", cwd="/work", description="测试"))
-        await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None)
-        yield runtime, kernel, await client.get("7")
-
-
+# 不给唤醒条件的 wait：接着等主壳此刻的这一格，或点名的监视。
 async def test_wait_on_a_kernel_with_nothing_running_wakes_at_once() -> None:
-    async with _kernel() as (runtime, kernel, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
         with anyio.fail_after(5):
             fresh = await waiting.wait(handle, timeout=60, silence=60)
         assert (fresh.reason, repr(fresh)) == ("reached", "kernel 空闲，这一生还没交过格子")
         ticket = str(await handle.submit("print(1)"))
-        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
-        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
+        await puppet.hears(CellRunning(ticket, 1), CellFinished(ticket, "ok", None))
         with anyio.fail_after(5):
             woke = await waiting.wait(handle, timeout=60, silence=60)
     assert woke.reason == "reached"
@@ -1061,20 +1053,22 @@ async def test_wait_on_a_kernel_with_nothing_running_wakes_at_once() -> None:
 
 
 async def test_wait_on_a_kernel_waits_for_the_cell_on_the_main_shell() -> None:
-    async with _kernel() as (runtime, kernel, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
         ticket = str(await handle.submit("train()"))
-        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
+        await puppet.hears(CellRunning(ticket, 1))
         woke = await waits_then(
             lambda: waiting.wait(handle, timeout=60, silence=60),
-            lambda: runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None)),
+            lambda: puppet.hears(CellFinished(ticket, "ok", None)),
         )
         assert (woke.reason, woke.state["cell"]["status"]) == ("reached", "ok")
 
 
 async def test_wait_on_a_kernel_still_running_comes_back_with_the_alarm() -> None:
-    async with _kernel() as (runtime, kernel, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
         ticket = str(await handle.submit("train()"))
-        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
+        await puppet.hears(CellRunning(ticket, 1))
         woke = await waiting.wait(handle, timeout=0.3, silence=60)
     assert woke.reason == "timeout"
     assert repr(woke).splitlines()[0] == "In [1] · 还在跑"
@@ -1099,26 +1093,21 @@ def test_wait_on_the_main_shell_waits_out_starting_and_restarting() -> None:
 
 
 async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:
-    async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
-        kernel = objects.open("7", Kernel(identity="7", cwd="/work", description="测试"))
-        handle = await client.get("7")
-        woke = await waits_then(
-            lambda: waiting.wait(handle, timeout=60, silence=60),
-            lambda: runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None),
-        )
+    async with puppet_kernel(ready=False) as puppet:
+        woke = await waits_then(lambda: waiting.wait(puppet.handle, timeout=60, silence=60), puppet.ready)
     assert (woke.reason, woke.state["status"]) == ("reached", "idle")
 
 
 async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_again() -> None:
-    async with _kernel() as (runtime, kernel, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
         # 上一生交过一格：重启以后等主壳，等的是新一生，不是上一生留下的那一格（loommux#011）。
         ticket = str(await handle.submit("x"))
-        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
-        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
+        await puppet.hears(CellRunning(ticket, 1), CellFinished(ticket, "ok", None))
         await handle.restart()
         woke = await waits_then(
             lambda: waiting.wait(handle, timeout=60, silence=60),
-            lambda: runtime.submit(kernel._ready, 2, 4343, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None),
+            lambda: puppet.ready(2, 4343),
         )
     assert (woke.reason, woke.state["status"], woke.state["pid"]) == ("reached", "idle", 4343)
     assert repr(woke) == "kernel 空闲，这一生还没交过格子"
@@ -1144,16 +1133,15 @@ def test_wait_on_named_watches_wakes_on_the_first_to_end_or_when_there_is_nothin
 
 
 async def test_wait_on_a_named_watch_draws_it_and_looks_at_it_alone() -> None:
-    async with _kernel() as (runtime, kernel, handle):
+    async with puppet_kernel() as puppet:
+        handle = puppet.handle
         ticket = str(await handle.submit("watches.start('test', run())"))
-        await runtime.submit(kernel._accept, 1, CellRunning(ticket, 1))
-        await runtime.submit(kernel._accept, 1, WatchStarted("test", ticket, False))
-        await runtime.submit(kernel._accept, 1, CellFinished(ticket, "ok", None))
+        await puppet.hears(CellRunning(ticket, 1), WatchStarted("test", ticket, False), CellFinished(ticket, "ok", None))
 
         async def run() -> None:
             for i in range(3):
-                await runtime.submit(kernel._accept, 1, WatchOutput("test", f"{i} passed\n"))
-            await runtime.submit(kernel._accept, 1, WatchFinished("test", "ok", None))
+                await puppet.hears(WatchOutput("test", f"{i} passed\n"))
+            await puppet.hears(WatchFinished("test", "ok", None))
 
         woke = await waits_then(lambda: waiting.wait(handle, watches=["test"], timeout=60, silence=60), run)
     assert woke.reason == "reached"

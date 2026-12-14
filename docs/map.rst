@@ -67,18 +67,18 @@
    :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, process.py, selection.py, supervision.py, relay.py, test_cli.py, test_groups.py, test_mcp.py, test_presence.py, test_recycling.py, test_relay.py
    :S: ``-``
 
+``events.py`` [S]
+   :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
+   :A: CellRunning, CellOutput, CellFinished, CellMoved, WatchStarted, WatchOutput, WatchMoved, WatchFinished, WatchReminded, WatchCancelling, Notice, WorkingDirectory
+   :R: → segments.py
+   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, puppets.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_reader.py, test_recycling.py, test_waiting.py
+   :S: ``-``
+
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
    :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, LetterTooLongError, OperatedSinceError
    :R: → ``-``
    :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_groups.py, test_kernel.py, test_logs.py, test_recycling.py, test_selection.py
-   :S: ``-``
-
-``events.py`` [S]
-   :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
-   :A: CellRunning, CellOutput, CellFinished, CellMoved, WatchStarted, WatchOutput, WatchMoved, WatchFinished, WatchReminded, WatchCancelling, Notice, WorkingDirectory
-   :R: → segments.py
-   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_reader.py, test_recycling.py, test_waiting.py
    :S: ``-``
 
 ``segments.py`` [S]
@@ -336,18 +336,18 @@
 
 ## src/loommux/keeper
 
-``kernel.py`` [L]
-   :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
-   :A: Kernel
-   :R: → contract/header.py, contract/logs.py, segments.py, events.py, refusals.py, notices.py, state.py, platforms/keeper.py
-   :R: ← tools.py, application.py, supervision.py, test_board.py, test_history_command.py, test_history_page.py, test_kernel.py, test_logs.py, test_mcp.py, test_presence.py, test_recycling.py, test_supervision.py, test_waiting.py
-   :S: ``-``
-
 ``state.py`` [S]
    :F: kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。
    :A: wall_clock, Cell, Watch, HistoryCell, Line, Entry
    :R: → segments.py
    :R: ← board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
+   :S: ``-``
+
+``kernel.py`` [L]
+   :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
+   :A: Kernel
+   :R: → contract/header.py, contract/logs.py, segments.py, events.py, refusals.py, notices.py, state.py, platforms/keeper.py
+   :R: ← tools.py, application.py, supervision.py, puppets.py, test_kernel.py, test_mcp.py, test_presence.py, test_recycling.py, test_supervision.py
    :S: ``-``
 
 ``selection.py`` [M]
@@ -596,7 +596,7 @@
 ``test_board.py`` [M]
    :F: 看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（:ref:`对象 board`）。
    :A: ``-``
-   :R: → events.py, board.py, kernel.py, state.py, linux/keeper.py
+   :R: → events.py, board.py, state.py, linux/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -680,7 +680,7 @@
 ``test_history_command.py`` [M]
    :F: kernel 对象的只读命令 ``history`` 与 ``contents``：翻这一生的历史（:ref:`历史`），以及照它画出的那一页。
    :A: ``-``
-   :R: → loommux/, events.py, kernel.py, waiting.py
+   :R: → loommux/, events.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -694,7 +694,7 @@
 ``test_history_page.py`` [S]
    :F: 历史里一格的那一页（:ref:`每一格的状态与时刻：覆盖之前留下`）：下一格交进来以后画出的，与当时交到 Agent 眼前的逐字相同。
    :A: ``-``
-   :R: → loommux/, segments.py, kernel.py
+   :R: → loommux/, segments.py
    :R: ← ``-``
    :S: ``-``
 
@@ -743,7 +743,7 @@
 ``test_logs.py`` [L]
    :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
    :A: ``-``
-   :R: → loommux/, serving.py, delivery.py, contract/header.py, contract/logs.py, refusals.py, events.py, attendance.py, in_kernel/logs.py, kernel.py
+   :R: → loommux/, serving.py, delivery.py, contract/header.py, contract/logs.py, refusals.py, events.py, attendance.py, in_kernel/logs.py
    :R: ← ``-``
    :S: ``-``
 
@@ -911,7 +911,7 @@
 ``test_waiting.py`` [L]
    :F: 等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
-   :R: → delivery.py, events.py, kernel.py, conditions.py, waiting.py
+   :R: → delivery.py, events.py, conditions.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1000,6 +1000,13 @@
    :F: 项目根与源码在哪里。
    :A: ``-``
    :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``puppets.py`` [T]
+   :F: 没有进程的 kernel 对象，由测试推着走：在本地 Runtime 里打开，没有监督。
+   :A: ``-``
+   :R: → events.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 

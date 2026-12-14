@@ -13,15 +13,12 @@ from typing import Any, cast
 import anyio
 import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
+from puppets import place
 
 from loommux.contract.events import CellRunning, WatchStarted
 from loommux.keeper.board import Board, Machine, Round, Summary, Usage, summary_of
-from loommux.keeper.kernel import Kernel
 from loommux.keeper.state import KernelStatus
 from loommux.platforms.linux.keeper import Scope
-
-# 监督在就绪时交来这一生的历史库；看板不翻历史，一个不存在的路径就够。
-HISTORY = Path("/nonexistent/history.sqlite")
 
 
 @asynccontextmanager
@@ -139,9 +136,9 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         instance = objects.open("board", Board())
         handle = await client.get("board")
-        kernel = objects.open("1", Kernel(identity="1", cwd="/tmp", description="测试"))
+        puppet = await place(runtime, objects, client, "1")
         runtime.attach(runtime.views("1", summary_of), into=partial(instance._see, "1"), on_complete=partial(instance._gone, "1"))
-        await runtime.submit(kernel._ready, 1, 4242, HISTORY, ("3.13", "9.0"), None)
+        await puppet.ready()
 
         async def until(check: Any) -> dict[str, Any]:
             with anyio.fail_after(5):
@@ -155,11 +152,10 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
         seen = await until(lambda kernels: kernels.get("1", {}).get("pid") == 4242)
         assert seen["1"]["description"] == "测试"
         # 行上带着描述（:ref:`号与描述：号不变，描述可改`）：改了描述，看板那一行跟着换。
-        await runtime.submit(kernel.set_description, "改跑全量测试")
+        await puppet.handle.set_description("改跑全量测试")
         await until(lambda kernels: kernels["1"]["description"] == "改跑全量测试")
-        await runtime.submit(kernel.submit, "print(1)")
-        await runtime.submit(kernel._accept, 1, CellRunning("cell-1", 1))
-        await runtime.submit(kernel._accept, 1, WatchStarted("crawl", None, False))
+        await puppet.handle.submit("print(1)")
+        await puppet.hears(CellRunning("cell-1", 1), WatchStarted("crawl", None, False))
         seen = await until(lambda kernels: kernels["1"]["cell_status"] == "running" and kernels["1"]["watching"] == 1)
         assert (seen["1"]["status"], seen["1"]["cell"]) == ("busy", "cell-1")
 

@@ -15,11 +15,11 @@ import anyio
 import doors
 import httpx
 import pytest
-from hypermorph import ObjectHandle, Runtime
+from hypermorph import ObjectHandle
+from puppets import puppet_kernel
 
 import loommux
 from loommux.contract.segments import Picture
-from loommux.keeper.kernel import Kernel
 
 _LONG = "for i in range(4000): print(i, 'x' * 40)"
 _PICTURE = """\
@@ -110,9 +110,8 @@ async def test_the_cell_in_the_slot_is_drawn_as_it_is_now(tmp_path: Path, daemon
 
 async def test_a_page_that_cannot_be_drawn_says_why() -> None:
     # 没有监督：申请了的 kernel 一直在启动，重启了的一直在重启。
-    async with Runtime() as runtime, runtime.object_group() as objects:
-        kernel = objects.open("1", Kernel(identity="1", cwd="/work", description="测试"))
-        transport = httpx.ASGITransport(app=loommux.create_app(runtime))
+    async with puppet_kernel(ready=False) as puppet:
+        transport = httpx.ASGITransport(app=loommux.create_app(puppet.runtime))
         async with httpx.AsyncClient(transport=transport, base_url="http://door") as http:
 
             async def refused(path: str) -> tuple[int, str]:
@@ -125,5 +124,5 @@ async def test_a_page_that_cannot_be_drawn_says_why() -> None:
             status, why = await refused("1/cells/1")
             assert status == 409 and "kernel 还在启动" in why, why
             # 历史库还没有建出来，也就一格都没有。
-            await runtime.submit(kernel._ready, 1, 4242, Path("/nonexistent/history.sqlite"), ("3.13", "9.0"), None)
+            await puppet.ready()
             assert await refused("1/cells/1") == (404, "kernel 1 的这一生没有 In [1]")
