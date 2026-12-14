@@ -231,8 +231,8 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 旅程 ``story/journey.py`` 走一遍约 30 s，带断言，原先不在门禁里，坏了没人知道。它进门禁，成为一条集成测试
 （``tests/test_story.py`` 子进程跑它）：IPython 里托管（:doc:`/how-to/host`）、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
 它走的就是这条路。它是一条长路，失败时指不到合同，所以原先只有它走到的几段另有自己的测试（监视出错与取消在
-``tests/test_watches.py``，``Workbench`` 托管在 ``tests/test_workbench.py``）。它读项目外的 ``.aktant/vitals_ipython``，这个目录
-写进 ``[tool.docparts] inputs``，门禁的指纹才算上它。旅程同样照上面的规则判：要比闹钟或观察活得久的格子停在旅程打开的门上（与测试的闸门同一个办法），远程观察者
+``tests/test_watches.py``，``Workbench`` 托管在 ``tests/test_workbench.py``）。它读项目外的 ``.aktant/vitals_ipython``，以及体征导入的
+``.aktant/notifications`` 与 ``projects/shellwork``，这三个目录写进 ``[tool.docparts] inputs``，门禁的指纹才算上它们。旅程同样照上面的规则判：要比闹钟或观察活得久的格子停在旅程打开的门上（与测试的闸门同一个办法），远程观察者
 先等到管线停下再起静默闹钟；耗时只说给看的人，只有“至少睡了多久”这样的下界进断言。它在自己的临时目录里走：它最后
 断言当前目录里没有多出文件，项目根有覆盖率与别的测试在写。
 

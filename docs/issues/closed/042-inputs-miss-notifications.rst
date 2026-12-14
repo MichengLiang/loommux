@@ -28,3 +28,16 @@
 
 * ``inputs`` 补上 ``../../.aktant/notifications``。
 * 下一次再漏，要有东西说出来，不靠人记得：见 loommux 的测试体系那一份愿望里的“条件看得全”。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/042-inputs-miss-notifications.rst``）
+
+``inputs`` 补上 ``../../.aktant/notifications``，连同 ``../shellwork``。
+
+后一个是修的时候多照出来的：``strace -f -z -e trace=open,openat`` 只跑旅程那一条，工作区里打开的目录逐个与指纹的树对，除了
+``notifications`` 还差 ``projects/shellwork``，体征写着 ``from shellwork import jobs``。看的时候要把 ``__pycache__`` 里的也算上：有缓存时只打开
+``.pyc``，把它滤掉就看不见（第一遍这样漏过 ``shellwork``）。旅程还打开了 ``projects/kiteline``：它是共享环境里自动加载的 pytest 插件，每个项目的
+测试都一样，不是旅程要的，没有写进来。
+
+补完以后指纹的树里有这三个目录。下一次再漏怎样当场说出来，仍在 loommux#045 的“条件看得全”里。
