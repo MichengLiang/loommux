@@ -625,7 +625,7 @@ async def act_12_last_operation(bench: Workbench, daemon: ObjectHandle[Any], wor
         raise AssertionError("没有时间的筛选存不成自动回收")
     await daemon.set_recycle_when("undeclared")
     assert (await snapshot(daemon))["recycle_when"] == {}
-    # 最短的时限也是一分钟，旅程不等它真到期：拨快了时钟的回收器在 tests/test_recycling.py 里验。
+    # 最短的时限也是一分钟，旅程不等它真到期：拨快了时钟的回收器在 tests/keeper/test_recycling.py 里验。
     tell(f"自动回收存成筛选（60 分钟、在跑的也收），再关掉；没有时间的筛选被拒：{timeless}")
 
 

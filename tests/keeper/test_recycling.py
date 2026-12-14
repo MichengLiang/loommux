@@ -1,6 +1,6 @@
 """自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（:ref:`最后操作与回收`）。
 
-合不合筛选的规则在 tests/test_selection.py 用固定时间测；这里在本地 Runtime 里对着几个没有进程的 kernel 对象跑，时钟拨快，
+合不合筛选的规则在 ``test_selection.py`` 用固定时间测；这里在本地 Runtime 里对着几个没有进程的 kernel 对象跑，时钟拨快，
 不真等那么多分钟。
 
 断言“别的没收”之前，先等“回收器已经判过了”：回收器、看板与策略都是这个进程里的任务，``anyio.wait_all_tasks_blocked()``

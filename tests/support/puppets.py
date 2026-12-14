@@ -10,13 +10,28 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from hypermorph import ObjectGroup, ObjectHandle, PythonClient, Runtime
+import pytest
+from hypermorph import CommandUnavailableError, ObjectGroup, ObjectHandle, PythonClient, Runtime
 
-from loommux.contract.events import Event
+from loommux.contract.events import CellFinished, CellRunning, Event
 from loommux.keeper.kernel import Kernel
 
 # 监督在就绪时交来这一生的历史库；不翻历史的测试，一个不存在的路径就够。
 NOWHERE = Path("/nonexistent/history.sqlite")
+
+
+async def state(handle: ObjectHandle[Any]) -> dict[str, Any]:
+    """它此刻的状态，字典。"""
+
+    return (await handle.snapshot()).to_dict()
+
+
+async def refused(command: Any, *args: Any) -> str:
+    """按一条此刻按不得的命令，交回守卫说的原话。"""
+
+    with pytest.raises(CommandUnavailableError) as raised:
+        await command(*args)
+    return str(raised.value)
 
 
 @dataclass(frozen=True)
@@ -37,6 +52,13 @@ class Puppet:
 
         for event in events:
             await self.runtime.submit(self.kernel._accept, launch, event)
+
+    async def runs(self, source: str, number: int) -> str:
+        """交一格，带着格子号 ``number`` 执行完了，没有出错；交回票号。"""
+
+        ticket = str(await self.handle.submit(source))
+        await self.hears(CellRunning(ticket, number), CellFinished(ticket, "ok", None))
+        return ticket
 
     async def died(self, reason: str, launch: int = 1) -> None:
         """进程自己退出了。"""
