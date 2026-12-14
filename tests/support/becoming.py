@@ -4,9 +4,10 @@
 ``loommux.wait`` 时，测试直接用它，自己看 ``reason``。时限只防挂住（:ref:`判据只取决于被测的树`）。
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
+import anyio
 import hypermorph
 from hypermorph import ObjectHandle
 
@@ -33,3 +34,26 @@ async def kernels_become(
     """看板与在场簿都按号记着每一台 kernel：等那张表（``kernels``）合 ``until``，交回它。"""
 
     return (await becomes(book, lambda state: until(state["kernels"]), within=within))["kernels"]
+
+
+async def waits_then[T](wait: Callable[[], Awaitable[T]], act: Callable[[], Awaitable[object]]) -> T:
+    """先让等的一方等上，再做 ``act``，交回它醒来时拿到的：醒来就证明它是被 ``act`` 叫醒的。
+
+    Runtime 与观察都在这个进程里：``anyio.wait_all_tasks_blocked()`` 返回时，等的一方已经看过此刻的状态、停在等的地方。
+    原先让 ``act`` 先睡 0.3 秒，机器慢时它可能抢在观察之前，等的一方一来就看到结果，测试空过（docs/explanation/testing.rst
+    的“判据只取决于被测的树”）。
+    """
+
+    woke: T | None = None
+
+    async def run() -> None:
+        nonlocal woke
+        woke = await wait()
+
+    with anyio.fail_after(5):
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(run)
+            await anyio.wait_all_tasks_blocked()
+            await act()
+    assert woke is not None
+    return woke

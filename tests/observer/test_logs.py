@@ -1,0 +1,103 @@
+"""观察者写下的日志：每次 ``cell``、``look``、``wait`` 一行，带着闹钟与结局；被拒的说为什么（:doc:`/explanation/logs`）。"""
+
+import logging
+from typing import Any
+
+import pytest
+from hypermorph import CommandUnavailableError
+from keepers import KernelFactory
+from logbook import requests
+
+import loommux
+from loommux.contract import header
+
+
+def _without_seconds(fields: dict[str, Any]) -> dict[str, Any]:
+    assert isinstance(fields["seconds"], float) and fields["seconds"] >= 0
+    return {key: value for key, value in fields.items() if key != "seconds"}
+
+
+async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
+    idle_kernel: KernelFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    async with idle_kernel() as build:
+        # 夹具等它空闲的那一次 wait 也记了一行：只看这里起的请求。
+        caplog.clear()
+        await loommux.cell(build, "%%loommux --wait 20 --silence 15\n1 + 1")
+        assert (await loommux.cell(build, "import time\ntime.sleep(3)", timeout=0.5)).reason == "timeout"
+        with pytest.raises(CommandUnavailableError):
+            await loommux.cell(build, "2")
+        await loommux.look(build, "3")
+        assert (await loommux.wait(build, timeout=10)).reason == "reached"
+        with pytest.raises(header.HeaderError):
+            await loommux.cell(build, "%%loommux --wait abc\n1")
+        with pytest.raises(header.SaidTwiceError):
+            await loommux.cell(build, "%%loommux --wait 5\n1", timeout=5)
+        with pytest.raises(header.KernelMismatchError):
+            await loommux.cell(build, "%%loommux --kernel 2\n1")
+    seen = [(name, _without_seconds(fields)) for name, fields in requests(caplog)]
+    on_build = {"kernel": "1", "door": "protocol"}
+    assert seen == [
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 2,
+                "timeout": 20.0,
+                "silence": 15.0,
+                "watches": None,
+                "full_output": None,
+                "ticket": "cell-1",
+                "outcome": "reached",
+            },
+        ),
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 2,
+                "timeout": 0.5,
+                "silence": 10.0,
+                "watches": None,
+                "full_output": None,
+                "ticket": "cell-2",
+                "outcome": "timeout",
+            },
+        ),
+        # 一次请求一行：被拒的不交，没有票号；拒收的那句话认回代码，忙着的是哪一格另记。
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 1,
+                "timeout": 10.0,
+                "silence": 10.0,
+                "watches": None,
+                "full_output": None,
+                "outcome": "refused",
+                "reason": "busy",
+                "busy_with": "cell-2",
+            },
+        ),
+        (
+            "look.request",
+            {**on_build, "lines": 1, "timeout": 10.0, "silence": 10.0, "full_output": None, "ticket": "look-1", "outcome": "reached"},
+        ),
+        ("wait.request", {**on_build, "watches": None, "timeout": 10, "silence": 10, "outcome": "reached"}),
+        ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_syntax"}),
+        ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_twice"}),
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 2,
+                "timeout": 10.0,
+                "silence": 10.0,
+                "watches": None,
+                "full_output": None,
+                "outcome": "refused",
+                "reason": "header_kernel",
+            },
+        ),
+    ]

@@ -16,7 +16,6 @@ import sys
 import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import anyio
 import httpx
@@ -27,14 +26,13 @@ from becoming import becomes
 from configs import config_dir
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
-from hypermorph import CommandUnavailableError
 from keepers import DaemonFactory, KernelFactory
-from logbook import made, records, written
+from logbook import made, records, requests, written
 from mcp.types import Implementation
 
 import loommux
 from loommux import serving
-from loommux.contract import delivery, header, logs
+from loommux.contract import delivery
 from loommux.in_kernel import logs as in_kernel_logs
 
 
@@ -310,108 +308,6 @@ async def test_sigusr1_prints_every_thread_and_the_daemon_goes_on(tmp_path: Path
     assert "Current thread 0x" in errors and "(most recent call first)" in errors, errors
 
 
-def _requests(caplog: pytest.LogCaptureFixture) -> list[tuple[str, dict[str, Any]]]:
-    lines = [(name, fields) for name, fields in written(caplog) if name.endswith(".request")]
-    # 请求行的字段经 ** 展开写下，扫源码看不见：拿真记录核对它们与取值都在目录里。
-    for name, fields in lines:
-        entry = logs.CATALOG[name]
-        assert set(fields) <= set(entry.fields), (name, fields)
-        for field, allowed in entry.values.items():
-            assert fields.get(field) in (None, *allowed), (name, field, fields)
-    return lines
-
-
-def _without_seconds(fields: dict[str, Any]) -> dict[str, Any]:
-    assert isinstance(fields["seconds"], float) and fields["seconds"] >= 0
-    return {key: value for key, value in fields.items() if key != "seconds"}
-
-
-async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
-    idle_kernel: KernelFactory, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.INFO)
-    async with idle_kernel() as build:
-        # 夹具等它空闲的那一次 wait 也记了一行：只看这里起的请求。
-        caplog.clear()
-        await loommux.cell(build, "%%loommux --wait 20 --silence 15\n1 + 1")
-        assert (await loommux.cell(build, "import time\ntime.sleep(3)", timeout=0.5)).reason == "timeout"
-        with pytest.raises(CommandUnavailableError):
-            await loommux.cell(build, "2")
-        await loommux.look(build, "3")
-        assert (await loommux.wait(build, timeout=10)).reason == "reached"
-        with pytest.raises(header.HeaderError):
-            await loommux.cell(build, "%%loommux --wait abc\n1")
-        with pytest.raises(header.SaidTwiceError):
-            await loommux.cell(build, "%%loommux --wait 5\n1", timeout=5)
-        with pytest.raises(header.KernelMismatchError):
-            await loommux.cell(build, "%%loommux --kernel 2\n1")
-    seen = [(name, _without_seconds(fields)) for name, fields in _requests(caplog)]
-    on_build = {"kernel": "1", "door": "protocol"}
-    assert seen == [
-        (
-            "cell.request",
-            {
-                **on_build,
-                "lines": 2,
-                "timeout": 20.0,
-                "silence": 15.0,
-                "watches": None,
-                "full_output": None,
-                "ticket": "cell-1",
-                "outcome": "reached",
-            },
-        ),
-        (
-            "cell.request",
-            {
-                **on_build,
-                "lines": 2,
-                "timeout": 0.5,
-                "silence": 10.0,
-                "watches": None,
-                "full_output": None,
-                "ticket": "cell-2",
-                "outcome": "timeout",
-            },
-        ),
-        # 一次请求一行：被拒的不交，没有票号；拒收的那句话认回代码，忙着的是哪一格另记。
-        (
-            "cell.request",
-            {
-                **on_build,
-                "lines": 1,
-                "timeout": 10.0,
-                "silence": 10.0,
-                "watches": None,
-                "full_output": None,
-                "outcome": "refused",
-                "reason": "busy",
-                "busy_with": "cell-2",
-            },
-        ),
-        (
-            "look.request",
-            {**on_build, "lines": 1, "timeout": 10.0, "silence": 10.0, "full_output": None, "ticket": "look-1", "outcome": "reached"},
-        ),
-        ("wait.request", {**on_build, "watches": None, "timeout": 10, "silence": 10, "outcome": "reached"}),
-        ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_syntax"}),
-        ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_twice"}),
-        (
-            "cell.request",
-            {
-                **on_build,
-                "lines": 2,
-                "timeout": 10.0,
-                "silence": 10.0,
-                "watches": None,
-                "full_output": None,
-                "outcome": "refused",
-                "reason": "header_kernel",
-            },
-        ),
-    ]
-
-
 @pytest.mark.integration
 async def test_the_doors_say_which_door_and_what_they_refused_themselves(daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
@@ -426,7 +322,7 @@ async def test_the_doors_say_which_door_and_what_they_refused_themselves(daemon:
             assert (await session.call_tool("cell", {"source": "%%loommux --wait\n1"}, raise_on_error=False)).is_error
             await session.call_tool("use", {"kernel": "1"})
             await session.call_tool("look", {"source": "1"})
-    seen = [(name, fields.get("door"), fields.get("kernel"), fields["outcome"], fields.get("reason")) for name, fields in _requests(caplog)]
+    seen = [(name, fields.get("door"), fields.get("kernel"), fields["outcome"], fields.get("reason")) for name, fields in requests(caplog)]
     assert seen == [
         ("cell.request", "route", "nope", "refused", "missing"),
         ("cell.request", "route", "1", "reached", None),

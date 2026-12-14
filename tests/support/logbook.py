@@ -5,6 +5,8 @@ from typing import Any
 
 import pytest
 
+from loommux.contract import logs
+
 
 def records(caplog: pytest.LogCaptureFixture, *names: str) -> list[logging.LogRecord]:
     """叫这几个名字的事件，按先后；一个名字都不给时是全部事件。依赖库的话不是事件，不在里面。"""
@@ -22,3 +24,16 @@ def made(message: str) -> logging.LogRecord:
     """一条不经 logger 的记录：验写法与管道的测试只要它的字。"""
 
     return logging.makeLogRecord({"name": "loommux.test", "levelno": logging.INFO, "levelname": "INFO", "msg": message})
+
+
+def requests(caplog: pytest.LogCaptureFixture) -> list[tuple[str, dict[str, Any]]]:
+    """``cell``、``look``、``wait`` 每次请求留下的那一行，名字与字段；顺带核对它们都在目录里。"""
+
+    lines = [(name, fields) for name, fields in written(caplog) if name.endswith(".request")]
+    # 请求行的字段经 ** 展开写下，扫源码看不见：拿真记录核对它们与取值都在目录里。
+    for name, fields in lines:
+        entry = logs.CATALOG[name]
+        assert set(fields) <= set(entry.fields), (name, fields)
+        for field, allowed in entry.values.items():
+            assert fields.get(field) in (None, *allowed), (name, field, fields)
+    return lines

@@ -1,19 +1,22 @@
-"""kernel 对象的只读命令 ``history`` 与 ``contents``：翻这一生的历史（:ref:`历史`），以及照它画出的那一页。
+"""从历史里画出的那一页：槽位已经是别人的了，照守护者记下的历史画出自己那一格（:ref:`每一格的状态与时刻：覆盖之前留下`）。
 
-前半在本地 Runtime 里打开一个 Kernel、没有监督，历史库是测试照 IPython 的表写下的几行；后半起真实的守护者与 kernel。
+没有真 kernel：历史库是测试照 IPython 的表写下的几行，守护者真的去读它，观察者真的照读到的画。
 
-证明的规格：:ref:`命令 <kernel 对象::命令>`。
+证明的规格：:ref:`历史`、:ref:`醒来那一页 <loommux 规格::醒来那一页>`。
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
 import anyio
 import pytest
+from becoming import waits_then
 from histories import write_library, write_output
 from hypermorph import ObjectHandle
-from puppets import puppet_kernel
+from puppets import Puppet, puppet_kernel
 
 from loommux.contract.events import CellFinished, CellRunning, WatchStarted
 from loommux.observer import waiting
@@ -96,3 +99,76 @@ async def test_a_cell_that_ends_and_is_covered_between_two_reads_is_drawn_ended(
                 return entries
 
         assert await waiting.page_of(cast("ObjectHandle[Any]", Covering()), 1) == (["In [1]:\n1"], False)
+
+
+class _Overtaken:
+    """一个 kernel 句柄：交一格时，它在交回票号之前就让这一格开始、结束，再交下一格占住槽位。
+
+    等的人醒来的第一帧里，槽位已经是别人的格子：观察跳过了这一格结束的那几版，正是 cell() 要从历史里取回自己那一格的
+    情形。restart 为真时，结束以后先重启、换到新的一生再交下一格。
+    """
+
+    def __init__(self, puppet: Puppet, library: Path, *, restart: bool) -> None:
+        self._puppet = puppet
+        self._library = library
+        self._restart = restart
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._puppet.handle, name)
+
+    async def submit(self, source: str, full_output: bool = False) -> str:
+        puppet, handle = self._puppet, self._puppet.handle
+        ticket = str(await handle.submit(source, full_output=full_output))
+        await puppet.hears(CellRunning(ticket, 1), CellFinished(ticket, "ok", None))
+        if self._restart:
+            await handle.restart()
+            await puppet.ready(2, history=self._library)
+        await handle.submit("later")
+        return ticket
+
+
+@asynccontextmanager
+async def _overtaken(library: Path, *, restart: bool = False) -> AsyncIterator[ObjectHandle[Any]]:
+    async with puppet_kernel(history=library) as puppet:
+        yield cast("ObjectHandle[Any]", _Overtaken(puppet, library, restart=restart))
+
+
+async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path: Path) -> None:
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", ["mine\n"])])
+    async with _overtaken(library) as handle:
+        with anyio.fail_after(5):
+            woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
+    assert (woke.reason, woke.ticket, woke.overtaken_by) == ("reached", "cell-1", "cell-2")
+    assert woke.entry is not None
+    assert (woke.entry["number"], woke.entry["ticket"], woke.entry["source"], woke.entry["output"]) == (1, "cell-1", "mine", ["mine\n"])
+    assert woke.output == "mine\n"
+
+
+async def test_cell_polls_until_the_recorder_writes_its_output(tmp_path: Path) -> None:
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", None)])
+    async with _overtaken(library) as handle:
+
+        async def write() -> None:
+            # 等的一方已经读过一次、没读到，正睡在两次读之间。
+            write_output(library, 1, ["written\n"])
+
+        woke = await waits_then(lambda: waiting.cell(handle, "mine", timeout=60, silence=60), write)
+        assert woke.entry is not None and woke.entry["output"] == ["written\n"]
+
+
+async def test_cell_gives_up_polling_when_its_time_is_up(tmp_path: Path) -> None:
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", None)])
+    async with _overtaken(library) as handle:
+        with anyio.fail_after(5):
+            woke = await waiting.cell(handle, "mine", timeout=0.3, silence=60)
+    assert woke.entry is not None and woke.entry["output"] is None
+    assert repr(woke).splitlines()[0] == "In [1] · 输出还没写进历史 · 之后 cell-2 已交进来"
+
+
+async def test_cell_says_its_cell_is_gone_when_the_life_ended(tmp_path: Path) -> None:
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", "mine\n")])
+    async with _overtaken(library, restart=True) as handle:
+        with anyio.fail_after(5):
+            woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
+    assert woke.entry is None
+    assert repr(woke).splitlines()[0] == "cell-1 · 已被 cell-2 覆盖，不在这一生的历史里，取不回"
