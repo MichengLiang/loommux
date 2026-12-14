@@ -21,6 +21,8 @@ import httpx
 import procfs
 import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
+from becoming import becomes, ended
+from cells import ran
 from configs import config_dir
 from hypermorph import PythonClient
 
@@ -83,17 +85,13 @@ async def test_killing_the_daemon_leaves_no_life_behind(tmp_path: Path) -> None:
                 names.extend(procfs.label(identity, server.pid) for identity in identities)
                 first, second = [await client.get(identity) for identity in identities]
                 for kernel in (first, second):
-                    assert (await loommux.wait(kernel, loommux.is_idle, timeout=30)).reason == "reached"
-                woke = await loommux.cell(first, "print(get_ipython().history_manager.hist_file)", timeout=30)
-                home = Path(woke.output.strip()).parent
-                woke = await loommux.cell(first, _ESCAPE.format(*busy), timeout=30)
-                assert woke.state["cell"]["status"] == "ok", woke
+                    await becomes(kernel, loommux.is_idle)
+                home = Path((await ran(first, "print(get_ipython().history_manager.hist_file)")).output.strip()).parent
+                await ran(first, _ESCAPE.format(*busy))
                 await second.submit(_ESCAPE.format(*dead) + "\nimport time\ntime.sleep(0.5)\nimport os\nos._exit(3)")
-                woke = await loommux.wait(second, lambda state: state["status"] == "dead", timeout=30)
-                assert woke.reason == "reached", woke
+                await becomes(second, lambda state: state["status"] == "dead")
                 await first.submit("import time\ntime.sleep(300)")
-                woke = await loommux.wait(first, lambda state: state["cell"]["status"] == "running", timeout=30)
-                assert woke.reason == "reached", woke
+                await becomes(first, lambda state: state["cell"]["status"] == "running")
                 names.append(procfs.label(await daemon.create("starting", str(tmp_path)), server.pid))
             await procfs.until(lambda: len(procfs.scopes(names)) == 3 and set(procfs.marked(busy + dead)) == set(busy + dead))
             server.kill()
@@ -167,5 +165,5 @@ async def test_each_life_has_one_warden_and_it_goes_with_the_life(idle_kernel) -
         await procfs.until(lambda: not _wardens(old_life))
         await procfs.until(lambda: len(_wardens(new_life)) == 1)
         await build.recycle()
-        assert (await loommux.wait(build, lambda state: False, timeout=30)).reason == "ended"
+        await ended(build)
         await procfs.until(lambda: not _wardens(new_life))

@@ -9,6 +9,7 @@ import ast
 from typing import Any
 
 import pytest
+from becoming import becomes
 from IPython.core.inputtransformer2 import TransformerManager
 
 import loommux
@@ -164,7 +165,7 @@ async def test_every_kernel_is_born_with_it(daemon) -> None:
             assert (await loommux.cell(build, "len(<<T);\nabc\nT", timeout=30)).output == "", life
 
             await build.restart()
-            assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+            await becomes(build, loommux.is_idle)
 
 
 async def test_an_error_shows_the_short_line_and_the_history_keeps_the_original(daemon) -> None:

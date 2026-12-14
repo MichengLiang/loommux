@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_heredoc.py, test_history_command.py, test_history_outputs.py, test_history_page.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_relay.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, cells.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_heredoc.py, test_history_command.py, test_history_outputs.py, test_history_page.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_relay.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -357,18 +357,18 @@
    :R: ← application.py, board.py, daemon_object.py, recycling.py, serving.py, test_recycling.py, test_selection.py
    :S: ``-``
 
-``daemon_object.py`` [S]
-   :F: ``daemon`` 对象：申请 kernel、发号的地方，与自动回收存下的策略。
-   :A: checked_policy, Daemon
-   :R: → contract/logs.py, names.py, refusals.py, selection.py, state.py
-   :R: ← application.py, serving.py, keepers.py, test_groups.py, test_reaping.py, test_recycling.py
-   :S: ``-``
-
 ``presence.py`` [S]
    :F: 在场簿：使用者对守护者说“我还在，别收”的地方（:ref:`在场：有人一直踩，就别收`）。
    :A: Seen, Arrived, Left, Presence
    :R: → refusals.py, state.py
    :R: ← attendance.py, application.py, board.py, test_mcp.py, test_presence.py, test_recycling.py
+   :S: ``-``
+
+``daemon_object.py`` [S]
+   :F: ``daemon`` 对象：申请 kernel、发号的地方，与自动回收存下的策略。
+   :A: checked_policy, Daemon
+   :R: → contract/logs.py, names.py, refusals.py, selection.py, state.py
+   :R: ← application.py, serving.py, keepers.py, test_groups.py, test_recycling.py
    :S: ``-``
 
 ``board.py`` [M]
@@ -841,7 +841,7 @@
 ``test_reaping.py`` [M]
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
-   :R: → loommux/, daemon_object.py, process.py, linux/keeper.py
+   :R: → loommux/, process.py, linux/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -961,6 +961,20 @@
 
 ## tests/support
 
+``becoming.py`` [T]
+   :F: 等一个活对象变成某个样子：kernel、看板、在场簿都是活对象，等法只有一种（:ref:`共用的夹具`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``cells.py`` [T]
+   :F: 往真 kernel 交一格，要它跑完。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
 ``configs.py`` [T]
    :F: 起守护进程用的临时配置目录（:doc:`/explanation/config`）。
    :A: ``-``
@@ -982,10 +996,24 @@
    :R: ← ``-``
    :S: ``-``
 
-``keepers.py`` [T]
-   :F: 在测试进程里托管守护者：Runtime、守护者与本地客户端，以及领一台空闲的 kernel。
+``histories.py`` [T]
+   :F: 这一生的历史库：照 IPython 的表写一个，或等 kernel 里的记录线程写下一格（:ref:`这一生的历史`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``keepers.py`` [S]
+   :F: 在测试进程里托管守护者：Runtime、守护者与本地客户端，要时连同它前面的门；以及领一台空闲的 kernel。
    :A: ``-``
    :R: → loommux/, daemon_object.py
+   :R: ← ``-``
+   :S: ``-``
+
+``logbook.py`` [T]
+   :F: ``caplog`` 里 loommux 自己的事件：记录上的 ``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状。
+   :A: ``-``
+   :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 

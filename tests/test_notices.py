@@ -6,6 +6,7 @@
 from pathlib import Path
 
 import hypermorph
+from cells import ran
 
 import loommux
 
@@ -25,7 +26,7 @@ def install():
 async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_place_it_spoke(tmp_path: Path, idle_kernel) -> None:
     (tmp_path / "noisy_tool.py").write_text(TOOL)
     async with idle_kernel() as build:
-        await loommux.cell(build, f"import sys; sys.path.insert(0, {str(tmp_path)!r})\nimport noisy_tool", timeout=30)
+        await ran(build, f"import sys; sys.path.insert(0, {str(tmp_path)!r})\nimport noisy_tool")
         woke = await loommux.cell(build, "noisy_tool.install()\nprint('hi')", timeout=30)
         assert woke.output == "hi\n", woke
         (report,) = woke.notices

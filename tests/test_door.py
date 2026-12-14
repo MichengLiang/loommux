@@ -7,35 +7,20 @@
 """
 
 import re
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any
 
 import anyio
-import doors
 import httpx
 import pytest
-from hypermorph import ObjectHandle
+from becoming import becomes
 
 import loommux
 from loommux.observer import waiting
 
 
-@asynccontextmanager
-async def _door(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[httpx.AsyncClient, ObjectHandle[Any]]]:
-    """守护者、一个空闲的 kernel（1 号，描述 ``build``），与挂着 create_app 的服务器；交回连着它的 HTTP 客户端与 build 的本地句柄。"""
-
-    async with daemon() as hosted:
+async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(daemon) -> None:
+    async with daemon(door=True) as hosted, hosted.http() as http:
         build = await hosted.kernel()
-        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt")
-        # 回环地址直连：不读环境里的代理设置。
-        async with doors.serving(hosted.runtime, app) as url, httpx.AsyncClient(base_url=url, trust_env=False, timeout=30) as http:
-            yield http, build
-
-
-async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tmp_path: Path, daemon) -> None:
-    async with _door(daemon, tmp_path) as (http, build):
         answer = await http.post("/kernels/1/cell", json={"source": "for i in range(4000): print(i, 'x' * 40)"})
         assert answer.status_code == 200, answer.text
         assert answer.headers["content-type"].startswith("text/plain")
@@ -57,8 +42,9 @@ async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(tm
         assert whole.text.splitlines()[-1] == "3999", whole.text[-300:]
 
 
-async def test_the_look_route_hands_back_the_glance(tmp_path: Path, daemon) -> None:
-    async with _door(daemon, tmp_path) as (http, _build):
+async def test_the_look_route_hands_back_the_glance(daemon) -> None:
+    async with daemon(door=True) as hosted, hosted.http() as http:
+        await hosted.kernel()
         answer = await http.post("/kernels/1/look", json={"source": "1 + 1"})
         assert answer.status_code == 200, answer.text
         # 一眼的那一页：槽是 look，没有票（一眼不进历史）。
@@ -70,10 +56,11 @@ async def test_the_look_route_hands_back_the_glance(tmp_path: Path, daemon) -> N
         )
 
 
-async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(tmp_path: Path, daemon, gate) -> None:
+async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(daemon, gate) -> None:
     # 格子停在闸门上，闹钟一定先响；交回“还在跑”以后才放它走。
     held = gate("cell")
-    async with _door(daemon, tmp_path) as (http, _build):
+    async with daemon(door=True) as hosted, hosted.http() as http:
+        await hosted.kernel()
         early = await http.post("/kernels/1/cell", json={"source": held.holds + "print('done')", "timeout": 0.3})
         assert early.status_code == 200 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
@@ -97,8 +84,9 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(t
         assert missing.status_code == 404, missing.text
 
 
-async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon, gate) -> None:
-    async with _door(daemon, tmp_path) as (http, build):
+async def test_refusals_say_why_and_submit_nothing(daemon, gate) -> None:
+    async with daemon(door=True) as hosted, hosted.http() as http:
+        build = await hosted.kernel()
         for name in ("nobody", "board", "daemon"):
             missing = await http.post(f"/kernels/{name}/cell", json={"source": "1"})
             assert missing.status_code == 404 and name in missing.text, missing.text
@@ -120,12 +108,10 @@ async def test_refusals_say_why_and_submit_nothing(tmp_path: Path, daemon, gate)
         held.open()
         assert busy.status_code == 409 and ticket in busy.text, busy.text
         assert "loommux-slot" not in busy.headers
-        assert (await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)).reason == "reached"
+        await becomes(build, loommux.cell_finished(ticket))
 
 
-async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon, gate
-) -> None:
+async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(monkeypatch: pytest.MonkeyPatch, daemon, gate) -> None:
     abandoned = anyio.Event()
     original = waiting.cell
 
@@ -138,13 +124,13 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
 
     monkeypatch.setattr(waiting, "cell", watched)
     held = gate("cell")
-    async with _door(daemon, tmp_path) as (http, build):
+    async with daemon(door=True) as hosted, hosted.http() as http:
+        build = await hosted.kernel()
         source = held.holds + "print('done')"
         # 读者在格子跑着的时候走开：看到它在跑，再取消这次请求，不靠请求的超时与格子睡多久比快慢。
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(lambda: http.post("/kernels/1/cell", json={"source": source, "timeout": 30, "silence": 30}))
-            running = await loommux.wait(build, lambda state: (state["cell"] or {}).get("status") == "running", timeout=30)
-            assert running.reason == "reached", running
+            await becomes(build, lambda state: (state["cell"] or {}).get("status") == "running")
             tasks.cancel_scope.cancel()
         with anyio.fail_after(5):
             await abandoned.wait()
@@ -153,9 +139,10 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
         assert woke.reason == "reached" and woke.output == "done\n", woke
 
 
-async def test_a_kernel_in_a_group_is_reached_by_its_whole_number(tmp_path: Path, daemon) -> None:
+async def test_a_kernel_in_a_group_is_reached_by_its_whole_number(daemon) -> None:
     # 组里的号带 /：三条路由收下整段号。
-    async with _door(daemon, tmp_path) as (http, _build):
+    async with daemon(door=True) as hosted, hosted.http() as http:
+        await hosted.kernel()
         created = await http.post("/objects/daemon/commands/create", json={"description": "b", "parent": "1"})
         assert created.status_code == 200 and created.json()["value"] == "1/1", created.text
         woke = await http.post("/kernels/1/1/wait", json={"timeout": 30, "silence": 30})
@@ -196,9 +183,10 @@ async def _ended(http: httpx.AsyncClient, name: str) -> None:
             query["after"] = answer.json()["cursor"]
 
 
-async def test_a_hold_counts_while_its_connection_is_open(tmp_path: Path, daemon) -> None:
+async def test_a_hold_counts_while_its_connection_is_open(daemon) -> None:
     # 按住：连接开着算一处，断开就摘掉，不要按住的一方说“松开”。
-    async with _door(daemon, tmp_path) as (http, _build):
+    async with daemon(door=True) as hosted, hosted.http() as http:
+        await hosted.kernel()
         async with http.stream("POST", "/kernels/1/attend") as held:
             assert held.status_code == 200 and held.headers["content-type"].startswith("text/event-stream"), held.headers
             assert "content-length" not in held.headers
@@ -214,8 +202,9 @@ async def test_a_hold_counts_while_its_connection_is_open(tmp_path: Path, daemon
             assert missing.status_code == 404 and name in missing.text, missing.text
 
 
-async def test_a_recycled_kernel_ends_its_holds_and_a_new_number_starts_undeclared(tmp_path: Path, daemon) -> None:
-    async with _door(daemon, tmp_path) as (http, build):
+async def test_a_recycled_kernel_ends_its_holds_and_a_new_number_starts_undeclared(daemon) -> None:
+    async with daemon(door=True) as hosted, hosted.http() as http:
+        build = await hosted.kernel()
         async with http.stream("POST", "/kernels/1/attend") as held:
             lines = held.aiter_lines()
             assert await anext(lines) == "event: attending"

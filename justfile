@@ -7,7 +7,7 @@ web_dir := justfile_directory() / "src/loommux/web"
 
 # 上次失败的先跑；不量覆盖率（docs/explanation/testing.rst 的时刻表）。
 # 改代码中：不给路径跑单元层，串行，几秒；给路径跑这些路径里的全部测试，8 个 worker（docs/explanation/testing.rst 的“三层”）。先估要
-# 几秒，再跑：末尾列出最慢的五条，拿来对估的数；单元层一条超过一秒就红（同一篇的“预算：变慢了有人知道”）。
+# 几秒，再跑：末尾列出最慢的五条，拿来对估的数；不给路径一条超过一秒就红，给路径是八秒（同一篇的“预算：变慢了有人知道”）。
 t *paths: _tmp
     #!/usr/bin/env bash
     set -euo pipefail
@@ -15,8 +15,8 @@ t *paths: _tmp
         # 单元层一共几秒，起 worker 的时间比测试本身还长，所以串行。
         exec {{ python }} -m pytest --basetemp=tmp/pytest-t -m "not integration and not e2e" --ff --durations=5 --fail-slow 1 --fail-slow-setup 1 tests
     else
-        # 各层都在，起进程、开端口的本来就更久，不用一秒去判；自己写了 fail_slow 的照旧判。
-        exec {{ python }} -m pytest --basetemp=tmp/pytest-t -n 8 --dist worksteal --ff --durations=5 {{ paths }}
+        # 各层都在，起真 kernel 的本来就更久：一条八秒。比正常最慢的宽，又短于白等一次默认闹钟的十秒（同一篇的“预算”）；更久的自己写 fail_slow。
+        exec {{ python }} -m pytest --basetemp=tmp/pytest-t -n 8 --dist worksteal --ff --durations=5 --fail-slow 8 --fail-slow-setup 8 {{ paths }}
     fi
 
 # 想看全部测试、不要覆盖率时；与门禁一样不判预算。参数原样交给 pytest，例如 just test -k reaping。

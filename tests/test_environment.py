@@ -12,6 +12,8 @@ import platform
 
 import IPython
 import pytest
+from becoming import becomes
+from cells import ran
 
 import loommux
 
@@ -42,7 +44,7 @@ async def test_each_life_is_told_its_number_and_the_daemon_address(daemon) -> No
 
         # 重启是新的一生，同样拿到这两样。
         await build.restart()
-        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+        await becomes(build, loommux.is_idle)
         assert (await loommux.cell(build, READ, timeout=30)).output == f"1 {url}\n"
 
 
@@ -69,7 +71,7 @@ async def test_children_get_the_daemons_colors_and_no_pager(monkeypatch: pytest.
 
         # 重启是新的一生，ipykernel 又写一遍，同样改回。
         await build.restart()
-        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+        await becomes(build, loommux.is_idle)
         assert json.loads((await loommux.cell(build, READ_COLORS, timeout=30)).output) == seen
 
 
@@ -97,7 +99,7 @@ async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: 
         for name, cwd, expected in (("plain", None, tmp_path), ("nested", "sub", tmp_path / "sub")):
             identity = (await hosted.runtime.submit(hosted.keeper.create, name, *(() if cwd is None else (cwd,)))).value
             handle = await hosted.client.get(identity)
-            assert (await loommux.wait(handle, loommux.is_idle, timeout=30)).reason == "reached"
+            await becomes(handle, loommux.is_idle)
             assert (await handle.snapshot())["cwd"] == str(expected)
             woke = await loommux.cell(handle, "import os; print(os.getcwd(), os.environ.get('PYTHONUNBUFFERED'))", timeout=30)
             assert woke.output == f"{expected} 1\n"
@@ -115,13 +117,13 @@ async def test_each_life_knows_its_versions_and_where_it_stands_now(tmp_path, da
         assert (state["python"], state["ipython"]) == (platform.python_version(), IPython.__version__)
         assert state["cwd"] == state["start_dir"] == str(tmp_path)
 
-        await loommux.cell(build, f"%cd {tmp_path / 'a'}", timeout=30)
+        await ran(build, f"%cd {tmp_path / 'a'}")
         assert (await build.snapshot())["cwd"] == str(tmp_path / "a")
         await loommux.look(build, f"import os; os.chdir({str(tmp_path / 'b')!r})", timeout=30)
         state = await build.snapshot()
         assert (state["cwd"], state["start_dir"]) == (str(tmp_path / "b"), str(tmp_path))
 
         await build.restart()
-        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+        await becomes(build, loommux.is_idle)
         state = await build.snapshot()
         assert (state["launch"], state["cwd"], state["python"]) == (2, str(tmp_path), platform.python_version())

@@ -20,7 +20,9 @@ from typing import Any
 
 import anyio
 import pytest
+from becoming import becomes, kernels_become
 from hypermorph import ObjectHandle, PublicValueError, PythonClient, Runtime
+from logbook import written
 from puppets import Puppet, place
 
 from loommux.contract.events import CellRunning, WatchStarted
@@ -79,20 +81,11 @@ async def statuses(client: PythonClient) -> dict[str, str]:
 async def recycled(client: PythonClient, name: str) -> None:
     """等到这个 kernel 进入回收中。"""
 
-    handle = await client.get(name)
-    with anyio.fail_after(5):
-        async with handle.observe() as states:
-            async for state in states:
-                if state["status"] == "stopping":
-                    return
+    await becomes(await client.get(name), lambda state: state["status"] == "stopping")
 
 
 def later(minutes: float) -> Callable[[], datetime]:
     return lambda: wall_clock() + timedelta(minutes=minutes)
-
-
-def _events(caplog: pytest.LogCaptureFixture, *names: str) -> list[tuple[str, dict[str, Any]]]:
-    return [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None) in names]  # pyright: ignore[reportAttributeAccessIssue]
 
 
 async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_running_work(caplog: pytest.LogCaptureFixture) -> None:
@@ -108,7 +101,7 @@ async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_runn
         tasks.cancel_scope.cancel()
     # 日志里先是为什么收（命中哪一组的哪条筛选），再是收了什么，门是自动回收。
     rule = {"idle_minutes": 60, "away_minutes": None, "running": "exclude"}
-    assert _events(caplog, "recycle.auto", "kernel.recycled") == [
+    assert written(caplog, "recycle.auto", "kernel.recycled") == [
         ("recycle.auto", {"kernel": IDLE, "door": "auto", "group": "undeclared", "filter": rule}),
         ("kernel.recycled", {"kernel": IDLE, "door": "auto"}),
     ]
@@ -242,24 +235,18 @@ async def test_a_refused_recycle_is_dropped(caplog: pytest.LogCaptureFixture) ->
         await _recycle(client, IDLE, (await runtime.snapshot(IDLE))["touched"])
         await _follow_parent(runtime, kernels[IDLE], IDLE)
         assert (await statuses(client))[IDLE] == "stopping"
-    assert [(fields["kernel"], fields["reason"]) for _, fields in _events(caplog, "recycle.skipped")] == [
+    assert [(fields["kernel"], fields["reason"]) for _, fields in written(caplog, "recycle.skipped")] == [
         (IDLE, "operated_since"),
         ("9", "gone"),
         (IDLE, "recycling"),
     ]
-    assert _events(caplog, "recycle.parent_gone") == [("recycle.parent_gone", {"kernel": IDLE, "door": "auto", "parent": None})]
+    assert written(caplog, "recycle.parent_gone") == [("recycle.parent_gone", {"kernel": IDLE, "door": "auto", "parent": None})]
 
 
 async def board_row(client: PythonClient, name: str, predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     """等到看板上这一行合 predicate，交回它。"""
 
-    board = await client.get(BOARD_ID)
-    with anyio.fail_after(5):
-        async with board.observe() as states:
-            async for state in states:
-                if (row := state["kernels"].get(name)) is not None and predicate(row):
-                    return row
-    raise AssertionError(name)
+    return (await kernels_become(await client.get(BOARD_ID), lambda kernels: name in kernels and predicate(kernels[name])))[name]
 
 
 async def test_a_heartbeat_moves_a_household_into_the_declared_group() -> None:

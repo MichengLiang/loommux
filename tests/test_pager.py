@@ -5,6 +5,8 @@
 证明的规格：:ref:`kernel 里 <loommux 规格::kernel 里>`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`。
 """
 
+from cells import ran
+
 import loommux
 
 _DEFINED = 'def described():\n    """这是 described 的说明。"""\n    return 1\n'
@@ -12,7 +14,7 @@ _DEFINED = 'def described():\n    """这是 described 的说明。"""\n    retur
 
 async def test_a_question_mark_in_a_cell_lands_on_the_page_and_in_outputs(idle_kernel) -> None:
     async with idle_kernel() as build:
-        assert (await loommux.cell(build, _DEFINED)).state["cell"]["status"] == "ok"
+        await ran(build, _DEFINED)
         woke = await loommux.cell(build, "described?")
         assert "这是 described 的说明。" in repr(woke), woke
         source = await loommux.cell(build, "described??")
@@ -24,7 +26,7 @@ async def test_a_question_mark_in_a_cell_lands_on_the_page_and_in_outputs(idle_k
 
 async def test_a_question_mark_in_a_look_belongs_to_the_look(idle_kernel) -> None:
     async with idle_kernel() as build:
-        assert (await loommux.cell(build, _DEFINED)).state["cell"]["status"] == "ok"
+        await ran(build, _DEFINED)
         seen = await loommux.look(build, "described?")
         assert "这是 described 的说明。" in repr(seen), seen
         # 一眼不进历史：说明只在这一眼的输出里，前台那一格（定义它的那一格）不多出这份字。

@@ -16,20 +16,21 @@ import tempfile
 import threading
 import time
 import uuid
-from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager, suppress
+from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 import anyio
 import procfs
 import pytest
+from becoming import becomes, ended
+from cells import ran
 from hypermorph import ObjectHandle, PythonClient, Runtime
 from jupyter_client.channels import HBChannel
 from keepers import nobody_stops
 
 import loommux
-from loommux.keeper.daemon_object import Daemon
 from loommux.keeper.process import KernelProcess
 from loommux.platforms.linux import keeper as linux
 
@@ -46,55 +47,45 @@ def _sleepers(marks: Sequence[int]) -> set[int]:
     return set(procfs.marked(marks))
 
 
-@asynccontextmanager
-async def _keeper(daemon: Any) -> AsyncIterator[tuple[Runtime, Daemon, ObjectHandle[Any]]]:
-    async with daemon() as hosted:
-        yield hosted.runtime, hosted.keeper, await hosted.kernel()
-
-
 async def _escape(build: ObjectHandle[Any], marks: Sequence[int]) -> None:
-    woke = await loommux.cell(build, _ESCAPE.format(*marks), timeout=30)
-    assert woke.state["cell"]["status"] == "ok", woke
+    await ran(build, _ESCAPE.format(*marks))
     await procfs.until(lambda: _sleepers(marks) == set(marks))
 
 
-async def test_recycling_a_kernel_reaps_every_process_it_spawned(daemon) -> None:
+async def test_recycling_a_kernel_reaps_every_process_it_spawned(idle_kernel) -> None:
     marks = (7301, 7302, 7303)
     try:
-        async with _keeper(daemon) as (_, _, build):
+        async with idle_kernel() as build:
             await _escape(build, marks)
             life = procfs.cgroup((await build.snapshot()).to_dict()["pid"])
             await build.recycle()
-            assert (await loommux.wait(build, lambda state: False, timeout=30)).reason == "ended"
+            await ended(build)
             await procfs.until(lambda: not _sleepers(marks))
             await procfs.until(lambda: not life.exists())
     finally:
         _kill_leftovers(marks)
 
 
-async def test_a_restart_reaps_what_the_old_life_spawned(daemon) -> None:
+async def test_a_restart_reaps_what_the_old_life_spawned(idle_kernel) -> None:
     marks = (7311, 7312, 7313)
     try:
-        async with _keeper(daemon) as (_, _, build):
+        async with idle_kernel() as build:
             await _escape(build, marks)
             old = (await build.snapshot()).to_dict()
             old_life = procfs.cgroup(old["pid"])
             await build.restart()
-            restarted = await loommux.wait(
-                build, lambda state: state["launch"] == old["launch"] + 1 and state["status"] == "idle", timeout=30
-            )
-            assert restarted.reason == "reached", restarted
+            restarted = await becomes(build, lambda state: state["launch"] == old["launch"] + 1 and state["status"] == "idle")
             await procfs.until(lambda: not _sleepers(marks))
-            assert procfs.cgroup(restarted.state["pid"]) != old_life
+            assert procfs.cgroup(restarted["pid"]) != old_life
             await procfs.until(lambda: not old_life.exists())
     finally:
         _kill_leftovers(marks)
 
 
-async def test_the_daemon_leaving_reaps_every_kernel_life(daemon) -> None:
+async def test_the_daemon_leaving_reaps_every_kernel_life(idle_kernel) -> None:
     marks = (7321, 7322, 7323)
     try:
-        async with _keeper(daemon) as (_, _, build):
+        async with idle_kernel() as build:
             await _escape(build, marks)
             life = procfs.cgroup((await build.snapshot()).to_dict()["pid"])
         await procfs.until(lambda: not _sleepers(marks))
@@ -115,7 +106,7 @@ async def test_the_daemon_leaving_ends_whoever_waits_and_removes_its_directory(t
         async with anyio.create_task_group() as tasks:
             async with loommux.daemon(runtime, nobody_stops) as keeper:
                 build = await client.get((await runtime.submit(keeper.create, "build", str(tmp_path))).value)
-                assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+                await becomes(build, loommux.is_idle)
                 said = await loommux.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
                 history = anyio.Path(said.output.strip())
                 directory = history.parent.parent
@@ -131,19 +122,16 @@ async def test_the_daemon_leaving_ends_whoever_waits_and_removes_its_directory(t
     assert not await directory.exists()
 
 
-async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon
-) -> None:
+async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(monkeypatch: pytest.MonkeyPatch, daemon) -> None:
     """kernel 继承守护者的环境：总线指到不存在的地方，systemd-run 开不了 scope，原因是它自己的话。"""
 
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus")
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/nonexistent")
     async with daemon() as hosted:
-        build = await hosted.client.get((await hosted.runtime.submit(hosted.keeper.create, "build", str(tmp_path))).value)
-        woke = await loommux.wait(build, lambda state: state["status"] != "starting", timeout=30)
-        assert woke.state["status"] == "failed", woke.state
-        assert woke.state["error"].startswith("RuntimeError: systemd-run 开不了 scope："), woke.state["error"]
-        assert "bus" in woke.state["error"], woke.state["error"]
+        state = await becomes(await hosted.client.get(await hosted.create()), lambda state: state["status"] != "starting")
+        assert state["status"] == "failed", state
+        assert state["error"].startswith("RuntimeError: systemd-run 开不了 scope："), state["error"]
+        assert "bus" in state["error"], state["error"]
 
 
 def _misread_once(monkeypatch: pytest.MonkeyPatch, read_as: Path) -> None:
@@ -167,11 +155,10 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
     read_as.mkdir()
     _misread_once(monkeypatch, read_as)
     async with daemon() as hosted:
-        identity = (await hosted.runtime.submit(hosted.keeper.create, "misread", str(tmp_path))).value
-        handle = await hosted.client.get(identity)
-        woke = await loommux.wait(handle, lambda state: state["status"] != "starting", timeout=30)
-        assert woke.state["status"] == "failed", woke.state
-        assert woke.state["error"] == f"RuntimeError: kernel 没有进它自己的 scope：它在 {read_as}", woke.state["error"]
+        identity = await hosted.create()
+        state = await becomes(await hosted.client.get(identity), lambda state: state["status"] != "starting")
+        assert state["status"] == "failed", state
+        assert state["error"] == f"RuntimeError: kernel 没有进它自己的 scope：它在 {read_as}", state["error"]
     # scope 的描述是号与守护者的进程号：守护者就在这个测试进程里。
     await procfs.until(lambda: not procfs.scopes([procfs.label(identity, os.getpid())]), within=10)
     assert not (read_as / "cgroup.kill").exists()

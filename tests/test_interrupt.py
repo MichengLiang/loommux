@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+from becoming import becomes
+from cells import ran
 from hypermorph import ObjectHandle
 
 import loommux
@@ -17,8 +19,7 @@ import loommux
 
 async def _running(build: ObjectHandle[Any], source: str) -> str:
     ticket = str(await build.submit(source))
-    running = await loommux.wait(build, lambda state: state["cell"]["status"] == "running", timeout=10)
-    assert running.reason == "reached", running
+    await becomes(build, lambda state: state["cell"]["status"] == "running")
     return ticket
 
 
@@ -53,8 +54,7 @@ async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_sta
     child: int | None = None
     try:
         async with idle_kernel() as build:
-            registered = await loommux.cell(build, _WATCH_SPAWNS_DURING_THE_CELL)
-            assert (registered.reason, registered.state["cell"]["status"]) == ("reached", "ok"), registered
+            await ran(build, _WATCH_SPAWNS_DURING_THE_CELL)
             ticket = await _running(
                 build,
                 "spawn_now.set()\nwhile not spawned:\n    await anyio.sleep(0.01)\nprint(spawned[0])\nawait anyio.sleep_forever()",
@@ -108,8 +108,7 @@ async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_l
 
     async with idle_kernel() as build:
         ticket = await _running(build, "import anyio\nprint('parked', flush=True)\nawait anyio.sleep_forever()")
-        parked = await loommux.wait(build, lambda state: "parked" in loommux.as_text(state["output"]), timeout=10)
-        assert parked.reason == "reached", parked
+        await becomes(build, lambda state: "parked" in loommux.as_text(state["output"]))
         # 让事件循环安静一会儿再中断：格子刚打印完，循环还有事在办，没有唤醒也照样很快生效，缺陷现不了形（2026-12-01 实测：
         # 去掉唤醒扩展，打印完立刻中断 0.15 s 生效，安静 0.5 s 后卡满时限）。这段窗口是被测的条件，不是在等别的任务。
         await anyio.sleep(0.5)
@@ -147,11 +146,7 @@ async def test_an_interrupt_in_an_opening_hook_ends_the_cell_before_its_code(tmp
 
     async def interrupted_in_the_hook(build: ObjectHandle[Any], source: str) -> dict[str, Any]:
         ticket = await _running(build, source)
-        with anyio.fail_after(10):
-            # 门是 kernel 里写下的文件，外部状态，只能隔一会儿看一眼。
-            while not reached.path.exists():  # noqa: ASYNC110
-                await anyio.sleep(0.01)
-        reached.path.unlink()
+        await reached.arrived()
         # 停着的时候看一眼照常回答：它在子壳的线程里也触发开头的事件，不碰主线程记下的那一笔。
         seen = await loommux.look(build, "1 + 1", timeout=20, silence=20)
         assert seen.output == "2\n", seen

@@ -5,6 +5,8 @@
 证明的规格：:ref:`kernel 进程 <loommux 规格::kernel 进程>`、:ref:`loommux 规格::kernel 里`。
 """
 
+from becoming import becomes
+
 import loommux
 
 # 补丁的上下文行：一个空格，加上 docstring 里缩进的一段 doctest。
@@ -29,4 +31,4 @@ async def test_prompts_in_magic_bodies_and_strings_arrive_as_written(daemon) -> 
 
             # 重启是新的一生，扩展重新加载。
             await build.restart()
-            assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+            await becomes(build, loommux.is_idle)

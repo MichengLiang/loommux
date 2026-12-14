@@ -21,15 +21,16 @@ from pathlib import Path
 from typing import Any
 
 import anyio
-import doors
 import httpx
 import pytest
 from anyio.abc import ByteReceiveStream
 from anyio.streams.buffered import BufferedByteReceiveStream
+from becoming import becomes
 from configs import config_dir
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import CommandUnavailableError
+from logbook import records, written
 from mcp.types import Implementation
 from project import SOURCE
 from puppets import puppet_kernel
@@ -267,7 +268,7 @@ def test_the_entry_writes_what_escapes_the_daemon_as_crash(caplog: pytest.LogCap
     monkeypatch.setattr(serving.anyio, "run", escaped)
     with caplog.at_level(logging.INFO):
         assert serving.serve(port=0) == 1
-    crashed = [record for record in caplog.records if getattr(record, "event", None) == "crash"]
+    crashed = records(caplog, "crash")
     assert [record.fields for record in crashed] == [{"where": "守护进程"}]  # pyright: ignore[reportAttributeAccessIssue]
 
 
@@ -371,8 +372,8 @@ async def _relayed(caplog: pytest.LogCaptureFixture, where: str) -> logging.LogR
     # kernel 的记录经管道与守护者的读线程异步到达。
     with anyio.fail_after(10):
         while True:
-            for record in caplog.records:
-                if getattr(record, "event", None) == "crash" and record.fields["where"] == where:  # pyright: ignore[reportAttributeAccessIssue]
+            for record in records(caplog, "crash"):
+                if record.fields["where"] == where:  # pyright: ignore[reportAttributeAccessIssue]
                     return record
             await anyio.sleep(0.02)
 
@@ -405,7 +406,7 @@ async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(
 
         # 重启是新的一生、新的一根管道。
         await build.restart()
-        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+        await becomes(build, loommux.is_idle)
         again = "import threading\ndef boom(): raise RuntimeError('又一生')\nt = threading.Thread(target=boom, name='loommux again'); t.start(); t.join()"
         await loommux.cell(build, again, timeout=30)
         assert "RuntimeError: 又一生" in str((await _relayed(caplog, "线程 loommux again")).exc_text)
@@ -544,7 +545,7 @@ def test_a_refusal_said_by_the_guard_is_heard_back_with_its_code() -> None:
 
 
 def _requests(caplog: pytest.LogCaptureFixture) -> list[tuple[str, dict[str, Any]]]:
-    lines = [(record.event, record.fields) for record in caplog.records if str(getattr(record, "event", "")).endswith(".request")]  # pyright: ignore[reportAttributeAccessIssue]
+    lines = [(name, fields) for name, fields in written(caplog) if name.endswith(".request")]
     # 请求行的字段经 ** 展开写下，扫源码看不见：拿真记录核对它们与取值都在目录里。
     for name, fields in lines:
         entry = logs.CATALOG[name]
@@ -644,24 +645,19 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(idle_ke
 
 
 @pytest.mark.integration
-async def test_the_doors_say_which_door_and_what_they_refused_themselves(
-    daemon: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_the_doors_say_which_door_and_what_they_refused_themselves(daemon: Any, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
-    door = loommux.McpDoor()
-    async with daemon(mcp=door) as hosted:
+    async with daemon(door=True, mcp=True) as hosted:
         await hosted.kernel()
         caplog.clear()
-        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
-        async with doors.serving(hosted.runtime, app) as url:
-            async with httpx.AsyncClient(trust_env=False, timeout=30) as http:
-                assert (await http.post(f"{url}/kernels/nope/cell", json={"source": "1"})).status_code == 404
-                assert (await http.post(f"{url}/kernels/1/cell", json={"source": "1"})).status_code == 200
-            async with Client(StreamableHttpTransport(f"{url}/mcp/"), timeout=60) as session:
-                assert (await session.call_tool("look", {"source": "1"}, raise_on_error=False)).is_error
-                assert (await session.call_tool("cell", {"source": "%%loommux --wait\n1"}, raise_on_error=False)).is_error
-                await session.call_tool("use", {"kernel": "1"})
-                await session.call_tool("look", {"source": "1"})
+        async with hosted.http() as http:
+            assert (await http.post("/kernels/nope/cell", json={"source": "1"})).status_code == 404
+            assert (await http.post("/kernels/1/cell", json={"source": "1"})).status_code == 200
+        async with Client(StreamableHttpTransport(hosted.mcp), timeout=60) as session:
+            assert (await session.call_tool("look", {"source": "1"}, raise_on_error=False)).is_error
+            assert (await session.call_tool("cell", {"source": "%%loommux --wait\n1"}, raise_on_error=False)).is_error
+            await session.call_tool("use", {"kernel": "1"})
+            await session.call_tool("look", {"source": "1"})
     seen = [(name, fields.get("door"), fields.get("kernel"), fields["outcome"], fields.get("reason")) for name, fields in _requests(caplog)]
     assert seen == [
         ("cell.request", "route", "nope", "refused", "missing"),
@@ -670,7 +666,7 @@ async def test_the_doors_say_which_door_and_what_they_refused_themselves(
         ("cell.request", "mcp", None, "refused", "header_syntax"),
         ("look.request", "mcp", "1", "reached", None),
     ]
-    sessions = [(record.event, record.fields) for record in caplog.records if str(getattr(record, "event", "")).startswith("mcp.")]  # pyright: ignore[reportAttributeAccessIssue]
+    sessions = [(name, fields) for name, fields in written(caplog) if name.startswith("mcp.")]
     [(opened, first), (chosen, default)] = sessions
     assert (opened, chosen, default) == (
         "mcp.session.opened",
@@ -699,36 +695,33 @@ def _initialize(**params: object) -> dict[str, object]:
 
 @pytest.mark.integration
 async def test_the_mcp_door_writes_who_opened_a_session_and_who_tried_another_protocol(
-    daemon: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    daemon: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     """loommux#035：会话对面是哪家客户端，以及它有没有先以新协议问过（:doc:`/explanation/logs` 的“对面是哪家客户端”）。"""
 
     caplog.set_level(logging.INFO)
-    door = loommux.McpDoor()
     headers = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
-    async with daemon(mcp=door) as hosted:
-        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
-        async with doors.serving(hosted.runtime, app) as url, httpx.AsyncClient(trust_env=False, timeout=30, headers=headers) as http:
-            mcp = f"{url}/mcp/"
-            # 同一个进程里的两个客户端各是各的；一个工具都没调也记得到。
-            named = [Implementation(name=name, version=version) for name, version in (("first", "1.0"), ("second", "2.0"))]
-            async with (
-                Client(StreamableHttpTransport(mcp), client_info=named[0], timeout=30) as first,
-                Client(StreamableHttpTransport(mcp), client_info=named[1], timeout=30) as second,
-            ):
-                assert await first.ping() and await second.ping()
-            # 以新协议问：被拒的回应也带着会话号，不算会话开始。
-            tried = await http.post(mcp, json=_DISCOVER, headers={"mcp-protocol-version": "2026-07-28", "mcp-method": "server/discover"})
-            assert tried.status_code == 400 and "mcp-session-id" in tried.headers
-            # 没报名字：mcp 1.30 照样发会话号，记空。
-            unnamed = await http.post(mcp, json=_initialize())
-            assert unnamed.status_code == 200
-            # 读不出的、形状不对的：门照它原来的样子回答，什么都不记。
-            for body in (b"{not json", b"[1, 2]", b'{"method": "initialize", "params": 3}'):
-                assert (await http.post(mcp, content=body)).status_code == 400, body
-            # 没见过 initialize 的会话号（守护者重启以前的）：照旧开一条，不知道对面是谁。
-            await http.get(mcp, headers={"mcp-session-id": "from-before"})
-    seen = [(record.event, record.fields) for record in caplog.records if str(getattr(record, "event", "")).startswith("mcp.")]  # pyright: ignore[reportAttributeAccessIssue]
+    async with daemon(door=True, mcp=True) as hosted, hosted.http(headers=headers) as http:
+        mcp = hosted.mcp
+        # 同一个进程里的两个客户端各是各的；一个工具都没调也记得到。
+        named = [Implementation(name=name, version=version) for name, version in (("first", "1.0"), ("second", "2.0"))]
+        async with (
+            Client(StreamableHttpTransport(mcp), client_info=named[0], timeout=30) as first,
+            Client(StreamableHttpTransport(mcp), client_info=named[1], timeout=30) as second,
+        ):
+            assert await first.ping() and await second.ping()
+        # 以新协议问：被拒的回应也带着会话号，不算会话开始。
+        tried = await http.post(mcp, json=_DISCOVER, headers={"mcp-protocol-version": "2026-07-28", "mcp-method": "server/discover"})
+        assert tried.status_code == 400 and "mcp-session-id" in tried.headers
+        # 没报名字：mcp 1.30 照样发会话号，记空。
+        unnamed = await http.post(mcp, json=_initialize())
+        assert unnamed.status_code == 200
+        # 读不出的、形状不对的：门照它原来的样子回答，什么都不记。
+        for body in (b"{not json", b"[1, 2]", b'{"method": "initialize", "params": 3}'):
+            assert (await http.post(mcp, content=body)).status_code == 400, body
+        # 没见过 initialize 的会话号（守护者重启以前的）：照旧开一条，不知道对面是谁。
+        await http.get(mcp, headers={"mcp-session-id": "from-before"})
+    seen = [(name, fields) for name, fields in written(caplog) if name.startswith("mcp.")]
     told = [(name, fields["client"], fields["version"], fields["protocol"]) for name, fields in seen]
     assert [entry[:3] for entry in told[:2]] == [("mcp.session.opened", "first", "1.0"), ("mcp.session.opened", "second", "2.0")]
     # 会话说的是哪一版由客户端库定，这里只要它写下了。
@@ -761,11 +754,11 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
         await handle.set_description("改跑测试")
         await handle.restart()
         await handle.recycle()
-    written = [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None)]  # pyright: ignore[reportAttributeAccessIssue]
+    told = written(caplog)
     on = {"kernel": "7"}
-    over = [fields for name, fields in written if name == "notice.over_budget"]
+    over = [fields for name, fields in told if name == "notice.over_budget"]
     assert [(fields["speaker"], fields["over"] > 0) for fields in over] == [("体征", True)]
-    assert [(name, fields) for name, fields in written if name != "notice.over_budget"] == [
+    assert [(name, fields) for name, fields in told if name != "notice.over_budget"] == [
         ("cell.submitted", {**on, "ticket": "cell-1", "full_output": None, "lines": 2}),
         ("cell.finished", {**on, "ticket": "cell-1", "number": 1, "status": "ok", "seconds": 1.5}),
         ("look.submitted", {**on, "ticket": "look-1", "full_output": None, "lines": 1}),
@@ -787,7 +780,7 @@ async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: Any, caplo
     async with daemon() as hosted:
         build = await hosted.kernel()
         with pytest.raises(ValueError):
-            await hosted.runtime.submit(hosted.keeper.create, "孤儿", str(hosted.cwd), "9")
+            await hosted.create("孤儿", parent="9")
         # 一页装不下的输出：画页的那一刻换成提示语，写 page.omitted。
         woke = await loommux.cell(build, "print('x' * 200_000)", timeout=30)
         assert "输出已省略" in repr(woke)
@@ -795,8 +788,8 @@ async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: Any, caplo
             pass
         pid = (await build.snapshot())["pid"]
         os.kill(pid, signal.SIGKILL)
-        assert (await loommux.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
-    events = [(record.event, record.fields) for record in caplog.records if getattr(record, "event", None)]  # pyright: ignore[reportAttributeAccessIssue]
+        await becomes(build, lambda state: state["status"] == "dead")
+    events = written(caplog)
 
     def first(name: str) -> dict[str, Any]:
         return next(fields for event, fields in events if event == name)

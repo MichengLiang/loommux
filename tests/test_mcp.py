@@ -10,8 +10,8 @@ import os
 import platform
 import re
 import sys
-from collections.abc import AsyncIterator, Callable
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import Callable
+from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,9 +19,10 @@ import anyio
 import doors
 import IPython
 import pytest
+from becoming import ended, kernels_become
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
-from hypermorph import ObjectHandle, PythonClient, Runtime
+from hypermorph import PythonClient, Runtime
 from keepers import nobody_stops
 
 import loommux
@@ -31,17 +32,6 @@ from loommux.door.mcp.sessions import Sessions
 from loommux.keeper.kernel import Kernel
 from loommux.keeper.presence import Arrived, Left, Presence
 from loommux.observer import waiting
-
-
-@asynccontextmanager
-async def _door(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[str, PythonClient]]:
-    """守护者与挂着 MCP 门的服务器；交回 MCP 的地址与一个本地客户端。"""
-
-    door = loommux.McpDoor()
-    async with daemon(mcp=door) as hosted:
-        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
-        async with doors.serving(hosted.runtime, app) as url:
-            yield f"{url}/mcp/", hosted.client
 
 
 def _session(url: str) -> Client[StreamableHttpTransport]:
@@ -81,14 +71,7 @@ _PICTURE = (
 async def _attendees(client: PythonClient, predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     """等到在场簿的 kernels 合 predicate，交回它。"""
 
-    book: ObjectHandle[Any] = await client.get(PRESENCE_ID)
-    with anyio.fail_after(10):
-        async with book.observe() as states:
-            async for state in states:
-                kernels = dict(state["kernels"])
-                if predicate(kernels):
-                    return kernels
-    raise AssertionError("在场簿结束了")
+    return await kernels_become(await client.get(PRESENCE_ID), predicate)
 
 
 def _held(kernels: dict[str, Any], name: str) -> int:
@@ -115,7 +98,8 @@ async def test_the_words_are_the_shared_text_then_the_doors_own() -> None:
 
 
 async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_at_another(tmp_path: Path, daemon) -> None:
-    async with _door(daemon, tmp_path) as (url, client), _session(url) as session:
+    async with daemon(door=True, mcp=True) as hosted, _session(hosted.mcp) as session:
+        client = hosted.client
         tools = {tool.name: tool for tool in await session.list_tools()}
         assert set(tools) == {"use", "cell", "look", "wait", "interrupt", "restart", "recycle"}
         # 交回那一页的工具声明宿主的结果上限；源码一个参数，说给工具的话各一个。
@@ -250,7 +234,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         # 默认记的是号：回收以后再申请的孩子是 1/2，默认不会落到它上面。
         old = await client.get("1/1")
         assert await _call(session, "recycle") == (False, "1/1 在回收")
-        assert (await loommux.wait(old, lambda _: False, timeout=30)).reason == "ended"
+        await ended(old)
         assert await (await client.get(DAEMON_ID)).create("kid", parent="1") == "1/2"
         assert await _call(session, "cell", source="1") == (True, "默认的那一台（1/1）已经不在了，先 use")
         assert await _call(session, "use") == (False, "默认的那一台（1/1）已经不在了，先 use")
@@ -262,7 +246,8 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
 async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, daemon: Any) -> None:
     """交给谁、等多久、要不要全文写成参数，与写在格子头里一样；同一件事两处都写，照各扇门同一条规矩。"""
 
-    async with _door(daemon, tmp_path) as (url, client), _session(url) as session:
+    async with daemon(door=True, mcp=True) as hosted, _session(hosted.mcp) as session:
+        client = hosted.client
         assert not (await _call(session, "use", create=True, description="main", cwd=str(tmp_path)))[0]
         assert await (await client.get(DAEMON_ID)).create("kid", parent="1") == "1/1"
         assert not (await _call(session, "wait", kernel="1/1", timeout=60, silence=60))[0]
@@ -306,8 +291,9 @@ async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, dae
 
 
 async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path: Path, daemon) -> None:
-    async with _door(daemon, tmp_path) as (url, client):
-        async with _session(url) as first, _session(url) as second:
+    async with daemon(door=True, mcp=True) as hosted:
+        client = hosted.client
+        async with _session(hosted.mcp) as first, _session(hosted.mcp) as second:
             assert not (await _call(first, "use", create=True, description="a", cwd=str(tmp_path)))[0]
             assert not (await _call(first, "use", create=True, description="b", cwd=str(tmp_path)))[0]
             # 两个会话把同一台设成默认：没有什么可限制，各按各的。
@@ -328,33 +314,30 @@ async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path:
 
 
 async def test_a_recycled_default_is_not_held_again_and_a_gone_default_holds_nothing(tmp_path: Path, daemon) -> None:
-    door = loommux.McpDoor()
-    async with daemon(mcp=door) as hosted:
-        app = loommux.create_app(hosted.runtime, browser=tmp_path / "unbuilt", mcp=door)
-        async with doors.serving(hosted.runtime, app) as url, _session(f"{url}/mcp/") as session:
-            assert not (await _call(session, "use", create=True, description="a", cwd=str(tmp_path)))[0]
-            await _attendees(hosted.client, lambda kernels: _held(kernels, "1") == 1)
-            old = await hosted.client.get("1")
-            await old.recycle()
-            assert (await loommux.wait(old, lambda _: False, timeout=30)).reason == "ended"
-            # 再申请的是 2。会话的流还开着、默认记的是 1：按住随回收结束，不落到 2 上。
-            assert (await hosted.kernel("a")).descriptor.object_id == "2"
-            await anyio.wait_all_tasks_blocked()
-            assert not (await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"]
+    async with daemon(door=True, mcp=True) as hosted, _session(hosted.mcp) as session:
+        assert not (await _call(session, "use", create=True, description="a", cwd=str(tmp_path)))[0]
+        await _attendees(hosted.client, lambda kernels: _held(kernels, "1") == 1)
+        old = await hosted.client.get("1")
+        await old.recycle()
+        await ended(old)
+        # 再申请的是 2。会话的流还开着、默认记的是 1：按住随回收结束，不落到 2 上。
+        assert (await hosted.kernel("a")).descriptor.object_id == "2"
+        await anyio.wait_all_tasks_blocked()
+        assert not (await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"]
 
-            # 流重开（SDK 断线重连）时门照此刻摆正按住：默认的那一台已经不在，不按；在的才按。
-            sessions = Sessions()
-            sessions.runtime = hosted.runtime
-            async with anyio.create_task_group() as tasks:
-                sessions.tasks = tasks
-                for key, default in (("gone", "1"), ("current", "2")):
-                    entry = sessions.session(key)
-                    entry.default, entry.streams = default, 1
-                    sessions.settle(entry)
-                await anyio.wait_all_tasks_blocked()
-                kernels = (await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"]
-                assert set(kernels) == {"2"} and _held(kernels, "2") == 1
-                tasks.cancel_scope.cancel()
+        # 流重开（SDK 断线重连）时门照此刻摆正按住：默认的那一台已经不在，不按；在的才按。
+        sessions = Sessions()
+        sessions.runtime = hosted.runtime
+        async with anyio.create_task_group() as tasks:
+            sessions.tasks = tasks
+            for key, default in (("gone", "1"), ("current", "2")):
+                entry = sessions.session(key)
+                entry.default, entry.streams = default, 1
+                sessions.settle(entry)
+            await anyio.wait_all_tasks_blocked()
+            kernels = (await hosted.runtime.snapshot(PRESENCE_ID)).state["kernels"]
+            assert set(kernels) == {"2"} and _held(kernels, "2") == 1
+            tasks.cancel_scope.cancel()
 
 
 @pytest.mark.integration

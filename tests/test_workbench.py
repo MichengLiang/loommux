@@ -9,6 +9,7 @@ from pathlib import Path
 
 import procfs
 import pytest
+from becoming import becomes
 from hypermorph import Workbench
 
 import loommux
@@ -21,7 +22,7 @@ async def test_a_workbench_hosts_the_daemon_and_closing_it_takes_its_kernels(tmp
         await bench.enter(partial(loommux.daemon))
         daemon = await bench.client.get("daemon")
         build = await bench.client.get(await daemon.create("build", cwd=str(tmp_path)))
-        assert (await loommux.wait(build, loommux.is_idle, timeout=30)).reason == "reached"
+        await becomes(build, loommux.is_idle)
         woke = await loommux.cell(build, "print(6 * 7)", timeout=20)
         assert woke.reason == "reached" and woke.output == "42\n", woke
         pid = (await build.snapshot()).to_dict()["pid"]

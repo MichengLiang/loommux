@@ -93,7 +93,7 @@
 
 .. code-block:: sh
 
-   just t         # 改代码中：单元层，串行，几秒，一条超过一秒就红；just t tests/test_look.py 跑这些路径里的全部测试，8 个 worker
+   just t         # 改代码中：单元层，串行，几秒，一条超过一秒就红；just t tests/test_look.py 跑这些路径里的全部测试，8 个 worker，一条超过八秒就红
    just test      # 全部测试，8 个 worker，不量覆盖率；参数原样交给 pytest
    just stress    # 偶发时、改了并发与收尾的代码时：只给两个核跑全量
    just mutate    # 怀疑测试不管用时、大批搬动测试的前后：往纯逻辑里埋错，列出没有一条测试认得出的；给名字只埋那几块，just mutate keeper.selection

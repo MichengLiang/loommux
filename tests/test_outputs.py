@@ -2,6 +2,9 @@
 
 设计见 :ref:`在 kernel 里读这一生的输出`、:ref:`回看：Outputs`。"""
 
+from becoming import becomes
+from cells import ran
+
 import loommux
 
 
@@ -34,8 +37,7 @@ async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel, gate) 
             assert seen.output == "['second 2', 'second 3']\n", seen
         finally:
             halfway.open()
-        finished = await loommux.wait(build, loommux.cell_finished(ticket), timeout=30)
-        assert finished.reason == "reached", finished
+        await becomes(build, loommux.cell_finished(ticket))
         whole = await loommux.look(build, f"Outputs[{number}]", timeout=10)
         assert whole.output.startswith("'second 0\\nsecond 1") and "second 14" in whole.output, whole
 
@@ -84,7 +86,7 @@ async def test_a_look_or_a_number_never_run_is_a_key_error(idle_kernel) -> None:
 
 async def test_outputs_belongs_to_the_kernel_not_to_the_namespace_listing(idle_kernel) -> None:
     async with idle_kernel() as build:
-        await loommux.cell(build, "mine = 1", timeout=30)
+        await ran(build, "mine = 1")
         who = await loommux.cell(build, "%who", timeout=30)
         assert "mine" in who.output and "Outputs" not in who.output, who
         shown = await loommux.cell(build, "Outputs", timeout=30)

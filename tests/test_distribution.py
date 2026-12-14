@@ -74,6 +74,8 @@ def test_the_workbench_uses_the_live_upstreams_not_the_copies() -> None:
     assert {name: origin for name, origin in origins.items() if origin is None or Path(origin).is_relative_to(site)} == {}
 
 
+# 估 9 秒：建一次 wheel，建一个全新的环境、离线装进去，再起守护进程交一格。预算留到四倍，小于 60 秒的时限。
+@pytest.mark.fail_slow("40s")
 @pytest.mark.e2e
 def test_the_wheel_installs_outside_the_workbench_and_serves_a_cell(tmp_path: Path) -> None:
     python = _installed(_built(tmp_path / "dist"), tmp_path / "environment")

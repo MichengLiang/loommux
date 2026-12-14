@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+from becoming import becomes
+from cells import ran
 from hypermorph import ObjectHandle
 
 import loommux
@@ -35,8 +37,7 @@ async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_lea
         # 结束，而前台等门开：时限到点也回不来。
         foreground = held.holds
         ticket = str(await build.submit(foreground))
-        running = await loommux.wait(build, lambda state: state["cell"]["status"] == "running", timeout=10)
-        assert running.reason == "reached", running
+        await becomes(build, lambda state: state["cell"]["status"] == "running")
         try:
             seen = await loommux.look(build, "x + 1", timeout=20, silence=20)
             assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
@@ -44,7 +45,7 @@ async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_lea
             assert re.fullmatch(r"看一眼 · \d+ ms:", repr(seen).splitlines()[0]) and repr(seen).splitlines()[1] == "42", repr(seen)
         finally:
             held.open()
-        assert (await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)).reason == "reached"
+        await becomes(build, loommux.cell_finished(ticket))
         after = await loommux.cell(build, "print([line for line in In[1:-1]], repr(_))")
         expected = ["x = 41\nx", foreground.rstrip("\n")]
         assert after.output == f"{expected!r} 41\n", after
@@ -91,17 +92,15 @@ async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_l
         try:
             async with anyio.create_task_group() as tasks:
                 tasks.start_soon(look)
-                with anyio.fail_after(20):
-                    # 等一眼走到它的代码：门是它自己开的文件，外部状态，只能隔一会儿看一眼。
-                    while not looking.path.exists():  # noqa: ASYNC110
-                        await anyio.sleep(0.01)
+                # 等一眼走到它的代码：门是它自己开的。
+                await looking.arrived()
                 prepared.open()
             (woke,) = seen
             assert woke.reason == "reached" and woke.output == "42\n", woke
         finally:
             prepared.open()
             done.open()
-        assert (await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)).reason == "reached"
+        await becomes(build, loommux.cell_finished(ticket))
         after = await loommux.cell(build, "print(repr(_))")
         assert after.output == "41\n", after
 
@@ -115,8 +114,7 @@ async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_th
     async with idle_kernel() as build:
         assert (await loommux.look(build, "1")).output == "1\n"
         ticket = str(await build.submit("import anyio\nprint('parked', flush=True)\nawait anyio.sleep_forever()"))
-        parked = await loommux.wait(build, lambda state: "parked" in loommux.as_text(state["output"]), timeout=10)
-        assert parked.reason == "reached", parked
+        await becomes(build, lambda state: "parked" in loommux.as_text(state["output"]))
         # 让事件循环安静一会儿再中断：没有唤醒时，中断要等循环被别的事叫醒；格子刚打印完，循环还有事在办，中断照样很快
         # 生效，缺陷现不了形（2026-12-01 实测：去掉唤醒扩展，打印完立刻中断 0.15 s 生效，安静 0.5 s 后卡满时限）。这段窗口是
         # 被测的条件，不是在等别的任务。
@@ -132,9 +130,9 @@ async def test_a_looks_semicolon_is_its_own_not_the_last_cells(idle_kernel) -> N
     """一眼的值显示与否只看这一眼自己的分号；IPython 读历史里最后一格，一眼不进历史，读到的是上一格前台格子（loommux#009）。"""
 
     async with idle_kernel() as build:
-        assert (await loommux.cell(build, "x = 1;")).state["cell"]["status"] == "ok"
+        await ran(build, "x = 1;")
         assert (await loommux.look(build, "1 + 1")).output == "2\n"
-        assert (await loommux.cell(build, "x = 2")).state["cell"]["status"] == "ok"
+        await ran(build, "x = 2")
         assert (await loommux.look(build, "1 + 1;")).output == ""
         # 前台格子照旧：以分号结尾不显示；魔法命令转换以后才是 Python，分词不出错。
         assert (await loommux.cell(build, "3;")).output == ""
@@ -147,12 +145,11 @@ async def test_a_look_leaves_the_foregrounds_figures_to_the_foreground(idle_kern
 
     held = gate("foreground")
     async with idle_kernel() as build:
-        assert (await loommux.cell(build, "import matplotlib.pyplot as plt", timeout=30)).state["cell"]["status"] == "ok"
+        await ran(build, "import matplotlib.pyplot as plt")
         # 画完图再报一声，测试等到这一声才看：一眼开始时前台一定已经画了图，判据不靠前台跑得快慢。
         drawing = "fig = plt.figure(); plt.plot([1, 2, 3])\nprint('drawn', flush=True)\n" + held.holds + "print('open', plt.get_fignums())"
         ticket = str(await build.submit(drawing))
-        drawn = await loommux.wait(build, lambda state: "drawn" in loommux.as_text(state["output"]), timeout=20)
-        assert drawn.reason == "reached", drawn
+        await becomes(build, lambda state: "drawn" in loommux.as_text(state["output"]))
         try:
             seen = await loommux.look(build, "1 + 1", timeout=20, silence=20)
             assert seen.parts == ["2\n"], seen

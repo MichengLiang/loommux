@@ -8,10 +8,10 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
-import anyio
 import pytest
+from becoming import kernels_become
 from hypermorph import ObjectHandle, PythonClient, Runtime
 from puppets import place
 
@@ -140,27 +140,18 @@ async def test_the_board_watches_kernel_objects_through_their_projection() -> No
         runtime.attach(runtime.views("1", summary_of), into=partial(instance._see, "1"), on_complete=partial(instance._gone, "1"))
         await puppet.ready()
 
-        async def until(check: Any) -> dict[str, Any]:
-            with anyio.fail_after(5):
-                async with handle.observe() as states:
-                    async for state in states:
-                        kernels = cast(dict[str, Any], state["kernels"])
-                        if check(kernels):
-                            return kernels
-            raise AssertionError("看板结束了")
-
-        seen = await until(lambda kernels: kernels.get("1", {}).get("pid") == 4242)
+        seen = await kernels_become(handle, lambda kernels: kernels.get("1", {}).get("pid") == 4242)
         assert seen["1"]["description"] == "测试"
         # 行上带着描述（:ref:`号与描述：号不变，描述可改`）：改了描述，看板那一行跟着换。
         await puppet.handle.set_description("改跑全量测试")
-        await until(lambda kernels: kernels["1"]["description"] == "改跑全量测试")
+        await kernels_become(handle, lambda kernels: kernels["1"]["description"] == "改跑全量测试")
         await puppet.handle.submit("print(1)")
         await puppet.hears(CellRunning("cell-1", 1), WatchStarted("crawl", None, False))
-        seen = await until(lambda kernels: kernels["1"]["cell_status"] == "running" and kernels["1"]["watching"] == 1)
+        seen = await kernels_become(handle, lambda kernels: kernels["1"]["cell_status"] == "running" and kernels["1"]["watching"] == 1)
         assert (seen["1"]["status"], seen["1"]["cell"]) == ("busy", "cell-1")
 
         await objects.close("1")
-        assert await until(lambda kernels: "1" not in kernels) == {}
+        assert await kernels_become(handle, lambda kernels: "1" not in kernels) == {}
 
 
 def test_a_summary_takes_only_the_scalars_of_a_kernel() -> None:

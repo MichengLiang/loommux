@@ -11,10 +11,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import anyio
 import pytest
+from becoming import becomes
+from cells import ran
 from gates import Gate
+from histories import recorded
 from hypermorph import ObjectHandle
+from logbook import records
 
 import loommux
 from loommux.in_kernel import reply
@@ -59,16 +62,9 @@ _shell.kernel.finish_metadata = _finishing
 
 async def _stopped(build: ObjectHandle[Any], source: str, reached: Gate) -> Any:
     ticket = str(await build.submit(source))
-    with anyio.fail_after(10):
-        # 门是 kernel 里写下的文件，外部状态，只能隔一会儿看一眼。
-        while not reached.path.exists():  # noqa: ASYNC110
-            await anyio.sleep(0.01)
-    reached.path.unlink()
+    await reached.arrived()
     # 门说的是 kernel 到了那里；“开始执行”的消息这时可能还在去守护者的路上，守护者看到它以前照规矩拒收中断。
-    running = await loommux.wait(
-        build, lambda state: state["cell"]["ticket"] == ticket and state["cell"]["status"] == "running", timeout=10
-    )
-    assert running.reason == "reached", running
+    await becomes(build, lambda state: state["cell"]["ticket"] == ticket and state["cell"]["status"] == "running")
     await build.interrupt()
     woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
     assert woke.reason == "reached", woke
@@ -91,17 +87,6 @@ def test_where_it_landed_is_read_from_the_cell_number_only_for_counted_cells(con
 
     closing = reply._Closing(SimpleNamespace(execution_count=counted_to), reply._Sent())  # pyright: ignore[reportPrivateUsage, reportArgumentType]
     assert closing._landed({"content": content}, 7) == landed  # pyright: ignore[reportPrivateUsage]
-
-
-async def _recorded(build: ObjectHandle[Any], number: int) -> str:
-    """守护者那边读这一生的历史：这一格的输出写下了（记录线程与读者各自收尾，没有先后，所以有界地等），交回其中的字。"""
-
-    with anyio.fail_after(10):
-        while True:
-            [entry] = await build.history(number, number)
-            if entry["output"] is not None:
-                return "".join(piece for piece in entry["output"] if isinstance(piece, str))
-            await anyio.sleep(0.05)
 
 
 async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Path, daemon, gate, caplog: pytest.LogCaptureFixture) -> None:
@@ -133,7 +118,7 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Pa
         )
         assert checked.output == "True True False\n", checked
         # 守护者那边的历史也记下了补了回执的这一格：记录器认得补发的回执，与 Outputs、醒来那一页是同一份。
-        assert BEFORE_BODY in await _recorded(build, number)
+        assert BEFORE_BODY in loommux.as_text(await recorded(build, number))
 
         # 正文之后：代码跑完了，回执还没发。输出照在，结局是这一句中断。
         woke = await _stopped(build, "# stuck after\nprint('body ran')", after)
@@ -141,8 +126,8 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Pa
         assert cell["status"] == "error", cell
         assert cell["error"] == f"KeyboardInterrupt: {AFTER_BODY}", cell
         assert woke.output.startswith("body ran\n"), woke
-        recorded = await _recorded(build, cell["number"])
-        assert recorded.startswith("body ran\n") and AFTER_BODY in recorded, recorded
+        kept = loommux.as_text(await recorded(build, cell["number"]))
+        assert kept.startswith("body ran\n") and AFTER_BODY in kept, kept
 
         # 冲出来的是异常：它自己的名字与话。
         exploded = await loommux.cell(build, "# explode after\nprint(1)", timeout=30)
@@ -152,7 +137,7 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Pa
         # 之后照常接下一格。
         assert (await loommux.cell(build, "print('still here')", timeout=30)).output == "still here\n"
 
-    supplied = [record for record in caplog.records if getattr(record, "event", None) == "cell.reply_supplied"]
+    supplied = records(caplog, "cell.reply_supplied")
     assert [(record.levelno, record.fields["landed"]) for record in supplied] == [  # pyright: ignore[reportAttributeAccessIssue]
         (logging.WARNING, "before"),
         (logging.WARNING, "after"),
@@ -166,11 +151,10 @@ async def test_an_interrupt_inside_ipythons_own_transform_shows_nothing_of_the_i
     before, door, done = gate("before"), gate("door"), gate("done")
     startup = tmp_path / "stops.py"
     startup.write_text(_STOPS.format(door=str(door.path), before=str(before.path), after=str(gate("after").path)))
-    body = "\n".join(f"    {line}" for line in done.awaits.splitlines())
 
     async with daemon(startup=[startup]) as hosted:
         build = await hosted.kernel()
-        await loommux.cell(build, f"async def job():\n{body}\nwatches.start('w', job(), remind=600);", timeout=30)
+        await ran(build, f"{done.job}\nwatches.start('w', job(), remind=600);")
         woke = await _stopped(build, "# stuck inside\nprint('body ran')", before)
         assert woke.state["cell"]["error"] == f"KeyboardInterrupt: {BEFORE_BODY}", woke
         assert "Error in callback" not in woke.output and "AttributeError" not in woke.output, woke.output

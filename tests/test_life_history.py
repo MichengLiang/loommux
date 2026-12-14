@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+from becoming import becomes, ended
+from cells import ran
 from hypermorph import ObjectHandle
 from IPython.paths import get_ipython_dir
 
@@ -47,14 +49,8 @@ history.HistorySavingThread.__init__ = _slow_init
 """
 
 
-async def _run(build: ObjectHandle[Any], source: str) -> str:
-    woke = await loommux.cell(build, source, timeout=30)
-    assert woke.state["cell"]["status"] == "ok", woke
-    return woke.output
-
-
 async def _history_file(build: ObjectHandle[Any]) -> Path:
-    return Path((await _run(build, "print(get_ipython().history_manager.hist_file)")).strip())
+    return Path((await ran(build, "print(get_ipython().history_manager.hist_file)")).output.strip())
 
 
 def _inputs(path: Path) -> list[tuple[int, str]]:
@@ -84,7 +80,7 @@ async def test_a_kernel_writes_its_inputs_into_its_own_history_not_the_shared_on
         path = await _history_file(build)
         assert path.name == "history.sqlite"
         assert path.parent.parent.name.startswith("loommux-"), path
-        await _run(build, "mark_7401 = 1")
+        await ran(build, "mark_7401 = 1")
         await _written(path, "mark_7401")
         assert not _in_shared("mark_7401")
 
@@ -92,14 +88,13 @@ async def test_a_kernel_writes_its_inputs_into_its_own_history_not_the_shared_on
 async def test_a_restart_starts_the_new_life_with_an_empty_history(idle_kernel) -> None:
     async with idle_kernel() as build:
         path = await _history_file(build)
-        await _run(build, "mark_7411 = 1")
+        await ran(build, "mark_7411 = 1")
         await _written(path, "mark_7411")
         launch = (await build.snapshot()).to_dict()["launch"]
         await build.restart()
-        woke = await loommux.wait(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30)
-        assert woke.reason == "reached", woke
+        await becomes(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle")
         assert await _history_file(build) == path
-        await _run(build, "mark_7412 = 1")
+        await ran(build, "mark_7412 = 1")
         await _written(path, "mark_7412")
         inputs = _inputs(path)
         assert not any("mark_7411" in source for _, source in inputs), inputs
@@ -111,7 +106,7 @@ async def test_recycling_removes_the_history(idle_kernel) -> None:
     async with idle_kernel() as build:
         path = await _history_file(build)
         await build.recycle()
-        assert (await loommux.wait(build, lambda state: False, timeout=30)).reason == "ended"
+        await ended(build)
         assert not list(path.parent.glob("history.sqlite*"))
 
 
@@ -122,21 +117,20 @@ async def test_a_cell_carries_the_number_ipython_gave_it_and_a_new_life_counts_f
         assert (first.state["cell"]["number"], second.state["cell"]["number"]) == (1, 2)
         launch = (await build.snapshot()).to_dict()["launch"]
         await build.restart()
-        woke = await loommux.wait(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle", timeout=30)
-        assert woke.reason == "reached", woke
+        await becomes(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle")
         assert (await loommux.cell(build, "3", timeout=30)).state["cell"]["number"] == 1
 
 
 async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(idle_kernel) -> None:
     async with idle_kernel() as build:
         path = await _history_file(build)
-        await _run(build, "mark_7421 = 1")
+        await ran(build, "mark_7421 = 1")
         await _written(path, "mark_7421")
         await build.submit("import os\nos._exit(3)")
-        assert (await loommux.wait(build, lambda state: state["status"] == "dead", timeout=30)).reason == "reached"
+        await becomes(build, lambda state: state["status"] == "dead")
         assert any("mark_7421" in source for _, source in _inputs(path))
         await build.recycle()
-        assert (await loommux.wait(build, lambda state: False, timeout=30)).reason == "ended"
+        await ended(build)
         assert not path.exists()
 
 
@@ -150,8 +144,8 @@ async def test_a_cell_that_forks_is_in_the_history_when_it_finishes_even_if_the_
     slow.write_text(_SLOW_SAVING_THREAD)
     async with idle_kernel(startup=[slow]) as build:
         path = await _history_file(build)
-        woke = await loommux.cell(build, "!echo bang_7431", timeout=30)
-        assert woke.state["cell"]["status"] == "ok" and "bang_7431" in woke.output, woke
+        woke = await ran(build, "!echo bang_7431")
+        assert "bang_7431" in woke.output, woke
         # history 表的 source 是转换后的写法（get_ipython().system(...)），按格子号认。
         inputs = _inputs(path)
         assert woke.state["cell"]["number"] in [line for line, _ in inputs], inputs

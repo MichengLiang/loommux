@@ -8,15 +8,14 @@
 import re
 import subprocess
 import sys
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import anyio
 import pytest
-from hypermorph import ObjectHandle, PythonClient
+from becoming import ended
+from cells import ran
 
 import loommux
 from loommux.in_kernel import kernels
@@ -100,14 +99,6 @@ async def test_without_an_address_it_says_how_to_give_one() -> None:
         await entry.get("b")
 
 
-@asynccontextmanager
-async def _daemon(daemon: Any, *, door: bool = True) -> AsyncIterator[tuple[PythonClient, ObjectHandle[Any]]]:
-    """守护者与一个空闲的 kernel ``a``（1 号）；``door`` 为真时先开门，把门的地址交给守护者。交回本地客户端与 a 的句柄。"""
-
-    async with daemon(door=door) as hosted:
-        yield hosted.client, await hosted.kernel("a")
-
-
 async def test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it(tmp_path: Path, daemon) -> None:
     (tmp_path / "sub").mkdir()
     source = """%%loommux --wait 60 --silence 60
@@ -121,12 +112,13 @@ try:
     await Kernels.create("x", parent="9")
 except Exception as refused:
     print(type(refused).__name__)"""
-    async with _daemon(daemon) as (client, a):
+    async with daemon(door=True) as hosted:
+        a = await hosted.kernel("a")
         woke = await loommux.cell(a, source)
         assert woke.output == "1 2 reached\n42\n3 c\nNoParentError\n", repr(woke)
         # 兄弟是守护者的孩子：工作目录省略时取领它的那个 kernel 的，相对路径按它解析。
-        assert (await (await client.get("2")).snapshot())["cwd"] == str(tmp_path)
-        assert (await (await client.get("3")).snapshot())["cwd"] == str(tmp_path / "sub")
+        assert (await (await hosted.client.get("2")).snapshot())["cwd"] == str(tmp_path)
+        assert (await (await hosted.client.get("3")).snapshot())["cwd"] == str(tmp_path / "sub")
 
 
 async def test_waiting_on_a_sibling_as_a_watch_frees_the_shell(daemon) -> None:
@@ -135,7 +127,8 @@ import loommux
 b = await Kernels.create("b")
 await loommux.wait(b, loommux.is_idle, timeout=30)
 watches.start("b", loommux.cell(b, "import time; time.sleep(1); print('hi from b')"));"""
-    async with _daemon(daemon) as (_client, a):
+    async with daemon(door=True) as hosted:
+        a = await hosted.kernel("a")
         woke = await loommux.cell(a, source)
         cell, watch = woke.state["cell"], woke.state["watches"]["b"]
         assert cell["status"] == "ok" and watch["status"] == "ok", repr(woke)
@@ -145,7 +138,8 @@ watches.start("b", loommux.cell(b, "import time; time.sleep(1); print('hi from b
 
 
 async def test_a_look_uses_kernels_and_the_shell_reuses_the_connection(daemon) -> None:
-    async with _daemon(daemon) as (_client, a):
+    async with daemon(door=True) as hosted:
+        a = await hosted.kernel("a")
         # 第一次连发生在子壳的线程里（另一个事件循环），主壳接着用同一条连接。
         seen = await loommux.look(a, "(await Kernels.get(Kernels.id)).descriptor.qualname", timeout=30, silence=30)
         assert seen.output == "'Kernel'\n", repr(seen)
@@ -160,20 +154,20 @@ await Kernels.set_description("改跑测试")
 b = await Kernels.create("b")
 await b.set_description("改看日志")
 print(Kernels.id, b.descriptor.object_id)"""
-    async with _daemon(daemon) as (client, a):
+    async with daemon(door=True) as hosted:
+        a = await hosted.kernel("a")
         woke = await loommux.cell(a, source)
         assert woke.output == "1 2\n", repr(woke)
         assert (await a.snapshot())["description"] == "改跑测试"
-        assert (await (await client.get("2")).snapshot())["description"] == "改看日志"
+        assert (await (await hosted.client.get("2")).snapshot())["description"] == "改看日志"
 
 
 async def test_a_kernel_writes_to_another_even_while_it_is_being_looked_at(daemon, gate) -> None:
     held = gate()
-    async with _daemon(daemon) as (client, a):
-        await loommux.cell(
-            a, 'import loommux\nb = await Kernels.create("写文档")\nawait loommux.wait(b, loommux.is_idle, timeout=30);', timeout=40
-        )
-        b = await client.get("2")
+    async with daemon(door=True) as hosted:
+        a = await hosted.kernel("a")
+        await ran(a, 'import loommux\nb = await Kernels.create("写文档")\nawait loommux.wait(b, loommux.is_idle, timeout=30);', within=40)
+        b = await hosted.client.get("2")
         # 看一眼占着子壳的那一刻，信照样投得进：它走 kernel 对象的信箱，不进那台的进程。
         ticket = await b.look(held.holds)
         woke = await loommux.cell(
@@ -189,7 +183,8 @@ async def test_a_kernel_writes_to_another_even_while_it_is_being_looked_at(daemo
 
 async def test_without_a_door_kernels_says_why(daemon) -> None:
     source = "try:\n    await Kernels.get('1')\nexcept RuntimeError as refused:\n    print(refused)"
-    async with _daemon(daemon, door=False) as (_client, a):
+    async with daemon() as hosted:
+        a = await hosted.kernel("a")
         woke = await loommux.cell(a, source)
         assert "没有交出地址" in woke.output and "url=door.address" in woke.output, repr(woke)
 
@@ -204,9 +199,10 @@ try:
     await Kernels.create("x", parent="9")
 except Exception as refused:
     print(type(refused).__name__)"""
-    async with _daemon(daemon) as (client, a):
+    async with daemon(door=True) as hosted:
+        a = await hosted.kernel("a")
         woke = await loommux.cell(a, source)
         assert woke.output == "1/1\nNoParentError\n", repr(woke)
-        b = await client.get("1/1")
+        b = await hosted.client.get("1/1")
         await a.recycle()
-        assert (await loommux.wait(b, lambda _state: False, timeout=30, silence=30)).reason == "ended"
+        await ended(b)

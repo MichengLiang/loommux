@@ -9,13 +9,12 @@ import os
 import socket
 import subprocess
 import sys
-from collections.abc import Callable
 from functools import partial
-from typing import Any
 
 import anyio
 import pytest
-from hypermorph import ObjectHandle, PythonClient, Runtime
+from becoming import kernels_become
+from hypermorph import PythonClient, Runtime
 from starlette.types import Message, Receive, Scope, Send
 
 from loommux.contract.names import PRESENCE_ID
@@ -27,17 +26,6 @@ from loommux.keeper.kernel import Kernel
 from loommux.keeper.presence import Arrived, Left, Presence
 
 
-async def until(handle: ObjectHandle[Any], predicate: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
-    """等到在场簿的 kernels 合 predicate，交回它。"""
-
-    with anyio.fail_after(5):
-        async with handle.observe() as states:
-            async for state in states:
-                if predicate(dict(state["kernels"])):
-                    return dict(state["kernels"])
-    raise AssertionError("在场簿结束了")
-
-
 async def test_a_declaration_ends_with_its_kernel_and_a_new_number_starts_undeclared() -> None:
     async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
         presence = objects.open(PRESENCE_ID, Presence(is_kernel=partial(_is_kernel, objects)))
@@ -47,16 +35,16 @@ async def test_a_declaration_ends_with_its_kernel_and_a_new_number_starts_undecl
         # 刚打开的 kernel 马上认得：不等目录传到在场簿。
         await book.heartbeat("1")
         runtime.send(PRESENCE_ID, Arrived("1", "old"))
-        await until(book, lambda kernels: kernels.get("1", {}).get("attendees") == 1)
+        await kernels_become(book, lambda kernels: kernels.get("1", {}).get("attendees") == 1)
 
         await objects.close("1")
-        await until(book, lambda kernels: "1" not in kernels)
+        await kernels_become(book, lambda kernels: "1" not in kernels)
 
         objects.open("2", Kernel(identity="2", cwd="/work", description="测试"))
         # 回收了的那一台的连接迟到的“走了”不留下什么；新的号从没声明过。消息按投递的顺序交，所以“走了”在“来了”之前办完。
         runtime.send(PRESENCE_ID, Left("1", "old"))
         runtime.send(PRESENCE_ID, Arrived("2", "new"))
-        kernels = await until(book, lambda kernels: "2" in kernels)
+        kernels = await kernels_become(book, lambda kernels: "2" in kernels)
         assert kernels == {"2": kernels["2"]}
         assert kernels["2"]["attendees"] == 1
 
@@ -69,12 +57,12 @@ async def test_the_hosts_are_those_holding_right_now() -> None:
         objects.open("7", Kernel(identity="7", cwd="/work", description="测试"))
         for token, host in (("a", 900), ("b", 900), ("c", 100), ("d", None)):
             runtime.send(PRESENCE_ID, Arrived("7", token, host))
-        assert (await until(book, lambda kernels: kernels.get("7", {}).get("attendees") == 4))["7"]["hosts"] == [100, 900]
+        assert (await kernels_become(book, lambda kernels: kernels.get("7", {}).get("attendees") == 4))["7"]["hosts"] == [100, 900]
         runtime.send(PRESENCE_ID, Left("7", "a"))
         runtime.send(PRESENCE_ID, Left("7", "c"))
-        assert (await until(book, lambda kernels: kernels["7"]["attendees"] == 2))["7"]["hosts"] == [900]
+        assert (await kernels_become(book, lambda kernels: kernels["7"]["attendees"] == 2))["7"]["hosts"] == [900]
         runtime.send(PRESENCE_ID, Left("7", "b"))
-        assert (await until(book, lambda kernels: kernels["7"]["attendees"] == 1))["7"]["hosts"] == []
+        assert (await kernels_become(book, lambda kernels: kernels["7"]["attendees"] == 1))["7"]["hosts"] == []
 
 
 @pytest.mark.integration
@@ -163,15 +151,15 @@ async def test_attending_lets_go_however_the_stretch_ends_and_until_gone_says_wh
         objects.open("7", Kernel(identity="7", cwd="/work", description="测试"))
 
         async with attending(runtime, "7"):
-            await until(book, lambda kernels: kernels.get("7", {}).get("attendees") == 1)
-        await until(book, lambda kernels: kernels["7"]["attendees"] == 0)
+            await kernels_become(book, lambda kernels: kernels.get("7", {}).get("attendees") == 1)
+        await kernels_become(book, lambda kernels: kernels["7"]["attendees"] == 0)
 
         with anyio.CancelScope() as scope:
             async with attending(runtime, "7"):
-                await until(book, lambda kernels: kernels["7"]["attendees"] == 1)
+                await kernels_become(book, lambda kernels: kernels["7"]["attendees"] == 1)
                 scope.cancel()
                 await anyio.sleep_forever()
-        await until(book, lambda kernels: kernels["7"]["attendees"] == 0)
+        await kernels_become(book, lambda kernels: kernels["7"]["attendees"] == 0)
 
         async with anyio.create_task_group() as tasks:
             reasons: list[str] = []
@@ -181,7 +169,7 @@ async def test_attending_lets_go_however_the_stretch_ends_and_until_gone_says_wh
                     reasons.append(await until_gone(runtime, "7"))
 
             tasks.start_soon(hold)
-            await until(book, lambda kernels: kernels["7"]["attendees"] == 1)
+            await kernels_become(book, lambda kernels: kernels["7"]["attendees"] == 1)
             await objects.close("7")
         assert reasons == ["kernel 7 不在了，按住随之结束"]
-        await until(book, lambda kernels: "7" not in kernels)
+        await kernels_become(book, lambda kernels: "7" not in kernels)

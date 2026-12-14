@@ -22,8 +22,11 @@ import anyio
 import httpx
 import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
+from becoming import becomes, kernels_become
+from cells import ran
 from configs import config_dir
 from hypermorph import ObjectHandle, PythonClient
+from logbook import records
 
 import loommux
 from loommux.keeper.readings import Life, rounds
@@ -31,8 +34,6 @@ from loommux.platforms.linux import keeper as linux
 
 # 看板读一轮的间隔。
 _ROUND_SECONDS = 0.1
-# 等一行变成想要的样子：几轮就够，时限只防挂住。
-_WAIT_SECONDS = 30
 
 
 # 一份占内存的进程：分配 200 MB 并逐页写过（只分配不写，页不会真的落到内存里），然后睡着。
@@ -58,18 +59,11 @@ async def _kernel(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[ObjectHand
 
 
 async def _row(board: ObjectHandle[Any], until: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
-    woke = await loommux.wait(board, lambda state: until(state["kernels"].get("1") or {}), timeout=_WAIT_SECONDS, silence=_WAIT_SECONDS)
-    assert woke.reason == "reached", woke.state
-    return woke.state["kernels"]["1"]
+    return (await kernels_become(board, lambda kernels: until(kernels.get("1") or {})))["1"]
 
 
 def _read(row: dict[str, Any]) -> bool:
     return row.get("memory_mib") is not None
-
-
-async def _ran(build: ObjectHandle[Any], source: str) -> None:
-    woke = await loommux.cell(build, source, timeout=30)
-    assert woke.state["cell"]["status"] == "ok", woke
 
 
 async def test_a_process_that_left_the_process_tree_still_counts(tmp_path: Path, daemon) -> None:
@@ -77,7 +71,7 @@ async def test_a_process_that_left_the_process_tree_still_counts(tmp_path: Path,
 
     async with _kernel(daemon, tmp_path) as (build, board):
         before = (await _row(board, _read))["memory_mib"]
-        await _ran(build, f"import subprocess\nsubprocess.Popen(['sh', '-c', 'setsid {sys.executable} hog.py &'])")
+        await ran(build, f"import subprocess\nsubprocess.Popen(['sh', '-c', 'setsid {sys.executable} hog.py &'])")
         await _row(board, lambda row: _read(row) and row["memory_mib"] >= before + 180)
 
 
@@ -86,7 +80,7 @@ async def test_a_dead_kernel_still_shows_what_its_life_left_behind(tmp_path: Pat
 
     async with _kernel(daemon, tmp_path) as (build, board):
         before = (await _row(board, _read))["memory_mib"]
-        await _ran(build, f"import subprocess\nsubprocess.Popen([{sys.executable!r}, 'hog.py'], start_new_session=True)")
+        await ran(build, f"import subprocess\nsubprocess.Popen([{sys.executable!r}, 'hog.py'], start_new_session=True)")
         await _row(board, lambda row: _read(row) and row["memory_mib"] >= before + 180)
         await build.submit("import os\nos._exit(3)")
         dead = await _row(board, lambda row: row.get("status") == "dead")
@@ -101,7 +95,7 @@ async def test_page_cache_from_writing_a_file_does_not_count(tmp_path: Path, dae
 
     async with _kernel(daemon, tmp_path) as (build, board):
         before = await _row(board, _read)
-        await _ran(build, "with open('cache', 'wb') as file:\n    for _ in range(200):\n        file.write(bytes(1 << 20))")
+        await ran(build, "with open('cache', 'wb') as file:\n    for _ in range(200):\n        file.write(bytes(1 << 20))")
         settled = await _row(board, lambda row: _read(row) and row["at"] > before["at"])
         settled = await _row(board, lambda row: _read(row) and row["at"] > settled["at"])
         assert settled["memory_mib"] < before["memory_mib"] + 100, (before, settled)
@@ -139,7 +133,7 @@ async def test_a_kernel_that_cannot_be_read_misses_the_round_and_the_others_go_o
             if len(seen) == 7:
                 break
     assert seen == [{"2"}, {"2"}, {"1", "2"}, {"2"}, {"2"}, {"2"}, {"2"}]
-    told = [record for record in caplog.records if getattr(record, "event", None) == "kernel.unread"]
+    told = records(caplog, "kernel.unread")
     assert [(record.levelno, record.fields) for record in told] == [(logging.WARNING, {"kernel": "1", "launch": 1})] * 3  # pyright: ignore[reportAttributeAccessIssue]
     assert [str(record.exc_info and record.exc_info[1]) for record in told] == ["读数坏了", "又坏了", "读数坏了"]
 
@@ -229,7 +223,7 @@ async def test_a_daemon_that_cannot_read_its_kernels_still_works_and_stops_on_re
                 address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
                 async with httpx.AsyncClient(trust_env=False) as http, PythonClient.remote(address, client=http) as client:
                     build = await client.get(await (await client.get("daemon")).create("build"))
-                    assert (await loommux.wait(build, loommux.is_idle, timeout=40)).reason == "reached"
+                    await becomes(build, loommux.is_idle)
                     said = (await errors.receive_until(b"kernel.unread", 1 << 20)).decode()
                     assert (await loommux.cell(build, "print(6 * 7)", timeout=20)).output == "42\n"
         finally:

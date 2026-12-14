@@ -7,6 +7,8 @@
 from typing import Any
 
 import pytest
+from becoming import becomes
+from logbook import written
 
 import loommux
 from loommux.keeper import supervision
@@ -18,18 +20,8 @@ MALFORMED = (
 )
 
 
-def _events(caplog: pytest.LogCaptureFixture, name: str) -> list[dict[str, Any]]:
-    return [record.fields for record in caplog.records if getattr(record, "event", None) == name]  # pyright: ignore[reportAttributeAccessIssue]
-
-
 async def _works(handle: Any) -> None:
     assert (await loommux.cell(handle, "print(21 * 2)", timeout=30)).output == "42\n"
-
-
-async def _dead(handle: Any) -> dict[str, Any]:
-    woke = await loommux.wait(handle, lambda state: state["status"] == "dead", timeout=30)
-    assert woke.reason == "reached"
-    return woke.state
 
 
 async def test_a_message_the_reader_cannot_translate_is_skipped(daemon: Any, caplog: pytest.LogCaptureFixture) -> None:
@@ -38,14 +30,13 @@ async def test_a_message_the_reader_cannot_translate_is_skipped(daemon: Any, cap
         assert (await loommux.cell(a, MALFORMED, timeout=30)).output == "sent\n"
         # 读这一页的 Agent 由 kernel 里的记录器报“没记全”：它用的是同一份翻译，在同一条消息上出同样的错。
         # 记录线程在那一格之后写库：那一格结束以后才说的在信箱里。
-        told = await loommux.wait(a, lambda state: any("没记全" in notice for notice in [*state["notices"], *state["mailbox"]]), timeout=10)
-        assert told.reason == "reached"
+        await becomes(a, lambda state: any("没记全" in notice for notice in [*state["notices"], *state["mailbox"]]))
         await _works(a)
         await _works(b)
-    assert [(fields["kernel"], fields["channel"], fields["msg_type"]) for fields in _events(caplog, "reader.skipped")] == [
+    assert [(fields["kernel"], fields["channel"], fields["msg_type"]) for _, fields in written(caplog, "reader.skipped")] == [
         ("1", "iopub", "stream")
     ]
-    assert _events(caplog, "crash") == []
+    assert written(caplog, "crash") == []
 
 
 async def test_a_reader_that_breaks_ends_only_its_own_life(
@@ -59,17 +50,19 @@ async def test_a_reader_that_breaks_ends_only_its_own_life(
     async with daemon() as hosted:
         b = await hosted.kernel("b")
         monkeypatch.setattr(supervision, "pump", broken)
-        a = await hosted.client.get((await hosted.runtime.submit(hosted.keeper.create, "a", str(hosted.cwd))).value)
-        state = await _dead(a)
+        a = await hosted.client.get(await hosted.create("a"))
+        state = await becomes(a, lambda state: state["status"] == "dead")
         assert "守护者读这一生的消息时出错（RuntimeError: 读者坏了）" in state["error"]
         await _works(b)
         # 看护还在：修好以后 restart 起新的一生，照常用。
         monkeypatch.setattr(supervision, "pump", real)
         await a.restart()
-        assert (await loommux.wait(a, loommux.is_idle, timeout=30)).reason == "reached"
+        await becomes(a, loommux.is_idle)
         await _works(a)
-    crashed = _events(caplog, "crash")
-    assert [(fields["kernel"], fields["launch"], fields["where"]) for fields in crashed] == [(a.descriptor.object_id, 1, "读这一生的消息")]
+    crashed = written(caplog, "crash")
+    assert [(fields["kernel"], fields["launch"], fields["where"]) for _, fields in crashed] == [
+        (a.descriptor.object_id, 1, "读这一生的消息")
+    ]
 
 
 async def test_a_tending_that_breaks_ends_only_its_own_life(
@@ -89,10 +82,10 @@ async def test_a_tending_that_breaks_ends_only_its_own_life(
         woke = await loommux.cell(a, "1", timeout=30)
         # 交出去的那一格随这一生没了，等它的人醒来；对象写明是守护者出的错。
         assert woke.state["cell"]["status"] == "lost"
-        assert "守护者看护它时出错（RuntimeError: 发不出去）" in (await _dead(a))["error"]
+        assert "守护者看护它时出错（RuntimeError: 发不出去）" in (await becomes(a, lambda state: state["status"] == "dead"))["error"]
         await _works(b)
         monkeypatch.setattr(KernelProcess, "execute", real)
         await a.restart()
-        assert (await loommux.wait(a, loommux.is_idle, timeout=30)).reason == "reached"
+        await becomes(a, loommux.is_idle)
         await _works(a)
-    assert [(fields["kernel"], fields["where"]) for fields in _events(caplog, "crash")] == [(a.descriptor.object_id, "看护它")]
+    assert [(fields["kernel"], fields["where"]) for _, fields in written(caplog, "crash")] == [(a.descriptor.object_id, "看护它")]

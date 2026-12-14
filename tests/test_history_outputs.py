@@ -13,8 +13,11 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+from becoming import becomes
+from cells import ran
 from hypermorph import ObjectHandle
 from IPython.core.history import HistoryAccessor
+from logbook import records
 
 import loommux
 
@@ -22,7 +25,7 @@ import loommux
 @asynccontextmanager
 async def _build(idle_kernel: Any) -> AsyncIterator[tuple[ObjectHandle[Any], Path]]:
     async with idle_kernel() as build:
-        woke = await loommux.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
+        woke = await ran(build, "print(get_ipython().history_manager.hist_file)")
         yield build, Path(woke.output.strip())
 
 
@@ -74,8 +77,7 @@ async def test_pictures_from_pil_and_matplotlib_go_into_the_history_and_later_ce
     ]
     async with _build(idle_kernel) as (build, path):
         for number, source in enumerate(cells, start=1):
-            woke = await loommux.cell(build, source, timeout=60)
-            assert woke.state["cell"]["status"] == "ok", woke
+            woke = await ran(build, source)
             assert await _stored(path, source.splitlines()[-1], until="") == woke.parts, number
         pictures = [part for _, _, output in _rows(path) for part in output or [] if isinstance(part, dict)]
         assert len(pictures) == 2, pictures
@@ -95,16 +97,16 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
         'print("lost_cell")'
     )
     async with _build(idle_kernel) as (build, path):
-        assert (await loommux.cell(build, breaking, timeout=30)).state["cell"]["status"] == "ok"
+        await ran(build, breaking)
 
         def reported(state: Any) -> bool:
             # 记录线程在那一格之后写库：它结束以后才说的那句在信箱里，交下一格时送到。
             return any("没记全" in str(notice) and "disk said no" in str(notice) for notice in [*state["notices"], *state["mailbox"]])
 
-        assert (await loommux.wait(build, reported, timeout=10)).reason == "reached"
-        await loommux.cell(build, 'print("kept_cell")', timeout=30)
+        await becomes(build, reported)
+        await ran(build, 'print("kept_cell")')
         assert await _stored(path, "kept_cell", until="kept_cell") == ["kept_cell\n"]
-    unrecorded = [record for record in caplog.records if getattr(record, "event", None) == "history.unrecorded"]
+    unrecorded = records(caplog, "history.unrecorded")
     assert [(record.levelno, record.origin, record.fields["kernel"]) for record in unrecorded] == [(logging.WARNING, "kernel 1", "1")]  # pyright: ignore[reportAttributeAccessIssue]
     assert "RuntimeError: disk said no" in str(unrecorded[0].exc_text)
 
@@ -122,7 +124,7 @@ async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_ke
         )
         woke = await loommux.cell(build, source, timeout=30)
         assert woke.notices == ["env_says"], woke
-        assert (await loommux.wait(build, loommux.watch_finished("w"), timeout=30)).reason == "reached"
+        await becomes(build, loommux.watch_finished("w"))
         assert await _stored(path, "cell_says", until="cell_says") == ["cell_says\n"]
         rows = _rows(path)
         assert not any("look_out" in f"{source}{loommux.as_text(output or [])}" for _, source, output in rows), rows
@@ -147,19 +149,18 @@ async def test_a_running_cell_is_written_only_when_it_finishes(idle_kernel, gate
     held = gate("running")
     async with _build(idle_kernel) as (build, path):
         ticket = str(await build.submit('print("started_8", flush=True)\n' + held.holds + 'print("ended_8")'))
-        woke = await loommux.wait(build, lambda state: "started_8" in loommux.as_text(state["output"]), timeout=30)
-        assert woke.reason == "reached", woke
+        await becomes(build, lambda state: "started_8" in loommux.as_text(state["output"]))
         try:
             assert await _stored(path, "started_8") is None
         finally:
             held.open()
-        assert (await loommux.wait(build, loommux.cell_finished(ticket), timeout=30)).reason == "reached"
+        await becomes(build, loommux.cell_finished(ticket))
         assert await _stored(path, "started_8", until="ended_8") == ["started_8\nended_8\n"]
 
 
 async def test_a_cell_that_prints_nothing_keeps_an_empty_output(idle_kernel) -> None:
     async with _build(idle_kernel) as (build, path):
-        await loommux.cell(build, "quiet_9 = 1", timeout=30)
+        await ran(build, "quiet_9 = 1")
         assert await _stored(path, "quiet_9", until="") == []
 
 

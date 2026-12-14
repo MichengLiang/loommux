@@ -17,6 +17,8 @@ STORY = ROOT / "story" / "journey.py"
 STORY_SECONDS = 240
 
 
+# 估 30 秒：十几幕，每幕起一台真 kernel、起一次命令行或等一个闹钟。预算留到三倍多；240 秒只防挂住。
+@pytest.mark.fail_slow("100s")
 @pytest.mark.integration
 @pytest.mark.timeout(STORY_SECONDS + 30)
 def test_the_story_walks_through(tmp_path: Path) -> None:

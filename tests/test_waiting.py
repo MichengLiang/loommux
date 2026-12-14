@@ -1,12 +1,10 @@
 """等待的四种醒法：在本地 Runtime 里打开一个小对象，用真实的观察会话核对 wait（:ref:`loommux 规格::观察者的等`）。"""
 
 import copy
-import json
 import logging
 import re
-import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager, closing
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,8 +12,8 @@ from typing import Any, cast
 
 import anyio
 import pytest
+from histories import write_library, write_output
 from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runtime, modifies
-from IPython.core.history import HistoryAccessor
 from puppets import Puppet, puppet_kernel
 
 from loommux.contract import delivery
@@ -909,21 +907,6 @@ def test_every_twentieth_cell_lists_the_services_still_running() -> None:
     assert page(andon(20, dead=services["dead"]), 7200, ticket="cell-20") == ["In [20]"]
 
 
-def _library(path: Path, rows: list[tuple[int, str, list[Any] | None]]) -> Path:
-    """照 IPython 的表写一个只有一个会话的历史库：每行（格子号, 输入, 输出）；输出是一串分段，照记录器写成 JSON；为 None 时
-    不写那一行。"""
-
-    with HistoryAccessor(hist_file=str(path)):
-        pass
-    with closing(sqlite3.connect(path)) as connection, connection:
-        connection.execute("INSERT INTO sessions VALUES (1, '2026-11-27 00:00:00', NULL, NULL, '')")
-        for number, source, output in rows:
-            connection.execute("INSERT INTO history VALUES (1, ?, ?, ?)", (number, source, source))
-            if output is not None:
-                connection.execute("INSERT INTO output_history VALUES (1, ?, ?)", (number, json.dumps(output)))
-    return path
-
-
 class _Overtaken:
     """一个 kernel 句柄：交一格时，它在交回票号之前就让这一格开始、结束，再交下一格占住槽位。
 
@@ -957,7 +940,7 @@ async def _overtaken(library: Path, *, restart: bool = False) -> AsyncIterator[O
 
 
 async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path: Path) -> None:
-    library = _library(tmp_path / "history.sqlite", [(1, "mine", ["mine\n"])])
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", ["mine\n"])])
     async with _overtaken(library) as handle:
         with anyio.fail_after(5):
             woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
@@ -968,20 +951,19 @@ async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path
 
 
 async def test_cell_polls_until_the_recorder_writes_its_output(tmp_path: Path) -> None:
-    library = _library(tmp_path / "history.sqlite", [(1, "mine", None)])
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", None)])
     async with _overtaken(library) as handle:
 
         async def write() -> None:
             # 等的一方已经读过一次、没读到，正睡在两次读之间。
-            with closing(sqlite3.connect(library)) as connection, connection:
-                connection.execute("INSERT INTO output_history VALUES (1, 1, ?)", (json.dumps(["written\n"]),))
+            write_output(library, 1, ["written\n"])
 
         woke = await waits_then(lambda: waiting.cell(handle, "mine", timeout=60, silence=60), write)
         assert woke.entry is not None and woke.entry["output"] == ["written\n"]
 
 
 async def test_cell_gives_up_polling_when_its_time_is_up(tmp_path: Path) -> None:
-    library = _library(tmp_path / "history.sqlite", [(1, "mine", None)])
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", None)])
     async with _overtaken(library) as handle:
         with anyio.fail_after(5):
             woke = await waiting.cell(handle, "mine", timeout=0.3, silence=60)
@@ -990,7 +972,7 @@ async def test_cell_gives_up_polling_when_its_time_is_up(tmp_path: Path) -> None
 
 
 async def test_cell_says_its_cell_is_gone_when_the_life_ended(tmp_path: Path) -> None:
-    library = _library(tmp_path / "history.sqlite", [(1, "mine", "mine\n")])
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", "mine\n")])
     async with _overtaken(library, restart=True) as handle:
         with anyio.fail_after(5):
             woke = await waiting.cell(handle, "mine", timeout=60, silence=60)
