@@ -17,11 +17,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from project import ROOT, SOURCE
 
 from loommux.keeper.process import _OwnInterpreter
-
-ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "src/loommux"
 
 
 def test_page_comments_point_at_sections_that_exist() -> None:
@@ -29,8 +27,8 @@ def test_page_comments_point_at_sections_that_exist() -> None:
     # 改标题时由这里报出来。节写标题全文，或标题冒号前的那一段。components/live 是从 Hypermorph 的 registry 装进来的
     # 拷贝，那里的路径指 Hypermorph 自己的文档，由它守着。
     heading = re.compile(r"^#+ (.+)$", re.M)
-    live = PACKAGE / "web/src/components/live"
-    comments = [path for part in ("src", "e2e") for path in (PACKAGE / "web" / part).rglob("*.ts*") if live not in path.parents]
+    live = SOURCE / "web/src/components/live"
+    comments = [path for part in ("src", "e2e") for path in (SOURCE / "web" / part).rglob("*.ts*") if live not in path.parents]
     assert comments
     broken = []
     for path in comments:
@@ -61,8 +59,8 @@ def _extensions() -> list[str]:
 def test_the_extensions_are_exactly_the_modules_in_the_kernel() -> None:
     # 连同 in_kernel/prelude/：那里的一样能力也是一个扩展，登记在同一份清单里。
     paths = {
-        ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts): path
-        for path in (PACKAGE / "in_kernel").rglob("*.py")
+        ".".join(path.relative_to(SOURCE.parent).with_suffix("").parts): path
+        for path in (SOURCE / "in_kernel").rglob("*.py")
         if path.stem != "__init__"
     }
     defined = {
@@ -108,13 +106,13 @@ def test_what_an_entry_loads(entry: str, boundary: tuple[tuple[str, ...], tuple[
 
 @pytest.mark.integration
 def test_public_names_come_from_one_catalogue_and_shadow_no_submodule() -> None:
-    stub = ast.parse((PACKAGE / "__init__.pyi").read_text())
+    stub = ast.parse((SOURCE / "__init__.pyi").read_text())
     imports = [node for node in stub.body if isinstance(node, ast.ImportFrom)]
     # from . import x 是子包与入口模块的登记，其余的是公开名字。
     registered = [alias.asname for node in imports if node.module is None for alias in node.names]
     names = [alias.asname for node in imports if node.module is not None for alias in node.names]
-    submodules = {path.stem for path in PACKAGE.glob("*.py") if not path.stem.startswith("_")} | {
-        path.parent.name for path in PACKAGE.glob("*/__init__.py")
+    submodules = {path.stem for path in SOURCE.glob("*.py") if not path.stem.startswith("_")} | {
+        path.parent.name for path in SOURCE.glob("*/__init__.py")
     }
     assert sorted(registered) == sorted(submodules)
     assert len(names) == len(set(names))

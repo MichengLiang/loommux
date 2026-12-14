@@ -996,6 +996,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``project.py`` [T]
+   :F: 项目根与源码在哪里。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ## tests/support/kernel_coverage
 
 ``sitecustomize.py`` [T]

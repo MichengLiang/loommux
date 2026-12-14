@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 from configs import config_dir
+from project import ROOT
 from testguards.tiers import tier
 
 import loommux
@@ -39,7 +40,6 @@ from loommux.observer import waiting
 COMMAND = [sys.executable, "-m", "loommux"]
 # 这个地址上没有人听：帮助与用法错若去连它，测试就会挂住（WSL 里连没人听的回环端口要等约 127 秒）。
 NOWHERE = "http://127.0.0.1:9"
-ROOT = Path(__file__).resolve().parents[1]
 
 type Ran = tuple[int, str, str]
 

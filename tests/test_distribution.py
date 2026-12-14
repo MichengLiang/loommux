@@ -20,8 +20,8 @@ import pytest
 from configs import config_dir
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
+from project import ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 LEDGER = json.loads((ROOT / "vendor/vendored.json").read_text(encoding="utf-8"))
 WARM = runpy.run_path(str(ROOT / "scripts/warm_cache.py"))
 

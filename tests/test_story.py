@@ -9,8 +9,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from project import ROOT
 
-STORY = Path(__file__).resolve().parents[1] / "story" / "journey.py"
+STORY = ROOT / "story" / "journey.py"
 # 旅程 2026-12-01 单独跑约 33 s；门禁里与 8 个 worker 争用机器，just stress 只给两个核。这个时限只防挂住：等到点还没走完，
 # 把它已经说的交出来，看停在哪一幕。
 STORY_SECONDS = 240

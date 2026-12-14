@@ -14,9 +14,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-
-ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "src/loommux"
+from project import ROOT, SOURCE
 
 # 平台 -> 按它查时不看的路径（相对 src/loommux）：别的平台的那一份按这个平台查，用到的接口本来就不在。
 _ELSEWHERE = {
@@ -30,9 +28,7 @@ _OWN_TESTS = {"Darwin": ROOT / "tests/platforms/macos"}
 @pytest.mark.integration
 @pytest.mark.parametrize("platform", sorted(_ELSEWHERE))
 def test_each_translation_keeps_up_with_the_original(platform: str, tmp_path: Path) -> None:
-    files = [
-        str(path) for path in sorted(PACKAGE.rglob("*.py")) if not path.relative_to(PACKAGE).as_posix().startswith(_ELSEWHERE[platform])
-    ]
+    files = [str(path) for path in sorted(SOURCE.rglob("*.py")) if not path.relative_to(SOURCE).as_posix().startswith(_ELSEWHERE[platform])]
     own = [_OWN_TESTS[platform]] if platform in _OWN_TESTS else []
     files += [str(path) for directory in own for path in sorted(directory.glob("*.py"))]
     # 设置照 pyproject 的那一份，只换平台与文件。不能在项目里直接点名文件：落在它 exclude 里的文件点名了也不查（basedpyright 1.40.2

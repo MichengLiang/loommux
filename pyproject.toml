@@ -244,6 +244,8 @@ addopts = [
     "--tb=short",                 # 保留有效调用栈，同时避免输出过度膨胀
     # 异步测试只由 AnyIO 插件跑；共享环境装着 pytest-asyncio，不关掉它会自动加载，漏改的 @pytest.mark.asyncio 被它悄悄执行。
     "-p", "no:asyncio",
+    # 不同的目录里有同名的文件（docs/explanation/testing.rst 的“目录：坏了该去改谁”）：默认的导入方式按文件名认模块，遇到第二个就收集失败。
+    "--import-mode=importlib",
 ]
 # 每个测试最多 60 秒（pytest-timeout）：2026-12-01 实测最慢的一条（test_readings 读 cgroup 的几条）约 6 s，留十倍给忙的机器；
 # 一条测试挂住时以超时失败并给出栈，不让门禁无声地一直等（那一次门禁等了 1100 多秒，没能复现）。
@@ -254,7 +256,7 @@ strict_markers = true
 markers = ["fail_slow(duration): 估计超过一秒的单元测试写下自己的预算，just t 里超了就红"]
 # 每个 async def 测试都由 AnyIO 插件跑，后端由 tests/conftest.py 的 anyio_backend 决定（只 asyncio）。
 anyio_mode = "auto"
-# 共用的夹具与辅助住在 tests/support（keepers、doors、procfs），测试文件与 conftest 按名字导入它们。
+# 几家共用的夹具与辅助住在 tests/support，测试文件与 conftest 按名字导入它们。
 pythonpath = ["tests/support"]
 # 资源守卫按告警的位置判：落在这两处的 ResourceWarning 是本项目的写法让资源被丢下，一定能修。
 # 不写 tier_programs：起 loommux 自己的程序（命令行、serve、旅程）算集成；端到端只收建、装分发物的那条冒烟，守卫自己认得出

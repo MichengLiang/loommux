@@ -13,8 +13,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from project import ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 VENDOR = runpy.run_path(str(ROOT / "scripts/vendor.py"))
 
 

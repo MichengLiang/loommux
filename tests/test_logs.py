@@ -31,6 +31,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import CommandUnavailableError, Runtime
 from mcp.types import Implementation
+from project import SOURCE
 
 import loommux
 from loommux import serving
@@ -39,8 +40,6 @@ from loommux.contract.events import CellFinished, CellRunning, Notice, WatchFini
 from loommux.door.attendance import attending
 from loommux.in_kernel import logs as in_kernel_logs
 from loommux.keeper.kernel import Kernel
-
-SOURCE = Path(__file__).parents[1] / "src" / "loommux"
 
 
 def _events() -> list[tuple[Path, int, ast.Call]]:
