@@ -222,14 +222,18 @@ loommux 站在几件工作区的工具上。各自的用法只在它们自己的
 spec 的每一节是一份承诺，每一份都有测试指着它，或指着它下面的某一节（测试模块的 docstring 末尾写“证明的规格”）。
 指着一节就要真的证明它：写之前读那一节，逐条找到断言它的测试；找不到的是缺口，补测试，不是补引用。
 
+先找出被测试指着的那些节，再减掉包含它们的。写成逐节去问（``FILTER NOT EXISTS`` 里先走 ``cm:contains*``）答案相同，却要近一分钟。
+
 .. doctest::
 
    >>> rows("""SELECT ?promise WHERE {
    ...   ?section a rst:Section ; cm:file "docs/reference/spec.rst" ; rdfs:label ?promise .
-   ...   FILTER NOT EXISTS {
+   ...   MINUS {
+   ...     { SELECT DISTINCT ?covered WHERE {
+   ...         ?occurrence rdf:reifies <<( ?test ?relation ?covered )>> ; cm:file ?file .
+   ...         ?covered cm:file "docs/reference/spec.rst" .
+   ...         FILTER(STRSTARTS(?file, "tests/")) } }
    ...     ?section cm:contains* ?covered .
-   ...     ?occurrence rdf:reifies <<( ?test ?relation ?covered )>> ; cm:file ?file .
-   ...     FILTER(STRSTARTS(?file, "tests/"))
    ...   }
    ... } ORDER BY ?promise""")
    []

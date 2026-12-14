@@ -36,3 +36,15 @@
 
 * 换写法以后，缺口照样报得出来：改的时候再拿掉一个文件试一次。
 * 别的项目抄了这一条的，也告诉一声。没有去找过。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/043-slow-promise-query.rst``）
+
+贡献指南的那一条换成记录里的 ``MINUS`` 写法，旁边写明为什么不逐节去问。查询从 49.2 秒到 1.2 秒。
+
+缺口照样报得出来：在一份有自己 git 仓库的副本里拿掉 ``tests/test_selection.py`` 与 ``tests/test_relay.py``，交回“动静”与“筛选”。副本放在
+被忽略的 ``tmp/`` 下、没有自己的仓库时，投影出来是空图，什么都不缺，那不算试过。
+
+别的项目没有抄这一条：搜过 ``projects``、``playground``、``playground2`` 与 ``.aktant`` 的 ``*.rst`` 与 ``*.md``，只有 lectern 的
+``store.rst`` 提到同一种写法慢，讲的是换引擎的理由。没有寄信。
