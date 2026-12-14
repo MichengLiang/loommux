@@ -153,6 +153,16 @@ async def test_an_interrupted_cell_is_brought_up_only_for_what_nobody_heard(monk
         ]
 
 
+async def test_a_cell_the_kernel_aborted_unread_is_brought_up_by_its_ticket() -> None:
+    # 没有执行就没有格子号，也没有输出可回看：说票号，不指到 Outputs（:ref:`没看过就过去了的一格`）。
+    async with mailed() as (puppet, eight, _person):
+        await eight.submit("queued")
+        await eight.left("cell-1", 0)
+        await puppet.hears(CellFinished("cell-1", "aborted", None))
+        await eight.submit("next")
+        assert (await state(eight))["notices"] == ["↩ cell-1 没有执行，kernel 中止了它，那一页你没有看到"]
+
+
 async def test_what_nobody_heard_before_a_restart_waits_for_the_next_life() -> None:
     async with mailed() as (puppet, eight, person):
         for launch, letter in ((1, None), (2, "先别提交")):
