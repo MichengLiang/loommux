@@ -710,10 +710,15 @@ class Kernel(LiveObject):
 
         if self._cell_running():
             ledger = self._ledger
-            self.notices = ledger.hear(self.notices, notice)
+            cell = self.cell
+            # _cell_running 说了有一格在跑。
+            assert cell is not None
+            self.notices, read = ledger.hear(self.notices, notice, cell["unread"] or 0)
+            if cell["unread"] is not None:
+                cell["unread"] = read
         else:
             ledger = self._between
-            self.mailbox = ledger.hear(self.mailbox, notice)
+            self.mailbox, _ = ledger.hear(self.mailbox, notice)
         # 只记越线的那一刻：体征每一格都说话，按次数记会刷满日志；内容不记。
         if (crossing := ledger.crossing) is not None:
             speaker, tokens, budget = crossing

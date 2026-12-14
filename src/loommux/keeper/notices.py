@@ -63,10 +63,13 @@ class Ledger:
         self._speakers = [_OPENING, *speakers, *self._speakers]
         return [opening, *missed, *notices]
 
-    def hear(self, notices: Sequence[str], notice: Notice) -> list[str]:
-        """听到一句话以后 notices 该是什么样。
+    def hear(self, notices: Sequence[str], notice: Notice, read: int = 0) -> tuple[list[str], int]:
+        """听到一句话以后 notices 该是什么样，与其中开头的几句是读过的。
 
         越过上界的那一句到来时，这个说话者留下的话拿掉，在它第一句的位置换成一条报告；它之后再说的不留，报告里的数跟着长。
+
+        ``read`` 是走开的人已经读到的句数（``Cell.unread``），读过的总是开头连着的一段。拿掉几句，后面的就往前挪，所以这个数一起重算；
+        报告还没有人读过，排到读过的那一段后面，不混在里面（:ref:`没看过就过去了的一格`）。
         """
 
         key = _speaker(notice)
@@ -76,18 +79,19 @@ class Ledger:
         current = list(notices)
         if said.crossing is not None:
             current[self._speakers.index(key)] = _report(said.crossing, said.tokens, said.budget)
-            return current
+            return current, read
         if said.tokens <= said.budget:
             self._speakers.append(key)
-            return [*current, notice.text]
+            return [*current, notice.text], read
         said.crossing = notice
         self.crossing = (key[1] or "认不出的说话者", said.tokens, said.budget)
         # 它第一句之前的都是别人的：拿掉它的话以后，那个位置的下标不变。
         first = self._speakers.index(key) if key in self._speakers else len(self._speakers)
+        read = sum(speaker != key for speaker in self._speakers[:read])
         kept = [(text, speaker) for text, speaker in zip(current, self._speakers, strict=True) if speaker != key]
-        kept.insert(first, (_report(notice, said.tokens, said.budget), key))
+        kept.insert(max(first, read), (_report(notice, said.tokens, said.budget), key))
         self._speakers = [speaker for _, speaker in kept]
-        return [text for text, _ in kept]
+        return [text for text, _ in kept], read
 
 
 def _speaker(notice: Notice) -> Speaker:

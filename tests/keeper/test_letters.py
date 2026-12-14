@@ -15,7 +15,7 @@ from hypermorph import ObjectHandle, PythonClient
 from puppets import Puppet, puppet_kernel, refused, state
 
 from loommux.contract import delivery
-from loommux.contract.events import CellFinished, CellRunning
+from loommux.contract.events import CellFinished, CellRunning, Notice
 from loommux.contract.refusals import LetterTooLongError
 from loommux.keeper import kernel as kernel_module
 
@@ -111,6 +111,27 @@ async def test_the_next_cell_says_which_one_was_never_read_and_brings_what_nobod
             await person.post(" x" * (delivery.LIMIT - 5))
         await person.post("还装得下")
         assert (await state(eight))["notices"][-1] == "✉ 来自 小亮：还装得下"
+
+
+async def test_a_speaker_folded_into_a_report_after_the_reader_left_hides_nobody_elses_words() -> None:
+    # 说得太多的那一位，先前的几句拿掉、换成一条报告（:ref:`环境的话的上界`）：后面的话往前挪了，没读到的还是没读到，读到过的也不再说一遍。
+    def chatter(text: str) -> Notice:
+        return Notice(text, "进度", budget=5)
+
+    async with mailed() as (puppet, eight, person):
+        await eight.submit("long")
+        await puppet.hears(CellRunning("cell-1", 1), chatter("1"), chatter("2"))
+        await person.post("走之前读到了")
+        await eight.left("cell-1", 3)
+        await person.post("走之后才到")
+        await puppet.hears(chatter("多得装不下的一句" * 5))
+        # 读到过的三句里，说得太多的那两句没有了。
+        assert (await state(eight))["cell"]["unread"] == 1
+        await _ran(puppet, 1)
+        await eight.submit("read")
+        opening, report, *letters = (await state(eight))["notices"]
+        assert opening.endswith("它那一页上还有这些话：") and report.startswith("⚠ 环境的话越过上界：「进度」")
+        assert letters == ["✉ 来自 小亮：走之后才到"]
 
 
 async def test_a_cell_read_to_its_end_or_never_waited_for_is_not_brought_up() -> None:

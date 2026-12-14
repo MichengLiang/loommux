@@ -913,7 +913,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_letters.py`` [S]
+``test_letters.py`` [M]
    :F: 寄给一台 kernel 的信，与没人读过就过去的一格：下一格那一页替它们说。
    :A: ``-``
    :R: → delivery.py, events.py, refusals.py, kernel.py
@@ -1049,7 +1049,7 @@
    :S: ``-``
 
 ``test_pictures.py`` [S]
-   :F: 一格的输出是一串分段：并进的规则、终端与按块的两种取法、醒来那一页的两种样子。
+   :F: 醒来那一页上的图：终端那一页写占位符，按块的那一页里图自成一块，一格整段去留时图跟着走。
    :A: ``-``
    :R: → segments.py, page.py
    :R: ← ``-``

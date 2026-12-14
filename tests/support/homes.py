@@ -106,7 +106,8 @@ class Homes:
             by_file.setdefault(test.file, []).append(test)
         for path, tests in by_file.items():
             order = {name: place for place, name in enumerate(self.files[path].defined)}
-            tests.sort(key=lambda test: order[test.function])
+            # 从别的文件导入来的测试不在这个文件里定义：排在最后，用到了谁在它写着的那个文件里查。
+            tests.sort(key=lambda test: order.get(test.function, len(order)))
             if (said := self._homeless(path)) is not None:
                 yield tests[0], said
             elif (away := self._away(path, tests)) is not None:
@@ -148,7 +149,7 @@ class Homes:
         lines: dict[str, str] = {}
         everything: set[_Use] = set()
         for test in tests:
-            uses = self._uses(self.files[path], test.function) if test.unit else set()
+            uses = self._uses(self.files[path], test.function) if test.unit and test.function in self.files[path].defined else set()
             above = sorted(
                 {use.name for use in uses if _ENTRIES.get(use.package, use.package) != family and self.ranks[use.package] <= rank}
             )

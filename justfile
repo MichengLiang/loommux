@@ -29,7 +29,7 @@ stress *args: _tmp
     taskset -c 0,1 {{ python }} -m pytest --basetemp=tmp/pytest-stress -p no:fail-slow -n 8 --dist worksteal tests {{ args }}
 
 # 怀疑测试不管用时、大批搬动测试的前后：往纯逻辑的那几块里埋错，一次一处，列出没有一条测试认得出的（docs/explanation/testing.rst 的
-# “绿的凭什么信”；埋哪几块在 pyproject 的 [tool.mutmut]）。全部约一分钟；给名字时只埋那几块，例如 just mutate contract keeper.selection。
+# “绿的凭什么信”；埋哪几块在 pyproject 的 [tool.mutmut]）。全部约两分钟；给名字时只埋那几块，例如 just mutate contract keeper.selection。
 mutate *names:
     #!/usr/bin/env bash
     set -euo pipefail

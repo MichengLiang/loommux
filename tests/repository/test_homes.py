@@ -150,6 +150,11 @@ def test_a_neighbour_half_written_stops_nobody_else(shop: Shop) -> None:
     assert "没有住处" in said
 
 
+def test_a_test_brought_in_from_another_file_is_judged_where_it_is_written(shop: Shop) -> None:
+    root = shop({"tests/keeper/test_new.py": "from tills import test_shared", "tests/support/tills.py": "def test_shared(): ..."})
+    assert _heard(root, "tests/keeper/test_new.py", "test_shared") == []
+
+
 def test_a_test_defined_under_a_condition_is_judged_like_any_other(shop: Shop) -> None:
     path = "tests/contract/test_new.py"
     root = shop({path: "import sys, shop\nif sys.platform:\n    def test_it(): assert shop.look()"})
