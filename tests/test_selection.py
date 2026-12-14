@@ -153,6 +153,20 @@ def test_the_declared_group_is_judged_by_how_long_ago_the_household_was_seen() -
     ]
 
 
+@pytest.mark.parametrize(("minutes", "due"), [(29.99, False), (30, True), (30.01, True)], ids=["just-before", "at-the-limit", "just-after"])
+@pytest.mark.parametrize("counted", ["idle", "away"])
+def test_a_row_comes_due_the_moment_its_time_reaches_the_limit(counted: str, minutes: float, due: bool) -> None:
+    # 数的是最后操作还是离开，规矩相同：满了那么多分钟才合上。另一项时间放得很远，看得出数的是哪一项。
+    long_ago = ago(300)
+    if counted == "idle":
+        sight = Sight(ago(minutes), running=False, status="idle", last_seen=long_ago)
+        condition = Filter(idle_minutes=30, away_minutes=None, running="exclude")
+    else:
+        sight = Sight(long_ago, running=False, status="idle", last_seen=ago(minutes))
+        condition = Filter(idle_minutes=None, away_minutes=30, running="exclude")
+    assert [pick["kernel"] for pick in matching({"4": sight}, "declared", condition, NOW)] == (["4"] if due else [])
+
+
 def test_away_is_refused_for_the_undeclared_group() -> None:
     with pytest.raises(AwayUndeclaredError):
         matching(PRESENT, "undeclared", Filter(idle_minutes=None, away_minutes=30, running="exclude"), NOW)

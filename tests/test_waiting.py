@@ -236,6 +236,15 @@ def test_cell_settled_wakes_when_the_cell_failed_or_did_not_register_the_watch()
     assert settled(kernel_state(cell_status="ok", watches=old))
 
 
+@pytest.mark.parametrize("ended", ["error", "aborted", "lost"])
+def test_cell_settled_wakes_when_the_cell_failed_though_a_watch_it_registered_is_still_running(ended: str) -> None:
+    # 出错的一格当场要有人看：它登记好的监视也许还要跑很久，不陪着等。
+    running = {"test": watch()}
+    assert not waiting.cell_settled("cell-1")(kernel_state(cell_status="ok", watches=running))
+    assert waiting.cell_settled("cell-1")(kernel_state(cell_status=ended, watches=running))
+    assert waiting.cell_settled("cell-1", ("test",))(kernel_state(cell_status=ended, watches=running))
+
+
 def test_cell_settled_on_several_watches_wakes_on_the_first_to_end() -> None:
     settled = waiting.cell_settled("cell-1", ("a", "b"))
     assert not settled(kernel_state(cell_status="ok", watches={"a": watch(), "b": watch()}))
