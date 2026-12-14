@@ -143,6 +143,20 @@ def test_a_fixture_shared_within_a_home_goes_to_its_conftest(shop: Shop) -> None
     assert "：收进 tests/keeper/conftest.py。" in said
 
 
+def test_a_neighbour_half_written_stops_nobody_else(shop: Shop) -> None:
+    # 一棵工作树几个人共用：别人那个文件此刻语法还不对，是他的事；选中它的人由 pytest 自己报。
+    root = shop({"tests/door/test_half.py": "def test_half(", "tests/test_new.py": "def test_it(): ..."})
+    [(_, said)] = _heard(root, "tests/test_new.py", "test_it")
+    assert "没有住处" in said
+
+
+def test_a_test_defined_under_a_condition_is_judged_like_any_other(shop: Shop) -> None:
+    path = "tests/contract/test_new.py"
+    root = shop({path: "import sys, shop\nif sys.platform:\n    def test_it(): assert shop.look()"})
+    [(test, said)] = _heard(root, path, "test_it")
+    assert test == "test_it" and "搬到 tests/observer/" in said, said
+
+
 def test_what_is_in_its_place_hears_nothing(shop: Shop) -> None:
     uses_everything = (
         "import shop\nfrom shop import contract, keeper\ndef test_it(): assert shop.look() == keeper.till() == contract.price()"

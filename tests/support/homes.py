@@ -7,6 +7,7 @@
 import ast
 import tomllib
 from collections.abc import Iterable, Iterator, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -45,7 +46,7 @@ class _File:
         self.path = path
         self.defined: dict[str, ast.stmt] = {}
         self.imported: dict[str, str] = {}
-        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        for node in _top_level(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, _Definition):
                 self.defined[node.name] = node
             elif isinstance(node, ast.Assign | ast.AnnAssign):
@@ -87,7 +88,12 @@ class Homes:
         tests = self.root / "tests"
         # 带着自己的 pytest 配置的目录是另一套测试（macOS 译本的），用不上这里的辅助，有一样的也不算第二份。
         apart = [config.parent for config in tests.rglob("pytest.ini")]
-        self.files = {path: _File(path) for path in sorted(tests.rglob("*.py")) if not any(path.is_relative_to(other) for other in apart)}
+        self.files = {}
+        for path in sorted(tests.rglob("*.py")):
+            # 一棵工作树几个人共用：别人写到一半、语法还不对的文件跳过，不让它拦住所有人。选中它的人由 pytest 自己报。
+            with suppress(SyntaxError):
+                if not any(path.is_relative_to(other) for other in apart):
+                    self.files[path] = _File(path)
 
     def complaints(self, chosen: Sequence[Chosen]) -> Iterator[tuple[Chosen, str]]:
         """每个文件的每一种毛病说一次，记在一条测试上。
@@ -226,6 +232,16 @@ def _public(stub: Path) -> dict[str, str]:
 
     imports = (node for node in ast.parse(stub.read_text(encoding="utf-8")).body if isinstance(node, ast.ImportFrom))
     return {alias.asname or alias.name: (node.module or alias.name).split(".")[0] for node in imports for alias in node.names}
+
+
+def _top_level(node: ast.AST) -> Iterator[ast.stmt]:
+    """模块一级的语句；写在 ``if``、``try``、``with`` 里的也是模块一级的名字。"""
+
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.If | ast.Try | ast.With | ast.ExceptHandler):
+            yield from _top_level(child)
+        elif isinstance(child, ast.stmt):
+            yield child
 
 
 def _imports(node: ast.AST) -> dict[str, str]:
