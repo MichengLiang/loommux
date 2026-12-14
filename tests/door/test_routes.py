@@ -64,7 +64,8 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(d
     async with daemon(door=True) as hosted, hosted.http() as http:
         await hosted.kernel()
         early = await http.post("/kernels/1/cell", json={"source": held.holds + "print('done')", "timeout": 0.3})
-        assert early.status_code == 200 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", early.text.splitlines()[0]), early.text
+        assert early.status_code == 200, early.text
+        assert re.fullmatch(r"In \[1\] · \d+ ms · 还在跑 · 接着等用 wait", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
         assert early.headers["loommux-slot"] == "cell"
         assert early.headers["loommux-ticket"] == "cell-1"
@@ -108,7 +109,7 @@ async def test_refusals_say_why_and_submit_nothing(daemon: DaemonFactory, gate: 
         ticket = str(await build.submit(held.holds))
         busy = await http.post("/kernels/1/cell", json={"source": "1"})
         held.open()
-        assert busy.status_code == 409 and ticket in busy.text, busy.text
+        assert busy.status_code == 409 and "还没跑完" in busy.text, busy.text
         assert "loommux-slot" not in busy.headers
         await becomes(build, loommux.cell_finished(ticket))
 

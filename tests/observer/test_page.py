@@ -49,7 +49,7 @@ def test_a_page_drawn_again_says_whether_it_was_omitted_and_logs_nothing(caplog:
     with caplog.at_level(logging.INFO):
         pages = [redrawn(timed("running", started=0) | {"output": ["a\n"]}, T0 + timedelta(seconds=7))]
         pages.append(redrawn(timed("ok") | {"output": [ROWS]}, T0))
-    assert pages == [(["In [3] · 7.0 s · 还在跑:\na"], False), (["In [3]:\n" + delivery.omitted_cell(ROWS, 3)], True)]
+    assert pages == [(["In [3] · 7.0 s · 还在跑 · 接着等用 wait:\na"], False), (["In [3]:\n" + delivery.omitted_cell(ROWS, 3)], True)]
     assert caplog.records == []
 
 
@@ -70,14 +70,36 @@ def test_a_watch_over_the_limit_is_delivered_as_its_prompt_unless_it_was_registe
 
 def test_a_running_cell_says_it_is_still_running_and_how_long_it_has_been_silent() -> None:
     # 元信息只在第一行；下面原样，不缩进、不加竖线。静默醒来时说多久没有新输出，那是这次等待的静默闹钟。
-    assert repr(Wakeup("quiet", kernel_state(), silence=35)).splitlines() == ["cell-1 · 还在跑，35 s 没有新输出:", "a", "b"]
-    assert repr(Wakeup("timeout", kernel_state(), silence=35)).splitlines() == ["cell-1 · 还在跑:", "a", "b"]
+    quiet, timeout = (repr(Wakeup(reason, kernel_state(), silence=35)).splitlines() for reason in ("quiet", "timeout"))
+    assert quiet == ["cell-1 · 还在跑，35 s 没有新输出 · 接着等用 wait:", "a", "b"]
+    assert timeout == ["cell-1 · 还在跑 · 接着等用 wait:", "a", "b"]
+
+
+def test_a_cell_still_holding_the_main_shell_says_to_keep_waiting_even_when_its_watch_woke_the_reader() -> None:
+    # 它登记的监视先结束，等它的人醒来，它自己还没跑完：接着交下一格照样被拒。监视那一段不写。
+    state = kernel_state(watches={"ready": watch("ok", output="up\n"), "train": watch(output="epoch 1\n")})
+    woke = Wakeup("reached", state, ticket="cell-1", watches=("ready", "train"))
+    assert repr(woke).splitlines() == [
+        "cell-1 · 还在跑 · 接着等用 wait:",
+        "a",
+        "b",
+        "watch ready:",
+        "up",
+        "watch train · 还在跑:",
+        "epoch 1",
+    ]
+
+
+def test_a_look_still_running_does_not_point_at_wait_which_cannot_wait_for_it() -> None:
+    glance = {"ticket": "look-1", "number": None, "source": "x", "status": "running", "error": None, "full_output": False}
+    state = kernel_state() | {"glance": glance, "glance_output": []}
+    assert repr(Wakeup("timeout", state, slot="glance", ticket="look-1")) == "看一眼 · 还在跑"
 
 
 def test_a_wakeup_shows_the_cell_number_once_the_kernel_gave_one() -> None:
     state = kernel_state()
     state["cell"]["number"] = 3
-    assert repr(Wakeup("timeout", state)).splitlines()[0] == "In [3] · 还在跑:"
+    assert repr(Wakeup("timeout", state)).splitlines()[0] == "In [3] · 还在跑 · 接着等用 wait:"
 
 
 def test_a_wakeup_puts_every_notice_in_an_envelope_after_the_output() -> None:
@@ -266,7 +288,7 @@ def test_the_first_line_carries_how_long_it_took() -> None:
     assert repr(Wakeup("reached", timed("ok", started=0, finished=600))).splitlines()[0] == "In [3] · 600.0 s:"
     # 还在跑的从醒来那一刻算：这一页画的是醒来时的样子。
     running = Wakeup("quiet", timed("running", started=0), silence=35, at=T0 + timedelta(seconds=47.3))
-    assert repr(running).splitlines()[0] == "In [3] · 47.3 s · 还在跑，35 s 没有新输出:"
+    assert repr(running).splitlines()[0] == "In [3] · 47.3 s · 还在跑，35 s 没有新输出 · 接着等用 wait:"
     # 隔着 HTTP 的快照里，时刻是 ISO 8601 的文字。
     remote = timed("ok")
     remote["cell"] |= {"started": T0.isoformat(), "finished": (T0 + timedelta(seconds=2)).isoformat()}
@@ -279,7 +301,7 @@ def test_milliseconds_are_written_until_they_round_to_a_whole_second(seconds: fl
 
 
 def test_a_cell_that_did_not_run_says_why_under_its_ticket() -> None:
-    assert repr(Wakeup("timeout", kernel_state(cell_status="queued"))) == "cell-1 · 排队，还没开始执行"
+    assert repr(Wakeup("timeout", kernel_state(cell_status="queued"))) == "cell-1 · 排队，还没开始执行 · 接着等用 wait"
     assert repr(Wakeup("reached", kernel_state(cell_status="aborted"))) == "cell-1 · 没有执行，kernel 中止了它"
 
 

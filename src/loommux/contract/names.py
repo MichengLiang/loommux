@@ -1,4 +1,4 @@
-"""守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，与 kernel 的号的写法。
+"""守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，kernel 的号与一格的坐标的写法。
 
 守护者拉起每一生时把这一生的号与自己的地址写进它的环境（:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`），
 环境变量随这一生派生的进程继承下去，kernel 里起的命令行读的是同一份；守护者打开三个固定的对象，命令行按它们挑对象。
@@ -36,6 +36,12 @@ def child_of(parent: str | None, number: int) -> str:
     """``parent`` 名下第 ``number`` 个孩子的号；顶层的 ``parent`` 为 None。"""
 
     return str(number) if parent is None else f"{parent}/{number}"
+
+
+def cell_coordinate(ticket: str, number: int | None) -> str:
+    """对读的人指一格时写它的坐标 ``In [3]``，回头读它用的就是这个号；kernel 还没给它号时只有票号可写。"""
+
+    return ticket if number is None else f"In [{number}]"
 
 
 def parent_of(kernel: str) -> str | None:

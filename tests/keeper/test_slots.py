@@ -31,10 +31,14 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
         now = await state(handle)
         assert now["status"] == "busy" and now["cell"]["status"] == "queued"
         assert now["cell"]["source"] == "print(1)"
-        assert "正在执行 cell-1，等它结束再交" in await refused(handle.submit, "2")
+        assert "cell-1 还没跑完，跑完才能交下一格：用 wait 等它，或用 look 看一眼" in await refused(handle.submit, "2")
         assert "cell-1 还没开始执行" in await refused(handle.interrupt)
 
-        await puppet.hears(CellRunning("cell-1", 1), CellOutput("cell-1", "1\n"), CellFinished("cell-1", "error", "KeyboardInterrupt: "))
+        # 开始以后有了格子号，拒收的话写的坐标与那一页上的相同。
+        await puppet.hears(CellRunning("cell-1", 1))
+        assert "In [1] 还没跑完" in await refused(handle.submit, "2")
+
+        await puppet.hears(CellOutput("cell-1", "1\n"), CellFinished("cell-1", "error", "KeyboardInterrupt: "))
         now = await state(handle)
         assert now["status"] == "idle" and now["output"] == ["1\n"]
         assert now["cell"] == {

@@ -10,7 +10,9 @@ from __future__ import annotations
 import re
 
 _SAID = {
-    "busy": "正在执行 {busy_with}，等它结束再交",
+    # 页面把它一直写在“运行”按钮旁边，人还没有交过什么，长了截掉末尾：只说此刻怎样，工具的名字放在后面
+    # （:ref:`主壳还被占着：两处都说下一步`）。
+    "busy": "{busy_with} 还没跑完，跑完才能交下一格：用 wait 等它，或用 look 看一眼",
     "glance_busy": "正在看 {busy_with}，等它看完再看",
     "starting": "kernel 还在启动",
     "restarting": "kernel 正在重启",
@@ -18,7 +20,7 @@ _SAID = {
     "dead": "kernel 的进程已经退出：restart 或 recycle",
     "failed": "kernel 没能启动：restart 或 recycle",
 }
-_HEARD = [(code, re.compile(re.escape(said).replace(re.escape("{busy_with}"), r"(?P<busy_with>\S+?)"))) for code, said in _SAID.items()]
+_HEARD = [(code, re.compile(re.escape(said).replace(re.escape("{busy_with}"), r"(?P<busy_with>.+?)"))) for code, said in _SAID.items()]
 
 
 def refusal(code: str, **details: str) -> str:

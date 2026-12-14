@@ -26,7 +26,7 @@ test('写一格：运行以后回到最新一格；忙着时说得出为什么�
   const before = await form.boundingBox()
   await editor.press('Control+Enter')
   await expect(said).toHaveClass(/text-destructive-foreground/)
-  await expect(said).toContainText('正在执行')
+  await expect(said).toContainText('还没跑完')
   await expect(editor).toContainText('21 * 2')
   expect(await form.boundingBox()).toEqual(before)
 
@@ -38,7 +38,7 @@ test('写一格：运行以后回到最新一格；忙着时说得出为什么�
   await page.reload()
   await expect(editor).toContainText('21 * 2')
   await editor.press('Control+Enter')
-  await expect(said).toContainText('正在执行')
+  await expect(said).toContainText('还没跑完')
   // 那一格跑完，拒收的原因没有了，那句话也跟着走。
   await open(request, id)
   await expect(said).toHaveText('Ctrl + Enter 运行')

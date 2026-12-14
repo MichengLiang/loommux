@@ -60,18 +60,18 @@
    :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, readings.py, recycling.py, supervision.py, page.py, relay.py, waiting.py, serving.py, contract/test_logs.py, test_relay.py, logbook.py
    :S: ``-``
 
+``names.py`` [T]
+   :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，kernel 的号与一格的坐标的写法。
+   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, cell_coordinate, parent_of, root_of, within
+   :R: → ``-``
+   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, kernel.py, process.py, selection.py, supervision.py, page.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py
+   :S: ``-``
+
 ``events.py`` [S]
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
    :A: CellRunning, CellOutput, CellFinished, CellMoved, WatchStarted, WatchOutput, WatchMoved, WatchFinished, WatchReminded, WatchCancelling, Notice, WorkingDirectory
    :R: → segments.py
    :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_translator.py, test_board.py, test_commands.py, keeper/test_history.py, test_letters.py, test_lives.py, keeper/test_logs.py, keeper/test_notices.py, test_recycling.py, test_slots.py, test_watch_slots.py, test_delivered.py, test_recalled.py, seams/test_waiting.py, puppets.py
-   :S: ``-``
-
-``names.py`` [T]
-   :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，与 kernel 的号的写法。
-   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, parent_of, root_of, within
-   :R: → ``-``
-   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, process.py, selection.py, supervision.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py
    :S: ``-``
 
 ``refusals.py`` [T]
@@ -339,7 +339,7 @@
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
-   :R: → contract/header.py, contract/logs.py, segments.py, events.py, refusals.py, notices.py, state.py, platforms/keeper.py
+   :R: → contract/header.py, contract/logs.py, segments.py, events.py, names.py, refusals.py, notices.py, state.py, platforms/keeper.py
    :R: ← tools.py, application.py, supervision.py, test_attendance.py, test_mcp.py, test_commands.py, test_letters.py, test_presence.py, test_recycling.py, test_supervision.py, puppets.py
    :S: ``-``
 
@@ -453,7 +453,7 @@
 ``page.py`` [L]
    :F: 醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
    :A: PATROL_EVERY, Wakeup, redrawn, format_duration
-   :R: → delivery.py, contract/logs.py, segments.py, conditions.py
+   :R: → delivery.py, contract/logs.py, segments.py, names.py, conditions.py
    :R: ← app.py, tools.py, waiting.py, test_lamps.py, test_page.py, test_pictures.py, observer/test_waiting.py
    :S: ``-``
 

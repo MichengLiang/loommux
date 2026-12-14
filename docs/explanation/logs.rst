@@ -148,7 +148,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - reason
      - 什么时候
    * - ``busy``
-     - 主壳正在执行另一格（另记 ``busy_with``：那一格的票号）
+     - 主壳正在执行另一格（另记 ``busy_with``：那一格在页上的坐标 ``In [3]``，还没有格子号时是票号；``cell.finished`` 两样都记，凭它对得上）
    * - ``glance_busy``
      - 上一眼还在看
    * - ``starting``、``restarting``、``stopping``、``dead``、``failed``

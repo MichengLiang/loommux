@@ -52,6 +52,7 @@ from loommux.contract.events import (
     WatchStarted,
     WorkingDirectory,
 )
+from loommux.contract.names import cell_coordinate
 from loommux.contract.refusals import LetterTooLongError, OperatedSinceError, refusal
 from loommux.keeper.notices import Ledger
 from loommux.keeper.state import Cell, Entry, HistoryCell, KernelDescription, KernelStatus, Line, Output, Watch, WatchName, wall_clock
@@ -535,7 +536,9 @@ class Kernel(LiveObject):
     @guard(submit)
     def _accepting(self) -> str | None:
         if self.status == "busy":
-            return refusal("busy", busy_with=self._ticket())
+            # busy 从 submit 被接受起，到这一格结束：槽位上一定有它。
+            assert self.cell is not None
+            return refusal("busy", busy_with=cell_coordinate(self.cell["ticket"], self.cell["number"]))
         return self._unreachable()
 
     @guard(look)
@@ -736,7 +739,7 @@ class Kernel(LiveObject):
         interrupted = cell["ticket"] == self._interrupted
         if not missed and (interrupted or cell["status"] == "lost"):
             return
-        where = cell["ticket"] if cell["number"] is None else f"In [{cell['number']}]"
+        where = cell_coordinate(cell["ticket"], cell["number"])
         match cell["status"]:
             case "lost":
                 said = f"↩ {where} 没跑完就随上一生丢了，那一页你没有看到"

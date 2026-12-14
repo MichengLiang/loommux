@@ -47,7 +47,7 @@ async def test_wait_on_a_kernel_still_running_comes_back_with_the_alarm() -> Non
         await puppet.hears(CellRunning(ticket, 1))
         woke = await waiting.wait(handle, timeout=0.3, silence=60)
     assert woke.reason == "timeout"
-    assert repr(woke).splitlines()[0] == "In [1] · 还在跑"
+    assert repr(woke).splitlines()[0] == "In [1] · 还在跑 · 接着等用 wait"
 
 
 async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:

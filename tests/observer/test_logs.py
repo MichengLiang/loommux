@@ -77,7 +77,7 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
                 "full_output": None,
                 "outcome": "refused",
                 "reason": "busy",
-                "busy_with": "cell-2",
+                "busy_with": "In [2]",
             },
         ),
         (

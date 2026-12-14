@@ -437,7 +437,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
      - 守卫的原因
    * - ``submit(source: str, full_output: bool = False) -> str``
      - 交一格：读格子头（见“格子头”），发一张票号，``cell`` 换成这一格（``queued``；参数或格子头说了要全文时 ``full_output`` 为 True），清空 ``output``，``notices`` 换成 ``mailbox`` 里的、``mailbox`` 清空，状态变 ``busy``；交回票号
-     - ``kernel 还在启动``；``正在执行 cell-3，等它结束再交``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
+     - ``kernel 还在启动``；``In [3] 还没跑完，跑完才能交下一格：用 wait 等它，或用 look 看一眼``（坐标同“醒来那一页”，还没有格子号时写票号）；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
    * - ``look(source: str, full_output: bool = False) -> str``
      - 看一眼：读格子头，发一张票号，``glance`` 换成这一眼（``queued``，``full_output`` 同 ``submit``），清空 ``glance_output``；交回票号。监督把它发进这一生的子壳，以 ``store_history=False`` 执行：不进 ``In``，不推进执行计数，``_`` 不变，最后一行的值照常显示。前台忙着照样能看；中断打不断它
      - ``kernel 还在启动``；``正在看 look-2，等它看完再看``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
@@ -1098,17 +1098,19 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        - ``In [3] · 0.8 s:``，下面是输出，回溯在其中；输出被换成提示语时 ``In [3] · 0.8 s · ZeroDivisionError: division by zero:``
          （错误是 ``Cell.error``；中断时是 ``KeyboardInterrupt`` 或 ``CancelledError``）
      * - ``running``，因到点醒来
-       - ``In [3] · 10.0 s · 还在跑:``，下面是最后几行
+       - ``In [3] · 10.0 s · 还在跑 · 接着等用 wait:``，下面是最后几行
      * - ``running``，因静默醒来
-       - ``In [3] · 47.3 s · 还在跑，35 s 没有新输出:``，秒数是这次等待的 ``silence``，下面是最后几行
+       - ``In [3] · 47.3 s · 还在跑，35 s 没有新输出 · 接着等用 wait:``，秒数是这次等待的 ``silence``，下面是最后几行
      * - ``queued``
-       - ``cell-7 · 排队，还没开始执行``
+       - ``cell-7 · 排队，还没开始执行 · 接着等用 wait``
      * - ``aborted``
        - ``cell-7 · 没有执行，kernel 中止了它``
      * - ``lost``
        - ``In [3] · 12.4 s · 丢了：<原因>:``，原因是 kernel 的 ``error``（进程退出时，例如 ``进程自己退出了，退出码 3``），
          kernel 在回收时写 ``kernel 被回收``，别的时候写 ``kernel 重启了``；还没开始就丢了时坐标写票号，不写耗时
 
+  `` · 接着等用 wait`` 只接在占着主壳、还没跑完的那一格上，不论为什么醒来；一眼没看完时没有这一项，监视也没有
+  （:ref:`主壳还被占着：两处都说下一步`）。
   对象已经结束（醒来的原因是 ``ended``，kernel 被回收）时，第一行末尾再加一项 `` · kernel 已被回收``；第一行已经说了回收
   （丢了的原因、``kernel 正在回收``）时不再加。
 * 被覆盖、从历史取回的那一格：照它还在槽位上时画，第一行末尾再加一项，``In [3] · 1.2 s · 之后 In [4] 已交进来:``，后来那一格

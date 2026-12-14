@@ -350,7 +350,8 @@ async def act_6_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
     try:
         await train.submit("1 + 1")
     except CommandUnavailableError as refused:
-        assert f"正在执行 {ticket}，等它结束再交" in str(refused), refused
+        # 刚交进去的那一格可能还没开始：开始以后写 In [n]，之前写票号。
+        assert "还没跑完，跑完才能交下一格" in str(refused), refused
         tell(f"再交一格：{str(refused).split(': ', 1)[1]}")
     else:
         raise AssertionError("忙时应当拒收")
@@ -776,7 +777,7 @@ async def only_bash(address: str) -> None:
     with tempfile.TemporaryDirectory(prefix="loommux-story-gate-") as gates:
         door = Path(gates) / "done"
         code, page = await run("cell", shell, "--wait", "0.5", stdin=held_until(door) + "print('done')\n")
-        assert code == 0 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑", page.splitlines()[0]), page
+        assert code == 0 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑 · 接着等用 wait", page.splitlines()[0]), page
         door.touch()
         code, page = await run("wait", shell, "--wait", "30", "--silence", "30")
     # 这个守护进程装着旅程的开机文件，秒表可能在那一页末尾的信封里说这一格跑了多久：只比这一格与它的输出。用时看门什么时候开。
