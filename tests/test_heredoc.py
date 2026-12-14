@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from becoming import becomes
 from IPython.core.inputtransformer2 import TransformerManager
+from keepers import DaemonFactory
 
 import loommux
 from loommux.in_kernel.header import dissolve
@@ -152,7 +153,7 @@ def test_transforming_the_same_cell_again_gives_the_same_source(kernel: Kernel) 
     assert kernel.source(cell) != kernel.source(cell.replace("一", "二"))
 
 
-async def test_every_kernel_is_born_with_it(daemon) -> None:
+async def test_every_kernel_is_born_with_it(daemon: DaemonFactory) -> None:
     body = "'''\\n\n   \n>>> f(1)\n"
     cell = f"%%loommux --full-output\nimport anyio\nawait anyio.sleep(0)\ntext = <<TXT\n{body}TXT\nprint(repr(text))"
     async with daemon() as hosted:
@@ -168,7 +169,7 @@ async def test_every_kernel_is_born_with_it(daemon) -> None:
             await becomes(build, loommux.is_idle)
 
 
-async def test_an_error_shows_the_short_line_and_the_history_keeps_the_original(daemon) -> None:
+async def test_an_error_shows_the_short_line_and_the_history_keeps_the_original(daemon: DaemonFactory) -> None:
     failing = "len(<<N, 1)\n" + "很长的正文\n" * 40 + "N\n"
     async with daemon() as hosted:
         build = await hosted.kernel()

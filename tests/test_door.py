@@ -13,12 +13,14 @@ import anyio
 import httpx
 import pytest
 from becoming import becomes
+from gates import GateFactory
+from keepers import DaemonFactory
 
 import loommux
 from loommux.observer import waiting
 
 
-async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(daemon) -> None:
+async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(daemon: DaemonFactory) -> None:
     async with daemon(door=True) as hosted, hosted.http() as http:
         build = await hosted.kernel()
         answer = await http.post("/kernels/1/cell", json={"source": "for i in range(4000): print(i, 'x' * 40)"})
@@ -42,7 +44,7 @@ async def test_the_cell_route_hands_back_the_page_an_observer_in_ipython_sees(da
         assert whole.text.splitlines()[-1] == "3999", whole.text[-300:]
 
 
-async def test_the_look_route_hands_back_the_glance(daemon) -> None:
+async def test_the_look_route_hands_back_the_glance(daemon: DaemonFactory) -> None:
     async with daemon(door=True) as hosted, hosted.http() as http:
         await hosted.kernel()
         answer = await http.post("/kernels/1/look", json={"source": "1 + 1"})
@@ -56,7 +58,7 @@ async def test_the_look_route_hands_back_the_glance(daemon) -> None:
         )
 
 
-async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(daemon, gate) -> None:
+async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(daemon: DaemonFactory, gate: GateFactory) -> None:
     # 格子停在闸门上，闹钟一定先响；交回“还在跑”以后才放它走。
     held = gate("cell")
     async with daemon(door=True) as hosted, hosted.http() as http:
@@ -84,7 +86,7 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(d
         assert missing.status_code == 404, missing.text
 
 
-async def test_refusals_say_why_and_submit_nothing(daemon, gate) -> None:
+async def test_refusals_say_why_and_submit_nothing(daemon: DaemonFactory, gate: GateFactory) -> None:
     async with daemon(door=True) as hosted, hosted.http() as http:
         build = await hosted.kernel()
         for name in ("nobody", "board", "daemon"):
@@ -111,7 +113,9 @@ async def test_refusals_say_why_and_submit_nothing(daemon, gate) -> None:
         await becomes(build, loommux.cell_finished(ticket))
 
 
-async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(monkeypatch: pytest.MonkeyPatch, daemon, gate) -> None:
+async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
+    monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory, gate: GateFactory
+) -> None:
     abandoned = anyio.Event()
     original = waiting.cell
 
@@ -139,7 +143,7 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(monkey
         assert woke.reason == "reached" and woke.output == "done\n", woke
 
 
-async def test_a_kernel_in_a_group_is_reached_by_its_whole_number(daemon) -> None:
+async def test_a_kernel_in_a_group_is_reached_by_its_whole_number(daemon: DaemonFactory) -> None:
     # 组里的号带 /：三条路由收下整段号。
     async with daemon(door=True) as hosted, hosted.http() as http:
         await hosted.kernel()
@@ -183,7 +187,7 @@ async def _ended(http: httpx.AsyncClient, name: str) -> None:
             query["after"] = answer.json()["cursor"]
 
 
-async def test_a_hold_counts_while_its_connection_is_open(daemon) -> None:
+async def test_a_hold_counts_while_its_connection_is_open(daemon: DaemonFactory) -> None:
     # 按住：连接开着算一处，断开就摘掉，不要按住的一方说“松开”。
     async with daemon(door=True) as hosted, hosted.http() as http:
         await hosted.kernel()
@@ -202,7 +206,7 @@ async def test_a_hold_counts_while_its_connection_is_open(daemon) -> None:
             assert missing.status_code == 404 and name in missing.text, missing.text
 
 
-async def test_a_recycled_kernel_ends_its_holds_and_a_new_number_starts_undeclared(daemon) -> None:
+async def test_a_recycled_kernel_ends_its_holds_and_a_new_number_starts_undeclared(daemon: DaemonFactory) -> None:
     async with daemon(door=True) as hosted, hosted.http() as http:
         build = await hosted.kernel()
         async with http.stream("POST", "/kernels/1/attend") as held:

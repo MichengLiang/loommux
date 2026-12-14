@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from becoming import becomes
+from keepers import DaemonFactory
 from logbook import written
 
 import loommux
@@ -24,7 +25,7 @@ async def _works(handle: Any) -> None:
     assert (await loommux.cell(handle, "print(21 * 2)", timeout=30)).output == "42\n"
 
 
-async def test_a_message_the_reader_cannot_translate_is_skipped(daemon: Any, caplog: pytest.LogCaptureFixture) -> None:
+async def test_a_message_the_reader_cannot_translate_is_skipped(daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
     async with daemon() as hosted:
         a, b = await hosted.kernel("a"), await hosted.kernel("b")
         assert (await loommux.cell(a, MALFORMED, timeout=30)).output == "sent\n"
@@ -40,7 +41,7 @@ async def test_a_message_the_reader_cannot_translate_is_skipped(daemon: Any, cap
 
 
 async def test_a_reader_that_breaks_ends_only_its_own_life(
-    daemon: Any, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    daemon: DaemonFactory, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     real = supervision.pump
 
@@ -66,7 +67,7 @@ async def test_a_reader_that_breaks_ends_only_its_own_life(
 
 
 async def test_a_tending_that_breaks_ends_only_its_own_life(
-    daemon: Any, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    daemon: DaemonFactory, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     real = KernelProcess.execute
 

@@ -12,7 +12,9 @@ from typing import Any
 
 import anyio
 import pytest
+from gates import GateFactory
 from hypermorph import ObjectHandle
+from keepers import DaemonFactory
 
 import loommux
 from loommux.contract import logs
@@ -122,7 +124,7 @@ async def _moves_again(handle: ObjectHandle[Any], read: Any) -> dict[str, Any]:
     return dict(woke.state)
 
 
-async def test_movement_deep_inside_reaches_the_outermost_cell_without_a_word_on_its_page(daemon: Any, gate: Any) -> None:
+async def test_movement_deep_inside_reaches_the_outermost_cell_without_a_word_on_its_page(daemon: DaemonFactory, gate: GateFactory) -> None:
     held = gate()
     async with daemon(door=True) as hosted:
         a, b, c = [await hosted.kernel(name) for name in ("a", "b", "c")]
@@ -141,7 +143,7 @@ async def test_movement_deep_inside_reaches_the_outermost_cell_without_a_word_on
         assert "tick" in (await c.snapshot())["output"][0] and (await b.snapshot())["output"] == []
 
 
-async def test_a_wait_registered_as_a_watch_moves_the_watch_and_not_the_foreground(daemon: Any, gate: Any) -> None:
+async def test_a_wait_registered_as_a_watch_moves_the_watch_and_not_the_foreground(daemon: DaemonFactory, gate: GateFactory) -> None:
     held, front = gate("inner"), gate("front")
     async with daemon(door=True) as hosted:
         a = await hosted.kernel("a")

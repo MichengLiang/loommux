@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 from becoming import becomes, ended
+from keepers import DaemonFactory
 
 import loommux
 from loommux.contract import names
@@ -24,7 +25,7 @@ def test_a_number_is_its_parents_number_and_its_own_place_under_it() -> None:
     assert [names.parent_of(kernel) for kernel in ("7", "7/2", "7/2/1")] == [None, "7", "7/2"]
 
 
-async def test_numbers_go_by_asking_order_are_never_reused_and_children_count_under_their_parent(daemon) -> None:
+async def test_numbers_go_by_asking_order_are_never_reused_and_children_count_under_their_parent(daemon: DaemonFactory) -> None:
     async with daemon() as hosted:
         assert await hosted.create("主") == "1"
         assert await hosted.create("跑测试", parent="1") == "1/1"
@@ -65,7 +66,7 @@ def test_a_number_issued_in_a_transaction_that_did_not_commit_is_not_issued_agai
     assert opened == ["1", "2"]
 
 
-async def test_the_number_is_the_group_and_recycling_takes_the_subtree(daemon) -> None:
+async def test_the_number_is_the_group_and_recycling_takes_the_subtree(daemon: DaemonFactory) -> None:
     async with daemon() as hosted:
         a = await hosted.kernel("a")
         b = await hosted.kernel("b", parent="1")
@@ -87,7 +88,7 @@ async def test_the_number_is_the_group_and_recycling_takes_the_subtree(daemon) -
         assert (await solo.snapshot())["status"] == "idle"
 
 
-async def test_a_group_must_be_an_open_kernel(daemon) -> None:
+async def test_a_group_must_be_an_open_kernel(daemon: DaemonFactory) -> None:
     async with daemon() as hosted:
         with pytest.raises(NoParentError, match="没有号为 9 的 kernel"):
             await hosted.create("b", parent="9")
@@ -113,7 +114,7 @@ def test_a_child_whose_parent_number_is_gone_is_an_orphan() -> None:
     assert orphans({("1", object()), ("1/1", object()), ("2", object())}) == []
 
 
-async def test_a_working_directory_must_be_there(tmp_path: Path, daemon, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_working_directory_must_be_there(tmp_path: Path, daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "file").touch()
     monkeypatch.setenv("HOME", str(tmp_path))
     async with daemon() as hosted:

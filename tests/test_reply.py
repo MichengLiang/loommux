@@ -14,9 +14,10 @@ from typing import Any
 import pytest
 from becoming import becomes
 from cells import ran
-from gates import Gate
+from gates import Gate, GateFactory
 from histories import recorded
 from hypermorph import ObjectHandle
+from keepers import DaemonFactory
 from logbook import records
 
 import loommux
@@ -89,7 +90,9 @@ def test_where_it_landed_is_read_from_the_cell_number_only_for_counted_cells(con
     assert closing._landed({"content": content}, 7) == landed  # pyright: ignore[reportPrivateUsage]
 
 
-async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Path, daemon, gate, caplog: pytest.LogCaptureFixture) -> None:
+async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(
+    tmp_path: Path, daemon: DaemonFactory, gate: GateFactory, caplog: pytest.LogCaptureFixture
+) -> None:
     before, after, door = gate("before"), gate("after"), gate("door")
     ran = tmp_path / "ran"
     startup = tmp_path / "stops.py"
@@ -145,7 +148,9 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(tmp_path: Pa
     ]
 
 
-async def test_an_interrupt_inside_ipythons_own_transform_shows_nothing_of_the_insides(tmp_path: Path, daemon, gate) -> None:
+async def test_an_interrupt_inside_ipythons_own_transform_shows_nothing_of_the_insides(
+    tmp_path: Path, daemon: DaemonFactory, gate: GateFactory
+) -> None:
     """loommux#028：IPython 还没交回结果就被打断，``post_run_cell`` 收到的是 None；挂在上面的各样都接得住，输出里只有那句中断。"""
 
     before, door, done = gate("before"), gate("door"), gate("done")

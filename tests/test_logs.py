@@ -30,6 +30,7 @@ from configs import config_dir
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import CommandUnavailableError
+from keepers import DaemonFactory, KernelFactory
 from logbook import records, written
 from mcp.types import Implementation
 from project import SOURCE
@@ -378,7 +379,9 @@ async def _relayed(caplog: pytest.LogCaptureFixture, where: str) -> logging.LogR
             await anyio.sleep(0.02)
 
 
-async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(idle_kernel: Any, caplog: pytest.LogCaptureFixture) -> None:
+async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(
+    idle_kernel: KernelFactory, caplog: pytest.LogCaptureFixture
+) -> None:
     source = (
         "import logging, os, threading\n"
         "def boom(): raise RuntimeError('loommux 的线程崩了')\n"
@@ -560,7 +563,9 @@ def _without_seconds(fields: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in fields.items() if key != "seconds"}
 
 
-async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(idle_kernel: Any, caplog: pytest.LogCaptureFixture) -> None:
+async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
+    idle_kernel: KernelFactory, caplog: pytest.LogCaptureFixture
+) -> None:
     caplog.set_level(logging.INFO)
     async with idle_kernel() as build:
         # 夹具等它空闲的那一次 wait 也记了一行：只看这里起的请求。
@@ -645,7 +650,7 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(idle_ke
 
 
 @pytest.mark.integration
-async def test_the_doors_say_which_door_and_what_they_refused_themselves(daemon: Any, caplog: pytest.LogCaptureFixture) -> None:
+async def test_the_doors_say_which_door_and_what_they_refused_themselves(daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     async with daemon(mcp=True) as hosted:
         await hosted.kernel()
@@ -695,7 +700,7 @@ def _initialize(**params: object) -> dict[str, object]:
 
 @pytest.mark.integration
 async def test_the_mcp_door_writes_who_opened_a_session_and_who_tried_another_protocol(
-    daemon: Any, caplog: pytest.LogCaptureFixture
+    daemon: DaemonFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
     """loommux#035：会话对面是哪家客户端，以及它有没有先以新协议问过（:doc:`/explanation/logs` 的“对面是哪家客户端”）。"""
 
@@ -775,7 +780,7 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
 
 
 @pytest.mark.integration
-async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: Any, caplog: pytest.LogCaptureFixture) -> None:
+async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     async with daemon() as hosted:
         build = await hosted.kernel()

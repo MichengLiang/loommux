@@ -61,6 +61,11 @@ class Hosted:
         return f"{self.url}/mcp/"
 
 
+# 下面两个夹具的样子：测试的参数写它们，``async with`` 里交回的是什么，读的人与编辑器都看得到。
+type DaemonFactory = Callable[..., AbstractAsyncContextManager[Hosted]]
+type KernelFactory = Callable[..., AbstractAsyncContextManager[ObjectHandle[Any]]]
+
+
 @asynccontextmanager
 async def hosted(cwd: Path, *, door: bool = False, mcp: bool = False, **options: Any) -> AsyncIterator[Hosted]:
     """起一个守护者；``options`` 原样交给 :func:`loommux.daemon`（开机文件、看板的间隔……）。
@@ -82,7 +87,7 @@ async def hosted(cwd: Path, *, door: bool = False, mcp: bool = False, **options:
 
 @pytest.fixture
 @tier("integration")
-def daemon(tmp_path: Path) -> Callable[..., AbstractAsyncContextManager[Hosted]]:
+def daemon(tmp_path: Path) -> DaemonFactory:
     """起守护者的工厂：``async with daemon(**选项) as hosted``；领的 kernel 默认在这条测试的 ``tmp_path`` 里。"""
 
     return partial(hosted, tmp_path)
@@ -90,9 +95,7 @@ def daemon(tmp_path: Path) -> Callable[..., AbstractAsyncContextManager[Hosted]]
 
 @pytest.fixture
 @tier("integration")
-def idle_kernel(
-    daemon: Callable[..., AbstractAsyncContextManager[Hosted]],
-) -> Callable[..., AbstractAsyncContextManager[ObjectHandle[Any]]]:
+def idle_kernel(daemon: DaemonFactory) -> KernelFactory:
     """守护者加一台空闲的 kernel（号 ``1``，描述 ``build``）：``async with idle_kernel(**选项) as build``。"""
 
     @asynccontextmanager

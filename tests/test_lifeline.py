@@ -25,6 +25,7 @@ from becoming import becomes, ended
 from cells import ran
 from configs import config_dir
 from hypermorph import PythonClient
+from keepers import KernelFactory
 
 import loommux
 from loommux.platforms.linux.keeper import SCOPE
@@ -153,7 +154,7 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
     process.wait()
 
 
-async def test_each_life_has_one_warden_and_it_goes_with_the_life(idle_kernel) -> None:
+async def test_each_life_has_one_warden_and_it_goes_with_the_life(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         old = (await build.snapshot()).to_dict()
         old_life = procfs.cgroup(old["pid"])

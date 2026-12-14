@@ -12,7 +12,9 @@ import httpx
 import pytest
 from becoming import becomes
 from cells import ran
+from gates import GateFactory
 from histories import recorded
+from keepers import DaemonFactory
 from logbook import written
 from puppets import puppet_kernel
 
@@ -48,7 +50,7 @@ def _written(blocks: list[str | Picture]) -> list[dict[str, str]]:
     return [{"text": block} if isinstance(block, str) else {"mime": block.mime, "data": block.data, "alt": block.alt} for block in blocks]
 
 
-async def test_a_covered_cell_is_drawn_as_the_page_its_agent_read(daemon, caplog: pytest.LogCaptureFixture) -> None:
+async def test_a_covered_cell_is_drawn_as_the_page_its_agent_read(daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="loommux")
     async with daemon(door=True) as hosted, hosted.http() as http:
         build = await hosted.kernel()
@@ -65,7 +67,7 @@ async def test_a_covered_cell_is_drawn_as_the_page_its_agent_read(daemon, caplog
         assert not written(caplog, "page.omitted")
 
 
-async def test_the_cell_in_the_slot_is_drawn_as_it_is_now(daemon, gate) -> None:
+async def test_the_cell_in_the_slot_is_drawn_as_it_is_now(daemon: DaemonFactory, gate: GateFactory) -> None:
     held, leaving = gate("cell"), gate("leaving")
     async with daemon(door=True) as hosted, hosted.http() as http:
         build = await hosted.kernel()

@@ -28,7 +28,7 @@ from becoming import becomes, ended
 from cells import ran
 from hypermorph import ObjectHandle, PythonClient, Runtime
 from jupyter_client.channels import HBChannel
-from keepers import nobody_stops
+from keepers import DaemonFactory, KernelFactory, nobody_stops
 
 import loommux
 from loommux.keeper.process import KernelProcess
@@ -52,7 +52,7 @@ async def _escape(build: ObjectHandle[Any], marks: Sequence[int]) -> None:
     await procfs.until(lambda: _sleepers(marks) == set(marks))
 
 
-async def test_recycling_a_kernel_reaps_every_process_it_spawned(idle_kernel) -> None:
+async def test_recycling_a_kernel_reaps_every_process_it_spawned(idle_kernel: KernelFactory) -> None:
     marks = (7301, 7302, 7303)
     try:
         async with idle_kernel() as build:
@@ -66,7 +66,7 @@ async def test_recycling_a_kernel_reaps_every_process_it_spawned(idle_kernel) ->
         _kill_leftovers(marks)
 
 
-async def test_a_restart_reaps_what_the_old_life_spawned(idle_kernel) -> None:
+async def test_a_restart_reaps_what_the_old_life_spawned(idle_kernel: KernelFactory) -> None:
     marks = (7311, 7312, 7313)
     try:
         async with idle_kernel() as build:
@@ -82,7 +82,7 @@ async def test_a_restart_reaps_what_the_old_life_spawned(idle_kernel) -> None:
         _kill_leftovers(marks)
 
 
-async def test_the_daemon_leaving_reaps_every_kernel_life(idle_kernel) -> None:
+async def test_the_daemon_leaving_reaps_every_kernel_life(idle_kernel: KernelFactory) -> None:
     marks = (7321, 7322, 7323)
     try:
         async with idle_kernel() as build:
@@ -122,7 +122,9 @@ async def test_the_daemon_leaving_ends_whoever_waits_and_removes_its_directory(t
     assert not await directory.exists()
 
 
-async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(monkeypatch: pytest.MonkeyPatch, daemon) -> None:
+async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
+    monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory
+) -> None:
     """kernel 继承守护者的环境：总线指到不存在的地方，systemd-run 开不了 scope，原因是它自己的话。"""
 
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus")
@@ -143,7 +145,7 @@ def _misread_once(monkeypatch: pytest.MonkeyPatch, read_as: Path) -> None:
 
 
 async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cgroup(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory
 ) -> None:
     """就绪以后读到的 cgroup 不是一个 scope：这一生以 failed 结束，不记下它。
 

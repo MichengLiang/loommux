@@ -9,11 +9,13 @@
 
 import json
 import platform
+from pathlib import Path
 
 import IPython
 import pytest
 from becoming import becomes
 from cells import ran
+from keepers import DaemonFactory
 
 import loommux
 
@@ -34,7 +36,7 @@ def _plain_host(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TERM", "xterm-256color")
 
 
-async def test_each_life_is_told_its_number_and_the_daemon_address(daemon) -> None:
+async def test_each_life_is_told_its_number_and_the_daemon_address(daemon: DaemonFactory) -> None:
     # 这里只读环境，不连：地址上有没有人听无关紧要。
     url = "http://127.0.0.1:9"
     async with daemon(url=url) as hosted:
@@ -48,7 +50,9 @@ async def test_each_life_is_told_its_number_and_the_daemon_address(daemon) -> No
         assert (await loommux.cell(build, READ, timeout=30)).output == f"1 {url}\n"
 
 
-async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(monkeypatch: pytest.MonkeyPatch, daemon) -> None:
+async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(
+    monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory
+) -> None:
     # 守护者开在另一个守护者的 kernel 里时，它自己的环境里就有祖辈的地址。
     monkeypatch.setenv("LOOMMUX_URL", "http://127.0.0.1:9")
     async with daemon() as hosted:
@@ -57,7 +61,7 @@ async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(mon
         assert (await loommux.cell(build, READ, timeout=30)).output == "1 None\n"
 
 
-async def test_children_get_the_daemons_colors_and_no_pager(monkeypatch: pytest.MonkeyPatch, daemon) -> None:
+async def test_children_get_the_daemons_colors_and_no_pager(monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory) -> None:
     # ipykernel 构造 shell 时设了 FORCE_COLOR、CLICOLOR_FORCE、CLICOLOR=1、TERM=xterm-color；kernel 里改回守护者交来的样子。
     _plain_host(monkeypatch)
     async with daemon() as hosted:
@@ -75,7 +79,9 @@ async def test_children_get_the_daemons_colors_and_no_pager(monkeypatch: pytest.
         assert json.loads((await loommux.cell(build, READ_COLORS, timeout=30)).output) == seen
 
 
-async def test_colors_said_by_the_host_or_a_startup_file_stand(monkeypatch: pytest.MonkeyPatch, tmp_path, daemon) -> None:
+async def test_colors_said_by_the_host_or_a_startup_file_stand(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, daemon: DaemonFactory
+) -> None:
     # 还原的是守护者交来的那一份，不是一律去掉；开机文件在扩展之后执行，有意设的照旧作数。
     _plain_host(monkeypatch)
     monkeypatch.setenv("CLICOLOR_FORCE", "1")
@@ -87,7 +93,9 @@ async def test_colors_said_by_the_host_or_a_startup_file_stand(monkeypatch: pyte
         assert (seen["CLICOLOR_FORCE"], seen["FORCE_COLOR"], seen["CLICOLOR"]) == ("1", "1", None)
 
 
-async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: pytest.MonkeyPatch, tmp_path, daemon) -> None:
+async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, daemon: DaemonFactory
+) -> None:
     # create 不给工作目录时取守护者此刻的，相对路径按它解析：命令行、门与 MCP 不写 cwd 时走的就是这条路（kernel 里的
     # Kernels.create 在客户端先解析好，另有测试）。环境带 PYTHONUNBUFFERED：格子里起的 Python 子进程不块缓冲输出，
     # 静默闹钟看得见它的进度。
@@ -105,7 +113,7 @@ async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(monkeypatch: 
             assert woke.output == f"{expected} 1\n"
 
 
-async def test_each_life_knows_its_versions_and_where_it_stands_now(tmp_path, daemon) -> None:
+async def test_each_life_knows_its_versions_and_where_it_stands_now(tmp_path: Path, daemon: DaemonFactory) -> None:
     # 版本是这一生答的 kernel_info；工作目录是此刻的，格子里的 %cd、一眼里的 os.chdir 之后读者在结束时读 /proc 跟上，
     # 起始目录不动；重启回到起始目录。工作目录排在结束事件前面：格子、一眼交回的那一刻读到的就已经是此刻的。
     for sub in ("a", "b"):

@@ -12,7 +12,9 @@ from typing import Any
 import anyio
 from becoming import becomes
 from cells import ran
+from gates import GateFactory
 from hypermorph import ObjectHandle
+from keepers import DaemonFactory, KernelFactory
 
 import loommux
 
@@ -50,7 +52,7 @@ watches.start('helper', helper(), remind=600)
 """
 
 
-async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_started(idle_kernel) -> None:
+async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_started(idle_kernel: KernelFactory) -> None:
     child: int | None = None
     try:
         async with idle_kernel() as build:
@@ -82,7 +84,7 @@ await anyio.sleep_forever()
 """
 
 
-async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_the_cell_itself_started(idle_kernel) -> None:
+async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_the_cell_itself_started(idle_kernel: KernelFactory) -> None:
     child: int | None = None
     try:
         async with idle_kernel() as build:
@@ -100,7 +102,7 @@ async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_the_cell_it
                 os.kill(child, signal.SIGKILL)
 
 
-async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_loop(idle_kernel) -> None:
+async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_loop(idle_kernel: KernelFactory) -> None:
     """kernel 里没有任何别的动静：没有登记唤醒时，信号叫不醒事件循环，中断一直生效不了。
 
     见 :ref:`判据只取决于被测的树`。
@@ -133,7 +135,9 @@ get_ipython().events.register("pre_run_cell", _held)
 """
 
 
-async def test_an_interrupt_in_an_opening_hook_ends_the_cell_before_its_code(tmp_path: Path, daemon, gate) -> None:
+async def test_an_interrupt_in_an_opening_hook_ends_the_cell_before_its_code(
+    tmp_path: Path, daemon: DaemonFactory, gate: GateFactory
+) -> None:
     """loommux#025：中断落在 ``pre_run_cell`` 的回调里，IPython 把它当回调出错、接着执行正文。
 
     格子停在钩子里由门确定地造出来，不靠时机；钩子一直等门，中断不来它就不走。
@@ -172,7 +176,7 @@ async def test_an_interrupt_in_an_opening_hook_ends_the_cell_before_its_code(tmp
         assert (await loommux.cell(build, f"print(In[{cell['number']}].rstrip() == {source!r})")).output == "True\n"
 
 
-async def test_input_ends_the_cell_instead_of_waiting_for_a_keyboard(idle_kernel) -> None:
+async def test_input_ends_the_cell_instead_of_waiting_for_a_keyboard(idle_kernel: KernelFactory) -> None:
     # 没有一扇门送得进键盘输入：不拒绝的话，这一格永远在跑。
     async with idle_kernel() as build:
         woke = await loommux.cell(build, "input('名字？')", timeout=20, silence=20)

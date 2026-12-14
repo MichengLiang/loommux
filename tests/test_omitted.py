@@ -10,6 +10,7 @@ import re
 
 import pytest
 from cells import ran
+from keepers import DaemonFactory
 
 import loommux
 
@@ -32,7 +33,7 @@ def _this_time(page: str) -> tuple[str, str]:
 
 
 @pytest.mark.integration
-async def test_a_cell_over_the_limit_is_read_whole_by_the_cell_its_prompt_gives(daemon) -> None:
+async def test_a_cell_over_the_limit_is_read_whole_by_the_cell_its_prompt_gives(daemon: DaemonFactory) -> None:
     # 提示语出现时那一格已经跑完，主壳空着：路走交一格，读它的这一格进历史也无妨。
     async with daemon() as hosted:
         build = await hosted.kernel()
@@ -48,7 +49,7 @@ async def test_a_cell_over_the_limit_is_read_whole_by_the_cell_its_prompt_gives(
 
 
 @pytest.mark.integration
-async def test_a_look_over_the_limit_is_read_whole_by_looking_again_as_its_prompt_says(daemon) -> None:
+async def test_a_look_over_the_limit_is_read_whole_by_looking_again_as_its_prompt_says(daemon: DaemonFactory) -> None:
     async with daemon() as hosted:
         build = await hosted.kernel()
         page = repr(await loommux.look(build, BIG, timeout=30, silence=30))
@@ -60,7 +61,7 @@ async def test_a_look_over_the_limit_is_read_whole_by_looking_again_as_its_promp
 
 
 @pytest.mark.integration
-async def test_a_watch_over_the_limit_is_read_whole_through_the_watch_itself(daemon) -> None:
+async def test_a_watch_over_the_limit_is_read_whole_through_the_watch_itself(daemon: DaemonFactory) -> None:
     # 监视的原文在守护者那一侧：kernel 里的 Kernels 要连回它，所以先开门。
     async with daemon(door=True) as hosted:
         build = await hosted.kernel()
@@ -75,7 +76,7 @@ async def test_a_watch_over_the_limit_is_read_whole_through_the_watch_itself(dae
 
 
 @pytest.mark.integration
-async def test_a_watch_replaced_under_its_name_says_so_instead_of_reading_the_new_one(daemon) -> None:
+async def test_a_watch_replaced_under_its_name_says_so_instead_of_reading_the_new_one(daemon: DaemonFactory) -> None:
     async with daemon(door=True) as hosted:
         build = await hosted.kernel()
         first = "async def say(word):\n    print(word)\nold = watches.start('w', say('old'));"

@@ -12,7 +12,9 @@ from typing import Any
 import anyio
 from becoming import becomes
 from cells import ran
+from gates import GateFactory
 from hypermorph import ObjectHandle
+from keepers import DaemonFactory, KernelFactory
 
 import loommux
 
@@ -29,7 +31,9 @@ get_ipython().events.register("pre_run_cell", _held)
 """
 
 
-async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_leaves_no_trace(idle_kernel, gate) -> None:
+async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_leaves_no_trace(
+    idle_kernel: KernelFactory, gate: GateFactory
+) -> None:
     held = gate("foreground")
     async with idle_kernel() as build:
         assert (await loommux.cell(build, "x = 41\nx")).output == "41\n"
@@ -60,14 +64,16 @@ async def _goes_on_recording(build: ObjectHandle[Any]) -> None:
     assert after.output == "[41, 'next'] 41 'next' 41\n", after
 
 
-async def test_a_look_at_an_idle_kernel_is_shown_and_recorded_nowhere(idle_kernel) -> None:
+async def test_a_look_at_an_idle_kernel_is_shown_and_recorded_nowhere(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         assert (await loommux.cell(build, "41")).output == "41\n"
         assert (await loommux.look(build, "'glance'")).output == "'glance'\n"
         await _goes_on_recording(build)
 
 
-async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_leaves_no_underscore(tmp_path: Path, daemon, gate) -> None:
+async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_leaves_no_underscore(
+    tmp_path: Path, daemon: DaemonFactory, gate: GateFactory
+) -> None:
     """loommux#008：前台一格还在 run_cell 的准备阶段时一眼开始执行，前台随后把 displayhook 共用的 exec_result 换成自己的，
     一眼的值填进前台的结果。``_`` 仍是前台上一格的。
 
@@ -105,7 +111,7 @@ async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_l
         assert after.output == "41\n", after
 
 
-async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_thread(idle_kernel) -> None:
+async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_thread(idle_kernel: KernelFactory) -> None:
     """唤醒在主线程的第一格之前登记；子壳里先跑的一眼若把它登记在子壳线程上，异步格子的中断就叫不醒事件循环。
 
     见 :ref:`判据只取决于被测的树`。
@@ -126,7 +132,7 @@ async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_th
         assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
 
 
-async def test_a_looks_semicolon_is_its_own_not_the_last_cells(idle_kernel) -> None:
+async def test_a_looks_semicolon_is_its_own_not_the_last_cells(idle_kernel: KernelFactory) -> None:
     """一眼的值显示与否只看这一眼自己的分号；IPython 读历史里最后一格，一眼不进历史，读到的是上一格前台格子（loommux#009）。"""
 
     async with idle_kernel() as build:
@@ -139,7 +145,7 @@ async def test_a_looks_semicolon_is_its_own_not_the_last_cells(idle_kernel) -> N
         assert (await loommux.look(build, "%pwd")).output.endswith("'\n")
 
 
-async def test_a_look_leaves_the_foregrounds_figures_to_the_foreground(idle_kernel, gate) -> None:
+async def test_a_look_leaves_the_foregrounds_figures_to_the_foreground(idle_kernel: KernelFactory, gate: GateFactory) -> None:
     """前台画了图、还没结束时看一眼：图不进这一眼，前台的图也不被关掉，前台结束时由它冲出；一眼里 ``display(fig)`` 照常出图
     （loommux#013）。"""
 

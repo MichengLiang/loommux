@@ -26,6 +26,7 @@ from becoming import becomes, kernels_become
 from cells import ran
 from configs import config_dir
 from hypermorph import ObjectHandle, PythonClient
+from keepers import DaemonFactory
 from logbook import records
 
 import loommux
@@ -46,7 +47,7 @@ time.sleep(600)
 
 
 @asynccontextmanager
-async def _kernel(daemon: Any, tmp_path: Path) -> AsyncIterator[tuple[ObjectHandle[Any], ObjectHandle[Any]]]:
+async def _kernel(daemon: DaemonFactory, tmp_path: Path) -> AsyncIterator[tuple[ObjectHandle[Any], ObjectHandle[Any]]]:
     """一个空闲的 kernel 与看板。守护者退出时收掉这一生，测试里起的进程随之不在（:ref:`一生一个 cgroup`）。
 
     见 :ref:`判据只取决于被测的树`。
@@ -66,7 +67,7 @@ def _read(row: dict[str, Any]) -> bool:
     return row.get("memory_mib") is not None
 
 
-async def test_a_process_that_left_the_process_tree_still_counts(tmp_path: Path, daemon) -> None:
+async def test_a_process_that_left_the_process_tree_still_counts(tmp_path: Path, daemon: DaemonFactory) -> None:
     """双重 fork：中间那个 shell 退出，占内存的进程过继给 init，kernel 的进程树里没有它，cgroup 里有。"""
 
     async with _kernel(daemon, tmp_path) as (build, board):
@@ -75,7 +76,7 @@ async def test_a_process_that_left_the_process_tree_still_counts(tmp_path: Path,
         await _row(board, lambda row: _read(row) and row["memory_mib"] >= before + 180)
 
 
-async def test_a_dead_kernel_still_shows_what_its_life_left_behind(tmp_path: Path, daemon) -> None:
+async def test_a_dead_kernel_still_shows_what_its_life_left_behind(tmp_path: Path, daemon: DaemonFactory) -> None:
     """kernel 起一个逃出进程组的进程以后自己退出：dead 的那一生还在 cgroup 里，看板照样数着它，直到重启或回收。"""
 
     async with _kernel(daemon, tmp_path) as (build, board):
@@ -90,7 +91,7 @@ async def test_a_dead_kernel_still_shows_what_its_life_left_behind(tmp_path: Pat
         assert after["memory_mib"] >= 180, after
 
 
-async def test_page_cache_from_writing_a_file_does_not_count(tmp_path: Path, daemon) -> None:
+async def test_page_cache_from_writing_a_file_does_not_count(tmp_path: Path, daemon: DaemonFactory) -> None:
     """写一个 200 MB 的文件：memory.current 涨 200 MB，工作集不涨（不活跃的文件页随时可以回收）。"""
 
     async with _kernel(daemon, tmp_path) as (build, board):

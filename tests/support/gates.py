@@ -51,8 +51,11 @@ class Gate:
         self.path.unlink()
 
 
+type GateFactory = Callable[..., Gate]
+
+
 @pytest.fixture
-def gate(tmp_path: Path) -> Callable[[str], Gate]:
+def gate(tmp_path: Path) -> GateFactory:
     """造门的工厂：``gate("名字")``；一条测试里可以有几扇，名字区分它们。"""
 
     def make(name: str = "gate") -> Gate:

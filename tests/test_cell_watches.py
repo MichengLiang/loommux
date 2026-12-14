@@ -5,10 +5,12 @@
 
 import re
 
+from keepers import KernelFactory
+
 import loommux
 
 
-async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for_the_watch(idle_kernel) -> None:
+async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for_the_watch(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         source = "import anyio\nasync def job():\n    await anyio.sleep(1.5)\n    print('done')\nwatches.start('test', job())"
         woke = await loommux.cell(build, source, watches=("test",), timeout=20, silence=10)
@@ -42,7 +44,7 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
         assert repr(again).splitlines()[-1] == "watch test · 这一格没有登记它"
 
 
-async def test_a_finished_watch_leaves_the_kernel_object_and_the_registry_together(idle_kernel) -> None:
+async def test_a_finished_watch_leaves_the_kernel_object_and_the_registry_together(idle_kernel: KernelFactory) -> None:
     # 结束的监视过了它那一格退场，守护者那一侧的槽与 kernel 里的登记处一起；登记的人留着句柄，结局照旧在（:ref:`kernel 对象只放此刻`）。
     async with idle_kernel() as build:
         # 格子里结束：这一格等它结束才往下走。cell 在 quick 结束时就醒（wait -n），那一格还在睡，等它空闲。
@@ -66,7 +68,7 @@ async def test_a_finished_watch_leaves_the_kernel_object_and_the_registry_togeth
         assert "已经退场" in woke.output, woke
 
 
-async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_kernel) -> None:
+async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         source = "import anyio\nasync def job():\n    await anyio.sleep(1.5)\n    print('done')\nwatches.start('test', job());"
         woke = await loommux.cell(build, source, timeout=20, silence=10)
@@ -85,7 +87,7 @@ async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_ke
         assert repr(early).splitlines()[-1] == "step 1", repr(early)
 
 
-async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_the_cell(idle_kernel) -> None:
+async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_the_cell(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         # 格子头不交给 IPython 解释：正文就是这一格本身，顶层 await 照常。
         source = (

@@ -10,6 +10,8 @@ import importlib.util
 import anyio
 from becoming import becomes
 from cells import ran
+from gates import GateFactory
+from keepers import KernelFactory
 
 import loommux
 
@@ -19,7 +21,7 @@ assert _SPEC is not None and _SPEC.origin is not None
 WATCHES = _SPEC.origin
 
 
-async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the_registered_code(idle_kernel) -> None:
+async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the_registered_code(idle_kernel: KernelFactory) -> None:
     source = "async def job():\n    raise RuntimeError('boom 7')\nwatches.start('w', job())"
     async with idle_kernel() as build:
         woke = await loommux.cell(build, source, watches=("w",), timeout=20, silence=20)
@@ -32,7 +34,7 @@ async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the
         assert WATCHES not in text, text
 
 
-async def test_a_watch_that_exits_or_raises_keyboard_interrupt_ends_in_error_and_the_kernel_lives_on(idle_kernel) -> None:
+async def test_a_watch_that_exits_or_raises_keyboard_interrupt_ends_in_error_and_the_kernel_lives_on(idle_kernel: KernelFactory) -> None:
     # 这两种从任务里抛出时，asyncio 把它们抛出事件循环，原来整台 kernel 随之退出（loommux#018）。
     async with idle_kernel() as build:
         for name, raised in (("exits", "SystemExit(3)"), ("stops", "KeyboardInterrupt()")):
@@ -48,7 +50,7 @@ async def test_a_watch_that_exits_or_raises_keyboard_interrupt_ends_in_error_and
         ]["ok"]["status"] == "ok"
 
 
-async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(idle_kernel, gate) -> None:
+async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(idle_kernel: KernelFactory, gate: GateFactory) -> None:
     # 监视停在一扇永远不开的门上：它只会因为取消而结束。
     never = gate("never")
     async with idle_kernel() as build:
@@ -69,7 +71,7 @@ async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(i
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
 
 
-async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_the_main_loop(idle_kernel) -> None:
+async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_the_main_loop(idle_kernel: KernelFactory) -> None:
     # 前台忙着时，看一眼是唯一能去取消监视的地方；它在子壳的线程里跑，监视在主线程的事件循环上（loommux#010）。
     # 监视等 sleep_forever，不用闸门：闸门每 10 毫秒叫醒一次主循环，取消就搭了它的便车。取消以后也不再交格子。
     async with idle_kernel() as build:
@@ -82,7 +84,7 @@ async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_t
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
 
 
-async def test_a_watch_started_from_a_look_is_refused_and_the_main_shells_watches_still_run(idle_kernel) -> None:
+async def test_a_watch_started_from_a_look_is_refused_and_the_main_shells_watches_still_run(idle_kernel: KernelFactory) -> None:
     # 看一眼在子壳的线程里跑。在那里登记，根任务会挂到子壳的循环上，此后主壳登记的监视都没有地方跑（loommux#020）。
     tried = "async def job():\n    print('看一眼里')\ntry:\n    watches.start('look', job())\nexcept RuntimeError as refused:\n    print(type(refused).__name__)"
     async with idle_kernel() as build:
@@ -96,7 +98,7 @@ async def test_a_watch_started_from_a_look_is_refused_and_the_main_shells_watche
         assert "look" not in woke.state["watches"], woke
 
 
-async def test_a_watch_that_returns_a_value_shows_it(idle_kernel) -> None:
+async def test_a_watch_that_returns_a_value_shows_it(idle_kernel: KernelFactory) -> None:
     source = "async def job():\n    return 41 + 1\nwatches.start('w', job())"
     async with idle_kernel() as build:
         woke = await loommux.cell(build, source, watches=("w",), timeout=20, silence=20)
@@ -104,7 +106,7 @@ async def test_a_watch_that_returns_a_value_shows_it(idle_kernel) -> None:
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", ["42\n"]), woke
 
 
-async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_closed(idle_kernel, gate) -> None:
+async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_closed(idle_kernel: KernelFactory, gate: GateFactory) -> None:
     held = gate("held")
     # 第二次登记被拒；被拒的协程若没关掉，回收它时解释器报“从未被等待”。在同一格里回收并收下警告，看有没有。
     again = (
@@ -131,7 +133,7 @@ async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_clos
         assert done.reason == "reached" and done.state["watches"]["w"]["status"] == "ok", done
 
 
-async def test_a_watch_kept_for_later_does_not_hold_its_cell_and_can_be_kept_again(idle_kernel, gate) -> None:
+async def test_a_watch_kept_for_later_does_not_hold_its_cell_and_can_be_kept_again(idle_kernel: KernelFactory, gate: GateFactory) -> None:
     # :ref:`约定与安灯：活过了等待的监视`：带约定的此刻不等，登记它的那一格照常回来；改约与服务在 kernel 里说。
     held = gate("held")
     async with idle_kernel() as build:

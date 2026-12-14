@@ -5,12 +5,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from keepers import DaemonFactory
 
 import loommux
 from loommux.keeper.kernel import Kernel
 
 
-async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon) -> None:
+async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory
+) -> None:
     """Hypermorph#112 的同一种造法：submit 照常改状态，再给一个字段非法值，物化失败，整个事务回滚；监督读不到这一格。"""
 
     async with daemon() as hosted:

@@ -17,6 +17,7 @@ from becoming import becomes, ended
 from cells import ran
 from hypermorph import ObjectHandle
 from IPython.paths import get_ipython_dir
+from keepers import KernelFactory
 
 import loommux
 
@@ -75,7 +76,7 @@ def _in_shared(mark: str) -> bool:
         return connection.execute("SELECT count(*) FROM history WHERE source LIKE ?", (f"%{mark}%",)).fetchone()[0] > 0
 
 
-async def test_a_kernel_writes_its_inputs_into_its_own_history_not_the_shared_one(idle_kernel) -> None:
+async def test_a_kernel_writes_its_inputs_into_its_own_history_not_the_shared_one(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         path = await _history_file(build)
         assert path.name == "history.sqlite"
@@ -85,7 +86,7 @@ async def test_a_kernel_writes_its_inputs_into_its_own_history_not_the_shared_on
         assert not _in_shared("mark_7401")
 
 
-async def test_a_restart_starts_the_new_life_with_an_empty_history(idle_kernel) -> None:
+async def test_a_restart_starts_the_new_life_with_an_empty_history(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         path = await _history_file(build)
         await ran(build, "mark_7411 = 1")
@@ -102,7 +103,7 @@ async def test_a_restart_starts_the_new_life_with_an_empty_history(idle_kernel) 
         assert [line for line, _ in inputs] == [1, 2], inputs
 
 
-async def test_recycling_removes_the_history(idle_kernel) -> None:
+async def test_recycling_removes_the_history(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         path = await _history_file(build)
         await build.recycle()
@@ -110,7 +111,7 @@ async def test_recycling_removes_the_history(idle_kernel) -> None:
         assert not list(path.parent.glob("history.sqlite*"))
 
 
-async def test_a_cell_carries_the_number_ipython_gave_it_and_a_new_life_counts_from_one(idle_kernel) -> None:
+async def test_a_cell_carries_the_number_ipython_gave_it_and_a_new_life_counts_from_one(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         first = await loommux.cell(build, "1", timeout=30)
         second = await loommux.cell(build, "2", timeout=30)
@@ -121,7 +122,7 @@ async def test_a_cell_carries_the_number_ipython_gave_it_and_a_new_life_counts_f
         assert (await loommux.cell(build, "3", timeout=30)).state["cell"]["number"] == 1
 
 
-async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(idle_kernel) -> None:
+async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         path = await _history_file(build)
         await ran(build, "mark_7421 = 1")
@@ -134,7 +135,9 @@ async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(idle_kernel)
         assert not path.exists()
 
 
-async def test_a_cell_that_forks_is_in_the_history_when_it_finishes_even_if_the_saving_thread_is_late(tmp_path: Path, idle_kernel) -> None:
+async def test_a_cell_that_forks_is_in_the_history_when_it_finishes_even_if_the_saving_thread_is_late(
+    tmp_path: Path, idle_kernel: KernelFactory
+) -> None:
     """!cmd 经 fork 起子进程；IPython 在 fork 之前停掉保存线程、不写出缓存，这一格的输入要等下一格才写下（loommux#005）。
 
     保存线程被唤醒以后晚 0.3 s 才往下走时，没有修复，格子结束的那一刻它的输入行必然还不在库里：这里不等，格子一结束就读。

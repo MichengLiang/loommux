@@ -7,6 +7,7 @@ from pathlib import Path
 
 import hypermorph
 from cells import ran
+from keepers import KernelFactory
 
 import loommux
 
@@ -23,7 +24,9 @@ def install():
 """
 
 
-async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_place_it_spoke(tmp_path: Path, idle_kernel) -> None:
+async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_place_it_spoke(
+    tmp_path: Path, idle_kernel: KernelFactory
+) -> None:
     (tmp_path / "noisy_tool.py").write_text(TOOL)
     async with idle_kernel() as build:
         await ran(build, f"import sys; sys.path.insert(0, {str(tmp_path)!r})\nimport noisy_tool")
@@ -41,7 +44,7 @@ async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_plac
         assert page[page.index("<notice>") + 1] == lines[0], repr(woke)
 
 
-async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(idle_kernel) -> None:
+async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         source = 'from loommux import speaker\nsay = speaker("训练进度", budget=100)\nsay(" x" * 60)\nsay(" y" * 60)'
         woke = await loommux.cell(build, source, timeout=30)
@@ -58,7 +61,7 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(i
         assert quiet.notices == ["一", "二"], quiet
 
 
-async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_kernel) -> None:
+async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_kernel: KernelFactory) -> None:
     # loommux#040，从头到尾走一遍：闹钟先响，走开，环境又说了一句，格子跑完，没有回来看就交下一格。
     async with idle_kernel() as build:
         source = "import anyio, loommux\nawait anyio.sleep(1)\nloommux.notify('走开以后说的')\nprint('跑完了')"
@@ -79,7 +82,7 @@ async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_ke
         ], repr(late)
 
 
-async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_page(idle_kernel) -> None:
+async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_page(idle_kernel: KernelFactory) -> None:
     # 后台的活常在没有格子在跑时说话：监视结束时，交它的人多半正在想下一步（loommux#021）。信放进信箱，交下一格时送到，只送一次。
     # 没人等到它的结局，本子也在下一页上送一封 📬（:ref:`约定与安灯：活过了等待的监视`）。
     async with idle_kernel() as build:

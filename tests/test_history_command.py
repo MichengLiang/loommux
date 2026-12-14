@@ -15,6 +15,7 @@ from becoming import becomes
 from cells import ran
 from histories import recorded, write_library, write_output
 from hypermorph import CommandUnavailableError, ObjectHandle
+from keepers import KernelFactory
 from puppets import Puppet, puppet_kernel
 
 import loommux
@@ -264,7 +265,7 @@ async def test_history_is_refused_while_there_is_no_life_to_read(tmp_path: Path)
         assert "kernel 的进程已经退出" in await refused(handle)
 
 
-async def test_the_daemon_reads_the_life_it_runs(idle_kernel) -> None:
+async def test_the_daemon_reads_the_life_it_runs(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         tickets = []
         for source in ("a = 41", 'print("a is", a)', "a + 1"):

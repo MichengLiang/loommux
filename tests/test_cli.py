@@ -17,11 +17,12 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from configs import config_dir
+from gates import GateFactory
 from project import ROOT
 from testguards.tiers import tier
 
@@ -42,10 +43,11 @@ COMMAND = [sys.executable, "-m", "loommux"]
 NOWHERE = "http://127.0.0.1:9"
 
 type Ran = tuple[int, str, str]
+type Run = Callable[..., Ran]
 
 
 @pytest.fixture
-def run(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch):
+def run(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> Run:
     """在进程内运行一次命令行，交回退出码、stdout 与 stderr；``stdin`` 给时替换标准输入。"""
 
     def invoke(*args: str, stdin: str | None = None) -> Ran:
@@ -85,7 +87,7 @@ def never_connect(monkeypatch: pytest.MonkeyPatch) -> None:
         ["serve", "--help"],
     ],
 )
-def test_help_needs_no_service(args: list[str], run, never_connect: None) -> None:
+def test_help_needs_no_service(args: list[str], run: Run, never_connect: None) -> None:
     code, out, _ = run("--url", NOWHERE, *args)
     assert code == 0 and out, out
 
@@ -98,7 +100,7 @@ def test_help_needs_no_service(args: list[str], run, never_connect: None) -> Non
         ({"prot": 8812}, "不认识的设置 'prot'"),
     ],
 )
-def test_serve_refuses_a_config_that_does_not_hold(settings: dict[str, object], problem: str, run, tmp_path: Path) -> None:
+def test_serve_refuses_a_config_that_does_not_hold(settings: dict[str, object], problem: str, run: Run, tmp_path: Path) -> None:
     # 写错的配置不带着默认值跑上一天：在绑端口之前说出来，以 2 退出。
     code, _, err = run("serve", "--config", str(config_dir(tmp_path, **settings)))
     assert code == 2 and "配置不成立" in err and problem in err, err
@@ -122,7 +124,7 @@ def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> N
 @pytest.mark.parametrize(
     ("command", "function", "reader"), [("cell", waiting.cell, "cell"), ("look", waiting.look, "look"), ("wait", waiting.wait, "wait")]
 )
-def test_the_page_commands_borrow_their_words(command: str, function: object, reader: header.Reader, run) -> None:
+def test_the_page_commands_borrow_their_words(command: str, function: object, reader: header.Reader, run: Run) -> None:
     # 说明一份正文（:ref:`说明：一份正文，各扇门各自读`）：帮助是同名函数的 docstring 整段，字段在内（交进去的格子在 IPython
     # 里，Python 的写法在格子里照样用），终端自己的那几句接在后面；usage 行把格子头的选项写在 KERNEL 后面。
     code, out, _ = run(command, "--help")
@@ -137,7 +139,7 @@ def test_the_page_commands_borrow_their_words(command: str, function: object, re
     assert header.usage(reader) in " ".join(usage.split()), usage
 
 
-def test_the_program_help_is_the_package_docstring_then_the_terminal(run) -> None:
+def test_the_program_help_is_the_package_docstring_then_the_terminal(run: Run) -> None:
     code, out, _ = run("--help")
     assert code == 0, out
     body = inspect.getdoc(loommux) or ""
@@ -179,7 +181,7 @@ print(sorted(heavy & {name.split(".")[0] for name in sys.modules}))
         (["board", "snapshot", "--wait", "5"], None, "--wait"),
     ],
 )
-def test_usage_errors_exit_2_before_connecting(args: list[str], stdin: str | None, problem: str, run, never_connect: None) -> None:
+def test_usage_errors_exit_2_before_connecting(args: list[str], stdin: str | None, problem: str, run: Run, never_connect: None) -> None:
     code, out, err = run("--url", NOWHERE, *args, stdin=stdin)
     assert code == 2 and out == "" and problem in err, (code, out, err)
 
@@ -204,7 +206,7 @@ def daemon_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
             server.wait(timeout=60)
 
 
-def _create(run, url: str, description: str) -> str:
+def _create(run: Run, url: str, description: str) -> str:
     """申请一台、等它空闲，交回守护者发的号：几条测试共用一个守护者、先后随机，号由交回的值说。"""
 
     code, out, err = run("--url", url, "daemon", "create", "--description", description)
@@ -217,7 +219,7 @@ def _create(run, url: str, description: str) -> str:
     return kernel
 
 
-def test_a_bash_agent_selects_with_the_same_filter(daemon_url: str, run) -> None:
+def test_a_bash_agent_selects_with_the_same_filter(daemon_url: str, run: Run) -> None:
     # 看板的 select 是投影出来的命令：参数写一段 JSON，就是页面上那个筛选。
     kernel = _create(run, daemon_url, "picked")
     code, out, err = run(
@@ -261,7 +263,7 @@ def test_a_bash_agent_selects_with_the_same_filter(daemon_url: str, run) -> None
     assert code == 1 and "999999" in err, err
 
 
-def test_a_refused_projected_command_keeps_the_terminal_contract(daemon_url: str, run) -> None:
+def test_a_refused_projected_command_keeps_the_terminal_contract(daemon_url: str, run: Run) -> None:
     # 投影的命令照 Hypermorph 的终端合同：守卫拒收以 1 退出，stderr 一行诊断，stdout 不写。
     kernel = _create(run, daemon_url, "idle")
     code, out, err = run("--url", daemon_url, "kernel", kernel, "interrupt")
@@ -275,7 +277,7 @@ def took(coordinate: str, *rest: str) -> str:
     return " · ".join([re.escape(coordinate), r"(\d+ ms|\d+\.\d s)", *map(re.escape, rest)])
 
 
-def test_a_cell_from_stdin_and_a_glance(daemon_url: str, run) -> None:
+def test_a_cell_from_stdin_and_a_glance(daemon_url: str, run: Run) -> None:
     kernel = _create(run, daemon_url, "stdin")
     code, out, err = run("--url", daemon_url, "cell", kernel, stdin="for i in range(3):\n    print(i * 21)\n")
     assert code == 0, err
@@ -286,7 +288,7 @@ def test_a_cell_from_stdin_and_a_glance(daemon_url: str, run) -> None:
     assert out.splitlines()[1:] == ["42"], out
 
 
-def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run, gate) -> None:
+def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run: Run, gate: GateFactory) -> None:
     kernel = _create(run, daemon_url, "loop")
     # 格子停在闸门上：闹钟一定先响，第二格一定撞上它还在跑；之后才放它走。
     held = gate("loop")
@@ -309,14 +311,14 @@ def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run, ga
     assert code == 0 and re.fullmatch(took("watch test") + ":", out.splitlines()[0]), out
 
 
-def test_a_header_said_twice_is_a_usage_error_judged_at_the_door(daemon_url: str, run) -> None:
+def test_a_header_said_twice_is_a_usage_error_judged_at_the_door(daemon_url: str, run: Run) -> None:
     # 选项在本地解析；源码第一行的格子头由门判，两处都说了同一件事回 422，命令行以 2 退出。
     kernel = _create(run, daemon_url, "twice")
     code, out, err = run("--url", daemon_url, "cell", kernel, "--wait", "3", "--source", "%%loommux --wait 5\n1")
     assert code == 2 and out == "" and "只在一处说" in err, (code, out, err)
 
 
-def test_a_kernel_named_twice_must_be_the_same_one(daemon_url: str, run) -> None:
+def test_a_kernel_named_twice_must_be_the_same_one(daemon_url: str, run: Run) -> None:
     # KERNEL 与选项、与源码格子头里的 --kernel 指同一台照常；指向另一台是用法错。
     kernel = _create(run, daemon_url, "named")
     code, out, err = run("--url", daemon_url, "cell", kernel, "--kernel", "999999", "--source", "1")
@@ -327,7 +329,7 @@ def test_a_kernel_named_twice_must_be_the_same_one(daemon_url: str, run) -> None
     assert code == 0 and out.splitlines()[1:] == ["1"], out
 
 
-def test_a_kernel_that_is_not_there(daemon_url: str, run) -> None:
+def test_a_kernel_that_is_not_there(daemon_url: str, run: Run) -> None:
     # 写的不是号（一句描述、守护者别的对象）：用法错，本地就说出号怎样写；写的是号而没有那一台，门回 404。
     for written in ("nobody", "board"):
         code, out, err = run("--url", daemon_url, "cell", written, "--source", "1")
@@ -336,14 +338,14 @@ def test_a_kernel_that_is_not_there(daemon_url: str, run) -> None:
     assert code == 1 and out == "" and "没有号为 999999 的 kernel" in err, (code, out, err)
 
 
-def test_board_watch_ends_at_its_timeout(daemon_url: str, run) -> None:
+def test_board_watch_ends_at_its_timeout(daemon_url: str, run: Run) -> None:
     # 一直开着看的 watch 是投影挂上的叶子，走到它时才导入完整客户端；到点以 0 退出，每行一份快照。
     code, out, err = run("--url", daemon_url, "board", "watch", "--timeout", "1")
     assert code == 0, err
     assert "kernels" in json.loads(out.splitlines()[0])["state"], out
 
 
-def _status_becomes(run, url: str, name: str, status: str) -> None:
+def _status_becomes(run: Run, url: str, name: str, status: str) -> None:
     """等看板上这一台的状态变成 ``status``，最多 10 秒。"""
 
     deadline = time.monotonic() + 10
@@ -356,7 +358,7 @@ def _status_becomes(run, url: str, name: str, status: str) -> None:
         time.sleep(0.05)
 
 
-def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str, run, gate) -> None:
+def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str, run: Run, gate: GateFactory) -> None:
     kernel = _create(run, daemon_url, "walk")
     held = gate("walk")
     source = held.holds + "print('finished')"
@@ -377,14 +379,14 @@ def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str, run, gate) -> N
     assert code == 0 and out.splitlines()[1:] == ["finished"], out
 
 
-def _attendees(run, url: str, name: str) -> int | None:
+def _attendees(run: Run, url: str, name: str) -> int | None:
     code, out, err = run("--url", url, "presence", "snapshot")
     assert code == 0, err
     entry = json.loads(out)["state"]["kernels"].get(name)
     return None if entry is None else entry["attendees"]
 
 
-def _attendees_become(run, url: str, name: str, count: int) -> None:
+def _attendees_become(run: Run, url: str, name: str, count: int) -> None:
     deadline = time.monotonic() + 10
     while _attendees(run, url, name) != count:
         assert time.monotonic() < deadline, f"{name} 的按住没有变成 {count}"
@@ -403,7 +405,7 @@ def _first_line(process: subprocess.Popen[str], seconds: float = 10) -> str:
     return process.stdout.readline()
 
 
-def test_attend_holds_until_killed_and_ends_when_the_kernel_is_recycled(daemon_url: str, run) -> None:
+def test_attend_holds_until_killed_and_ends_when_the_kernel_is_recycled(daemon_url: str, run: Run) -> None:
     # 在场的常驻踩法：挂在后台的 attend 被 kill -9，连接随之关闭，门当场摘掉它。
     kernel = _create(run, daemon_url, "held")
     attend = [*COMMAND, "--url", daemon_url, "attend", kernel]
@@ -425,7 +427,7 @@ def test_attend_holds_until_killed_and_ends_when_the_kernel_is_recycled(daemon_u
     assert code == 1 and out == "" and "没有号为 999999 的 kernel" in err, (code, out, err)
 
 
-def test_inside_a_kernel_the_command_line_reaches_its_own_daemon(daemon_url: str, run) -> None:
+def test_inside_a_kernel_the_command_line_reaches_its_own_daemon(daemon_url: str, run: Run) -> None:
     # 格子里起的命令行不带 --url：它读的是守护者写进这一生的地址，看板上就有这个 kernel 自己。
     kernel = _create(run, daemon_url, "inside")
     source = (
@@ -437,13 +439,13 @@ def test_inside_a_kernel_the_command_line_reaches_its_own_daemon(daemon_url: str
     assert code == 0 and out.splitlines()[1:] == ["0 True"], out
 
 
-def test_the_address_comes_from_the_environment(daemon_url: str, run, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_address_comes_from_the_environment(daemon_url: str, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(URL_VARIABLE, daemon_url)
     code, out, err = run("board", "snapshot")
     assert code == 0 and "kernels" in out, err
 
 
-def test_an_explicit_url_wins_over_the_environment(daemon_url: str, run, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_explicit_url_wins_over_the_environment(daemon_url: str, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(URL_VARIABLE, NOWHERE)
     code, out, err = run("--url", daemon_url, "board", "snapshot")
     assert code == 0 and "kernels" in out, err
@@ -451,7 +453,7 @@ def test_an_explicit_url_wins_over_the_environment(daemon_url: str, run, monkeyp
 
 @pytest.mark.parametrize("args", [["board", "snapshot"], ["kernel", "7", "interrupt"], ["cell", "7", "--source", "1"], ["attend", "7"]])
 def test_inside_a_kernel_without_an_address_it_does_not_guess_the_default(
-    args: list[str], run, never_connect: None, monkeypatch: pytest.MonkeyPatch
+    args: list[str], run: Run, never_connect: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # 环境里有名字没有地址：守护者没有交出地址。退回 8811 会连上那里的另一个守护者（实测过）；
     # 命令行在挑出任何一片叶子去连之前就停下。
@@ -462,14 +464,16 @@ def test_inside_a_kernel_without_an_address_it_does_not_guess_the_default(
     assert "这个 kernel（7）" in err and "没有交出地址" in err and "--url" in err, err
 
 
-def test_inside_a_kernel_without_an_address_an_explicit_url_still_counts(daemon_url: str, run, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_inside_a_kernel_without_an_address_an_explicit_url_still_counts(
+    daemon_url: str, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.delenv(URL_VARIABLE, raising=False)
     monkeypatch.setenv(KERNEL_VARIABLE, "orphan")
     code, out, err = run("--url", daemon_url, "board", "snapshot")
     assert code == 0 and "kernels" in out, err
 
 
-def test_the_address_comes_from_the_nearest_config(daemon_url: str, run, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_the_address_comes_from_the_nearest_config(daemon_url: str, run: Run, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # 这棵树里敲哪一条命令，都从最近的 .loommux/ 读守护者听在哪里：在它下面的子目录里也一样（:doc:`/explanation/config` 的“谁读它”）。
     monkeypatch.delenv(URL_VARIABLE, raising=False)
     monkeypatch.delenv(KERNEL_VARIABLE, raising=False)
@@ -481,7 +485,7 @@ def test_the_address_comes_from_the_nearest_config(daemon_url: str, run, monkeyp
 
 
 def test_a_config_whose_port_the_system_picks_is_no_address(
-    run, never_connect: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    run: Run, never_connect: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # 端口 0 由系统挑，命令行不知道是几号：说出来，不去连一个叫 :0 的地址。
     monkeypatch.delenv(URL_VARIABLE, raising=False)
@@ -492,7 +496,7 @@ def test_a_config_whose_port_the_system_picks_is_no_address(
     assert code == 1 and "端口是 0" in err and "--url" in err, err
 
 
-def test_init_writes_a_commented_directory_and_keeps_what_is_there(run, never_connect: None, tmp_path: Path) -> None:
+def test_init_writes_a_commented_directory_and_keeps_what_is_there(run: Run, never_connect: None, tmp_path: Path) -> None:
     code, out, _ = run("init", str(tmp_path))
     home = tmp_path / ".loommux"
     assert code == 0 and f"新建 {home / 'config.py'}" in out and (home / "startup").is_dir(), out

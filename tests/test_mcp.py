@@ -23,7 +23,7 @@ from becoming import ended, kernels_become
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import PythonClient, Runtime
-from keepers import nobody_stops
+from keepers import DaemonFactory, nobody_stops
 
 import loommux
 from loommux.contract.names import DAEMON_ID, PRESENCE_ID
@@ -97,7 +97,7 @@ async def test_the_words_are_the_shared_text_then_the_doors_own() -> None:
         assert described[name].startswith(f"{inspect.getdoc(body)}\n\n**经 MCP。**"), name
 
 
-async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_at_another(tmp_path: Path, daemon) -> None:
+async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_at_another(tmp_path: Path, daemon: DaemonFactory) -> None:
     async with daemon(mcp=True) as hosted, _session(hosted.mcp) as session:
         client = hosted.client
         tools = {tool.name: tool for tool in await session.list_tools()}
@@ -243,7 +243,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         assert not refused and page.splitlines()[1:] == ["again"], page
 
 
-async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, daemon: Any) -> None:
+async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, daemon: DaemonFactory) -> None:
     """交给谁、等多久、要不要全文写成参数，与写在格子头里一样；同一件事两处都写，照各扇门同一条规矩。"""
 
     async with daemon(mcp=True) as hosted, _session(hosted.mcp) as session:
@@ -290,7 +290,7 @@ async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, dae
             assert refused and next(iter(wrong)) in said, said
 
 
-async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path: Path, daemon) -> None:
+async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path: Path, daemon: DaemonFactory) -> None:
     async with daemon(mcp=True) as hosted:
         client = hosted.client
         async with _session(hosted.mcp) as first, _session(hosted.mcp) as second:
@@ -313,7 +313,7 @@ async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path:
         assert set(kernels) >= {"1", "2"} and kernels["1"]["hosts"] == kernels["2"]["hosts"] == []
 
 
-async def test_a_recycled_default_is_not_held_again_and_a_gone_default_holds_nothing(tmp_path: Path, daemon) -> None:
+async def test_a_recycled_default_is_not_held_again_and_a_gone_default_holds_nothing(tmp_path: Path, daemon: DaemonFactory) -> None:
     async with daemon(mcp=True) as hosted, _session(hosted.mcp) as session:
         assert not (await _call(session, "use", create=True, description="a", cwd=str(tmp_path)))[0]
         await _attendees(hosted.client, lambda kernels: _held(kernels, "1") == 1)

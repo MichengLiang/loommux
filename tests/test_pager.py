@@ -6,13 +6,14 @@
 """
 
 from cells import ran
+from keepers import KernelFactory
 
 import loommux
 
 _DEFINED = 'def described():\n    """这是 described 的说明。"""\n    return 1\n'
 
 
-async def test_a_question_mark_in_a_cell_lands_on_the_page_and_in_outputs(idle_kernel) -> None:
+async def test_a_question_mark_in_a_cell_lands_on_the_page_and_in_outputs(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         await ran(build, _DEFINED)
         woke = await loommux.cell(build, "described?")
@@ -24,7 +25,7 @@ async def test_a_question_mark_in_a_cell_lands_on_the_page_and_in_outputs(idle_k
         assert kept.output == "True True\n", kept
 
 
-async def test_a_question_mark_in_a_look_belongs_to_the_look(idle_kernel) -> None:
+async def test_a_question_mark_in_a_look_belongs_to_the_look(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         await ran(build, _DEFINED)
         seen = await loommux.look(build, "described?")

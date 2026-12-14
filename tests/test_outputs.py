@@ -4,11 +4,13 @@
 
 from becoming import becomes
 from cells import ran
+from gates import GateFactory
+from keepers import KernelFactory
 
 import loommux
 
 
-async def test_the_previous_cell_is_there_right_after_cell_wakes(idle_kernel) -> None:
+async def test_the_previous_cell_is_there_right_after_cell_wakes(idle_kernel: KernelFactory) -> None:
     # 以前紧接着去读历史库，30 次里 22 次还没写下：记录线程与守护者的读者各自收到收尾消息。经收件箱读，一次不缺。
     async with idle_kernel() as build:
         for _ in range(20):
@@ -18,7 +20,7 @@ async def test_the_previous_cell_is_there_right_after_cell_wakes(idle_kernel) ->
             assert read.output == "2001\n", (number, read)
 
 
-async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel, gate) -> None:
+async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel: KernelFactory, gate: GateFactory) -> None:
     # 打印到一半停在闸门上：一眼读末尾时它一定还在跑，不赌一眼落在它跑完之前。
     halfway = gate("halfway")
     source = (
@@ -42,7 +44,7 @@ async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel, gate) 
         assert whole.output.startswith("'second 0\\nsecond 1") and "second 14" in whole.output, whole
 
 
-async def test_raw_keeps_the_escapes_and_the_index_shows_what_a_reader_sees(idle_kernel) -> None:
+async def test_raw_keeps_the_escapes_and_the_index_shows_what_a_reader_sees(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         colored = await loommux.cell(build, r"print('\x1b[31mred\x1b[0m')", timeout=30)
         number = colored.state["cell"]["number"]
@@ -57,7 +59,7 @@ _PICTURE = (
 )
 
 
-async def test_raw_hands_back_the_pictures_in_their_place_and_they_show_themselves(idle_kernel) -> None:
+async def test_raw_hands_back_the_pictures_in_their_place_and_they_show_themselves(idle_kernel: KernelFactory) -> None:
     # Outputs[n] 是终端那一页：图处是它的 text/plain；raw 交回一串，图是会显示自己的 RichOutput（:ref:`回看：Outputs`）。
     async with idle_kernel() as build:
         drawn = await loommux.cell(build, _PICTURE, timeout=30)
@@ -73,7 +75,7 @@ async def test_raw_hands_back_the_pictures_in_their_place_and_they_show_themselv
         assert picture["data"]["text/plain"] == "<red>" and picture["data"]["image/png"].startswith("iVBOR"), again
 
 
-async def test_a_look_or_a_number_never_run_is_a_key_error(idle_kernel) -> None:
+async def test_a_look_or_a_number_never_run_is_a_key_error(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         last = (await loommux.cell(build, "1", timeout=30)).state["cell"]["number"]
         await loommux.look(build, "print('look')", timeout=10)
@@ -84,7 +86,7 @@ async def test_a_look_or_a_number_never_run_is_a_key_error(idle_kernel) -> None:
         assert never.output == "KeyError\n", never
 
 
-async def test_outputs_belongs_to_the_kernel_not_to_the_namespace_listing(idle_kernel) -> None:
+async def test_outputs_belongs_to_the_kernel_not_to_the_namespace_listing(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         await ran(build, "mine = 1")
         who = await loommux.cell(build, "%who", timeout=30)

@@ -6,6 +6,7 @@
 """
 
 from becoming import becomes
+from keepers import DaemonFactory
 
 import loommux
 
@@ -16,7 +17,7 @@ MAGIC_BODY = f"%%bash\ncat <<'EOF'\n{DOCTEST}EOF\n"
 ASSIGNED = f'doc = """\n{DOCTEST}"""\nprint(doc, end="")\n'
 
 
-async def test_prompts_in_magic_bodies_and_strings_arrive_as_written(daemon) -> None:
+async def test_prompts_in_magic_bodies_and_strings_arrive_as_written(daemon: DaemonFactory) -> None:
     async with daemon() as hosted:
         build = await hosted.kernel()
         for life in (1, 2):

@@ -16,6 +16,8 @@ import anyio
 import pytest
 from becoming import ended
 from cells import ran
+from gates import GateFactory
+from keepers import DaemonFactory
 
 import loommux
 from loommux.in_kernel import kernels
@@ -99,7 +101,7 @@ async def test_without_an_address_it_says_how_to_give_one() -> None:
         await entry.get("b")
 
 
-async def test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it(tmp_path: Path, daemon) -> None:
+async def test_a_kernel_creates_a_sibling_and_runs_a_cell_in_it(tmp_path: Path, daemon: DaemonFactory) -> None:
     (tmp_path / "sub").mkdir()
     source = """%%loommux --wait 60 --silence 60
 import loommux
@@ -121,7 +123,7 @@ except Exception as refused:
         assert (await (await hosted.client.get("3")).snapshot())["cwd"] == str(tmp_path / "sub")
 
 
-async def test_waiting_on_a_sibling_as_a_watch_frees_the_shell(daemon) -> None:
+async def test_waiting_on_a_sibling_as_a_watch_frees_the_shell(daemon: DaemonFactory) -> None:
     source = """%%loommux --watch b --wait 60 --silence 60
 import loommux
 b = await Kernels.create("b")
@@ -137,7 +139,7 @@ watches.start("b", loommux.cell(b, "import time; time.sleep(1); print('hi from b
         assert re.match(r"In \[1\] · \d+(\.\d)? m?s:\nhi from b", loommux.as_text(watch["output"])), watch["output"]
 
 
-async def test_a_look_uses_kernels_and_the_shell_reuses_the_connection(daemon) -> None:
+async def test_a_look_uses_kernels_and_the_shell_reuses_the_connection(daemon: DaemonFactory) -> None:
     async with daemon(door=True) as hosted:
         a = await hosted.kernel("a")
         # 第一次连发生在子壳的线程里（另一个事件循环），主壳接着用同一条连接。
@@ -147,7 +149,7 @@ async def test_a_look_uses_kernels_and_the_shell_reuses_the_connection(daemon) -
         assert woke.output.splitlines()[0] == "Board" and "已连上" in woke.output, repr(woke)
 
 
-async def test_a_kernel_changes_its_own_description_and_anothers(daemon) -> None:
+async def test_a_kernel_changes_its_own_description_and_anothers(daemon: DaemonFactory) -> None:
     # 任务变了改一句：Kernels.set_description 改自己的，句柄的 set_description 改别的；号不变。
     source = """%%loommux --wait 60 --silence 60
 await Kernels.set_description("改跑测试")
@@ -162,7 +164,7 @@ print(Kernels.id, b.descriptor.object_id)"""
         assert (await (await hosted.client.get("2")).snapshot())["description"] == "改看日志"
 
 
-async def test_a_kernel_writes_to_another_even_while_it_is_being_looked_at(daemon, gate) -> None:
+async def test_a_kernel_writes_to_another_even_while_it_is_being_looked_at(daemon: DaemonFactory, gate: GateFactory) -> None:
     held = gate()
     async with daemon(door=True) as hosted:
         a = await hosted.kernel("a")
@@ -181,7 +183,7 @@ async def test_a_kernel_writes_to_another_even_while_it_is_being_looked_at(daemo
         assert read.notices == ["✉ 来自 kernel 1（a）：store.py 改完了"], repr(read)
 
 
-async def test_without_a_door_kernels_says_why(daemon) -> None:
+async def test_without_a_door_kernels_says_why(daemon: DaemonFactory) -> None:
     source = "try:\n    await Kernels.get('1')\nexcept RuntimeError as refused:\n    print(refused)"
     async with daemon() as hosted:
         a = await hosted.kernel("a")
@@ -189,7 +191,7 @@ async def test_without_a_door_kernels_says_why(daemon) -> None:
         assert "没有交出地址" in woke.output and "url=door.address" in woke.output, repr(woke)
 
 
-async def test_a_kernel_puts_what_it_creates_into_its_own_group(daemon) -> None:
+async def test_a_kernel_puts_what_it_creates_into_its_own_group(daemon: DaemonFactory) -> None:
     # 组由创建的人主动说：parent=Kernels.id，孩子的号在 1 名下另起，是 1/1；1 被回收时它随之回收。
     source = """%%loommux --wait 60 --silence 60
 import loommux
