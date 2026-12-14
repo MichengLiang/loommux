@@ -102,7 +102,7 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 
 ### 核对：离线的那一半进门禁
 
-``tests/test_vendor.py`` 在门禁里跑 ``check``；它不碰上游，CI 上（``.github/workflows/ci.yml``）也跑，公开仓库上来的拉取请求改了副本，
+``tests/repository/test_vendor.py`` 在门禁里跑 ``check``；它不碰上游，CI 上（``.github/workflows/ci.yml``）也跑，公开仓库上来的拉取请求改了副本，
 在那里报出来：
 
 * 账本里的每个副本都在，逐字节相同；``vendor/`` 下没有账本以外的文件。前端的账本只查列出的文件，因为那里的目录里混着本地写的文件；
@@ -132,7 +132,7 @@ wheel 与源码包里 loommux 自己的文件逐个相同（2026-12-10 对照，
 ``workbench`` 里，来源仍是工作区成员；根的 ``default-groups = "all"`` 让 ``uv sync --all-packages`` 照样把它可编辑地装进共享环境，它不进
 wheel 的元数据。
 
-``tests/test_distribution.py`` 守着这一节：
+守着这一节的，前两条在 ``tests/repository/test_dependencies.py``，冒烟在 ``tests/journeys/test_wheel.py``：
 
 * 元数据里不写副本的名字；副本要的每一条都声明了，extras 不少，约束原样在声明里（声明可以更紧，不能更宽）。
 * 工作台里的 ``hypermorph``、``docparts`` 与 ``quandian`` 都不从 site-packages 来：钩子漏进可编辑安装时，这里报出来。

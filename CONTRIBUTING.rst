@@ -125,7 +125,7 @@
 ``:doc:`` 由文章检查查，docstring 里的由 ``docparts check`` 文档车道的 ``docstrings`` 一步在 quire 的图上查，都要恰好对上一处。
 
 页面工程的 TypeScript 不在图上，只能写文字：注释指向文档时写路径加标题，``docs/explanation/recycling.rst 的“最后操作与回收”``
-（标题写全文，或冒号前的那一段），``tests/test_organization.py`` 核对文件在、标题对得上，文章搬家或改标题时当场报出来。
+（标题写全文，或冒号前的那一段），``tests/repository/test_organization.py`` 核对文件在、标题对得上，文章搬家或改标题时当场报出来。
 ``components/live/`` 是从 Hypermorph 的 registry 拷来的，那里的路径指 Hypermorph 的文档，不在此列。终端的帮助取自 docstring，
 原样印出，reST 本来就是给人读的标记，角色与字面量照样读得懂：对象命令（``oneshot.json``）照 Hypermorph 的“说明有结构：切一次，
 原样交出”取用，参数投成了选项，字段切走；``cell``、``look``、``wait`` 与程序的帮助（``help.json``）是 docstring 整段，字段在内，
@@ -328,7 +328,7 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
    python scripts/vendor.py check                      # 离线核对副本与账本一致、副本之间的导入落在副本里（门禁与 CI 里都跑）
    python scripts/vendor.py verify                     # 从账本的提交重新推出副本，与账本比（要上游的仓库）
 
-什么时候同步：门禁里的冒烟（``tests/test_distribution.py``）把发出去的 wheel 装进全新的环境，起守护进程、交一格；工作台里的 loommux
+什么时候同步：门禁里的冒烟（``tests/journeys/test_wheel.py``）把发出去的 wheel 装进全新的环境，起守护进程、交一格；工作台里的 loommux
 用上了上游新的东西、副本还没跟上时，它先报出来，这时同步一次。同步单独成一个提交，说明写上游各到了哪个提交；账本的 ``requires``
 变了，照它改 ``pyproject.toml`` 的 ``dependencies``（门禁核对副本要的每一条原样在声明里）。副本里不改：缺陷回上游修，修好、提交以后
 再同步。

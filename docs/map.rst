@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, test_cli.py, test_serving.py, test_segments.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, cells.py, keepers.py, test_organization.py
+   :R: ← tools.py, test_cli.py, test_serving.py, test_segments.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_organization.py, cells.py, keepers.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -593,48 +593,6 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_distribution.py`` [S]
-   :F: 发出去的 wheel：元数据只写第三方依赖、副本要的都声明了；工作台里用活的上游；装进全新的环境起得来、交得了一格。
-   :A: ``-``
-   :R: → ``-``
-   :R: ← ``-``
-   :S: ``-``
-
-``test_organization.py`` [S]
-   :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
-   :A: ``-``
-   :R: → process.py, loommux/
-   :R: ← ``-``
-   :S: ``-``
-
-``test_package.py`` [T]
-   :F: 包的公开名字：导入子模块不改变它们指的东西。
-   :A: ``-``
-   :R: → ``-``
-   :R: ← ``-``
-   :S: ``-``
-
-``test_platforms.py`` [T]
-   :F: 平台：每个平台的那一份跟上原文的接口，核心代码不用只有某个平台才有的接口。
-   :A: ``-``
-   :R: → ``-``
-   :R: ← ``-``
-   :S: ``-``
-
-``test_story.py`` [T]
-   :F: 旅程进门禁：子进程跑 story/journey.py（与 just story 同一个入口），每一幕带断言，非零退出就把它说的交出来。
-   :A: ``-``
-   :R: → ``-``
-   :R: ← ``-``
-   :S: ``-``
-
-``test_vendor.py`` [T]
-   :F: 运行时副本（``vendor/``）：与账本逐一相符，副本之间的导入落在副本里，git 不忽略其中任何一个文件。
-   :A: ``-``
-   :R: → ``-``
-   :R: ← ``-``
-   :S: ``-``
-
 ## tests/cli
 
 ``cli/conftest.py`` [T]
@@ -871,6 +829,29 @@
    :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值与同名再登记。起真实的守护者与 kernel。
    :A: ``-``
    :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+## tests/journeys
+
+``journeys/conftest.py`` [T]
+   :F: 旅程：照使用者的样子从头走到尾，只留两条：托管的那条故事，装好分发物再用它。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_story.py`` [T]
+   :F: 旅程进门禁：子进程跑 story/journey.py（与 just story 同一个入口），每一幕带断言，非零退出就把它说的交出来。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_wheel.py`` [S]
+   :F: 发出去的 wheel：装进工作台外一个全新的环境，起得来守护进程，交得了一格。
+   :A: ``-``
+   :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 
@@ -1129,6 +1110,50 @@
 
 ``test_life.py`` [S]
    :F: 装好的 loommux 托管一生：拉起、交格子、工作目录、看板、中断只打前台、重启、回收，守护者停下或被杀时这一生随之收掉。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+## tests/repository
+
+``repository/conftest.py`` [T]
+   :F: 查仓库自己的：包之间的导入方向、公开的名字、声明的依赖、运行时副本的账本、别的平台的类型检查。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_dependencies.py`` [T]
+   :F: 声明的依赖：发出去的元数据只写第三方依赖，副本要的都声明了；工作台里用的是活的上游，不是副本。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_organization.py`` [S]
+   :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
+   :A: ``-``
+   :R: → process.py, loommux/
+   :R: ← ``-``
+   :S: ``-``
+
+``test_package.py`` [T]
+   :F: 包的公开名字：导入子模块不改变它们指的东西。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_platforms.py`` [T]
+   :F: 平台：每个平台的那一份跟上原文的接口，核心代码不用只有某个平台才有的接口。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_vendor.py`` [T]
+   :F: 运行时副本（``vendor/``）：与账本逐一相符，副本之间的导入落在副本里，git 不忽略其中任何一个文件。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``

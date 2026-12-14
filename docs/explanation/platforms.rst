@@ -164,7 +164,7 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 ### 译本跟上原文：类型检查按平台各跑一遍
 
 门禁里 basedpyright 按每个平台各跑一遍。按 Linux 查的是门禁的类型检查车道：``pyproject.toml`` 写明 ``pythonPlatform = "Linux"``（不写就按
-``All`` 查，什么平台的接口都当作存在，查不出误用），排除另外两个平台的那一份。别的平台由 ``tests/test_platforms.py`` 各跑一遍：拿 pyproject
+``All`` 查，什么平台的接口都当作存在，查不出误用），排除另外两个平台的那一份。别的平台由 ``tests/repository/test_platforms.py`` 各跑一遍：拿 pyproject
 的设置换上那个平台，点名核心、那个平台的那一份与它自己的测试（``tests/platforms/macos``），写成一份临时配置再跑。不在项目里直接点名：落在
 ``exclude`` 里的文件点名了也不查，那个平台的那一份正被它排除，查不到也是 0 错；所以这条测试还数一数查了几份。每一遍里，选择处的
 ``here: 接口 = native`` 就是一致性检查：原文的接口加了一项、哪一份没跟上，Linux 上的

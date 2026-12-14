@@ -1,6 +1,6 @@
 """把冒烟要离线用到的东西下载进 uv 缓存：构建后端 hatchling，与 workbench 根 ``uv.lock`` 里 loommux 锁定的第三方依赖。
 
-``tests/test_distribution.py`` 的冒烟离线建 wheel、离线装进全新的环境，只装锁里的版本：外网不是门禁的输入，门禁的指纹记着
+``tests/journeys/test_wheel.py`` 的冒烟离线建 wheel、离线装进全新的环境，只装锁里的版本：外网不是门禁的输入，门禁的指纹记着
 ``uv.lock``，不记 uv 缓存里碰巧有哪些版本（Hypermorph 的分发验收也这样做，它的 ``scripts/delivery/warm_cache.py``）。共享环境
 ``uv sync`` 时下载过的通常都在；缓存被清理或修剪过，或者锁里换了版本、共享环境还没同步时就会缺，冒烟会说出来。缺的时候在项目
 目录运行 ``just warm-cache``：它要联网，不进门禁。

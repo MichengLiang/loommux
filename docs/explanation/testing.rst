@@ -100,7 +100,7 @@
 进程内的守护者领起的真 kernel 算集成，不算单元：它是第二个解释器，占一个 cgroup，依赖 systemd 用户实例，一条平均
 一秒多；守卫凭 ``Popen`` 就认得出它。
 
-层只在有时刻要选它、或者守卫要分它时才存在。端到端只收建、装分发物的测试，现在是一条：``tests/test_distribution.py`` 的冒烟
+层只在有时刻要选它、或者守卫要分它时才存在。端到端只收建、装分发物的测试，现在是一条：``tests/journeys/test_wheel.py`` 的冒烟
 （约 7 s，:doc:`distribution`）。两样它都占：守卫把建、装分发物判为端到端（testguards 认得出 ``uv build`` 与 ``uv pip install``）；改代码中
 不给路径的 ``just t`` 只跑单元层，要把它与集成层一起排除。
 
@@ -282,7 +282,7 @@ touchstone 来信）。所以另有一份预算：时限宽，到点打断；预
 * 单元测试默认一秒，写的人什么都不用标。``just t`` 不给路径时，准备或正文超过一秒就红（pytest-fail-slow）；给路径时起进程、开端口的本来就
   更久，一条八秒。一秒取自实测：2026-12-14 闲时单元层 407 条共 8 秒，中位几毫秒，只有一条超过一秒。八秒取自两头：8 个 worker 争用时，
   一台真 kernel 的测试九成在三秒以内，最慢的不到六秒；而白等一次默认的闹钟是十秒，一定超。两种写法末尾都列出最慢的五条，拿来对跑之前估的数。
-* 超过的那一条是核对运行时副本与账本（``tests/test_vendor.py``）：逐个文件算哈希、解析导入，都是计算。估得出要这么久的，把预算写在测试
+* 超过的那一条是核对运行时副本与账本（``tests/repository/test_vendor.py``）：逐个文件算哈希、解析导入，都是计算。估得出要这么久的，把预算写在测试
   旁边，连同估的根据（``@pytest.mark.fail_slow("6s")``），留到三五倍，小于时限。
 * 门禁、``just test`` 与 ``just stress`` 不判（``-p no:fail-slow``）：用时随机器忙不忙而变，判了，同一棵树就时红时绿（:ref:`判据只取决于被测的树`）。
   把机器压到两倍满载，那一条要 12 秒，平时 0.2 秒的也过了一秒。预算只说给正看着屏幕的人。
@@ -337,7 +337,7 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 根 conftest 加载，``strict_markers`` 与线程异常的过滤写在 pytest 配置里。
 
 旅程 ``story/journey.py`` 走一遍约 30 s，带断言，原先不在门禁里，坏了没人知道。它进门禁，成为一条集成测试
-（``tests/test_story.py`` 子进程跑它）：IPython 里托管（:doc:`/how-to/host`）、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
+（``tests/journeys/test_story.py`` 子进程跑它）：IPython 里托管（:doc:`/how-to/host`）、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
 它走的就是这条路。它是一条长路，失败时指不到合同，所以原先只有它走到的几段另有自己的测试（监视出错与取消在
 ``tests/in_kernel/test_watches.py``，``Workbench`` 托管在 ``tests/keeper/test_hosting.py``）。它读项目外的 ``.aktant/vitals_ipython``，以及体征导入的
 ``.aktant/notifications`` 与 ``projects/shellwork``，这三个目录写进 ``[tool.docparts] inputs``，门禁的指纹才算上它们。旅程同样照上面的规则判：要比闹钟或观察活得久的格子停在旅程打开的门上（与测试的闸门同一个办法），远程观察者
