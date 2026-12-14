@@ -1,8 +1,6 @@
-"""在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的 kernel 的声明随之删去，新申请的号从没声明开始。
+"""门替人按住一台 kernel：连接开着算一处，怎样断开都松手，说得出为什么（:ref:`在场：有人一直踩，就别收`）。
 
-点一下、按住与看板、回收器怎样用它，在 tests/test_recycling.py。
-
-证明的规格：:ref:`对象 presence`。
+在场簿自己的规矩在 ``tests/keeper/test_presence.py``。
 """
 
 from functools import partial

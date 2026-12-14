@@ -27,14 +27,14 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, test_segments.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, cells.py, keepers.py, test_cli.py, test_door.py, test_entry.py, test_history_page.py, test_mcp.py, test_organization.py
+   :R: ← tools.py, test_cli.py, test_serving.py, test_segments.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, cells.py, keepers.py, test_organization.py
    :S: ``-``
 
 ``serving.py`` [M]
    :F: ``loommux serve``：守护进程的入口。
    :A: configure_logging, serve, parser, main
    :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py, platforms/keeper.py
-   :R: ← cli.py, test_cli.py, tests/test_logs.py
+   :R: ← cli.py, test_cli.py, test_serving.py
    :S: ``-``
 
 ``cli.py`` [M]
@@ -71,7 +71,7 @@
    :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，与 kernel 的号的写法。
    :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, parent_of, root_of, within
    :R: → ``-``
-   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, process.py, selection.py, supervision.py, relay.py, test_groups.py, keeper/test_presence.py, test_recycling.py, test_relay.py, test_cli.py, test_mcp.py, tests/test_presence.py
+   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, process.py, selection.py, supervision.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py
    :S: ``-``
 
 ``refusals.py`` [T]
@@ -85,7 +85,7 @@
    :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
    :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
    :R: → ``-``
-   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_segments.py, test_translator.py, test_slots.py, test_pictures.py, test_history_page.py
+   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_segments.py, test_translator.py, test_history_page.py, test_slots.py, test_pictures.py
    :S: ``-``
 
 ``delivery.py`` [S]
@@ -99,7 +99,7 @@
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
    :R: → names.py
-   :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, contract/test_header.py, observer/test_logs.py, test_cli.py
+   :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, contract/test_header.py, observer/test_logs.py
    :S: ``-``
 
 ``contract/sideband.py`` [T]
@@ -113,7 +113,7 @@
    :F: 起守护进程的人在哪里说话：往上找最近的 ``.loommux/``（:doc:`/explanation/config`）。
    :A: DIRECTORY, LEVELS, ConfigError, Settings, SETTINGS, address, reachable, URL, find, locate, load, startup_files, log_file, render, init
    :R: → ``-``
-   :R: ← cli.py, serving.py, test_config.py, test_cli.py
+   :R: ← cli.py, serving.py, test_cli.py, test_config.py
    :S: ``-``
 
 ``translator.py`` [S]
@@ -143,7 +143,7 @@
    :F: 按住：一位参与者一直在场的那一段，向在场簿成对投“来了一位”“走了一位”。
    :A: ``-``
    :R: → contract/logs.py, names.py, presence.py
-   :R: ← app.py, sessions.py, keeper/test_logs.py, tests/test_presence.py
+   :R: ← app.py, sessions.py, test_attendance.py, keeper/test_logs.py
    :S: ``-``
 
 ``lookup.py`` [T]
@@ -173,7 +173,7 @@
    :F: 会话：每个 MCP 会话的默认与它此刻开着的流；流开着又有默认，就替它按住那一台。
    :A: SESSION_HEADER, Sessions, ObserveSessions
    :R: → contract/logs.py, attendance.py, hosts.py
-   :R: ← door.py, tools.py, test_mcp.py, tests/test_presence.py
+   :R: ← door.py, tools.py, test_attendance.py, test_mcp.py
    :S: ``-``
 
 ``door.py`` [T]
@@ -340,7 +340,7 @@
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
    :R: → contract/header.py, contract/logs.py, segments.py, events.py, refusals.py, notices.py, state.py, platforms/keeper.py
-   :R: ← tools.py, application.py, supervision.py, test_commands.py, test_letters.py, keeper/test_presence.py, test_recycling.py, test_supervision.py, puppets.py, test_mcp.py, tests/test_presence.py
+   :R: ← tools.py, application.py, supervision.py, test_attendance.py, test_mcp.py, test_commands.py, test_letters.py, test_presence.py, test_recycling.py, test_supervision.py, puppets.py
    :S: ``-``
 
 ``state.py`` [S]
@@ -354,7 +354,7 @@
    :F: 在场簿：使用者对守护者说“我还在，别收”的地方（:ref:`在场：有人一直踩，就别收`）。
    :A: Seen, Arrived, Left, Presence
    :R: → refusals.py, state.py
-   :R: ← attendance.py, application.py, board.py, keeper/test_presence.py, test_recycling.py, test_mcp.py, tests/test_presence.py
+   :R: ← attendance.py, application.py, board.py, test_attendance.py, test_mcp.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``selection.py`` [M]
@@ -375,7 +375,7 @@
    :F: 守护者的装配：宿主持有的应用 :func:`daemon`，打开 daemon、看板、在场簿与每个 kernel 对象，接上监督、读数与回收器。
    :A: Serving
    :R: → contract/logs.py, names.py, refusals.py, board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py
-   :R: ← serving.py, keeper/test_presence.py, test_recycling.py, tests/test_presence.py
+   :R: ← serving.py, test_attendance.py, test_presence.py, test_recycling.py
    :S: ``-``
 
 ``board.py`` [M]
@@ -410,7 +410,7 @@
    :F: 宿主：连进来的是本机上的哪个进程（:ref:`在场：有人一直踩，就别收` 的“按住的是谁”）。
    :A: ``-``
    :R: → platforms/keeper.py
-   :R: ← sessions.py, keeper/test_presence.py
+   :R: ← sessions.py, test_presence.py
    :S: ``-``
 
 ``recycling.py`` [T]
@@ -447,7 +447,7 @@
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
    :A: DEFAULT_SECONDS, refused_at_door
    :R: → contract/header.py, contract/logs.py, refusals.py, segments.py, relay.py, conditions.py, page.py
-   :R: ← app.py, tools.py, test_lamps.py, observer/test_waiting.py, test_delivered.py, test_recalled.py, seams/test_waiting.py, test_cli.py, test_door.py, test_mcp.py
+   :R: ← app.py, tools.py, test_cli.py, test_mcp.py, test_routes.py, test_lamps.py, observer/test_waiting.py, test_delivered.py, test_recalled.py, seams/test_waiting.py
    :S: ``-``
 
 ``page.py`` [L]
@@ -593,52 +593,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_cli.py`` [L]
-   :F: 命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
-   :A: ``-``
-   :R: → loommux/, cli.py, serving.py, config.py, contract/header.py, names.py, waiting.py
-   :R: ← ``-``
-   :S: ``-``
-
 ``test_distribution.py`` [S]
    :F: 发出去的 wheel：元数据只写第三方依赖、副本要的都声明了；工作台里用活的上游；装进全新的环境起得来、交得了一格。
    :A: ``-``
    :R: → ``-``
-   :R: ← ``-``
-   :S: ``-``
-
-``test_door.py`` [M]
-   :F: 门（:ref:`门`）：三条路由替隔着网络的读者等，交回醒来那一页。
-   :A: ``-``
-   :R: → loommux/, waiting.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_entry.py`` [S]
-   :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
-   :A: ``-``
-   :R: → loommux/
-   :R: ← ``-``
-   :S: ``-``
-
-``test_history_page.py`` [S]
-   :F: 历史里一格的那一页（:ref:`每一格的状态与时刻：覆盖之前留下`）：下一格交进来以后画出的，与当时交到 Agent 眼前的逐字相同。
-   :A: ``-``
-   :R: → loommux/, segments.py
-   :R: ← ``-``
-   :S: ``-``
-
-``tests/test_logs.py`` [M]
-   :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
-   :A: ``-``
-   :R: → serving.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_mcp.py`` [M]
-   :F: MCP 门（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）：会话记得默认，流开着就替会话按住默认的那一台。
-   :A: ``-``
-   :R: → loommux/, names.py, tools.py, sessions.py, kernel.py, presence.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -663,13 +621,6 @@
    :R: ← ``-``
    :S: ``-``
 
-``tests/test_presence.py`` [T]
-   :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的 kernel 的声明随之删去，新申请的号从没声明开始。
-   :A: ``-``
-   :R: → names.py, attendance.py, sessions.py, application.py, kernel.py, presence.py
-   :R: ← ``-``
-   :S: ``-``
-
 ``test_story.py`` [T]
    :F: 旅程进门禁：子进程跑 story/journey.py（与 just story 同一个入口），每一幕带断言，非零退出就把它说的交出来。
    :A: ``-``
@@ -681,6 +632,29 @@
    :F: 运行时副本（``vendor/``）：与账本逐一相符，副本之间的导入落在副本里，git 不忽略其中任何一个文件。
    :A: ``-``
    :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+## tests/cli
+
+``cli/conftest.py`` [T]
+   :F: 命令行与守护进程的入口（``cli.py``、``serving.py``、``__main__.py``）：同一个程序的两头。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_cli.py`` [L]
+   :F: 命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
+   :A: ``-``
+   :R: → loommux/, cli.py, serving.py, config.py, contract/header.py, names.py, waiting.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_serving.py`` [M]
+   :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
+   :A: ``-``
+   :R: → loommux/, serving.py
    :R: ← ``-``
    :S: ``-``
 
@@ -739,6 +713,50 @@
    :F: 读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`、:ref:`存：一串分段`）。
    :A: ``-``
    :R: → contract/sideband.py, events.py, segments.py, translator.py
+   :R: ← ``-``
+   :S: ``-``
+
+## tests/door
+
+``door/conftest.py`` [T]
+   :F: 门这一家（``src/loommux/door``）：HTTP 的路由、MCP 门、页面取历史的那一条、替人按住。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_attendance.py`` [T]
+   :F: 门替人按住一台 kernel：连接开着算一处，怎样断开都松手，说得出为什么（:ref:`在场：有人一直踩，就别收`）。
+   :A: ``-``
+   :R: → names.py, attendance.py, sessions.py, application.py, kernel.py, presence.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_history_page.py`` [S]
+   :F: 历史里一格的那一页（:ref:`每一格的状态与时刻：覆盖之前留下`）：下一格交进来以后画出的，与当时交到 Agent 眼前的逐字相同。
+   :A: ``-``
+   :R: → loommux/, segments.py
+   :R: ← ``-``
+   :S: ``-``
+
+``door/test_logs.py`` [S]
+   :F: 门写下的日志：请求经哪扇门来、门自己拒了什么，MCP 会话对面是谁（:doc:`/explanation/logs`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_mcp.py`` [M]
+   :F: MCP 门（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）：会话记得默认，流开着就替会话按住默认的那一台。
+   :A: ``-``
+   :R: → loommux/, names.py, tools.py, sessions.py, kernel.py, presence.py, waiting.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_routes.py`` [M]
+   :F: 门（:ref:`门`）：三条路由替隔着网络的读者等，交回醒来那一页。
+   :A: ``-``
+   :R: → loommux/, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -942,7 +960,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``keeper/test_presence.py`` [S]
+``test_presence.py`` [S]
    :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的 kernel 的声明随之删去，新申请的号从没声明开始。
    :A: ``-``
    :R: → names.py, application.py, hosts.py, kernel.py, presence.py

@@ -10,7 +10,7 @@
   docstring 整段，原文原样，字段在内：交进去的格子在 IPython 里，``:param`` 说的句柄、``until``、``on`` 是读的人在格子里写的东西
   （:ref:`进了格子就是 IPython`）。终端自己的那几句在 ``cli.py``，不进这里。它摘的是 docstring，不是领域类的投影，所以由这里自己写。
 
-改了领域类或这几个 docstring 以后跑 ``just terminal``；``tests/test_cli.py`` 核对文件与这里写出的逐字节相同。
+改了领域类或这几个 docstring 以后跑 ``just terminal``；``tests/cli/test_cli.py`` 核对文件与这里写出的逐字节相同。
 """
 
 from __future__ import annotations

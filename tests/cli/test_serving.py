@@ -1,7 +1,12 @@
-"""日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
+"""守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
 
-终端上人读的一行与 JSON 一行是同一条记录；线程、事件循环与入口接住的崩溃写成 ``crash``；守护进程的终端上，依赖库的话与
-loommux 的事件同一个格式、只出一遍（:doc:`/explanation/logs`）。
+起真实的守护进程。托管它的一方只读这一行，不去探端口：报出来时已经连得上。
+
+见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
+
+证明的规格：:ref:`MCP 门 <loommux 规格::MCP 门>`（``loommux serve`` 总带着它）。
+
+守护进程的终端与日志文件也归这里：没有调用方的崩溃写成 ``crash``，依赖库的话与 loommux 的事件同一个格式、只出一遍（:doc:`/explanation/logs`）。
 """
 
 import asyncio
@@ -9,6 +14,7 @@ import json
 import logging
 import re
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -23,11 +29,105 @@ from anyio.streams.buffered import BufferedByteReceiveStream
 from configs import config_dir
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
-from keepers import DaemonFactory
-from logbook import records, requests, written
-from mcp.types import Implementation
+from hypermorph import PythonClient
+from logbook import records
 
+import loommux
 from loommux import serving
+
+RECYCLE = {
+    "undeclared": {"idle_minutes": 60, "away_minutes": None, "running": "include"},
+    "declared": {"idle_minutes": None, "away_minutes": 30, "running": "include"},
+}
+
+
+@pytest.mark.integration
+async def test_the_entry_announces_the_address_it_already_listens_on(tmp_path: Path) -> None:
+    home = config_dir(tmp_path, recycle_when=RECYCLE)
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(home), "--announce"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=None) as server:
+        assert server.stdout is not None
+        try:
+            with anyio.fail_after(30):
+                line = await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)
+            address = line.decode()
+            match = re.fullmatch(r"http://127\.0\.0\.1:(\d+)", address)
+            assert match is not None and int(match[1]) != 0, address
+            # 回环地址直连：不读环境里的代理设置。
+            async with httpx.AsyncClient(trust_env=False) as http:
+                response = await http.get(f"{address}/inspector/")
+                assert response.status_code == 200, response
+                # 守护者拉起每一生时交出的地址，就是它报的这一行。
+                async with PythonClient.remote(address, client=http) as client:
+                    daemon = await client.get("daemon")
+                    state = await daemon.snapshot()
+                    assert state["url"] == address
+                    # 配置里写的是每组一条筛选，与页面上“设为自动回收”存下的是同一种值。
+                    assert state["recycle_when"] == RECYCLE
+            # serve 总带着 MCP 门，守护者在服务期间进入它的会话管理：/mcp/ 回答，不是 503。
+            async with Client(StreamableHttpTransport(f"{address}/mcp/"), timeout=30) as session:
+                assert {tool.name for tool in await session.list_tools()} >= {"use", "cell", "look", "wait"}
+        finally:
+            # 进程已经自己退出时（例如参数不认得）不再发信号：退出码才是要看的原因。
+            if server.returncode is None:
+                server.send_signal(signal.SIGINT)
+            with anyio.fail_after(30):
+                code = await server.wait()
+    assert code == 0, f"守护进程以 {code} 退出"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("request_to_stop", [signal.SIGINT, signal.SIGTERM], ids=["SIGINT", "SIGTERM"])
+async def test_a_stop_right_after_the_address_is_announced_is_quiet(tmp_path: Path, request_to_stop: signal.Signals) -> None:
+    # 地址报出以后、服务器接管信号以前的停下请求：托管的一方读到地址就可能马上要它停。结局与运行时（上一条测试的收尾）一样，
+    # 照请求停下、以 0 退出、不打回溯（:ref:`守护者是一个宿主持有的应用`）。曾经是 SIGINT 打回溯以 -2、修过以后 130，SIGTERM 以 -15。
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
+        assert server.stdout is not None and server.stderr is not None
+        with anyio.fail_after(30):
+            await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)
+        server.send_signal(request_to_stop)
+        with anyio.fail_after(30):
+            code = await server.wait()
+            errors = b"".join([chunk async for chunk in server.stderr]).decode()
+    assert code == 0, errors
+    assert "Traceback" not in errors, errors
+
+
+@pytest.mark.integration
+async def test_a_port_already_in_use_is_said_in_one_line(tmp_path: Path) -> None:
+    # 同一个配置再起一台：绑不上，说一句人话、记一条日志、以 1 退出，不打回溯（:ref:`守护者是一个宿主持有的应用`）。
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = taken.getsockname()[1]
+        command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path, port=port)), "--announce"]
+        with anyio.fail_after(30):
+            done = await anyio.run_process(command, check=False)
+    errors = done.stderr.decode()
+    assert done.returncode == 1 and done.stdout == b"", errors
+    assert f"听不了 http://127.0.0.1:{port}：" in errors and "（多半是另一台守护进程在听）" in errors, errors
+    assert "daemon.unbound" in errors and "Traceback" not in errors, errors
+
+
+@pytest.mark.integration
+async def test_a_third_stop_during_wind_down_is_forced(tmp_path: Path) -> None:
+    # 收尾途中连按三次：前两次 Hypermorph 接住（第二次催它快走），第三次落回默认处理，收尾没走完。强行打断以 130 退出、记
+    # daemon.forced，被打断的收尾连带冒出的取消不记成 crash（:ref:`守护者是一个宿主持有的应用`）。有一台 kernel 在，收尾才有得收。
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
+        assert server.stdout is not None and server.stderr is not None
+        with anyio.fail_after(60):
+            address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+            async with httpx.AsyncClient(trust_env=False) as http, PythonClient.remote(address, client=http) as client:
+                identity = await (await client.get("daemon")).create("build")
+                await loommux.wait(await client.get(identity), loommux.is_idle, timeout=50)
+        for _ in range(3):
+            server.send_signal(signal.SIGINT)
+            await anyio.sleep(0.05)
+        with anyio.fail_after(30):
+            code = await server.wait()
+            errors = b"".join([chunk async for chunk in server.stderr]).decode()
+    assert code == 130, errors
+    assert "daemon.forced" in errors and " crash " not in errors and "Traceback" not in errors, errors
 
 
 def test_a_crashed_thread_is_written_as_crash(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -198,94 +298,3 @@ async def test_sigusr1_prints_every_thread_and_the_daemon_goes_on(tmp_path: Path
                 errors = await _all(server.stderr)
     assert code == 0, errors
     assert "Current thread 0x" in errors and "(most recent call first)" in errors, errors
-
-
-@pytest.mark.integration
-async def test_the_doors_say_which_door_and_what_they_refused_themselves(daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO)
-    async with daemon(mcp=True) as hosted:
-        await hosted.kernel()
-        caplog.clear()
-        async with hosted.http() as http:
-            assert (await http.post("/kernels/nope/cell", json={"source": "1"})).status_code == 404
-            assert (await http.post("/kernels/1/cell", json={"source": "1"})).status_code == 200
-        async with Client(StreamableHttpTransport(hosted.mcp), timeout=60) as session:
-            assert (await session.call_tool("look", {"source": "1"}, raise_on_error=False)).is_error
-            assert (await session.call_tool("cell", {"source": "%%loommux --wait\n1"}, raise_on_error=False)).is_error
-            await session.call_tool("use", {"kernel": "1"})
-            await session.call_tool("look", {"source": "1"})
-    seen = [(name, fields.get("door"), fields.get("kernel"), fields["outcome"], fields.get("reason")) for name, fields in requests(caplog)]
-    assert seen == [
-        ("cell.request", "route", "nope", "refused", "missing"),
-        ("cell.request", "route", "1", "reached", None),
-        ("look.request", "mcp", None, "refused", "no_default"),
-        ("cell.request", "mcp", None, "refused", "header_syntax"),
-        ("look.request", "mcp", "1", "reached", None),
-    ]
-    sessions = [(name, fields) for name, fields in written(caplog) if name.startswith("mcp.")]
-    [(opened, first), (chosen, default)] = sessions
-    assert (opened, chosen, default) == (
-        "mcp.session.opened",
-        "mcp.default",
-        {"kernel": "1", "door": "mcp", "session": first["session"]},
-    )
-
-
-_DISCOVER = {
-    "jsonrpc": "2.0",
-    "id": 0,
-    "method": "server/discover",
-    "params": {
-        "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientInfo": {"name": "newcomer", "version": "9.1"},
-            "io.modelcontextprotocol/clientCapabilities": {},
-        }
-    },
-}
-
-
-def _initialize(**params: object) -> dict[str, object]:
-    return {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, **params}}
-
-
-@pytest.mark.integration
-async def test_the_mcp_door_writes_who_opened_a_session_and_who_tried_another_protocol(
-    daemon: DaemonFactory, caplog: pytest.LogCaptureFixture
-) -> None:
-    """loommux#035：会话对面是哪家客户端，以及它有没有先以新协议问过（:doc:`/explanation/logs` 的“对面是哪家客户端”）。"""
-
-    caplog.set_level(logging.INFO)
-    headers = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
-    async with daemon(mcp=True) as hosted, hosted.http(headers=headers) as http:
-        mcp = hosted.mcp
-        # 同一个进程里的两个客户端各是各的；一个工具都没调也记得到。
-        named = [Implementation(name=name, version=version) for name, version in (("first", "1.0"), ("second", "2.0"))]
-        async with (
-            Client(StreamableHttpTransport(mcp), client_info=named[0], timeout=30) as first,
-            Client(StreamableHttpTransport(mcp), client_info=named[1], timeout=30) as second,
-        ):
-            assert await first.ping() and await second.ping()
-        # 以新协议问：被拒的回应也带着会话号，不算会话开始。
-        tried = await http.post(mcp, json=_DISCOVER, headers={"mcp-protocol-version": "2026-07-28", "mcp-method": "server/discover"})
-        assert tried.status_code == 400 and "mcp-session-id" in tried.headers
-        # 没报名字：mcp 1.30 照样发会话号，记空。
-        unnamed = await http.post(mcp, json=_initialize())
-        assert unnamed.status_code == 200
-        # 读不出的、形状不对的：门照它原来的样子回答，什么都不记。
-        for body in (b"{not json", b"[1, 2]", b'{"method": "initialize", "params": 3}'):
-            assert (await http.post(mcp, content=body)).status_code == 400, body
-        # 没见过 initialize 的会话号（守护者重启以前的）：照旧开一条，不知道对面是谁。
-        await http.get(mcp, headers={"mcp-session-id": "from-before"})
-    seen = [(name, fields) for name, fields in written(caplog) if name.startswith("mcp.")]
-    told = [(name, fields["client"], fields["version"], fields["protocol"]) for name, fields in seen]
-    assert [entry[:3] for entry in told[:2]] == [("mcp.session.opened", "first", "1.0"), ("mcp.session.opened", "second", "2.0")]
-    # 会话说的是哪一版由客户端库定，这里只要它写下了。
-    assert all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(entry[3])) for entry in told[:2]), told
-    assert told[2:] == [
-        ("mcp.protocol_tried", "newcomer", "9.1", "2026-07-28"),
-        ("mcp.session.opened", None, None, "2025-06-18"),
-        ("mcp.session.opened", None, None, None),
-    ]
-    keys = [fields["session"] for name, fields in seen if name == "mcp.session.opened"]
-    assert keys[2:] == [unnamed.headers["mcp-session-id"], "from-before"] and len(set(keys)) == 4, keys
