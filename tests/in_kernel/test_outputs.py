@@ -30,9 +30,8 @@ async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel: Kernel
     )
     async with idle_kernel() as build:
         ticket = str(await build.submit(source))
-        running = await loommux.wait(build, lambda state: "second 3" in loommux.as_text(state["output"]), timeout=30)
-        assert running.reason == "reached", running
-        number = running.state["cell"]["number"]
+        running = await becomes(build, lambda state: "second 3" in loommux.as_text(state["output"]))
+        number = running["cell"]["number"]
         try:
             seen = await loommux.look(build, f"Outputs[{number}].splitlines()[-2:]", timeout=10)
             assert seen.state["glance"]["status"] == "ok" and seen.state["cell"]["status"] == "running", seen
