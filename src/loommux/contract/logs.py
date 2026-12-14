@@ -51,7 +51,6 @@ REASONS = (
     "failed",
     "header_syntax",
     "header_kernel",
-    "header_twice",
     "missing",
     "no_default",
     "default_gone",

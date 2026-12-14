@@ -72,11 +72,11 @@ kernel 这时还在启动：接着 loommux wait KERNEL，醒来就能交格子�
     "cell": """\
 当前是终端：KERNEL 是这一格交给的那台的号，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码从
 stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（loommux cell 7 --wait 52 --silence 35 <<'EOF'），
-同一个说法两处只写一处。上面格子里的写法（watches.start、Kernels.create、await loommux.wait(build)）原样写进
+两处都写时以命令行上的为准。上面格子里的写法（watches.start、Kernels.create、await loommux.wait(build)）原样写进
 送去的源码。""",
     "look": """\
 当前是终端：KERNEL 是看哪台，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码写 --source，
-或从 stdin 送进去。格子头的选项也可以写在命令行上，同一个说法两处只写一处。送去的也是 IPython 源码，在子壳里跑：
+或从 stdin 送进去。格子头的选项也可以写在命令行上，两处都写时以命令行上的为准。送去的也是 IPython 源码，在子壳里跑：
 查变量、反射、Outputs[n] 照写。""",
     "wait": """\
 当前是终端：KERNEL 是等哪台，写在选项前面。上面 Python 的 watches、timeout、silence 在这里是 --watch、--wait、--silence。
@@ -158,7 +158,7 @@ def _page(reader: Reader, said: argparse.Namespace, *, url: str, caller: str | N
         sys.stdout.write(reply.text + "\n")
         sys.stdout.flush()
         return 0
-    # 422：格子头的语法、同一个说法两处都说了，是用法错；404 没有这个 kernel、409 守卫拒收与其余的是 1。
+    # 422：格子头的语法、``--kernel`` 指的是另一台，是用法错；404 没有这个 kernel、409 守卫拒收与其余的是 1。
     return _fail(reply.text, 2 if reply.status == 422 else 1)
 
 

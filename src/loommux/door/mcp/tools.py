@@ -78,13 +78,14 @@ _OVERVIEW = """\
 
 _CELL = """\
 **经 MCP。**格子头的几样，这里直接写成参数：``--wait`` 是 ``timeout``，``--watch`` 是 ``watches``，``kernel``、``silence``、
-``full_output`` 同名。写在第一行也认，同一件事只写一处。``kernel`` 不写时交给会话的默认（``use`` 设的那台）。
+``full_output`` 同名。写在第一行也认，两处都写时以参数为准，只有 ``kernel`` 两处要指同一台。``kernel`` 不写时交给会话的默认
+（``use`` 设的那台）。
 
 上面格子里的写法（``watches.start``、``Kernels.create``、``await loommux.wait(build)``）原样写进 ``source``。"""
 
 _LOOK = """\
 **经 MCP。**格子头的几样，这里直接写成参数：``--wait`` 是 ``timeout``，``kernel``、``silence``、``full_output`` 同名。写在第一行也认，
-同一件事只写一处。``kernel`` 不写时看会话的默认（``use`` 设的那台）。
+两处都写时以参数为准，只有 ``kernel`` 两处要指同一台。``kernel`` 不写时看会话的默认（``use`` 设的那台）。
 
 ``source`` 也是 IPython 源码，在子壳里跑：查变量、反射、``Outputs[n]`` 照写。"""
 

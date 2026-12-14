@@ -25,7 +25,8 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
    look(source='Outputs[3].splitlines()[-40:]')
    wait(timeout=600, silence=60)
 
-写在源码第一行的格子头里（``%%loommux --wait 300 --silence 40``）也认，意思一样；同一件事只写一处，两处都写了会被拒。
+写在源码第一行的格子头里（``%%loommux --wait 300 --silence 40``）也认，意思一样。两处都写时以参数为准，参数没写的
+那几样仍听格子头；只有 ``kernel`` 两处要指同一台，指着两台会被拒。
 
 闹钟先响时那一格照常在跑，第一行写着 ``还在跑 · 接着等用 wait``。查状态、读旧输出、在输出里找一个词，都是 ``look``
 一段 Python；kernel 里的 ``Kernels`` 能问守护者别的事。

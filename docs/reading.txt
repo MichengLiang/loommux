@@ -649,10 +649,10 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param full_output: 同 ``--full-output``；与格子头写在哪一处都算。
    :param watches: 同 ``--watch``。
    :param timeout: 同 ``--wait``。
-   :param silence: 同 ``--silence``。这三项与格子头，同一个说法只写一处。
+   :param silence: 同 ``--silence``。这三项给了就用给的，没给的取格子头。
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后；这一格的字是 ``output``，醒来的原因是 ``reason``，其余反射它。
    :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
-   :raises ValueError: 格子头写错；同一个说法参数与格子头都写了；或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
+   :raises ValueError: 格子头写错，或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
 
 .. py:function:: loommux.observer.waiting.look(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, timeout: float | None = None, silence: float | None = None) -> Wakeup
    :async:
@@ -685,10 +685,10 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param source: 要执行的一段，第一行可以是格子头。
    :param full_output: 同 ``--full-output``。
    :param timeout: 同 ``--wait``。
-   :param silence: 同 ``--silence``。
+   :param silence: 同 ``--silence``。这两项给了就用给的，没给的取格子头。
    :returns: 醒来那一页（``Wakeup``）：这一眼的字是 ``output``，其余反射它。
    :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
-   :raises ValueError: 格子头写错、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都写了。
+   :raises ValueError: 格子头写错、写了 ``--watch``，或 ``--kernel`` 指的是另一台。
 
 .. py:function:: loommux.observer.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), timeout: float = 10, silence: float = 10, on: Callable[[State], object] | None = None) -> Wakeup
    :async:

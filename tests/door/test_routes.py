@@ -99,8 +99,6 @@ async def test_refusals_say_why_and_submit_nothing(daemon: DaemonFactory, gate: 
         wrong = await http.post("/kernels/1/cell", json={"source": "%%loommux --wait\n1"})
         assert wrong.status_code == 422, wrong.text
         assert "loommux-slot" not in wrong.headers
-        twice = await http.post("/kernels/1/cell", json={"source": "%%loommux --wait 5\n1", "timeout": 5})
-        assert twice.status_code == 422 and "--wait" in twice.text, twice.text
         elsewhere = await http.post("/kernels/1/cell", json={"source": "%%loommux --kernel 2\n1"})
         assert elsewhere.status_code == 422 and "两处指的不是同一台" in elsewhere.text, elsewhere.text
         assert (await build.snapshot()).to_dict()["cell"] is None, "格子头不对时什么都不交"

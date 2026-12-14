@@ -63,7 +63,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        ``full_output``；格子头里的闹钟由观察者读（``observer/waiting.py``）
      - 每一次请求的结局与闹钟的有效值，由观察者在它所在的进程里记；守护者一侧记它收到的提交与这一格最后怎样
    * - 拒收的原因现在是中文的一句话，没有代码值（``keeper/kernel.py`` 的守卫：忙着、``starting``、``restarting``、``stopping``、
-       ``dead``、``failed``；一眼另有“上一眼还在看”）；格子头的错有三种：语法不对、``--kernel`` 指的不是这一台、同一个说法写了两处。
+       ``dead``、``failed``；一眼另有“上一眼还在看”）；格子头的错有两种：语法不对、``--kernel`` 指的不是这一台。
        守卫在每次事务提交时重新求值（Hypermorph ``runtime/object.py``）；对象协议上的拒收，是 Hypermorph 在进入方法之前抛给调用方的
      - 拒收带一个稳定的代码值；在接住它的地方记（观察者、门的 ``except``），守卫里不写日志
    * - 醒来的原因是 Hypermorph 的 ``WaitReason``：``reached``、``ended``、``quiet``、``timeout``；一格的成败（``ok``、``error``、
@@ -131,8 +131,8 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
 写法：观察者的三个入口各包着一个私有的函数体（``_cell``、``_look``、``_wait``），入口在 ``finally`` 里写这一行，函数体一路
 把闹钟的有效值与票号填进去；``cell`` 与 ``look`` 内部等的是 ``_wait``，所以一次请求只有一行。没有醒来就结束的，按接住的
-异常定结局：``CommandUnavailableError`` 是 ``refused``，代码照拒收的那句话认回；格子头的三种错各是一个类型（``HeaderError``、
-``KernelMismatchError``、``SaidTwiceError``，都在 ``contract/header.py``，经对象协议到了调用方照样认得出类型）；取消与
+异常定结局：``CommandUnavailableError`` 是 ``refused``，代码照拒收的那句话认回；格子头的两种错各是一个类型（``HeaderError``、
+``KernelMismatchError``，都在 ``contract/header.py``，经对象协议到了调用方照样认得出类型）；取消与
 ``KeyboardInterrupt`` 是 ``abandoned``。MCP ``use`` 等新申请的 kernel 启动好，是门自己的事，不是使用者的一次 ``wait``：
 它直接用 Hypermorph 的 ``wait``，不记。
 
@@ -153,8 +153,8 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - 上一眼还在看
    * - ``starting``、``restarting``、``stopping``、``dead``、``failed``
      - kernel 不在能交的状态
-   * - ``header_syntax``、``header_kernel``、``header_twice``
-     - 格子头语法不对；``--kernel`` 指的不是这一台；同一个说法格子头与参数都写了
+   * - ``header_syntax``、``header_kernel``
+     - 格子头语法不对；``--kernel`` 指的不是这一台
    * - ``missing``
      - 没有这个 kernel
    * - ``no_default``、``default_gone``

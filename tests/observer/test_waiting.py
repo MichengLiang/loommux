@@ -1,4 +1,4 @@
-"""等待的四种醒法，与说法冲突时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
+"""等待的四种醒法，与格子头写错时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
 
 在本地 Runtime 里打开一个小对象，用真实的观察会话核对 ``wait``。
 """
@@ -126,7 +126,7 @@ async def test_alarms_are_positive_seconds() -> None:
 
 
 class _Untouched:
-    """一个只交得出自己是谁的句柄：说法冲突时 cell 与 look 在交之前就报错，别的都不该被调用。
+    """一个只交得出自己是谁的句柄：格子头写错时 cell 与 look 在交之前就报错，别的都不该被调用。
 
     身份是本地的（不经网络）：请求的那一行结局要写是哪台 kernel（docs/explanation/logs.rst）。
     """
@@ -140,28 +140,25 @@ class _Untouched:
 @pytest.mark.parametrize(
     ("source", "given", "problem"),
     [
-        ("%%loommux --wait 5\nx", {"timeout": 3}, "timeout 与格子头的 --wait"),
-        ("%%loommux --silence 5\nx", {"silence": 3}, "silence 与格子头的 --silence"),
-        ("%%loommux --watch test\nx", {"watches": ("test",)}, "--watch"),
         ("%%loommux --wai 5\nx", {}, "--wai"),
+        # 给了参数，写错的格子头也不放过。
+        ("%%loommux --wait abc\nx", {"timeout": 3}, "--wait"),
     ],
 )
-async def test_cell_refuses_a_saying_given_in_two_places_and_submits_nothing(source: str, given: dict[str, Any], problem: str) -> None:
+async def test_cell_refuses_a_malformed_header_and_submits_nothing(source: str, given: dict[str, Any], problem: str) -> None:
     with pytest.raises(ValueError, match=problem):
         await waiting.cell(cast("ObjectHandle[Any]", _Untouched()), source, **given)
 
 
-async def test_look_refuses_a_watch_and_a_saying_given_twice() -> None:
+async def test_look_refuses_a_watch() -> None:
     with pytest.raises(ValueError, match="--watch"):
         await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%loommux --watch test\nx")
-    with pytest.raises(ValueError, match="timeout 与格子头的 --wait"):
-        await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%loommux --wait 5\nx", timeout=3)
 
 
-def test_an_alarm_is_said_in_one_place_or_defaults_to_ten_seconds() -> None:
-    assert waiting._one_of("timeout", None, "--wait", None) == 10
-    assert waiting._one_of("timeout", 3, "--wait", None) == 3
-    assert waiting._one_of("timeout", None, "--wait", 900) == 900
+def test_an_alarm_takes_the_argument_then_the_header_then_ten_seconds() -> None:
+    assert waiting._alarm(3, 900) == 3
+    assert waiting._alarm(None, 900) == 900
+    assert waiting._alarm(None, None) == 10
 
 
 async def test_wait_takes_the_condition_in_one_place() -> None:

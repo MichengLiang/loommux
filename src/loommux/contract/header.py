@@ -44,10 +44,6 @@ class KernelMismatchError(ValueError):
     """格子头的 ``--kernel`` 指的与别处指的不是同一台。"""
 
 
-class SaidTwiceError(ValueError):
-    """同一个说法参数与格子头都写了。"""
-
-
 @dataclass(frozen=True)
 class Header:
     """一个格子头说了什么；没说的为 None 或空：没有格子头的一格什么都没说。"""
@@ -85,7 +81,7 @@ def kernel_id(value: str) -> str:
 
 # 只收选项，写全：argparse 默认的前缀匹配会把手误的 --wai 5 悄悄读成 --wait 5，位置参数会把漏了两个横杠的字读成
 # 别的东西；两样都不收，写错就是错（loommux 0.4 的 cell_header.py 也这样）。默认值都是 None：没说与说了 10 秒是两回事，
-# 观察者要分得出“参数与格子头都说了”。
+# 观察者凭它一样一样地取：参数没说才看格子头，格子头也没说才是 10 秒。
 # help 是每个选项唯一的说明：解析器、格子头的求助（%%loommux?）与命令行的帮助都从这张表取。
 # 说明只写三个读者共有的意思：cell、look、wait 都对一台 kernel 操作，--kernel 说的就是哪一台（:ref:`说明：一份正文，各扇门各自读`）。
 _OPTIONS: dict[str, dict[str, Any]] = {
@@ -157,9 +153,8 @@ def parse(arguments: Sequence[str], reader: Reader = "cell") -> Header:
 def same_kernel(said: Header, kernel: str, *, named_by: str) -> None:
     """别处已经指了一台（``kernel``，由 ``named_by`` 指出）时核对 ``--kernel``：没写或是同一台照常，指向另一台就拒。
 
-    与 ``--wait`` 两处都写就拒不同：``--wait`` 是这一次调用挑的数，两个数不知道信哪个；``--kernel`` 指的是一台机器，指的是
-    同一台就没有两个说法。MCP 门照格子头挑出 kernel 再交给它，挑的与核的读的是同一行。要挡的是一格写着交给一台、却落到
-    另一台。
+    ``--wait`` 两处都写时以参数为准，``--kernel`` 不这样：闹钟挑错了再等一次就接上，代码交错了一台，已经在别人的命名空间里
+    跑过，收不回来。指的是同一台就没有两个说法：MCP 门照格子头挑出 kernel 再交给它，挑的与核的读的是同一行。
 
     :raises KernelMismatchError: 两处指的不是同一台，消息写明各指哪一台。
     """

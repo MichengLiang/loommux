@@ -235,10 +235,10 @@ async def cell(
     :param full_output: 同 ``--full-output``；与格子头写在哪一处都算。
     :param watches: 同 ``--watch``。
     :param timeout: 同 ``--wait``。
-    :param silence: 同 ``--silence``。这三项与格子头，同一个说法只写一处。
+    :param silence: 同 ``--silence``。这三项给了就用给的，没给的取格子头。
     :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后；这一格的字是 ``output``，醒来的原因是 ``reason``，其余反射它。
     :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
-    :raises ValueError: 格子头写错；同一个说法参数与格子头都写了；或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
+    :raises ValueError: 格子头写错，或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
     """
 
     request = _Request(handle, lines=len(source.splitlines()))
@@ -264,10 +264,8 @@ async def _cell(
     silence: float | None,
 ) -> Wakeup:
     said = header.read(source)
-    timeout = _one_of("timeout", timeout, "--wait", said.wait)
-    silence = _one_of("silence", silence, "--silence", said.silence)
-    if watches and said.watches:
-        raise header.SaidTwiceError("watches 与格子头的 --watch 都说了等哪些监视：只在一处说")
+    timeout = _alarm(timeout, said.wait)
+    silence = _alarm(silence, said.silence)
     named = tuple(watches) or said.watches
     full_output = full_output or said.full_output
     request.said(timeout=timeout, silence=silence, watches=list(named) or None, full_output=full_output or None)
@@ -380,10 +378,10 @@ async def look(
     :param source: 要执行的一段，第一行可以是格子头。
     :param full_output: 同 ``--full-output``。
     :param timeout: 同 ``--wait``。
-    :param silence: 同 ``--silence``。
+    :param silence: 同 ``--silence``。这两项给了就用给的，没给的取格子头。
     :returns: 醒来那一页（``Wakeup``）：这一眼的字是 ``output``，其余反射它。
     :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
-    :raises ValueError: 格子头写错、写了 ``--watch``、``--kernel`` 指的是另一台，或同一个说法参数与格子头都写了。
+    :raises ValueError: 格子头写错、写了 ``--watch``，或 ``--kernel`` 指的是另一台。
     """
 
     request = _Request(handle, lines=len(source.splitlines()))
@@ -400,19 +398,17 @@ async def _look(
     handle: ObjectHandle[Any], source: str, request: _Request, *, full_output: bool, timeout: float | None, silence: float | None
 ) -> Wakeup:
     said = header.read(source, "look")
-    timeout = _one_of("timeout", timeout, "--wait", said.wait)
-    silence = _one_of("silence", silence, "--silence", said.silence)
+    timeout = _alarm(timeout, said.wait)
+    silence = _alarm(silence, said.silence)
     request.said(timeout=timeout, silence=silence, full_output=(full_output or said.full_output) or None)
     ticket = request.ticket(await handle.look(source, full_output=full_output))
     woke = await _wait(handle, glance_finished(ticket), watches=(), timeout=timeout, silence=silence, on=glance_part)
     return replace(woke, slot="glance", ticket=ticket)
 
 
-def _one_of(parameter: str, given: float | None, option: str, said: float | None) -> float:
-    """一个闹钟的长度：参数与格子头只能有一处说；都没说时 10 秒。"""
+def _alarm(given: float | None, said: float | None) -> float:
+    """一个闹钟的长度：给了参数就用它，没给取格子头，都没说时 10 秒（:ref:`格子头：提交与等待写在一起`）。"""
 
-    if given is not None and said is not None:
-        raise header.SaidTwiceError(f"{parameter} 与格子头的 {option} 都说了：只在一处说")
     if given is not None:
         return given
     return DEFAULT_SECONDS if said is None else said
@@ -457,8 +453,6 @@ def _outcome(error: BaseException) -> dict[str, object]:
             return {"outcome": "refused", "reason": "header_syntax"}
         case header.KernelMismatchError():
             return {"outcome": "refused", "reason": "header_kernel"}
-        case header.SaidTwiceError():
-            return {"outcome": "refused", "reason": "header_twice"}
         case ObjectNotFoundError():
             return {"outcome": "refused", "reason": "missing"}
         # 读的人断开（路由取消这次等待）、MCP 取消、IPython 里 Ctrl+C：格子照常跑，那一页没人拿到。

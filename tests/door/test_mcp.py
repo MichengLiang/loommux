@@ -244,7 +244,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
 
 
 async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, daemon: DaemonFactory) -> None:
-    """交给谁、等多久、要不要全文写成参数，与写在格子头里一样；同一件事两处都写，照各扇门同一条规矩。"""
+    """交给谁、等多久、要不要全文写成参数，与写在格子头里一样；两处都写时以参数为准，只有 kernel 要指同一台。"""
 
     async with daemon(mcp=True) as hosted, _session(hosted.mcp) as session:
         client = hosted.client
@@ -275,12 +275,10 @@ async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, dae
                 True,
                 f"--kernel 写的是 1，{what}交到的 kernel 是 1/1：两处指的不是同一台",
             )
-        assert await _call(session, "cell", source="%%loommux --wait 5\n1", kernel="1/1", timeout=5) == (
-            True,
-            "timeout 与格子头的 --wait 都说了：只在一处说",
-        )
-        refused, page = await _call(session, "cell", source="print('next')", kernel="1/1")
-        assert not refused and page.startswith("In [3]"), page
+        # 闹钟两处都写：听参数的，等到了跑完。
+        both = "%%loommux --wait 0.1\nimport time; time.sleep(1); print('waited')"
+        refused, page = await _call(session, "cell", source=both, kernel="1/1", timeout=20)
+        assert not refused and page.startswith("In [3]") and page.splitlines()[-1] == "waited", page
         refused, said = await _call(session, "use")
         assert not refused and said.startswith("默认 1：main"), said
 

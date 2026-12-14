@@ -311,11 +311,11 @@ def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run: Ru
     assert code == 0 and re.fullmatch(took("watch test") + ":", out.splitlines()[0]), out
 
 
-def test_a_header_said_twice_is_a_usage_error_judged_at_the_door(daemon_url: str, run: Run) -> None:
-    # 选项在本地解析；源码第一行的格子头由门判，两处都说了同一件事回 422，命令行以 2 退出。
+def test_an_alarm_on_the_command_line_outweighs_the_header(daemon_url: str, run: Run) -> None:
     kernel = _create(run, daemon_url, "twice")
-    code, out, err = run("--url", daemon_url, "cell", kernel, "--wait", "3", "--source", "%%loommux --wait 5\n1")
-    assert code == 2 and out == "" and "只在一处说" in err, (code, out, err)
+    source = "%%loommux --wait 0.1\nimport time; time.sleep(1); print('waited')"
+    code, out, err = run("--url", daemon_url, "cell", kernel, "--wait", "20", "--source", source)
+    assert code == 0 and out.splitlines()[1:] == ["waited"], (code, out, err)
 
 
 def test_a_kernel_named_twice_must_be_the_same_one(daemon_url: str, run: Run) -> None:

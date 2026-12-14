@@ -32,8 +32,8 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
         assert (await loommux.wait(build, timeout=10)).reason == "reached"
         with pytest.raises(header.HeaderError):
             await loommux.cell(build, "%%loommux --wait abc\n1")
-        with pytest.raises(header.SaidTwiceError):
-            await loommux.cell(build, "%%loommux --wait 5\n1", timeout=5)
+        # 两处都说了的以参数为准，参数没说的取格子头：闹钟的有效值就在这一行里。
+        await loommux.cell(build, "%%loommux --wait 5 --silence 15 --watch theirs\n1", timeout=20, watches=("ours",))
         with pytest.raises(header.KernelMismatchError):
             await loommux.cell(build, "%%loommux --kernel 2\n1")
     seen = [(name, _without_seconds(fields)) for name, fields in requests(caplog)]
@@ -86,7 +86,19 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
         ),
         ("wait.request", {**on_build, "watches": None, "timeout": 10, "silence": 10, "outcome": "reached"}),
         ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_syntax"}),
-        ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_twice"}),
+        (
+            "cell.request",
+            {
+                **on_build,
+                "lines": 2,
+                "timeout": 20,
+                "silence": 15.0,
+                "watches": ["ours"],
+                "full_output": None,
+                "ticket": "cell-3",
+                "outcome": "reached",
+            },
+        ),
         (
             "cell.request",
             {

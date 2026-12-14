@@ -97,7 +97,7 @@
 
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
-   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
+   :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
    :R: → names.py
    :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, contract/test_header.py, observer/test_logs.py
    :S: ``-``
@@ -1063,7 +1063,7 @@
    :S: ``-``
 
 ``observer/test_waiting.py`` [S]
-   :F: 等待的四种醒法，与说法冲突时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
+   :F: 等待的四种醒法，与格子头写错时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
    :R: → waiting.py, page.py
    :R: ← ``-``
