@@ -64,7 +64,7 @@
    :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，与 kernel 的号的写法。
    :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, parent_of, root_of, within
    :R: → ``-``
-   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, process.py, selection.py, supervision.py, relay.py, test_cli.py, test_mcp.py, test_presence.py, test_recycling.py, test_relay.py
+   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, process.py, selection.py, supervision.py, relay.py, test_cli.py, test_groups.py, test_mcp.py, test_presence.py, test_recycling.py, test_relay.py
    :S: ``-``
 
 ``refusals.py`` [T]
@@ -614,7 +614,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_config.py`` [T]
+``test_config.py`` [S]
    :F: 配置目录：往上找最近的 ``.loommux/``，普通名字就是设置，写错不启动；``init`` 写出的示例出自同一份声明。
    :A: ``-``
    :R: → config.py
@@ -659,7 +659,7 @@
 ``test_groups.py`` [S]
    :F: 一组 kernel（:ref:`一组 kernel：号就是组，回收带走子树`）：号就是组，回收带走子树；号按申请的先后发，只用一次。
    :A: ``-``
-   :R: → loommux/, refusals.py, daemon_object.py, supervision.py
+   :R: → loommux/, names.py, refusals.py, daemon_object.py, supervision.py
    :R: ← ``-``
    :S: ``-``
 

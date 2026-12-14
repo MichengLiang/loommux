@@ -283,6 +283,45 @@ sort = "desc"
 check-script = false
 
 # ========================================
+# mutmut - 埋错，看测试认不认得出（just mutate）
+# ========================================
+# 设计在 docs/explanation/testing.rst 的“绿的凭什么信”。
+[tool.mutmut]
+# 复制整个 src：只复制要埋错的那几个文件，别的导入仍指着原来的源码，埋下的错没有人碰得到。
+source_paths = ["src"]
+mutants_dir = "tmp/mutants"
+# tests/ 与 pyproject.toml 它自己会复制。
+also_copy = ["scripts"]  # tests/test_cli.py 用里面的脚本核对随包的生成物
+# 只埋纯逻辑的那几块。kernel 里的代码在另一个进程，埋的错到不了那里。
+only_mutate = [
+    "src/loommux/contract/*",
+    "src/loommux/keeper/selection.py",
+    "src/loommux/observer/conditions.py",
+    "src/loommux/observer/page.py",
+]
+# 只改字母大小写的不埋：多半是给人看的话，不是对错。
+disable_mutation_types = ["string.lower", "string.upper"]
+pytest_add_cli_args_test_selection = ["tests"]
+# 只用单元层：埋一处错就要跑一次，要的是快。顺序固定下来，同一处错每次给出同一个结论。
+pytest_add_cli_args = [
+    "-m", "not integration and not e2e",
+    "-p", "no:randomly",
+    "-p", "no:fail-slow",  # 埋了错只是变慢的，不算认出来；机器忙时也不该因此中止
+    # 查仓库自己的与走整条路的：它们的结论不由这几块代码决定。
+    "--ignore=tests/test_organization.py",
+    "--ignore=tests/test_vendor.py",
+    "--ignore=tests/test_platforms.py",
+    "--ignore=tests/test_package.py",
+    "--ignore=tests/test_distribution.py",
+    "--ignore=tests/test_story.py",
+    # 这两条扫源码里写日志的那些行，在这里扫到的是埋好错的源码。
+    "--deselect=tests/test_logs.py::test_every_event_written_in_the_source_is_in_the_catalog_with_its_fields",
+    "--deselect=tests/test_logs.py::test_the_reasons_for_no_lifeline_are_exactly_the_ones_written_or_handed_back",
+    # mutmut 给每个函数套一层自己的函数，记录的出处在那里总是指错。
+    "--deselect=tests/test_logs.py::test_a_record_points_at_the_line_that_wrote_it",
+]
+
+# ========================================
 # docparts - 门禁
 # ========================================
 [tool.docparts]

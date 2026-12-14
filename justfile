@@ -28,6 +28,33 @@ test *args: _tmp
 stress *args: _tmp
     taskset -c 0,1 {{ python }} -m pytest --basetemp=tmp/pytest-stress -p no:fail-slow -n 8 --dist worksteal tests {{ args }}
 
+# 怀疑测试不管用时、大批搬动测试的前后：往纯逻辑的那几块里埋错，一次一处，列出没有一条测试认得出的（docs/explanation/testing.rst 的
+# “绿的凭什么信”；埋哪几块在 pyproject 的 [tool.mutmut]）。全部约一分钟；给名字时只埋那几块，例如 just mutate contract keeper.selection。
+mutate *names:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # 环境里的 PYTHONPATH 若指着原来的源码，埋下的错就没有人碰得到。
+    mutmut() { env -u PYTHONPATH {{ python }} -m mutmut "$@"; }
+    chosen=()
+    for name in {{ names }}; do
+        # 写错一个名字、点了不埋的一块，mutmut 只埋别的，结尾照样报“0 处”
+        at="src/loommux/${name//.//}"
+        [ -d "$at" ] || [ -f "$at.py" ] || { echo "src/loommux 里没有 $name" >&2; exit 2; }
+        grep -qF -e "\"$at/*\"" -e "\"$at.py\"" -e "\"${at%/*}/*\"" pyproject.toml || { echo "$name 不在 [tool.mutmut] 的 only_mutate 里" >&2; exit 2; }
+        chosen+=("loommux.$name.*")
+    done
+    # 每次从头来：mutmut 会沿用上一次埋下的错与结论，改了它的配置也不重来。
+    rm -rf tmp/mutants
+    mutmut run "${chosen[@]}"
+    mapfile -t unnoticed < <(mutmut results | sed -nE 's/^ *(.*): (survived|no tests)$/\1/p')
+    echo
+    echo "没有一条测试认得出的：${#unnoticed[@]} 处。逐个看：少守了一条约定，就补测试；这样改本来就没有区别，或者只是措辞，就不管它。"
+    for name in "${unnoticed[@]}"; do
+        echo
+        echo "$name"
+        mutmut show "$name" | grep -E '^[-+]([^-+]|$)'  # 只要改动的行，不要 --- 与 +++ 两行文件头
+    done
+
 # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
 story:
     uv run python story/journey.py

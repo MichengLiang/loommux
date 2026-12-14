@@ -18,6 +18,8 @@ def test_a_header_says_each_option_and_repeats_watch() -> None:
     said = header.read("%%loommux --full-output --wait 900 --silence 120 --watch test --watch lint\nwatches.start(...)")
     assert said == Header(full_output=True, wait=900.0, silence=120.0, watches=("test", "lint"))
     assert header.read("%%loommux\nprint(1)") == Header()
+    # 正的秒数，不必满一秒。
+    assert header.read("%%loommux --wait 0.5\nx").wait == 0.5
 
 
 def test_a_header_after_blank_lines_or_indent_is_still_the_first_line() -> None:
@@ -83,6 +85,10 @@ def test_each_reader_is_told_the_options_it_takes() -> None:
     assert all(flag in every for flag in ("--full-output", "--wait SECONDS", "--silence SECONDS", "--watch NAME"))
     assert "--watch" not in header.options_help("look")
     assert "--full-output" not in header.options_help("wait")
+    # 跳过它不认的那一个，后面的照写。
+    assert "--silence SECONDS" in header.options_help("wait")
+    assert header.usage() == "[--kernel KERNEL] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]..."
+    assert header.usage("wait") == "[--kernel KERNEL] [--wait SECONDS] [--silence SECONDS] [--watch NAME]..."
     # 格子头的求助读的是同一张表。
     assert every in header.HELP
 

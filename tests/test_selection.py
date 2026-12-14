@@ -69,6 +69,15 @@ def test_the_next_change_is_the_earliest_row_still_ahead_by_time() -> None:
     assert until_next(SIGHTS, {"undeclared": Filter(idle_minutes=None, away_minutes=None, running="include")}, NOW) == math.inf
 
 
+@pytest.mark.parametrize(("seconds_ago", "left"), [(3600, math.inf), (3599.5, 0.5)], ids=["due-this-very-moment", "half-a-second-to-go"])
+def test_a_row_due_this_very_moment_is_no_longer_ahead(seconds_ago: float, left: float) -> None:
+    # 到了的由 matching 交出，没到的由这里说还有几秒：每一刻恰好归一边。
+    sights = {"4": Sight(ago(seconds_ago / 60), running=False, status="idle")}
+    condition = Filter(idle_minutes=60, away_minutes=None, running="exclude")
+    assert until_next(sights, {"undeclared": condition}, NOW) == pytest.approx(left)
+    assert bool(matching(sights, "undeclared", condition, NOW)) is (left == math.inf)
+
+
 def test_sights_come_from_the_board_rows() -> None:
     rows = {"1": {"touched": ago(1), "running": True, "status": "busy", "attendees": 1, "last_seen": ago(2), "memory_mib": 12}}
     assert sights_of(rows) == {"1": Sight(ago(1), running=True, status="busy", attendees=1, last_seen=ago(2))}

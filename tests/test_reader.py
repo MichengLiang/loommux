@@ -84,7 +84,14 @@ def test_times_come_from_the_kernel_stamped_message_headers(translator: Translat
         CellFinished("cell-1", "ok", None, t2)
     ]
     registered = side("m1", {"event": "registered", "name": "w", "msg_id": "w9", "full_output": False})
-    assert translator.iopub(registered | {"header": {"msg_type": "display_data", "date": t1}}) == [WatchStarted("w", "cell-1", False, t1)]
+    stamped = {"header": {"msg_type": "display_data", "date": t1}}
+    assert translator.iopub(registered | stamped) == [WatchStarted("w", "cell-1", False, t1)]
+    # 动了的时刻重拨静默闹钟，监视结束的时刻是它的耗时：都取自那条消息。
+    moved = {sideband.ACTIVITY_MIME: ""}
+    assert translator.iopub(message("display_data", "m1", data=moved, metadata={}) | stamped) == [CellMoved("cell-1", t1)]
+    assert translator.iopub(message("display_data", "w9", data=moved, metadata={}) | stamped) == [WatchMoved("w", t1)]
+    done = side("w9", {"event": "done", "name": "w", "status": "ok", "error": None})
+    assert translator.iopub(done | stamped) == [WatchFinished("w", "ok", None, t1)]
 
 
 def test_an_error_puts_its_traceback_as_it_is_in_the_output_and_its_name_in_the_finish(translator: Translator) -> None:
@@ -112,6 +119,17 @@ def test_a_watch_registers_speaks_and_finishes(translator: Translator) -> None:
     assert translator.iopub(message("display_data", "w1", data={"text/plain": "'done'"}, metadata={})) == [WatchOutput("test", "'done'\n")]
     done = side("w1", {"event": "done", "name": "test", "status": "error", "error": "RuntimeError: boom"})
     assert translator.iopub(done) == [WatchFinished("test", "error", "RuntimeError: boom")]
+    cancelled = side("w1", {"event": "done", "name": "test", "status": "cancelled", "error": None})
+    assert translator.iopub(cancelled) == [WatchFinished("test", "cancelled", None)]
+    # 认不得的控制话什么都不出：kernel 里的 loommux 可能比守护者新。
+    assert translator.iopub(side("w1", {"event": "paused", "name": "test"})) == []
+
+
+def test_an_error_shown_by_a_cell_that_went_on_is_not_how_it_ended(translator: Translator) -> None:
+    # 自己接住异常、调 showtraceback 的一格：回溯是它的输出，成败照回执。
+    translator.iopub(message("error", "m1", ename="ValueError", evalue="x", traceback=["ValueError: x"]))
+    translator.iopub(idle("m1"))
+    assert translator.shell(reply("m1", "ok")) == [CellFinished("cell-1", "ok", None)]
 
 
 @pytest.mark.parametrize("parent", [None, "m1"])
@@ -137,6 +155,10 @@ def test_a_notice_carries_the_conventional_fields_and_ignores_what_breaks_the_co
     junk = {"speaker": 7, "budget": True, "registered": "not a list", "spoke": [1]}
     heard = translator.iopub(message("display_data", None, data=said, metadata={sideband.NOTICE_MIME: junk}))
     assert heard == [Notice("epoch 3")]
+    # 上界是正数：一个 token 也算一个上界，零不算。
+    for budget, kept in ((1, 1), (0, None)):
+        fields = {sideband.NOTICE_MIME: {"budget": budget}}
+        assert translator.iopub(message("display_data", None, data=said, metadata=fields)) == [Notice("epoch 3", budget=kept)]
 
 
 def test_a_watch_registered_outside_any_cell_has_no_ticket(translator: Translator) -> None:

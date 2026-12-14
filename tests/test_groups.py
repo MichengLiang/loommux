@@ -16,6 +16,7 @@ import pytest
 from hypermorph import ObjectHandle, PythonClient, Runtime
 
 import loommux
+from loommux.contract import names
 from loommux.contract.refusals import NoDirectoryError, NoParentError
 from loommux.keeper.daemon_object import Daemon
 from loommux.keeper.supervision import _orphans
@@ -35,6 +36,11 @@ async def _ready(client: PythonClient, identity: str) -> ObjectHandle[Any]:
 
 async def _ends(handle: ObjectHandle[Any]) -> bool:
     return (await loommux.wait(handle, lambda _state: False, timeout=30, silence=30)).reason == "ended"
+
+
+def test_a_number_is_its_parents_number_and_its_own_place_under_it() -> None:
+    assert [names.child_of(None, 7), names.child_of("7", 2), names.child_of("7/2", 1)] == ["7", "7/2", "7/2/1"]
+    assert [names.parent_of(kernel) for kernel in ("7", "7/2", "7/2/1")] == [None, "7", "7/2"]
 
 
 async def test_numbers_go_by_asking_order_are_never_reused_and_children_count_under_their_parent(tmp_path: Path, daemon) -> None:

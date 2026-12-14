@@ -2,6 +2,7 @@
 
 import copy
 import json
+import logging
 import re
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -288,6 +289,25 @@ def test_a_page_draws_each_named_watch_after_the_cell() -> None:
     ]
 
 
+def test_every_output_turned_into_a_prompt_is_logged_with_where_whose_and_how_long(caplog: pytest.LogCaptureFixture) -> None:
+    state = kernel_state(cell_status="ok") | {"output": [ROWS], "watches": {"test": watch("ok", output=ROWS)}}
+    state["cell"]["number"] = 3
+    with caplog.at_level(logging.INFO):
+        repr(waiting.Wakeup("reached", state, ticket="cell-1", watches=("test",)))
+    assert [(record.event, record.fields) for record in caplog.records] == [  # pyright: ignore[reportAttributeAccessIssue]
+        ("page.omitted", {"ticket": "cell-1", "where": where, "tokens": delivery.tokens(ROWS)}) for where in ("In [3]", "watch test")
+    ]
+
+
+def test_a_page_drawn_again_says_whether_it_was_omitted_and_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    # 人翻历史时看的那一页：没有谁醒来，所以不记日志，只把有没有省略交回去。
+    with caplog.at_level(logging.INFO):
+        pages = [waiting.redrawn(timed("running", started=0) | {"output": ["a\n"]}, T0 + timedelta(seconds=7))]
+        pages.append(waiting.redrawn(timed("ok") | {"output": [ROWS]}, T0))
+    assert pages == [(["In [3] · 7.0 s · 还在跑:\na"], False), (["In [3]:\n" + delivery.omitted_cell(ROWS, 3)], True)]
+    assert caplog.records == []
+
+
 def test_a_watch_over_the_limit_is_delivered_as_its_prompt_unless_it_was_registered_for_full_output() -> None:
     state = kernel_state(cell_status="ok") | {"output": []}
     state["watches"] = {"test": watch("error", output=ROWS) | {"error": "RuntimeError: boom"}}
@@ -321,6 +341,15 @@ def test_the_watch_part_is_that_watch_alone() -> None:
     assert part(kernel_state(watches={"test": running})) == running
     other = kernel_state(watches={"test": running, "other": running | {"output": ["chatter"]}})
     assert part(other) == part(kernel_state(watches={"test": running}))
+
+
+def test_the_parts_of_several_named_watches_move_when_any_of_them_does() -> None:
+    # 点名等它们时，静默的闹钟看的是这几个：哪一个有了新输出都重拨，没点名的不算。
+    parts = waiting.watch_parts(("a", "b"))
+    before = kernel_state(watches={"a": watch(), "b": watch(), "c": watch()})
+    for name, moved in (("a", True), ("b", True), ("c", False)):
+        after = before | {"watches": before["watches"] | {name: watch(output="more\n")}}
+        assert (parts(after) != parts(before)) is moved, name
 
 
 def test_a_running_cell_says_it_is_still_running_and_how_long_it_has_been_silent() -> None:
@@ -390,10 +419,22 @@ def test_a_cell_submitted_with_full_output_is_delivered_whole_over_the_limit() -
     assert repr(waiting.Wakeup("reached", state)).splitlines()[1:] == ["row 1"] * 3000
 
 
+def test_a_failed_cell_delivered_whole_by_request_leaves_the_error_to_its_traceback() -> None:
+    # 说了 --full-output 的一格再长也整段交出，回溯看得见，第一行就不写第二遍。
+    state = kernel_state(cell_status="error", full_output=True)
+    state |= {"output": [ROWS], "cell": state["cell"] | {"number": 4, "error": "ZeroDivisionError: division by zero"}}
+    assert repr(waiting.Wakeup("reached", state)).splitlines()[0] == "In [4]:"
+
+
 def test_a_running_cell_over_the_limit_still_shows_its_last_lines() -> None:
     # 还在跑的那一格没有产出可交：最后几行是进度，不换成提示语。
     state = kernel_state() | {"output": [ROWS]}
     assert repr(waiting.Wakeup("timeout", state)).splitlines()[1:] == ["row 1"] * 5
+
+
+def test_each_line_of_progress_is_cut_at_two_hundred_letters() -> None:
+    state = kernel_state() | {"output": ["长" * 200 + "\n" + "长" * 201 + "\n"]}
+    assert repr(waiting.Wakeup("timeout", state)).splitlines()[1:] == ["长" * 200] * 2
 
 
 def test_the_limit_counts_the_letters_a_reader_sees() -> None:
@@ -428,6 +469,7 @@ def test_a_wakeup_shows_the_output_as_the_letters_a_reader_sees() -> None:
 def test_glance_finished_once_the_look_is_done_or_replaced() -> None:
     finished = waiting.glance_finished("look-2")
     look = {"ticket": "look-2", "number": None, "source": "x", "status": "running", "error": None, "full_output": False}
+    assert not finished({"glance": look | {"status": "queued"}})
     assert not finished({"glance": look})
     assert finished({"glance": look | {"status": "ok"}})
     assert finished({"glance": look | {"ticket": "look-3"}})
@@ -539,6 +581,11 @@ def test_the_first_line_carries_how_long_it_took() -> None:
     assert repr(waiting.Wakeup("reached", remote)).splitlines()[0] == "In [3] · 2.0 s:"
 
 
+@pytest.mark.parametrize(("seconds", "written"), [(0.999, "999 ms"), (0.9996, "1.0 s"), (1.0, "1.0 s")])
+def test_milliseconds_are_written_until_they_round_to_a_whole_second(seconds: float, written: str) -> None:
+    assert repr(waiting.Wakeup("reached", timed("ok", started=0, finished=seconds))).splitlines()[0] == f"In [3] · {written}:"
+
+
 def test_a_cell_that_did_not_run_says_why_under_its_ticket() -> None:
     assert repr(waiting.Wakeup("timeout", kernel_state(cell_status="queued"))) == "cell-1 · 排队，还没开始执行"
     assert repr(waiting.Wakeup("reached", kernel_state(cell_status="aborted"))) == "cell-1 · 没有执行，kernel 中止了它"
@@ -550,6 +597,11 @@ def test_a_lost_cell_says_why() -> None:
     assert repr(waiting.Wakeup("reached", timed("lost") | {"status": "idle"})).splitlines()[0] == "In [3] · 丢了：kernel 重启了:"
     recycled = timed("lost") | {"status": "stopping"}
     assert repr(waiting.Wakeup("reached", recycled)).splitlines()[0] == "In [3] · 丢了：kernel 被回收:"
+    # 没能启动时丢的，也写 kernel 的 error；别的状态下 error 是别的事，不当作原因。
+    failed = timed("lost") | {"status": "failed", "error": "systemd-run: boom"}
+    assert repr(waiting.Wakeup("reached", failed)).splitlines()[0] == "In [3] · 丢了：systemd-run: boom:"
+    stopping = recycled | {"error": "进程自己退出了，退出码 3"}
+    assert repr(waiting.Wakeup("reached", stopping)).splitlines()[0] == "In [3] · 丢了：kernel 被回收:"
     # 等的期间被回收：对象结束了，第一行已经说了回收，不再加一遍。
     assert repr(waiting.Wakeup("ended", recycled)).splitlines()[0] == "In [3] · 丢了：kernel 被回收:"
 
@@ -623,8 +675,22 @@ def test_a_watch_does_not_light_before_its_time_nor_where_it_is_already_drawn_no
     # 点名等它的那一页本来就画它；登记它的那一格的那一页刚把它交出去。
     assert "⏰" not in "\n".join(page(andon(later=due), 30, watches=("later",)))
     assert page(andon(1, later=due), 30, ticket="cell-1") == ["In [1]"]
-    # 服务不会成为待处理。
-    assert page(andon(web=due | {"kind": "service", "remind": None}), 30, ticket="cell-2") == ["In [2]"]
+    # 服务不会成为待处理，已经结束的也不会：它的结局由信来说。
+    assert page(andon(web=due | {"kind": "service"}), 30, ticket="cell-2") == ["In [2]"]
+    assert page(andon(done=due | {"status": "cancelled"}), 30, ticket="cell-2") == ["In [2]"]
+
+
+def test_a_watch_lights_from_the_very_moment_it_was_kept_for_and_each_one_has_its_own_lamp() -> None:
+    due = watch(ticket="cell-1") | {"kind": "appointment", "remind": T0 + timedelta(seconds=30), "started": T0}
+    state = andon(a=due, b=due)
+    assert page(state, 29.9, ticket="cell-2") == ["In [2]"]
+    assert page(state, 30, ticket="cell-2") == [
+        "In [2]",
+        "<notice>",
+        "⏰ watch a · 30.0 s · 待处理",
+        "⏰ watch b · 30.0 s · 待处理",
+        "</notice>",
+    ]
 
 
 def test_a_watch_does_not_light_on_the_page_of_the_cell_that_moved_it_nor_once_its_cancel_was_asked_for() -> None:
@@ -662,6 +728,12 @@ def test_a_watch_that_ended_by_itself_is_delivered_once_as_a_letter_on_the_page_
     # 等它的那次调用已经画过它（守护者记着送到了）：同样不送。
     seen = state | {"watches": {"check": state["watches"]["check"] | {"delivered": True}}}
     assert "📬" not in "\n".join(page(seen, 80, ticket="cell-2"))
+
+
+def test_a_letter_over_the_limit_is_delivered_as_the_prompt_of_its_watch() -> None:
+    ended = {"started": T0, "finished": T0 + timedelta(seconds=5), "kind": "appointment", "belongs": "cell-2"}
+    state = andon(check=watch("ok", ticket="cell-1", output=ROWS) | ended)
+    assert page(state, 80, ticket="cell-2")[2:-1] == ["📬 watch check · 5.0 s:", *delivery.omitted_watch(ROWS, "check").splitlines()]
 
 
 def _drawn_twice() -> dict[str, Any]:
@@ -825,6 +897,10 @@ def test_every_twentieth_cell_lists_the_services_still_running() -> None:
         "</notice>",
     ]
     assert page(andon(19, **services), 7200, ticket="cell-19") == ["In [19]"]
+    # 别的监视夹在中间不挡住后面的服务；没有在跑的服务时不写这一行。
+    mixed = {"w": watch(ticket="cell-20"), "web": services["web"]}
+    assert "· 服务｜watch web 跑了 7200.0 s" in page(andon(20, **mixed), 7200, ticket="cell-20")
+    assert page(andon(20, dead=services["dead"]), 7200, ticket="cell-20") == ["In [20]"]
 
 
 def _library(path: Path, rows: list[tuple[int, str, list[Any] | None]]) -> Path:
@@ -1061,7 +1137,8 @@ def test_wait_on_named_watches_wakes_on_the_first_to_end_or_when_there_is_nothin
     assert not settled(kernel_state(cell_status="ok", watches={"test": watch(ticket="cell-0"), "lint": watch()}))
     # 不认登记它的格子：名字下的那一个结束就醒。
     assert settled(kernel_state(cell_status="ok", watches={"test": watch("ok", ticket="cell-0"), "lint": watch()}))
-    # 名字下还没有监视：主壳上的格子还在跑，它也许正要登记；主壳空了就没有可等的。
+    # 名字下还没有监视：主壳上的格子还没开始或还在跑，它也许正要登记；主壳空了就没有可等的。
+    assert not settled(kernel_state(cell_status="queued", watches={"test": watch()}))
     assert not settled(kernel_state(cell_status="running", watches={"test": watch()}))
     assert settled(kernel_state(cell_status="ok", watches={"test": watch()}))
 

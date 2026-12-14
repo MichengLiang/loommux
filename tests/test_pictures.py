@@ -100,6 +100,36 @@ def test_over_the_limit_the_whole_cell_with_its_pictures_becomes_the_notice() ->
     assert [type(block).__name__ for block in whole] == ["str", "Picture", "str"]
 
 
+SHOWN = Picture("image/png", "iVBOR", "<Figure size 640x480 with 1 Axes>")
+ENDED = {"status": "ok", "output": [FIGURE], "error": None, "full_output": False, "ticket": "cell-1"}
+
+
+@pytest.mark.parametrize(
+    ("said", "head"),
+    [
+        ({"slot": "glance"}, "看一眼:"),
+        ({"watches": ("train",)}, "watch train:"),
+        ({"ticket": "cell-0", "entry": ENDED | {"number": 3, "notices": []}}, "In [3] · 之后 In [4] 已交进来:"),
+    ],
+    ids=["look", "named-watch", "recalled-cell"],
+)
+def test_a_picture_is_its_own_block_whatever_the_page_draws(said: dict[str, Any], head: str) -> None:
+    woke = page([])
+    woke.state.update(glance=ENDED, glance_output=[FIGURE], watches={"train": ENDED})
+    assert Wakeup("reached", woke.state, **said).blocks() == [head, SHOWN]
+
+
+def test_a_picture_in_a_letter_stands_inside_the_envelope_as_its_own_block() -> None:
+    woke = page(["done\n"])
+    woke.state["watches"]["train"] = ENDED | {"belongs": "cell-1"}
+    assert woke.blocks() == ["In [4]:\ndone\n<notice>\n📬 watch train:", SHOWN, "</notice>"]
+
+
+def test_a_display_without_a_bitmap_joins_the_words_around_it() -> None:
+    bare = Display(data={"text/plain": "<Table>"})
+    assert segments.blocks(["a\n", bare, "b\n"]) == ["a\n<Table>\nb\n"]
+
+
 def test_a_notice_without_pictures_reads_as_before() -> None:
     text = "row 1\n" * 3000
     assert delivery.omitted_cell(delivery.visible(text), 4).splitlines()[-1] == (

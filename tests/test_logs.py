@@ -7,6 +7,7 @@ loommux 的事件同一个格式、只出一遍（:doc:`/explanation/logs`）。
 import ast
 import asyncio
 import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -149,6 +150,67 @@ def test_a_mapping_value_is_one_pair_of_compact_json(caplog: pytest.LogCaptureFi
     assert line.endswith('group=undeclared filter={"idle_minutes":1,"away_minutes":null}'), line
 
 
+def test_a_value_that_would_break_the_pairs_apart_is_quoted(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        logs.event(logging.getLogger("loommux.test"), "kernel.created", cwd="", description="a=b", parent={"在": Path("/w")})
+    line = logs.TerminalFormatter("守护者").format(_record(caplog))
+    assert line.endswith('申请  cwd="" description="a=b" parent={"在":"/w"}'), line
+
+
+def test_the_terminal_lines_up_by_the_width_a_reader_sees() -> None:
+    # 汉字占两格：进程名是“守护者”还是 kernel 7，事件名都从同一列起。时间是写下它的那一刻。
+    record = logging.makeLogRecord({"name": "x", "levelname": "INFO", "msg": "一句话", "event": "daemon.stopping", "fields": {}})
+    record.created, record.msecs = datetime(2026, 12, 2, 15, 4, 5).timestamp(), 7.0  # noqa: DTZ001 - 终端上印的是本地时间
+    assert logs.TerminalFormatter("守护者").format(record) == "15:04:05.007 INFO    守护者      daemon.stopping     一句话"
+    assert logs.TerminalFormatter("kernel 7").format(record) == "15:04:05.007 INFO    kernel 7    daemon.stopping     一句话"
+    # 比那一列还长的名字，后面仍隔着一个空格。
+    record.event = "kernel.boundary_missing"
+    assert logs.TerminalFormatter("kernel 12/34/56").format(record).endswith("kernel 12/34/56 kernel.boundary_missing 一句话")
+
+
+def test_where_it_happens_comes_first_and_is_taken_from_the_context(caplog: pytest.LogCaptureFixture) -> None:
+    # 哪台、第几次拉起、走哪扇门由上下文带着，写的地方不手传；依赖库在这里说的话也带上。
+    def work() -> None:
+        logs.KERNEL.set("7")
+        logs.LAUNCH.set(2)
+        logs.DOOR.set("mcp")
+        logs.event(logging.getLogger("loommux.test"), "cell.submitted", ticket="cell-1")
+        logging.getLogger("hypermorph").warning("库说的话")
+
+    with caplog.at_level(logging.INFO), caplog.filtering(logs.Context()):
+        contextvars.copy_context().run(work)
+        logs.event(logging.getLogger("loommux.test"), "kernel.launched", pid=1, launch=3, kernel="8")
+    ours, library, named = caplog.records
+    assert list(ours.fields.items()) == [("kernel", "7"), ("launch", 2), ("door", "mcp"), ("ticket", "cell-1")]  # pyright: ignore[reportAttributeAccessIssue]
+    # 记录要经过几个出口，后一个出口可能在别的上下文里：第一次带上的不改。自己的事件已经有字段，不再带一份。
+    logs.Context().filter(library)
+    assert logs.TerminalFormatter("守护者").format(library).endswith("库说的话  logger=hypermorph kernel=7 launch=2 door=mcp")
+    assert not hasattr(ours, "context")
+    assert list(named.fields) == ["kernel", "launch", "pid"]  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def test_a_record_points_at_the_line_that_wrote_it(caplog: pytest.LogCaptureFixture) -> None:
+    # 不是 contract/logs.py 里的那一行：照出处去找的人要看的是写它的地方。
+    with caplog.at_level(logging.INFO):
+        logs.event(logging.getLogger("loommux.test"), "daemon.stopping")
+    record = _record(caplog)
+    assert (Path(record.pathname), record.funcName) == (Path(__file__), "test_a_record_points_at_the_line_that_wrote_it")
+
+
+def test_the_file_says_which_daemon_wrote_it_and_how_many_were_dropped() -> None:
+    record = _record_for("交到了")
+    record.dropped = 2
+    record.fields, record.event = {"cwd": Path("/工作")}, "kernel.created"
+    line = logs.JsonFormatter("守护者", daemon="2026-12-02T15:04:05").format(record)
+    assert '"/工作"' in line, line
+    written = json.loads(line)
+    assert (written["daemon"], written["dropped"]) == ("2026-12-02T15:04:05", 2)
+    assert logs.record_from_json(line, "kernel 7").dropped == 2  # pyright: ignore[reportAttributeAccessIssue]
+    # 没有丢的不写这一项，读回来是零。
+    plain = logs.JsonFormatter("守护者").format(_record_for("一条"))
+    assert "dropped" not in json.loads(plain) and logs.record_from_json(plain, "kernel 7").dropped == 0  # pyright: ignore[reportAttributeAccessIssue]
+
+
 def test_a_name_missing_from_the_catalog_is_written_not_raised(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO):
         logs.event(logging.getLogger("loommux.test"), "kernel.vanished", kernel="7")
@@ -234,6 +296,8 @@ def test_a_line_that_does_not_parse_is_kept_as_it_is() -> None:
     back = logs.record_from_json('{"time": "2026-12-02T15:', "kernel 7")
     line = logs.TerminalFormatter("守护者").format(back)
     assert re.search(r'WARNING kernel 7\s+log\s+\{"time": "2026-12-02T15:  logger=loommux$', line), line
+    # 当作警告交给各个出口，时刻是读到它的此刻。
+    assert back.levelno == logging.WARNING and 0 <= back.msecs < 1000
 
 
 def _pipe_handler() -> tuple[int, int, logging.Handler]:

@@ -96,6 +96,7 @@
    just t         # 改代码中：单元层，串行，几秒，一条超过一秒就红；just t tests/test_look.py 跑这些路径里的全部测试，8 个 worker
    just test      # 全部测试，8 个 worker，不量覆盖率；参数原样交给 pytest
    just stress    # 偶发时、改了并发与收尾的代码时：只给两个核跑全量
+   just mutate    # 怀疑测试不管用时、大批搬动测试的前后：往纯逻辑里埋错，列出没有一条测试认得出的；给名字只埋那几块，just mutate keeper.selection
    just check     # 门禁：docparts check（代码、测试、地图、文章、文章里的例子、源码包；输入没变时只报一行）
                   # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、副本的离线核对、起真守护进程的浏览器冒烟
    just map       # 改了源码以后重算 docs/map.rst
