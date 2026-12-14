@@ -56,7 +56,7 @@ class Hosted:
 
     @property
     def mcp(self) -> str:
-        """MCP 门的地址（``daemon(door=True, mcp=True)``）。"""
+        """MCP 门的地址（``daemon(mcp=True)``）。"""
 
         return f"{self.url}/mcp/"
 
@@ -65,13 +65,13 @@ class Hosted:
 async def hosted(cwd: Path, *, door: bool = False, mcp: bool = False, **options: Any) -> AsyncIterator[Hosted]:
     """起一个守护者；``options`` 原样交给 :func:`loommux.daemon`（开机文件、看板的间隔……）。
 
-    ``door`` 为真时先开门（``create_app``），把门的地址交给守护者：kernel 里的 ``Kernels`` 要连回它；``mcp`` 为真时门上另挂着 MCP 门。
+    ``door`` 为真时先开门（``create_app``），把门的地址交给守护者：kernel 里的 ``Kernels`` 要连回它。``mcp`` 为真时也开门，门上另挂着 MCP 门。
     守护者先退、门后关，与 ``loommux serve`` 一样。
     """
 
     async with Runtime() as runtime, AsyncExitStack() as stack:
         url = None
-        if door:
+        if door or mcp:
             options["mcp"] = loommux.McpDoor() if mcp else None
             app = loommux.create_app(runtime, browser=cwd / "unbuilt", mcp=options["mcp"])
             url = options["url"] = await stack.enter_async_context(doors.serving(runtime, app))

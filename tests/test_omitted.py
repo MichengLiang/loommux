@@ -9,7 +9,6 @@
 import re
 
 import pytest
-from becoming import becomes
 from cells import ran
 
 import loommux
@@ -81,8 +80,6 @@ async def test_a_watch_replaced_under_its_name_says_so_instead_of_reading_the_ne
         build = await hosted.kernel()
         first = "async def say(word):\n    print(word)\nold = watches.start('w', say('old'));"
         await ran(build, first, watches=("w",))
-        # cell 在监视结束时就醒（wait -n），登记它的那一格可能还差一点收尾：等它空闲再交下一格。
-        await becomes(build, loommux.is_idle)
         await ran(build, "watches.start('w', say('new'));", watches=("w",))
         # 在看一眼里读：再交一格，结束的 w 可能随之退场（它在那一格里结束时）；看一眼不交格子。
         woke = await loommux.look(

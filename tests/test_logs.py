@@ -647,7 +647,7 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(idle_ke
 @pytest.mark.integration
 async def test_the_doors_say_which_door_and_what_they_refused_themselves(daemon: Any, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
-    async with daemon(door=True, mcp=True) as hosted:
+    async with daemon(mcp=True) as hosted:
         await hosted.kernel()
         caplog.clear()
         async with hosted.http() as http:
@@ -701,7 +701,7 @@ async def test_the_mcp_door_writes_who_opened_a_session_and_who_tried_another_pr
 
     caplog.set_level(logging.INFO)
     headers = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
-    async with daemon(door=True, mcp=True) as hosted, hosted.http(headers=headers) as http:
+    async with daemon(mcp=True) as hosted, hosted.http(headers=headers) as http:
         mcp = hosted.mcp
         # 同一个进程里的两个客户端各是各的；一个工具都没调也记得到。
         named = [Implementation(name=name, version=version) for name, version in (("first", "1.0"), ("second", "2.0"))]
