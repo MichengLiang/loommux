@@ -87,3 +87,10 @@ def test_a_watch_prompt_reads_the_watch_itself_and_says_how_to_register_it_for_f
         '如果不确定要不要全读：先在看一眼里用 Python 找位置，例如 (await watches["test"].output()).splitlines()[-40:]，再读需要的那一段。',
         '如果事先就知道要完整读：登记时写 watches.start("test", …, full_output=True)。',
     ]
+
+
+def test_a_notice_without_pictures_reads_as_before() -> None:
+    text = "row 1\n" * 3000
+    assert delivery.omitted_cell(delivery.visible(text), 4).splitlines()[-1] == (
+        "如果事先就知道要完整读：交格子时第一行写 %%loommux --full-output。"
+    )

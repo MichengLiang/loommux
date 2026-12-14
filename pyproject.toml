@@ -317,10 +317,10 @@ pytest_add_cli_args = [
     "--ignore=tests/test_distribution.py",
     "--ignore=tests/test_story.py",
     # 这两条扫源码里写日志的那些行，在这里扫到的是埋好错的源码。
-    "--deselect=tests/test_logs.py::test_every_event_written_in_the_source_is_in_the_catalog_with_its_fields",
-    "--deselect=tests/test_logs.py::test_the_reasons_for_no_lifeline_are_exactly_the_ones_written_or_handed_back",
+    "--deselect=tests/contract/test_logs.py::test_every_event_written_in_the_source_is_in_the_catalog_with_its_fields",
+    "--deselect=tests/contract/test_logs.py::test_the_reasons_for_no_lifeline_are_exactly_the_ones_written_or_handed_back",
     # mutmut 给每个函数套一层自己的函数，记录的出处在那里总是指错。
-    "--deselect=tests/test_logs.py::test_a_record_points_at_the_line_that_wrote_it",
+    "--deselect=tests/contract/test_logs.py::test_a_record_points_at_the_line_that_wrote_it",
 ]
 
 # ========================================

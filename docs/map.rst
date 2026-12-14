@@ -27,14 +27,14 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, cells.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_heredoc.py, test_history_command.py, test_history_outputs.py, test_history_page.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_pictures.py, test_readings.py, test_reaping.py, test_relay.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
+   :R: ← tools.py, test_segments.py, cells.py, keepers.py, test_cell_watches.py, test_cli.py, test_door.py, test_entry.py, test_environment.py, test_groups.py, test_heredoc.py, test_history_command.py, test_history_outputs.py, test_history_page.py, test_interrupt.py, test_isolation.py, test_kernels.py, test_life_history.py, test_lifeline.py, tests/test_logs.py, test_look.py, test_mcp.py, test_notices.py, test_omitted.py, test_organization.py, test_outputs.py, test_pager.py, test_readings.py, test_reaping.py, test_relay.py, test_reply.py, test_supervision.py, test_verbatim.py, test_watches.py, test_workbench.py
    :S: ``-``
 
 ``serving.py`` [M]
    :F: ``loommux serve``：守护进程的入口。
    :A: configure_logging, serve, parser, main
    :R: → config.py, contract/logs.py, app.py, door.py, application.py, daemon_object.py, selection.py, platforms/keeper.py
-   :R: ← cli.py, test_cli.py, test_logs.py
+   :R: ← cli.py, test_cli.py, tests/test_logs.py
    :S: ``-``
 
 ``cli.py`` [M]
@@ -57,7 +57,7 @@
    :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
    :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
    :R: → ``-``
-   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, readings.py, recycling.py, supervision.py, page.py, relay.py, waiting.py, serving.py, test_logs.py, test_relay.py
+   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, readings.py, recycling.py, supervision.py, page.py, relay.py, waiting.py, serving.py, contract/test_logs.py, tests/test_logs.py, test_relay.py
    :S: ``-``
 
 ``names.py`` [T]
@@ -71,56 +71,56 @@
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
    :A: CellRunning, CellOutput, CellFinished, CellMoved, WatchStarted, WatchOutput, WatchMoved, WatchFinished, WatchReminded, WatchCancelling, Notice, WorkingDirectory
    :R: → segments.py
-   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, puppets.py, test_board.py, test_history_command.py, test_kernel.py, test_logs.py, test_reader.py, test_recycling.py, test_waiting.py
+   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_translator.py, puppets.py, test_board.py, test_history_command.py, test_kernel.py, tests/test_logs.py, test_recycling.py, test_waiting.py
    :S: ``-``
 
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
    :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, LetterTooLongError, OperatedSinceError
    :R: → ``-``
-   :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_groups.py, test_kernel.py, test_logs.py, test_recycling.py, test_selection.py
+   :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_refusals.py, test_groups.py, test_kernel.py, test_recycling.py, test_selection.py
    :S: ``-``
 
 ``segments.py`` [S]
    :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
    :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
    :R: → ``-``
-   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_history_page.py, test_kernel.py, test_pictures.py, test_reader.py
+   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_segments.py, test_translator.py, test_history_page.py, test_kernel.py, test_pictures.py
    :S: ``-``
 
 ``delivery.py`` [S]
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
    :R: → ``-``
-   :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, test_kernel.py, test_logs.py, test_pictures.py, test_waiting.py
+   :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, test_kernel.py, tests/test_logs.py, test_waiting.py
    :S: ``-``
 
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, SaidTwiceError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
    :R: → names.py
-   :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, test_header.py, test_logs.py
+   :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, contract/test_header.py, test_cli.py, tests/test_logs.py
    :S: ``-``
 
 ``contract/sideband.py`` [T]
    :F: 旁路消息与环境的话在消息里的样子：kernel 里发、读者读，两边照这一份。
    :A: MIME, NOTICE_MIME, ACTIVITY_MIME, NoticeFields, Registered, Done, Remind, Cancelling, payload_in, notice_in, notice_fields
    :R: → ``-``
-   :R: ← translator.py, in_kernel/sideband.py, relay.py, test_reader.py, test_relay.py
+   :R: ← translator.py, in_kernel/sideband.py, relay.py, test_translator.py, test_relay.py
    :S: ``-``
 
 ``config.py`` [M]
    :F: 起守护进程的人在哪里说话：往上找最近的 ``.loommux/``（:doc:`/explanation/config`）。
    :A: DIRECTORY, LEVELS, ConfigError, Settings, SETTINGS, address, reachable, URL, find, locate, load, startup_files, log_file, render, init
    :R: → ``-``
-   :R: ← cli.py, serving.py, test_cli.py, test_config.py
+   :R: ← cli.py, serving.py, test_config.py, test_cli.py
    :S: ``-``
 
 ``translator.py`` [S]
    :F: 把 Jupyter 消息译成事件：守护者的读者与 kernel 里的记录器用同一份翻译，两边的输出因此是同一份。
    :A: Translator
    :R: → segments.py, contract/sideband.py, events.py
-   :R: ← history.py, reader.py, supervision.py, test_reader.py
+   :R: ← history.py, reader.py, supervision.py, test_translator.py
    :S: ``-``
 
 ``callbacks.py`` [T]
@@ -143,7 +143,7 @@
    :F: 按住：一位参与者一直在场的那一段，向在场簿成对投“来了一位”“走了一位”。
    :A: ``-``
    :R: → contract/logs.py, names.py, presence.py
-   :R: ← app.py, sessions.py, test_logs.py, test_presence.py
+   :R: ← app.py, sessions.py, tests/test_logs.py, test_presence.py
    :S: ``-``
 
 ``lookup.py`` [T]
@@ -203,7 +203,7 @@
    :F: kernel 里：化掉格子头，并在写错时说出怎样写（语法在 :mod:`loommux.contract.header`）。
    :A: dissolve, load_ipython_extension
    :R: → contract/header.py
-   :R: ← test_header.py, test_heredoc.py
+   :R: ← tests/test_header.py, test_heredoc.py
    :S: ``-``
 
 ``interrupt.py`` [T]
@@ -231,7 +231,7 @@
    :F: kernel 里：loommux 自己的记录写成 JSON 一行，经守护者给的专用管道汇进守护者那一条流。
    :A: OWN, load_ipython_extension
    :R: → contract/logs.py, names.py, platforms/in_kernel.py
-   :R: ← test_logs.py
+   :R: ← tests/test_logs.py
    :S: ``-``
 
 ``reply.py`` [S]
@@ -586,7 +586,7 @@
 
 ## tests
 
-``conftest.py`` [T]
+``tests/conftest.py`` [T]
    :F: 全部测试共用的配置：守卫、后端与托管守护者的夹具。
    :A: ``-``
    :R: → ``-``
@@ -611,20 +611,6 @@
    :F: 命令行（:ref:`命令行`）：一位信使，每次调用一个请求。
    :A: ``-``
    :R: → loommux/, cli.py, serving.py, config.py, contract/header.py, names.py, waiting.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_config.py`` [S]
-   :F: 配置目录：往上找最近的 ``.loommux/``，普通名字就是设置，写错不启动；``init`` 写出的示例出自同一份声明。
-   :A: ``-``
-   :R: → config.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_delivery.py`` [T]
-   :F: 交付规则：看得见的字、o200k 的 token 数与上界、提示语（:ref:`醒来那一页`）。
-   :A: ``-``
-   :R: → delivery.py
    :R: ← ``-``
    :S: ``-``
 
@@ -663,10 +649,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_header.py`` [S]
+``tests/test_header.py`` [T]
    :F: 格子头：语法、kernel 里的转换（:ref:`loommux 规格::格子头`）。
    :A: ``-``
-   :R: → contract/header.py, in_kernel/header.py
+   :R: → in_kernel/header.py
    :R: ← ``-``
    :S: ``-``
 
@@ -740,10 +726,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_logs.py`` [L]
+``tests/test_logs.py`` [L]
    :F: 日志：事件只有目录里的一份说法，一条记录两种写法，没有调用方的崩溃不悄悄消失。
    :A: ``-``
-   :R: → loommux/, serving.py, delivery.py, contract/header.py, contract/logs.py, refusals.py, events.py, attendance.py, in_kernel/logs.py
+   :R: → loommux/, serving.py, delivery.py, contract/header.py, contract/logs.py, events.py, attendance.py, in_kernel/logs.py
    :R: ← ``-``
    :S: ``-``
 
@@ -806,7 +792,7 @@
 ``test_pictures.py`` [S]
    :F: 一格的输出是一串分段：并进的规则、终端与按块的两种取法、醒来那一页的两种样子。
    :A: ``-``
-   :R: → loommux/, delivery.py, segments.py, page.py
+   :R: → segments.py, page.py
    :R: ← ``-``
    :S: ``-``
 
@@ -821,13 +807,6 @@
    :F: 在场簿（:ref:`在场：有人一直踩，就别收`）：结束了的 kernel 的声明随之删去，新申请的号从没声明开始。
    :A: ``-``
    :R: → names.py, attendance.py, sessions.py, application.py, hosts.py, kernel.py, presence.py
-   :R: ← ``-``
-   :S: ``-``
-
-``test_reader.py`` [M]
-   :F: 读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`、:ref:`存：一串分段`）。
-   :A: ``-``
-   :R: → contract/sideband.py, events.py, segments.py, translator.py
    :R: ← ``-``
    :S: ``-``
 
@@ -929,6 +908,64 @@
    :R: ← ``-``
    :S: ``-``
 
+## tests/contract
+
+``contract/conftest.py`` [T]
+   :F: 约定这一家（``src/loommux/contract``）：两边照着说话的那些字。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``test_config.py`` [S]
+   :F: 配置目录：往上找最近的 ``.loommux/``，普通名字就是设置，写错不启动；``init`` 写出的示例出自同一份声明。
+   :A: ``-``
+   :R: → config.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_delivery.py`` [T]
+   :F: 交付规则：看得见的字、o200k 的 token 数与上界、提示语（:ref:`醒来那一页`）。
+   :A: ``-``
+   :R: → delivery.py
+   :R: ← ``-``
+   :S: ``-``
+
+``contract/test_header.py`` [T]
+   :F: 格子头的语法：哪些说法、写错了说在哪里、各个读者收哪几个（:ref:`loommux 规格::格子头`）。
+   :A: ``-``
+   :R: → contract/header.py
+   :R: ← ``-``
+   :S: ``-``
+
+``contract/test_logs.py`` [M]
+   :F: 日志的约定：事件只有目录里的一份说法，一条记录两种写法，读回来还是同一条（:doc:`/explanation/logs`）。
+   :A: ``-``
+   :R: → contract/logs.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_refusals.py`` [T]
+   :F: 拒收的话：守卫说的原话认得回它的代码，日志照代码记（:doc:`/explanation/logs`）。
+   :A: ``-``
+   :R: → refusals.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_segments.py`` [T]
+   :F: 一格的输出是一串分段：并进的规则，终端与按块的两种取法（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
+   :A: ``-``
+   :R: → loommux/, segments.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_translator.py`` [M]
+   :F: 读者的翻译：拿消息字典直接喂 Translator，核对译出的事件（:ref:`读者的翻译`、:ref:`存：一串分段`）。
+   :A: ``-``
+   :R: → contract/sideband.py, events.py, segments.py, translator.py
+   :R: ← ``-``
+   :S: ``-``
+
 ## tests/platforms/macos
 
 ``processes.py`` [T]
@@ -1011,7 +1048,7 @@
    :S: ``-``
 
 ``logbook.py`` [T]
-   :F: ``caplog`` 里 loommux 自己的事件：记录上的 ``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状。
+   :F: 日志的记录：``caplog`` 里 loommux 自己的事件（``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状），或当场造一条。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``

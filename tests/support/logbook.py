@@ -1,4 +1,4 @@
-"""``caplog`` 里 loommux 自己的事件：记录上的 ``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状。"""
+"""日志的记录：``caplog`` 里 loommux 自己的事件（``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状），或当场造一条。"""
 
 import logging
 from typing import Any
@@ -16,3 +16,9 @@ def written(caplog: pytest.LogCaptureFixture, *names: str) -> list[tuple[str, di
     """同 :func:`records`，每条只留名字与字段。"""
 
     return [(record.event, record.fields) for record in records(caplog, *names)]  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def made(message: str) -> logging.LogRecord:
+    """一条不经 logger 的记录：验写法与管道的测试只要它的字。"""
+
+    return logging.makeLogRecord({"name": "loommux.test", "levelno": logging.INFO, "levelname": "INFO", "msg": message})

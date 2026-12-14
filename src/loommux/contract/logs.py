@@ -146,7 +146,7 @@ CATALOG: dict[str, Event] = {
             WARNING,
             "没有守夜人：守护者不在时这一生没有人收",
             ("why",),
-            # no_daemon：不知道守护者的进程号；其余是各平台的 guard_life 交回的原因（tests/test_logs.py 核对两边一致）。
+            # no_daemon：不知道守护者的进程号；其余是各平台的 guard_life 交回的原因（tests/contract/test_logs.py 核对两边一致）。
             # not_own_scope（Linux）：kernel 不在它自己的 scope 里，写 cgroup.kill 会收错；not_own_group（macOS）：kernel 不是它自己
             # 进程组的组长，对这个组发 SIGKILL 会收错。
             {"why": ("no_daemon", "not_own_scope", "not_own_group")},
