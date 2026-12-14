@@ -36,6 +36,7 @@ def _untouched_by_sigint(pid: int) -> bool:
 
 # 监视等前台那一格开始执行才起子进程：执行格子时 kernel 换上的是 Python 处理函数，子进程 exec 以后复位为默认，
 # 收到 SIGINT 就退出。两格之间起的子进程继承了“忽略”，整组的 SIGINT 也打不死它，测不出区别。
+# remind：登记它的那一格此刻不等它，它要到测试结束才收（loommux#044）。
 _WATCH_SPAWNS_DURING_THE_CELL = """
 import anyio
 spawn_now, spawned = anyio.Event(), []
@@ -44,7 +45,7 @@ async def helper():
     async with await anyio.open_process(['sleep', '600']) as process:
         spawned.append(process.pid)
         return await process.wait()
-watches.start('helper', helper())
+watches.start('helper', helper(), remind=600)
 """
 
 
@@ -52,7 +53,8 @@ async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_sta
     child: int | None = None
     try:
         async with idle_kernel() as build:
-            assert (await loommux.cell(build, _WATCH_SPAWNS_DURING_THE_CELL)).state["cell"]["status"] == "ok"
+            registered = await loommux.cell(build, _WATCH_SPAWNS_DURING_THE_CELL)
+            assert (registered.reason, registered.state["cell"]["status"]) == ("reached", "ok"), registered
             ticket = await _running(
                 build,
                 "spawn_now.set()\nwhile not spawned:\n    await anyio.sleep(0.01)\nprint(spawned[0])\nawait anyio.sleep_forever()",

@@ -51,8 +51,9 @@ async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(i
     never = gate("never")
     body = "\n".join(f"    {line}" for line in never.awaits.splitlines())
     async with idle_kernel() as build:
-        registered = await loommux.cell(build, f"async def job():\n{body}\nwatches.start('w', job())", timeout=20)
-        assert registered.state["cell"]["status"] == "ok", registered
+        # remind：此刻不等它。登记的那一格会等普通监视，这个监视有意不结束，那一格就要等满闹钟才回来（loommux#044）。
+        registered = await loommux.cell(build, f"async def job():\n{body}\nwatches.start('w', job(), remind=600)", timeout=20)
+        assert (registered.reason, registered.state["cell"]["status"]) == ("reached", "ok"), registered
         woken: list[loommux.Wakeup] = []
 
         async def waits() -> None:
@@ -73,8 +74,9 @@ async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_t
     # 前台忙着时，看一眼是唯一能去取消监视的地方；它在子壳的线程里跑，监视在主线程的事件循环上（loommux#010）。
     # 监视等 sleep_forever，不用闸门：闸门每 10 毫秒叫醒一次主循环，取消就搭了它的便车。取消以后也不再交格子。
     async with idle_kernel() as build:
-        registered = await loommux.cell(build, "import anyio\nwatches.start('w', anyio.sleep_forever());", timeout=20)
-        assert registered.state["cell"]["status"] == "ok", registered
+        # remind：此刻不等它（loommux#044）。
+        registered = await loommux.cell(build, "import anyio\nwatches.start('w', anyio.sleep_forever(), remind=600);", timeout=20)
+        assert (registered.reason, registered.state["cell"]["status"]) == ("reached", "ok"), registered
         looked = await loommux.look(build, "watches['w'].cancel()", timeout=20)
         assert looked.state["glance"]["status"] == "ok", looked
         woke = await loommux.wait(build, watches=["w"], timeout=20, silence=20)
@@ -120,8 +122,9 @@ async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_clos
         "print([str(w.message) for w in caught if 'never awaited' in str(w.message)])"
     )
     async with idle_kernel() as build:
-        first = await loommux.cell(build, f"async def job():\n{body}\nwatches.start('w', job())", timeout=20)
-        assert first.state["cell"]["status"] == "ok", first
+        # remind：此刻不等它（loommux#044）。
+        first = await loommux.cell(build, f"async def job():\n{body}\nwatches.start('w', job(), remind=600)", timeout=20)
+        assert (first.reason, first.state["cell"]["status"]) == ("reached", "ok"), first
         try:
             refused = await loommux.cell(build, again, timeout=20)
             assert refused.state["cell"]["status"] == "ok", refused
