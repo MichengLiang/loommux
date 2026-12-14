@@ -6,7 +6,14 @@
 import pytest
 from states import kernel_state, watch
 
+from loommux.contract import segments
 from loommux.observer import conditions
+
+
+def test_a_condition_reads_the_output_as_the_terminal_shows_it() -> None:
+    figure = segments.Display(data={"image/png": "iVBOR", "text/plain": "<Figure>"})
+    parts: list[segments.Segment] = ["epoch 1\n", figure, "done\n"]
+    assert conditions.as_text(parts) == segments.terminal(parts) == "epoch 1\n<Figure>\ndone\n"
 
 
 def test_is_idle() -> None:

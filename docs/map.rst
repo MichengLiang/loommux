@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, test_cli.py, test_serving.py, test_segments.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_organization.py, cells.py, keepers.py
+   :R: ← tools.py, test_cli.py, test_serving.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_organization.py, cells.py, keepers.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -85,7 +85,7 @@
    :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
    :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
    :R: → ``-``
-   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_segments.py, test_translator.py, test_history_page.py, test_slots.py, test_pictures.py
+   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_segments.py, test_translator.py, test_history_page.py, test_slots.py, test_conditions.py, test_pictures.py
    :S: ``-``
 
 ``delivery.py`` [S]
@@ -663,7 +663,7 @@
 ``test_segments.py`` [T]
    :F: 一格的输出是一串分段：并进的规则，终端与按块的两种取法（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
    :A: ``-``
-   :R: → loommux/, segments.py
+   :R: → segments.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1016,7 +1016,7 @@
 ``test_conditions.py`` [S]
    :F: 唤醒的条件：什么算等到了，哪一部分算动静。都是状态的纯函数（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
-   :R: → conditions.py
+   :R: → segments.py, conditions.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1131,6 +1131,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``test_homes.py`` [M]
+   :F: 放错了当场说（:ref:`放错了当场说`）：在一个假的小项目里扮几种新人，看 ``homes`` 说什么、不说什么。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ``test_organization.py`` [S]
    :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
    :A: ``-``
@@ -1228,6 +1235,13 @@
 
 ``histories.py`` [T]
    :F: 这一生的历史库：照 IPython 的表写一个，或等 kernel 里的记录线程写下一格（:ref:`这一生的历史`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+``homes.py`` [M]
+   :F: 放错了当场说：一条测试有没有住处，住对了没有，带来的辅助是不是第二份（:ref:`放错了当场说`）。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``

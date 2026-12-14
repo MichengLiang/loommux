@@ -1,6 +1,5 @@
 """一格的输出是一串分段：并进的规则，终端与按块的两种取法（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。"""
 
-import loommux
 from loommux.contract import segments
 from loommux.contract.segments import Display, Picture
 
@@ -36,7 +35,6 @@ def test_the_terminal_writes_each_picture_as_its_text_and_blocks_split_only_wher
     assert segments.terminal([bare]) == "<image/webp>\n"
     assert segments.blocks([bare]) == [Picture("image/webp", "UklG", "<image/webp>")]
     assert segments.pictures(parts) == 2
-    assert loommux.as_text(parts) == segments.terminal(parts)
 
 
 def test_a_display_without_a_bitmap_joins_the_words_around_it() -> None:
