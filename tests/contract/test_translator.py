@@ -67,6 +67,12 @@ def test_a_cell_finishes_when_idle_and_then_the_reply_arrive(translator: Transla
     assert translator.shell(reply("m1", "ok")) == [CellFinished("cell-1", "ok", None)]
 
 
+def test_a_cell_the_kernel_aborted_finishes_without_having_run(translator: Translator) -> None:
+    # 前一格出错时 kernel 丢掉排着的：只有回执与 idle，没有开始执行，也没有错误。
+    assert translator.shell(reply("m1", "aborted")) == []
+    assert translator.iopub(idle("m1")) == [CellFinished("cell-1", "aborted", None)]
+
+
 def test_a_cell_finishes_once(translator: Translator) -> None:
     translator.shell(reply("m1", "ok"))
     translator.iopub(idle("m1"))

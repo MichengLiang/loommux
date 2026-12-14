@@ -91,6 +91,15 @@
 把它守的那一行源码改坏，再跑，看它变红，红的理由正是这条约定；再改回来。没有红过的测试，还不知道它认不认得出错。改的是 ``contract``、
 ``keeper/selection.py``、``observer/conditions.py`` 或 ``observer/page.py`` 时，``just mutate keeper.selection`` 这样的一句替你逐处改坏，列出没有人认得出的。
 
+守的是 ``src/loommux/in_kernel/`` 时，在副本里改坏：日常的守护者新开一台 kernel，读的就是这棵树，改坏的那几秒里，别人的 kernel 会带着它出生。
+
+.. code-block:: sh
+
+   mkdir -p tmp/broken
+   git ls-files -co --exclude-standard src tests pyproject.toml | tar c -T - | tar x -C tmp/broken
+   cd tmp/broken                                    # 改坏这里的 src/，再跑；看完删掉 tmp/broken
+   PYTHONPATH=$PWD/src ../../../../.venv/bin/python -m pytest tests/in_kernel/test_watches.py
+
 提交前跑 ``just check``。
 
 ## 红了怎么办

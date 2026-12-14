@@ -181,9 +181,9 @@ loommux 站在几件工作区的工具上。各自的用法只在它们自己的
    * - 活对象、Runtime、客户端、门与 MCP 投影：loommux 站在它上面
      - ``/home/t103o/workbench/playground/Hypermorph/docs/reading.txt``
      - Hypermorph
-   * - 一次工作的桌面、受检提交、分身与伙伴
-     - ``/home/t103o/workbench/.aktant/hora/docs/reading.txt``
-     - hora
+   * - 一次工作的桌子、提交并勾选、分身与伙伴
+     - ``/home/t103o/workbench/.aktant/agora/docs/reading.txt``
+     - agora
 
 ## 用图查交叉信息
 

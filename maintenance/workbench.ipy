@@ -1,6 +1,6 @@
 # loommux 的工作台配方：在 IPython kernel 里重建在这个项目上干活要用的名字。
 # kernel 新开或重启以后 %run /home/t103o/workbench/projects/loommux/maintenance/workbench.ipy。
-# 这里只写怎样重建，不存状态：桌面由 hora.desk(project, 身份) 从备份取回。交接时句柄改了名、多订阅了一个上游，就顺手写进来。
+# 这里只写怎样重建，不存状态：桌子用 await agora.desk(project, 名字) 取回。交接时句柄改了名、多订阅了一个上游，就顺手写进来。
 import os
 from pathlib import Path
 from plumbum import local
@@ -8,18 +8,17 @@ from plumbum import local
 kw = Path("/home/t103o/workbench/projects/loommux")
 project = str(kw)
 # loommux 是 workbench 工作区的成员，共享环境里 import 得到它；可在这里干活的主 kernel 不 import 它：活对象由已经
-# 加载的类组成，改过的模块重载进来就对不上（hora 的“一台电脑，两个人坐”）。试改过的代码走子 kernel 或新进程（just check、
+# 加载的类组成，改过的模块重载进来就对不上（agora 的“与分身同坐一台电脑”）。试改过的代码走子 kernel 或新进程（just check、
 # just story），结论交给新进程。
 os.chdir(kw)
 %run /home/t103o/workbench/.aktant/docutouch_ipython/api.py
 %run /home/t103o/workbench/.aktant/apply_patch.py
-import hora
+import agora
 
 git = local["git"].with_cwd(kw)
 just = local["just"].with_cwd(kw)
 
-# 受检提交：门禁 just check。分身用它提交，主刀读完提交再在桌面上记已办。
-提交 = hora.Committer(project, gate=lambda: just["check"]())
+# 提交用桌子的 await 桌.commit(路径, 说明, done=编号)。它不跑检查：先自己跑 just check，绿了再按。
 
 # 上游订阅：只收还在等、修好以后这里有东西要删或要改的（.aktant/notifications/docs/upstream.md）。有动静时单元格末尾说
 # 一行，并指到这个项目里引用这个链接的地方，所以文档与代码里引用上游写完整链接。对外的事用小亮的 GitHub 账号，他授权过。
