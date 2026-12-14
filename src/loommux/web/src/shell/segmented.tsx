@@ -22,7 +22,7 @@ export function Segmented<T extends string | number>({
 }) {
   return (
     /* fieldset + legend 就是分组本身的语义，不用再造一个 role="radiogroup"。 */
-    <fieldset className="bg-muted/60 flex gap-0.5 rounded-lg p-0.5">
+    <fieldset className="bg-muted/60 flex flex-wrap gap-0.5 rounded-lg p-0.5">
       <legend className="sr-only">{name}</legend>
       {options.map((option) => {
         const active = option.value === value

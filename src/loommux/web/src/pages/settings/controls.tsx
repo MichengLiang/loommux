@@ -1,13 +1,13 @@
 import { useSettings } from '@/settings/context'
 import type { SettingControl } from '@/settings/control'
 import { sameSetting } from '@/settings/schema'
+import { Segmented } from '@/shell/segmented'
 
 import { CONTROL_GROUPS } from './control-groups'
 import { ListInput } from './list-input'
 import { RangeInput } from './range-input'
 import { Row } from './row'
 import { Section } from './section'
-import { Segmented } from './segmented'
 
 /** 按种类画控件：choice 分段，list chips，range 滑块加数值框。 */
 function Control({ control }: { control: SettingControl }) {

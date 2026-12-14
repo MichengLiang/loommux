@@ -1,10 +1,14 @@
-import { readdir, stat } from 'node:fs/promises'
+import { globSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
 import { type SettingControl, type Shape, fits } from '../src/settings/control.ts'
 import { STORAGE_KEY } from '../src/settings/storage-key.ts'
 
-const directory = new URL('../src/settings/controls/', import.meta.url)
+const source = new URL('../src/', import.meta.url)
+/** 同 src/settings/schema.ts 收集的两处：壳的，与应用自己的。 */
+const CONTROLS = ['settings/controls/*.ts', 'setting-controls/*.ts']
 
 /** fits 要看的那几样，写成字面量放进首帧脚本：range 带上两端与 none，其余只有种类。 */
 function shapeOf(control: SettingControl): Shape {
@@ -14,16 +18,14 @@ function shapeOf(control: SettingControl): Shape {
 }
 
 async function controls() {
-  const entries = await readdir(directory, { withFileTypes: true })
+  const files = globSync(CONTROLS, { cwd: fileURLToPath(source) })
   const modules = await Promise.all(
-    entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
-      .map(async (entry) => {
-        const url = new URL(entry.name, directory)
-        // 开发服务器会反复生成 HTML；修改过的控件不能复用 Node 的旧模块对象。
-        url.searchParams.set('mtime', String((await stat(url)).mtimeMs))
-        return (await import(url.href)) as { control: SettingControl }
-      }),
+    files.map(async (file) => {
+      const url = new URL(file, source)
+      // 开发服务器会反复生成 HTML；修改过的控件不能复用 Node 的旧模块对象。
+      url.searchParams.set('mtime', String((await stat(url)).mtimeMs))
+      return (await import(url.href)) as { control: SettingControl }
+    }),
   )
   return modules.map((module) => module.control).sort((a, b) => a.order - b.order)
 }

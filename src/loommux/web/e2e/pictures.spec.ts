@@ -1,9 +1,11 @@
+/// <reference lib="dom" />
 /*
  * 看图：一格 display 的图画在页面上，与前后的字按先后（docs/explanation/output.rst 的“取：各扇门各取所需”）。
  */
 import { expect, test } from './fixtures.ts'
 
 import { kernel, submit } from './api.ts'
+import { addressOf, GATE, on, open, send } from './kernel-page.ts'
 
 test('一格 display 的图画在详情页上，与前后的字按先后；翻回历史里的那一格，图还在原处', async ({
   page,
@@ -33,10 +35,13 @@ test('一格 display 的图画在详情页上，与前后的字按先后；翻�
     Array.from(
       (
         box as {
-          querySelectorAll: (q: string) => ArrayLike<{ tagName: string; textContent: string }>
+          querySelectorAll: (q: string) => ArrayLike<{
+            textContent: string
+            querySelector: (q: string) => unknown
+          }>
         }
-      ).querySelectorAll('pre, img'),
-      (node) => (node.tagName === 'IMG' ? 'img' : node.textContent.trim()),
+      ).querySelectorAll('[data-index]'),
+      (node) => (node.querySelector('img') ? 'img' : node.textContent.trim()),
     ),
   )
   expect(order).toEqual(['before', 'img', 'after'])
@@ -48,3 +53,48 @@ test('一格 display 的图画在详情页上，与前后的字按先后；翻�
   await expect(output).toContainText('before')
   await expect(picture).toBeVisible()
 })
+
+for (const [when, hold] of [
+  ['写完了的', ''],
+  ['还在长的', GATE],
+] as const)
+  test(`${when}长输出里夹着一张高的图：从末尾往上翻过它，眼前的行不跳`, async ({
+    page,
+    request,
+  }) => {
+    const id = await kernel(request, 'tall')
+    const source = [
+      'from PIL import Image',
+      "for i in range(200): print('上', i)",
+      "display(Image.new('RGB', (300, 700), 'red'))",
+      "for i in range(200): print('下', i)",
+      hold,
+    ].join('\n')
+    await send(request, id, 'submit', source)
+    await page.goto(addressOf(id))
+    const { original, cell } = on(page)
+    await expect(cell(1)).toContainText(hold === '' ? '成功' : '执行中')
+    await original.focus()
+    await page.keyboard.press('End')
+    await expect(original.getByText('下 199', { exact: true })).toBeInViewport()
+    for (let step = 0; step < 70; step += 1) {
+      const moved = await original.evaluate(async (node) => {
+        const frame = () => new Promise(requestAnimationFrame)
+        const { top, bottom } = node.getBoundingClientRect()
+        const seen = [...node.querySelectorAll('[data-index]')].find((row) => {
+          const box = row.getBoundingClientRect()
+          return box.bottom > top && box.top < bottom
+        })!
+        const before = seen.getBoundingClientRect().top
+        const from = node.scrollTop
+        node.scrollBy(0, -150)
+        await frame()
+        await frame()
+        // 到了顶上滚不满 150。
+        return seen.getBoundingClientRect().top - before - Math.min(150, from)
+      })
+      expect(Math.abs(moved)).toBeLessThanOrEqual(1)
+    }
+    await expect(original.getByText('上 0', { exact: true })).toBeVisible()
+    if (hold !== '') await open(request, id)
+  })

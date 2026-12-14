@@ -27,8 +27,15 @@ export function persist(settings: Settings) {
   }
 }
 
-export function prefersDark() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
+const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)')
+
+export const prefersDark = () => systemDark().matches
+
+/** 系统在深浅之间切换时叫一声；交回的函数取消它。 */
+export function watchSystem(onChange: () => void) {
+  const query = systemDark()
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
 }
 
 // load 已经按种类核对过值的形状，这里照种类把它交给对应的 apply。

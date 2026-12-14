@@ -1,107 +1,172 @@
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { useStickToBottom } from 'use-stick-to-bottom'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { cn } from 'cn'
 
 import { Button } from '@/components/ui/button'
 
-/** 停在底部时跟着走，由 use-stick-to-bottom 判断；它没有管到的两处补在这里。 */
-function useFollowing() {
-  // 贴回底部不做动画：跟随是在赶上内容，不是在解释一次位移。
-  const { scrollRef, contentRef, isAtBottom, scrollToBottom, state } = useStickToBottom({
-    initial: 'instant',
-    resize: 'instant',
-  })
-  const pin = useCallback(() => {
-    // 经 state 滚，库才认得出这不是人滚的。
-    // oxlint-disable-next-line react/immutability -- 这是库交出来给外面写的那一份，不是渲染用的值。
-    state.scrollTop = scrollRef.current!.scrollHeight
-  }, [scrollRef, state])
-  // 库等内容量过一次高才去底部，那时最前面几行已经画出来一帧。
-  useLayoutEffect(pin, [pin])
-  // 库只看内容变高变矮。框自己变了（窗口拉矮、底下多出一栏原因）也要贴回底部，不然遮住的正是最后几行。框变高时浏览器把
-  // 滚动收回来一截，库当成人往上翻、不再跟着走，而且晚一点才这样判；所以下一帧再说一次停在底部。
+/** 没有折行的一行多高（text-sm 配 leading-relaxed）。只是画出来以前的估计，画出来的照实量。 */
+const LINE_HEIGHT = 22.75
+
+type Span = { first: number; last: number }
+
+/**
+ * 选中的是哪几行。看不见的行会从页面上拿掉，选区的一头跟着没了，跨几屏的选取就断了、复制不全；所以选中的几行一直画着。
+ * dragging 是正按着鼠标选。
+ */
+function useSelectedLines(scrollRef: RefObject<HTMLElement | null>) {
+  const [selected, setSelected] = useState<Span | null>(null)
+  const [pressed, setPressed] = useState(false)
   useEffect(() => {
+    const listening = new AbortController()
+    const { signal } = listening
+    document.addEventListener(
+      'selectionchange',
+      () => {
+        const selection = document.getSelection()
+        const rows =
+          selection && !selection.isCollapsed
+            ? [...scrollRef.current!.querySelectorAll<HTMLElement>('[data-index]')].filter((row) =>
+                selection.containsNode(row, true),
+              )
+            : []
+        const first = Number(rows[0]?.dataset.index)
+        const last = Number(rows.at(-1)?.dataset.index)
+        setSelected((was) => {
+          if (rows.length === 0) return null
+          return was?.first === first && was.last === last ? was : { first, last }
+        })
+      },
+      { signal },
+    )
+    scrollRef.current!.addEventListener('pointerdown', () => setPressed(true), { signal })
+    for (const end of ['pointerup', 'pointercancel'])
+      window.addEventListener(end, () => setPressed(false), { signal })
+    return () => listening.abort()
+  }, [scrollRef])
+  return { selected, dragging: pressed && selected !== null }
+}
+
+/** 只画看得见的几行；从末尾读起的，停在底部时跟着新内容走。 */
+function useTail(
+  scrollRef: RefObject<HTMLElement | null>,
+  { count, from }: { count: number; from: 'start' | 'end' },
+) {
+  const { selected, dragging } = useSelectedLines(scrollRef)
+  // oxlint-disable-next-line react/incompatible-library -- 它交回的总是同一个对象，里面的内容在变；这里没有开 React 编译器，不会拿旧的来画。
+  const virtualizer = useVirtualizer({
+    count,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => LINE_HEIGHT,
+    // 库自己量的取整，一行差四分之一像素，几十行就离底十来个像素。
+    measureElement: (row) => row.getBoundingClientRect().height,
+    overscan: 20,
+    paddingStart: 8,
+    paddingEnd: 8,
+    anchorTo: from,
+    // 正按着鼠标选的时候不跟：字从指针底下跑掉，选中的就不是想选的。
+    followOnAppend: !dragging,
+    rangeExtractor: (range) => {
+      const drawn = new Set(defaultRangeExtractor(range))
+      if (selected)
+        for (let i = selected.first; i <= selected.last && i < count; i += 1) drawn.add(i)
+      return [...drawn].sort((a, b) => a - b)
+    },
+  })
+  const tailing = from === 'end'
+  useLayoutEffect(() => {
+    if (tailing) virtualizer.scrollToEnd()
+  }, [tailing, virtualizer])
+  // 库只管内容变长变短。框自己变矮（窗口拉矮、底下多出一栏原因）也要贴回底部，不然遮住的正是最后几行：离底的距离不比
+  // 变矮的那一截多，变之前就在底部。
+  useEffect(() => {
+    if (!tailing) return
+    const node = scrollRef.current!
+    let height = node.clientHeight
     const watch = new ResizeObserver(() => {
-      const { scrollHeight, clientHeight, scrollTop } = scrollRef.current!
-      if (!state.isAtBottom && scrollHeight - clientHeight - scrollTop > 1) return
-      pin()
-      requestAnimationFrame(() => void scrollToBottom('instant'))
+      const shrunk = Math.max(0, height - node.clientHeight)
+      height = node.clientHeight
+      if (virtualizer.isAtEnd(shrunk + 1)) virtualizer.scrollToEnd()
     })
-    watch.observe(scrollRef.current!)
+    watch.observe(node)
     return () => watch.disconnect()
-  }, [pin, scrollRef, scrollToBottom, state])
-  return { scrollRef, contentRef, isAtBottom, scrollToBottom }
+  }, [scrollRef, tailing, virtualizer])
+  return virtualizer
 }
 
 /**
- * 不断增长的输出在里面滚的那一块（showhouse 的 02 号书《不断增长的输出》）：停在底部时跟着新内容走，往上翻了就停住；
- * 离开底部时，右下角浮出“回到底部”。画成什么样由调用方定，这里只管滚。
+ * 不断增长的输出在里面滚的那一块（showhouse 的 02 号书《不断增长的输出》）：只画看得见的几十行，多长都一样快；停在底部时
+ * 跟着新内容走，往上翻了就停住；离开底部时，右下角浮出“回到底部”。
  *
  * 高度由 className 给：在分栏里占满那一栏，单独放时写一个最大高度。
  */
 export function LogView({
   label,
-  earlier,
+  count,
+  from = 'end',
   className,
   children,
 }: {
   /** 这一块的名字，读屏软件念它。 */
   label: string
-  /** 前面还有多少行没有画，与怎样往前画一段；都画了就不给。 */
-  earlier?: { count: number; onShow: () => void }
+  /** 一共多少行。 */
+  count: number
+  /** 从哪一头读起。end：打开就在最新一行，接着跟，给还在长的。start：从第一行读起，不跟，也没有“回到底部”，给写完了的。 */
+  from?: 'start' | 'end'
   className?: string
-  children: ReactNode
+  /** 第几行画成什么样，从 0 数起。空行画一个换行：什么都不画的一行，复制时会丢。 */
+  children: (index: number) => ReactNode
 }) {
-  const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useFollowing()
-  /** 往前画的那一下，正在读的那一行离底有多远；画好以后照它放回原处。 */
-  const held = useRef<number | null>(null)
-  useLayoutEffect(() => {
-    const node = scrollRef.current
-    if (!node || held.current === null) return
-    node.scrollTop = node.scrollHeight - held.current
-    held.current = null
-    // 前面都画完了，按钮就不在了，焦点交给它管的那一块。
-    if (!node.contains(document.activeElement)) node.focus({ preventScroll: true })
-  })
+  const scrollRef = useRef<HTMLElement>(null)
+  const virtualizer = useTail(scrollRef, { count, from })
 
   return (
     <div className={cn('relative flex min-h-0 flex-col', className)}>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 滚得动的一块，浏览器本来就认这两个键，这里只换走法。 */}
       <section
         ref={scrollRef}
         data-slot="log"
         aria-label={label}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 里面多半没有可聚焦的东西，不聚焦这一块，只用键盘的人滚不动它。
         tabIndex={0}
-        className="min-h-0 overflow-y-auto"
+        // 浏览器按这两个键是一路滚过去；路上每量准一行，virtualizer 都要改一次滚动位置，那一趟就断在半路。
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget || event.shiftKey || event.altKey) return
+          if (event.key === 'Home') virtualizer.scrollToOffset(0)
+          else if (event.key === 'End') virtualizer.scrollToEnd()
+          else return
+          event.preventDefault()
+        }}
+        // 眼前的行由 virtualizer 留在原处，浏览器再挪一次就挪过了头。
+        className="min-h-0 overflow-y-auto [overflow-anchor:none]"
       >
-        <div ref={contentRef} className="px-3 py-2">
-          {earlier && earlier.count > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="mb-1 -ml-2"
-              onClick={() => {
-                const node = scrollRef.current!
-                held.current = node.scrollHeight - node.scrollTop
-                earlier.onShow()
-              }}
+        <div
+          className="flow-root font-mono text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
+          {virtualizer.getVirtualItems().map(({ key, index, start }, i, rows) => (
+            <div
+              key={key}
+              ref={virtualizer.measureElement}
+              data-index={index}
+              className="min-h-[1lh] px-3"
+              // 没画的那几行用外边距空出来。不用绝对定位：那样复制出来的几行之间没有换行。
+              style={{ marginTop: start - (rows[i - 1]?.end ?? 0) }}
             >
-              {`前面还有 ${earlier.count.toLocaleString('zh-CN')} 行`}
-            </Button>
-          )}
-          {children}
+              {children(index)}
+            </div>
+          ))}
         </div>
       </section>
-      {!isAtBottom && (
+      {from === 'end' && !virtualizer.isAtEnd() && (
         // 盖在内容上，不占行：出现与消失都不挪动正文。
         <Button
           variant="outline"
           size="sm"
           className="bg-card absolute right-4 bottom-3 shadow-sm"
           onClick={() => {
-            void scrollToBottom('instant')
+            virtualizer.scrollToEnd()
             // 按钮这就不在了，焦点交给它管的那一块。
             scrollRef.current?.focus()
           }}

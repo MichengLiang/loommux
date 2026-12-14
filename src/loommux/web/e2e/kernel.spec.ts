@@ -58,7 +58,8 @@ test('长短不同的格子之间换：框一像素不动，整页不滚，每�
   const before = await frames(page)
 
   await rows.nth(1).click()
-  await expect(original).toContainText('1999')
+  await expect(cell(2)).toContainText('3,000 行')
+  await expect(original.getByText('0', { exact: true })).toBeInViewport()
   expect(await frames(page)).toEqual(before)
   await original.evaluate((node) => node.scrollTo(0, 500))
   await rows.nth(2).click()
@@ -69,8 +70,11 @@ test('长短不同的格子之间换：框一像素不动，整页不滚，每�
   await expect(cell(1)).toContainText('没有输出')
   expect(await frames(page)).toEqual(before)
   await rows.nth(1).click()
-  await original.getByRole('button', { name: '后面还有 1,000 行' }).click()
-  await expect(original).toContainText('2999')
+  await original.focus()
+  await page.keyboard.press('End')
+  await expect(original.getByText('2999', { exact: true })).toBeInViewport()
+  // 再长的也只画看得见的几十行。
+  expect(await original.locator('[data-index]').count()).toBeLessThan(120)
   await rows.nth(2).click()
   await expect(code).toContainText('a199 = 199')
   expect(await frames(page)).toEqual(before)
@@ -122,6 +126,24 @@ test('输出在长：框不动，跟着最新的往下走，跑完以后仍在�
   await expect
     .poll(() => original.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
     .toBeLessThan(2)
+})
+
+test('很长的输出：颜色跨行延续，空行复制得到', async ({ page, request }) => {
+  const id = await kernel(request, '颜色')
+  // 第一行打开红色，一直没有关：翻到末尾，没画过的那些行上的颜色也要算在内。
+  await submit(request, id, 1, `print('\\x1b[31m开头'); print('行\\n' * 3000); print('末尾')`)
+  await page.goto(addressOf(id))
+  const { original } = on(page)
+  await original.focus()
+  await page.keyboard.press('End')
+  const last = original.getByText('末尾', { exact: true })
+  await expect(last).toBeInViewport()
+  await expect(last).toHaveClass(/text-red/)
+  const copied = await original.evaluate((node) => {
+    document.getSelection()!.selectAllChildren(node)
+    return document.getSelection()!.toString()
+  })
+  expect(copied.trim()).toMatch(/行\n\n末尾$/)
 })
 
 test('停在旧的一格时来了新的：正在看的与已有各行都不动，按“最新”接着跟', async ({
@@ -302,7 +324,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height })
     await page.goto(addressOf(id))
     const { cell, form } = on(page)
-    await expect(cell(2)).toContainText('乙 299')
+    await expect(cell(2)).toContainText('300 行')
     // 代码与输出上下排，两块一起放得下，不用再滚一层。
     expect(await cell(2).evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
     const before = await form.boundingBox()

@@ -250,6 +250,13 @@
     @apply font-sans;
     font-size: var(--app-font-size);
   }
+  /* 不用斜体：汉字没有斜体，浏览器硬把它推歪。强调靠字重。 */
+  :is(em, i, cite, dfn, address, var) {
+    font-style: normal;
+  }
+  em {
+    font-weight: 600;
+  }
   /*
     动效减弱的两个来源（设置页的「动效强度」、系统偏好）都在这里把两档时长置 0。
     设置写的是 data-motion 属性而不是行内时长：行内样式压过样式表，会盖掉系统偏好这一条。
@@ -677,6 +684,9 @@ html[data-resizing] [data-slot='resizable-handle']::after {
 */
 [data-slot='code-block'] {
   --code-block-font-size: var(--text-sm);
+  /* --code-background 由 src/biz/code-theme.ts 写在框上，随配色走。 */
+  --code-block-bg: var(--code-background, var(--card));
+  background-color: var(--code-block-bg);
 }
 
 [data-slot='code-block-language'] {

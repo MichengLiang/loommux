@@ -13,7 +13,7 @@ import { useBaseUrl, useCaller } from '@/components/live/watching'
 import { Skeleton } from '@/components/ui/skeleton'
 import { commitOnEnter } from '@/pages/settings/commit-on-enter'
 import { Row } from '@/pages/settings/row'
-import { Segmented } from '@/pages/settings/segmented'
+import { Segmented } from '@/shell/segmented'
 
 type Policy = Partial<Record<Group, Condition>>
 

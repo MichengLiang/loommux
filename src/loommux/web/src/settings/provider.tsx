@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 
 import { SettingsContext, type SettingsApi } from './context'
 import { DEFAULTS, type Settings } from './schema'
-import { apply, load, persist } from './store'
+import { apply, load, persist, watchSystem } from './store'
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(load)
@@ -15,10 +15,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   // 「跟随系统」要真的跟随：系统在日落时换色，这一页不能等到刷新才变。
   useEffect(() => {
     if (settings.theme !== 'system') return
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const sync = () => apply(settings)
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
+    return watchSystem(() => apply(settings))
   }, [settings])
 
   const set = useCallback<SettingsApi['set']>((key, value) => {

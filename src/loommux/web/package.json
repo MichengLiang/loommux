@@ -25,6 +25,7 @@
     "@lezer/highlight": "^1.2.5",
     "@streamdown/cjk": "^1.0.4",
     "@streamdown/code": "^2.0.0",
+    "@tanstack/react-virtual": "^3.14.34",
     "ajv": "^8.20.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

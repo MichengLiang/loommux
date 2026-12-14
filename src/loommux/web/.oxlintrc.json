@@ -157,7 +157,7 @@
                   "!@/pages/settings/commit-on-enter",
                   "!@/pages/settings/group",
                   "!@/pages/settings/row",
-                  "!@/pages/settings/segmented"
+                  "!@/shell/segmented"
                 ],
                 "message": "应用自己的设置只认设置页的行与契约，不认识别的页面与壳：整组删掉，别处什么也不用改。"
               }

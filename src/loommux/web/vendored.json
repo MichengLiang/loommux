@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "32f32d05a3f432df98bcb967ff7b447e783c7955",
+      "commit": "104d1ad1957a4326cee694f2dc070d038a93e2a9",
       "take": [
         {
           "from": "src/shell/",
@@ -165,7 +165,7 @@
     {
       "file": "src/app.css",
       "from": "showhouse/src/index.css",
-      "sha256": "5e3e6cac27c9d0902c439adc0bebecea1a77ff891418b827fda08677a1fd57d6"
+      "sha256": "d7e51dedb20707192d719a8e660b688258108d9e764d6d4ca3f2d75ec569ac76"
     },
     {
       "file": "src/biz/confirm.tsx",
@@ -175,7 +175,7 @@
     {
       "file": "src/biz/log-view.tsx",
       "from": "showhouse/src/biz/log-view.tsx",
-      "sha256": "1ed9a32344c3b3349e7dea52b6ccc180385dfc79aff594115507b280c34e0492"
+      "sha256": "fa6ef71f6437cc611a37b51838c924ed3899be7dea75847d0788e2686d112eac"
     },
     {
       "file": "src/biz/row-checkbox.tsx",
@@ -415,7 +415,7 @@
     {
       "file": "src/pages/settings/controls.tsx",
       "from": "showhouse/src/pages/settings/controls.tsx",
-      "sha256": "5cd75ee98d66f461a5cd2b2ba92e05079149a2f939fb4a8faa9d1676c291d07d"
+      "sha256": "e7cd5fa053f67d6d73f2020575df9eb54db35e3486f869dbf058641a5bcfa84a"
     },
     {
       "file": "src/pages/settings/group.ts",
@@ -463,19 +463,14 @@
       "sha256": "1262a28979a9ce618516a2cced92b992d435a363dbf82e025c413c4528438fae"
     },
     {
-      "file": "src/pages/settings/segmented.tsx",
-      "from": "showhouse/src/pages/settings/segmented.tsx",
-      "sha256": "ee7881b688a941c51d75f1c111787535039dc9a28083372d26237654d10140cc"
-    },
-    {
       "file": "src/settings/context.ts",
       "from": "showhouse/src/settings/context.ts",
-      "sha256": "8fe9b2aafb5d365ee82ab6d9f81881b789f690dbcb36569f2e1a042e43d95190"
+      "sha256": "3f53897e1e1cf62c3596c07bcb7d9bb336b04e23007053ce8f1714af55c3568e"
     },
     {
       "file": "src/settings/control.ts",
       "from": "showhouse/src/settings/control.ts",
-      "sha256": "f176b246e696fd17e401abc452cd573e923fdd259fbc6c7a5db5cb7c76bf15b0"
+      "sha256": "4c88c411fa8debad474482bdd511fd1333ce130589d64d197ddb086a0831a06a"
     },
     {
       "file": "src/settings/controls/fontSize.ts",
@@ -505,17 +500,17 @@
     {
       "file": "src/settings/provider.tsx",
       "from": "showhouse/src/settings/provider.tsx",
-      "sha256": "1b94b02395f527bc941906cf20591b1dcf98b2eee3651b2f072cf0e9e8b03227"
+      "sha256": "c425307b214b6e08c2672056b6dbbd066eccc9a4500be959b1a7f997f72731dd"
     },
     {
       "file": "src/settings/schema.ts",
       "from": "showhouse/src/settings/schema.ts",
-      "sha256": "018c7bd292e8e1b62f55096e054831fc1cab621268993dffb3704531d6c02bd1"
+      "sha256": "49d48a5c52baefd47523b17b85f7bc3beaf4a67b70c15ef1f46ee02aa178c2bc"
     },
     {
       "file": "src/settings/store.ts",
       "from": "showhouse/src/settings/store.ts",
-      "sha256": "898caafb6ffe3910332e855352e26e530d9aa0338e19d0e970a85722babdcfc6"
+      "sha256": "a7c078e86973d70eebdd9c39a13d68942f7e1569c98961a437d780c5eb0146e3"
     },
     {
       "file": "src/shell/app-shell.tsx",
@@ -578,6 +573,11 @@
       "sha256": "d34c2c8cea270d10c0bf839b8969ffe0fc80e7f0567bcf6d7ed2d4ae3ef842ed"
     },
     {
+      "file": "src/shell/segmented.tsx",
+      "from": "showhouse/src/shell/segmented.tsx",
+      "sha256": "bd37004d202a3cdc5a2c75d47884779041bd1e35c6e9e0f71a0a53d8e02fcad4"
+    },
+    {
       "file": "src/shell/shell-action.tsx",
       "from": "showhouse/src/shell/shell-action.tsx",
       "sha256": "beb366ab5dd98178aa687e9f23a414b2bf9d1960aacb3cc39423472163530efb"
@@ -605,7 +605,7 @@
     {
       "file": "src/shell/theme-toggle.tsx",
       "from": "showhouse/src/shell/theme-toggle.tsx",
-      "sha256": "3a38b7d8fca76ba163f3a8b8fdd050647717fb0bd70869cd951edbf8085e9c76"
+      "sha256": "848d926bc3158bfb153efc7dd50aacb537cbedafc62b5701a5ba5535571675e6"
     },
     {
       "file": "src/shell/use-drag-flag.ts",
@@ -630,7 +630,7 @@
     {
       "file": "vite-plugins/first-paint.ts",
       "from": "showhouse/vite-plugins/first-paint.ts",
-      "sha256": "5d819742dc55550cbcb98c2b1886bcd2ff08ad47571cd1849dddfda020786322"
+      "sha256": "337252ffe66e31b118596869ac628acca83375b9e5e30600f8c2c5f0d6160ea6"
     }
   ],
   "modified": [
