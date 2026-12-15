@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
 ### 变了
 
 - 闹钟先响、那一格还占着主壳时，那一页第一行末尾写着下一步：`In [4] · 10.0 s · 还在跑 · 接着等用 wait`。忙时再交被拒的那句话也说：
@@ -33,6 +35,8 @@
 - `restart` 与 `use` 的说明写明什么时候用哪一个：想要一台干净的就重启；第一次用、原来那台已经不在了，才申请新的。
 - `cell` 醒来时自己那一格已经被后来的格子覆盖：取回的那一页照它还在槽位上时画，写着耗时、出了什么错与环境的话，第一行末尾说之后
   交进来的是哪一格；以前只写“取自历史”，出错又太长时看不出它失败了。
+- 总说明与 `cell`、`look`、`wait` 的说明写明：同一条消息里的调用一个接一个执行，全部回来才读得到，长格子后面跟一眼、`wait` 前后再交
+  一格，都换不来并行；等着的时候还想做事，闹钟写短，回来做完再接着等。
 
 ### 新增
 
@@ -46,8 +50,11 @@
 - 在场簿说得出此刻按住一台 kernel 的 MCP 会话各在本机上哪个进程里：`presence` 的 `hosts`。
 - 闹钟先响、没有回来看就交了下一格时，下一格的那一页末尾说一声是哪一格、输出在哪里（`↩ In [12] 跑完了，你还没看过：输出在 Outputs[12]`），
   再接上它跑着时环境说的话与别人寄来的信里还没读到的。自己中断的那一格不提。
-- 格子里能写 heredoc：`apply_patch(<<PATCH, cwd=here)`，正文从下一行起，到单独一行的 `PATCH` 为止，原样当作一个 `str`，后面接着写
-  Python。每个 kernel 生来就有，不用加载。
+- 格子里能写 heredoc，手感同 Ruby：`<<名字` 就是一个普通的 `str`，正文从下一行起，到单独一行的同一个名字为止，引号与反斜杠都不用
+  转义，正文从不展开。`<<名字` 所在的那一行是一句写完的 Python，该写一个值的地方都能写：`(here / "a.py").write_text(<<PY)`、
+  `shellwork.run(<<BASH, cwd=here)`。每个 kernel 生来就有，不用加载。
+- 日志的 `mcp.session.opened` 写着对面是哪家客户端、什么版本、说哪一版协议（`client`、`version`、`protocol`）；会说新协议的客户端
+  先试的那一下记成 `mcp.protocol_tried`。
 - 页面：一台 kernel 有了自己的一页，从列表点它的号进去。左边是这一生的格子，一格一行；右边是正在看的这一格，代码与输出对着看，
   各自滚动；最下面一直有写一格的地方，运行或看一眼。每一格的输出都能在“原文”与“Agent 读到的”之间切，历史里的也能。不点哪一格时
   跟着最新的走，点了就停在那里；看的是哪一格写在地址里，刷新、发给别人都回到同一格。工作目录、进程号、第几次拉起与 Python、IPython 的
@@ -63,6 +70,10 @@
 
 ### 修好了
 
+- 看板读一台 kernel 出错时只少它这一台，别的照常更新；以前看板的来源整个坏掉，之后的请求等满超时（0.6.0 的已知问题，loommux#031）。
+  kernel 的 cgroup 在打开以后才被收走，也当作已经收走了。
+- 中断落在 IPython 的输入转换里时，那一格不再多出几十行内部回溯，盖过真正的那句话（loommux#028）。
+- 同一条日志在终端与 JSON 里写同一个毫秒；以前约两千条里有一条差一毫秒，落在一秒的末尾就差到下一秒。
 - 自动回收写一个极大的分钟数，守护者不再崩掉、带走全部 kernel。
 - 页面：翻到输出很长的一格不再顿一下，一格打印到几万行，页面也不越来越慢。以前 2,400 行的一格每次点开停 0.1 秒。
 - 页面：跟着最新几行走时拉过窗口，不再偶尔跟丢。
@@ -70,6 +81,11 @@
 - 页面与检查器：侧栏收起（或展开）快要停稳时再点一下，不再弹回去。以前这一下等于没点。
 - 看一眼不再改动格子的结果。以前看过一眼，`_` 就停在那时的值上不再更新，上一格（或正在跑的那一格）的 `Out[n]`、`_n` 还会变成
   那一眼的值。
+
+### 已知问题
+
+- 含 heredoc 的格子，`In[n]` 是转换以后的源码：`exec(In[n])` 报 NameError，回溯里印的是 `__MSG_1__` 这样的占位名
+  （[loommux#047](https://github.com/MichengLiang/loommux/blob/main/docs/issues/047-heredoc-in-not-executable.rst)）。你交的原文在 `_iN`。
 
 ## [0.6.0] - 2026-12-12
 
@@ -145,6 +161,7 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/MichengLiang/loommux/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MichengLiang/loommux/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MichengLiang/loommux/compare/v0.4.0...v0.5.0
