@@ -26,14 +26,14 @@ from starlette.types import Receive, Scope, Send
 from hypermorph.clients.client import PythonClient
 from hypermorph.clients.errors import RemoteCommandError, error_identifier
 from hypermorph.clients.handle import ObjectHandle
-from hypermorph.clients.help import command_help, object_help
 from hypermorph.clients.waiting import wait
-from hypermorph.http.arguments import arguments_schema
+from hypermorph.envelopes import error_payload, remote_error_payload
 from hypermorph.objects.descriptors import CommandDescriptor, ObjectDescriptor
+from hypermorph.objects.help import command_help, object_help
 from hypermorph.objects.public_values import PublicValueError, wire_json, wire_value
 from hypermorph.protocol.codec import snapshot_payload, snapshot_schema, value_schema
-from hypermorph.protocol.errors import boundary_status, error_payload, remote_error_payload
 from hypermorph.runtime import CommandArgumentsError, RuntimeBoundaryError
+from hypermorph.runtime.arguments import arguments_schema
 from hypermorph.state import Snapshot
 
 __all__ = ["McpProjection", "ToolNameError"]
@@ -150,13 +150,13 @@ def _answer(structured: dict[str, Any]) -> ToolResult:
 
 
 def _refusal(error: Exception, descriptor: ObjectDescriptor, where: str) -> ToolResult:
-    """拒绝交回 ``isError``，内容是与 HTTP 错误信封同一份公开错误；没声明过的失败照 HTTP 500 的口径写日志。"""
+    """拒绝交回 ``isError``，内容是与 HTTP 错误信封同一份公开错误；缺陷写日志，口径与 HTTP 服务端相同。"""
 
     if isinstance(error, RemoteCommandError):
         # 远程客户端交来的是服务端的信封拆开以后的事实；原样拼回，服务端已经替缺陷写过日志。
         payload, defect = remote_error_payload(error), False
     elif isinstance(error, RuntimeBoundaryError):
-        payload, defect = error_payload(error, phase="admission"), boundary_status(error) == 500
+        payload, defect = error_payload(error, phase="admission"), error.defect
     elif isinstance(error, PublicValueError):
         payload, defect = error_payload(error, phase=error.phase, committed=error.committed), error.phase != "input"
     else:

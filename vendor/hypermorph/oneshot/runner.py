@@ -320,7 +320,7 @@ class OneShotProjection:
         except ValueError as error:
             raise _fail(attempt, _error(error), 1) from error
         attempt.stage = "contract"
-        mismatch = "hypermorph.clients.contracts.ContractMismatchError"
+        mismatch = "hypermorph.objects.contracts.ContractMismatchError"
         if descriptor.get("contract") != self._spec["contract"]:
             raise _fail(attempt, _cause(mismatch, f"{identity!r} does not match the generated projection (contract {self._spec['contract']} != {descriptor.get('contract')})"), 1)
         if command is None:

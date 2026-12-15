@@ -2,8 +2,8 @@
 
 import typer
 
-from hypermorph.clients.help import terminal_object_help
 from hypermorph.objects.descriptors import ObjectDescriptor
+from hypermorph.objects.help import terminal_object_help
 from hypermorph.oneshot.names import SNAPSHOT_HELP, WATCH_HELP, check_names, cli_name
 
 from ._execution import OpenObject

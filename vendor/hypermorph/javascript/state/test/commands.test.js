@@ -5,7 +5,7 @@ import {
   postCommandResult,
 } from "../index.js";
 
-// 服务端 protocol/errors.py 的错误信封形状。
+// 服务端 envelopes.py 的错误信封形状。
 const envelope = {
   identifier: "signal_box.UnknownRouteError", message: "线路图中没有进路 NOPE",
   arguments: ["线路图中没有进路 NOPE"], data: {}, phase: "execution", executed: true, committed: false,

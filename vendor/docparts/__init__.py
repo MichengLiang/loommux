@@ -23,8 +23,8 @@
 ``docparts.gaps``
     ``docs/gaps`` 里的差距报告：设计与代码之差，一次勘察的结果，补完即删；写、加、补、拼读与形状检查。写报告、补差距的人读
     ``docs/reading-gaps.txt``。它与 ``issues`` 共用 ``docparts.snapshot`` 里快照文档的读法。
-``docparts`` 命令（``docparts.project``、``docparts.map``、``docparts.build``、``docparts.checks``）
-    对每个项目：地图、阅读文档、文章检查、例子与完整检查，Python 项目另有代码、测试与源码包车道。配置在 ``pyproject.toml``
+``docparts`` 命令（``docparts.project``、``docparts.map``、``docparts.build``、``docparts.checks``、``docparts.fingerprint``、``docparts.passes``、``docparts.unread``、``docparts.once``、``docparts.trace``）
+    对每个项目：地图、阅读文档、文章检查、例子与完整检查，Python 项目另有代码、测试与源码包车道；条件没变的车道沿用上一次的通过，项目自己的检查用 ``docparts once`` 包住，也一样；``docparts trace`` 看一条命令实际读了什么。配置在 ``pyproject.toml``
     的 ``[tool.docparts]`` 或（不是 Python 的项目）项目根的 ``docparts.toml``。各项目调同一份，不各抄一份脚本。
 ``docparts.adhoc``
     一段配方 → 拼好的一页 reST，读完就扔：手头的事要读几篇里的几节、几个对象的 API 时。要拼一页来读的人读

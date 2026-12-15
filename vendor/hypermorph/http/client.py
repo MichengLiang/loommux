@@ -15,6 +15,7 @@ from hypermorph.clients.errors import CommandResultUnknownError, ConnectionFaile
 from hypermorph.clients.transport import ClientTransport
 from hypermorph.commands import Command, CommandResult
 from hypermorph.content import Content
+from hypermorph.envelopes import error_from_payload
 from hypermorph.objects.descriptors import ObjectDescriptor
 from hypermorph.objects.public_values import PublicValueError, parse, wire_value
 from hypermorph.protocol.codec import (
@@ -24,7 +25,6 @@ from hypermorph.protocol.codec import (
     update_from_json,
     value_from_json,
 )
-from hypermorph.protocol.errors import error_from_payload
 from hypermorph.state import ObservationFrame, Snapshot
 
 if TYPE_CHECKING:

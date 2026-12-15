@@ -15,7 +15,7 @@
  * （``CommandResultUnknownError``），这里不自动重试，免得重复提交已经执行的操作；
  * 参数不是 JSON 值，在发出之前就拒绝（``PublicValueError``）。
  *
- * 错误信封（服务端 ``protocol/errors.py`` 的 ``{detail, error}``）只在这里解读：领域给出的
+ * 错误信封（服务端 ``envelopes.py`` 的 ``{detail, error}``）只在这里解读：领域给出的
  * 原因在 ``error.message``。各处各读一份时，有一处读错了键，按钮旁就看不到原因。
  */
 

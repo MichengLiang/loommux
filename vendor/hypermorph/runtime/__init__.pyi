@@ -1,5 +1,6 @@
 """类型检查器与编辑器读的名字表；运行时 ``__init__.py`` 的 ``lazy_loader.attach_stub`` 从同一份生出按需导入。"""
 
+from . import arguments as arguments
 from . import channel as channel
 from . import executions as executions
 from . import exits as exits

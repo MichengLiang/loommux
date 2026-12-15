@@ -14,13 +14,12 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 from pydantic import BaseModel
 
-from hypermorph.clients.help import command_help
 from hypermorph.objects.descriptors import CommandDescriptor, ObjectDescriptor
+from hypermorph.objects.help import command_help
 from hypermorph.protocol.codec import snapshot_schema, value_schema
 from hypermorph.protocol.models import CommandMessage, ErrorMessage, WatchedObjects
 from hypermorph.runtime import Runtime, RuntimeClosedError
-
-from .arguments import arguments_schema
+from hypermorph.runtime.arguments import arguments_schema
 
 PROTOCOL = "协议"
 

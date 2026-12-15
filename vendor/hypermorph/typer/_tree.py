@@ -9,11 +9,11 @@ from typing import Annotated, cast
 
 import typer
 
-from hypermorph.clients.help import parameter_help, terminal_help
 from hypermorph.objects.descriptors import CommandDescriptor, ObjectDescriptor, ParameterDescriptor
+from hypermorph.objects.display import display_value
+from hypermorph.objects.help import parameter_help, terminal_help
 from hypermorph.oneshot.inputs import json_input
 from hypermorph.oneshot.names import WATCH_TIMEOUT_HELP, cli_name
-from hypermorph.protocol.display import display_value
 
 from ._execution import OpenObject, run_command, run_snapshot, run_watch
 from ._inputs import input_mode

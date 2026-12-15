@@ -3,7 +3,7 @@
 帧事件的载荷是这一帧编好的 JSON，以 ``raw_data`` 交给 SSE 路由原样写进 ``data:``：交 ``data`` 时 FastAPI
 先 ``jsonable_encoder`` 再 ``json.dumps``，整份基线要多走两遍。没有状态的结束与登记事件仍交 ``data``。
 
-同一帧交给每条观察流：帧的字节只编一次、记在帧上（:func:`~hypermorph.protocol.codec.frame_bytes`），每条流
+同一帧交给每条观察流：帧的字节只编一次、记在帧上（:func:`~hypermorph.protocol.frames.frame_bytes`），每条流
 只在外面拼上自己的事件头（对象身份与一生），与 Kubernetes 的 KEP-1152 *Less object serializations* 同形。
 """
 
@@ -17,7 +17,8 @@ from fastapi.sse import ServerSentEvent
 
 from hypermorph.objects.descriptors import ObjectDescriptor
 from hypermorph.objects.public_values import wire_json
-from hypermorph.protocol.codec import descriptor_to_dict, frame_bytes, life_payload
+from hypermorph.protocol.codec import descriptor_to_dict, life_payload
+from hypermorph.protocol.frames import frame_bytes
 from hypermorph.runtime import DirectoryItem, ObjectItem, WatchEnd, WatchItem
 from hypermorph.state import ObservationFrame, Snapshot
 

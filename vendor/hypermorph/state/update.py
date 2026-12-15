@@ -151,7 +151,7 @@ class StateUpdate:
     cold: bool | None = None
     # -1 表示没有给出：构造以后总是一个 0 到 version 之间的版本。
     since: int = -1
-    # 这份更新编好的线上字节，由 hypermorph.protocol.codec.frame_bytes 第一次编码时填上：近期增量量它的大小时编过一次，
+    # 这份更新编好的线上字节，由 hypermorph.protocol.frames.frame_bytes 第一次编码时填上：近期增量量它的大小时编过一次，
     # 每条观察流发送时就用这份（:ref:`近期增量住在对象上`）。不参与比较，也不是构造参数。
     _wire: bytes | None = field(default=None, init=False, repr=False, compare=False)
 

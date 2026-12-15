@@ -47,6 +47,7 @@ import anyio
 
 from hypermorph.commands import Command, CommandResult, Invokable, ObjectId
 from hypermorph.failures import Failure
+from hypermorph.objects.contracts import require_contract
 from hypermorph.objects.descriptors import CommandDescriptor, ObjectDescriptor, ObjectLife, ParameterDescriptor
 from hypermorph.objects.live import LiveObject, current_transaction, evict_head, mark_opened, opened_as
 from hypermorph.objects.public_values import PublicValueError, check_state, parse_arguments
@@ -74,7 +75,7 @@ from .object import Delivery, OpenedObject, PendingAttach, PendingOpen
 from .sources import Source, SourceTask, _Attachment, _SourceState, entry_call, submit_entry
 
 if TYPE_CHECKING:
-    # Runtime 层不依赖客户端；具体句柄只用来写 views/observe 的类型，运行时的契约核对在函数里导入。
+    # 运行时不依赖客户端：具体句柄只用来写 views、observe 的类型，由 as_type 推出投影收到的状态形状。
     from hypermorph.clients.handle import ObjectHandle
 
 _NOTHING = object()
@@ -829,11 +830,8 @@ class Runtime:
 
     def _require_contract(self, object_id: ObjectId, as_type: type[ObjectHandle[Any]]) -> None:
         # 与 client.get(as_type=) 同一份核对：同一个具体句柄在本地与 remote_views 之间搬用时，契约在两边成立。
-        # 只有给了 as_type 才需要客户端的契约模块，在这里导入，Runtime 层其余部分不依赖客户端。
-        from hypermorph.clients.contracts import require_contract
-        from hypermorph.clients.handle import handle_descriptor
-
-        require_contract(handle_descriptor(as_type), self.describe(object_id))
+        # 要的只是它声明的那份描述，由句柄自己交出：Runtime 不认识句柄（:ref:`子包之间的方向`）。
+        require_contract(as_type.__contract__(), self.describe(object_id))
 
     async def close_object(self, object_id: ObjectId) -> None:
         """结束一个对象：离开目录，取消它的来源，排空它的工作，以最终状态结束观察。

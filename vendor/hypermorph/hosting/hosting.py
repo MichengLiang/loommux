@@ -29,7 +29,9 @@ import anyio
 from annotated_types import Ge, Le, MinLen
 from pydantic import BaseModel
 
-from hypermorph import Caller, Description, LiveObject, OptionsFrom, Title, UpdateMode, ValueTitles, guard, irreversible, modifies, state_field
+from hypermorph.objects.fields import Caller, Description, OptionsFrom, Title, UpdateMode, ValueTitles, state_field
+from hypermorph.objects.live import LiveObject
+from hypermorph.objects.semantics import guard, irreversible, modifies
 
 #: ``recent`` 只留最近落地的这么多条；全文与更早的在档案里。
 RECENT = 20

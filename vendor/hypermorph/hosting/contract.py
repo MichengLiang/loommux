@@ -26,7 +26,7 @@ from typing import Any, cast
 import anyio
 from pydantic import BaseModel
 
-from hypermorph import Runtime
+from hypermorph.runtime import Runtime
 
 from .archive import Archive, open_archive
 from .hosting import Business, Detail, Hosting, Record

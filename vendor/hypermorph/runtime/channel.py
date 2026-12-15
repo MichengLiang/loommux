@@ -489,12 +489,6 @@ class ObjectWatch:
 
         return self._channel.directory
 
-    @property
-    def catch_up(self) -> bool:
-        """这份观察用追赶读法。"""
-
-        return self._channel.catch_up
-
     def add_directory(self) -> None:
         """把目录纳入这份观察：当场交付此刻的目录，之后每次有对象打开或结束交付最新的一份。
 

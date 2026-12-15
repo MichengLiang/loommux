@@ -3,17 +3,18 @@
 按名字给值的有两处：逐命令路由（``POST /objects/{object_id}/commands/{name}``）的请求体，与协议信封的 ``values``
 形式（页面、Node 与生成的 TypeScript 句柄发的就是它）。规则只住在这里（:ref:`裸 HTTP：/docs 也从描述生成`）：空位补的是
 描述里 Python 的默认值，客户端不再各自排位。“省略”是这个键不在；``null`` 是一个值，照传。
-MCP 与 Typer 同样按名字收参数，经句柄的 ``invoke_named`` 保留显式值与省略。HTTP 在服务端排位，
-LocalTransport 在本地 Runtime 的真实描述处使用这份规则；线上描述的展示默认值不参与执行。
-模块只依赖核心，不装 server 依赖组也能导入。
+MCP 与 Typer 同样按名字收参数，经句柄的 ``invoke_named`` 保留显式值与省略，交到执行的一侧再排。
+排位要真实的描述与真实的默认值，拥有这两样的是 Runtime，所以规则住在这里（:ref:`子包之间的方向`）：HTTP 的服务端与
+``LocalTransport`` 都拿 Runtime 的描述来用它；线上描述的默认值只是展示，不参与执行。
 """
 
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
 from hypermorph.objects.descriptors import CommandDescriptor, ParameterDescriptor
-from hypermorph.protocol.display import display_value
-from hypermorph.runtime import CommandArgumentsError
+from hypermorph.objects.display import display_value
+
+from .lifecycle import CommandArgumentsError
 
 type Refer = Callable[[Mapping[str, Any] | None], dict[str, Any]]
 

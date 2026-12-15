@@ -32,9 +32,9 @@ import sqlalchemy
 from sqlalchemy import Engine
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from hypermorph.clients.contracts import contract_id
 from hypermorph.commands import ObjectId
 from hypermorph.content import ContentStore
+from hypermorph.objects.contracts import contract_id
 from hypermorph.objects.descriptors import FieldDescriptor, ObjectLife
 from hypermorph.objects.fields import Description, state_field
 from hypermorph.objects.live import LiveObject

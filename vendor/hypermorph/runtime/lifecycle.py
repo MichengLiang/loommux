@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import anyio
 
@@ -23,7 +23,14 @@ _source_owner: ContextVar[tuple[Runtime, _SourceState] | None] = ContextVar("hyp
 
 
 class RuntimeBoundaryError(Exception):
-    """Runtime 对象、命令和生命周期边界错误的基类。"""
+    """Runtime 对象、命令和生命周期边界错误的基类。
+
+    :cvar defect: 这一种错误是不是缺陷：为真时有人写错了（重入事务、没有进入上下文……），服务端写日志；为假时是预料之中的
+        拒绝（对象不在、参数不对、此刻不可用……），告诉调用方就够。没有另说的子类算缺陷：多一行日志，好过漏掉一处错。
+        它是类的性质，不随实例过线。
+    """
+
+    defect: ClassVar[bool] = True
 
 
 class DuplicateObjectError(RuntimeBoundaryError):
@@ -33,9 +40,13 @@ class DuplicateObjectError(RuntimeBoundaryError):
 class ObjectNotFoundError(RuntimeBoundaryError):
     """命令或观察请求引用未打开对象时抛出。"""
 
+    defect = False
+
 
 class RuntimeClosedError(RuntimeBoundaryError):
     """Runtime 关闭后仍有新操作提交时抛出。"""
+
+    defect = False
 
 
 class RuntimeContextError(RuntimeBoundaryError):
@@ -53,9 +64,13 @@ class UndeliverableMessageError(RuntimeBoundaryError):
 class CommandNotFoundError(RuntimeBoundaryError):
     """公开调用的命令名不在对象的描述里时抛出；拒绝发生在碰实例之前。"""
 
+    defect = False
+
 
 class CommandArgumentsError(RuntimeBoundaryError):
     """参数无法绑定到方法签名时抛出，领域方法正文尚未执行。"""
+
+    defect = False
 
 
 class CommandUnavailableError(RuntimeBoundaryError):
@@ -69,6 +84,7 @@ class CommandUnavailableError(RuntimeBoundaryError):
     :ivar reason: 守卫给出的原因。
     """
 
+    defect = False
     executed = False
     committed = False
 

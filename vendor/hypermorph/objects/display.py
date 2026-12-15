@@ -1,9 +1,8 @@
 """值在线上描述里的样子：默认值与元数据怎样写进 JSON。
 
-线上描述（``codec``）与契约标识（``clients.contracts``）都用这一份：契约比较的是默认值
+线上描述（``protocol.codec``）、契约标识（``contracts``）与 help 的签名都用这一份：契约比较的是默认值
 在线上的样子，两处各写一份规则时，领域描述与它往返后的线上描述会得到不同的标识
-（mapping 的非字符串键就曾这样分开）。``codec`` 依赖 ``contracts`` 计算标识，这份规则
-因此单独成模块，两边都能导入。
+（mapping 的非字符串键就曾这样分开）。规则只看描述里的值，不看它交给谁，所以与描述住在一处。
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from enum import Enum
 from typing import Any, cast
 from uuid import UUID
 
-from hypermorph.objects.fields import Caller, Kept, Mark, Multiline, OptionsFrom, Resident, UpdateMode
+from .fields import Caller, Kept, Mark, Multiline, OptionsFrom, Resident, UpdateMode
 
 
 def display_value(value: object) -> object:

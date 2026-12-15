@@ -5,7 +5,7 @@ import type { CommandView, FieldView, Mark, ParameterView, Shape } from '@hyperm
  * 标识符、说明、参数、调用者、改动的字段、撤不回来），以及它由表里哪一项画出（docs/explanation/matching/
  * inspector.rst 的“每一行说得出自己的来历”）。
  *
- * 声明处的那几句与 clients/help.py 是同一套说法的两份渲染：help 写给模型（_declared_parts、_type_name、
+ * 声明处的那几句与 objects/help.py 是同一套说法的两份渲染：help 写给模型（_declared_parts、_type_name、
  * field_lifecycle、command_help），这里写给看页面的人，措辞逐字相同，改一处要改另一处。句子不进描述，描述只交事实
  * （ui-projection 的“渲染分两层”）。“没有标记”与“由……画出”只在页面上说：写的人看着一个朴素的值，要知道缺的是
  * 哪一句、换画法该改表里哪一项；模型读 help 时没有屏幕要换。

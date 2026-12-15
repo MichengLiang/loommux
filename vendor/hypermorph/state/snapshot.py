@@ -11,7 +11,7 @@
 内部对象永不外流。Snapshot 内部的 dict 归它自己所有，并且与上一个版本共享没有改过的子树：
 按路径应用一次更新时，只有路径上的容器是新的，其余与输入共享。所以公开读取（``to_dict``、
 ``__getitem__``、``state`` 的取值、:func:`~hypermorph.protocol.codec.snapshot_payload`）都交出副本。
-:func:`~hypermorph.protocol.codec.frame_bytes` 只在编码期间借用内部状态，交给调用方的是不可变字节。
+:func:`~hypermorph.protocol.frames.frame_bytes` 只在编码期间借用内部状态，交给调用方的是不可变字节。
 SDK 内部也从不原地改任何 Snapshot 的内部状态。
 观察端解码后装着领域值，同样靠这一条保持隔离。加一个不复制的读取，或者原地改一处，被共享的
 那些版本会一起变。
@@ -90,7 +90,7 @@ class Snapshot[State: Mapping[str, object] = dict[str, object]](Mapping[str, obj
     version: int
     unavailable: Mapping[str, str]
     cold: bool
-    # 这份 Snapshot 编好的线上字节，由 hypermorph.protocol.codec.frame_bytes 第一次编码时填上：同一份基线交给几条
+    # 这份 Snapshot 编好的线上字节，由 hypermorph.protocol.frames.frame_bytes 第一次编码时填上：同一份基线交给几条
     # 观察流、或先被近期增量量过大小，都只编一次（:ref:`近期增量住在对象上`）。值不可变，缓存随这个对象活。
     _wire: bytes | None
 

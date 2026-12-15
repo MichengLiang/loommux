@@ -19,13 +19,13 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
+from hypermorph.objects.contracts import type_expression
 from hypermorph.objects.descriptors import CommandDescriptor
+from hypermorph.objects.help import command_help, object_help
 from hypermorph.objects.live import LiveObject
 from hypermorph.objects.reflection import describe_type
 
-from ..contracts import type_expression
 from ..handle import ObjectHandle
-from ..help import command_help, object_help
 from .domains import handle_commands, projected_domains
 
 _BANNER = "# 由 hypermorph.clients.python_projection 从领域类生成；领域改动后重新生成，不要手改。"

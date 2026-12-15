@@ -24,12 +24,11 @@ from collections.abc import Mapping
 from inspect import Parameter, Signature
 from typing import Any, cast
 
-from hypermorph.objects.descriptors import CommandDescriptor, FieldDescriptor, ObjectDescriptor, ParameterDescriptor
-from hypermorph.objects.fields import MULTILINE_FORMAT, UNSET
-from hypermorph.objects.public_values import declared_layers, declared_marks, declared_text
-from hypermorph.protocol.display import display_value
-
 from .contracts import type_name
+from .descriptors import CommandDescriptor, FieldDescriptor, ObjectDescriptor, ParameterDescriptor
+from .display import display_value
+from .fields import MULTILINE_FORMAT, UNSET
+from .public_values import declared_layers, declared_marks, declared_text
 
 # 随 SDK 发的标记各有一句话；其余的照实写出名字与字段。
 _WORDED_MARKS = frozenset({"Unit", "Language", "ValueTitles", "ValueDescriptions"})

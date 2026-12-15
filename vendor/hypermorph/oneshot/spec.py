@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from hypermorph.clients.contracts import contract_id
-from hypermorph.clients.help import parameter_help, terminal_help, terminal_object_help
+from hypermorph.objects.contracts import contract_id
 from hypermorph.objects.descriptors import CommandDescriptor, ObjectDescriptor
+from hypermorph.objects.help import parameter_help, terminal_help, terminal_object_help
 
 from .inputs import input_mode
 from .names import check_names, cli_name

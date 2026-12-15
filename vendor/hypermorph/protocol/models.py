@@ -102,7 +102,7 @@ class DescriptorMessage(Message):
     schema_definitions: dict[str, JsonSchemaValue] = Field(default_factory=dict)
     # 类有没有“此刻算不算冷”的判断；判断本身是私有方法，不上线，此刻冷不冷在快照里。
     cold: bool = False
-    # 契约的标识，服务端用 clients.contracts.contract_id 算出；具体句柄只比较它，
+    # 契约的标识，服务端用 objects.contracts.contract_id 算出；具体句柄只比较它，
     # 规范化规则因此只在 Python 一处。
     contract: str
 
@@ -122,7 +122,7 @@ class CommandMessage(Message):
     name: str = Field(min_length=1)
     args: list[JsonValue] = Field(default_factory=list)
     kwargs: dict[str, JsonValue] = Field(default_factory=dict)
-    # 按参数名给出的值，由服务端照描述排成位置与关键字参数（http/arguments.py）。手里本来就是按名字的值的客户端
+    # 按参数名给出的值，由服务端照描述排成位置与关键字参数（runtime/arguments.py）。手里本来就是按名字的值的客户端
     # （页面、Node、生成的 TypeScript 句柄）用它；Python 客户端手里本来就是位置与关键字参数，用 args/kwargs。
     values: dict[str, JsonValue] | None = None
     # 这次请求背后是谁：连接声明一次，每条命令带着它；形状由命令的调用者参数检查。

@@ -1,10 +1,8 @@
 """类型检查器与编辑器读的名字表；运行时 ``__init__.py`` 的 ``lazy_loader.attach_stub`` 从同一份生出按需导入。"""
 
 from . import client as client
-from . import contracts as contracts
 from . import errors as errors
 from . import handle as handle
-from . import help as help  # noqa: A004 - 子模块的名字；这份存根不用同名的内置
 from . import local as local
 from . import observation as observation
 from . import projection as projection
@@ -13,7 +11,6 @@ from . import views as views
 from . import waiting as waiting
 from .client import ClientClosedError as ClientClosedError
 from .client import PythonClient as PythonClient
-from .contracts import ContractMismatchError as ContractMismatchError
 from .errors import CommandResultUnknownError as CommandResultUnknownError
 from .errors import ConnectionFailedError as ConnectionFailedError
 from .errors import ObservationLostError as ObservationLostError

@@ -8,7 +8,7 @@ import { provenanceOf, spoken } from '../live/provenance'
 
 /*
  * 展签说出来历（docs/explanation/matching/inspector.rst 的“每一行说得出自己的来历”）：声明处说过的话照 help 的
- * 措辞（clients/help.py），再加上由表里哪一项画出。原子是 test/ui.tsx 的替身，浮层的内容就画在展签后面。
+ * 措辞（objects/help.py），再加上由表里哪一项画出。原子是 test/ui.tsx 的替身，浮层的内容就画在展签后面。
  */
 
 const number = (extra: Partial<Shape> = {}) => ({ kind: 'number', integer: false, marks: [], ...extra }) as Shape

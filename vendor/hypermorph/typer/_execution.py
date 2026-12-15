@@ -12,8 +12,8 @@ from typing import TextIO
 import anyio
 import typer
 
-from hypermorph.clients.contracts import ContractMismatchError, contract_id, require_contract
 from hypermorph.clients.handle import ObjectHandle
+from hypermorph.objects.contracts import ContractMismatchError, contract_id, require_contract
 from hypermorph.objects.descriptors import CommandDescriptor, ObjectDescriptor
 
 from . import _reads, _signals

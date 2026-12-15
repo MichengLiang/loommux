@@ -34,11 +34,11 @@ from hypermorph.objects.descriptors import (
     ParameterDescriptor,
 )
 from hypermorph.objects.fields import UNSET, UpdateMode
+from hypermorph.objects.help import Shown, command_help, dynamic_handle_help, returned_annotation
 from hypermorph.objects.live import LiveObject
 from hypermorph.state import ObservationFrame, Snapshot, apply_frame
 
 from .errors import RemoteCommandError, restore_error
-from .help import Shown, command_help, dynamic_handle_help, returned_annotation
 from .observation import ObservationSession
 
 if TYPE_CHECKING:
@@ -75,6 +75,15 @@ class ObjectHandle[State: Mapping[str, object] = dict[str, object]]:
             # pydoc 与 IPython 的 ? 遇到实例自己带一份与类不同的说明时读它；动态句柄的类说明不知道它连着哪个对象。生成句柄与
             # 应用的子类不挂：它们的类说明就是对象的 help，pydoc 照类写时还列出真实的方法。
             self.__doc__ = dynamic_handle_help(descriptor, frozenset(name for name in dir(ObjectHandle) if not name.startswith("_")))
+
+    @classmethod
+    def __contract__(cls) -> ObjectDescriptor:
+        """这个具体句柄声明的契约；核对的一方（``client.get`` 与 Runtime 的 ``as_type``）只问它要这份描述。
+
+        :raises TypeError: 句柄没有以 ``domain=`` 声明领域类。
+        """
+
+        return handle_descriptor(cls)
 
     def __repr__(self) -> str:
         # pydoc 的 help 与 IPython 的 String form 都从 repr 起头；写出身份与类名，没有类说明的对象也认得出是谁。

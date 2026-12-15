@@ -23,7 +23,7 @@ from typing import (
 )
 from uuid import UUID
 
-from hypermorph.clients.contracts import contract_id
+from hypermorph.objects.contracts import contract_id
 from hypermorph.objects.descriptors import CommandDescriptor, ObjectDescriptor
 from hypermorph.objects.live import LiveObject
 from hypermorph.objects.reflection import describe_type

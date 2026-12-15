@@ -250,7 +250,7 @@ test("fields carry their lifecycle as the descriptor declares it", () => {
 });
 
 
-// 与 Python 的 declared_layers 同一组情形（tests/clients/test_help.py 的别名单位与外层覆盖、tests/clients/test_view.py 的跨语言比对）。
+// 与 Python 的 declared_layers 同一组情形（tests/objects/test_help.py 的别名单位与外层覆盖、tests/clients/test_view.py 的跨语言比对）。
 const celsius = { Celsius: { type: "number", name: "Celsius", title: "温度", marks: [{ mark: "Unit", unit: "°C" }] } };
 
 test("declarations merge from the outside in: the alias says °C, the field outside says K", () => {

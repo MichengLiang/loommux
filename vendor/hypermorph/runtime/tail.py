@@ -30,7 +30,7 @@
 
 # 量过的就是要发的
 
-量大小用的是这一帧编好的字节（:func:`hypermorph.protocol.codec.frame_bytes`），编好的字节记在帧上：每次提交
+量大小用的是这一帧编好的字节（:func:`hypermorph.protocol.frames.frame_bytes`），编好的字节记在帧上：每次提交
 在这里编一次，观察流发送时直接用它，同一帧不为每条流各编一遍。尾巴里每条因此除了更新对象（小更新上约
 五百多字节的 Python 对象）还多一份线上字节（约一百来字节）；预算只按线上字节数，这份内存常数不进预算。
 """
@@ -40,19 +40,15 @@ from __future__ import annotations
 from collections import deque
 from itertools import islice
 
+from hypermorph.protocol.frames import frame_bytes
 from hypermorph.state import Snapshot, StateUpdate
 
 
 def _update_bytes(update: StateUpdate) -> int:
-    # protocol 依赖 runtime（公开错误的定义），在函数里导入免得成环。
-    from hypermorph.protocol.codec import frame_bytes
-
     return len(frame_bytes(update))
 
 
 def _snapshot_bytes(snapshot: Snapshot) -> int:
-    from hypermorph.protocol.codec import frame_bytes
-
     return len(frame_bytes(snapshot))
 
 

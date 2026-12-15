@@ -4,12 +4,15 @@
 调整不会使客户端拒绝对象；参数、类型、默认值及状态更新模式改变则需要
 调用方重新检查依赖。类型名称也用于线上投影，使本地与远端采用同一比较。
 
+契约只从一份描述算出，不问是谁在比：服务端、客户端、存储与终端都来这里取，所以它与描述住在一处
+（:ref:`子包之间的方向`）。
+
 契约怎样比较只写在 Python 这一处。服务端把 :func:`contract_id` 放进每份线上描述，
 生成的 TypeScript 句柄带着生成时的同一个标识，Node 客户端只比较两个字符串；Python
 客户端用同一个函数比较。两种语言各写一份比较规则时，规则会在某次修改后悄悄分开
 （Hypermorph#015：服务端默认 dict 的键序变了，Python 判相符，Node 判不符）。
 
-默认值按它在线上描述里的样子进入契约（:func:`hypermorph.protocol.display.display_value`，
+默认值按它在线上描述里的样子进入契约（:func:`hypermorph.objects.display.display_value`，
 线上描述写默认值用的也是它）：领域描述与它往返后的线上描述因此在构造上得到同一个
 标识。契约曾自己再写一份归一规则，mapping 的键保留原样，线上却写成 ``str(key)``，
 ``{1: "a"}`` 这样的默认值就让本地与远端算出不同的标识。``1`` 与 ``"1"`` 这样的键归一后
@@ -36,9 +39,9 @@ from inspect import Parameter
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
-from hypermorph.objects.descriptors import ObjectDescriptor
-from hypermorph.objects.fields import UNSET
-from hypermorph.protocol.display import display_value
+from .descriptors import ObjectDescriptor
+from .display import display_value
+from .fields import UNSET
 
 
 class ContractMismatchError(TypeError):

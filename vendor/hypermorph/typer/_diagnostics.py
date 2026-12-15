@@ -7,8 +7,8 @@ from dataclasses import dataclass
 
 import typer
 
-from hypermorph.clients.contracts import ContractMismatchError
 from hypermorph.clients.errors import RemoteCommandError, error_identifier
+from hypermorph.objects.contracts import ContractMismatchError
 from hypermorph.objects.public_values import PublicValueError
 from hypermorph.runtime import CommandArgumentsError, RuntimeBoundaryError
 

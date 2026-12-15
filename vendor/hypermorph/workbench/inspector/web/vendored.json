@@ -248,7 +248,7 @@
     {
       "file": "src/components/live/provenance.ts",
       "from": "sdk/live/provenance.ts",
-      "sha256": "b6258ee8e6832b22711f34f94770d4dc71f3b54469b8ccad75d2a0804d1afeb3"
+      "sha256": "a03898c7e6cf05caa60b80403cd442026ebadb67020afaef9c09a593055119bc"
     },
     {
       "file": "src/components/live/receipt.tsx",

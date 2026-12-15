@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from hypermorph.clients.contracts import ContractMismatchError
+from hypermorph.objects.contracts import ContractMismatchError
 from hypermorph.objects.descriptors import ObjectDescriptor, ParameterDescriptor
 from hypermorph.oneshot import inputs
 

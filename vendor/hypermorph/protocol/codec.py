@@ -3,9 +3,8 @@
 Python 反射产生类型对象和元数据实例。本模块将对象描述、状态与命令结果
 组织为 JSON 形状，供 HTTP 和 JavaScript 客户端消费。
 
-公开载荷的结构已是线上形状，值仍是领域值；其中的帧数据是独立副本。
-:func:`frame_bytes` 只在编码调用内借用帧的内部值，不交出中间载荷。字节由
-:func:`~hypermorph.objects.public_values.wire_json` 一遍编出。服务端不再用
+公开载荷的结构已是线上形状，值仍是领域值；其中的帧数据是独立副本。一帧直接编成字节
+在 :mod:`hypermorph.protocol.frames`。服务端不用
 ``SnapshotMessage`` 等模型校验自己产出的载荷：序列化器的产物只可能是 JSON，Snapshot
 的版本由它自己的构造守着；校验是收下的一侧的事：``*_from_json`` 自己解析 JSON 文本、校验一遍，收下解析出的新容器。
 """
@@ -19,8 +18,8 @@ from typing import Any, cast
 
 from jsonpointer import JsonPointer
 
-from hypermorph.clients.contracts import contract_id, type_name
 from hypermorph.commands import CommandResult
+from hypermorph.objects.contracts import contract_id, type_name
 from hypermorph.objects.descriptors import (
     CommandDescriptor,
     FieldDescriptor,
@@ -29,12 +28,10 @@ from hypermorph.objects.descriptors import (
     ParameterDescriptor,
     Raised,
 )
+from hypermorph.objects.display import display_value
 from hypermorph.objects.fields import UNSET as _UNSET
 from hypermorph.objects.fields import Kept, Resident
-from hypermorph.objects.public_values import wire_json
-from hypermorph.protocol.display import display_value
-from hypermorph.state import ObservationFrame, Snapshot, StateUpdate
-from hypermorph.state.paths import path_text
+from hypermorph.state import Snapshot, StateUpdate
 
 from .models import (
     DescriptorMessage,
@@ -95,7 +92,7 @@ def descriptor_to_dict(descriptor: ObjectDescriptor) -> dict[str, object]:
 
     反射描述按类缓存并在所有持有者之间共享；schema 以普通字典形式存在其中，
     所以交出的 mapping 复制它们，持有者修改结果不会改变其他人看到的描述。
-    ``contract`` 是 :func:`hypermorph.clients.contracts.contract_id`：具体句柄取得对象时
+    ``contract`` 是 :func:`hypermorph.objects.contracts.contract_id`：具体句柄取得对象时
     只比较这个标识。
 
     :param descriptor: Python 反射层生成的对象描述。
@@ -250,41 +247,6 @@ def update_payload(update: StateUpdate) -> dict[str, object]:
     return update.to_dict()
 
 
-def _encode_update(update: StateUpdate) -> bytes:
-    # 追赶帧可能有几千条操作，深拷贝会再走一遍所有载荷。只在这里借用操作的值，只交出字节。
-    operations: list[dict[str, object]] = []
-    for operation in update.operations:
-        entry: dict[str, object] = {"operation": operation.kind, "path": path_text(operation.path)}
-        if operation.kind != "remove":
-            entry["value"] = operation._value
-        operations.append(entry)
-    payload: dict[str, object] = {"since": update.since, "version": update.version, "operations": operations}
-    if update.unavailable is not None:
-        payload["unavailable"] = dict(update.unavailable)
-    if update.cold is not None:
-        payload["cold"] = update.cold
-    return wire_json(payload)
-
-
-def frame_bytes(frame: ObservationFrame) -> bytes:
-    """一帧编好的线上字节：第一次编码时记在帧上，之后交回同一份。
-
-    同一帧交给每位观察者，近期增量量过它的大小，基线也可能先被量过（:ref:`近期增量住在对象上`）：
-    帧不可变，同一帧编出的字节总相同，所以只编一次。编码期间借用内部值，调用方只拿到不可变字节。
-
-    :raises ValueError: 帧里有值编码不了；不记下，下次照样抛出。
-    """
-
-    cached = frame._wire
-    if cached is None:
-        if isinstance(frame, Snapshot):
-            cached = wire_json({"version": frame.version, "state": frame._state, "unavailable": dict(frame.unavailable), "cold": frame.cold})
-        else:
-            cached = _encode_update(frame)
-        object.__setattr__(frame, "_wire", cached)
-    return cached
-
-
 def result_payload(result: CommandResult) -> dict[str, object]:
     """已提交命令结果的线上载荷：返回值、这次提交的完整 Snapshot 与 StateUpdate。
 
@@ -369,7 +331,6 @@ def _update(message: UpdateMessage) -> StateUpdate:
 __all__ = [
     "descriptor_from_dict",
     "descriptor_to_dict",
-    "frame_bytes",
     "result_from_json",
     "result_payload",
     "snapshot_from_json",

@@ -16,8 +16,8 @@ from starlette.requests import ClientDisconnect
 
 from hypermorph.content import Content, ContentNotFoundError, ContentStore, MediaTypeError
 from hypermorph.content.values import MEDIA_TYPE_PATTERN, SHA256_PATTERN
+from hypermorph.envelopes import error_payload
 from hypermorph.objects.public_values import wire_value
-from hypermorph.protocol.errors import error_payload
 
 from .openapi import PROTOCOL, error_responses
 

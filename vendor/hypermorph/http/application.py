@@ -26,14 +26,14 @@ from pydantic import ValidationError
 from hypermorph.clients.errors import error_identifier
 from hypermorph.commands import Command, CommandResult
 from hypermorph.content import ContentStore
+from hypermorph.envelopes import error_payload
 from hypermorph.objects.descriptors import ObjectDescriptor, ObjectLife
 from hypermorph.objects.public_values import PublicValueError, explained, wire_json
 from hypermorph.protocol.codec import (
     descriptor_to_dict,
-    frame_bytes,
     value_payload,
 )
-from hypermorph.protocol.errors import boundary_status, error_payload
+from hypermorph.protocol.frames import frame_bytes
 from hypermorph.protocol.long_poll import WAIT_DEFAULT_SECONDS, WAIT_LIMIT_SECONDS
 from hypermorph.protocol.models import (
     CommandMessage,
@@ -46,16 +46,19 @@ from hypermorph.protocol.models import (
 )
 from hypermorph.runtime import (
     CommandArgumentsError,
+    CommandNotFoundError,
+    CommandUnavailableError,
     ObjectItem,
     ObjectNotFoundError,
     ObjectWatch,
     Runtime,
     RuntimeBoundaryError,
+    RuntimeClosedError,
     WatchEnd,
 )
+from hypermorph.runtime.arguments import command_arguments
 from hypermorph.state import ObservationFrame, Snapshot, apply_frame
 
-from .arguments import command_arguments
 from .content import mount_content
 from .openapi import COMMAND_BODY, PROTOCOL, WATCH_BODY, error_responses, live_openapi
 from .sse import Observation, directory_event_value, event_value, open_observation, watch_event_value
@@ -70,8 +73,23 @@ PROTOCOL_ASSETS = Path(__file__).resolve().parents[1] / "assets"
 INSPECTOR = Path(__file__).resolve().parents[1] / "workbench" / "inspector" / "browser"
 
 
-def _note_defect(status: int, error: BaseException, where: str) -> None:
-    if status == 500:
+def _boundary_status(error: RuntimeBoundaryError) -> int:
+    """边界错误的状态码：缺陷一律 500，预料之中的拒绝照种类分。"""
+
+    if error.defect:
+        return 500
+    if isinstance(error, RuntimeClosedError):
+        return 503
+    if isinstance(error, (ObjectNotFoundError, CommandNotFoundError)):
+        return 404
+    if isinstance(error, CommandUnavailableError):
+        # 请求本身成立，与对象此刻的状态冲突；状态改变以后同一请求可以成功。
+        return 409
+    return 400
+
+
+def _note_defect(defect: bool, error: BaseException, where: str) -> None:
+    if defect:
         logger.error("%s failed with an undeclared %s: %s", where, type(error).__name__, error, exc_info=error)
 
 
@@ -110,19 +128,19 @@ def create_app(runtime: Runtime, *, inspector: bool = False, contents: ContentSt
 
     @app.exception_handler(RuntimeBoundaryError)
     async def boundary(request: Request, error: RuntimeBoundaryError) -> JSONResponse:
-        status = boundary_status(error)
-        _note_defect(status, error, _where(request))
+        _note_defect(error.defect, error, _where(request))
         return JSONResponse(
-            status_code=status,
+            status_code=_boundary_status(error),
             content=error_payload(error, phase="admission"),
         )
 
     @app.exception_handler(PublicValueError)
     async def value_error(request: Request, error: PublicValueError) -> JSONResponse:
-        status = 400 if error.phase == "input" else 500
-        _note_defect(status, error, _where(request))
+        # 输入不合注解是调用方的错；别的阶段是领域交出的值不合它自己的声明。
+        defect = error.phase != "input"
+        _note_defect(defect, error, _where(request))
         return JSONResponse(
-            status_code=status,
+            status_code=500 if defect else 400,
             content=error_payload(error, phase=error.phase, committed=error.committed),
         )
 
@@ -513,9 +531,9 @@ async def _submit(
         # 这里只把它们交给对应的异常处理器映射为状态码。
         raise
     except Exception as error:
-        status = 422 if error_identifier(type(error)) in descriptor.errors else 500
-        _note_defect(status, error, http.state.command)
-        return JSONResponse(status_code=status, content=error_payload(error, phase="execution"))
+        defect = error_identifier(type(error)) not in descriptor.errors
+        _note_defect(defect, error, http.state.command)
+        return JSONResponse(status_code=500 if defect else 422, content=error_payload(error, phase="execution"))
     try:
         return deliver(result)
     except Exception as error:

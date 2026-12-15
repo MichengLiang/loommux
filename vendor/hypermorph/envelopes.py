@@ -1,4 +1,9 @@
-"""HTTP 与客户端共享错误信封，异常类别和已知提交事实一起交付。"""
+"""公开错误过线的信封：装进去、从里面还原；异常类别和已知提交事实一起交付。
+
+信封认得每一家的错误（Runtime 的边界、内容仓、公开值，与客户端的远端错误），所以自成一处，住在它们上面
+（:ref:`子包之间的方向`）；HTTP 的两侧与 MCP 投影用同一份。错误仍定义在抛出它的那一家：标识是 ``模块.类名``，
+远端按它还原，挪动定义就改了线上合同。
+"""
 
 from __future__ import annotations
 
@@ -8,18 +13,16 @@ from typing import Any, cast
 from hypermorph.clients.errors import RemoteCommandError, error_identifier, restore_error
 from hypermorph.content import ContentNotFoundError, MediaTypeError
 from hypermorph.objects.public_values import PublicValueError, Violation, wire_value
+from hypermorph.protocol.models import ErrorMessage
 from hypermorph.runtime import (
     CommandArgumentsError,
     CommandNotFoundError,
     CommandUnavailableError,
     ObjectNotFoundError,
-    RuntimeBoundaryError,
     RuntimeClosedError,
     RuntimeContextError,
     RuntimeReentrancyError,
 )
-
-from .models import ErrorMessage
 
 BOUNDARY_ERRORS = (
     CommandArgumentsError,
@@ -110,16 +113,3 @@ def error_from_payload(payload: dict[str, object], *, diagnostics: dict[str, obj
         diagnostics=diagnostics,
     )
     return restore_error(remote, PROTOCOL_ERRORS)
-
-
-def boundary_status(error: RuntimeBoundaryError) -> int:
-    if isinstance(error, RuntimeClosedError):
-        return 503
-    if isinstance(error, CommandArgumentsError):
-        return 400
-    if isinstance(error, (ObjectNotFoundError, CommandNotFoundError)):
-        return 404
-    if isinstance(error, CommandUnavailableError):
-        # 请求本身成立，与对象此刻的状态冲突；状态改变以后同一请求可以成功。
-        return 409
-    return 500

@@ -24,7 +24,7 @@ from typing import Any, cast
 import anyio
 from anyio.abc import TaskGroup, TaskStatus
 
-from hypermorph import Runtime, SourceOutcome, SourceTask
+from hypermorph.runtime import Runtime, SourceOutcome, SourceTask
 
 from .archive import Archive
 from .hosting import RECENT, Business, Ending, Hosting

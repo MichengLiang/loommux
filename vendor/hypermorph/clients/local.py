@@ -8,9 +8,9 @@ from typing import Literal
 
 from hypermorph.commands import Command, CommandResult
 from hypermorph.content import Content
-from hypermorph.http.arguments import command_arguments
 from hypermorph.objects.descriptors import ObjectDescriptor
 from hypermorph.runtime import Runtime
+from hypermorph.runtime.arguments import command_arguments
 from hypermorph.state import ObservationFrame, Snapshot
 
 

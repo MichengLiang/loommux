@@ -5,6 +5,7 @@ from . import clients as clients
 from . import commands as commands
 from . import content as content
 from . import daemon as daemon
+from . import envelopes as envelopes
 from . import examples as examples
 from . import failures as failures
 from . import hosting as hosting
@@ -24,7 +25,6 @@ from .clients import ClientClosedError as ClientClosedError
 from .clients import ClientTransport as ClientTransport
 from .clients import CommandResultUnknownError as CommandResultUnknownError
 from .clients import ConnectionFailedError as ConnectionFailedError
-from .clients import ContractMismatchError as ContractMismatchError
 from .clients import LocalTransport as LocalTransport
 from .clients import ObjectHandle as ObjectHandle
 from .clients import ObservationLostError as ObservationLostError
@@ -40,6 +40,7 @@ from .clients.observation import ObservationSession as ObservationSession
 from .commands import Command as Command
 from .commands import CommandResult as CommandResult
 from .content import Content as Content
+from .objects.contracts import ContractMismatchError as ContractMismatchError
 from .objects.descriptors import CommandDescriptor as CommandDescriptor
 from .objects.descriptors import FieldDescriptor as FieldDescriptor
 from .objects.descriptors import ObjectDescriptor as ObjectDescriptor

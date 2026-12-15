@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, Any, overload
 import anyio
 
 from hypermorph.failures import Failure
+from hypermorph.objects.contracts import require_contract
 from hypermorph.objects.descriptors import ObjectDescriptor
 from hypermorph.state import ObservationFrame
 
-from .contracts import require_contract
-from .handle import ObjectHandle, handle_descriptor
+from .handle import ObjectHandle
 from .observation import ObservationSession
 from .transport import ClientTransport
 
@@ -145,7 +145,7 @@ class PythonClient:
         descriptor = await self._transport.describe(object_id)
         if as_type is None:
             return ObjectHandle(self, descriptor)
-        require_contract(handle_descriptor(as_type), descriptor)
+        require_contract(as_type.__contract__(), descriptor)
         return as_type(self, descriptor)
 
     async def objects(self) -> tuple[ObjectDescriptor, ...]:

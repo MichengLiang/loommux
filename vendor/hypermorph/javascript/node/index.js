@@ -245,7 +245,7 @@ export class NodeClient {
 
   async get(objectId, { asType } = {}) {
     const descriptor = await this.request(objectPath("descriptor", objectId));
-    // 契约的规范化只在 Python（clients/contracts.py 的 contract_id）：服务端把标识放进描述，
+    // 契约的规范化只在 Python（objects/contracts.py 的 contract_id）：服务端把标识放进描述，
     // 生成的句柄带着生成时的标识，这里只比较两个字符串。
     if (asType && asType.contract !== descriptor.contract) {
       throw new TypeError(`${objectId} does not match the application contract`);
