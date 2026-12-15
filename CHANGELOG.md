@@ -36,6 +36,9 @@
 
 ### 新增
 
+- wheel 带着 shellwork（起外部命令、等它、停它；说明里的 `shellwork.run(...)` 就是它），随 loommux 以 Apache-2.0 分发，元数据不因它多
+  一条依赖。kernel 开机不自动导入它：要开机就有，在 `.loommux/startup/` 放一个开机文件写 `import shellwork` 与
+  `%load_ext shellwork.ipython`（README 的“起步”）。
 - 在一格里等别的 kernel（`loommux.cell`、`look`、`wait`），那台在动，这一格也算有动静：静默的闹钟重新计时，不再十秒就被叫回来；那台
   停住了，照样响。套几层都成立，页面上不多一个字。别的工具照 `application/vnd.workbench.activity` 这条约定也能这样说。
 - 给另一台 kernel 前面的人写信：`await Kernels.post(8, "改完了")`，落在他的下一页末尾，写着寄信的是几号、在做什么。命令行是

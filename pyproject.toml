@@ -32,7 +32,7 @@ classifiers = [
 ]
 # 所有生成项目与 workbench 根工作区保持同一个 Python 版本基线。
 requires-python = ">=3.13"
-# 只写第三方：发出去的 wheel 带着 Hypermorph、docparts 的两个模块与圈点的副本（vendor/，docs/explanation/distribution.rst），
+# 只写第三方：发出去的 wheel 带着 Hypermorph、docparts 的两个模块、圈点与 shellwork 的副本（vendor/，docs/explanation/distribution.rst），
 # 元数据里写了 hypermorph，工作台之外装进来的是 PyPI 上一个无关的同名包。副本要的（vendor/vendored.json 的 requires）每一条
 # 原样在这里，loommux 自己要得更紧的写在同一条里；tests/repository/test_dependencies.py 核对。工作台里的 hypermorph 在下面的依赖组。
 # Pytest、Ruff 和 BasedPyright 等通用开发工具由根工作区的 dependency group 统一提供。
@@ -60,10 +60,11 @@ dependencies = [
 ]
 
 [dependency-groups]
-# 工作台里用活的 Hypermorph（工作区成员，可编辑）：两个项目常常一起改，改了就生效。写在依赖组里，不进发出去的 wheel 的元数据；
-# 根的 default-groups = "all" 让 uv sync --all-packages 照样把它装进共享环境。extras 是 loommux 用到的那几组，同步副本时
-# scripts/vendor.py 照它们取副本要的第三方依赖。
-workbench = ["hypermorph[http,typer,mcp]"]
+# 工作台里用活的 Hypermorph 与 shellwork（工作区成员，可编辑）：常常一起改，改了就生效。写在依赖组里，不进发出去的 wheel 的元数据；
+# 根的 default-groups = "all" 让 uv sync --all-packages 照样把它们装进共享环境。hypermorph 的 extras 是 loommux 用到的那几组，同步副本时
+# scripts/vendor.py 照它们取副本要的第三方依赖。shellwork 不带 extras：它的 tools（jq 与 pytest-reportlog）只在查报告、读 pytest 的报告时
+# 才要，起命令、等、停都不需要（shellwork 的 D-031）；shellwork.pytest 本来就要所在的环境里装着 pytest。
+workbench = ["hypermorph[http,typer,mcp]", "shellwork"]
 
 # ========================================
 # CLI 命令入口
@@ -107,9 +108,10 @@ packages = ["src/loommux"]
 [tool.hatch.build.targets.sdist]
 only-include = ["src", "tests", "docs", "scripts", "vendor", "hatch_build.py", "README.md"]
 
-# Hypermorph 是工作区成员，以可编辑的方式用它：两个项目常常一起改。
+# Hypermorph 与 shellwork 是工作区成员，以可编辑的方式用它们：常常一起改。
 [tool.uv.sources]
 hypermorph = { workspace = true }
+shellwork = { workspace = true }
 
 # ========================================
 # BasedPyright - 目录级别类型检查

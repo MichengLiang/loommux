@@ -1,8 +1,9 @@
 # 发出去的 wheel：运行时副本随它带走
 
-loommux 建在 Hypermorph 上，Hypermorph 用 docparts 的方言读者切说明，方言读者建在圈点上：这三样都没有发布。工作台里它们是 uv 工作区的成员，
-离开工作台，照 loommux 的声明装出来的不是它们。这一篇说发出去的 wheel 怎样带着它们运行时要的那一部分：副本是什么、住在哪里、从哪里来、
-怎样核对，以及它们怎样只进发出去的 wheel，工作台里照旧用活的上游。
+loommux 建在 Hypermorph 上，Hypermorph 用 docparts 的方言读者切说明，方言读者建在圈点上：这三样都没有发布。loommux 的说明处处点名的
+shellwork（管外部命令的作业，:doc:`design` 的“围着它的一圈工具”）也没有发布。工作台里它们是 uv 工作区的成员，离开工作台，照 loommux 的
+声明装出来的不是它们。这一篇说发出去的 wheel 怎样带着它们：副本是什么、住在哪里、从哪里来、怎样核对，以及它们怎样只进发出去的 wheel，
+工作台里照旧用活的上游。
 
 
 ## 服务于谁
@@ -34,7 +35,11 @@ loommux 建在 Hypermorph 上，Hypermorph 用 docparts 的方言读者切说明
        页面已经构建好，同一个提交打出逐字节相同的 wheel（实测：从同一个提交重打，哈希相同）
      - hypermorph 的副本取自交付件的 wheel，不取源码：wheel 里该装什么，由 Hypermorph 自己的打包配置定一次
    * - Hypermorph 运行时不读自己的分发元数据（读码：没有 ``importlib.metadata``）；PyPI 上有一个无关的同名包 ``hypermorph``
-     - 副本不带 dist-info，发出去的 wheel 的元数据里不写 hypermorph、docparts 与圈点
+     - 副本不带 dist-info，发出去的 wheel 的元数据里不写 hypermorph、docparts、圈点与 shellwork
+   * - 小亮定下的（2026-12-15）：shellwork 随 loommux 一起发，许可证同其余副本，随 loommux 以 Apache-2.0 分发。loommux 自己不导入它
+       （读码）；它的说明照 shellwork 本来的写法举例（:doc:`guidance`），在工作台之外装 loommux 的人却没有这个包。shellwork 只依赖标准库，
+       ``tools`` 这组 extras（jq、pytest-reportlog）只在查报告、读 pytest 的报告时用（shellwork 的 D-031）
+     - 副本有第四样：shellwork 整个包，不在导入的闭包里，由这条意志带上；不带它的 extras，元数据不因它多一条依赖
    * - 在 IPython 里托管守护者时，宿主手里的对象来自 ``hypermorph`` 这个包（推断）
      - 副本保持原来的导入名，不改写成 loommux 名下的私有名字：改了，副本里的类与宿主的类对不上，``except`` 接不住宿主抛的异常
    * - uv 0.13（实测）：工作区成员不能再写路径来源；uv_build 的 ``data`` 与 hatchling 的 ``force-include`` 都把副本放进可编辑安装，盖住活的
@@ -60,7 +65,8 @@ loommux 建在 Hypermorph 上，Hypermorph 用 docparts 的方言读者切说明
 
 ### 副本住在 vendor/，从提交取
 
-``vendor/hypermorph``、``vendor/docparts`` 与 ``vendor/quandian`` 在项目根，不在 ``src`` 下：可编辑安装、类型检查与测试的导入都看不见它们。
+``vendor/hypermorph``、``vendor/docparts``、``vendor/quandian`` 与 ``vendor/shellwork`` 在项目根，不在 ``src`` 下：可编辑安装、类型检查
+与测试的导入都看不见它们。
 
 .. list-table::
    :header-rows: 1
@@ -81,8 +87,11 @@ loommux 建在 Hypermorph 上，Hypermorph 用 docparts 的方言读者切说明
    * - quandian
      - workbench 根仓库
      - ``playground/quandian/src/quandian/`` 整个包：src 布局、只有 ``.py``，与它的 wheel 是同一份
+   * - shellwork
+     - workbench 根仓库
+     - ``projects/shellwork/src/shellwork/`` 整个包，取法同圈点
 
-三样都从一个提交取，不读工作区：账本上的提交号就是这些字节的来历。同步前，来源仓库里要取的那几处有没提交的改动，先列出来。
+四样都从一个提交取，不读工作区：账本上的提交号就是这些字节的来历。同步前，来源仓库里要取的那几处有没提交的改动，先列出来。
 
 ### 账本：来源、哈希与副本要的依赖
 
@@ -95,7 +104,7 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 
 ``scripts/vendor.py`` 管账本，三个命令：
 
-* ``sync``：三个来源各跟到自己仓库的 HEAD（``--commit 来源=提交`` 跟到指定的），重写 ``vendor/`` 与账本。同步单独成一个提交，说明写上游各到了
+* ``sync``：每个来源各跟到自己仓库的 HEAD（``--commit 来源=提交`` 跟到指定的），重写 ``vendor/`` 与账本。同步单独成一个提交，说明写上游各到了
   哪个提交。
 * ``check``：离线核对，见下一节。
 * ``verify``：从账本记下的提交重新推出副本，与账本逐一比。它要上游的仓库，同步与审读时在工作台里用。
@@ -123,28 +132,32 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 构建后端是 hatchling（``pyproject.toml`` 的 ``[build-system]`` 上面写着为什么不是工作区成员常用的 uv_build）。``hatch_build.py`` 的钩子在
 构建真正的 wheel（hatchling 交来的 ``version`` 是 ``standard``）时，把 ``vendor/`` 下的每个目录放成 wheel 里顶层的同名包；账本是文件，
 不进 wheel。可编辑安装交来的是 ``editable``，钩子什么都不做：共享环境里的 loommux 是指向 ``src`` 的一个 ``.pth``，``hypermorph``、
-``docparts`` 与 ``quandian`` 仍从工作区成员来。源码包以 ``only-include`` 列出 ``src``、``tests``、``docs``、``scripts``、``vendor``、
-``hatch_build.py`` 与 ``README.md``，从它重建的 wheel 照样带着副本；构建好的页面被 ``.gitignore`` 忽略，写成 ``artifacts``。换后端前后，
-wheel 与源码包里 loommux 自己的文件逐个相同（2026-12-10 对照，只少了 uv_build 写的 ``pyproject.toml.orig`` 与它误收的一份
+``docparts``、``quandian`` 与 ``shellwork`` 仍从工作区成员来。源码包以 ``only-include`` 列出 ``src``、``tests``、``docs``、``scripts``、
+``vendor``、``hatch_build.py`` 与 ``README.md``，从它重建的 wheel 照样带着副本；构建好的页面被 ``.gitignore`` 忽略，写成 ``artifacts``。
+换后端前后，wheel 与源码包里 loommux 自己的文件逐个相同（2026-12-10 对照，只少了 uv_build 写的 ``pyproject.toml.orig`` 与它误收的一份
 ``.pytest_cache``）。
 
-``dependencies`` 只写第三方：账本里 ``requires`` 的每一条原样在里面，loommux 自己要得更紧的写在同一条里。工作台里的 hypermorph 写在依赖组
-``workbench`` 里，来源仍是工作区成员；根的 ``default-groups = "all"`` 让 ``uv sync --all-packages`` 照样把它可编辑地装进共享环境，它不进
-wheel 的元数据。
+``dependencies`` 只写第三方：账本里 ``requires`` 的每一条原样在里面，loommux 自己要得更紧的写在同一条里。工作台里的 hypermorph 与 shellwork
+写在依赖组 ``workbench`` 里，来源仍是工作区成员；根的 ``default-groups = "all"`` 让 ``uv sync --all-packages`` 照样把它们可编辑地装进共享
+环境，它们不进 wheel 的元数据。
 
 守着这一节的，前两条在 ``tests/repository/test_dependencies.py``，冒烟在 ``tests/journeys/test_wheel.py``：
 
 * 元数据里不写副本的名字；副本要的每一条都声明了，extras 不少，约束原样在声明里（声明可以更紧，不能更宽）。
-* 工作台里的 ``hypermorph``、``docparts`` 与 ``quandian`` 都不从 site-packages 来：钩子漏进可编辑安装时，这里报出来。
+* 工作台里的 ``hypermorph``、``docparts``、``quandian`` 与 ``shellwork`` 都不从 site-packages 来：钩子漏进可编辑安装时，这里报出来。
 * 冒烟（端到端，约 7 s）：离线建 wheel，``uv venv`` 一个全新的环境，离线装进 wheel 与锁里的第三方依赖（约束由
   ``scripts/warm_cache.py`` 从 ``uv.lock`` 导出，不含工作区成员），不把工作区成员的源码交给解析器；在那里切一段说明，走到副本里的
-  ``docparts.notation`` 与圈点，再起守护进程、交一格。uv 缓存缺了构建后端或锁定的版本时，它说出补法：``just warm-cache``（要联网，
-  不进门禁）。关掉钩子重跑，它在 ``import hypermorph`` 上失败。
+  ``docparts.notation`` 与圈点，用副本里的 shellwork 起一条命令；再起守护进程，kernel 照 README 的开机文件装上 shellwork，交一格。
+  uv 缓存缺了构建后端或锁定的版本时，它说出补法：``just warm-cache``（要联网，不进门禁）。关掉钩子重跑，它在 ``import hypermorph`` 上失败。
 
 
 ## 边界
 
-* 同一个环境里另装 PyPI 上那个无关的 ``hypermorph``，或以后发布的 docparts，与副本写同样的顶层包，互相覆盖。
+* 同一个环境里另装 PyPI 上那个无关的 ``hypermorph``，或以后发布的 docparts，与副本写同样的顶层包，互相覆盖。PyPI 上眼下没有叫
+  ``shellwork``、``docparts``、``quandian`` 的包（2026-12-15 查过）。
+* wheel 带着 shellwork，kernel 开机却不导入它：开机装什么由那棵树的 ``.loommux/startup/`` 定（:doc:`prelude` 的准入）。说明里写的
+  “开机就在”，要那里有一个开机文件写 ``import shellwork`` 与 ``%load_ext shellwork.ipython``，与 workbench 的 ``20-shellwork.ipy`` 一样。
+  说明指着的教程 ``projects/shellwork/IPYTHON.md`` 是工作区里的路径，wheel 里不带，shellwork 的 docstring 照样在。
 * 工作台里的 loommux 用的是活的上游，副本可能落后于它；两边不兼容时，由冒烟报出来，同步一次。
 * ``hypermorph.examples`` 在发出去的 wheel 里不在：存根照旧登记着它，访问它是 ``ModuleNotFoundError``。
 * 副本解开 16.0 MB、798 个文件（2026-12-10，Hypermorph ``124f397e``），其中检查器的页面 13.6 MB、551 个文件。页面的构建产物文件名

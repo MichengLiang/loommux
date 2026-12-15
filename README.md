@@ -17,8 +17,9 @@ uv tool install loommux    # 命令行与守护进程
 pip install loommux        # 或装进你的 IPython 所在的环境：要在 IPython 里托管守护者时
 ```
 
-要 Python 3.13 以上。Hypermorph、docparts 与圈点没有发布：wheel 带着它们运行时要的那部分副本（顶层的 `hypermorph`、`docparts`
-与 `quandian` 三个包），元数据里只写第三方依赖（[distribution.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/distribution.rst)）。
+要 Python 3.13 以上。Hypermorph、docparts、圈点与 shellwork 没有发布：wheel 带着它们的副本（顶层的 `hypermorph`、`docparts`、
+`quandian` 与 `shellwork` 四个包），元数据里只写第三方依赖
+（[distribution.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/distribution.rst)）。
 PyPI 上另有一个无关的 `hypermorph` 包，别与 loommux 装进同一个环境：两者写同一个顶层包。
 
 ## 平台
@@ -33,6 +34,14 @@ PyPI 上另有一个无关的 `hypermorph` 包，别与 loommux 装进同一个�
 ```bash
 loommux init     # 在这里建 .loommux/：config.py（每一项都注释着）、startup/、.gitignore
 loommux serve    # 守护进程：读最近的 .loommux/，没有时听 127.0.0.1:8811
+```
+
+说明里起外部命令写的 `shellwork.run(...)` 随 wheel 带着。要每台 kernel 开机就有它，在 `.loommux/startup/` 放一个开机文件，例如
+`20-shellwork.ipy`（加了开机文件，重启守护者）：
+
+```python
+import shellwork
+%load_ext shellwork.ipython
 ```
 
 地址上：根是 loommux 的页面（看板：每个 kernel 在干什么、占多少，回收没人用的），`/inspector` 是 Hypermorph 的检查器，`/mcp/` 是

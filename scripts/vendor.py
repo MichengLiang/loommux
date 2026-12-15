@@ -1,12 +1,12 @@
-"""运行时副本：把 Hypermorph、docparts 的两个模块与圈点同步进 ``vendor/``，或核对它们与账本一致。
+"""运行时副本：把 Hypermorph、docparts 的两个模块、圈点与 shellwork 同步进 ``vendor/``，或核对它们与账本一致。
 
-loommux 运行时要的这三样都没有发布，发出去的 wheel 带着它们的副本（:doc:`/explanation/distribution`）。副本从各自仓库的一个提交取，
+这几样都没有发布，发出去的 wheel 带着它们的副本（:doc:`/explanation/distribution`）。副本从各自仓库的一个提交取，
 不读工作区：账本 ``vendor/vendored.json`` 记着每个来源的仓库、提交、取哪些（``take``）与明写不取的（``leave``），每个文件的哈希，
 以及副本要的第三方依赖。副本里不改，缺陷回上游修，修好、提交以后再同步。
 
 在项目根运行::
 
-    python scripts/vendor.py sync                       # 三个来源各跟到自己仓库的 HEAD，重写 vendor/ 与账本
+    python scripts/vendor.py sync                       # 每个来源各跟到自己仓库的 HEAD，重写 vendor/ 与账本
     python scripts/vendor.py sync --commit docparts=…   # 某个来源跟到指定的提交
     python scripts/vendor.py check                      # 离线：vendor/ 与账本逐一相符，副本之间的导入都落在副本里
     python scripts/vendor.py verify                     # 从账本记下的提交重新推出副本，与 vendor/ 比（要上游的仓库）
