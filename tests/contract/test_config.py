@@ -63,6 +63,9 @@ def test_plain_names_are_settings_and_the_file_may_keep_its_own(tmp_path: Path) 
         ("log_level = 'loud'\n", "log_level = 'loud' 不对，要 debug、info、warning、error 之一"),
         ("log_keep_days = 0\n", "log_keep_days = 0 不对"),
         ("log_dir = ''\n", "log_dir = '' 不对"),
+        # 认哪几种由平台说，守护者在绑端口之前查（tests/cli）；这里只认形状。
+        ("boundary = ''\n", "boundary = '' 不对，要一种边界的名字"),
+        ("boundary = 1\n", "boundary = 1 不对"),
         ("recycle_when = {'everyone': {}}\n", "recycle_when"),
         ("1 / 0\n", "执行时出错：ZeroDivisionError"),
     ],
@@ -82,6 +85,8 @@ def test_a_wrong_setting_is_an_error_not_a_default(text: str, problem: str, tmp_
         ("port", 65535),
         ("log_keep_days", 1),
         ("log_dir", None),
+        ("boundary", None),
+        ("boundary", "process_tree"),
         ("recycle_when", {"declared": {"idle_minutes": None, "away_minutes": 5, "running": "exclude"}}),
     ],
 )

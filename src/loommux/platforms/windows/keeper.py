@@ -92,3 +92,9 @@ def dump_stacks_on_request() -> None:
 
     不说还没有译本：守护者开机时就调它，守护者要起得来，拉起 kernel 时才说那一句。
     """
+
+
+def unmet() -> str | None:
+    """什么都不做：守护者这一侧不因译本缺着起不来，拉起 kernel 时 ``enclose`` 再说还没有译本。"""
+
+    return None

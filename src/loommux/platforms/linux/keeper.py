@@ -11,6 +11,7 @@ from __future__ import annotations
 import faulthandler
 import os
 import signal
+import sys
 from pathlib import Path
 
 import psutil
@@ -85,3 +86,15 @@ def dump_stacks_on_request() -> None:
     """
 
     faulthandler.register(signal.SIGUSR1, all_threads=True)
+
+
+def unmet() -> str | None:
+    """解释器有没有 ``os.pidfd_open``：等 kernel 与守护者退出都靠它。
+
+    内核 5.3 起就支持；缺它的是解释器的构建（uv 装的 CPython 3.13.6，python-build-standalone 那一版编译时没带上，3.13.18 有）。kernel 用
+    守护者的解释器启动，这里查一次就是两边都查了。
+    """
+
+    if hasattr(os, "pidfd_open"):
+        return None
+    return f"解释器 {sys.executable} 没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版"

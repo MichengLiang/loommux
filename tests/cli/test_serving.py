@@ -31,6 +31,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from hypermorph import PythonClient
 from logbook import records
+from machines import without_systemd_user_instance
 
 import loommux
 from loommux import serving
@@ -62,6 +63,8 @@ async def test_the_entry_announces_the_address_it_already_listens_on(tmp_path: P
                     daemon = await client.get("daemon")
                     state = await daemon.snapshot()
                     assert state["url"] == address
+                    # 配置没写边界：取这个操作系统的第一种。
+                    assert state["boundary"] == "systemd_scope"
                     # 配置里写的是每组一条筛选，与页面上“设为自动回收”存下的是同一种值。
                     assert state["recycle_when"] == RECYCLE
             # serve 总带着 MCP 门，守护者在服务期间进入它的会话管理：/mcp/ 回答，不是 503。
@@ -106,6 +109,45 @@ async def test_a_port_already_in_use_is_said_in_one_line(tmp_path: Path) -> None
     assert done.returncode == 1 and done.stdout == b"", errors
     assert f"听不了 http://127.0.0.1:{port}：" in errors and "（多半是另一台守护进程在听）" in errors, errors
     assert "daemon.unbound" in errors and "Traceback" not in errors, errors
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("written", [False, True], ids=["default", "written"])
+async def test_a_boundary_that_cannot_open_here_stops_serve_before_it_binds(tmp_path: Path, written: bool) -> None:
+    # 没有 systemd 用户实例的机器上，scope 开不起来：不悄悄换成进程树，说出选的是哪一种、从哪里来、原话与别的选择，以 2 退出。
+    home = config_dir(tmp_path, **({"boundary": "systemd_scope"} if written else {}))
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(home), "--announce"]
+    with anyio.fail_after(30):
+        done = await anyio.run_process(command, check=False, env=without_systemd_user_instance(tmp_path / "run"))
+    errors = done.stderr.decode()
+    assert done.returncode == 2 and done.stdout == b"", errors
+    where = f"写在 {home / 'config.py'}" if written else "没写 boundary，取默认"
+    assert errors.splitlines() == [
+        f"配置不成立，守护进程不启动：边界 systemd_scope（{where}）开不起来：systemd-run 开不了 scope：Failed to connect to bus: No such file or directory",
+        f'这台机器上还能选 process_tree：在 {home / "config.py"} 里写 boundary = "process_tree"',
+    ], errors
+
+
+# 扮演一个编译时没带上 os.pidfd_open 的解释器（uv 的 CPython 3.13.6 就是这样），再进命令行。
+_WITHOUT_PIDFD = """
+import os, sys
+del os.pidfd_open
+from loommux.cli import main
+sys.exit(main(sys.argv[1:]))
+"""
+
+
+@pytest.mark.integration
+async def test_an_interpreter_without_pidfd_open_is_refused_before_serve_binds(tmp_path: Path) -> None:
+    # 下限，不是差异：说出是哪个解释器、换哪个，以 1 退出（起不来），不在拉起第一台 kernel 时崩在监督里。
+    command = [sys.executable, "-c", _WITHOUT_PIDFD, "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    with anyio.fail_after(30):
+        done = await anyio.run_process(command, check=False)
+    errors = done.stderr.decode()
+    assert done.returncode == 1 and done.stdout == b"", errors
+    assert errors.splitlines() == [
+        f"守护进程起不来：解释器 {sys.executable} 没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版"
+    ], errors
 
 
 @pytest.mark.integration
@@ -248,7 +290,7 @@ async def test_the_file_keeps_info_as_json_lines_while_the_terminal_says_less(tm
     assert code == 0 and "daemon.listening" not in errors, errors
     lines = [json.loads(line) for line in (home / "logs" / "daemon.jsonl").read_text(encoding="utf-8").splitlines()]
     by_event = {line["event"]: line for line in lines}
-    assert by_event["daemon.config"]["fields"] == {"directory": str(home), "how": "named"}, lines
+    assert by_event["daemon.config"]["fields"] == {"directory": str(home), "how": "named", "boundary": "systemd_scope"}, lines
     assert by_event["daemon.listening"]["fields"]["url"] == address and by_event["daemon.listening"]["level"] == "INFO", lines
     assert "daemon.stopped" in by_event, lines
     # 号只在守护者的这一次里唯一：文件里的每一条说出是哪一次（这一次守护进程起来的时刻），复盘按它与号分组；终端只属于这一次，不印它。

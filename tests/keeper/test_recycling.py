@@ -54,6 +54,7 @@ async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tupl
             DAEMON_ID,
             Daemon(
                 python="python",
+                boundary="systemd_scope",
                 startup=[],
                 open_kernel=lambda identity, cwd, description: None,
                 check_parent=lambda parent: None,
@@ -156,6 +157,7 @@ async def test_a_policy_without_time_is_refused() -> None:
     with pytest.raises(TimelessPolicyError):
         Daemon(
             python="python",
+            boundary="systemd_scope",
             startup=[],
             open_kernel=lambda identity, cwd, description: None,
             check_parent=lambda parent: None,
@@ -195,6 +197,7 @@ async def test_minutes_below_one_are_refused_on_every_path() -> None:
     with pytest.raises(ValueError, match="greater than or equal to 1"):
         Daemon(
             python="python",
+            boundary="systemd_scope",
             startup=[],
             open_kernel=lambda identity, cwd, description: None,
             check_parent=lambda parent: None,

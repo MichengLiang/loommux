@@ -85,7 +85,7 @@
         ]
       }
     ],
-    "contract": "04b64208b088bc17a0e9028b4336d5eced7ab511c079f01af07c4c8c8c5320b3",
+    "contract": "3ac1638ebd2b873945db0699aaa7ea757f56f86d68456dc5809d622f873c9d81",
     "help": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。"
   },
   "Kernel": {

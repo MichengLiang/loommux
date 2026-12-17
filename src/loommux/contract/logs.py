@@ -151,7 +151,7 @@ CATALOG: dict[str, Event] = {
             {"why": ("no_daemon", "not_own_scope", "not_own_group")},
         ),
         # 用的是哪个配置目录、怎样来的（往上找到、点名、没有），像 git rev-parse --show-toplevel 回答在哪个仓库里。
-        Event("daemon.config", INFO, "配置", ("directory", "how"), {"how": ("found", "named", "none")}),
+        Event("daemon.config", INFO, "配置", ("directory", "how", "boundary"), {"how": ("found", "named", "none")}),
         Event("daemon.listening", INFO, "开始听", ("url", "level")),
         # 绑不上端口，守护进程不启动：多半是同一个配置已经有一台在听。reason 是系统给的原因（strerror），不带回溯：不是程序的错。
         # 不叫 error：event 的 error 参数收的是异常，连同回溯写下。

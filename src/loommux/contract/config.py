@@ -53,6 +53,11 @@ def _directory(value: object) -> str | None:
     return None if value is None or (isinstance(value, str) and value) else "要一个目录（文字），或 None"
 
 
+def _boundary(value: object) -> str | None:
+    # 认哪几种由平台说（守护者在绑端口之前按名字取，不认得的同样是配置不成立）；contract 不认识平台，这里只认形状。
+    return None if value is None or (isinstance(value, str) and value) else "要一种边界的名字（文字），或 None"
+
+
 def _days(value: object) -> str | None:
     ok = isinstance(value, int) and not isinstance(value, bool) and value >= 1
     return None if ok else "要至少 1 的整数"
@@ -73,6 +78,15 @@ class Settings:
 
     host: str = _setting(_HOST, '守护者听在哪个地址；IPv6 也可以，例如 "::1"。', _text)
     port: int = _setting(_PORT, "端口；0 由系统挑一个空着的（托管它的程序配 serve --announce 读实际的那一个）。", _port)
+    boundary: str | None = _setting(
+        None,
+        '每一生以什么为界。None 取这个操作系统的第一种：Linux 上是 "systemd_scope"，systemd 用户实例的一个 scope（一个 cgroup），\n'
+        '回收收得掉一生派生的全部进程。没有 systemd 用户实例的 Linux（多数容器与云沙箱）写 "process_tree"：进程组加以 kernel 为根的进程树，\n'
+        '用新会话逃出进程组、又过继走的进程（双重 fork）收不掉，看板上的内存偏多。macOS 上只有 "process_tree"。\n'
+        "选的那一种在这台机器上开不起来，守护者不启动，说出原话与别的选择。",
+        _boundary,
+        example=("例如没有 systemd 用户实例的容器里：", "process_tree"),
+    )
     recycle_when: dict[str, dict[str, object]] = _setting(
         {},
         "自动回收：组名 → 一条筛选；默认 {}，什么都不自动收。\n"

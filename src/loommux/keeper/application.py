@@ -116,6 +116,7 @@ async def daemon(
                 DAEMON_ID,
                 Daemon(
                     python=sys.executable,
+                    boundary=boundary,
                     startup=files,
                     open_kernel=open_kernel,
                     check_parent=partial(_check_parent, objects),

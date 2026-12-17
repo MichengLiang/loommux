@@ -63,3 +63,9 @@ def client_at(client: tuple[str, int], server_port: int) -> int | None:
             if any(found.laddr == client and found.raddr and found.raddr.port == server_port for found in connections):
                 return process.pid
     return None
+
+
+def unmet() -> str | None:
+    """什么都不缺：macOS 上的设施（kqueue、``proc_pidinfo``、``sysctl``）都在标准库与系统里。"""
+
+    return None

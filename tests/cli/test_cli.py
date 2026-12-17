@@ -98,6 +98,8 @@ def test_help_needs_no_service(args: list[str], run: Run, never_connect: None) -
         # 没有时间的筛选存不成自动回收。
         ({"recycle_when": {"undeclared": {"idle_minutes": None, "away_minutes": None, "running": "include"}}}, "要写时间"),
         ({"prot": 8812}, "不认识的设置 'prot'"),
+        # 名字的形状对，这台机器上却没有这一种边界：同样是配置不成立，说出有哪几种。
+        ({"boundary": "cgroup"}, "boundary = 'cgroup' 不对，这台机器上没有 'cgroup' 这一种边界；有的是 systemd_scope、process_tree"),
     ],
 )
 def test_serve_refuses_a_config_that_does_not_hold(settings: dict[str, object], problem: str, run: Run, tmp_path: Path) -> None:

@@ -43,7 +43,7 @@ from loommux.door.mcp.door import McpDoor
 from loommux.keeper.application import daemon
 from loommux.keeper.daemon_object import checked_policy
 from loommux.keeper.selection import Filter, Group
-from loommux.platforms.keeper import native
+from loommux.platforms.keeper import Enclosure, enclosure, enclosures, native
 
 if TYPE_CHECKING:
     from sys import UnraisableHookArgs
@@ -138,12 +138,15 @@ def serve(
     log_keep_days: int = 30,
     directory: Path | None = None,
     how: config.How = "none",
+    boundary: str | None = None,
 ) -> int:
     """守护进程：按号拉起与收掉 IPython kernel；Ctrl+C 或 SIGTERM 时先收掉全部 kernel，再关网络。
 
     设置写在配置目录里：从工作目录往上找最近的 .loommux/，或 --config DIR 点名一个；没有时全取默认，听 127.0.0.1:8811。
-    config.py 里是听在哪里、自动回收的初值、日志的级别与去处，startup/ 里是每个 kernel 开机与重启时执行的文件；
+    config.py 里是听在哪里、每一生以什么为界、自动回收的初值、日志的级别与去处，startup/ 里是每个 kernel 开机与重启时执行的文件；
     loommux init 建一个带注释的目录。配置写错了（不认识的名字、不对的值），守护进程不启动，原因写在 stderr，以 2 退出。
+    选的那一种边界（没写时这个操作系统的第一种，Linux 上是 systemd 用户实例的 scope）在这台机器上开不起来，同样以 2 退出：stderr 上是
+    开它的那个工具的原话与别的选择，没有 systemd 用户实例的 Linux 在 config.py 里写 boundary = "process_tree"。
 
     地址上装的是 loommux.create_app 的全部：根地址是页面，/inspector 是检查器，三条路由交回醒来那一页，/mcp/ 是 MCP 门。
     日志写在标准错误上，一行一件事：时间、级别、哪个进程、事件名、一句话、字段。同样的记录默认还以 JSON 一行写进
@@ -151,15 +154,15 @@ def serve(
     卡住时 kill -USR1 <pid>：把所有线程的栈打到标准错误，进程照常跑。
 
     退出码：0，照请求停下了（Ctrl+C 或 SIGTERM，不论来得多早；收尾途中再按一次是催它快走，也是 0）；1，起不来（端口绑不上，
-    原因一句写在 stderr，多半是同一个配置已经有一台在听）或崩了；2，配置不成立，没有启动；130，收尾途中第三次 Ctrl+C，
-    强行打断，收尾没走完。
+    多半是同一个配置已经有一台在听；或解释器缺 loommux 要的东西，例如没有 os.pidfd_open 的旧构建；原因一句写在 stderr）或崩了；
+    2，配置不成立（连同选的边界开不起来），没有启动；130，收尾途中第三次 Ctrl+C，强行打断，收尾没走完。
     """
 
     configure_logging(log_level, log_file, log_keep_days)
     # 事件循环卡住的守护进程跑不到 Ctrl+C 与 SIGTERM 的处理，查卡在哪里先要它的栈；怎样从外面要，由平台定。它不经 logging，
     # 所以只到终端，不进日志文件：它是给终端前排查的人的。
     native.dump_stacks_on_request()
-    logs.event(_log, "daemon.config", directory=None if directory is None else str(directory), how=how)
+    logs.event(_log, "daemon.config", directory=None if directory is None else str(directory), how=how, boundary=enclosure(boundary)[0])
     # WSL 里连一个还没人听的回环端口要挂约 127 秒，托管的一方因此只读报出的那一行，不去探端口。
     # IPv6 的地址（例如 ::1）要 AF_INET6：create_server 默认只认 IPv4。页面的 e2e 绑 ::1，因为 WSL 对没人听的 ::1 当场拒绝。
     try:
@@ -188,7 +191,9 @@ def serve(
             # 同一个 MCP 门交给两边：门上挂它，守护者进入它的会话管理。
             mcp = McpDoor()
             # 地址在绑定以后才确定（--port 0），所以在这里交给守护者：它拉起每一生时把它写进那一生的环境。
-            application = partial(daemon, startup=list(startup), recycle_when=recycle_when, url=reachable(host, port), mcp=mcp)
+            application = partial(
+                daemon, startup=list(startup), recycle_when=recycle_when, url=reachable(host, port), mcp=mcp, boundary=boundary
+            )
             server = RuntimeServer(create_app(runtime, mcp=mcp), runtime, host=host, port=port, application=application)
             # Anycorn 默认自己装一个写 stderr 的处理器、又向根传播：根上配了出口以后，它的每一句打两遍。交给它一个现成的 logger，
             # 它就只向根传播，与别的话同一个格式。
@@ -233,7 +238,11 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(arguments: Sequence[str]) -> int:
-    """解析 ``serve`` 的选项、读配置目录并运行守护进程，交回退出码；用法错由 argparse 以 2 退出，配置不成立也以 2 退出，都在绑端口之前。"""
+    """解析 ``serve`` 的选项、读配置目录、核对这台机器容得下它并运行守护进程，交回退出码。
+
+    用法错由 argparse 以 2 退出，配置不成立也以 2 退出；解释器缺原文要的东西以 1 退出：都在绑端口之前。核对的两样见
+    :ref:`用哪一种边界：部署的人说，serve 核对`。
+    """
 
     said = parser().parse_args(list(arguments))
     try:
@@ -241,8 +250,15 @@ def main(arguments: Sequence[str]) -> int:
         settings = config.load(directory)
         # 每条筛选的形状照页面存下的那一种校验（selection.Filter），没有时间的存不成策略：在绑端口之前说出来。
         recycle_when = checked_policy(settings.recycle_when)  # pyright: ignore[reportArgumentType] - 形状正是这里校验的
+        boundary, chosen = _named_boundary(directory, settings.boundary)
     except ValueError as wrong:
         print(f"配置不成立，守护进程不启动：{wrong}", file=sys.stderr)
+        return 2
+    if (missing := native.unmet()) is not None:
+        print(f"守护进程起不来：{missing}", file=sys.stderr)
+        return 1
+    if (refused := _unopenable(boundary, chosen, directory, said=settings.boundary is not None)) is not None:
+        print(f"配置不成立，守护进程不启动：{refused}", file=sys.stderr)
         return 2
     return serve(
         host=settings.host,
@@ -255,4 +271,35 @@ def main(arguments: Sequence[str]) -> int:
         log_keep_days=settings.log_keep_days,
         directory=directory,
         how=how,
+        boundary=boundary,
     )
+
+
+def _named_boundary(directory: Path | None, name: str | None) -> tuple[str, Enclosure]:
+    """配置里写的那一种边界；没写取这个操作系统的第一种。
+
+    :raises ValueError: 这台机器上没有这一种：照配置不成立的说法，说出是哪个文件、哪一项。
+    """
+
+    try:
+        return enclosure(name)
+    except ValueError as wrong:
+        where = "" if directory is None else f"{directory / 'config.py'}："
+        raise ValueError(f"{where}boundary = {name!r} 不对，{wrong}") from None
+
+
+def _unopenable(name: str, chosen: Enclosure, directory: Path | None, *, said: bool) -> str | None:
+    """选的那一种边界在这台机器上开不起来时，说给起守护进程的人的话：选了哪一种、从哪里来、那个工具的原话，下一行是还能选的与改法。
+
+    不替他换：这台机器是哪一种，他最清楚（:ref:`用哪一种边界：部署的人说，serve 核对`）。
+    """
+
+    if (reason := chosen.unstarted_reason()) is None:
+        return None
+    where = f"写在 {directory / 'config.py'}" if said and directory is not None else "没写 boundary，取默认"
+    refused = f"边界 {name}（{where}）开不起来：{reason}"
+    others = [other for other in enclosures if other != name]
+    if not others:
+        return refused
+    home = f"在 {directory / 'config.py'} 里" if directory is not None else "loommux init 建一个 .loommux/，在它的 config.py 里"
+    return f'{refused}\n这台机器上还能选 {"、".join(others)}：{home}写 boundary = "{others[0]}"'

@@ -59,6 +59,13 @@ class Daemon(LiveObject):
     public_errors = (NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError)
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
+    boundary: Annotated[
+        str,
+        Title("边界"),
+        Description(
+            "每一生以什么为界：systemd_scope 是 systemd 用户实例的 scope（一个 cgroup），process_tree 是进程组加以 kernel 为根的进程树"
+        ),
+    ] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
     # 默认关：回收撤不回来，变量与这一生的历史随之没了。
     recycle_when: Annotated[
@@ -77,6 +84,7 @@ class Daemon(LiveObject):
         self,
         *,
         python: str,
+        boundary: str,
         startup: list[str],
         open_kernel: Callable[[str, str, str], None],
         check_parent: Callable[[str], None],
@@ -84,6 +92,7 @@ class Daemon(LiveObject):
         url: str | None = None,
     ) -> None:
         self.python = python
+        self.boundary = boundary
         self.startup = startup
         self.recycle_when = checked_policy(recycle_when)
         self.url = url

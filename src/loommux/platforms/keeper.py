@@ -70,6 +70,13 @@ class Keeper(Protocol):
         """装上“卡住时从外面要一份所有线程的栈”：Linux 上是 ``kill -USR1 <进程号>``，打到标准错误。"""
         ...
 
+    def unmet(self) -> str | None:
+        """原文要而这台机器上没有的：说出缺什么、换哪个；都有时为 None。Linux 上是解释器的 ``os.pidfd_open``。
+
+        它是下限，不是差异：缺了的东西升级就有，不开译本、不写替身（:ref:`用哪一种边界：部署的人说，serve 核对`）。
+        """
+        ...
+
 
 class Enclosure(Protocol):
     """一种边界在守护者那一侧要做的：把 kernel 围进去、认出、开不起来时说出原话。每一项的说明写 systemd 的 scope 的意思。
