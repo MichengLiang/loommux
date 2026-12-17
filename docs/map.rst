@@ -199,6 +199,13 @@
 
 ## src/loommux/in_kernel
 
+``in_kernel/sideband.py`` [S]
+   :F: kernel 里说话：监视对守护者说的控制话，以及环境的话。
+   :A: FRAMES, send, notify, speaker, here, load_ipython_extension
+   :R: → delivery.py, contract/sideband.py
+   :R: ← history.py, heredoc.py, watches.py
+   :S: ``-``
+
 ``in_kernel/header.py`` [T]
    :F: kernel 里：化掉格子头，并在写错时说出怎样写（语法在 :mod:`loommux.contract.header`）。
    :A: dissolve, load_ipython_extension
@@ -211,13 +218,6 @@
    :A: BEFORE_BODY, load_ipython_extension
    :R: → callbacks.py
    :R: ← reply.py, test_reply.py
-   :S: ``-``
-
-``in_kernel/sideband.py`` [S]
-   :F: kernel 里说话：监视对守护者说的控制话，以及环境的话。
-   :A: FRAMES, send, notify, speaker, here, load_ipython_extension
-   :R: → delivery.py, contract/sideband.py
-   :R: ← history.py, watches.py
    :S: ``-``
 
 ``kernels.py`` [M]
@@ -323,7 +323,7 @@
 ``heredoc.py`` [M]
    :F: kernel 里：heredoc，``f(<<PATCH, cwd=here)`` 把下面一段文字原样当作一个 ``str``，作为 IPython 扩展加载。
    :A: Bodies, Transform, Fill, load_ipython_extension
-   :R: → contract/header.py
+   :R: → contract/header.py, in_kernel/sideband.py
    :R: ← test_heredoc.py
    :S: ``-``
 

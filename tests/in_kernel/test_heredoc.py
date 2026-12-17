@@ -88,7 +88,7 @@ def test_a_closing_tag_aligned_with_its_statement_takes_the_indent_off(kernel: K
 @pytest.mark.parametrize(
     ("cell", "expected"),
     [
-        # 约定的样子：开头那一行写完了，收尾的右括号丢掉。
+        # 手滑：开头那一行写完了，收尾带的右括号丢掉。
         ("x = echo(<<A)\n一\nA)\n", ("一\n",)),
         ("x = echo(echo(<<A))\n一\nA)\n", (("一\n",),)),
         ("x = echo(<<A)\n一\nA)))\n", ("一\n",)),
@@ -101,6 +101,10 @@ def test_a_closing_tag_aligned_with_its_statement_takes_the_indent_off(kernel: K
         ("x = echo(<<A, <<B)\n一\nA)\n二\nB)\n", ("一\n", "二\n")),
         ("x = echo(<<A, <<B\n一\nA\n二\nB)\n", ("一\n", "二\n")),
         ("x = echo(<<A, <<B\n一\nA)\n二\nB)\n", ("一\n", "二\n")),
+        # 只补圆括号：开头那一行开着的 [ 或 { 不归它，收尾带的右括号丢掉，[ 与 { 照旧在下一行合上。
+        ("x = echo([<<A\n一\nA)\n])\n", (["一\n"],)),
+        ('x = echo({"k": <<A\n一\nA)\n})\n', ({"k": "一\n"},)),
+        ("x = echo([echo(<<A\n一\nA))\n])\n", ([("一\n",)],)),
     ],
 )
 def test_right_parentheses_after_the_closing_tag_belong_to_the_python_around_it(
@@ -125,9 +129,46 @@ def test_once_the_closing_tag_closes_the_call_the_next_line_starts_a_statement(k
 
 
 def test_a_call_opened_on_an_earlier_line_is_not_closed_by_the_closing_tag(kernel: Kernel) -> None:
-    # 只补开头那一行自己开着的括号；更早一行开的那个，括号写在别处合上。
-    with pytest.raises(SyntaxError):
-        kernel.run("x = echo(\n    <<A\n一\nA)\n")
+    # 只补开头那一行自己开着的括号；更早一行开的那个，括号写在别处合上。转换照常，报的是 Python 的“没合上”，不是 heredoc 的没收尾。
+    source = kernel.source("x = echo(\n    <<A\n一\nA)\n")
+    with pytest.raises(SyntaxError, match=r"'\(' was never closed"):
+        ast.parse(source)
+
+
+def test_a_line_that_closes_an_earlier_bracket_gives_none_of_its_own(kernel: Kernel) -> None:
+    # 开头那一行先合上更早一行开的括号：它自己没有开着的，收尾带的右括号丢掉，下一行的 !cmd 仍在语句开头。
+    lines = ["x = echo(\n", "  1, <<A)\n", "一\n", "A)\n", "!echo (<<B\n", "y = 2\n"]
+    assert Transform(Bodies())(lines)[4] == "!echo (<<B\n"
+    assert kernel.run("x = echo(\n  1, <<A)\n一\nA)\ny = 2\n")["x"] == (1, "一\n")
+
+
+@pytest.mark.parametrize(
+    ("cell", "told"),
+    [
+        ("x = len(<<A)\n一\nA)\n", "<<A 的收尾写成了 A)：开头那一行没有开着的圆括号，这个右括号丢掉了"),
+        ("x = len(<<A\n一\nA)\n", "<<A 的收尾写成了 A)：这个右括号替开头那一行合上了它开着的圆括号"),
+        ("x = len(<<A\n一\nA))\n", "<<A 的收尾写成了 A))：1 个替开头那一行合上了它开着的圆括号，多出来的 1 个丢掉了"),
+        (
+            "x = echo(<<A, <<B\n一\nA)\n二\nB)\n",
+            "<<A 的收尾写成了 A)：这个右括号替开头那一行合上了它开着的圆括号；"
+            "<<B 的收尾写成了 B)：开头那一行没有开着的圆括号，这个右括号丢掉了",
+        ),
+    ],
+)
+def test_a_slipped_parenthesis_is_told_once_for_the_cell(cell: str, told: str) -> None:
+    bodies = Bodies()
+    # IPython 可能把同一格转换不止一次：记下的还是那一句，执行完只说一次。
+    for _ in range(2):
+        Transform(bodies)(cell.splitlines(keepends=True))
+    assert bodies.told(cell.rstrip("\n")) == f"{told}。正文照常到那一行为止；收尾只写名字就行。"
+    assert bodies.told(cell) is None
+
+
+def test_a_closing_tag_without_parentheses_is_not_told() -> None:
+    bodies = Bodies()
+    cell = "x = len(<<A)\n一\nA\n"
+    Transform(bodies)(cell.splitlines(keepends=True))
+    assert bodies.told(cell) is None
 
 
 def test_a_line_of_the_name_and_right_parentheses_closes_the_body(kernel: Kernel) -> None:
@@ -174,8 +215,7 @@ def test_a_body_without_its_closing_tag_says_so_and_where(cell: str, line: int) 
     with pytest.raises(SyntaxError, match="<<PATCH 没有收尾") as told:
         Transform(Bodies())(cell.splitlines(keepends=True))
     assert told.value.lineno == line
-    # 说的收尾是约定的样子。
-    assert "收尾那一行 PATCH)" in str(told.value)
+    assert "到单独一行的 PATCH 为止" in str(told.value)
 
 
 def test_the_arrow_points_at_the_one_that_is_not_closed() -> None:
@@ -219,6 +259,23 @@ async def test_every_kernel_is_born_with_it(daemon: DaemonFactory) -> None:
 
             await build.restart()
             await becomes(build, loommux.is_idle)
+
+
+async def test_a_slipped_parenthesis_is_told_on_the_page_of_that_cell(daemon: DaemonFactory) -> None:
+    async with daemon() as hosted:
+        build = await hosted.kernel()
+        ran = await loommux.cell(build, "print(len(<<T))\nabc\nT)", timeout=30)
+        assert ran.output == "4\n", ran
+        assert ran.notices == [
+            "<<T 的收尾写成了 T)：开头那一行没有开着的圆括号，这个右括号丢掉了。正文照常到那一行为止；收尾只写名字就行。"
+        ]
+        # 两层括号写平在收尾上：解析就失败，走不到 AST 变换，执行完照样说括号丢掉了。
+        failed = await loommux.cell(build, "x = len(\n    <<T\nabc\nT))", timeout=30)
+        assert failed.state["cell"]["status"] == "error"
+        assert len(failed.notices) == 1 and "开头那一行没有开着的圆括号，这几个右括号丢掉了" in failed.notices[0], failed
+        # 没带括号的一格什么都不说；上一格说过的不再说。
+        quiet = await loommux.cell(build, "print(len(<<T))\nabc\nT", timeout=30)
+        assert quiet.output == "4\n" and quiet.notices == [], quiet
 
 
 async def test_an_error_shows_the_short_line_and_the_history_keeps_the_original(daemon: DaemonFactory) -> None:

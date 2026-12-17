@@ -3,8 +3,9 @@
 两步。输入转换把 ``<<PATCH`` 换成一个名字，正文取走、原处留成注释：行号不动，回溯里那一行仍是短的，下面几行读得到正文的开头。
 解析以后，AST 变换把那个名字换成正文的常量，所以编译出来的与手写一个字符串字面量相同。
 
-只占 Python 本来就是语法错误的地方：``<<`` 前面没有左操作数。``1 << n``、``x <<EOF`` 照旧是移位。收尾那一行名字后面的右括号也是：
-它们归外面那句 Python，补上开头那一行还开着的括号，多出来的丢掉。见 :ref:`heredoc：一段原样的文字当作一个值`。
+只占 Python 本来就是语法错误的地方：``<<`` 前面没有左操作数。``1 << n``、``x <<EOF`` 照旧是移位。收尾手滑带上的右括号是一次例外：
+正文里单独一行的“名字)”从此也是收尾。括号归外面那句 Python，补上开头那一行还开着的圆括号，多出来的丢掉，这一格执行完说一句。
+见 :ref:`heredoc：一段原样的文字当作一个值`。
 """
 
 from __future__ import annotations
@@ -17,11 +18,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from loommux.contract.header import arguments_of
+from loommux.in_kernel.sideband import notify
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from IPython.core.interactiveshell import InteractiveShell
+    from IPython.core.interactiveshell import ExecutionResult, InteractiveShell
 
 # 只分到认得出“这里是不是字符串或注释里面”为止。raw 字符串里反斜杠后面的引号同样不收尾，所以前缀不用分。
 # f-string 单列一支：它的花括号里可以再用外面的那种引号（PEP 701），照普通字符串认会在那里断开，里面的括号就算到了外面。
@@ -45,6 +47,8 @@ _TOKEN = re.compile(
 # 语句开头的 !cmd 与 %magic：那一行归 shell 与魔法，里面的 << 是它们的。
 _ESCAPED = re.compile(r"[ \t]*[!%][^\n]*")
 _INDENT = re.compile(r"[ \t]*")
+_OPENING = ("(", "[", "{")
+_CLOSING = (")", "]", "}")
 
 # 在这些后面，表达式还缺一个值，<< 就不会是移位。
 _WANTS_A_VALUE = frozenset("([{,=:+-*/%|&^~<>@;") | frozenset(
@@ -61,6 +65,25 @@ class _Opened:
     slot: int
 
 
+@dataclass(frozen=True)
+class _Slip:
+    """收尾那一行名字后面手滑带上的右括号：写了几个，交给外面那句 Python 几个。"""
+
+    tag: str
+    written: int
+    given: int
+
+    def told(self) -> str:
+        them = "这个右括号" if self.written == 1 else "这几个右括号"
+        if self.given == self.written:
+            what = f"{them}替开头那一行合上了它开着的圆括号"
+        elif self.given == 0:
+            what = f"开头那一行没有开着的圆括号，{them}丢掉了"
+        else:
+            what = f"{self.given} 个替开头那一行合上了它开着的圆括号，多出来的 {self.written - self.given} 个丢掉了"
+        return f"<<{self.tag} 的收尾写成了 {self.tag}{')' * self.written}：{what}"
+
+
 class Bodies:
     """这一生取走的各段正文，各有一个名字。同一段再来一次还是同一个名字：IPython 可能把同一格转换不止一次。
 
@@ -71,6 +94,8 @@ class Bodies:
         self._names: dict[tuple[str, str], str] = {}
         self._bodies: dict[str, str] = {}
         self._numbers = itertools.count(1)
+        # 按这一格的原文记：转换可能不止一次（看一眼的钩子也转换一遍），说只在这一格执行完时说一次。
+        self._slips: dict[str, tuple[_Slip, ...]] = {}
         # 看一眼在子壳的线程里转换，前台同时在主线程上转换。
         self._lock = threading.Lock()
 
@@ -85,6 +110,23 @@ class Bodies:
     def get(self, name: str) -> str | None:
         return self._bodies.get(name)
 
+    def slipped(self, cell: str, slips: tuple[_Slip, ...]) -> None:
+        with self._lock:
+            self._slips[_cell_key(cell)] = slips
+
+    def told(self, cell: str) -> str | None:
+        """这一格收尾手滑的那一句；说过就忘，同一格再执行一次再记再说。"""
+        with self._lock:
+            slips = self._slips.pop(_cell_key(cell), ())
+        if not slips:
+            return None
+        return "；".join(slip.told() for slip in slips) + "。正文照常到那一行为止；收尾只写名字就行。"
+
+
+def _cell_key(cell: str) -> str:
+    # IPython 转换之前给没有换行结尾的一格补上一个，交给 post_run_cell 的原文却没有补。
+    return cell if cell.endswith("\n") else cell + "\n"
+
 
 class Transform:
     """输入转换：源码的各行进，各行出；没有 heredoc 时原样交回。"""
@@ -95,7 +137,12 @@ class Transform:
     def __call__(self, lines: list[str]) -> list[str]:
         if not any("<<" in line for line in lines) or _another_language(lines):
             return lines
-        return _Pass("".join(lines), self._bodies.name).run().splitlines(keepends=True)
+        cell = "".join(lines)
+        passed = _Pass(cell, self._bodies.name)
+        source = passed.run()
+        if passed.slips:
+            self._bodies.slipped(cell, tuple(passed.slips))
+        return source.splitlines(keepends=True)
 
 
 def _another_language(lines: list[str]) -> bool:
@@ -117,11 +164,13 @@ class _Pass:
         self._out: list[str] = []
         self._opened: list[_Opened] = []
         self._at = 0
-        self._depth = 0
-        # 这一行开始时还开着几个括号：读完正文时减去它，就是开头那一行自己开着的，收尾的右括号只补这几个。
-        self._line_depth = 0
+        # 开着的括号，最里面的在最后。收尾的右括号只交给圆括号：交给 [ 或 { 就成了括号不配对。
+        self._open: list[str] = []
+        # 这一行里栈最浅到过哪：它以上的是这一行自己开着的。不用开头的深度去减：这一行可能先合上更早一行开的括号，差会是负的。
+        self._line_floor = 0
         self._before = ""
         self._statement_starts = True
+        self.slips: list[_Slip] = []
 
     def run(self) -> str:
         while self._at < len(self._text):
@@ -149,29 +198,36 @@ class _Pass:
                 self._out.append("\n")
                 self._read_bodies()
                 # 正文读完再看：收尾的右括号可能刚合上开头那一行的括号，下一行就是新的一句。
-                self._statement_starts = self._depth == 0
-                self._line_depth = self._depth
+                self._statement_starts = not self._open
+                self._line_floor = len(self._open)
             case "comment" | "blank" | "continuation":
                 self._out.append(token.group())
             case _:
                 self._out.append(token.group())
                 self._before = token.group()
-                self._depth += (self._before in "([{") - (self._before in ")]}") if len(self._before) == 1 else 0
+                if self._before in _OPENING:
+                    self._open.append(self._before)
+                elif self._before in _CLOSING and self._open:
+                    self._open.pop()
+                    self._line_floor = min(self._line_floor, len(self._open))
 
     def _read_bodies(self) -> None:
         """开头那一行读完了：照开头的先后，一段接一段读正文。"""
 
-        open_here = max(self._depth - self._line_depth, 0)
         for opened in self._opened:
-            body, closers = self._read_body(opened)
+            body, written = self._read_body(opened)
             self._out[opened.slot] = self._name(opened.tag, body)
             # 注释里的回车与空字符会让 Python 把后面的当成代码，或拒绝整格。
             self._out += [f"# {'·'.join(line.replace('\0', '·').splitlines())}\n" for line in body.split("\n")[:-1]]
-            # 一行开了几个时，开头那一行的括号按收尾的先后补；补完多出来的在 Python 里只能是语法错误，丢掉。
-            given = min(closers, open_here)
-            open_here -= given
-            self._depth -= given
+            # 一行开了几个时，按收尾的先后从里往外补开头那一行自己开着的圆括号；碰到 [ 或 { 就停。
+            given = 0
+            while given < written and len(self._open) > self._line_floor and self._open[-1] == "(":
+                self._open.pop()
+                given += 1
+            # 剩下的丢掉。更早一行开的括号不补：照顾调用另起一行合上的写法（f( 换行 <<A, …… A) 换行 )）。
             self._out.append(f"{')' * given}{'  ' if given else ''}# {opened.tag}\n")
+            if written:
+                self.slips.append(_Slip(opened.tag, written, given))
         self._opened = []
 
     def _read_body(self, opened: _Opened) -> tuple[str, int]:
@@ -199,7 +255,7 @@ class _Pass:
     def _unclosed(self, opened: _Opened) -> SyntaxError:
         start = self._line_start(opened)
         line = self._text[start:].partition("\n")[0]
-        said = f"<<{opened.tag} 没有收尾：正文从下一行起，到收尾那一行 {opened.tag}) 为止；它顶格写，或与开头那一行对齐"
+        said = f"<<{opened.tag} 没有收尾：正文从下一行起，到单独一行的 {opened.tag} 为止；它顶格写，或与开头那一行对齐"
         return SyntaxError(said, ("<heredoc>", self._text.count("\n", 0, start) + 1, opened.start - start + 1, line))
 
 
@@ -220,3 +276,13 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
     # 排在最前：IPython 去公共缩进的那一步（textwrap.dedent）把只含空白的行清成空行，正文要在那之前取走。
     shell.input_transformers_cleanup.insert(0, Transform(bodies))
     shell.ast_transformers.append(Fill(bodies))
+
+    # 执行完才说：收尾写平了两层括号的那一格解析时就失败，走不到 AST 变换，post_run_cell 照样到（IPython 在 finally 里触发）。
+    def tell(result: ExecutionResult | None) -> None:
+        # 中断落在交回结果之前时，交来的是 None。
+        if result is None or result.info is None:
+            return
+        if (said := bodies.told(result.info.raw_cell)) is not None:
+            notify(said)
+
+    shell.events.register("post_run_cell", tell)
