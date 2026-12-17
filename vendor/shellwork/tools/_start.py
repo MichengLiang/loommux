@@ -30,6 +30,7 @@ class Options(TypedDict, total=False):
     wait: float
     silence: float | None
     background: float | None
+    check: bool
 
 
 def start(

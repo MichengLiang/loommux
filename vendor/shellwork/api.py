@@ -17,23 +17,21 @@ from shellwork._runtime.foreground import (
 )
 from shellwork._runtime.session import get_default_session
 from shellwork._runtime.task import _validate_timeout
-from shellwork.job import Job, Show
+from shellwork.job import Job, Show, raise_unless_succeeded
 from shellwork.report import Reader
 
-_CAPTURED = "输出本来就全留着，都是文字：job.output、job.stdout、job.stderr；删掉这个参数"
-# subprocess.run 的词，意思在这里对不上的（D-028）。照 subprocess 写的人一次会带上好几个，所以报错把写了的都说完。
+_CAPTURED = (
+    "输出总收在 Job 上，是 UTF-8 文字：job.output、job.stdout、job.stderr；"
+    "不想写上页面就写 capture_output=True；删掉这个参数"
+)
+# subprocess.run 的词，任何值在这里都对不上的（D-028、D-033）。照 subprocess 写的人一次会带上好几个，所以报错把写了的都说完。
+# capture_output、text、universal_newlines、shell、check 按值收下，在 run() 的参数里。
 _HABITS = {
-    "capture_output": _CAPTURED,
-    "text": _CAPTURED,
     "encoding": _CAPTURED,
     "errors": _CAPTURED,
-    "universal_newlines": _CAPTURED,
     "stdout": _CAPTURED,
     "stderr": _CAPTURED,
     "stdin": "交数据用 input=",
-    "shell": "看命令的类型：文字经过 shell，一列参数不经过；删掉这个参数",
-    # run() 可能在任务结束以前先回来，那时没有成败可查；收下 check 会让后面的代码以为已经成了。
-    "check": "run() 可能在任务结束以前先回来，成败写 if job.ok:（没跑完是 None）",
 }
 
 
@@ -131,6 +129,11 @@ def run(
     show: Show | None = None,
     background: float | None = None,
     service: bool = False,
+    capture_output: bool = False,
+    text: bool | None = None,
+    universal_newlines: bool | None = None,
+    shell: bool | None = None,
+    check: bool = False,
 ) -> Job:
     """Start an external command as a supervised Job, wait for it here, and return the Job.
 
@@ -148,13 +151,23 @@ def run(
     Neither alarm touches the task.  ``wait=0`` returns at once and writes nothing.
     A ``KeyboardInterrupt`` ends only the wait.
 
-    The output stays on the Job, as with ``subprocess.run`` and its captured
-    output: ``print(job.output)``, or the Job itself as a cell's last expression,
-    shows it.  The wait writes one line, the job number, exit status and total
-    time; under it the last lines of the output when the command failed, or where
-    it has got to when it is still running.  Code that must act on output before
-    the end, such as waiting for a line or forwarding a log, starts the task with
-    ``wait=0`` and reads :meth:`Job.read_since`.
+    While the call waits, the output is written as it arrives, as an uncaptured
+    ``subprocess.run`` child writes to the terminal; then one line, the job
+    number, exit status and total time, or ``repr(job)`` while it still runs.  The
+    output is also kept on the Job (``job.output``, ``job.stdout``,
+    ``job.stderr``).  ``capture_output=True`` keeps it there only, as in
+    ``subprocess.run``: the wait writes just that line, and later waits keep it
+    too.  ``text=True``, ``universal_newlines=True`` and a ``shell`` that agrees
+    with the command's type are accepted, because they say what happens anyway.
+    Code that must act on output before the end, such as waiting for a line or
+    forwarding a log, starts the task with ``wait=0`` and reads
+    :meth:`Job.read_since`.
+
+    ``check=True`` checks before returning, with ``subprocess``'s own
+    exceptions: a nonzero exit raises ``subprocess.CalledProcessError``; a task
+    stopped by ``timeout``, and one still running when the wait ends, raise
+    ``subprocess.TimeoutExpired``.  The running one is not stopped: it stays in
+    ``jobs`` and, in a kernel with the extension, becomes pending like any other.
 
     ``timeout`` is the one limit that does touch the task, as in
     ``subprocess.run``: that many seconds after it started, its whole process
@@ -162,8 +175,8 @@ def run(
     ending line says so, ``job.timed_out`` is true and ``job.ok`` is false.
 
     ``show`` decides what to look at, written once at start: a function that
-    takes the Job and returns text, which the wait writes under that line.
-    :meth:`Job.wait` keeps using it.
+    takes the Job and returns text, which the wait writes under that line
+    instead of the output.  :meth:`Job.wait` keeps using it.
 
     ``background`` starts the task without waiting and makes an appointment to
     look again in that many seconds; it is not combined with ``wait`` or
@@ -191,8 +204,16 @@ def run(
     source = command if isinstance(command, str) else _snapshot_args(command)
     if engine is not None and not isinstance(source, str):
         raise ValueError("engine 只管一整段 shell 文字；一列参数直接把程序写在第一个")
+    _check_subprocess_words(
+        source,
+        capture_output=capture_output,
+        text=text,
+        universal_newlines=universal_newlines,
+        shell=shell,
+    )
     total, quiet = validate_alarms(resolve_wait(wait), silence)
     later = validate_plan(wait, background=background, service=service)
+    _check_plan(check, wait=total, background=later, service=service)
     looked = validate_show(show)
     limit = None if timeout is None else _validate_timeout(timeout, name="timeout")
     fixed_cwd = _snapshot_cwd(cwd)
@@ -217,7 +238,63 @@ def run(
             timeout=limit,
             command=looked.command if isinstance(looked, Reader) else None,
         )
-    return job._start(total, quiet, show=looked, background=later, service=service)
+    if isinstance(looked, Reader):
+        job._cmd = looked.command
+    else:
+        job._cmd = source if isinstance(source, str) else list(source)
+    job._start(total, quiet, show=looked, background=later, service=service, capture=capture_output)
+    if check:
+        raise_unless_succeeded(job, waited=total)
+    return job
+
+
+def _check_subprocess_words(
+    source: str | tuple[str, ...],
+    *,
+    capture_output: bool,
+    text: bool | None,
+    universal_newlines: bool | None,
+    shell: bool | None,
+) -> None:
+    """Accept ``subprocess.run`` words whose value says what Shellwork does anyway (D-033)."""
+
+    if not isinstance(capture_output, bool):
+        raise TypeError("capture_output must be bool")
+    for name, value in (("text", text), ("universal_newlines", universal_newlines)):
+        if value is None or value is True:
+            continue
+        if value is False:
+            raise TypeError(
+                f"{name}=False：输出在这里总是 UTF-8 文字；要字节，用 shellwork.Popen（它就是 subprocess.Popen）"
+            )
+        raise TypeError(f"{name} must be bool or None")
+    if shell is None:
+        return
+    if not isinstance(shell, bool):
+        raise TypeError("shell must be bool or None")
+    if shell and not isinstance(source, str):
+        raise TypeError(
+            "shell=True 配的是一段文字：一列参数在这里不经过 shell。要 shell，就把命令写成一段文字"
+        )
+    if not shell and isinstance(source, str):
+        raise TypeError(
+            '一段文字在这里经过 shell，与 shell=False 对不上；不经过 shell，写成一列参数，如 ["git", "status"]'
+        )
+
+
+def _check_plan(check: bool, *, wait: float, background: float | None, service: bool) -> None:
+    """``check`` asks for a verdict at return, so somebody has to be waiting then."""
+
+    if not isinstance(check, bool):
+        raise TypeError("check must be bool")
+    if not check:
+        return
+    if background is not None or wait == 0:
+        raise ValueError(
+            "check 不与 background、wait=0 同时给：此刻没有人等，成败无从查起；之后查用 job.check_returncode()"
+        )
+    if service:
+        raise ValueError("check 不与 service 同时给：服务不会自己结束，等完总是还在跑")
 
 
 def set_default_engine(engine: ExecutionEngine | None) -> None:

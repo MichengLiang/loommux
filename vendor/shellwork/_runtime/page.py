@@ -1,4 +1,4 @@
-"""The few lines a page gets about a task whose output stays on the Job (design decision D-032)."""
+"""The few lines a letter or another cell gets about a task whose output it did not see (design decision D-033)."""
 
 from __future__ import annotations
 

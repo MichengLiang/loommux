@@ -30,7 +30,7 @@ class _PrettyPrinter(Protocol):
 class Jobs(Collection[Started]):
     """Everything this interpreter started, by job number, for as long as it lives.
 
-    ``jobs[8]`` is job 8, the one shown as ``%8``, the way ``Out[8]`` is the value of
+    ``jobs[8]`` is job 8, the one shown as ``%8``, the way ``Out[8]`` belongs to
     ``In [8]``; a number is never given out again.  Negative numbers count back from
     the most recent: ``jobs[-1]``, ``jobs[-3:]``.  ``jobs[:]`` is all of them.
 

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import os
+import subprocess
 import threading
 from collections.abc import Callable, Generator
 from typing import cast, final
@@ -24,6 +26,63 @@ _UNINITIALIZED_RECORD = object()
 
 type Show = Callable[[Job], str]
 
+# subprocess.Popen 的词，在 Job 上意思对不上的（D-033）：报错说出该写什么，照 run() 拒收参数的口气。
+_POPEN_HABITS = {
+    "communicate": (
+        "输出一直收在 job.stdout、job.stderr 上；等它用 job.wait(秒)；"
+        "给标准输入的数据在启动时写 run(..., input=...)"
+    ),
+}
+
+
+def _no_timeout_keyword[**P, R](wait: Callable[P, R]) -> Callable[P, R]:
+    """Answer ``job.wait(timeout=...)``, written from ``Popen.wait``, with what to write instead."""
+
+    @functools.wraps(wait)
+    def guarded(*args: P.args, **kwargs: P.kwargs) -> R:
+        if "timeout" in kwargs:
+            raise TypeError(
+                "Job.wait() 不收 timeout=：它到点交回 Job、不抛异常，秒数写在第一个参数，如 job.wait(60)；"
+                "到点还没成要异常，等完写 job.check_returncode()"
+            )
+        return wait(*args, **kwargs)
+
+    return guarded
+
+
+def raise_unless_succeeded(job: Job, *, waited: float) -> None:
+    """Raise as ``subprocess`` would for a failed run; a still running task is not stopped (D-033).
+
+    ``waited`` is how long somebody waited, the timeout a ``TimeoutExpired`` reports
+    for a task that is still running.
+    """
+
+    where = f"shellwork.jobs[{job.number}]"
+    command = job.args if job._cmd is None else job._cmd
+    error: subprocess.SubprocessError
+    if not job.done:
+        error = subprocess.TimeoutExpired(
+            command, round(waited, 1), output=job.stdout, stderr=job.stderr
+        )
+        error.add_note(
+            f"任务还在跑，没有停：{where}。要它跑完再查，把 run() 的 wait= 写长，或先 job.wait(秒)"
+        )
+    elif job.timed_out:
+        error = subprocess.TimeoutExpired(
+            command, job._record.timeout or 0, output=job.stdout, stderr=job.stderr
+        )
+        error.add_note(f"到了 timeout=，已整组停掉：{where}")
+    elif job.returncode:
+        error = subprocess.CalledProcessError(
+            job.returncode, command, output=job.stdout, stderr=job.stderr
+        )
+        error.add_note(f"输出在 {where}.output")
+    else:
+        return
+    # except 里的代码拿着它接着等、读或停，不必再去 jobs 里找。
+    error.job = job  # pyright: ignore[reportAttributeAccessIssue]
+    raise error
+
 
 @final
 class Job:
@@ -34,7 +93,11 @@ class Job:
     """
 
     __slots__ = (
+        "_capture",
+        "_cmd",
+        "_ending_seen",
         "_kept_by_caller",
+        "_line_open",
         "_record",
         "_returned",
         "_said",
@@ -42,6 +105,7 @@ class Job:
         "_show",
         "_shown_whole",
         "_watch",
+        "_written",
     )
 
     def __init__(self) -> None:
@@ -57,6 +121,11 @@ class Job:
         self._said: tuple[object, ...] | None = None
         self._shown_whole = False
         self._returned = False
+        self._capture = False
+        self._written = 0
+        self._line_open = False
+        self._cmd: str | list[str] | None = None
+        self._ending_seen = False
         raise TypeError("Job objects are created by shellwork.run()")
 
     @classmethod
@@ -70,10 +139,21 @@ class Job:
         job._service = False
         job._watch = None
         # Where a line about this Job was last written, and whether there is nothing
-        # more of it to show there (design decisions D-026, D-032).
+        # more of it to show there (design decisions D-026, D-033).
         job._said = None
         job._shown_whole = False
         job._returned = False
+        # capture_output=True at start: foreground waits keep the output on the Job.
+        job._capture = False
+        # How far the output has been written to a page by foreground waits, and
+        # whether the last piece written left its line open (D-033).
+        job._written = 0
+        job._line_open = False
+        # The command as the caller wrote it, for the exceptions check raises: with an
+        # engine, args is the engine's whole argv (D-033).
+        job._cmd = None
+        # The ending is already in front of the reader: a watch following it sends no letter.
+        job._ending_seen = False
         return job
 
     @property
@@ -209,6 +289,7 @@ class Job:
 
         return self._record.read_since(offset)
 
+    @_no_timeout_keyword
     def wait(
         self, wait: float = DEFAULT_WAIT, silence: float | None = None, *, quiet: bool = False
     ) -> Job:
@@ -216,10 +297,11 @@ class Job:
 
         The rules are those of :func:`shellwork.run`: the round ends when the
         task ends or ``wait`` seconds pass, and, when you write ``silence``, also after
-        that many seconds without new output; the output stays on the Job, and the
-        same few lines are written.
-        A ``show`` given at start applies here too.  ``quiet=True`` writes nothing,
-        for code that looks after its own task.
+        that many seconds without new output.  Output arriving during the round is
+        written as it comes, then the ending line; output that arrived while nobody
+        waited is not written again, one line says how much and where it is.
+        ``capture_output=True`` and a ``show`` given at start apply here too.
+        ``quiet=True`` writes nothing, for code that looks after its own task.
         The alarms and a ``KeyboardInterrupt`` end only the wait; the task keeps
         running.  In a kernel with the ``shellwork.ipython`` extension, a task still
         running afterwards is handed to a watch that reminds you on every page, and a
@@ -260,11 +342,13 @@ class Job:
         show: Show | None,
         background: float | None,
         service: bool,
+        capture: bool = False,
     ) -> Job:
         """Carry out the choice made at start: wait now, look later, or keep it as a service."""
 
         self._show = show
         self._service = service
+        self._capture = capture
         if background is not None:
             self._appoint(background)
             if self._watch is not None:
@@ -276,34 +360,89 @@ class Job:
             else:
                 self._kept_by_caller = True
             return self
-        return self._round(total, silence, quiet=False)
+        return self._round(total, silence, quiet=False, starting=True)
 
-    def _round(self, total: float, silence: float | None, *, quiet: bool) -> Job:
-        """One foreground wait, then decide who looks after the Job (design decision D-021)."""
+    def _round(
+        self, total: float, silence: float | None, *, quiet: bool, starting: bool = False
+    ) -> Job:
+        """One foreground wait, then decide who looks after the Job (design decision D-021).
+
+        Output is written as it arrives unless it is captured, ``show`` says what to
+        look at, or the wait is quiet (D-033).  The first round, inside ``run()``,
+        writes everything from the start; a later one first says what arrived while
+        nobody waited.
+        """
 
         if total == 0:
             return self
+        writes = not (quiet or self._capture or self._show is not None)
         try:
-            wait_in_foreground(self._record, total=total, silence=silence)
+            if writes:
+                if not starting:
+                    self._skip_unwatched()
+                wait_in_foreground(
+                    self._record,
+                    total=total,
+                    silence=silence,
+                    write=self._echo,
+                    cursor=self._written,
+                )
+            else:
+                wait_in_foreground(self._record, total=total, silence=silence)
         except KeyboardInterrupt:
             self._round_over(quiet=quiet)
             raise
         self._round_over(quiet=quiet)
         return self
 
+    def _echo(self, text: str, cursor: int) -> None:
+        print(text, end="", flush=True)
+        self._written = cursor
+        self._line_open = not text.endswith("\n")
+
+    def _skip_unwatched(self) -> None:
+        """Say how much output arrived while nobody waited, instead of writing it now.
+
+        A build left in the background for minutes would otherwise come back as its
+        whole log at once, cut short by the page and seldom the stretch wanted (D-033).
+        """
+
+        skipped, self._written = self._record.read_since(self._written)
+        if skipped:
+            lines = skipped.count("\n") + (not skipped.endswith("\n"))
+            print(
+                f"……没等着的时候到了 {lines} 行输出，全文在 shellwork.jobs[{self.number}].output",
+                flush=True,
+            )
+
     def _round_over(self, *, quiet: bool) -> None:
         if not quiet:
-            self._write_page()
+            self._write_ending()
         self._after_round(quiet=quiet)
+
+    def _write_ending(self) -> None:
+        """Write the line that ends a foreground wait, after the output it wrote (D-026, D-033).
+
+        The output is already on the page, or the caller keeps it on the Job, so no
+        last lines follow; a ``show`` given at start writes its text under the line.
+        """
+
+        lines = [self._describe()]
+        show = self._show
+        if show is not None and (shown := page.shown(lambda: show(self))):
+            lines.append(shown)
+        print(("\n" if self._line_open else "") + "\n".join(lines), flush=True)
+        self._line_open = False
+        self._said = self._here()
+        # Captured output of an ended Job is still to be shown if it is a cell's last
+        # expression; a running one shows only its lines, and show has said what to see.
+        self._shown_whole = (
+            not (self._capture and self._show is None and self.done) or self._record.output_end == 0
+        )
 
     def _after_round(self, *, quiet: bool) -> None:
         if self.done:
-            # The ending is already written where the reader looks; a watch
-            # still following it would send it again as a letter.
-            watch = self._watch
-            if watch is not None and watch.status == "running":
-                watch.cancel()
-            self._watch = None
+            self._ending_shown()
             return
         if self._kept_by_caller:
             return
@@ -317,6 +456,19 @@ class Job:
             self._say(
                 f"→ %{self._record.number} 待处理：.wait(秒) 接着等 · .background(秒) 放后台 · .cancel() 停掉"
             )
+
+    def _ending_shown(self) -> None:
+        """The ending is in front of the reader: a watch still following the Job sends no letter.
+
+        Cancelling the watch is not enough on its own: the follower may already be past its
+        last ``await`` when the cancel arrives, so it also checks ``_ending_seen`` (D-033).
+        """
+
+        self._ending_seen = True
+        watch = self._watch
+        if watch is not None and watch.status == "running":
+            watch.cancel()
+        self._watch = None
 
     def _appoint(self, seconds: float) -> None:
         watch = self._watch
@@ -396,6 +548,57 @@ class Job:
 
         self._record.request_interrupt()
 
+    def poll(self) -> int | None:
+        """Return :attr:`returncode`, as ``subprocess.Popen.poll`` does: ``None`` while it runs.
+
+        The Job is done only when its output pipes have closed too, so a leader that
+        has exited while a descendant still holds a pipe still reads ``None`` here.
+        """
+
+        return self.returncode
+
+    def check_returncode(self) -> None:
+        """Raise unless the Job ended with exit code 0, as ``CompletedProcess.check_returncode``.
+
+        A nonzero exit raises ``subprocess.CalledProcessError`` with the output; a
+        Job stopped by its ``timeout`` raises ``subprocess.TimeoutExpired``.  A Job
+        still running has no verdict yet, so it raises ``subprocess.TimeoutExpired``
+        too, and is not stopped.  These are the exceptions ``run(..., check=True)``
+        raises (design decision D-033).
+        """
+
+        raise_unless_succeeded(self, waited=self.elapsed)
+
+    def terminate(self) -> None:
+        """Ask the whole group to end, once, with no deadline: ``Popen.terminate`` for the group.
+
+        POSIX sends SIGTERM to the Job's own process group; what the task does
+        with it is up to the task, and nothing follows.  :meth:`cancel` is the
+        same request with a promise that it ends.  On Windows the whole Job Object
+        is ended, as ``shellwork.Popen.terminate`` does there.  The Job then counts
+        as stopped by the caller, not as a failure.
+        """
+
+        self._record.request_termination()
+
+    def send_signal(self, sig: int) -> None:
+        """Send ``sig`` to the Job's own process group, with no deadline.
+
+        The group is the one a cancel reaches, under the same reuse guard; a Job
+        that has ended receives nothing.  On Windows it is the standard library's
+        ``send_signal`` on the leader, as with ``shellwork.Popen``.
+        """
+
+        self._record.send_signal(sig)
+
+    def __getattr__(self, name: str) -> object:
+        advice = _POPEN_HABITS.get(name)
+        if advice is None:
+            # A property that raises AttributeError (``report``) also lands here; looking
+            # it up again lets its own message through, and an unknown name gets Python's.
+            return object.__getattribute__(self, name)
+        raise AttributeError(f"Job 没有 {name}：{advice}", name=name, obj=self)
+
     def kill(self) -> None:
         """Terminate the task now, with no TERM request and no deadline.
 
@@ -431,11 +634,12 @@ class Job:
         self._returned = returned
 
     def _below(self) -> tuple[str, bool]:
-        """Return the lines under the first one, and whether there is nothing more to show.
+        """Return the lines under the first one on a page no foreground wait wrote to.
 
-        Success needs only its ending; the output is asked for when it is wanted.  A
-        failure is what nearly every reader asks about next, so its last lines come
-        along, as do those of a service: where it listens is why it was waited for.
+        That is a watch's letter, or the Job displayed in another cell (D-033).  Success
+        needs only its ending.  A failure is what nearly every reader asks about next,
+        so its last lines come along, as do those of a service: where it listens is
+        why it was waited for.
         """
 
         record, show, done = self._record, self._show, self.done
@@ -465,11 +669,22 @@ class Job:
 
         if cell_clock.started() is None:
             raise NotImplementedError
-        if self._said != self._here():
+        # A watch handing the Job back: that letter is the reader's first sight of the ending.
+        from_watch = self._returned
+        here = self._here()
+        if self._said != here:
+            this_cell = self._said is not None and self._said[:2] == here[:2]
             if self._show is None and self.done:
                 # The whole output follows, so its last lines are not written before it.
                 print(self._describe())
-                self._said, self._shown_whole = self._here(), self._record.output_end == 0
+                if this_cell and not self._capture:
+                    # A wait in this cell wrote part of it already; only the rest follows.
+                    rest, self._written = self._record.read_since(self._written)
+                    if rest:
+                        print(rest, end="" if rest.endswith("\n") else "\n")
+                    self._said, self._shown_whole = here, True
+                else:
+                    self._said, self._shown_whole = here, self._record.output_end == 0
             else:
                 self._write_page()
         elif self._returned:
@@ -480,6 +695,8 @@ class Job:
             output = self.output
             print(output, end="" if output.endswith("\n") else "\n")
             self._shown_whole = True
+        if self.done and not from_watch:
+            self._ending_shown()
 
     def _repr_pretty_(self, printer: _PrettyPrinter, cycle: bool) -> None:
         # A watch returns the Job for later use. The pretty hook keeps that

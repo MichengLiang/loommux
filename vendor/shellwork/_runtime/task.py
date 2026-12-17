@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import math
+import os
 import shlex
+import signal
 import time
 from collections.abc import Callable
 from enum import Enum, auto
@@ -47,6 +49,7 @@ class TaskRecord:
 
     __slots__ = (
         "_accepted",
+        "_asked_to_stop",
         "_condition",
         "_control_wakeup",
         "_cancel_deadline",
@@ -113,6 +116,9 @@ class TaskRecord:
         self._supervision_error: BaseException | None = None
         self._term_sent = False
         self._kill_sent = False
+        # terminate() asked it to end without a cancel plan: it counts as stopped by the
+        # caller, but its own timeout still applies, since nothing else will stop it.
+        self._asked_to_stop = False
         self._cancel_deadline: float | None = None
         self._listeners: list[Callable[[], None]] = []
         # Three monotonic moments behind ``elapsed`` and ``since_output``.  The
@@ -232,7 +238,9 @@ class TaskRecord:
         """Return whether the caller asked it to end, rather than its own ``timeout``."""
 
         with self._condition:
-            return (self._term_sent or self._kill_sent) and not self._timed_out
+            return (
+                self._term_sent or self._kill_sent or self._asked_to_stop
+            ) and not self._timed_out
 
     @property
     def supervision_failed(self) -> bool:
@@ -325,6 +333,45 @@ class TaskRecord:
             self.process.request_termination()
         if wakeup is not None:
             wakeup()
+
+    def request_termination(self) -> None:
+        """Send the graceful termination request, with no deadline and no escalation.
+
+        ``subprocess.Popen.terminate`` means exactly this; :meth:`request_cancel`
+        adds the promise that the task ends.  The task counts as stopped by the
+        caller, as after a cancel, and its own ``timeout`` still applies: nothing
+        else will stop a task that ignores the request.  Repeating the call repeats the request.  On
+        Windows, as with ``shellwork.Popen``, the standard meaning is to end the
+        process outright, so the whole Job Object is ended.
+        """
+
+        if os.name == "nt":
+            self.force_kill()
+            return
+        with self._condition:
+            if self._phase is _TaskPhase.DONE:
+                return
+            self._asked_to_stop = True
+        self.process.request_termination()
+
+    def send_signal(self, signal_number: int) -> None:
+        """Send ``signal_number`` with no deadline: to the whole group on POSIX.
+
+        On Windows it is the standard library's ``send_signal`` on the leader, as
+        with ``shellwork.Popen``.  A task that has ended receives nothing.
+        """
+
+        with self._condition:
+            if self._phase is _TaskPhase.DONE:
+                return
+        if os.name != "nt":
+            self.process.signal(signal_number)
+        elif signal_number == signal.SIGTERM:
+            # The standard Popen.send_signal turns SIGTERM into terminate(); shellwork.Popen
+            # overrides that to end the whole Job Object, and so does a Job.
+            self.request_termination()
+        else:
+            self.process.popen.send_signal(signal_number)
 
     def stop_if_overdue(self, now: float) -> None:
         """Stop the task once it has run past its own ``timeout``.

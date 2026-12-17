@@ -1,7 +1,8 @@
-"""Say that a task being waited for has moved, without writing what it said (design decision D-032).
+"""Say that a task being waited for has moved, without writing what it said (design decisions D-032, D-033).
 
 Whoever waits for this cell has a silence alarm, and only the code waiting here can
-see that the task is alive.  It says so, at most once a second, through whatever the
+see that the task is alive when its output is not written: captured, replaced by
+``show``, a quiet wait, ``await job``.  It says so, at most once a second, through whatever the
 IPython extension installed; without one nothing is said.  One per interpreter, like
 the hand-off.
 """

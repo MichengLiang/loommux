@@ -17,8 +17,9 @@ Cancelling such a watch stops only the following.  When the Job is still
 running at that moment, the follower says so once, as an environment notice on
 the page: the job number, how to stop the Job and how to follow it again.
 
-While a cell waits for a Job, the extension tells loommux that the Job moves, without
-writing what it said, so the cell's silence alarm does not ring for a task at work.
+While a cell waits for a Job whose output is not written (captured, ``show``, a quiet
+wait, ``await job``), the extension tells loommux that the Job moves, so the cell's
+silence alarm does not ring for a task at work.
 
 It also marks when each cell begins, so a foreground wait you do not
 write ends 9.5 seconds after that, before the cell's own ten-second alarm: the
@@ -102,13 +103,17 @@ def unload_ipython_extension(ip: Any) -> None:  # noqa: ANN401
         cell_clock.clear()
 
 
-async def follow(job: Job, *, service: bool, say: Callable[[str], None] | None = None) -> Job:
+async def follow(
+    job: Job, *, service: bool, say: Callable[[str], None] | None = None
+) -> Job | None:
     """Follow ``job`` from a watch until it is done, then return it.
 
     While it runs, one line refreshed in place says how far it has got, at most
     once a second: it is what a page shows of a running watch, and it keeps the
     watch's silence alarm from ringing.  At the end that line is wiped and the Job's
-    ending is written, with the last lines of a failure or ``show(job)`` under it.
+    ending is written, with the last lines of a failure or ``show(job)`` under it;
+    an ending already in front of the reader (the foreground saw it, or the cell
+    showed the Job) is not written again, and nothing is returned.
     A service writes nothing while it runs.  Cancelling the watch stops only the
     following; if the Job is still running then, ``say`` is told so once (design
     decision D-021).
@@ -152,6 +157,10 @@ async def follow(job: Job, *, service: bool, say: Callable[[str], None] | None =
     finally:
         record.remove_listener(wake)
     line.wipe()
+    if job._ending_seen:
+        # The foreground or the cell already showed the ending; the cancel that says so
+        # may arrive after this coroutine's last await, so it is checked here too (D-033).
+        return None
     job._write_page(returned=True)
     return job
 

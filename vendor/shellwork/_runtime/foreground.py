@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Callable
 from numbers import Real
 
 from shellwork._runtime import cell_clock
@@ -101,12 +102,23 @@ def validate_plan(wait: float, *, background: float | None, service: bool) -> fl
     return seconds
 
 
-def wait_in_foreground(record: TaskRecord, *, total: float, silence: float | None) -> None:
+def wait_in_foreground(
+    record: TaskRecord,
+    *,
+    total: float,
+    silence: float | None,
+    write: Callable[[str, int], None] | None = None,
+    cursor: int = 0,
+) -> None:
     """Wait on the caller's thread until the task ends or an alarm rings.
 
-    Nothing is written: the output stays on the Job.  Whoever waits for this cell
-    hears that the task moved (design decision D-032), so the cell's silence alarm
-    already measures this task; one here rings only when the caller wrote it
+    With ``write``, output published after ``cursor`` goes to it as it arrives,
+    together with the cursor after it, so an interrupted wait still leaves the
+    caller knowing how far the page got: the way ``subprocess.run`` leaves an
+    uncaptured child writing to the terminal (design decision D-033).  Written
+    output is itself the movement the cell's silence alarm listens for.  Without
+    ``write`` nothing is written, and whoever waits for this cell hears that the
+    task moved instead.  A silence alarm here rings only when the caller wrote it
     (D-020).  A ``KeyboardInterrupt`` ends only this wait.
     """
 
@@ -115,12 +127,21 @@ def wait_in_foreground(record: TaskRecord, *, total: float, silence: float | Non
     pace = Pace()
     started = time.monotonic()
     deadline = started + total
-    seen = record.output_end
+    seen = record.output_end if write is None else cursor
     try:
-        while not record.settled():
-            if (end := record.output_end) > seen:
+        while True:
+            # Ask about the end before reading, so output published just before
+            # the task became done is still in this read.
+            finished = record.settled()
+            if write is not None:
+                text, seen = record.read_since(seen)
+                if text:
+                    write(text, seen)
+            elif (end := record.output_end) > seen:
                 seen = end
                 pace.moved()
+            if finished:
+                return
             rings = deadline
             if silence is not None:
                 last = record.last_output_at
