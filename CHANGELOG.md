@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-18
+
+### 修好了
+
+- 守护者按号给 kernel 发中断（`interrupt`）与强杀的那两处，也拒收小于等于 1 的号，与 0.9.0 里进程树的边界和守夜人一样：`os.kill(0, …)` 落在
+  守护者自己整组，负数是一整组或所有人，1 是 init（守护者以 root 跑在容器里时，就是容器的 1 号进程）。正常使用碰不到，kernel 的号不会是它们；
+  拒收只让一次失守在这里报错，不至于收掉别的进程。
+
 ## [0.9.0] - 2026-12-18
 
 ### 新增
@@ -220,7 +228,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/MichengLiang/loommux/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/MichengLiang/loommux/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/MichengLiang/loommux/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/MichengLiang/loommux/compare/v0.6.0...v0.7.0
