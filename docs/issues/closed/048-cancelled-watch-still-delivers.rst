@@ -60,3 +60,20 @@ shellwork 撞上的是同一件事：同一格里 ``job.wait()`` 等到了作业
 * 协程在取消请求以前已经结束的，照旧是 ``ok``，照旧送。
 * 被取消的协程自己在 ``except CancelledError`` 里说的话照旧留着（shellwork 的跟随协程在那里说一句“只停了跟随”）。
 * 上面三格的复现写成测试：第三格之后没有 📬。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/048-cancelled-watch-still-delivers.rst``）
+
+``Watch.cancel()`` 在发 ``cancelling`` 旁路消息的同时记下 ``_cancel_requested``；``_run`` 在协程返回以后看它：请求过取消，结局就停在
+``cancelled``，交回的值不记进 ``result``、不 ``display``，守护者按“被取消的不送”不送 📬。看的是这个同步记下的标记，不是
+``scope.cancel_called``：从看一眼里取消时，``scope.cancel`` 经 ``call_soon_threadsafe`` 排进主循环才执行，``cancelling`` 却已经
+当场告诉了守护者，看 ``cancel_called`` 时这条路上仍会漏。这一处写成 ``# constraint:``，已签收。
+
+新增测试 ``tests/in_kernel/test_watches.py`` 的 ``test_a_watch_whose_wait_is_already_over_when_cancelled_still_ends_cancelled``：
+记录里的三格，同一格里先 ``set()`` 再 ``cancel()``，断言 ``cancelled``、交回的值不在输出里；修复以前它是 ``ok``（红过）。
+被取消的协程在 ``except CancelledError`` 里说的话不受影响：那条路上 ``await`` 不回来，结局本来就停在初值。
+
+验收（新开的子 kernel 1/6/1，in_kernel 是新代码）：记录里的三格、shellwork 同一格显示已结束的 Job、同一格 ``job.wait()`` 等到失败
+结局，三种情形后面的页上都没有 📬；没人等着、在后台自己结束的作业照常送到 📬。规格 ``Watch.cancel()`` 一条与 :ref:`约定与安灯：活过了等待的监视`
+补上了这一句。

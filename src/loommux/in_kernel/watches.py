@@ -55,6 +55,8 @@ class Watch:
         self._awaitable = awaitable
         self._registry = registry
         self._scope = anyio.CancelScope()
+        # 有人请求过取消：协程在取消落地之前就返回了，也照被取消算（loommux#048）。
+        self._cancel_requested = False
         # 监视跑在登记它的主壳格子所在的那个事件循环上；取消要送回这个循环。
         self._loop = asyncio.get_running_loop()
 
@@ -64,6 +66,7 @@ class Watch:
         取消要等事件循环转到它才落地；请求一发出，它就算处理过，不再亮 ⏰，也不以 ``📬`` 送它的结局。
         """
         if self.status == "running":
+            self._cancel_requested = True
             # 取消要等事件循环转到它才落地，在一格里调用时那是这一格跑完以后；请求此刻就告诉守护者，
             # 那一页上它不再亮 ⏰（:ref:`约定与安灯：活过了等待的监视`）。
             sideband.send({"event": "cancelling", "name": self.name})
@@ -258,10 +261,13 @@ class Watches:
         try:
             with watch._scope:
                 try:
-                    watch.result = await watch._awaitable
-                    outcome = "ok"
-                    if watch.result is not None:
-                        display(watch.result)
+                    result = await watch._awaitable
+                    # constraint: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。 @d49ad4d0
+                    if not watch._cancel_requested:
+                        watch.result = result
+                        outcome = "ok"
+                        if result is not None:
+                            display(result)
                 # SystemExit 与 KeyboardInterrupt 也在这里接住（loommux#018）：任务里抛出的这两种，asyncio 会重新抛出事件循环，
                 # ipykernel 的循环随之停下、整台 kernel 退出；格子里 IPython 也是接住它们、只说一行。取消照旧往外传。
                 except (Exception, SystemExit, KeyboardInterrupt) as exception:  # noqa: BLE001 - 回溯进监视的输出、结局交给守护者：读监视的人看得见

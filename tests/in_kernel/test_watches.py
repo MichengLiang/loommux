@@ -71,6 +71,23 @@ async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(i
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
 
 
+async def test_a_watch_whose_wait_is_already_over_when_cancelled_still_ends_cancelled(idle_kernel: KernelFactory) -> None:
+    # 它等的事恰好在取消之前完成：取消推迟到下一次回调，协程先走完、不再经过 await。请求一发出就算数，
+    # 照被取消结束，交回的值不显示（loommux#048）。两步写在同一格里，取消请求时协程已被唤醒、还没轮到它跑。
+    async with idle_kernel() as build:
+        await ran(
+            build,
+            "import asyncio\n到了 = asyncio.Event()\nasync def job():\n    await 到了.wait()\n    return '不该显示'\n"
+            "watches.start('w', job(), remind=600);",
+        )
+        await ran(build, "到了.set()\nwatches['w'].cancel()")
+        woke = await loommux.wait(build, watches=["w"], timeout=20, silence=20)
+        assert woke.reason == "reached", woke
+        watch = woke.state["watches"]["w"]
+        assert (watch["status"], watch["error"]) == ("cancelled", None), woke
+        assert "不该显示" not in loommux.as_text(watch["output"]), woke
+
+
 async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_the_main_loop(idle_kernel: KernelFactory) -> None:
     # 前台忙着时，看一眼是唯一能去取消监视的地方；它在子壳的线程里跑，监视在主线程的事件循环上（loommux#010）。
     # 监视等 sleep_forever，不用闸门：闸门每 10 毫秒叫醒一次主循环，取消就搭了它的便车。取消以后也不再交格子。

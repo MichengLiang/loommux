@@ -316,7 +316,7 @@
    :A: Watch, Watches, load_ipython_extension
    :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
    :R: ← ``-``
-   :S: ``-``
+   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(265)
 
 ## src/loommux/in_kernel/prelude
 
