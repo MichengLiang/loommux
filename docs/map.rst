@@ -1041,7 +1041,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_page.py`` [M]
+``test_page.py`` [L]
    :F: 醒来那一页怎样画：第一行是元信息，产出原样，超了上界换成提示语，每个监视一段（:ref:`loommux 规格::醒来那一页`）。
    :A: ``-``
    :R: → delivery.py, page.py

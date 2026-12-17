@@ -126,7 +126,7 @@ async def _wait(
     woke = await relay.relayed(
         lambda moved: hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=relay.telling(on, moved)), relay.voice()
     )
-    return Wakeup(woke.reason, woke.snapshot.to_dict(), watches=named, silence=silence, at=datetime.now(UTC))
+    return Wakeup(woke.reason, woke.snapshot.to_dict(), watches=named, timeout=timeout, silence=silence, at=datetime.now(UTC))
 
 
 async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:
@@ -188,7 +188,7 @@ async def cell(
     * ``--silence SECONDS``：连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时；这一格里等着的命令、别的 kernel
       在动，也重新计时。只看这一格与它要等的监视，别的监视在打印不算。
 
-    到点只是先回来，这一格照常在跑：那一页写着 ``还在跑`` 与最后几行，接着 ``wait``（同样两个闹钟），或看一眼、中断。
+    到点只是先回来，这一格照常在跑：那一页写着 ``还在跑 · 等满 52 s`` 与最后几行，接着 ``wait``（同样两个闹钟），或看一眼、中断。
 
     不写时两个都是 10 秒，几秒内结束的格子不用写。要跑更久，就按这次具体在跑的东西估两个整数秒，不写 30、120、600 这类
     凑整的数：``--wait`` 是略高于预期、超过就该回来看看的上限；``--silence`` 是健康运行里两行输出之间最长的间隔。上面的

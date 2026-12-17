@@ -65,7 +65,7 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(d
         await hosted.kernel()
         early = await http.post("/kernels/1/cell", json={"source": held.holds + "print('done')", "timeout": 0.3})
         assert early.status_code == 200, early.text
-        assert re.fullmatch(r"In \[1\] · \d+ ms · 还在跑 · 接着等用 wait", early.text.splitlines()[0]), early.text
+        assert re.fullmatch(r"In \[1\] · \d+ ms · 还在跑 · 等满 0.3 s · 接着等用 wait", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
         assert early.headers["loommux-slot"] == "cell"
         assert early.headers["loommux-ticket"] == "cell-1"
