@@ -18,7 +18,7 @@ from typing import Any, Literal
 from hypermorph import WaitReason
 
 from loommux.contract import delivery, logs, segments
-from loommux.contract.names import input_coordinate, output_coordinate
+from loommux.contract.names import input_coordinate, output_coordinate, output_label
 from loommux.contract.segments import Picture, Segment
 from loommux.observer.conditions import State
 
@@ -317,8 +317,8 @@ class Wakeup:
         coordinate = output_coordinate(cell["ticket"], cell["number"])
         part = self._section(coordinate, cell, partial(delivery.omitted_cell, number=cell["number"]), pictures)
         # 主壳还被它占着，接着交下一格会被拒（:ref:`主壳还被占着：两处都说下一步`）。看它跑没跑完，不看为什么醒来：它登记的监视
-        # 先结束时，醒来的原因是 reached。
-        if cell["status"] in ("queued", "running"):
+        # 先结束时，醒来的原因是 reached。只有 kernel 被回收了（ended）不说：它不会再跑完，wait 也没有可等的。
+        if cell["status"] in ("queued", "running") and self.reason != "ended":
             part.head.append("接着等用 wait")
         return [part]
 
@@ -425,9 +425,7 @@ class Wakeup:
             # 取不回的有两种：这一生已经结束（重启、回收），或这一格没有执行（被中止）；两种都不在这一生的历史里。
             return _Part([str(self.ticket), f"已被 {after} 覆盖，不在这一生的历史里，取不回"])
         number = self.entry["number"]
-        part = self._section(
-            output_coordinate(self.ticket or "", number), self.entry, partial(delivery.omitted_cell, number=number), pictures
-        )
+        part = self._section(output_label(number), self.entry, partial(delivery.omitted_cell, number=number), pictures)
         part.head.append(f"之后 {after} 已交进来")
         return part
 

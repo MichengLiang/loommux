@@ -21,7 +21,7 @@ import logging
 import queue
 import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
@@ -73,15 +73,20 @@ class _Read:
 class Shown(str):
     r"""一格看得见的输出：作为一格最后的表达式时照原文显示，不带引号、不把换行写成 ``\n``。
 
-    它是一份输出，不是一个值：带引号的显示是给值看的。切片、搜索、比较、当 ``str`` 传参都照常，``repr()`` 仍是标准的字面量。
+    它是一份输出，不是一个值：带引号的显示是给值看的。放进列表、字典里时照 ``repr`` 写，几份排在一起才分得出边界。切片、搜索、
+    比较、当 ``str`` 传参都照常，``repr()`` 仍是标准的字面量。
     """
 
-    def _repr_pretty_(self, printer: Any, cycle: bool) -> None:  # noqa: ANN401 - IPython 的 printer 不导出类型，协议只要求它有 text()
+    def _repr_pretty_(self, printer: Any, cycle: bool) -> None:  # noqa: ANN401 - IPython 的 printer 不导出类型，协议只要求它有 text() 与 stack
+        # printer.stack 是正在画的对象一层一层的 id（IPython.lib.pretty 的 RepresentationPrinter.pretty 每进一层压一个）：只有自己时是最顶层。
+        if len(printer.stack) > 1:
+            printer.text(repr(self))
+            return
         # displayhook 在 text/plain 后面自己补一个换行，一格的输出又多以换行结束：去掉末尾那一个，显示出来与那一格一字不差。
         printer.text(self.removesuffix("\n"))
 
 
-class Outputs:
+class Outputs(Mapping[int, Shown]):
     """这一生每一格的输出，命名空间里叫 ``Out``：``Out[3]`` 是第 3 格看得见的全部输出（打印的、展示的、表达式的结果、回溯），一个字符串；``Out.raw(3)`` 是原样的一串分段，图在里面。值在 ``_3``。
 
     ::
@@ -89,6 +94,8 @@ class Outputs:
         Out[12].splitlines()[-40:]                                   # 最后 40 行
         [line for line in Out[12].splitlines() if "FAILED" in line]  # 找一个词
         Out.raw(12)[3]                                               # 作为最后一个表达式：那张图再显示一次
+
+    它是一个映射，格子号到那一格的输出：``n in Out``、``len(Out)``、``for n in Out``、``Out.get(n)`` 照常，列的是这一生进过历史的格子。
 
     醒来那一页说输出太长、换成了提示语时，就这样读；读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼（或那一格）
     第一行写 ``%%loommux --full-output``。
@@ -104,6 +111,16 @@ class Outputs:
 
     def __getitem__(self, number: int) -> Shown:
         return Shown(delivery.visible(segments.terminal(self._parts(number))))
+
+    def __iter__(self) -> Iterator[int]:
+        return iter(self.numbers())
+
+    def __len__(self) -> int:
+        return len(self.numbers())
+
+    def __contains__(self, number: object) -> bool:
+        # 只看号在不在，不为此去读那一格的输出；True 不当成第 1 格，同 __getitem__。
+        return isinstance(number, int) and not isinstance(number, bool) and number in self.numbers()
 
     def raw(self, number: int) -> list[str | RichOutput]:
         """``In[number]`` 那一格原样的一串分段，照先后：字是 ``str``，带着程序写的转义码；图是 IPython 的 ``RichOutput``，带着展示交来的 bundle（``.data``），会显示自己：一眼里把它作为最后一个表达式，那张图就再显示一次。

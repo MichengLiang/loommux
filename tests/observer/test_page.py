@@ -99,11 +99,9 @@ def test_every_section_not_yet_settled_says_which_alarm_rang() -> None:
 
 
 def test_a_wait_that_reached_or_ended_writes_no_alarm() -> None:
-    # 等到了：等的东西就画在这一页上。对象结束了：末尾说 kernel 已被回收。两种都不是闹钟先响。
+    # 等到了：等的东西就画在这一页上。对象结束了：末尾说 kernel 已被回收，不叫人接着等，那一格不会再跑完。两种都不是闹钟先响。
     assert repr(Wakeup("reached", kernel_state(), timeout=10, silence=35)).splitlines()[0] == "cell-1 · 还在跑 · 接着等用 wait:"
-    assert repr(Wakeup("ended", kernel_state(), timeout=10, silence=35)).splitlines()[0] == (
-        "cell-1 · 还在跑 · 接着等用 wait · kernel 已被回收:"
-    )
+    assert repr(Wakeup("ended", kernel_state(), timeout=10, silence=35)).splitlines()[0] == "cell-1 · 还在跑 · kernel 已被回收:"
 
 
 def test_a_watch_named_after_recycling_does_not_hide_that_the_kernel_was_recycled() -> None:

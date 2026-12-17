@@ -437,7 +437,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
      - 守卫的原因
    * - ``submit(source: str, full_output: bool = False) -> str``
      - 交一格：读格子头（见“格子头”），发一张票号，``cell`` 换成这一格（``queued``；参数或格子头说了要全文时 ``full_output`` 为 True），清空 ``output``，``notices`` 换成 ``mailbox`` 里的、``mailbox`` 清空，状态变 ``busy``；交回票号
-     - ``kernel 还在启动``；``In [3] 还没跑完，跑完才能交下一格：用 wait 等它，或用 look 看一眼``（坐标同“醒来那一页”，还没有格子号时写票号）；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
+     - ``kernel 还在启动``；``In [3] 还没跑完，跑完才能交下一格：用 wait 等它，或用 look 看一眼``（交进去、正占着主壳的那一格写 ``In [3]``，与“醒来那一页”上它那一段的标题 ``Out[3]`` 同号；还没有格子号时写票号）；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
    * - ``look(source: str, full_output: bool = False) -> str``
      - 看一眼：读格子头，发一张票号，``glance`` 换成这一眼（``queued``，``full_output`` 同 ``submit``），清空 ``glance_output``；交回票号。监督把它发进这一生的子壳，以 ``store_history=False`` 执行：不进 ``In``，不推进执行计数，``_`` 不变，最后一行的值照常显示。前台忙着照样能看；中断打不断它
      - ``kernel 还在启动``；``正在看 look-2，等它看完再看``；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
@@ -1115,9 +1115,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   闹钟先响（醒来的原因是 ``timeout`` 或 ``quiet``）时，每一段还没着落的（排队或还在跑的一格、一眼与监视，``kernel 还在启动``、
   ``kernel 还在重启`` 那一行）在状态之后加一项说是哪一个：``timeout`` 写 ``等满 <timeout> s``，``quiet`` 写 ``<silence> s 没有新输出``，
   秒数照 ``:g`` 写（``10``、``0.5``）。醒来的原因是 ``reached``、``ended`` 时没有这一项；已经结束的段上也没有。
-  `` · 接着等用 wait`` 只接在占着主壳、还没跑完的那一格上，不论为什么醒来，排在最后；一眼没看完时没有这一项，监视也没有
-  （:ref:`主壳还被占着：两处都说下一步`）。
-  对象已经结束（醒来的原因是 ``ended``，kernel 被回收）时，第一行末尾再加一项 `` · kernel 已被回收``；第一行已经说了回收
+  `` · 接着等用 wait`` 只接在占着主壳、还没跑完的那一格上，不论是等到了还是闹钟先响，排在闹钟那一项之后；一眼没看完时没有这一项，
+  监视也没有（:ref:`主壳还被占着：两处都说下一步`）。对象已经结束（醒来的原因是 ``ended``，kernel 被回收）时不写：那一格不会再跑完，
+  ``wait`` 也没有可等的；第一行末尾改加一项 `` · kernel 已被回收``（``Out[3] · 2.0 s · 还在跑 · kernel 已被回收:``）；第一行已经说了回收
   （丢了的原因、``kernel 正在回收``）时不再加：看的是状态，不是第一行的字（监视名里可能就有“回收”两个字）。
 * 被覆盖、从历史取回的那一格：照它还在槽位上时画，第一行末尾再加一项，``Out[3] · 1.2 s · 之后 In [4] 已交进来:``，后来那一格
   还没有格子号时写它的票号；输出还没写下时那一行说 ``输出还没写进历史``，下面不画输出；取不回时是一行

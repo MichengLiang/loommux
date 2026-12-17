@@ -62,7 +62,7 @@
 
 ``names.py`` [T]
    :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，kernel 的号与一格的坐标的写法。
-   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, output_coordinate, input_coordinate, parent_of, root_of, within
+   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, output_label, input_label, output_coordinate, input_coordinate, parent_of, root_of, within
    :R: → ``-``
    :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, kernel.py, process.py, selection.py, supervision.py, page.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py
    :S: ``-``

@@ -61,6 +61,13 @@ async def test_out_holds_every_cell_while_the_values_stay_in_the_underscores(idl
         assert read.output == "'hi\\n' 'then\\n42\\n' 42 42 42\n", read
         history = await loommux.cell(build, f"%history -o -n {valued}", timeout=30)
         assert history.output.splitlines()[-1] == "42", history
+        # 名字换回 Out，用的人带着字典的手感来：它是格子号到输出的映射；判断在不在只看号，True 不当成第 1 格。
+        mapping = f"print({{{printed}, {valued}}} <= set(Out), {printed} in Out, 999 in Out, True in Out, len(Out) == len(list(Out)), Out.get(999))"
+        assert (await loommux.cell(build, mapping, timeout=30)).output == "True True False False True None\n"
+        # 清值缓存的正门只清 _oh：一格的输出照旧在 Out 里。
+        await loommux.cell(build, "%reset -f out", timeout=30)
+        after = await loommux.cell(build, f"print(repr(Out[{valued}]), dict(_oh))", timeout=30)
+        assert after.output == "'then\\n42\\n' {}\n", after
 
 
 async def test_out_as_the_last_expression_reads_as_the_output_itself(idle_kernel: KernelFactory) -> None:
@@ -71,6 +78,9 @@ async def test_out_as_the_last_expression_reads_as_the_output_itself(idle_kernel
         # 只在显示这一处不同：repr() 照旧是标准的字面量。
         literal = await loommux.cell(build, f"print(repr(Out[{number}]))", timeout=30)
         assert literal.output == "'a\\nb\\n'\n", literal
+        # 放进列表里照 repr 写：几份输出排在一起，要分得出边界。
+        listed = await loommux.cell(build, f"[Out[{number}], Out[{number}]]", timeout=30)
+        assert listed.output == "['a\\nb\\n', 'a\\nb\\n']\n", listed
 
 
 _PICTURE = (

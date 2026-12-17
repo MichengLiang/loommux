@@ -38,19 +38,31 @@ def child_of(parent: str | None, number: int) -> str:
     return str(number) if parent is None else f"{parent}/{number}"
 
 
-def output_coordinate(ticket: str, number: int | None) -> str:
-    """醒来那一页上一格那一段的标题 ``Out[3]``：这一段是它出来的东西，回头读它写的就是这个；kernel 还没给它号时只有票号可写。"""
+def output_label(number: int) -> str:
+    """一格出来的东西写 ``Out[3]``：醒来那一页上一格那一段的标题，回头读它写的就是这个。"""
 
-    return ticket if number is None else f"Out[{number}]"
+    return f"Out[{number}]"
 
 
-def input_coordinate(ticket: str, number: int | None) -> str:
-    """句子里说交进去的那一格写 ``In [3]``（“主壳还被 In [3] 占着”）；kernel 还没给它号时只有票号可写。
+def input_label(number: int) -> str:
+    """交进去的那一格写 ``In [3]``：句子里说它时用（“主壳还被 In [3] 占着”）。
 
     IPython 本来就这样分：``In`` 是交进去的，``Out`` 是出来的，号是同一个（:ref:`醒来那一页：一行元信息，下面原样`）。
     """
 
-    return ticket if number is None else f"In [{number}]"
+    return f"In [{number}]"
+
+
+def output_coordinate(ticket: str, number: int | None) -> str:
+    """同 :func:`output_label`；kernel 还没给它号时只有票号可写。"""
+
+    return ticket if number is None else output_label(number)
+
+
+def input_coordinate(ticket: str, number: int | None) -> str:
+    """同 :func:`input_label`；kernel 还没给它号时只有票号可写。"""
+
+    return ticket if number is None else input_label(number)
 
 
 def parent_of(kernel: str) -> str | None:

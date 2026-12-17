@@ -39,7 +39,7 @@
        接着长推导成 ``append /output/k``，只带新长出的一截；新一段推导成 ``append /output``（实测，本地与远端客户端都解得出）。
        ``contract`` 不认识 Hypermorph（:doc:`architecture`）
      - 分段的类型在 ``contract`` 里是朴素的 ``str | Display``；Hypermorph 的注解由 ``keeper/state.py`` 包在字符串那一支上
-   * - IPython 现成的回看各缺一样：``Out[n]`` 只有表达式的值；``%%capture`` 要事先写，接住的文字与展示分在两处，先后丢了（实测：
+   * - IPython 现成的回看各缺一样：值缓存（``_oh``，IPython 原来的 ``Out`` 是它的别名）只有表达式的值；``%%capture`` 要事先写，接住的文字与展示分在两处，先后丢了（实测：
        先打印、再 ``display`` 一张图、再打印，``stdout`` 是两行字，图单独在 ``outputs`` 里）；``history_manager.outputs`` 按先后存
        类型与 bundle，在 ipykernel 里收不全（:ref:`约束 <这一生的输出：历史与 Out::约束>`）
      - 回看一格由 ``Out`` 照先后交出分段，图段用 IPython 自己的 ``RichOutput``
