@@ -19,6 +19,7 @@ import pytest
 from project import ROOT, SOURCE
 
 from loommux.keeper.process import _OwnInterpreter
+from loommux.platforms.keeper import enclosure
 
 
 @pytest.mark.integration
@@ -30,7 +31,7 @@ def test_import_contracts() -> None:
 
 def _extensions() -> list[str]:
     """守护者交给每个 kernel 的 ``--ext`` 清单。"""
-    argv = _OwnInterpreter("probe", [], Path("history.sqlite")).get_kernel_spec("python3").argv
+    argv = _OwnInterpreter("probe", [], Path("history.sqlite"), enclosure(None)[1]).get_kernel_spec("python3").argv
     return [argv[index + 1] for index, item in enumerate(argv) if item == "--ext"]
 
 

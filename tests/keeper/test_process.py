@@ -32,7 +32,7 @@ from keepers import DaemonFactory, KernelFactory, nobody_stops
 
 import loommux
 from loommux.keeper.process import KernelProcess
-from loommux.platforms.linux import keeper as linux
+from loommux.platforms.systemd_scope import keeper as systemd_scope
 
 # 秒数就是记号：三个进程各睡一个不会与别人撞上的时长，测试按命令行认出它们。
 _ESCAPE = """
@@ -139,9 +139,9 @@ async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
 def _misread_once(monkeypatch: pytest.MonkeyPatch, read_as: Path) -> None:
     """kernel 那一侧的第一次读交回 ``read_as``，之后照真的读；守护者自己的总是真的（:ref:`会收进程的代码怎样测`）。"""
 
-    real = linux._cgroup_of
+    real = systemd_scope._cgroup_of
     once = [read_as]
-    monkeypatch.setattr(linux, "_cgroup_of", lambda pid: once.pop() if once and pid != os.getpid() else real(pid))
+    monkeypatch.setattr(systemd_scope, "_cgroup_of", lambda pid: once.pop() if once and pid != os.getpid() else real(pid))
 
 
 async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cgroup(
@@ -176,12 +176,12 @@ def test_the_boundary_is_a_scope_other_than_the_daemons_own(read_as: str, its_ow
 
     life, own = Path("/fake") / read_as, Path("/fake/daemon.scope")
     kernel = os.getpid() + 1
-    monkeypatch.setattr(linux, "_cgroup_of", {kernel: life, os.getpid(): own}.__getitem__)
+    monkeypatch.setattr(systemd_scope, "_cgroup_of", {kernel: life, os.getpid(): own}.__getitem__)
     if its_own:
-        assert linux.boundary_of(kernel) == linux.Scope(life)
+        assert systemd_scope.boundary_of(kernel) == systemd_scope.Scope(life)
     else:
         with pytest.raises(RuntimeError, match="没有进它自己的 scope"):
-            linux.boundary_of(kernel)
+            systemd_scope.boundary_of(kernel)
 
 
 @pytest.mark.integration
@@ -194,8 +194,8 @@ def test_misreading_the_kernel_never_lets_the_guard_hand_over_the_tests_own_scop
     _misread_once(monkeypatch, tmp_path / "app.slice")
     with subprocess.Popen(["sleep", "60"]) as unmoved:
         try:
-            assert linux.settled(unmoved.pid) is None  # 换掉的那一次
-            assert linux.settled(unmoved.pid) is None  # 真的读数，与真的“自己”比
+            assert systemd_scope.settled(unmoved.pid) is None  # 换掉的那一次
+            assert systemd_scope.settled(unmoved.pid) is None  # 真的读数，与真的“自己”比
         finally:
             unmoved.kill()
 
@@ -208,7 +208,7 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> No
     identity = f"early-{uuid.uuid4().hex[:12]}"
     # 套接字路径不能超过 108 字节：放在 /tmp 下，不放进 pytest 的长 tmp_path。
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
-    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets)
+    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets, boundary="systemd_scope")
     try:
         # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（keeper/supervision.py 的 _tend）。
         with anyio.move_on_after(after):
@@ -247,7 +247,7 @@ async def test_stopping_a_life_whose_channels_just_started_leaves_no_spinning_th
     monkeypatch.setattr(KernelProcess, "_ready", park)
     identity = f"early-{uuid.uuid4().hex[:12]}"
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
-    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets)
+    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets, boundary="systemd_scope")
     try:
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(process.start)

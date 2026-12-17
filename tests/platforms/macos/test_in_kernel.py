@@ -1,6 +1,6 @@
 """macOS 上 kernel 一侧的译本与守夜人：在 macOS 上真跑。
 
-``platforms/macos/in_kernel.py`` 与 ``platforms/macos/warden.py``。配置在旁边的 ``pytest.ini``（只在 macOS 上点名跑）。见 :ref:`macOS 的译本`。
+``platforms/macos/in_kernel.py``、``platforms/process_tree/macos/in_kernel.py`` 与 ``platforms/process_tree/macos/warden.py``。配置在旁边的 ``pytest.ini``（只在 macOS 上点名跑）。见 :ref:`macOS 的译本`。
 
 守护者由一个替身进程扮演：它在新会话里拉起“kernel”（jupyter_client 在 POSIX 上就这样拉起），kernel 调 ``guard_life``、报出自己的进程号
 与结果，再派生带记号的进程（``processes.SPAWN``）。
@@ -20,7 +20,7 @@ from processes import SPAWN, SPAWNED, exited_pid, home_in, leave_nothing, marked
 # argv：守护者的进程号、这一生的目录、三个记号。
 _KERNEL = f"""
 import json, os, subprocess, sys, time
-from loommux.platforms.macos.in_kernel import guard_life
+from loommux.platforms.process_tree.macos.in_kernel import guard_life
 print(json.dumps([os.getpid(), guard_life(int(sys.argv[1]), sys.argv[2])]), flush=True)
 first = 3
 {SPAWN}

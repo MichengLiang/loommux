@@ -1,7 +1,7 @@
 """一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
 
-它在这一生的边界里用守护者的解释器启动；边界、通信方式、等退出与工作目录向本机的平台要（``platforms.keeper``）。每一生有自己的
-历史库，这一生结束时删掉。
+它在这一生的边界里用守护者的解释器启动；边界按部署的人选的名字、通信方式、等退出与工作目录向本机的平台要（``platforms.keeper``）。每一生
+有自己的历史库，这一生结束时删掉。
 
 见 :ref:`一生一个 cgroup`、:ref:`这一生的边界`。
 """
@@ -21,8 +21,8 @@ from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 from jupyter_client.manager import AsyncKernelManager
 
 from loommux.contract import logs
-from loommux.contract.names import KERNEL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, URL_VARIABLE
-from loommux.platforms.keeper import Boundary, native
+from loommux.contract.names import BOUNDARY_VARIABLE, KERNEL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, URL_VARIABLE
+from loommux.platforms.keeper import Boundary, Enclosure, enclosures, native
 
 _log = logging.getLogger(__name__)
 
@@ -42,11 +42,12 @@ class _OwnInterpreter(KernelSpecManager):
     见 :ref:`守护者不在了，这一生自己收掉`、:ref:`格子头：提交与等待写在一起`、:ref:`环境的话：信封、上界与来源`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`、:ref:`这一生的历史`。
     """
 
-    def __init__(self, identity: str, startup: Sequence[str], history: Path) -> None:
+    def __init__(self, identity: str, startup: Sequence[str], history: Path, enclosure: Enclosure) -> None:
         super().__init__()
         self._identity = identity
         self._startup = list(startup)
         self._history = history
+        self._enclosure = enclosure
 
     def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
         arguments = [
@@ -90,22 +91,25 @@ class _OwnInterpreter(KernelSpecManager):
             *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
         ]
         # 号只在一个守护者里唯一：每天的、开发用的、测试起的守护者同时在跑时都有 1 号，标签带上守护者的进程号才认得出是哪一台。
-        argv = native.enclose(make_ipkernel_cmd(extra_arguments=arguments), f"{self._identity} · 守护者 {os.getpid()}")
+        argv = self._enclosure.enclose(make_ipkernel_cmd(extra_arguments=arguments), f"{self._identity} · 守护者 {os.getpid()}")
         return KernelSpec(argv=argv, display_name="loommux", language="python")
 
 
 class KernelProcess:
     """一个 kernel 进程、连着它的客户端，以及它这一生的边界、子壳与历史库。"""
 
-    def __init__(self, *, identity: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path) -> None:
+    def __init__(self, *, identity: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path, boundary: str) -> None:
         self._identity = identity
         self._cwd = cwd
         self._url = url
         self._sockets = sockets
         self._history = sockets / "history.sqlite"
+        # 名字由守护者核对过（daemon 托管时按平台的 enclosure 解析），这里只取。
+        self._boundary_name = boundary
+        self._enclosure = enclosures[boundary]
         # 通信的东西放进守护者的临时目录：不落进谁的当前目录，路径也短（套接字的路径有上限，见平台的 transport）。
         self._manager = AsyncKernelManager(
-            kernel_spec_manager=_OwnInterpreter(identity, startup, self._history),
+            kernel_spec_manager=_OwnInterpreter(identity, startup, self._history, self._enclosure),
             connection_file=str(sockets / "kernel.json"),
             **native.transport(sockets),
         )
@@ -161,7 +165,7 @@ class KernelProcess:
 
     async def _spawn(self) -> None:
         # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
-        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._identity}
+        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._identity, BOUNDARY_VARIABLE: self._boundary_name}
         # 守护者可能就开在另一个守护者的 kernel 里：没有地址时也去掉继承来的那一个，这一生不连到祖辈那里去。
         environment.pop(URL_VARIABLE, None)
         if self._url is not None:
@@ -230,11 +234,11 @@ class KernelProcess:
             await self.client.wait_for_ready(timeout=READY_SECONDS)
         except RuntimeError as error:
             # 线程里问：平台的这一次再试要起一个进程、等它说完。
-            reason = await anyio.to_thread.run_sync(native.unstarted_reason)
+            reason = await anyio.to_thread.run_sync(self._enclosure.unstarted_reason)
             if reason is not None:
                 raise RuntimeError(reason) from error
             raise
-        self._boundary = native.boundary_of(self.pid)
+        self._boundary = self._enclosure.boundary_of(self.pid)
         self._subshell = await self._open_subshell()
         self._versions = await self._kernel_info()
 
@@ -276,7 +280,7 @@ class KernelProcess:
             self._client = None
         # 拉起到一半就收（开机文件超时、拉起被取消）时还没记下这一生：进程还在的话，等它的边界立起来，一起收。
         if self._boundary is None and self._manager.has_kernel:
-            self._boundary = await _settled(self.pid)
+            self._boundary = await _settled(self.pid, self._enclosure)
         self._reap()
         if self._manager.has_kernel:
             await self._manager.shutdown_kernel(now=True)
@@ -321,16 +325,16 @@ def _relay(reading: int, identity: str) -> None:
             logging.getLogger(record.name).handle(record)
 
 
-async def _settled(pid: int) -> Boundary | None:
+async def _settled(pid: int, enclosure: Enclosure) -> Boundary | None:
     """拉起到一半的 kernel 的边界：等它立起来；进程先退出了，或等到上界，就是 None。
 
-    为什么不能不等就收，写在平台的 ``settled`` 上（Linux：systemd-run 握手时被杀会留下一个永远不收的空 scope，loommux#004）。
+    为什么不能不等就收，写在那一种边界的 ``settled`` 上（scope：systemd-run 握手时被杀会留下一个永远不收的空 scope，loommux#004）。
     """
 
     with anyio.move_on_after(SETTLE_SECONDS):
         # 等的是操作系统里的外部状态（进程进了它的边界），没有可以等的事件，只能隔一会儿问一次平台。
         while not native.gone(pid):
-            if (boundary := native.settled(pid)) is not None:
+            if (boundary := enclosure.settled(pid)) is not None:
                 return boundary
             await anyio.sleep(0.002)
         return None

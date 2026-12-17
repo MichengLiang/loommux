@@ -28,7 +28,8 @@ from hypermorph import PythonClient
 from keepers import KernelFactory
 
 import loommux
-from loommux.platforms.linux.keeper import SCOPE
+from loommux.contract.names import BOUNDARY_VARIABLE
+from loommux.platforms.systemd_scope.keeper import SCOPE
 
 # 秒数就是记号：每个进程睡一个不会与别人撞上的时长，测试按命令行认出它们（与 ``tests/keeper/test_process.py`` 的三种派生相同）。
 _ESCAPE = """
@@ -123,8 +124,9 @@ async def test_a_kernel_whose_daemon_is_already_gone_reaps_its_life_at_once(tmp_
         *(sys.executable, "-m", "ipykernel_launcher", "-f", str(home / "kernel.json"), "--ext", "loommux.in_kernel.lifeline"),
     ]
     try:
-        # 守护者是 JPY_PARENT_PID 说的那个进程；kernel 真正的父进程是这个测试。
-        async with await anyio.open_process(command, env={**os.environ, "JPY_PARENT_PID": str(parent)}) as kernel:
+        # 守护者是 JPY_PARENT_PID 说的那个进程；kernel 真正的父进程是这个测试。边界的名字由守护者写进环境，这里替它写。
+        environment = {**os.environ, "JPY_PARENT_PID": str(parent), BOUNDARY_VARIABLE: "systemd_scope"}
+        async with await anyio.open_process(command, env=environment) as kernel:
             with anyio.fail_after(30):
                 code = await kernel.wait()
         assert code == -signal.SIGKILL, code

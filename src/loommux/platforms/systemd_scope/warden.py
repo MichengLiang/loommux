@@ -1,6 +1,6 @@
-"""Linux 的守夜人：守护者不在了，这一生自己收掉。
+"""systemd 的 scope 的守夜人：守护者不在了，这一生自己收掉。
 
-kernel 开机时，``platforms/linux/in_kernel.py`` 的 ``guard_life`` 在这一生的 scope 里以 ``python -I -S`` 按路径运行这个文件，参数是
+kernel 开机时，``platforms/systemd_scope/in_kernel.py`` 的 ``guard_life`` 在这一生的 scope 里以 ``python -I -S`` 按路径运行这个文件，参数是
 守护者的 pidfd、这一生的 cgroup 与这一生的目录。site-packages 不在路径上，所以这里只用标准库、不导入 loommux；也只导入等待时要用
 的几样：守夜人每一生一个，算在看板那一行的内存里。守护者一退出（pidfd 变得可读），删掉这一生的目录，对 cgroup 写 ``cgroup.kill``
 （:ref:`守护者不在了，这一生自己收掉`）。

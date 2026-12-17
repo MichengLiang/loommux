@@ -1,7 +1,8 @@
-"""kernel 进程向操作系统要的几样：接口，与选出本机的那一份。
+"""kernel 进程向操作系统要的几样：两个方向的接口，与选出本机的那几份。
 
-接口每一项的说明写 Linux 上的意思，原文在 ``platforms/linux/in_kernel.py``；别的平台的那一份照这个意思译。这一侧只牵出标准库：kernel
-有开机预算，kernel 里的代码不带守护者的依赖。
+接口每一项的说明写原文的意思，原文在 ``platforms/linux/in_kernel.py`` 与 ``platforms/systemd_scope/in_kernel.py``；别处那一份照这个意思译。
+设施（``InKernel``）选一份 ``native``；边界在 kernel 里的那一半（``Guard``）列出本机容得下的几种（``guards``），这一生用哪一种，守护者写在
+它的环境里，守夜人扩展照它取。这一侧只牵出标准库：kernel 有开机预算，kernel 里的代码不带守护者的依赖。
 
 见 :ref:`一个子包，一个进程问一次平台`、:ref:`守夜人与唤醒：职责留在 kernel 里，做法交给平台`。
 """
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 
 
 class InKernel(Protocol):
-    """kernel 进程向操作系统要的几样，每一项的说明写 Linux 上的意思。"""
+    """kernel 进程向操作系统要的设施，每一项的说明写 Linux 上的意思。"""
 
     def launched_environment(self) -> dict[str, str]:
         """这一生拉起时守护者交来的环境，不随后来对 ``os.environ`` 的改写变：Linux 上读 ``/proc/self/environ``。"""
@@ -39,6 +40,10 @@ class InKernel(Protocol):
         """让信号叫醒这个事件循环（在主线程上调一次）；交回要随进程留住的东西。"""
         ...
 
+
+class Guard(Protocol):
+    """一种边界在 kernel 里要做的：起这一生的守夜人。说明写 systemd 的 scope 的意思。"""
+
     def guard_life(self, parent: int, home: str) -> str | None:
         """起这一生的守夜人：守护者一退出，它删掉这一生的目录 ``home``，收掉这一生。
 
@@ -50,12 +55,21 @@ class InKernel(Protocol):
 
 if sys.platform == "linux":
     from loommux.platforms.linux import in_kernel as native
+    from loommux.platforms.systemd_scope import in_kernel as systemd_scope
+
+    guards: dict[str, Guard] = {"systemd_scope": systemd_scope}
 elif sys.platform == "darwin":
     from loommux.platforms.macos import in_kernel as native
+    from loommux.platforms.process_tree.macos import in_kernel as process_tree
+
+    guards: dict[str, Guard] = {"process_tree": process_tree}
 elif sys.platform == "win32":
+    from loommux.platforms.job_object import in_kernel as job_object
     from loommux.platforms.windows import in_kernel as native
+
+    guards: dict[str, Guard] = {"job_object": job_object}
 else:
     raise ImportError(f"loommux 还没有 {sys.platform} 的译本（loommux#029）")
 
-# 本机的那一份是接口的实现：漏了一项，按这个平台跑的类型检查当场报出来。
+# 本机的那一份是接口的实现：漏了一项，按这个平台跑的类型检查当场报出来。guards 的标注对每一种边界做同样的检查。
 here: InKernel = native

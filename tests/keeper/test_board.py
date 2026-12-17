@@ -18,7 +18,7 @@ from puppets import place
 from loommux.contract.events import CellRunning, WatchStarted
 from loommux.keeper.board import Board, Machine, Round, Summary, Usage, summary_of
 from loommux.keeper.state import KernelStatus
-from loommux.platforms.linux.keeper import Scope
+from loommux.platforms.systemd_scope.keeper import Scope
 
 
 @asynccontextmanager

@@ -763,15 +763,16 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
 notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈，滤掉框架的帧（见“环境的话的上界”），写进
 ``metadata[NOTICE_MIME]["spoke"]``，其余原样交出。
 
-以及 ``loommux.in_kernel.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。下面写的是 Linux 上的做法；macOS 的守夜人
-怎样核对、怎样等、怎样收，见 :doc:`../explanation/platforms` 的“macOS 的译本”。
+以及 ``loommux.in_kernel.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。用哪一种边界的守夜人，照环境里的 ``LOOMMUX_BOUNDARY``。
+下面写的是原文 ``systemd_scope`` 的做法；``process_tree`` 在 Linux 与 macOS 上的守夜人怎样核对、怎样等、怎样收，见 :doc:`../explanation/platforms`
+的“进程树在 Linux 上”与“macOS 的译本”。
 
 * 它在 ipykernel 的 ``initialize()`` 里加载，那时父进程轮询还没启动。守护者的进程号取 ``IPKernelApp.parent_handle``
   （jupyter_client 交的 ``JPY_PARENT_PID``）；为 0 时什么都不做。这一生的 cgroup 取 ``/proc/self/cgroup``；它不是一个
   scope，或与守护者的 cgroup 相同时，什么都不做。这一生的目录是连接文件所在的目录（套接字、连接文件、历史库）。
 * ``os.pidfd_open`` 守护者，再核对 ``os.getppid()`` 仍是守护者。打不开（进程已经不在）或核对不成立：删掉这一生的目录，
   守护者的临时目录空了也删掉，再对 cgroup 写 ``cgroup.kill``。
-* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``loommux/platforms/linux/warden.py`` 这个文件，参数是 pidfd、
+* 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``loommux/platforms/systemd_scope/warden.py`` 这个文件，参数是 pidfd、
   cgroup 目录与这一生的目录；pidfd 经 ``pass_fds`` 交给它，标准输入输出接 ``/dev/null``。kernel 随即关掉自己那份 pidfd。
   拉起以后才把 ``app.poller`` 设为 None：ipykernel 自己的父进程轮询不再启动。没拉起来时什么都不改。
 * 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录、空了的守护者临时目录，最后对 cgroup 写 ``cgroup.kill``

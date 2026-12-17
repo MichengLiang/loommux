@@ -16,10 +16,10 @@ from pathlib import Path
 import pytest
 from project import ROOT, SOURCE
 
-# 平台 -> 按它查时不看的路径（相对 src/loommux）：别的平台的那一份按这个平台查，用到的接口本来就不在。
+# 平台 -> 按它查时不看的路径（相对 src/loommux）：别的操作系统的设施、这个操作系统容不下的边界，按这个平台查，用到的接口本来就不在。
 _ELSEWHERE = {
-    "Darwin": ("platforms/linux", "platforms/windows"),
-    "Windows": ("platforms/linux", "platforms/macos"),
+    "Darwin": ("platforms/linux", "platforms/windows", "platforms/systemd_scope", "platforms/job_object", "platforms/process_tree/linux"),
+    "Windows": ("platforms/linux", "platforms/macos", "platforms/systemd_scope", "platforms/process_tree"),
 }
 # 平台 -> 它自己的测试（只在那个平台上跑）：在 Linux 上至少按那个平台查一遍。Windows 只留了口，还没有。
 _OWN_TESTS = {"Darwin": ROOT / "tests/platforms/macos"}

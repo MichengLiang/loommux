@@ -1,6 +1,6 @@
-"""macOS 的守夜人：守护者不在了，这一生自己收掉。
+"""进程树在 macOS 上的守夜人：守护者不在了，这一生自己收掉。
 
-kernel 开机时，``platforms/macos/in_kernel.py`` 的 ``guard_life`` 在新会话里以 ``python -I -S`` 按路径运行这个文件，参数是守护者的
+kernel 开机时，``platforms/process_tree/macos/in_kernel.py`` 的 ``guard_life`` 在新会话里以 ``python -I -S`` 按路径运行这个文件，参数是守护者的
 进程号、kernel 的进程号与这一生的目录。site-packages 不在路径上，所以这里只用标准库、不导入 loommux。
 
 kqueue 不随 fork 传下来，守夜人自己登记守护者与 kernel 的退出（``KQ_NOTE_EXIT``），登记以后再核对：自己的父进程仍是 kernel、kernel 的

@@ -120,7 +120,7 @@ kernel 对象接一根 Hypermorph 的 ``Runtime.views``，投影出这几项，�
 那一刻，中途投影或策略一变就重算；合上的用 ``recycle(seen=它看到的 touched)`` 去收，被拒就放下，那是有人刚用过它，或者
 它已经在回收。不轮询，也不另走一条跳过守卫的回收路径。
 名字跟着它用的命令叫 recycle（``keeper/recycling.py``、``recycle_when``）：这个项目里 reap 专指写 ``cgroup.kill`` 收掉一生的
-进程（``platforms/linux/keeper.py`` 的 ``Scope.reap``、``keeper/process.py``、``in_kernel/lifeline.py`` 与 ``tests/keeper/test_process.py``），
+进程（``platforms/systemd_scope/keeper.py`` 的 ``Scope.reap``、``keeper/process.py``、``in_kernel/lifeline.py`` 与 ``tests/keeper/test_process.py``），
 自动回收做的是回收一个 kernel，不是那件事。
 
 页面上，照条件挑一批来收是清理闲置，认得出是哪几台的直接在列表里勾，存下来的筛选在设置页的“自动回收”（:ref:`Kernel 列表`）。

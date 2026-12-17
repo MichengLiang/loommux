@@ -1,4 +1,4 @@
-"""macOS 上守护者一侧的译本（``platforms/macos/keeper.py``）：在 macOS 上真跑。
+"""macOS 上守护者一侧：设施的译本（``platforms/macos/keeper.py``）与进程树的边界（``platforms/process_tree/keeper.py``），在 macOS 上真跑。
 
 配置在旁边的 ``pytest.ini``（只在 macOS 上点名跑）。见 :ref:`macOS 的译本`。
 """
@@ -15,6 +15,7 @@ import pytest
 from processes import SPAWN, SPAWNED, exited_pid, leave_nothing, marked, until
 
 from loommux.platforms.macos import keeper
+from loommux.platforms.process_tree import keeper as process_tree
 
 # “kernel”在新会话里拉起（jupyter_client 在 POSIX 上就这样拉起），派生带记号的进程，然后一直活着。
 _KERNEL = f"""
@@ -74,7 +75,7 @@ def test_the_boundary_takes_the_group_and_the_tree_escaped_by_new_sessions() -> 
     kernel = subprocess.Popen([sys.executable, "-c", _KERNEL, *marks], start_new_session=True)
     try:
         until(lambda: len(marked(marks)) == SPAWNED)
-        boundary = keeper.settled(kernel.pid)
+        boundary = process_tree.settled(kernel.pid)
         assert boundary is not None
         boundary.reap()
         assert kernel.wait(timeout=10) == -signal.SIGKILL
@@ -88,8 +89,8 @@ def test_a_process_that_does_not_lead_its_own_group_is_not_a_boundary() -> None:
     child = subprocess.Popen(["sleep", "30"])
     try:
         with pytest.raises(RuntimeError):
-            keeper.boundary_of(child.pid)
-        assert keeper.settled(child.pid) is None
+            process_tree.boundary_of(child.pid)
+        assert process_tree.settled(child.pid) is None
     finally:
         child.kill()
         child.wait()
@@ -101,7 +102,7 @@ def test_the_cpu_of_members_that_have_exited_stays_in_the_usage() -> None:
     )
     assert kernel.stdin is not None and kernel.stdout is not None
     try:
-        boundary = keeper.boundary_of(kernel.pid)
+        boundary = process_tree.boundary_of(kernel.pid)
         readings: list[tuple[int, int]] = []
 
         def burnt() -> bool:

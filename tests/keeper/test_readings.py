@@ -31,7 +31,7 @@ from logbook import records
 
 import loommux
 from loommux.keeper.readings import Life, rounds
-from loommux.platforms.linux import keeper as linux
+from loommux.platforms.systemd_scope import keeper as systemd_scope
 
 # 看板读一轮的间隔。
 _ROUND_SECONDS = 0.1
@@ -140,10 +140,10 @@ async def test_a_kernel_that_cannot_be_read_misses_the_round_and_the_others_go_o
 
 
 @contextmanager
-def _scope() -> Iterator[tuple[linux.Scope, Callable[[], None]]]:
+def _scope() -> Iterator[tuple[systemd_scope.Scope, Callable[[], None]]]:
     """一个真的 scope，里面只有一个睡着的进程；交回它与“收走它”：进程死了，systemd 随后收走目录。"""
 
-    with subprocess.Popen([*linux.SCOPE, "sleep", "60"]) as sleeper:
+    with subprocess.Popen([*systemd_scope.SCOPE, "sleep", "60"]) as sleeper:
 
         def collect() -> None:
             sleeper.kill()
@@ -152,8 +152,8 @@ def _scope() -> Iterator[tuple[linux.Scope, Callable[[], None]]]:
             _until(lambda: not scope.directory.exists())
 
         try:
-            _until(lambda: linux.settled(sleeper.pid) is not None)
-            scope = linux.boundary_of(sleeper.pid)
+            _until(lambda: systemd_scope.settled(sleeper.pid) is not None)
+            scope = systemd_scope.boundary_of(sleeper.pid)
             yield scope, collect
         finally:
             sleeper.kill()
@@ -195,16 +195,16 @@ def test_other_failures_of_the_cgroup_files_are_not_taken_for_gone(tmp_path: Pat
     for file in ("memory.current", "cgroup.kill"):
         (tmp_path / file).mkdir()
     with pytest.raises(IsADirectoryError):
-        linux.Scope(tmp_path).usage()
+        systemd_scope.Scope(tmp_path).usage()
     with pytest.raises(IsADirectoryError):
-        linux.Scope(tmp_path).reap()
+        systemd_scope.Scope(tmp_path).reap()
 
 
 # loommux serve，只是每一台的用量都读不出。
 _UNREADABLE = """
 import sys
 from loommux.cli import main
-from loommux.platforms.linux import keeper
+from loommux.platforms.systemd_scope import keeper
 def usage(self): raise RuntimeError("读数坏了")
 keeper.Scope.usage = usage
 sys.exit(main(sys.argv[1:]))

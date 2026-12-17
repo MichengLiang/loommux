@@ -41,6 +41,7 @@ from loommux.keeper.readings import BOARD_SECONDS, Lives, rounds
 from loommux.keeper.recycling import recycle_idle
 from loommux.keeper.selection import Filter, Group
 from loommux.keeper.supervision import spot
+from loommux.platforms.keeper import enclosure
 
 _log = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ async def daemon(
     url: str | None = None,
     mcp: Serving | None = None,
     board_seconds: float = BOARD_SECONDS,
+    boundary: str | None = None,
 ) -> AsyncIterator[Daemon]:
     """守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
 
@@ -77,10 +79,15 @@ async def daemon(
         收 kernel 之前退出：各个会话先结束，松开它们的按住。
     :param board_seconds: 看板读一轮边界的间隔。默认的 2 秒是给看的人的节奏；测试等读数时给短的，规则测试不跟着
         面向人的节奏走。
+    :param boundary: 每一生的边界，名字同配置里的 ``boundary``：None 取这个操作系统的第一种（Linux 上是 ``systemd_scope``，systemd 用户实例的
+        scope），没有 systemd 用户实例的 Linux 给 ``process_tree``。这里不核对它开不开得起来：开不起来时 kernel 以“没能启动”结束，原因是
+        那个工具的原话。
+    :raises ValueError: 这台机器上没有这一种边界。
     """
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
     checked_policy(recycle_when)
+    boundary, _ = enclosure(boundary)
     for group, rule in (recycle_when or {}).items():
         logs.event(_log, "recycle.policy", group=group, filter=rule)
     lives: Lives = {}
@@ -104,7 +111,7 @@ async def daemon(
                     runtime.views(identity, summary_of), into=partial(board._see, identity), on_complete=partial(board._gone, identity)
                 )
 
-            tasks.start_soon(spot, runtime, objects, lives, files, url, Path(sockets), tasks, name="loommux directory")
+            tasks.start_soon(spot, runtime, objects, lives, files, url, boundary, Path(sockets), tasks, name="loommux directory")
             keeper = objects.open(
                 DAEMON_ID,
                 Daemon(
