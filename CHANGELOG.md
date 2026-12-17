@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-17
+
 ### 变了
 
 - 闹钟先响时，那一页第一行说是哪一个：到点写 `Out[4] · 10.0 s · 还在跑 · 等满 10 s · 接着等用 wait`，静默写
@@ -21,11 +23,17 @@
 - MCP 的 `restart` 等新的一生启动好再交回（至多 60 秒），交回与 `use` 同一段：`重启了 1：描述（idle）。` 加开场白，号在 `_meta`；
   没能启动的当场说出状态与原因。`recycle` 等它连同组里的子 kernel 都结束，交回 `回收了 1（连同 1/1）`，回收的是会话的默认时接一句之后先
   `use`。以前两者按下就交回 `1 在重启`、`1 在回收`，要再 `wait` 一次才知道好了。命令行与 Python 句柄上的同名命令照旧按下就返回。
+- wheel 带着的 shellwork 跟上它的 D-033：`shellwork.run` 等着时照 `subprocess.run` 把输出写出来（`capture_output=True` 只收着不写），
+  `check=True` 不把还没跑完的当成功；`Job` 多了 `poll`、`terminate`、`send_signal`、`check_returncode`；同一格里已经写出的结局不再
+  以 📬 送一次。
 
 ### 修好了
 
 - 等的期间 kernel 被回收，那一页末尾的“kernel 已被回收”不再被名字里带“回收”两个字的监视吞掉。
 - 等的期间 kernel 被回收，还没跑完的那一格不再写“接着等用 wait”：它不会再跑完，也没有可等的。
+- 取消一个监视时它等的事恰好已经完成，监视不再以 `ok` 结束、下一页也不再以 📬 送出它的结局：请求过取消的，一律以 `cancelled` 结束，
+  交回的值不显示、不记进 `result`
+  （[loommux#048](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/048-cancelled-watch-still-delivers.rst)）。
 
 ## [0.7.0] - 2026-12-15
 
@@ -182,7 +190,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/MichengLiang/loommux/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/MichengLiang/loommux/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MichengLiang/loommux/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MichengLiang/loommux/compare/v0.4.0...v0.5.0
