@@ -337,9 +337,9 @@ pytest = ["-p", "no:fail-slow", "-n", "8", "--dist", "worksteal", "--cov", "--co
 # 开机文件经 toolsmith 的装载器取它，体征又导入 notifications 与 shellwork；它们改了，同一棵树的旅程也可能变（docs/explanation/testing.rst 的“门禁”）。体征按路径装载，它再导入谁，锁里看不出来，
 # 所以写在这里；体征多导入一样工作区里的东西时，这里跟着加。
 inputs = ["../../.loommux/startup", "../../.aktant/toolsmith", "../../.aktant/vitals", "../../.aktant/notifications", "../shellwork"]
-# docs/ 以外的文章：贡献指南在项目根（与 Hypermorph 一样），“写一条测试”在 maintenance/，照样受文章检查、进名表、跑例子（贡献指南的图查询
+# docs/ 以外的文章：贡献指南在项目根（与 Hypermorph 一样），平台文件夹自己的一份在 src/loommux/platforms/，“写一条测试”在 maintenance/，照样受文章检查、进名表、跑例子（贡献指南的图查询
 # 就是例子，“写一条测试”的例子取自 tests/ 的实物）。
-articles = ["CONTRIBUTING.rst", "maintenance/write-a-test.rst"]
+articles = ["CONTRIBUTING.rst", "maintenance/write-a-test.rst", "src/loommux/platforms/CONTRIBUTING.rst"]
 # 阅读文档按读者各拼一份：Python 句柄、只有 Bash、经 MCP。三种读者动手之前要读的零件几乎不相交，拼在一页里各自读到
 # 另一半无关的句子（docs/reading.rst 开头的注释）。
 readings = ["reading", "reading-cli", "reading-mcp"]

@@ -1,7 +1,7 @@
 # kernel 的一生：拉起、边界与收尾
 
 kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎样起，它派生的进程以什么为界、怎样一次收掉，守护者来不及收尾时谁来收。
-这一篇写的是 Linux，它是原文；这些做法在 macOS 与 Windows 上怎样译，见 :doc:`platforms`。
+这一篇写的是原文：Linux 的设施，systemd 的 scope。没有 systemd 用户实例的 Linux、macOS 与 Windows 上怎样译，见 :doc:`platforms`。
 
 
 ## 约束
@@ -25,7 +25,7 @@ kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎�
    * - 进程组、会话、父子关系，派生出的进程都换得掉（``start_new_session``、``setsid``、双重 fork 以后过继给 init）；cgroup 由子进程继承，没有特权出不去，cgroup v2 的 ``cgroup.kill`` 一次收掉其中全部进程。实测 jupyter_client 关 kernel（对进程组 SIGKILL）以后，这三种派生的进程都还活着
      - kernel 的每一生占一个 cgroup；这一生结束时对它写 ``cgroup.kill``
    * - 守护者托在 IPython 里时，所在的 cgroup（``/non-systemd``）归 root；systemd 用户实例的委派子树归使用者。``systemd-run --user --scope`` 让 systemd 把命令放进这棵子树里一个新的 scope，再 exec 它，进程号不变；实测启动时间无差
-     - kernel 经 ``systemd-run --user --scope`` 启动；守护者要求 systemd 用户实例在运行
+     - kernel 经 ``systemd-run --user --scope`` 启动；守护者要求 systemd 用户实例在运行，``serve`` 在绑端口之前核对（:ref:`用哪一种边界：部署的人说，serve 核对`）
    * - scope 空了，systemd 随时收走它的目录。目录已经不在，打开里面的文件是 ``FileNotFoundError``；打开以后才被收走，读与写都是 ``ENODEV``（``OSError``，2026-12-14 实测 ``memory.current``、``memory.stat``、``cpu.stat`` 与 ``cgroup.kill``）
      - 读数与收这一生，两种都当作“已经收走了”
    * - systemd-run 与 systemd 握手的那几毫秒里被 SIGKILL、又没被立刻回收，留下的 scope 是空的却一直“running”，``--collect`` 不起作用（实测 systemd 255.4：杀在启动后 5–20 毫秒、0.3 秒后才回收，每次都留；杀后立刻回收、或 scope 建好以后写 ``cgroup.kill``，几十次一个不留；loommux#004）

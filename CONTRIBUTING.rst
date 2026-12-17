@@ -47,8 +47,9 @@
    * - 命令行
      - ``cli.py``、``help.json``、``oneshot.json``
      - :ref:`命令行：每一样公共能力一条命令`
-   * - 向操作系统要的几样：拉起与这一生的边界、等进程退出、信号、工作目录与读数、kernel 里拉起时的环境、守夜人与唤醒的做法、各平台的译本
-     - ``platforms/``
+   * - 向操作系统要的几样：操作系统的设施（等进程退出、信号、工作目录、kernel 里拉起时的环境与唤醒）与每一生的边界（拉起、收掉、读数、守夜人），
+       各自的原文与译本；没有 systemd 用户实例的机器
+     - ``platforms/``；在这个文件夹里干活先读它自己的 :doc:`src/loommux/platforms/CONTRIBUTING`
      - :doc:`/explanation/platforms`
    * - 说给用的人的话：整套工具的摘要、每个操作的用法、各门追加的那几句
      - ``__init__.py`` 与 ``cell``、``look``、``wait`` 的 docstring，``cli.py`` 与 ``door/mcp/tools.py`` 的追加段
@@ -357,8 +358,9 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
 ## 环境
 
 loommux 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
-守护者的解释器启动，经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）。主场景是 Linux（WSL2）；macOS 有译本，
-Windows 留了口，碰操作系统的代码住在 ``platforms/``（:doc:`/explanation/platforms`）。
+守护者的解释器启动（它要有 ``os.pidfd_open``），默认经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）；没有用户实例的 Linux
+在 ``.loommux/config.py`` 里写 ``boundary = "process_tree"``。主场景是 Linux（WSL2）；macOS 有译本，Windows 留了口，碰操作系统的代码住在 ``platforms/``
+（:doc:`/explanation/platforms`，文件夹自己的做法在 :doc:`src/loommux/platforms/CONTRIBUTING`）。
 macOS 的译本自己的测试在 macOS 上、装着 loommux、pytest 与 pytest-timeout 的环境里点名跑：``pytest tests/platforms/macos``。
 CI（``.github/workflows/ci.yml``）在 GitHub 托管的 macOS 26 机器上，每次推到 main 与每个拉取请求都这样跑一遍：从仓库建页面（链接指向
 副本里的 ``vendor/hypermorph/javascript``）与分发物，装进全新的环境，核对副本与账本，再跑；推 ``v<版本>`` 标签时接着发布（:ref:`发布`）。

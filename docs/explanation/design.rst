@@ -79,7 +79,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - 每个 kernel 里的环境
      - 体征的设计是"一样东西只有一个看的地方"，它只做防呆、不做仪表
    * - 一个 kernel 派生的全部进程
-     - 这一生的 cgroup
+     - 这一生的边界：原文是它的 cgroup（:doc:`platforms`）
      - 进程组、会话、父子关系都换得掉，cgroup 换不掉；回收收的、看板数的都是这一份
    * - 守护者不在以后，这一生的收尾
      - 这一生自己的守夜人进程
@@ -114,7 +114,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
    * - 发生过什么：守护者与每一生的经过、每一次请求的结局
      - 日志：守护进程里的一条记录流，kernel 里说的话经管道汇进来；出口由宿主配置
      - 对象与看板只放此刻，经过与回溯要另一个地方；复盘要按事件与 kernel 数，记录是事件名加字段（:doc:`logs`）
-   * - 守护者听在哪里、开机给 kernel 装什么、什么时候自动收、日志存哪里
+   * - 守护者听在哪里、每一生以什么为界、开机给 kernel 装什么、什么时候自动收、日志存哪里
      - 从启动的目录往上找到的最近的 ``.loommux/``：``config.py`` 与 ``startup/``
      - 起守护进程的人写一次；命令行在同一棵树里找到同一个，也就知道守护者听在哪里（:doc:`config`）
 
@@ -212,7 +212,7 @@ Agent 等一格，格子里等一条命令，或者等另一台 kernel 的一格
 
 * :doc:`keeper`：守护者怎样托管，kernel 对象里放什么，消息怎样译成事件，按钮按下以后谁去做。
 * :doc:`life`：一生的进程怎样起，派生的进程以 cgroup 为界，守护者不在时这一生自己收掉。
-* :doc:`platforms`：Linux 是原文，别的平台是译本：碰操作系统的代码住在一处，macOS 有完整的译本，Windows 留了口，类型检查守着译本跟上原文。
+* :doc:`platforms`：差异沿两个方向变，操作系统的设施与每一生的边界，各有原文与译本：碰操作系统的代码住在一处，用哪一种边界由部署的人在配置里说、``serve`` 核对，没有 systemd 用户实例的 Linux 用进程树，macOS 有完整的译本，Windows 留了口，类型检查守着译本跟上原文。
 * :doc:`distribution`：发出去的 wheel 带着 Hypermorph、docparts 的两个模块、圈点与 shellwork 的副本：住在 ``vendor/``，从提交取，账本核对，只进真正的 wheel。
 * :doc:`foreground`：交来的原样执行，主壳一次一格，忙时拒收，中断只打前台，每一格都有回执。
 * :doc:`glance`：不交格子地看 kernel 里面，走子壳。
@@ -228,17 +228,18 @@ Agent 等一格，格子里等一条命令，或者等另一台 kernel 的一格
 * :doc:`recycling`：给管理员：看板、最后操作、在场与组，回收没人用的。
 * :doc:`guidance`：说给用的人的话：一份正文，各扇门各自读，只在末尾追加自己的那几句。
 * :doc:`logs`：发生过什么：写给看守守护进程的人，与隔一个周期复盘 Agent 怎样用的人。
-* :doc:`config`：起守护进程的人在哪里说话：往上找最近的 ``.loommux/``，设置、开机文件与日志的去处。
+* :doc:`config`：起守护进程的人在哪里说话：往上找最近的 ``.loommux/``，设置（连同每一生以什么为界）、开机文件与日志的去处。
 
 
 ## 边界
 
 * kernel 用守护者的解释器启动，这个环境要装着 loommux。想用另一个 Python 环境的 kernel，就在那个环境里托管
   守护者。
-* kernel 经 ``systemd-run --user --scope`` 启动，要 systemd 用户实例在运行（workbench 的 WSL 满足）。不满足时 kernel
-  以“没能启动”结束，原因是 systemd-run 的原话。
-* 这些篇写的都是 Linux，它是原文：边界是 cgroup，进程退出的发现依赖 pidfd。macOS 有译本，Windows 留了口；各平台的偏差与不承诺
-  只写在 :doc:`platforms`。
+* kernel 默认经 ``systemd-run --user --scope`` 启动，要 systemd 用户实例在运行（workbench 的 WSL 满足）。没有它的 Linux（多数容器与云沙箱），
+  部署的人在配置里写 ``boundary = "process_tree"``，守得住的弱一档；没写而 scope 开不起来时 ``serve`` 不启动，说出 systemd-run 的原话与别的选择
+  （:ref:`用哪一种边界：部署的人说，serve 核对`）。
+* 这些篇写的都是原文：Linux 的设施，systemd 的 scope；边界是 cgroup，进程退出的发现依赖 pidfd，解释器要有 ``os.pidfd_open``。macOS 有译本，
+  Windows 留了口；各平台、各种边界的偏差与不承诺只写在 :doc:`platforms`。
 
 
 ## 考虑过、因何不取

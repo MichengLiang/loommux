@@ -14,7 +14,7 @@ scope（一个 cgroup），进程退出由 pidfd 发现。macOS 的译本与 Win
 
 .. code-block:: python
 
-   loommux.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None, mcp=None, board_seconds=2.0)
+   loommux.daemon(runtime, request_stop, *, startup=(), recycle_when=None, url=None, mcp=None, board_seconds=2.0, boundary=None)
 
 它在宿主的 Runtime 里打开 ``daemon`` 对象，交出它；退出时收掉它拉起的全部 kernel，连同每一生派生的全部进程，对象随之
 结束。应用函数住在 ``loommux/keeper/application.py``，公开的名字是 ``loommux.daemon``。``startup``
@@ -28,6 +28,9 @@ None 是全关。同样用 ``partial`` 绑定。
 ``mcp`` 是挂在门上的 MCP 门（见“MCP 门”），与交给 ``create_app`` 的是同一个对象：守护者打开自己的对象以后进入它的会话管理，
 收 kernel 之前退出；None（默认）时没有 MCP 门。同样用 ``partial`` 绑定。
 ``board_seconds`` 是看板读一轮的间隔（见对象 ``board``）。默认 2 秒是给看的人的节奏；测试等读数时给短的。
+``boundary`` 是每一生的边界，名字同配置目录里的 ``boundary``（见“配置目录”）：None（默认）取这个操作系统的第一种，这台机器上不认的名字
+抛 ``ValueError``，原因列出认的几种。它成为 ``daemon`` 的 ``boundary``。托管时不核对它开不开得起来：开不起来的，拉起时 kernel 以 ``failed``
+结束，原因是那个边界工具的原话（见“kernel 进程”）。
 守护者来不及收尾就消失时（被 SIGKILL、宿主不经收束退出），每一生由自己的守夜人收掉（见“kernel 里”的
 ``loommux.in_kernel.lifeline``）。
 
@@ -89,7 +92,7 @@ kernel 里没有地址。
 
 ``serve`` 用的配置目录：``--config DIR`` 点名的那个；没点名时，从工作目录往上第一个是目录的 ``.loommux``；都没有时不用配置
 目录，每项取默认、没有开机文件、日志只写终端。启动时记一条 ``daemon.config``（``directory``：目录的路径或 None；``how``：
-``named``、``found`` 或 ``none``）。目录里读两样，在启动时读一次（``loommux/contract/config.py``）；开机文件交给每一生的是路径，
+``named``、``found`` 或 ``none``；``boundary``：每一生的边界，没写时取的默认也写出名字）。目录里读两样，在启动时读一次（``loommux/contract/config.py``）；开机文件交给每一生的是路径，
 文件的内容由那一生的 IPython 在开机时读：
 
 * ``config.py``：执行一次，模块级的名字里，以 ``_`` 开头的、模块、类与函数（``inspect.isroutine``）不读，其余每个都要是下表
@@ -110,6 +113,11 @@ kernel 里没有地址。
      * - ``port``
        - ``8811``
        - 端口，0 到 65535 的整数（``bool`` 不算）；``0`` 由系统挑一个空着的
+     * - ``boundary``
+       - ``None``
+       - 每一生的边界，``None`` 或不空的文字：``None`` 取这个操作系统的第一种（原文；Linux 上是 ``"systemd_scope"``）。Linux 上认
+         ``"systemd_scope"`` 与 ``"process_tree"``，macOS 上只认 ``"process_tree"``，Windows 上只认 ``"job_object"``；别的名字同样是配置不成立，
+         原因列出这台机器上认的几种
      * - ``recycle_when``
        - ``{}``
        - 自动回收的初值：组（``"declared"``、``"undeclared"``）到一条筛选（``Filter``）；没写的组不自动收。运行中用 ``daemon``
@@ -123,6 +131,15 @@ kernel 里没有地址。
      * - ``log_keep_days``
        - ``30``
        - 今天这一份之外再留几份旧的日志文件（``backupCount``），至少 1
+
+  名字与值都对以后、绑端口之前，``serve`` 再核对两样（:ref:`用哪一种边界：部署的人说，serve 核对`）：
+
+  #. 解释器的下限（平台的 ``unmet``）：Linux 上 ``os`` 要有 ``pidfd_open``。没有时一行写到 stderr：``守护进程起不来：解释器 <sys.executable>
+     没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版``，以 1 退出。
+  #. 所选边界的前提（那一种的 ``unstarted_reason``）：``systemd_scope`` 用 kernel 拉起时同样的参数跑一次 ``systemd-run … true``，
+     ``process_tree`` 与 ``job_object`` 没有要核对的。不成立时写到 stderr：``配置不成立，守护进程不启动：边界 systemd_scope（没写 boundary，取默认）
+     开不起来：systemd-run 开不了 scope：<它的原话>``，下一行列出这台机器上还认的几种与改法（``在 config.py 里写 boundary = "process_tree"``），
+     以 2 退出。写了 ``boundary`` 时括号里是“写在 <config.py 的路径>”。
 
 * ``startup/``：名字以 ``.py``、``.ipy`` 结尾、不以 ``.`` 开头的文件，按名字排序，就是开机文件（``daemon`` 的 ``startup``）。
 
@@ -158,6 +175,9 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
    * - ``python``
      - ``str``
      - 启动 kernel 的解释器，就是守护者自己的 ``sys.executable``
+   * - ``boundary``
+     - ``str``
+     - 每一生的边界：``systemd_scope``、``process_tree`` 或 ``job_object``，托管时给的 ``boundary``，没给时这个操作系统的第一种。标题“边界”
    * - ``startup``
      - ``list[str]``
      - 开机文件的绝对路径，按执行顺序
@@ -909,7 +929,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ## kernel 进程
 
-这一节照 Linux 写（它是原文）；macOS 的译本与 Windows 留的口不同在哪里，见 :doc:`../explanation/platforms`。
+这一节照原文写：Linux 的设施，``systemd_scope`` 的边界；``process_tree``、macOS 的译本与 Windows 留的口不同在哪里，见 :doc:`../explanation/platforms`。
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <号> · 守护者 <守护者的进程号>"``（号只在一个守护者里唯一，
   几个守护者同时在跑时，进程号认出是哪一台），后接守护者的解释器运行
@@ -937,7 +957,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ipykernel 在构造 shell 时改写的六项，kernel 里第一批扩展当场改回：``FORCE_COLOR``、``CLICOLOR_FORCE``、``CLICOLOR``、``TERM``
   与拉起时守护者交来的相同，那里没有的这里也没有；``PAGER``、``GIT_PAGER`` 是 ``cat``。开机文件在这之后执行，里面设的照旧作数
   （:ref:`子进程的环境：上不上色由程序定，分页写明`）。
-* 环境里还有守护者交给这一生的两样事实，拉起与重启时都写：``LOOMMUX_KERNEL`` 是这个 kernel 的号（描述会改，不写进环境）；守护者有地址
+* 环境里还有守护者交给这一生的三样事实，拉起与重启时都写：``LOOMMUX_BOUNDARY`` 是这一生的边界（``daemon`` 的 ``boundary``），kernel 里的
+  守夜人扩展照它起那一种的守夜人；``LOOMMUX_KERNEL`` 是这个 kernel 的号（描述会改，不写进环境）；守护者有地址
   （``daemon`` 的 ``url``）时 ``LOOMMUX_URL`` 是它，没有时从继承来的环境里去掉 ``LOOMMUX_URL``：守护者可能开在另一个
   守护者的 kernel 里，这一生不连到祖辈那里去。
 * 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除，来不及
