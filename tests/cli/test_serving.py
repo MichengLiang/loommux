@@ -12,6 +12,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import signal
 import socket
@@ -128,6 +129,21 @@ async def test_a_boundary_that_cannot_open_here_stops_serve_before_it_binds(tmp_
     ], errors
 
 
+@pytest.mark.integration
+async def test_a_machine_without_systemd_run_is_told_so_instead_of_a_traceback(tmp_path: Path) -> None:
+    # 精简的容器镜像里多半连 systemd 都没装：找不到 systemd-run 同样是“开不起来”，说一句话、以 2 退出，不打回溯。
+    home = config_dir(tmp_path)
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(home), "--announce"]
+    with anyio.fail_after(30):
+        done = await anyio.run_process(command, check=False, env={**os.environ, "PATH": str(tmp_path)})
+    errors = done.stderr.decode()
+    assert done.returncode == 2 and done.stdout == b"", errors
+    assert errors.splitlines() == [
+        "配置不成立，守护进程不启动：边界 systemd_scope（没写 boundary，取默认）开不起来：这台机器上没有 systemd-run",
+        f'这台机器上还能选 process_tree：在 {home / "config.py"} 里写 boundary = "process_tree"',
+    ], errors
+
+
 # 扮演一个编译时没带上 os.pidfd_open 的解释器（uv 的 CPython 3.13.6 就是这样），再进命令行。
 _WITHOUT_PIDFD = """
 import os, sys
@@ -135,6 +151,30 @@ del os.pidfd_open
 from loommux.cli import main
 sys.exit(main(sys.argv[1:]))
 """
+
+
+# 扮演一台 seccomp 拦了 pidfd_open 的机器：名字在，调用报 ENOSYS。
+_PIDFD_BLOCKED = """
+import errno, os, sys
+def blocked(pid, flags=0):
+    raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))
+os.pidfd_open = blocked
+from loommux.cli import main
+sys.exit(main(sys.argv[1:]))
+"""
+
+
+@pytest.mark.integration
+async def test_a_machine_where_pidfd_open_does_not_go_through_is_refused_before_serve_binds(tmp_path: Path) -> None:
+    # 名字在、系统调用不通（内核太旧、seccomp 拦了）：只看名字在不在的话，要到 kernel 开机时才撞上。
+    command = [sys.executable, "-c", _PIDFD_BLOCKED, "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    with anyio.fail_after(30):
+        done = await anyio.run_process(command, check=False)
+    errors = done.stderr.decode()
+    assert done.returncode == 1 and done.stdout == b"", errors
+    assert errors.splitlines() == [
+        "守护进程起不来：这台机器上调不通 os.pidfd_open：Function not implemented；内核要 5.3 以上，沙箱的 seccomp 要放行 pidfd_open"
+    ], errors
 
 
 @pytest.mark.integration

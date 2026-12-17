@@ -32,6 +32,18 @@ def exit_descriptor(pid: int) -> int:
     return os.pidfd_open(pid)
 
 
+def exit_code(pid: int) -> int | None:
+    """``waitid`` 带 ``WNOWAIT`` 读退出的原因：只看不收，jupyter_client 停进程时照常收尸。"""
+
+    try:
+        exited = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError:
+        return None
+    if exited is None:
+        return None
+    return exited.si_status if exited.si_code == os.CLD_EXITED else -exited.si_status
+
+
 def interrupt(pid: int) -> None:
     """给这一个进程发 SIGINT，不发给它的进程组（:ref:`中断只打前台`）。"""
 
@@ -89,12 +101,19 @@ def dump_stacks_on_request() -> None:
 
 
 def unmet() -> str | None:
-    """解释器有没有 ``os.pidfd_open``：等 kernel 与守护者退出都靠它。
+    """这台机器上调不调得通 ``os.pidfd_open``：等 kernel 与守护者退出都靠它。
 
-    内核 5.3 起就支持；缺它的是解释器的构建（uv 装的 CPython 3.13.6，python-build-standalone 那一版编译时没带上，3.13.18 有）。kernel 用
-    守护者的解释器启动，这里查一次就是两边都查了。
+    缺它有两处：解释器的构建没带上（uv 装的 CPython 3.13.6，python-build-standalone 那一版编译时没带上，3.13.18 有），或者带上了、系统调用
+    却不通（内核早于 5.3，或沙箱的 seccomp 拦了它，推断）。所以真开一次自己的 pidfd，只看名字在不在，后一种要到 kernel 开机时才撞上。kernel
+    用守护者的解释器启动，这里查一次就是两边都查了。
     """
 
-    if hasattr(os, "pidfd_open"):
-        return None
-    return f"解释器 {sys.executable} 没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版"
+    try:
+        os.close(os.pidfd_open(os.getpid()))
+    except AttributeError:
+        return (
+            f"解释器 {sys.executable} 没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版"
+        )
+    except OSError as error:
+        return f"这台机器上调不通 os.pidfd_open：{error.strerror}；内核要 5.3 以上，沙箱的 seccomp 要放行 pidfd_open"
+    return None

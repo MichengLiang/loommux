@@ -98,15 +98,15 @@ class _OwnInterpreter(KernelSpecManager):
 class KernelProcess:
     """一个 kernel 进程、连着它的客户端，以及它这一生的边界、子壳与历史库。"""
 
-    def __init__(self, *, identity: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path, boundary: str) -> None:
+    def __init__(self, *, identity: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path, boundary_kind: str) -> None:
         self._identity = identity
         self._cwd = cwd
         self._url = url
         self._sockets = sockets
         self._history = sockets / "history.sqlite"
-        # 名字由守护者核对过（daemon 托管时按平台的 enclosure 解析），这里只取。
-        self._boundary_name = boundary
-        self._enclosure = enclosures[boundary]
+        # 哪一种边界：名字由守护者核对过（daemon 托管时按平台的 enclosure 解析），这里只取。_boundary 是这一生那一个边界本身。
+        self._boundary_kind = boundary_kind
+        self._enclosure = enclosures[boundary_kind]
         # 通信的东西放进守护者的临时目录：不落进谁的当前目录，路径也短（套接字的路径有上限，见平台的 transport）。
         self._manager = AsyncKernelManager(
             kernel_spec_manager=_OwnInterpreter(identity, startup, self._history, self._enclosure),
@@ -165,7 +165,7 @@ class KernelProcess:
 
     async def _spawn(self) -> None:
         # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
-        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._identity, BOUNDARY_VARIABLE: self._boundary_name}
+        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._identity, BOUNDARY_VARIABLE: self._boundary_kind}
         # 守护者可能就开在另一个守护者的 kernel 里：没有地址时也去掉继承来的那一个，这一生不连到祖辈那里去。
         environment.pop(URL_VARIABLE, None)
         if self._url is not None:
@@ -300,14 +300,17 @@ class KernelProcess:
             path.unlink(missing_ok=True)
 
     async def exited(self) -> int | None:
-        """等这个进程退出，交回退出码。"""
+        """等这个进程退出，交回退出码。
+
+        不收尸（不经 jupyter_client 的 ``poll``）：僵尸占着这个进程号，直到这一生由重启或回收结束、jupyter_client 停进程时才收。收早了，进程号可能
+        被别的进程用上，以进程组号与 kernel 为根认成员的边界（进程树）就会把别人的进程组当成这一生收掉（:ref:`这一生的边界`）。
+        """
         descriptor = native.exit_descriptor(self.pid)
         try:
             await anyio.wait_readable(descriptor)
         finally:
             os.close(descriptor)
-        provisioner = self._manager.provisioner
-        return None if provisioner is None else await provisioner.poll()
+        return native.exit_code(self.pid)
 
 
 def _relay(reading: int, identity: str) -> None:

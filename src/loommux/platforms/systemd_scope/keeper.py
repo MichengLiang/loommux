@@ -19,6 +19,9 @@ from pathlib import Path
 # --scope 让 systemd-run 把自己放进 scope 再 exec 成 kernel，进程号不变；--collect 让 scope 空了就被收走，不论里面的进程怎样退出。
 SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect")
 
+# 问一次 scope 开不开得起来最多等几秒。D-Bus 自己的调用超时是 25 秒：卡住的总线等满它才回话，再留一点给 systemd-run 起停。
+_ASKING_SECONDS = 30
+
 
 @dataclass(frozen=True)
 class Scope:
@@ -104,7 +107,14 @@ def unstarted_reason() -> str | None:
     就能接住那句话。``serve`` 在绑端口之前也问它一次（:ref:`用哪一种边界：部署的人说，serve 核对`）。
     """
 
-    result = subprocess.run([*SCOPE, "true"], capture_output=True, check=False)
+    try:
+        # 上界防总线卡住时一直挂着：serve 在绑端口之前问它，托管的一方还在等那一行地址。正常时几十毫秒。
+        result = subprocess.run([*SCOPE, "true"], capture_output=True, check=False, timeout=_ASKING_SECONDS)
+    except FileNotFoundError:
+        # 精简的容器镜像里多半连 systemd 都没装。
+        return "这台机器上没有 systemd-run"
+    except subprocess.TimeoutExpired:
+        return f"systemd-run 等了 {_ASKING_SECONDS} 秒还没开出 scope"
     if result.returncode == 0:
         return None
     return f"systemd-run 开不了 scope：{result.stderr.decode().strip()}"

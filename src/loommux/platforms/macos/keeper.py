@@ -15,6 +15,7 @@ import select
 import psutil
 
 from loommux.platforms.linux.keeper import dump_stacks_on_request as dump_stacks_on_request
+from loommux.platforms.linux.keeper import exit_code as exit_code
 from loommux.platforms.linux.keeper import gone as gone
 from loommux.platforms.linux.keeper import hand_over as hand_over
 from loommux.platforms.linux.keeper import interrupt as interrupt

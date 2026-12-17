@@ -43,17 +43,7 @@ subprocess.Popen(['sh', '-c', 'setsid sh -c "sleep {2} &" &'])
 def _wardens(life: Path) -> list[int]:
     """守着这一生的守夜人：命令行是 ``… warden.py <pidfd> <这一生的 cgroup> <目录>`` 的进程。"""
 
-    found: list[int] = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            argv = [part.decode() for part in (entry / "cmdline").read_bytes().split(b"\0")[:-1]]
-        except OSError:
-            continue
-        if len(argv) >= 4 and argv[-4].endswith("warden.py") and argv[-2] == str(life):
-            found.append(int(entry.name))
-    return found
+    return [pid for pid, argv in procfs.commands() if len(argv) >= 4 and argv[-4].endswith("warden.py") and argv[-2] == str(life)]
 
 
 def _leave_nothing(marks: Sequence[int], names: Sequence[str]) -> None:

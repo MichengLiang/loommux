@@ -99,14 +99,8 @@ async def test_without_a_systemd_user_instance_serve_hosts_lives_by_the_process_
 def _wardens(kernel: int) -> int:
     """守着这个 kernel 的、进程树在 Linux 上的守夜人有几个：命令行是 ``… process_tree/linux/warden.py <pidfd> <kernel> <目录>``。"""
 
-    found = 0
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            argv = [part.decode() for part in (entry / "cmdline").read_bytes().split(b"\0")[:-1]]
-        except OSError:
-            continue
-        if len(argv) >= 4 and argv[-4].endswith("process_tree/linux/warden.py") and argv[-2] == str(kernel):
-            found += 1
-    return found
+    return sum(
+        1
+        for _, argv in procfs.commands()
+        if len(argv) >= 4 and argv[-4].endswith("process_tree/linux/warden.py") and argv[-2] == str(kernel)
+    )

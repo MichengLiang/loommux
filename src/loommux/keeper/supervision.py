@@ -49,7 +49,7 @@ async def spot(
     lives: Lives,
     files: Sequence[str],
     url: str | None,
-    boundary: str,
+    boundary_kind: str,
     sockets: Path,
     tasks: TaskGroup,
 ) -> None:
@@ -78,7 +78,9 @@ async def spot(
                     kernel = objects.get(identity, as_type=Kernel, life=life)
                 except ObjectNotFoundError:
                     continue
-                tasks.start_soon(_tend, runtime, objects, lives, kernel, identity, files, url, boundary, sockets, name=f"kernel {identity}")
+                tasks.start_soon(
+                    _tend, runtime, objects, lives, kernel, identity, files, url, boundary_kind, sockets, name=f"kernel {identity}"
+                )
             followed = _follow_parents(runtime, objects, present, followed, tasks)
             # 只记此刻开着的：结束了的一生离开目录，也离开这里。
             tended = present
@@ -152,7 +154,7 @@ async def _tend(
     identity: str,
     files: Sequence[str],
     url: str | None,
-    boundary: str,
+    boundary_kind: str,
     sockets: Path,
 ) -> None:
     """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收；守护者退出时停下进程。
@@ -167,7 +169,7 @@ async def _tend(
     # 这个任务与它起的读者、退出监听里写的日志都带上是哪台 kernel（Hypermorph 起任务时复制调用者的上下文）。
     logs.KERNEL.set(identity)
     process = KernelProcess(
-        identity=identity, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)), boundary=boundary
+        identity=identity, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)), boundary_kind=boundary_kind
     )
     tending = _Tending(runtime, lives, kernel, identity, process)
     try:

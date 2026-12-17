@@ -87,7 +87,7 @@ async def daemon(
 
     files = [str(await anyio.Path(path).resolve()) for path in startup]
     checked_policy(recycle_when)
-    boundary, _ = enclosure(boundary)
+    boundary_kind, _ = enclosure(boundary)
     for group, rule in (recycle_when or {}).items():
         logs.event(_log, "recycle.policy", group=group, filter=rule)
     lives: Lives = {}
@@ -111,12 +111,12 @@ async def daemon(
                     runtime.views(identity, summary_of), into=partial(board._see, identity), on_complete=partial(board._gone, identity)
                 )
 
-            tasks.start_soon(spot, runtime, objects, lives, files, url, boundary, Path(sockets), tasks, name="loommux directory")
+            tasks.start_soon(spot, runtime, objects, lives, files, url, boundary_kind, Path(sockets), tasks, name="loommux directory")
             keeper = objects.open(
                 DAEMON_ID,
                 Daemon(
                     python=sys.executable,
-                    boundary=boundary,
+                    boundary=boundary_kind,
                     startup=files,
                     open_kernel=open_kernel,
                     check_parent=partial(_check_parent, objects),

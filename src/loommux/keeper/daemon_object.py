@@ -63,7 +63,8 @@ class Daemon(LiveObject):
         str,
         Title("边界"),
         Description(
-            "每一生以什么为界：systemd_scope 是 systemd 用户实例的 scope（一个 cgroup），process_tree 是进程组加以 kernel 为根的进程树"
+            "每一生以什么为界：systemd_scope 是 systemd 用户实例的 scope（一个 cgroup），process_tree 是进程组加以 kernel 为根的进程树，"
+            "job_object 是 Windows 的作业对象"
         ),
     ] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)

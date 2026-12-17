@@ -208,7 +208,7 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> No
     identity = f"early-{uuid.uuid4().hex[:12]}"
     # 套接字路径不能超过 108 字节：放在 /tmp 下，不放进 pytest 的长 tmp_path。
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
-    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets, boundary="systemd_scope")
+    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets, boundary_kind="systemd_scope")
     try:
         # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（keeper/supervision.py 的 _tend）。
         with anyio.move_on_after(after):
@@ -247,7 +247,7 @@ async def test_stopping_a_life_whose_channels_just_started_leaves_no_spinning_th
     monkeypatch.setattr(KernelProcess, "_ready", park)
     identity = f"early-{uuid.uuid4().hex[:12]}"
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
-    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets, boundary="systemd_scope")
+    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets, boundary_kind="systemd_scope")
     try:
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(process.start)
@@ -275,3 +275,26 @@ def _kill_leftovers(marks: Sequence[int]) -> None:
     for pid in procfs.marked(marks).values():
         with suppress(ProcessLookupError):
             os.kill(pid, signal.SIGKILL)
+
+
+@pytest.mark.parametrize("boundary", ["systemd_scope", "process_tree"])
+async def test_a_kernel_that_exits_by_itself_keeps_its_process_number_until_the_life_ends(daemon: DaemonFactory, boundary: str) -> None:
+    # 只读退出码、不收尸：僵尸占着进程号，号就不会被别的进程用上；进程树按进程组号认成员，收早了会把别人的进程组当成这一生（:ref:`这一生的边界`）。
+    async with daemon(boundary=boundary) as hosted:
+        build = await hosted.kernel()
+        pid = (await build.snapshot()).to_dict()["pid"]
+        await build.submit("import os; os._exit(3)")
+        await becomes(build, lambda state: state["status"] == "dead")
+        assert _state(pid) == "Z"
+        await build.recycle()
+        await ended(build)
+        await procfs.until(lambda: _state(pid) is None)
+
+
+def _state(pid: int) -> str | None:
+    """``/proc/<pid>/stat`` 里的进程状态（``Z`` 是僵尸）；进程号已经不在时为 None。"""
+
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except OSError:
+        return None

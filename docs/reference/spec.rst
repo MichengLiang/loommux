@@ -134,12 +134,14 @@ kernel 里没有地址。
 
   名字与值都对以后、绑端口之前，``serve`` 再核对两样（:ref:`用哪一种边界：部署的人说，serve 核对`）：
 
-  #. 解释器的下限（平台的 ``unmet``）：Linux 上 ``os`` 要有 ``pidfd_open``。没有时一行写到 stderr：``守护进程起不来：解释器 <sys.executable>
-     没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版``，以 1 退出。
-  #. 所选边界的前提（那一种的 ``unstarted_reason``）：``systemd_scope`` 用 kernel 拉起时同样的参数跑一次 ``systemd-run … true``，
-     ``process_tree`` 与 ``job_object`` 没有要核对的。不成立时写到 stderr：``配置不成立，守护进程不启动：边界 systemd_scope（没写 boundary，取默认）
+  #. 设施的下限（平台的 ``unmet``）：Linux 上对自己的进程号调一次 ``os.pidfd_open``（再关掉）。``os`` 里没有它时一行写到 stderr：
+     ``守护进程起不来：解释器 <sys.executable> 没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版``；
+     调用抛 ``OSError`` 时：``守护进程起不来：这台机器上调不通 os.pidfd_open：<strerror>；内核要 5.3 以上，沙箱的 seccomp 要放行 pidfd_open``。都以 1 退出。
+  #. 所选边界的前提（那一种的 ``unstarted_reason``）：``systemd_scope`` 用 kernel 拉起时同样的参数跑一次 ``systemd-run … true``（至多等 30 秒；
+     找不到 ``systemd-run`` 时原话是“这台机器上没有 systemd-run”，等满时是“systemd-run 等了 30 秒还没开出 scope”），``process_tree`` 与
+     ``job_object`` 没有要核对的。不成立时写到 stderr：``配置不成立，守护进程不启动：边界 systemd_scope（没写 boundary，取默认）
      开不起来：systemd-run 开不了 scope：<它的原话>``，下一行列出这台机器上还认的几种与改法（``在 config.py 里写 boundary = "process_tree"``），
-     以 2 退出。写了 ``boundary`` 时括号里是“写在 <config.py 的路径>”。
+     以 2 退出。写了 ``boundary`` 时括号里是“写在 <config.py 的路径>”；没有配置目录时，改法是“loommux init 建一个 .loommux/，在它的 config.py 里写 boundary = …”。
 
 * ``startup/``：名字以 ``.py``、``.ipy`` 结尾、不以 ``.`` 开头的文件，按名字排序，就是开机文件（``daemon`` 的 ``startup``）。
 
@@ -967,7 +969,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   守护者的 kernel 里，这一生不连到祖辈那里去。
 * 通信走 ipc 传输。套接字与连接文件放在守护者的临时目录里，每个 kernel 一个子目录；守护者退出时整个目录删除，来不及
   删时由每一生的守夜人删掉自己那个子目录，最后一个删掉整个目录。
-* 进程退出用 pidfd 发现。监督主动重启或回收时先撤下这一监听，只有进程自己退出才使对象变成 ``dead``。
+* 进程退出用 pidfd 发现，退出码用 ``waitid`` 带 ``WNOWAIT`` 读，不收尸：僵尸占着进程号，直到这一生由重启或回收结束、停进程时才收
+  （:ref:`这一生的边界`）。监督主动重启或回收时先撤下这一监听，只有进程自己退出才使对象变成 ``dead``。
 * 每一生就绪以后，守护者在 control 通道上申请一个子壳（``create_subshell_request``），一眼发进它；子壳随这一生结束。
   control 通道只做这一件：中断是发给 kernel 进程的信号，停与重启是杀进程，看板读 cgroup。
 

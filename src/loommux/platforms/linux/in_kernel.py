@@ -11,6 +11,8 @@ import os
 import select
 import signal
 import socket
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -63,3 +65,46 @@ def wake_on_signal(loop: AbstractEventLoop) -> Sequence[object]:
     loop.add_reader(receive.fileno(), receive.recv, 4096)
     signal.set_wakeup_fd(send.fileno(), warn_on_full_buffer=False)
     return receive, send
+
+
+# Linux 上几种边界的守夜人共用的两步（systemd_scope、process_tree）：怎样核对守护者、怎样拉起守夜人与边界无关。
+# 一个 kernel 进程只起一个守夜人：它的 Popen 随这个进程活着。被回收时，Python 会把还在跑的子进程当作忘了等的报 ResourceWarning。
+_KEPT: list[object] = []
+
+
+def watch_keeper(parent: int) -> int | None:
+    """开守护者的 pidfd，再核对父进程仍是它：成立时交回这个 pidfd；守护者在 kernel 启动期间已经不在时为 None。
+
+    孤儿过继是永久的：此刻父进程还是守护者，先打开的 pidfd 就指向活着的它，不会撞上被复用的进程号（:ref:`守护者不在了，这一生自己收掉`）。
+    """
+
+    try:
+        watched = os.pidfd_open(parent)
+    except ProcessLookupError:
+        return None
+    if os.getppid() != parent:
+        os.close(watched)
+        return None
+    return watched
+
+
+def start_warden(script: str, watched: int, *arguments: str) -> None:
+    """在新会话里以 ``python -I -S`` 运行守夜人的脚本，参数是守护者的 pidfd 与 ``arguments``；pidfd 经 ``pass_fds`` 交过去，这一份随即关掉。
+
+    守夜人不能是 kernel 里的线程：kernel 自己先死时，线程随它没了，它派生的进程没人收。新会话：中断与对进程组发的信号都打不到它；
+    subprocess 默认关掉其余的描述符。
+    """
+
+    try:
+        _KEPT.append(
+            subprocess.Popen(
+                [sys.executable, "-I", "-S", script, str(watched), *arguments],
+                pass_fds=(watched,),
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    finally:
+        os.close(watched)

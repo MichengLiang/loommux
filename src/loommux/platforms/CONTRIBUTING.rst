@@ -46,8 +46,8 @@
 
 撞上一台 loommux 起不来、或守不住的机器时，先照下面的顺序问，问到哪一条成立就停：
 
-#. 升级就能消失吗？解释器的构建缺一个函数（uv 的 CPython 3.13.6 没有 ``os.pidfd_open``）、某个库的旧版本有缺陷。是，就是下限：在设施那一份的
-   ``unmet`` 里说出缺什么、换哪个，``serve`` 在入口拒绝。不开译本，不在原文里写替身。
+#. 升级或放开就能消失吗？解释器的构建缺一个函数（uv 的 CPython 3.13.6 没有 ``os.pidfd_open``）、某个库的旧版本有缺陷、沙箱的 seccomp 拦了一个
+   系统调用。是，就是下限：在设施那一份的 ``unmet`` 里说出缺什么、换哪个、放行什么，``serve`` 在入口拒绝。不开译本，不在原文里写替身。
 #. 在这个操作系统的每一台机器上都一样吗？是，归设施，改那个操作系统的那一份。
 #. 同一个操作系统、换一台机器就可能不同，而且几样总是一起换（怎样把 kernel 围进去、怎样认出、怎样收掉与计量、守夜人怎样收）？是，归边界：
    要么现有的哪一种在那里开得起来，要么是一种新的边界。
@@ -70,8 +70,9 @@
    ``/proc``，不调 ``ps``。
 #. 在 ``keeper.py`` 的 ``enclosures`` 与 ``in_kernel.py`` 的 ``guards`` 里登记，放进容得下它的那几个操作系统的分支；第一种是那个操作系统的原文，
    新的边界排在后面。
-#. 类型检查：这一种在哪个操作系统上没有，就在那个操作系统那一遍里排除它。Linux 上没有的写进 ``pyproject.toml`` 的 basedpyright ``exclude``；
-   macOS、Windows 上没有的写进 ``tests/repository/test_platforms.py`` 的 ``_ELSEWHERE``。
+#. 类型检查与覆盖率：这一种在哪个操作系统上没有，就在那个操作系统那一遍里排除它。Linux 上没有的写进 ``pyproject.toml`` 的 basedpyright ``exclude``，
+   同一份也写进覆盖率的 ``[tool.coverage.run] omit``（``test_platforms.py`` 核对两份一致）；macOS、Windows 上没有的写进
+   ``tests/repository/test_platforms.py`` 的 ``_ELSEWHERE``。
 #. 测试放 ``tests/platforms/``，照 ``test_process_tree.py`` 写：边界收得掉用新会话逃出进程组的后代，CPU 读数单调，守夜人在守护者先走、
    kernel 先走两种先后下各做对的事，开机时守护者已经不在就当场收，核对不过就不起守夜人。起真守护进程的，照 ``test_process_tree_life.py``。
 #. 文档：在 :doc:`/explanation/platforms` 给它一节，写它是什么、在哪几个操作系统上、守不住什么（“不承诺的”）；规格里配置目录那一张表列出它的名字；

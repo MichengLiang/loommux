@@ -42,6 +42,13 @@ class Keeper(Protocol):
         """进程退出时变得可读的描述符：Linux 上是 pidfd。调用方等它可读、用完关掉；不收进程。"""
         ...
 
+    def exit_code(self, pid: int) -> int | None:
+        """已经退出的子进程的退出码，照 ``Popen.returncode`` 写（被信号杀死是负的信号号）；还没退出时为 None。
+
+        只看不收：它的僵尸占着这个进程号，直到这一生结束时 jupyter_client 停进程收尸（:ref:`这一生的边界`）。Linux 上是 ``waitid`` 带 ``WNOWAIT``。
+        """
+        ...
+
     def interrupt(self, pid: int) -> None:
         """中断这一个进程（Linux 上发 SIGINT），不打它的进程组。"""
         ...
@@ -71,9 +78,9 @@ class Keeper(Protocol):
         ...
 
     def unmet(self) -> str | None:
-        """原文要而这台机器上没有的：说出缺什么、换哪个；都有时为 None。Linux 上是解释器的 ``os.pidfd_open``。
+        """原文要而这台机器上没有的：说出缺什么、换哪个；都有时为 None。Linux 上是调得通的 ``os.pidfd_open``。
 
-        它是下限，不是差异：缺了的东西升级就有，不开译本、不写替身（:ref:`用哪一种边界：部署的人说，serve 核对`）。
+        它是下限，不是差异：缺了的东西升级或放开就有，不开译本、不写替身（:ref:`用哪一种边界：部署的人说，serve 核对`）。
         """
         ...
 

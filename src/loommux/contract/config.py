@@ -82,7 +82,7 @@ class Settings:
         None,
         '每一生以什么为界。None 取这个操作系统的第一种：Linux 上是 "systemd_scope"，systemd 用户实例的一个 scope（一个 cgroup），\n'
         '回收收得掉一生派生的全部进程。没有 systemd 用户实例的 Linux（多数容器与云沙箱）写 "process_tree"：进程组加以 kernel 为根的进程树，\n'
-        '用新会话逃出进程组、又过继走的进程（双重 fork）收不掉，看板上的内存偏多。macOS 上只有 "process_tree"。\n'
+        '用新会话逃出进程组、又过继走的进程（双重 fork）收不掉，看板上的内存偏多。macOS 上只有 "process_tree"，Windows 上只有 "job_object"（还没有译本）。\n'
         "选的那一种在这台机器上开不起来，守护者不启动，说出原话与别的选择。",
         _boundary,
         example=("例如没有 systemd 用户实例的容器里：", "process_tree"),

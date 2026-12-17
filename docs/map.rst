@@ -526,16 +526,16 @@
 
 ## src/loommux/platforms/linux
 
-``platforms/linux/in_kernel.py`` [T]
+``platforms/linux/in_kernel.py`` [S]
    :F: Linux 上 kernel 进程向操作系统要的设施：原文。接口与每一项的意思在 ``platforms/in_kernel.py`` 的 ``InKernel``。
-   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal
+   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal, watch_keeper, start_warden
    :R: → ``-``
-   :R: ← platforms/in_kernel.py, platforms/macos/in_kernel.py
+   :R: ← platforms/in_kernel.py, platforms/macos/in_kernel.py, process_tree/linux/in_kernel.py, systemd_scope/in_kernel.py
    :S: ``-``
 
 ``linux/keeper.py`` [S]
    :F: Linux 上守护者向操作系统要的设施：原文。
-   :A: gone, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, dump_stacks_on_request, unmet
+   :A: gone, exit_descriptor, exit_code, interrupt, kill, cwd, client_at, transport, hand_over, dump_stacks_on_request, unmet
    :R: → ``-``
    :R: ← platforms/keeper.py, macos/keeper.py
    :S: ``-``
@@ -574,7 +574,7 @@
 
 ``process_tree/keeper.py`` [S]
    :F: 进程组加进程树：守护者那一侧，Linux 与 macOS 共用。
-   :A: ProcessGroup, enclose, boundary_of, settled, unstarted_reason
+   :A: ProcessTree, enclose, boundary_of, settled, unstarted_reason
    :R: → ``-``
    :R: ← platforms/keeper.py, test_keeper.py, test_process_tree.py
    :S: ``-``
@@ -591,7 +591,7 @@
 ``process_tree/linux/in_kernel.py`` [T]
    :F: 进程树在 Linux 上：kernel 那一侧，起这一生的守夜人。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。
    :A: guard_life
-   :R: → linux/warden.py
+   :R: → platforms/linux/in_kernel.py, linux/warden.py
    :R: ← platforms/in_kernel.py
    :S: ``-``
 
@@ -644,7 +644,7 @@
 ``systemd_scope/in_kernel.py`` [T]
    :F: systemd 的 scope：kernel 那一侧，起这一生的守夜人。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。
    :A: guard_life
-   :R: → systemd_scope/warden.py
+   :R: → platforms/linux/in_kernel.py, systemd_scope/warden.py
    :R: ← platforms/in_kernel.py
    :S: ``-``
 
@@ -680,7 +680,7 @@
 
 ``windows/keeper.py`` [S]
    :F: Windows 上守护者向操作系统要的设施：留好的口。
-   :A: gone, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, dump_stacks_on_request, unmet
+   :A: gone, exit_code, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, dump_stacks_on_request, unmet
    :R: → windows/
    :R: ← platforms/keeper.py
    :S: ``-``

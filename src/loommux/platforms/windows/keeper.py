@@ -27,6 +27,12 @@ def gone(pid: int) -> bool:
     raise NotImplementedError(UNTRANSLATED)
 
 
+def exit_code(pid: int) -> int | None:
+    """``GetExitCodeProcess``：读退出码不关句柄，进程号在句柄关掉之前不会复用。"""
+
+    raise NotImplementedError(UNTRANSLATED)
+
+
 def exit_descriptor(pid: int) -> int:
     """Windows 上等的是进程句柄，不是描述符；anyio 在 Windows 上只等 socket 可读，要把“句柄有了信号”变成一个可读的 socket（推断）。"""
 

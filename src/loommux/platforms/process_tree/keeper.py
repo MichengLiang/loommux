@@ -21,7 +21,7 @@ import psutil
 _UNREADABLE = (psutil.NoSuchProcess, psutil.AccessDenied)
 
 
-class ProcessGroup:
+class ProcessTree:
     """这一生的边界：kernel 的进程组，加上此刻以 kernel 为根、还在的进程树。
 
     只认不早于 kernel 拉起的进程：进程组号就是 kernel 的进程号，kernel 不在以后这个号可能被别的进程用上，早于这一生的不会是它的后代。
@@ -47,7 +47,7 @@ class ProcessGroup:
         for process in psutil.process_iter():
             if process.pid in found:
                 continue
-            # 别的会话里的进程问不了进程组号（EPERM），它们本来就不在这个组里。
+            # 问不了进程组号的进程（macOS 上别的会话里的，EPERM）本来就不在这个组里。
             with contextlib.suppress(OSError, *_UNREADABLE):
                 if os.getpgid(process.pid) == self._root and process.create_time() >= self._started:
                     found[process.pid] = process
@@ -68,9 +68,9 @@ class ProcessGroup:
         """此刻成员的常驻内存合计（rss）与 CPU 累计微秒；一个成员都不剩时为 None。
 
         macOS 上 rss 走 ``proc_pidinfo``，同用户的进程在开着 SIP 的 Mac 上也读得到。uss 更贴近原文的工作集，可它要 ``task_for_pid``：开着 SIP 时
-        读不到的成员会被悄悄少算，成员 exec 或退出途中 psutil 还会抛 ``RuntimeError``（platforms 一篇的“考虑过、因何不取”）。Linux 上 rss 读
-        ``/proc/<pid>/statm``，不读 ``smaps``：看板每两秒读一轮，逐个读它太贵。代价是每个成员都在用的共享库各算一遍，比原文偏多，一个进程约
-        9 MB（:ref:`macOS 的译本`、:ref:`进程树在 Linux 上`）。
+        读不到的成员会被悄悄少算，成员 exec 或退出途中 psutil 还会抛 ``RuntimeError``（:ref:`平台：两个方向，各有原文与译本::考虑过、因何不取`）。Linux 上 rss 读
+        ``/proc/<pid>/statm``，不读 ``smaps``：看板每两秒读一轮，逐个读它太贵。代价是每个成员都在用的共享库各算一遍，比原文偏多：macOS 的 CI 上
+        一个进程约多 9 MB，Linux 上没有量过（:ref:`macOS 的译本`、:ref:`进程树在 Linux 上`）。
         """
 
         resident = 0
@@ -94,7 +94,7 @@ def enclose(argv: Sequence[str], label: str) -> list[str]:
     return list(argv)
 
 
-def boundary_of(pid: int) -> ProcessGroup:
+def boundary_of(pid: int) -> ProcessTree:
     """kernel 这一生的进程组：kernel 必须是组长，且不是守护者自己的进程组。
 
     :raises RuntimeError: kernel 不是它自己进程组的组长。
@@ -103,10 +103,10 @@ def boundary_of(pid: int) -> ProcessGroup:
     group = os.getpgid(pid)
     if group != pid or group == os.getpgrp():
         raise RuntimeError(f"kernel 不是它自己进程组的组长：它在进程组 {group}")
-    return ProcessGroup(pid, psutil.Process(pid).create_time())
+    return ProcessTree(pid, psutil.Process(pid).create_time())
 
 
-def settled(pid: int) -> ProcessGroup | None:
+def settled(pid: int) -> ProcessTree | None:
     """进程组在拉起时就有了，没有要等的握手：认得出就交回，认不出（进程已经不在）为 None。"""
 
     with contextlib.suppress(RuntimeError, OSError, *_UNREADABLE):

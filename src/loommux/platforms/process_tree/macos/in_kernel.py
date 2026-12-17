@@ -25,7 +25,7 @@ def guard_life(parent: int, home: str) -> str | None:
     """
 
     kernel = os.getpid()
-    # 与守护者认这一生时同一条规则（platforms/process_tree/keeper.py 的 boundary_of）：守夜人收的时候对这个进程组发 SIGKILL，认错了组，
+    # 与守护者认这一生时同一条规则（:func:`loommux.platforms.process_tree.keeper.boundary_of`）：守夜人收的时候对这个进程组发 SIGKILL，认错了组，
     # 收掉的可能是终端、编辑器与它们周围的一切。kernel 是组长，组里就只有它与它的后代：别的会话里的进程进不了这个组。
     if os.getpgrp() != kernel:
         return "not_own_group"

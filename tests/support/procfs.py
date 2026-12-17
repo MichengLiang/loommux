@@ -3,7 +3,7 @@
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from pathlib import Path
 
 import anyio
@@ -25,6 +25,19 @@ def marked(marks: Sequence[int]) -> dict[int, int]:
         if len(argv) == 2 and argv[0] == b"sleep" and state != "Z" and (mark := wanted.get(argv[1].decode())) is not None:
             alive[mark] = int(entry.name)
     return alive
+
+
+def commands() -> Iterator[tuple[int, list[str]]]:
+    """此刻每个进程的进程号与命令行；读的途中退出的不算。测试按命令行认出自己起的进程（守夜人、记号）。"""
+
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = [part.decode() for part in (entry / "cmdline").read_bytes().split(b"\0")[:-1]]
+        except OSError:
+            continue
+        yield int(entry.name), argv
 
 
 def cgroup(pid: int) -> Path:
