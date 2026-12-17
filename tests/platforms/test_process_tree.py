@@ -1,0 +1,248 @@
+"""进程树（``platforms/process_tree``）在 Linux 上：守护者一侧的边界，kernel 一侧与守夜人。
+
+见 :ref:`进程树在 Linux 上`。照 ``tests/platforms/macos`` 的写法：测试起的“kernel”在新会话里拉起（jupyter_client 在 POSIX 上就这样拉起），
+派生以秒数为记号的 ``sleep``（:func:`procfs.marked` 认它们）：一个留在进程组里，一个用新会话逃出进程组，一个逃出去的进程又用新会话派生一个，
+它自己再 exec 成第四个。守护者由一个替身进程扮演：它在新会话里拉起 kernel，kernel 调 ``guard_life``、报出自己的进程号与结果，再派生。
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+from collections.abc import Sequence
+from contextlib import suppress
+from pathlib import Path
+
+import procfs
+import pytest
+
+from loommux.platforms.process_tree import keeper as process_tree
+
+# argv 里从 first 起的四个记号。逃出去的那一个先用新会话派生一个 sleep，再 exec 成 sleep：两个都在 kernel 的树里，都不在它的进程组里。
+_SPAWN = """
+quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+subprocess.Popen(['sleep', sys.argv[first]], **quiet)
+subprocess.Popen(['sleep', sys.argv[first + 1]], start_new_session=True, **quiet)
+escape = "import os, subprocess, sys; subprocess.Popen(['sleep', sys.argv[1]], start_new_session=True); os.execvp('sleep', ['sleep', sys.argv[2]])"
+subprocess.Popen([sys.executable, '-c', escape, sys.argv[first + 2], sys.argv[first + 3]], start_new_session=True, **quiet)
+"""
+
+# 只派生、不起守夜人的“kernel”。
+_KERNEL = f"""
+import subprocess, sys, time
+first = 1
+{_SPAWN}
+time.sleep(120)
+"""
+
+# 起守夜人的“kernel”：argv 是守护者的进程号、这一生的目录与四个记号。
+_GUARDED = f"""
+import json, os, subprocess, sys, time
+from loommux.platforms.process_tree.linux.in_kernel import guard_life
+print(json.dumps([os.getpid(), guard_life(int(sys.argv[1]), sys.argv[2])]), flush=True)
+first = 3
+{_SPAWN}
+time.sleep(120)
+"""
+
+# 替身守护者：在新会话里拉起 kernel，然后一直活着。kernel 的标准输出就是它的，测试从这里读 kernel 的报告。
+_KEEPER = """
+import os, subprocess, sys, time
+subprocess.Popen([sys.executable, '-c', sys.argv[1], str(os.getpid()), *sys.argv[2:]], start_new_session=True)
+time.sleep(120)
+"""
+
+# 烧 0.5 秒 CPU，然后等标准输入关上才退出：测试读得到它活着时的用量，再让它退出。
+_BURN = """
+import sys, time
+end = time.process_time() + 0.5
+while time.process_time() < end:
+    pass
+sys.stdin.read()
+"""
+
+# “kernel”拉起烧 CPU 的那一个，读到一行就让它退出，报一声，然后一直活着。
+_HOLD = """
+import subprocess, sys
+burner = subprocess.Popen([sys.executable, '-c', sys.argv[1]], stdin=subprocess.PIPE)
+sys.stdin.readline()
+burner.stdin.close()
+burner.wait()
+print('exited', flush=True)
+sys.stdin.read()
+"""
+
+
+@pytest.mark.integration
+def test_the_boundary_takes_the_group_and_the_tree_escaped_by_new_sessions() -> None:
+    marks = (7611, 7612, 7613, 7614)
+    kernel = subprocess.Popen([sys.executable, "-c", _KERNEL, *map(str, marks)], start_new_session=True)
+    try:
+        procfs.block_until(lambda: len(procfs.marked(marks)) == len(marks))
+        boundary = process_tree.settled(kernel.pid)
+        assert boundary is not None
+        boundary.reap()
+        assert kernel.wait(timeout=10) == -signal.SIGKILL
+        procfs.block_until(lambda: not procfs.marked(marks))
+        assert boundary.usage() is None
+    finally:
+        _leave_nothing(marks, kernel)
+
+
+@pytest.mark.integration
+def test_a_process_that_does_not_lead_its_own_group_is_not_a_boundary() -> None:
+    child = subprocess.Popen(["sleep", "30"])
+    try:
+        with pytest.raises(RuntimeError):
+            process_tree.boundary_of(child.pid)
+        assert process_tree.settled(child.pid) is None
+    finally:
+        child.kill()
+        child.wait()
+
+
+@pytest.mark.integration
+def test_the_cpu_of_members_that_have_exited_stays_in_the_usage() -> None:
+    kernel = subprocess.Popen(
+        [sys.executable, "-c", _HOLD, _BURN], start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    assert kernel.stdin is not None and kernel.stdout is not None
+    try:
+        boundary = process_tree.boundary_of(kernel.pid)
+        readings: list[tuple[int, int]] = []
+
+        def burnt() -> bool:
+            usage = boundary.usage()
+            assert usage is not None
+            readings.append(usage)
+            return usage[1] >= 500_000
+
+        procfs.block_until(burnt)
+        kernel.stdin.write("\n")
+        kernel.stdin.flush()
+        assert kernel.stdout.readline() == "exited\n"
+        after = boundary.usage()
+        assert after is not None
+        resident, cpu = after
+        assert resident > 0
+        # 退出的成员最后一次读到的用量留在累计里：不然少了它那 0.5 秒，看板两轮之差是负数。
+        assert cpu >= readings[-1][1]
+    finally:
+        _leave_nothing((), kernel)
+
+
+@pytest.mark.integration
+def test_when_the_keeper_goes_first_the_warden_reaps_the_life(tmp_path: Path) -> None:
+    marks = (7621, 7622, 7623, 7624)
+    home = _home_in(tmp_path)
+    keeper = _keep(home, marks)
+    assert keeper.stdout is not None
+    try:
+        kernel, why = json.loads(keeper.stdout.readline())
+        assert why is None
+        procfs.block_until(lambda: len(procfs.marked(marks)) == len(marks) and len(_wardens(home)) == 1)
+        keeper.kill()
+        keeper.wait()
+        procfs.block_until(lambda: not procfs.marked(marks) and not Path(f"/proc/{kernel}").exists() and not _wardens(home))
+        # 守护者的临时目录空了，守夜人连它一起删掉。
+        assert not home.parent.exists()
+    finally:
+        _leave_nothing(marks, keeper)
+
+
+@pytest.mark.integration
+def test_when_the_kernel_goes_first_the_warden_leaves_and_the_rest_is_the_keepers(tmp_path: Path) -> None:
+    marks = (7631, 7632, 7633, 7634)
+    home = _home_in(tmp_path)
+    keeper = _keep(home, marks)
+    assert keeper.stdout is not None
+    try:
+        kernel, why = json.loads(keeper.stdout.readline())
+        assert why is None
+        procfs.block_until(lambda: len(procfs.marked(marks)) == len(marks) and len(_wardens(home)) == 1)
+        os.kill(kernel, signal.SIGKILL)
+        procfs.block_until(lambda: not _wardens(home))
+        assert home.exists()
+    finally:
+        _leave_nothing(marks, keeper)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("keeper", ["exited", "not the parent"])
+def test_a_kernel_whose_keeper_is_already_gone_reaps_its_life_at_once(tmp_path: Path, keeper: str) -> None:
+    """守护者死在 kernel 启动期间：pidfd 打不开（进程不在），或父进程已经不是 ``JPY_PARENT_PID`` 说的那个进程。"""
+
+    marks = (7641, 7642, 7643, 7644)
+    home = _home_in(tmp_path)
+    stand_in = None if keeper == "exited" else subprocess.Popen(["sleep", "30"])
+    parent = procfs.exited_pid() if stand_in is None else stand_in.pid
+    # 拉起它的是这个测试，不是 parent。
+    kernel = subprocess.Popen([sys.executable, "-c", _GUARDED, str(parent), str(home), *map(str, marks)], start_new_session=True)
+    try:
+        assert kernel.wait(timeout=30) == -signal.SIGKILL
+        assert not home.parent.exists()
+        assert not procfs.marked(marks)
+    finally:
+        _leave_nothing(marks, kernel, *([stand_in] if stand_in else []))
+
+
+@pytest.mark.integration
+def test_a_kernel_that_does_not_lead_its_own_group_starts_no_warden(tmp_path: Path) -> None:
+    marks = (7651, 7652, 7653, 7654)
+    home = _home_in(tmp_path)
+    # 与这个测试同一个进程组：守夜人收的时候对进程组发 SIGKILL，会连测试一起收掉。
+    kernel = subprocess.Popen(
+        [sys.executable, "-c", _GUARDED, str(os.getpid()), str(home), *map(str, marks)], stdout=subprocess.PIPE, text=True
+    )
+    assert kernel.stdout is not None
+    try:
+        assert json.loads(kernel.stdout.readline()) == [kernel.pid, "not_own_group"]
+        # 它接着派生：等全派生出来再看、再收，不然收完它才派生，记号漏在机器上。
+        procfs.block_until(lambda: len(procfs.marked(marks)) == len(marks))
+        assert not _wardens(home)
+    finally:
+        _leave_nothing(marks, kernel)
+
+
+def _keep(home: Path, marks: Sequence[int]) -> subprocess.Popen[str]:
+    return subprocess.Popen([sys.executable, "-c", _KEEPER, _GUARDED, str(home), *map(str, marks)], stdout=subprocess.PIPE, text=True)
+
+
+def _home_in(tmp_path: Path) -> Path:
+    """这一生的目录，放在一个替身的守护者临时目录里。"""
+
+    home = tmp_path / "daemon" / "life"
+    home.mkdir(parents=True)
+    return home
+
+
+def _wardens(home: Path) -> list[int]:
+    """守着这一生的守夜人：命令行是 ``… warden.py <守护者的 pidfd> <kernel> <这一生的目录>`` 的进程。"""
+
+    found: list[int] = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = [part.decode() for part in (entry / "cmdline").read_bytes().split(b"\0")[:-1]]
+        except OSError:
+            continue
+        if len(argv) >= 4 and argv[-4].endswith("warden.py") and argv[-1] == str(home):
+            found.append(int(entry.name))
+    return found
+
+
+def _leave_nothing(marks: Sequence[int], *processes: subprocess.Popen[str] | subprocess.Popen[bytes]) -> None:
+    """测试失败时不把进程留在机器上。"""
+
+    for pid in procfs.marked(marks).values():
+        with suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
+    for process in processes:
+        process.kill()
+        process.wait()
+        if process.stdout is not None:
+            process.stdout.close()
+        if process.stdin is not None:
+            process.stdin.close()

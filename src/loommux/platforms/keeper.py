@@ -99,9 +99,10 @@ class Enclosure(Protocol):
 
 if sys.platform == "linux":
     from loommux.platforms.linux import keeper as native
+    from loommux.platforms.process_tree import keeper as process_tree
     from loommux.platforms.systemd_scope import keeper as systemd_scope
 
-    enclosures: dict[str, Enclosure] = {"systemd_scope": systemd_scope}
+    enclosures: dict[str, Enclosure] = {"systemd_scope": systemd_scope, "process_tree": process_tree}
 elif sys.platform == "darwin":
     from loommux.platforms.macos import keeper as native
     from loommux.platforms.process_tree import keeper as process_tree

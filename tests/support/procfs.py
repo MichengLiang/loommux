@@ -1,6 +1,8 @@
 """从 /proc、cgroup 与 systemd 用户实例看测试起的进程与 scope：回收、守夜人这些测试要看的外部状态。"""
 
 import subprocess
+import sys
+import time
 from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
 
@@ -48,6 +50,22 @@ def scopes(names: Collection[str]) -> list[str]:
     ).stdout
     wanted = {f"loommux {name}" for name in names}
     return [line.split()[0] for line in listed.splitlines() if " ".join(line.split()[4:]) in wanted]
+
+
+def exited_pid() -> int:
+    """一个已经退出、被收过尸的进程的进程号：替“开机时守护者已经不在”的那一种情形扮演守护者。"""
+
+    script = "import os; print(os.getpid())"
+    return int(subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True).stdout)
+
+
+def block_until(check: Callable[[], object], *, within: float = 10) -> None:
+    """同 :func:`until`，给自己起子进程、不用事件循环的同步测试：阻塞地等。"""
+
+    deadline = time.monotonic() + within
+    while not check():
+        assert time.monotonic() < deadline, f"{within} 秒内没有成立"
+        time.sleep(0.05)
 
 
 async def until(check: Callable[[], object], *, within: float = 10) -> None:

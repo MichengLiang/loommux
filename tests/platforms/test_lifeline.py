@@ -114,7 +114,7 @@ async def test_a_kernel_whose_daemon_is_already_gone_reaps_its_life_at_once(tmp_
     """守护者死在 kernel 启动期间：kernel 开机时 pidfd 打不开（进程不在），或父进程已经不是它（孤儿过继给了别人）。"""
 
     stand_in = None if daemon == "exited" else _stand_in()
-    parent = _exited_pid() if stand_in is None else stand_in.pid
+    parent = procfs.exited_pid() if stand_in is None else stand_in.pid
     name = f"lifeline-{os.getpid()}-orphan"
     home = tmp_path / "daemon" / "life"
     home.mkdir(parents=True)
@@ -136,13 +136,6 @@ async def test_a_kernel_whose_daemon_is_already_gone_reaps_its_life_at_once(tmp_
         if stand_in is not None:
             _stop(stand_in)
         _leave_nothing((), [name])
-
-
-def _exited_pid() -> int:
-    """一个已经退出、被收过尸的进程的进程号。"""
-
-    script = "import os; print(os.getpid())"
-    return int(subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True).stdout)
 
 
 def _stand_in() -> subprocess.Popen[bytes]:

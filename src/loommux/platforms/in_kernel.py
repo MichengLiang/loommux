@@ -55,9 +55,10 @@ class Guard(Protocol):
 
 if sys.platform == "linux":
     from loommux.platforms.linux import in_kernel as native
+    from loommux.platforms.process_tree.linux import in_kernel as process_tree
     from loommux.platforms.systemd_scope import in_kernel as systemd_scope
 
-    guards: dict[str, Guard] = {"systemd_scope": systemd_scope}
+    guards: dict[str, Guard] = {"systemd_scope": systemd_scope, "process_tree": process_tree}
 elif sys.platform == "darwin":
     from loommux.platforms.macos import in_kernel as native
     from loommux.platforms.process_tree.macos import in_kernel as process_tree
