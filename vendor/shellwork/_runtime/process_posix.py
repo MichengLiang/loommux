@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
-from pathlib import Path
 from typing import IO, Any
 
 from shellwork._runtime.leader import Leader
@@ -13,24 +12,27 @@ from shellwork._runtime.output import CHANNELS, Channel
 
 
 class ProcessTree[L: Leader]:
-    """The whole process group of one leader: what a Job and a ``Popen`` are stopped by."""
+    """The whole process group of one leader: what a Job and a ``Popen`` are stopped by.
 
-    __slots__ = ("pgid", "pid", "popen", "session_id")
+    ``start_new_session`` makes the leader head a session and a process group
+    of its own, so ``pid`` is also the group's number and the session's.
+    """
+
+    __slots__ = ("pid", "popen")
 
     def __init__(self, popen: L, pid: int) -> None:
         self.popen = popen
         self.pid = pid
-        # start_new_session makes the leader PID both the session ID and PGID.
-        # Saving that creation fact avoids a racy lookup after a short process exits.
-        self.session_id = pid
-        self.pgid = pid
 
     def alive(self) -> bool:
         """Return whether the leader or any ordinary descendant is still there."""
 
-        return self.popen.poll() is None or _process_group_belongs_to_session(
-            pid=self.pid, pgid=self.pgid, session_id=self.session_id
-        )
+        # Signal 0 delivers nothing: it only asks whether a signal would land in this group.
+        try:
+            return self.signal(0)
+        except PermissionError:
+            # A member runs as another user (a setuid program such as sudo): it is still there.
+            return True
 
     def close(self) -> None:
         """Release backend-owned process resources; POSIX holds none."""
@@ -56,27 +58,47 @@ class ProcessTree[L: Leader]:
         return self.signal(signal.SIGKILL)
 
     def signal(self, signal_number: int) -> bool:
-        """Signal the creation-time process group only while it still belongs here.
+        """Signal this Job's process group, only while its number is still this group's.
 
-        Every outbound signal shares one reuse guard.  Once the original Job ends
-        the host may hand the same numeric PGID to an unrelated group, and a
-        signal aimed at a bare number would hit a stranger; the session witness
-        in ``_process_group_belongs_to_session`` is what makes the number mean
-        this Job's group rather than whatever inherited it.
+        The only ``os.killpg`` in Shellwork: interrupts, termination requests,
+        kills, the deadline's kill and interpreter shutdown all pass here, so
+        they share one reuse guard.  A group that has vanished receives nothing.
         """
 
-        if not _process_group_belongs_to_session(
-            pid=self.pid,
-            pgid=self.pgid,
-            session_id=self.session_id,
-        ):
+        if not self._number_is_ours():
             return False
-
         try:
-            os.killpg(self.pgid, signal_number)
+            os.killpg(self.pid, signal_number)
         except ProcessLookupError:
             return False
         return True
+
+    def _number_is_ours(self) -> bool:
+        """Whether the group's number still names this group (design decision D-034).
+
+        Shellwork is the leader's parent, and the leader's own ``Popen`` knows
+        whether it has been reaped (polling first, as ``Popen.send_signal``
+        does since bpo-38630).  Until then the leader holds the number.  Once
+        reaped, Linux does not hand the number out again while any process of
+        the group remains: if it now names a live task (a thread's ID counts),
+        the group emptied long ago and the number is someone else's.  If it
+        names no task, only members left behind can be holding it.
+
+        Not covered: the microseconds between this check and the signal, and a
+        group that emptied and whose number went to a new leader that built a
+        group and exited before the next check.  Both need the PID space to
+        wrap around first.
+        """
+
+        if self.popen.poll() is None:
+            return True
+        try:
+            os.kill(self.pid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return False
+        return False
 
 
 class ProcessHandle(ProcessTree[subprocess.Popen[bytes]]):
@@ -181,57 +203,6 @@ def create_process(
     if stdin is not None:
         os.set_blocking(stdin.fileno(), False)
     return ProcessHandle(popen, stdout, stderr, stdin)
-
-
-def _process_group_belongs_to_session(
-    *,
-    pid: int,
-    pgid: int,
-    session_id: int,
-) -> bool:
-    """Confirm a numeric PGID still names the Job's original Linux session.
-
-    The leader PID is the cheapest witness while it remains alive. After the
-    leader exits, ordinary descendants can keep the process group and output
-    pipe alive, so Linux /proc supplies a surviving member as the witness.
-    This check prevents an old numeric PGID from being used against an unrelated
-    group that appeared after the original Job ended.
-    """
-
-    try:
-        if os.getpgid(pid) == pgid and os.getsid(pid) == session_id:
-            return True
-    except ProcessLookupError:
-        pass
-
-    proc = Path("/proc")
-    try:
-        entries = list(proc.iterdir())
-    except OSError:
-        return False
-
-    for entry in entries:
-        if not entry.name.isdigit():
-            continue
-        try:
-            stat = (entry / "stat").read_bytes()
-        except OSError:
-            continue
-
-        command_end = stat.rfind(b")")
-        if command_end < 0:
-            continue
-        fields = stat[command_end + 2 :].split()
-        if len(fields) < 4:
-            continue
-        try:
-            member_pgid = int(fields[2])
-            member_session = int(fields[3])
-        except ValueError:
-            continue
-        if member_pgid == pgid and member_session == session_id:
-            return True
-    return False
 
 
 __all__ = ["ProcessHandle", "ProcessTree", "create_process", "own_tree"]

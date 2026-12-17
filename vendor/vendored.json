@@ -67,7 +67,7 @@
     },
     "shellwork": {
       "repository": "../../..",
-      "commit": "11ae40cccd947fe12d247d2ff17e54d5e583ad60",
+      "commit": "c952c0235b2c2307dacae82c532120a33b332037",
       "take": [
         {
           "from": "projects/shellwork/src/shellwork/",
@@ -4170,7 +4170,7 @@
     {
       "file": "shellwork/_runtime/process_posix.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/process_posix.py",
-      "sha256": "6ad46e3293b7bc33e8968f5e5f5c718d1d508a9c87e68d030b656373c392aa7c"
+      "sha256": "4efd5c98e360bd72d769fb4d0012dcb5df69c0556403ca4dc9429c716fbedc44"
     },
     {
       "file": "shellwork/_runtime/process_windows.py",
