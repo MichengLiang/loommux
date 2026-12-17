@@ -351,7 +351,8 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
 #. 提交，``just check`` 全绿以后推 main，等这次 run 绿。
 #. CI 上没有 Linux（GitHub 的 ubuntu 机器不一定有 systemd 用户实例）：把这次 run 的 ``dist`` 取下来（``gh run download <run> -n dist``），
    在工作台之外的全新环境里装（``uv venv``、``uv pip install --python <那个环境> dist/*.whl``），``loommux serve``、``loommux daemon create``、
-   ``loommux cell`` 交一格。
+   ``loommux cell`` 交一格。在 loommux 的 kernel 里起这些命令时，环境里去掉 ``LOOMMUX_*``：kernel 继承的 ``LOOMMUX_URL`` 指着工作台的守护者，
+   命令行先认它，不看工作目录里的 ``.loommux/``，冒烟的 kernel 就建到了工作台上（发 0.9.1 时撞上过）。
 #. 打标签、推送（``git tag -a v<版本> -m …``、``git push origin v<版本>``），看这次 run 的 ``publish`` 与 ``release`` 两个 job 绿。
 #. 从 PyPI 装进全新的环境再走一遍上面的一格（``uv pip install loommux==<版本>``）。
 
