@@ -29,10 +29,9 @@
        (here / "a.py").write_text(<<PY)
        print("a")
        PY
-       行数 = shellwork.run(<<BASH, cwd=here)
+       shellwork.run(<<BASH, cwd=here)
        wc -l *.py
        BASH
-       print(行数.output)
 
    与 Ruby 不同的两处：正文从不展开，``<<BASH`` 与 ``<<'BASH'`` 相同，``$HOME`` 原样交给 bash；没有 ``<<-`` 与 ``<<~``，收尾顶格写，正文一字不动，
    收尾与开头那一行对齐，正文去掉同样的缩进。``%%bash``、``%%writefile`` 这类 cell magic 独占一格；同一格里还要接着做事，就写 heredoc。

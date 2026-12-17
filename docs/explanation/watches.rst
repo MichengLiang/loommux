@@ -66,7 +66,7 @@
 
 测试、构建、训练、开发服务器是外部进程：有进程号、进程组、信号与退出码。它们交给 shellwork（``projects/shellwork/IPYTHON.md``）：
 ``shellwork.run("uv run pytest -q", background=300)`` 起一个作业，作业超出等待、放到后台或是服务时，shellwork 把它交给一个以作业号为名的
-监视（``%3``）跟着；输出收在作业上，跟随协程只写一行原地刷新的进度，结束时写结局，约定、⏰、📬 与服务巡检都是这块板的（shellwork 的设计决策 D-021、D-022、D-032，
+监视（``%3``）跟着；输出收在作业上，跟随协程只写一行原地刷新的进度，结束时写结局，约定、⏰、📬 与服务巡检都是这块板的（shellwork 的设计决策 D-021、D-022、D-033，
 ``projects/shellwork/docs/shellwork-design-decisions.adoc``）。
 
 跟随的监视只观察，不控制（shellwork 的 D-006）：取消 ``%3`` 停的是跟随，作业照常跑；停作业是 ``shellwork.jobs["%3"].cancel()``。
