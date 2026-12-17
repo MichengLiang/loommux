@@ -61,6 +61,7 @@ class ProcessTree:
             # psutil 发信号之前核对进程号没有换主人。
             with contextlib.suppress(*_UNREADABLE):
                 process.kill()
+        # kernel 自己退出时守护者不收尸，僵尸占着组号到这一生结束（:ref:`号是身份：被指着时不再发`）：这一下打不到别人的进程组。
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(self._root, signal.SIGKILL)
 

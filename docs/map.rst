@@ -588,18 +588,18 @@
 
 ## src/loommux/platforms/process_tree/linux
 
+``linux/warden.py`` [S]
+   :F: 进程树在 Linux 上的守夜人：守护者不在了，这一生自己收掉。
+   :A: started, reap
+   :R: → ``-``
+   :R: ← process_tree/linux/in_kernel.py, test_process_tree.py
+   :S: ``-``
+
 ``process_tree/linux/in_kernel.py`` [T]
    :F: 进程树在 Linux 上：kernel 那一侧，起这一生的守夜人。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。
    :A: guard_life
    :R: → platforms/linux/in_kernel.py, linux/warden.py
    :R: ← platforms/in_kernel.py
-   :S: ``-``
-
-``linux/warden.py`` [T]
-   :F: 进程树在 Linux 上的守夜人：守护者不在了，这一生自己收掉。
-   :A: reap
-   :R: → ``-``
-   :R: ← process_tree/linux/in_kernel.py
    :S: ``-``
 
 ``process_tree/linux/`` [T]
@@ -1189,7 +1189,7 @@
 ``test_process_tree.py`` [M]
    :F: 进程树（``platforms/process_tree``）在 Linux 上：守护者一侧的边界，kernel 一侧与守夜人。
    :A: ``-``
-   :R: → process_tree/keeper.py
+   :R: → process_tree/keeper.py, linux/warden.py
    :R: ← ``-``
    :S: ``-``
 

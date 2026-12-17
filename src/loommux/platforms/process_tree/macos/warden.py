@@ -40,7 +40,8 @@ def reap(kernel: int, home: str) -> NoReturn:
     for pid in _tree(kernel) - {me}:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.kill(pid, signal.SIGKILL)
-    # kernel 已经不在时，组里还有进程，组号就不会被别的进程用上。
+    # kernel 已经不在、组里还有进程时，组号不会发给别的进程；组里已经没人，这个号就可能是别人的了。macOS 没有 pidfd，这一处不承诺
+    # （:ref:`号是身份：被指着时不再发`）。
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(kernel, signal.SIGKILL)
     os._exit(1)

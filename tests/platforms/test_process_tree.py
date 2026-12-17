@@ -18,6 +18,7 @@ import procfs
 import pytest
 
 from loommux.platforms.process_tree import keeper as process_tree
+from loommux.platforms.process_tree.linux import warden
 
 # argv 里从 first 起的四个记号。逃出去的那一个先用新会话派生一个 sleep，再 exec 成 sleep：两个都在 kernel 的树里，都不在它的进程组里。
 _SPAWN = """
@@ -203,6 +204,74 @@ def test_a_kernel_that_does_not_lead_its_own_group_starts_no_warden(tmp_path: Pa
         assert not _wardens(home)
     finally:
         _leave_nothing(marks, kernel)
+
+
+@pytest.mark.integration
+def test_once_the_kernel_is_gone_the_warden_spares_the_group_its_number_now_leads(tmp_path: Path) -> None:
+    """kernel 与守护者一起退出、kernel 的进程号已经发给了别的组长：守夜人不能按这个号收。"""
+
+    marks = (7661,)
+    home = _home_in(tmp_path)
+    # 别人的进程组：组长与它的一个子进程，都在组里。
+    stranger = subprocess.Popen(["sh", "-c", "sleep 7661 & wait"], start_new_session=True)
+    try:
+        procfs.block_until(lambda: procfs.marked(marks))
+        # 这一生的 kernel 早于此刻占着这个号的进程出生。
+        born = warden.started(stranger.pid) - 1
+        assert _reap(stranger.pid, born, home) == 1
+        assert stranger.poll() is None
+        assert procfs.marked(marks)
+        assert not home.parent.exists()
+    finally:
+        _leave_nothing(marks, stranger)
+
+
+@pytest.mark.integration
+def test_once_the_kernel_is_gone_the_warden_still_reaps_what_is_left_of_its_group(tmp_path: Path) -> None:
+    marks = (7671,)
+    home = _home_in(tmp_path)
+    kernel = subprocess.Popen(
+        [sys.executable, "-c", "import subprocess, sys; subprocess.Popen(['sleep', '7671']); sys.stdin.read()"],
+        start_new_session=True,
+        stdin=subprocess.PIPE,
+    )
+    assert kernel.stdin is not None
+    try:
+        procfs.block_until(lambda: procfs.marked(marks))
+        born = warden.started(kernel.pid)
+        kernel.stdin.close()
+        kernel.wait(timeout=10)
+        # kernel 已经被收尸，组里剩下的 sleep 占着组号。
+        assert _reap(kernel.pid, born, home) == 1
+        procfs.block_until(lambda: not procfs.marked(marks))
+    finally:
+        _leave_nothing(marks, kernel)
+
+
+@pytest.mark.integration
+def test_the_warden_opens_a_member_only_while_its_number_has_the_same_owner() -> None:
+    opened = warden._opened  # pyright: ignore[reportPrivateUsage]
+    member = subprocess.Popen(["sleep", "30"])
+    try:
+        born = warden.started(member.pid)
+        assert opened(member.pid, born - 1) is None
+        pidfd = opened(member.pid, born)
+        assert pidfd is not None
+        os.close(pidfd)
+        member.kill()
+        member.wait()
+        assert opened(member.pid, born) is None
+    finally:
+        _leave_nothing((), member)
+
+
+def _reap(kernel: int, born: int, home: Path) -> int:
+    """在一个不是 kernel 子进程的进程里调守夜人的 ``reap``，交回退出码：它最后 ``os._exit``。"""
+
+    script = (
+        "import sys; from loommux.platforms.process_tree.linux import warden; warden.reap(int(sys.argv[1]), int(sys.argv[2]), sys.argv[3])"
+    )
+    return subprocess.run([sys.executable, "-c", script, str(kernel), str(born), str(home)], timeout=30, check=False).returncode
 
 
 def _keep(home: Path, marks: Sequence[int]) -> subprocess.Popen[str]:

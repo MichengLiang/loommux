@@ -9,7 +9,8 @@
 ### 新增
 
 - 没有 systemd 用户实例的 Linux（多数容器与云沙箱）也起得来：在 `.loommux/config.py` 里写 `boundary = "process_tree"`，每一生以进程组加
-  以 kernel 为根的进程树为界，守夜人用 pidfd 等守护者、读 `/proc` 列进程（不要 `ps`）。守得住的弱一档：用新会话逃出进程组、又马上过继走的
+  以 kernel 为根的进程树为界，守夜人用 pidfd 等守护者、读 `/proc` 列进程（不要 `ps`），收的时候经核对过启动时刻的 pidfd 发信号，
+  进程号在这之间换了主人也打不到别人。守得住的弱一档：用新会话逃出进程组、又马上过继走的
   进程（双重 fork）收不掉，看板上的内存比 scope 偏多。Docker 与 Kubernetes 默认的容器、系统容器这些还没有人走过的环境记在
   [loommux#049](https://github.com/MichengLiang/loommux/blob/main/docs/issues/049-untranslated-environments.rst)。
 - 设置 `boundary`：每一生以什么为界，`None` 取这个操作系统的第一种（Linux 上是 `systemd_scope`，macOS 上是 `process_tree`）。`loommux.daemon`

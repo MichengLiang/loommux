@@ -68,13 +68,17 @@
 #. kernel 一侧实现 ``Guard`` 的 ``guard_life``：核对这一生确实在这种边界里，核对守护者还在，拉起守夜人。守夜人是一个独立的脚本，只用标准库，
    不导入 loommux。在各个操作系统上做法不同的那一半，分进 ``<名字>/linux/``、``<名字>/macos/``，像 ``process_tree`` 那样；Linux 上列进程读
    ``/proc``，不调 ``ps``。
+#. 认进程、发信号不拿裸进程号或组号：进程被收尸以后，号就可能发给别人。每一处都问一句“我用这个号的那一刻，它被谁占着”，补上一招：占住不放
+   （不收尸，或开一个 pidfd），带上代数（连同启动时刻一起认，开了 pidfd 再对一次），或者换一个不靠号的边界（cgroup、作业对象）。守护者一侧与守夜人
+   各查一遍。测试造不出进程号绕完一圈，这一条只能靠写的人守（:ref:`号是身份：被指着时不再发`）。
 #. 在 ``keeper.py`` 的 ``enclosures`` 与 ``in_kernel.py`` 的 ``guards`` 里登记，放进容得下它的那几个操作系统的分支；第一种是那个操作系统的原文，
    新的边界排在后面。
 #. 类型检查与覆盖率：这一种在哪个操作系统上没有，就在那个操作系统那一遍里排除它。Linux 上没有的写进 ``pyproject.toml`` 的 basedpyright ``exclude``，
    同一份也写进覆盖率的 ``[tool.coverage.run] omit``（``test_platforms.py`` 核对两份一致）；macOS、Windows 上没有的写进
    ``tests/repository/test_platforms.py`` 的 ``_ELSEWHERE``。
 #. 测试放 ``tests/platforms/``，照 ``test_process_tree.py`` 写：边界收得掉用新会话逃出进程组的后代，CPU 读数单调，守夜人在守护者先走、
-   kernel 先走两种先后下各做对的事，开机时守护者已经不在就当场收，核对不过就不起守夜人。起真守护进程的，照 ``test_process_tree_life.py``。
+   kernel 先走两种先后下各做对的事，开机时守护者已经不在就当场收，核对不过就不起守夜人；kernel 已经退出时，组里剩下的照样收，
+   号已经换了主人的组不碰。起真守护进程的，照 ``test_process_tree_life.py``。
 #. 文档：在 :doc:`/explanation/platforms` 给它一节，写它是什么、在哪几个操作系统上、守不住什么（“不承诺的”）；规格里配置目录那一张表列出它的名字；
    ``contract/config.py`` 里 ``boundary`` 那一项的说明加上它（``init`` 写出的示例照它生成），部署的人在选的那一刻就看见代价。
 

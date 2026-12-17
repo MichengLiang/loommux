@@ -25,6 +25,6 @@ def guard_life(parent: int, home: str) -> str | None:
     if os.getpgrp() != kernel:
         return "not_own_group"
     if (watched := watch_keeper(parent)) is None:
-        warden.reap(kernel, home)
+        warden.reap(kernel, warden.started(kernel), home)
     start_warden(warden.__file__, watched, str(kernel), home)
     return None
