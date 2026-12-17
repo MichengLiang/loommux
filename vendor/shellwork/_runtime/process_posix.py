@@ -21,6 +21,11 @@ class ProcessTree[L: Leader]:
     __slots__ = ("pid", "popen")
 
     def __init__(self, popen: L, pid: int) -> None:
+        # killpg(0) is the caller's own group and killpg(1) becomes kill(-1), every process the caller may
+        # signal.  No leader Shellwork starts has either number; one in a tree is a mistake that must stop
+        # here rather than reach the whole session (design decision D-034).
+        if pid <= 1:
+            raise ValueError(f"process number {pid} names no single process group to signal")
         self.popen = popen
         self.pid = pid
 
