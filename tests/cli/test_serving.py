@@ -177,6 +177,29 @@ async def test_a_machine_where_pidfd_open_does_not_go_through_is_refused_before_
     ], errors
 
 
+# 扮演一台放行 pidfd_open、拦下 pidfd_send_signal 的机器：进程树的守夜人收这一生时成员会悄悄活下来。
+_SEND_BLOCKED = """
+import errno, os, signal, sys
+def blocked(pidfd, sig, siginfo=None, flags=0):
+    raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))
+signal.pidfd_send_signal = blocked
+from loommux.cli import main
+sys.exit(main(sys.argv[1:]))
+"""
+
+
+@pytest.mark.integration
+async def test_a_machine_where_pidfd_send_signal_does_not_go_through_is_refused_before_serve_binds(tmp_path: Path) -> None:
+    command = [sys.executable, "-c", _SEND_BLOCKED, "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    with anyio.fail_after(30):
+        done = await anyio.run_process(command, check=False)
+    errors = done.stderr.decode()
+    assert done.returncode == 1 and done.stdout == b"", errors
+    assert errors.splitlines() == [
+        "守护进程起不来：这台机器上调不通 signal.pidfd_send_signal：Function not implemented；沙箱的 seccomp 要放行 pidfd_send_signal"
+    ], errors
+
+
 @pytest.mark.integration
 async def test_an_interpreter_without_pidfd_open_is_refused_before_serve_binds(tmp_path: Path) -> None:
     # 下限，不是差异：说出是哪个解释器、换哪个，以 1 退出（起不来），不在拉起第一台 kernel 时崩在监督里。

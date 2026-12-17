@@ -27,8 +27,13 @@ def reap(kernel: int, home: str) -> NoReturn:
     """收掉这一生：删掉它的目录，守护者的临时目录空了也删掉，再对 kernel 的进程树逐个、对它的进程组发 SIGKILL。
 
     调用它的进程可以是 kernel 自己（开机时发现守护者已经不在），对进程组的那一下最后收掉它。
+
+    :raises ValueError: ``kernel`` 小于等于 1；进门就拒收，什么都不删、不发。
     """
 
+    if kernel <= 1:
+        # killpg(0) 是调用者自己的进程组，killpg(1) 是 kill(-1)：发给能发到的每一个进程（:ref:`号是身份：被指着时不再发`）。
+        raise ValueError(f"kernel 的号不能是 {kernel}：对它的进程组发信号，0 是自己整组，1 是所有人")
     import shutil
 
     # 先删目录：kernel 自己调用时，对进程组发的 SIGKILL 也收掉调用者。

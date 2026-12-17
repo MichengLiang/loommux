@@ -134,9 +134,12 @@ kernel 里没有地址。
 
   名字与值都对以后、绑端口之前，``serve`` 再核对两样（:ref:`用哪一种边界：部署的人说，serve 核对`）：
 
-  #. 设施的下限（平台的 ``unmet``）：Linux 上对自己的进程号调一次 ``os.pidfd_open``（再关掉）。``os`` 里没有它时一行写到 stderr：
+  #. 设施的下限（平台的 ``unmet``）：Linux 上对自己的进程号调一次 ``os.pidfd_open``，经它调一次 ``signal.pidfd_send_signal``（信号 0），再关掉。
+     ``os`` 里没有它时一行写到 stderr：
      ``守护进程起不来：解释器 <sys.executable> 没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版``；
-     调用抛 ``OSError`` 时：``守护进程起不来：这台机器上调不通 os.pidfd_open：<strerror>；内核要 5.3 以上，沙箱的 seccomp 要放行 pidfd_open``。都以 1 退出。
+     ``os.pidfd_open`` 抛 ``OSError`` 时：``守护进程起不来：这台机器上调不通 os.pidfd_open：<strerror>；内核要 5.3 以上，沙箱的 seccomp 要放行 pidfd_open``；
+     ``signal.pidfd_send_signal`` 抛 ``OSError`` 时：``守护进程起不来：这台机器上调不通 signal.pidfd_send_signal：<strerror>；沙箱的 seccomp 要放行 pidfd_send_signal``。
+     都以 1 退出。
   #. 所选边界的前提（那一种的 ``unstarted_reason``）：``systemd_scope`` 用 kernel 拉起时同样的参数跑一次 ``systemd-run … true``（至多等 30 秒；
      找不到 ``systemd-run`` 时原话是“这台机器上没有 systemd-run”，等满时是“systemd-run 等了 30 秒还没开出 scope”），``process_tree`` 与
      ``job_object`` 没有要核对的。不成立时写到 stderr：``配置不成立，守护进程不启动：边界 systemd_scope（没写 boundary，取默认）

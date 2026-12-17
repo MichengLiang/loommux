@@ -101,19 +101,26 @@ def dump_stacks_on_request() -> None:
 
 
 def unmet() -> str | None:
-    """这台机器上调不调得通 ``os.pidfd_open``：等 kernel 与守护者退出都靠它。
+    """这台机器上 pidfd 调不调得通：等 kernel 与守护者退出靠 ``os.pidfd_open``，进程树的守夜人收这一生靠 ``signal.pidfd_send_signal``。
 
     缺它有两处：解释器的构建没带上（uv 装的 CPython 3.13.6，python-build-standalone 那一版编译时没带上，3.13.18 有），或者带上了、系统调用
-    却不通（内核早于 5.3，或沙箱的 seccomp 拦了它，推断）。所以真开一次自己的 pidfd，只看名字在不在，后一种要到 kernel 开机时才撞上。kernel
-    用守护者的解释器启动，这里查一次就是两边都查了。
+    却不通（内核早于 5.3，或沙箱的 seccomp 拦了它，推断）。所以真开一次自己的 pidfd，再经它对自己发一次信号 0（什么都不送达）：只看名字在不在，
+    后一种要到 kernel 开机、或守夜人收这一生时才撞上，拦下 ``pidfd_send_signal`` 的沙箱会让成员悄悄活下来。kernel 用守护者的解释器启动，
+    这里查一次就是两边都查了。
     """
 
     try:
-        os.close(os.pidfd_open(os.getpid()))
+        own = os.pidfd_open(os.getpid())
     except AttributeError:
         return (
             f"解释器 {sys.executable} 没有 os.pidfd_open（它的构建没带上）；换一个带它的解释器，例如 uv python install 3.13 装最新的补丁版"
         )
     except OSError as error:
         return f"这台机器上调不通 os.pidfd_open：{error.strerror}；内核要 5.3 以上，沙箱的 seccomp 要放行 pidfd_open"
+    try:
+        signal.pidfd_send_signal(own, 0)
+    except OSError as error:
+        return f"这台机器上调不通 signal.pidfd_send_signal：{error.strerror}；沙箱的 seccomp 要放行 pidfd_send_signal"
+    finally:
+        os.close(own)
     return None

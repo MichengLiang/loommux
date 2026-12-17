@@ -249,20 +249,46 @@ def test_once_the_kernel_is_gone_the_warden_still_reaps_what_is_left_of_its_grou
 
 
 @pytest.mark.integration
-def test_the_warden_opens_a_member_only_while_its_number_has_the_same_owner() -> None:
-    opened = warden._opened  # pyright: ignore[reportPrivateUsage]
+def test_the_warden_kills_a_member_only_while_its_number_has_the_same_owner() -> None:
+    kill = warden._kill  # pyright: ignore[reportPrivateUsage]
     member = subprocess.Popen(["sleep", "30"])
     try:
         born = warden.started(member.pid)
-        assert opened(member.pid, born - 1) is None
-        pidfd = opened(member.pid, born)
-        assert pidfd is not None
-        os.close(pidfd)
-        member.kill()
-        member.wait()
-        assert opened(member.pid, born) is None
+        # 快照里的那一个早于此刻占着这个号的进程出生：号已经换了主人，不收。
+        kill(member.pid, born - 1)
+        with pytest.raises(subprocess.TimeoutExpired):
+            member.wait(timeout=0.3)
+        kill(member.pid, born)
+        assert member.wait(timeout=10) == -signal.SIGKILL
+        # 已经退出、被收过尸：什么都不做。
+        kill(member.pid, born)
     finally:
         _leave_nothing((), member)
+
+
+def test_a_process_tree_refuses_the_numbers_that_mean_its_own_group_or_everyone() -> None:
+    # 构造不发任何信号：拒收拆掉了，这条只是不红，伤不到别的进程。
+    for number in (0, 1):
+        with pytest.raises(ValueError, match="0 是自己整组，1 是所有人"):
+            process_tree.ProcessTree(number, 0.0)
+
+
+def test_the_warden_refuses_the_numbers_that_mean_its_own_group_or_everyone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # 发信号的那一层换成只记录、os._exit 换成报错：拆掉拒收看它红时，信号也只进这张单子（docs/explanation/testing.rst 的“会收进程的代码怎样测”）。
+    sent: list[tuple[object, ...]] = []
+    monkeypatch.setattr(os, "killpg", lambda *argv: sent.append(("killpg", *argv)))
+    monkeypatch.setattr(signal, "pidfd_send_signal", lambda *argv: sent.append(("pidfd_send_signal", *argv)))
+
+    def exited(code: int) -> None:
+        raise AssertionError(f"reap 走到了 os._exit({code})")
+
+    monkeypatch.setattr(os, "_exit", exited)
+    home = _home_in(tmp_path)
+    for number in (0, 1):
+        with pytest.raises(ValueError, match="0 是自己整组，1 是所有人"):
+            warden.reap(number, 0, str(home))
+    assert sent == []
+    assert home.exists()
 
 
 def _reap(kernel: int, born: int, home: Path) -> int:

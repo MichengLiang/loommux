@@ -611,18 +611,18 @@
 
 ## src/loommux/platforms/process_tree/macos
 
+``macos/warden.py`` [S]
+   :F: 进程树在 macOS 上的守夜人：守护者不在了，这一生自己收掉。
+   :A: reap
+   :R: → ``-``
+   :R: ← process_tree/macos/in_kernel.py, test_in_kernel.py
+   :S: ``-``
+
 ``process_tree/macos/in_kernel.py`` [T]
    :F: 进程树在 macOS 上：kernel 那一侧，起这一生的守夜人。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。
    :A: guard_life
    :R: → macos/warden.py
    :R: ← platforms/in_kernel.py
-   :S: ``-``
-
-``macos/warden.py`` [S]
-   :F: 进程树在 macOS 上的守夜人：守护者不在了，这一生自己收掉。
-   :A: reap
-   :R: → ``-``
-   :R: ← process_tree/macos/in_kernel.py
    :S: ``-``
 
 ``process_tree/macos/`` [T]
@@ -710,7 +710,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_serving.py`` [M]
+``test_serving.py`` [L]
    :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
    :A: ``-``
    :R: → loommux/, serving.py
@@ -1212,7 +1212,7 @@
 ``test_in_kernel.py`` [S]
    :F: macOS 上 kernel 一侧的译本与守夜人：在 macOS 上真跑。
    :A: ``-``
-   :R: → ``-``
+   :R: → macos/warden.py
    :R: ← ``-``
    :S: ``-``
 

@@ -24,10 +24,15 @@ _UNREADABLE = (psutil.NoSuchProcess, psutil.AccessDenied)
 class ProcessTree:
     """这一生的边界：kernel 的进程组，加上此刻以 kernel 为根、还在的进程树。
 
-    只认不早于 kernel 拉起的进程：进程组号就是 kernel 的进程号，kernel 不在以后这个号可能被别的进程用上，早于这一生的不会是它的后代。
+    只认不早于 kernel 拉起的进程：进程组号就是 kernel 的进程号，守护者收了 kernel 的尸以后这个号可能被别的进程用上（这一生里它的僵尸占着），
+    早于这一生的不会是它的后代。
     """
 
     def __init__(self, root: int, started: float) -> None:
+        if root <= 1:
+            # 收这一生最后对进程组发一次：killpg(0) 是守护者自己的进程组，killpg(1) 在 C 库里成了 kill(-1)，发给能发到的每一个进程
+            # （:ref:`号是身份：被指着时不再发`）。kernel 的号不会是它们；在这里报错，失守的测试或以后的改动就收不掉整个会话。
+            raise ValueError(f"进程树的根不能是 {root}：对它的进程组发信号，0 是自己整组，1 是所有人")
         self._root = root
         self._started = started
         # 每个成员（进程号与创建时刻）上次读到的 CPU 秒数，与已经退出的成员留下的合计：cgroup 的 usage_usec 连退出的进程也算，

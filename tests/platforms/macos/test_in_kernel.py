@@ -118,6 +118,26 @@ def test_a_kernel_that_does_not_lead_its_own_group_starts_no_warden(tmp_path: Pa
         leave_nothing(marks, kernel, extra=_wardens(home))
 
 
+def test_the_warden_refuses_the_numbers_that_mean_its_own_group_or_everyone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # 发信号的那一层换成只记录、os._exit 换成报错：拆掉拒收看它红时，信号也只进这张单子（docs/explanation/testing.rst 的“会收进程的代码怎样测”）。
+    from loommux.platforms.process_tree.macos import warden
+
+    sent: list[tuple[object, ...]] = []
+    monkeypatch.setattr(os, "kill", lambda *argv: sent.append(("kill", *argv)))
+    monkeypatch.setattr(os, "killpg", lambda *argv: sent.append(("killpg", *argv)))
+
+    def exited(code: int) -> None:
+        raise AssertionError(f"reap 走到了 os._exit({code})")
+
+    monkeypatch.setattr(os, "_exit", exited)
+    home = home_in(tmp_path)
+    for number in (0, 1):
+        with pytest.raises(ValueError, match="0 是自己整组，1 是所有人"):
+            warden.reap(number, str(home))
+    assert sent == []
+    assert home.exists()
+
+
 def _keep(home: Path, marks: tuple[str, ...]) -> subprocess.Popen[str]:
     return subprocess.Popen([sys.executable, "-c", _KEEPER, _KERNEL, str(home), *marks], stdout=subprocess.PIPE, text=True)
 
