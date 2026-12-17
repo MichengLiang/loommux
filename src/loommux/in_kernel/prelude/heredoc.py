@@ -3,8 +3,8 @@
 两步。输入转换把 ``<<PATCH`` 换成一个名字，正文取走、原处留成注释：行号不动，回溯里那一行仍是短的，下面几行读得到正文的开头。
 解析以后，AST 变换把那个名字换成正文的常量，所以编译出来的与手写一个字符串字面量相同。
 
-只占 Python 本来就是语法错误的地方：``<<`` 前面没有左操作数。``1 << n``、``x <<EOF`` 照旧是移位。
-见 :ref:`heredoc：一段原样的文字当作一个值`。
+只占 Python 本来就是语法错误的地方：``<<`` 前面没有左操作数。``1 << n``、``x <<EOF`` 照旧是移位。收尾那一行名字后面的右括号也是：
+它们归外面那句 Python，补上开头那一行还开着的括号，多出来的丢掉。见 :ref:`heredoc：一段原样的文字当作一个值`。
 """
 
 from __future__ import annotations
@@ -118,6 +118,8 @@ class _Pass:
         self._opened: list[_Opened] = []
         self._at = 0
         self._depth = 0
+        # 这一行开始时还开着几个括号：读完正文时减去它，就是开头那一行自己开着的，收尾的右括号只补这几个。
+        self._line_depth = 0
         self._before = ""
         self._statement_starts = True
 
@@ -145,8 +147,10 @@ class _Pass:
                 self._before = token["tag"]
             case "newline":
                 self._out.append("\n")
-                self._statement_starts = self._depth == 0
                 self._read_bodies()
+                # 正文读完再看：收尾的右括号可能刚合上开头那一行的括号，下一行就是新的一句。
+                self._statement_starts = self._depth == 0
+                self._line_depth = self._depth
             case "comment" | "blank" | "continuation":
                 self._out.append(token.group())
             case _:
@@ -157,28 +161,35 @@ class _Pass:
     def _read_bodies(self) -> None:
         """开头那一行读完了：照开头的先后，一段接一段读正文。"""
 
+        open_here = max(self._depth - self._line_depth, 0)
         for opened in self._opened:
-            body = self._read_body(opened)
+            body, closers = self._read_body(opened)
             self._out[opened.slot] = self._name(opened.tag, body)
             # 注释里的回车与空字符会让 Python 把后面的当成代码，或拒绝整格。
             self._out += [f"# {'·'.join(line.replace('\0', '·').splitlines())}\n" for line in body.split("\n")[:-1]]
-            self._out.append(f"# {opened.tag}\n")
+            # 一行开了几个时，开头那一行的括号按收尾的先后补；补完多出来的在 Python 里只能是语法错误，丢掉。
+            given = min(closers, open_here)
+            open_here -= given
+            self._depth -= given
+            self._out.append(f"{')' * given}{'  ' if given else ''}# {opened.tag}\n")
         self._opened = []
 
-    def _read_body(self, opened: _Opened) -> str:
+    def _read_body(self, opened: _Opened) -> tuple[str, int]:
+        """正文，与收尾那一行名字后面跟着几个右括号。"""
         # 对齐的是写着 << 的那一行：反斜杠续了行时，它不是正文前面的那一行。
         indent = _INDENT.match(self._text, self._line_start(opened))
         assert indent is not None
         aligned = indent.group()
+        closing = re.compile(rf"(?P<indent>{re.escape(aligned)})?{re.escape(opened.tag)}(?P<closers>\)*)")
         body: list[str] = []
         while self._at < len(self._text):
             end = self._text.find("\n", self._at) + 1 or len(self._text)
             line, self._at = self._text[self._at : end], end
-            closing = line.rstrip()
-            if closing == opened.tag:
-                return "".join(body)
-            if closing == aligned + opened.tag:
-                return "".join(one.removeprefix(aligned) for one in body)
+            if (closed := closing.fullmatch(line.rstrip())) is not None:
+                closers = len(closed["closers"])
+                if closed["indent"]:
+                    return "".join(one.removeprefix(aligned) for one in body), closers
+                return "".join(body), closers
             body.append(line)
         raise self._unclosed(opened)
 
@@ -188,7 +199,7 @@ class _Pass:
     def _unclosed(self, opened: _Opened) -> SyntaxError:
         start = self._line_start(opened)
         line = self._text[start:].partition("\n")[0]
-        said = f"<<{opened.tag} 没有收尾：正文从下一行起，到单独一行的 {opened.tag} 为止；它顶格写，或与开头那一行对齐"
+        said = f"<<{opened.tag} 没有收尾：正文从下一行起，到收尾那一行 {opened.tag}) 为止；它顶格写，或与开头那一行对齐"
         return SyntaxError(said, ("<heredoc>", self._text.count("\n", 0, start) + 1, opened.start - start + 1, line))
 
 

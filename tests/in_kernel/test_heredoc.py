@@ -51,7 +51,7 @@ def kernel() -> Kernel:
         "只含空白的行\n   \n\t\n末尾有空格  \n",
         '  缩进\n# 注释\n!ls\n%time x\nwhat?\ncolor = "#fff"\n',
         ">>> f(1)\n... more\nIn [3]: x\n",
-        "别的 heredoc：f(<<OTHER)\nOTHER\n PATCH\nPATCH)\n",
+        "别的 heredoc：f(<<OTHER)\nOTHER)\n PATCH\n PATCH)\nPATCHED\n",
         "回车\rraise SystemExit\r\n分页\x0c空字符\x00行分隔\u2028完\n",
     ],
 )
@@ -83,6 +83,56 @@ def test_a_closing_tag_aligned_with_its_statement_takes_the_indent_off(kernel: K
     flush = "for n in [1]:\n    x = <<TXT\n    原样\nTXT\n    y = n\n"
     names = kernel.run(flush)
     assert (names["x"], names["y"]) == ("    原样\n", 1)
+
+
+@pytest.mark.parametrize(
+    ("cell", "expected"),
+    [
+        # 约定的样子：开头那一行写完了，收尾的右括号丢掉。
+        ("x = echo(<<A)\n一\nA)\n", ("一\n",)),
+        ("x = echo(echo(<<A))\n一\nA)\n", (("一\n",),)),
+        ("x = echo(<<A)\n一\nA)))\n", ("一\n",)),
+        # 开头那一行留着括号：收尾的右括号替它合上，与三引号收尾时带着调用剩下的部分同构。
+        ("x = echo(<<A\n一\nA)\n", ("一\n",)),
+        ("x = echo(1, echo(<<A\n一\nA))\n", (1, ("一\n",))),
+        # 不写括号照旧。
+        ("x = echo(<<A)\n一\nA\n", ("一\n",)),
+        # 一行开了两个：各写各的括号也行；开头那一行的括号按收尾的先后补。
+        ("x = echo(<<A, <<B)\n一\nA)\n二\nB)\n", ("一\n", "二\n")),
+        ("x = echo(<<A, <<B\n一\nA\n二\nB)\n", ("一\n", "二\n")),
+        ("x = echo(<<A, <<B\n一\nA)\n二\nB)\n", ("一\n", "二\n")),
+    ],
+)
+def test_right_parentheses_after_the_closing_tag_belong_to_the_python_around_it(
+    kernel: Kernel, cell: str, expected: tuple[object, ...]
+) -> None:
+    assert kernel.run(cell)["x"] == expected
+
+
+def test_parentheses_on_an_aligned_closing_tag_work_the_same(kernel: Kernel) -> None:
+    written = "for n in [1]:\n    x = echo(<<TXT)\n      多两格\n    TXT)\n    y = n\n"
+    assert kernel.run(written)["x"] == ("  多两格\n",)
+    left_open = "for n in [1]:\n    x = echo(<<TXT\n    齐\n    TXT)\n    y = n\n"
+    names = kernel.run(left_open)
+    assert (names["x"], names["y"]) == (("齐\n",), 1)
+
+
+def test_once_the_closing_tag_closes_the_call_the_next_line_starts_a_statement(kernel: Kernel) -> None:
+    cell = "x = echo(<<A\n一\nA)\ny = 2\n"
+    assert [node.lineno for node in ast.parse(kernel.source(cell)).body] == [1, 4]
+    # 下一行在语句开头：!cmd 里的 << 归 shell，不被当成又一个 heredoc。
+    assert Transform(Bodies())(["f(<<A\n", "一\n", "A)\n", "!cat (<<EOF\n"])[-1] == "!cat (<<EOF\n"
+
+
+def test_a_call_opened_on_an_earlier_line_is_not_closed_by_the_closing_tag(kernel: Kernel) -> None:
+    # 只补开头那一行自己开着的括号；更早一行开的那个，括号写在别处合上。
+    with pytest.raises(SyntaxError):
+        kernel.run("x = echo(\n    <<A\n一\nA)\n")
+
+
+def test_a_line_of_the_name_and_right_parentheses_closes_the_body(kernel: Kernel) -> None:
+    names = kernel.run("x = echo(<<A)\n一\nA)\ny = <<A\n二\nA\n")
+    assert (names["x"], names["y"]) == (("一\n",), "二\n")
 
 
 def test_quotes_around_the_tag_mean_the_same(kernel: Kernel) -> None:
@@ -124,6 +174,8 @@ def test_a_body_without_its_closing_tag_says_so_and_where(cell: str, line: int) 
     with pytest.raises(SyntaxError, match="<<PATCH 没有收尾") as told:
         Transform(Bodies())(cell.splitlines(keepends=True))
     assert told.value.lineno == line
+    # 说的收尾是约定的样子。
+    assert "收尾那一行 PATCH)" in str(told.value)
 
 
 def test_the_arrow_points_at_the_one_that_is_not_closed() -> None:

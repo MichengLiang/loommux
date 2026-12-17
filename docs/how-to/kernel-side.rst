@@ -2,7 +2,7 @@
 
 ## 把一段文字原样当作一个值：heredoc
 
-补丁、脚本、要写进文件的内容，写 ``<<名字``，正文从下一行起，到单独一行的同一个名字为止。手感同 Ruby 的 heredoc：它是一个普通的 ``str``，
+补丁、脚本、要写进文件的内容，写 ``<<名字``，正文从下一行起，到收尾那一行为止：收尾写名字，跟一个右括号。手感同 Ruby 的 heredoc：它是一个普通的 ``str``，
 表达式里该写一个值的地方都能写，引号与反斜杠都不用转义。``<<名字`` 所在的那一行是一句写完的 Python，``<<名字`` 只占其中一个值的位置，
 正文与收尾跟在这一句下面，再往下接着写 Python：
 
@@ -10,14 +10,14 @@
 
    信 = <<TPL.replace("{名}", "小亮")
    你好，{名}
-   TPL
+   TPL)
    (project / "greet.py").write_text(<<PY)
    def hi(name):
        return f"你好 {name}\n"
-   PY
+   PY)
    done = shellwork.run(<<BASH, cwd=project)
    for f in *.py; do wc -l "$f"; done
-   BASH
+   BASH)
    done.ok
 
 名字自己起，挑一个正文里不会独占一行的。收尾顶格写，正文一字不动；写在 ``for``、``if`` 里时，收尾与开头那一行对齐，正文去掉同样的
