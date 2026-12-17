@@ -97,14 +97,14 @@ async def test_the_next_cell_says_which_one_was_never_read_and_brings_what_nobod
 
         # 下一格也没有人看：一格接一格带下去，各自写着是哪一格。
         await eight.submit("long too")
-        first = "↩ In [1] 跑完了，你还没看过：输出在 Outputs[1]。它那一页上还有这些话："
+        first = "↩ In [1] 跑完了，你还没看过：输出在 Out[1]。它那一页上还有这些话："
         missed = ["✉ 来自 小亮：走之后才到", "✉ 来自 kernel 8（改 store.py）：两格之间到的"]
         assert (await state(eight))["notices"] == [first, *missed]
         await puppet.hears(CellRunning("cell-2", 2))
         await eight.left("cell-2", 0)
         await _ran(puppet, 2, "error")
         await eight.submit("read")
-        second = "↩ In [2] 出错了，你还没看过：输出在 Outputs[2]。它那一页上还有这些话："
+        second = "↩ In [2] 出错了，你还没看过：输出在 Out[2]。它那一页上还有这些话："
         assert (await state(eight))["notices"] == [second, first, *missed]
         # 带来的照旧算在寄信的人名下，账与话仍一一对得上。
         with pytest.raises(LetterTooLongError):
@@ -169,13 +169,13 @@ async def test_an_interrupted_cell_is_brought_up_only_for_what_nobody_heard(monk
             await _ran(puppet, number, "error")
         await eight.submit("next")
         assert (await state(eight))["notices"] == [
-            "↩ In [2] 被中断了，你还没看过：输出在 Outputs[2]。它那一页上还有这些话：",
+            "↩ In [2] 被中断了，你还没看过：输出在 Out[2]。它那一页上还有这些话：",
             "✉ 来自 小亮：别跑了，用我这份",
         ]
 
 
 async def test_a_cell_the_kernel_aborted_unread_is_brought_up_by_its_ticket() -> None:
-    # 没有执行就没有格子号，也没有输出可回看：说票号，不指到 Outputs（:ref:`没看过就过去了的一格`）。
+    # 没有执行就没有格子号，也没有输出可回看：说票号，不指到 Out（:ref:`没看过就过去了的一格`）。
     async with mailed() as (puppet, eight, _person):
         await eight.submit("queued")
         await eight.left("cell-1", 0)

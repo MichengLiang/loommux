@@ -1,13 +1,14 @@
-"""kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
+"""kernel 里：把每一格的完整输出写进这一生的历史库，``Out`` 读它。
 
 作为 IPython 扩展加载（``--ext loommux.in_kernel.history``）。
 
 历史库是 IPython 自己的那一个（守护者用 ``--HistoryManager.hist_file`` 把它指到这个 kernel 的目录里）：输入由 IPython
 写进 ``history`` 表，这里把输出写进 ``output_history`` 表。``db_log_output`` 保持 False，IPython 不碰这张表，它只有这里
-一个写的人。一格的输出是一串分段，写成 JSON（:ref:`回看：Outputs`）。为什么是这个样子，见 :ref:`这一生的历史`。
+一个写的人。一格的输出是一串分段，写成 JSON（:ref:`回看：Out`）。为什么是这个样子，见 :ref:`这一生的历史`。
 
-``Outputs`` 在 kernel 里读这一生每一格的输出（:ref:`在 kernel 里读这一生的输出`）。它读的是记录器手上
+命名空间里的 ``Out``（:class:`Outputs` 的实例）在 kernel 里读这一生每一格的输出（:ref:`在 kernel 里读这一生的输出`）。它读的是记录器手上
 的东西：写下的在库里，正在跑与迟到还没拼上的在记录线程的手里，所以它与记录器住在一处，读也经记录线程的收件箱。
+``Out`` 原是 IPython 给值缓存 ``_oh`` 起的别名，没有一处按这个名字找它；开机时换成这里的对象，值缓存照旧在 ``_oh`` 与 ``_n``。
 
 输入由 IPython 的保存线程写，IPython 在每次 fork 之前停掉它、不写出缓存；这里在 fork 之前先写出（loommux#005，
 https://github.com/ipython/ipython/issues/15495，:ref:`这一生的历史`）。
@@ -23,7 +24,7 @@ import threading
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from loommux.contract import delivery, logs, segments
 from loommux.contract.events import CellFinished, CellOutput
@@ -69,14 +70,25 @@ class _Read:
     error: BaseException | None = None
 
 
+class Shown(str):
+    r"""一格看得见的输出：作为一格最后的表达式时照原文显示，不带引号、不把换行写成 ``\n``。
+
+    它是一份输出，不是一个值：带引号的显示是给值看的。切片、搜索、比较、当 ``str`` 传参都照常，``repr()`` 仍是标准的字面量。
+    """
+
+    def _repr_pretty_(self, printer: Any, cycle: bool) -> None:  # noqa: ANN401 - IPython 的 printer 不导出类型，协议只要求它有 text()
+        # displayhook 在 text/plain 后面自己补一个换行，一格的输出又多以换行结束：去掉末尾那一个，显示出来与那一格一字不差。
+        printer.text(self.removesuffix("\n"))
+
+
 class Outputs:
-    """这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)`` 是原样的一串分段，图在里面。
+    """这一生每一格的输出，命名空间里叫 ``Out``：``Out[3]`` 是第 3 格看得见的全部输出（打印的、展示的、表达式的结果、回溯），一个字符串；``Out.raw(3)`` 是原样的一串分段，图在里面。值在 ``_3``。
 
     ::
 
-        Outputs[12].splitlines()[-40:]                                   # 最后 40 行
-        [line for line in Outputs[12].splitlines() if "FAILED" in line]  # 找一个词
-        Outputs.raw(12)[3]                                               # 作为最后一个表达式：那张图再显示一次
+        Out[12].splitlines()[-40:]                                   # 最后 40 行
+        [line for line in Out[12].splitlines() if "FAILED" in line]  # 找一个词
+        Out.raw(12)[3]                                               # 作为最后一个表达式：那张图再显示一次
 
     醒来那一页说输出太长、换成了提示语时，就这样读；读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼（或那一格）
     第一行写 ``%%loommux --full-output``。
@@ -90,15 +102,15 @@ class Outputs:
         self._inbox = inbox
         self._history = history
 
-    def __getitem__(self, number: int) -> str:
-        return delivery.visible(segments.terminal(self._parts(number)))
+    def __getitem__(self, number: int) -> Shown:
+        return Shown(delivery.visible(segments.terminal(self._parts(number))))
 
     def raw(self, number: int) -> list[str | RichOutput]:
         """``In[number]`` 那一格原样的一串分段，照先后：字是 ``str``，带着程序写的转义码；图是 IPython 的 ``RichOutput``，带着展示交来的 bundle（``.data``），会显示自己：一眼里把它作为最后一个表达式，那张图就再显示一次。
 
         整格照先后再放一遍::
 
-            for p in Outputs.raw(12):
+            for p in Out.raw(12):
                 print(p, end="") if isinstance(p, str) else p.display()
 
         :raises KeyError: 这一生没有这一格进过历史（一眼、还没开始执行、属于上一生）。
@@ -109,7 +121,7 @@ class Outputs:
         return [piece if isinstance(piece, str) else RichOutput(piece["data"], {}) for piece in self._parts(number)]
 
     def _parts(self, number: int) -> list[segments.Segment]:
-        # bool 是 int 的子类；Outputs[True] 多半是写错了，不当成第 1 格。
+        # bool 是 int 的子类；Out[True] 多半是写错了，不当成第 1 格。
         if isinstance(number, bool) or not isinstance(number, int):
             raise TypeError(f"格子号是一个 int，收到 {type(number).__name__}")
         return cast("list[segments.Segment]", self._ask((self._history.session_number, number)))
@@ -131,11 +143,11 @@ class Outputs:
 
     def __repr__(self) -> str:
         numbers = self.numbers()
-        have = "还没有格子" if not numbers else f"有 {len(numbers)} 格：In[{numbers[0]}] 到 In[{numbers[-1]}]"
+        have = "还没有格子" if not numbers else f"有 {len(numbers)} 格：Out[{numbers[0]}] 到 Out[{numbers[-1]}]"
         return (
-            f"Outputs：这一生每一格的输出，{have}。\n"
-            "Outputs[n] 是 In[n] 看得见的全部输出（图处是占位符），Outputs.raw(n) 是原样的一串分段（字带转义码，图是 RichOutput）；"
-            "切片、搜索用 Python。"
+            f"Out：这一生每一格的输出，{have}。\n"
+            "Out[n] 是第 n 格看得见的全部输出（图处是占位符），Out.raw(n) 是原样的一串分段（字带转义码，图是 RichOutput）；"
+            "值在 _n；切片、搜索用 Python。"
         )
 
 
@@ -170,8 +182,9 @@ def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
     # IPython 导入 IPython.core.history 时登记了 fork 之前停保存线程的钩子；before 钩子按登记的逆序调用，这一个登记得晚，
     # 先跑：输入写下以后，IPython 再停线程。上游修好（https://github.com/ipython/ipython/issues/15495）就删掉它。
     native.before_fork(_write_inputs(history))
-    # %who 不列它：它属于 kernel，不是使用者的东西。
-    shell.push({"Outputs": Outputs(inbox, history)}, interactive=False)
+    # %who 不列它：它属于 kernel，不是使用者的东西。IPython 的 Out 只是值缓存 _oh 的别名（init_user_ns），displayhook、
+    # %reset -f out 与 %history -o 都经 _oh 与 output_hist，不按名字找它：换走这个别名，IPython 自己照常（:ref:`在 kernel 里读这一生的输出`）。
+    shell.push({"Out": Outputs(inbox, history)}, interactive=False)
 
 
 def _write_inputs(history: HistoryManager) -> Callable[[], None]:

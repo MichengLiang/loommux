@@ -18,7 +18,7 @@
      - 不交格子地看 kernel 里面，走子壳
    * - ``store_history=False`` 的执行不进 ``In``、不推进执行计数，最后一行的值照常作为 ``execute_result`` 交回。IPython 的 ``pre_run_cell``、``post_run_cell`` 照样触发，``info.store_history`` 是 False（实测）
      - 看一眼以 ``store_history=False`` 执行；挂在这两个事件上的环境凭 ``store_history`` 认出它不是一格（体征本来就这样认）
-   * - displayhook 显示一个值与记下它是分开的几步：``write_format_data`` 把它发出去；``update_user_ns`` 把它记成 ``_``、``_n`` 与 ``Out[n]``，``log_output`` 把它记进 ``%history -o`` 与 ``%notebook`` 读的那一份。``store_history=False`` 时后两步照做，``n`` 取执行计数减一，也就是上一格、或正在跑的那一格的号：``6*7`` 之后看一眼 ``'glance'``，``Out[1]``、``_1`` 与 ``%history -o 1`` 都成了 ``'glance'``（IPython 9.19.1，实测）
+   * - displayhook 显示一个值与记下它是分开的几步：``write_format_data`` 把它发出去；``update_user_ns`` 把它记成 ``_``、``_n`` 与值缓存 ``_oh[n]``，``log_output`` 把它记进 ``%history -o`` 与 ``%notebook`` 读的那一份。``store_history=False`` 时后两步照做，``n`` 取执行计数减一，也就是上一格、或正在跑的那一格的号：``6*7`` 之后看一眼 ``'glance'``，``_oh[1]``、``_1`` 与 ``%history -o 1`` 都成了 ``'glance'``（IPython 9.19.1，实测）
      - 一眼的值只显示，不记下
    * - ``update_user_ns`` 记着自己上次写下的 ``_``、``__``、``___``（displayhook 的同名属性与 ``user_ns_hidden``），与 ``user_ns`` 里的不是同一个对象时，当作使用者自己赋过 ``_``，从此不再更新（读源码）。只把 ``user_ns`` 换回一眼之前的样子，两边就对不上，此后的 ``_`` 一直停住（loommux#027，实测：空闲时看一眼就会）
      - 不在事后换回：记下的地方有三处，漏一处就对不上
@@ -56,7 +56,7 @@
 
 看一眼不留痕迹、只听自己的：不进 ``In``、不推进执行计数是 ``store_history=False`` 本身给的；剩下四处由 kernel 里补上：
 
-* displayhook 仍会把这一眼的值记成 ``_``、``_n`` 与 ``Out[n]``。kernel 开机时加载 ``loommux.in_kernel.underscore``：它包住
+* displayhook 仍会把这一眼的值记成 ``_``、``_n`` 与 ``_oh[n]``。kernel 开机时加载 ``loommux.in_kernel.underscore``：它包住
   displayhook 记下值的两步（``update_user_ns`` 与 ``log_output``），此刻这个线程上执行的不进历史，就不记。值照常显示。没有记下，就没有要
   换回的，前台与一眼怎样交错都一样：前台在自己的线程上照常记。线程上正在执行的是哪一种，由 ``pre_run_cell`` 压入、
   ``post_run_cell`` 弹出：一眼的代码里可以再调 ``run_cell``，里面那一次结束以后，外面的仍不进历史。使用者在一眼里自己写
@@ -87,7 +87,7 @@
 ## 边界
 
 * 一眼与前台一格在时间上交错时，IPython 在内存里收标准输出的那份捕获（给 ``%notebook`` 用）摘不掉，此后每次打印都
-  在前台那一格名下多存一份（:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）。这是 IPython 的缺陷（https://github.com/ipython/ipython/issues/15490），loommux 不在本地改它。
+  在前台那一格名下多存一份（:ref:`约束 <这一生的输出：历史与 Out::约束>`）。这是 IPython 的缺陷（https://github.com/ipython/ipython/issues/15490），loommux 不在本地改它。
 * 看一眼的用处在读的人拿回了控制权、那一格还在跑的时候。读的人把一眼与长格子交在同一条消息里时，宿主等那一格回来才执行这一眼
   （Claude Code 一个接一个地执行同一条消息里的调用），看到的已是事后。门上拦不住：这时到的一眼落在空闲的 kernel 上，与一格结束以后
   读的人想起来再看一眼没有分别。所以写进说明（:ref:`说明：一份正文，各扇门各自读`）。
@@ -100,7 +100,7 @@
 ## 考虑过、因何不取
 
 **一眼结束以后，把 ``_``、``__``、``___`` 换回一眼之前的样子。**换回之前要认出最后一次设 ``_`` 的是不是这一眼，免得盖掉恰好
-在这时结束的前台格子（loommux#008）；``user_ns_hidden``、displayhook 自己的三个属性、``_n`` 与 ``Out[n]`` 也都要换，漏了前两处
+在这时结束的前台格子（loommux#008）；``user_ns_hidden``、displayhook 自己的三个属性、``_n`` 与 ``_oh[n]`` 也都要换，漏了前两处
 就是 loommux#027。一开始就不记，这些都不必做。
 
 **在主壳上不交格子地看：``silent`` 执行、只带 ``user_expressions`` 的执行、``inspect_request``。**它们不进历史，

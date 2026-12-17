@@ -94,7 +94,7 @@ class Watch:
         sideband.send({"event": "remind", "name": self.name, "seconds": seconds})
 
     async def output(self) -> str:
-        """这个监视看得见的全部输出（打印的、展示的与不为 None 的返回值），一个字符串；与 ``Outputs[n]`` 同一条规则：图处是它的占位符。
+        """这个监视看得见的全部输出（打印的、展示的与不为 None 的返回值），一个字符串；与 ``Out[n]`` 同一条规则：图处是它的占位符。
 
         醒来那一页说它的输出已省略时，就这样读；读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼第一行写
         ``%%loommux --full-output``::

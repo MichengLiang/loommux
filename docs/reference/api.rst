@@ -124,7 +124,7 @@
 
 ## kernel 里
 
-开机时装进每个 kernel 的东西：命名空间里的 ``watches``、``Outputs`` 与 ``Kernels``，环境说话用的 ``notify`` 与 ``speaker``。
+开机时装进每个 kernel 的东西：命名空间里的 ``watches``、``Out`` 与 ``Kernels``，环境说话用的 ``notify`` 与 ``speaker``。
 
 .. autoclass:: loommux.in_kernel.watches.Watches()
    :members: start

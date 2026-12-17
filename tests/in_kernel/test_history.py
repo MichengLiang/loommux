@@ -1,6 +1,6 @@
 """kernel 里的记录器（``loommux.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
 
-设计见 :ref:`这一生的历史`、:ref:`回看：Outputs`。
+设计见 :ref:`这一生的历史`、:ref:`回看：Out`。
 
 起真实的守护者与 kernel；库用 IPython 的 ``HistoryAccessor`` 从外面读，与守护者以后读它的办法一样。
 """

@@ -350,7 +350,7 @@ async def act_6_busy_and_interrupt(train: ObjectHandle[Any]) -> None:
     try:
         await train.submit("1 + 1")
     except CommandUnavailableError as refused:
-        # 刚交进去的那一格可能还没开始：开始以后写 In [n]，之前写票号。
+        # 刚交进去的那一格可能还没开始：开始以后写 Out[n]，之前写票号。
         assert "还没跑完，跑完才能交下一格" in str(refused), refused
         tell(f"再交一格：{str(refused).split(': ', 1)[1]}")
     else:
@@ -384,10 +384,10 @@ async def act_7_slot_and_history(build: ObjectHandle[Any]) -> None:
     tell(f"一格打印 {rows * width:,} 字：整段在状态里，醒来的那一页超了 8,192 token，换成提示语")
     # 原文还在：紧接着在 kernel 里读它（读之前经记录器的收件箱放路标，上一格一定已经写下）。
     number = woke.state["cell"]["number"]
-    assert f"Outputs[{number}]" in repr(woke), repr(woke)
-    tail = await loommux.cell(build, f"print(*Outputs[{number}].splitlines()[-2:], sep='\\n')")
+    assert f"Out[{number}]" in repr(woke), repr(woke)
+    tail = await loommux.cell(build, f"print(*Out[{number}].splitlines()[-2:], sep='\\n')")
     assert tail.output == "".join(f"row {i:05d} {'.' * 40}\n" for i in (11998, 11999)), tail.output
-    tell(f"提示语指向 Outputs[{number}]：紧接着交一格读它的末尾两行，原文都在")
+    tell(f"提示语指向 Out[{number}]：紧接着交一格读它的末尾两行，原文都在")
     whole = await loommux.cell(build, "%%loommux --full-output\nfor i in range(12_000):\n    print('row', str(i).zfill(5), '.' * 40)")
     assert whole.state["cell"]["full_output"] and len(whole.output) == rows * width, whole.state["cell"]
     # 只数输出行：一格跑过一秒，旅程的秒表会在信封里说一句。
@@ -442,11 +442,11 @@ async def act_8_a_look(train: ObjectHandle[Any], work: str) -> None:
     assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
     assert seen.output.startswith("'epoch ") and seen.state["status"] == "busy", seen
     tell(f"train 正在执行 {ticket}（同步训练），看一眼 progress：{seen.output.strip()}，{took:.2f} s 回来；kernel 仍是 busy")
-    # 正在跑的那一格还没写进历史，记录器手上攒着它：看一眼读 Outputs，就是它此刻打到的地方。
+    # 正在跑的那一格还没写进历史，记录器手上攒着它：看一眼读 Out，就是它此刻打到的地方。
     number = running.state["cell"]["number"]
-    printed = await loommux.look(train, f"Outputs[{number}].splitlines()[-1]", timeout=5)
+    printed = await loommux.look(train, f"Out[{number}].splitlines()[-1]", timeout=5)
     assert printed.reason == "reached" and printed.output.startswith("'epoch "), printed
-    tell(f"看一眼读正在跑的 In[{number}]：Outputs[{number}] 的最后一行是 {printed.output.strip()}")
+    tell(f"看一眼读正在跑的 In[{number}]：Out[{number}] 的最后一行是 {printed.output.strip()}")
     entries = await browse(train)
     assert (entries[-1]["ticket"], entries[-1]["output"]) == (ticket, None), entries[-1]
     assert entries[-2]["output"] == ["'before the looks'\n"], entries[-2]
@@ -660,7 +660,7 @@ async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> N
     assert cell["status"] == "ok" and watch["status"] == "ok", woke
     # 这一格在 helper 跑完之前就结束了，train 的主壳随即空着；helper 那一页进了监视的输出。
     assert cell["finished"] < watch["finished"], (cell, watch)
-    assert re.match(r"In \[\d+\] · \d+(\.\d)? m?s:\nhi from helper\n", loommux.as_text(watch["output"])), watch["output"]
+    assert re.match(r"Out\[\d+\] · \d+(\.\d)? m?s:\nhi from helper\n", loommux.as_text(watch["output"])), watch["output"]
     page = repr(woke).splitlines()
     assert any(line.startswith("watch helper · ") for line in page) and "hi from helper" in page, repr(woke)
     tell("等 helper 登记成监视：这一格马上结束，交它的调用在外面等它；醒来那一页里套着 helper 醒来的那一页")
@@ -777,11 +777,11 @@ async def only_bash(address: str) -> None:
     with tempfile.TemporaryDirectory(prefix="loommux-story-gate-") as gates:
         door = Path(gates) / "done"
         code, page = await run("cell", shell, "--wait", "0.5", stdin=held_until(door) + "print('done')\n")
-        assert code == 0 and re.fullmatch(r"In \[1\] · \d+ ms · 还在跑 · 等满 0.5 s · 接着等用 wait", page.splitlines()[0]), page
+        assert code == 0 and re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 等满 0.5 s · 接着等用 wait", page.splitlines()[0]), page
         door.touch()
         code, page = await run("wait", shell, "--wait", "30", "--silence", "30")
     # 这个守护进程装着旅程的开机文件，秒表可能在那一页末尾的信封里说这一格跑了多久：只比这一格与它的输出。用时看门什么时候开。
-    assert code == 0 and re.fullmatch(r"In \[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]) and page.splitlines()[1] == "done", page
+    assert code == 0 and re.fullmatch(r"Out\[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]) and page.splitlines()[1] == "done", page
     code, history = await run("kernel", shell, "history")
     assert code == 0 and json.loads(history)["value"][0]["output"] == ["done\n"], history
     tell(

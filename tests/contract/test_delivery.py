@@ -67,9 +67,9 @@ def test_a_prompt_for_an_output_with_pictures_counts_them_and_says_where_they_ar
 
 def test_a_cell_prompt_gives_one_ready_action_per_situation_or_points_at_the_slot_without_a_number() -> None:
     assert delivery.omitted_cell("x", 7).splitlines()[1:] == [
-        "原文都在 Outputs[7] 里，不用重跑这一格。",
-        "如果这一次就要完整读：交一格，第一行写 %%loommux --full-output，下面 print(Outputs[7])。",
-        '如果不确定要不要全读：先交一格用 Python 找位置，例如 Outputs[7].splitlines()[-40:]、[l for l in Outputs[7].splitlines() if "Error" in l]，'
+        "原文都在 Out[7] 里，不用重跑这一格。",
+        "如果这一次就要完整读：交一格，第一行写 %%loommux --full-output，下面 print(Out[7])。",
+        '如果不确定要不要全读：先交一格用 Python 找位置，例如 Out[7].splitlines()[-40:]、[l for l in Out[7].splitlines() if "Error" in l]，'
         "再读需要的那一段。",
         "如果事先就知道要完整读：交格子时第一行写 %%loommux --full-output。",
     ]

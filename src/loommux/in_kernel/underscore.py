@@ -1,7 +1,7 @@
 """kernel 里：不进历史的执行（看一眼）只显示值，不记下它，作为 IPython 扩展加载（``--ext loommux.in_kernel.underscore``）。
 
 ``store_history=False`` 的执行不进 ``In``、不推进执行计数，displayhook 却照样记下最后一行的值：``update_user_ns`` 把它记成 ``_``、
-``_n`` 与 ``Out[n]``，``log_output`` 把它记进 ``%history -o`` 与 ``%notebook`` 读的那一份。``n`` 是执行计数减一，所以改的是上一格、
+``_n`` 与 ``_oh[n]``，``log_output`` 把它记进 ``%history -o`` 与 ``%notebook`` 读的那一份。``n`` 是执行计数减一，所以改的是上一格、
 或正在跑的那一格的。这里包住这两步：这个线程上正在执行的不进历史，就不记；显示是另一步，照常。
 
 不在事后换回：displayhook 记着自己上次写下的 ``_``，换回时漏了那本账，它就当作使用者自己赋过 ``_``，从此不再更新（loommux#027）；

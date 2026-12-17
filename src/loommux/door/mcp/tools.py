@@ -71,7 +71,7 @@ _OVERVIEW = """\
 开子 kernel 有两条路：``use(create=true, description="跑测试", parent=<默认那台的号>)`` 一次办成，默认随之换到它；在默认那台的
 格子里 ``await Kernels.create("跑测试", parent=Kernels.id)``，默认不动。
 
-进了格子就是 IPython：``cell`` 交进去的源码在那台 kernel 里跑，上面写在格子里的 Python 照样写：``watches``、``Outputs``、
+进了格子就是 IPython：``cell`` 交进去的源码在那台 kernel 里跑，上面写在格子里的 Python 照样写：``watches``、``Out``、
 ``display()``，以及开子 kernel、等它、往别的 kernel 交一格的 ``Kernels`` 与 ``loommux.cell``、``look``、``wait``（先
 ``import loommux``；句柄由 ``Kernels.get``、``Kernels.create`` 交回）。工具是从外面进门的路；进了门，正文里 Python 的写法都
 用得上。"""
@@ -87,7 +87,7 @@ _LOOK = """\
 **经 MCP。**格子头的几样，这里直接写成参数：``--wait`` 是 ``timeout``，``kernel``、``silence``、``full_output`` 同名。写在第一行也认，
 两处都写时以参数为准，只有 ``kernel`` 两处要指同一台。``kernel`` 不写时看会话的默认（``use`` 设的那台）。
 
-``source`` 也是 IPython 源码，在子壳里跑：查变量、反射、``Outputs[n]`` 照写。"""
+``source`` 也是 IPython 源码，在子壳里跑：查变量、反射、``Out[n]`` 照写。"""
 
 _WAIT = """\
 **经 MCP。**``watches``、``timeout``、``silence`` 与格子头的 ``--watch``、``--wait``、``--silence`` 同义；``kernel`` 不写时

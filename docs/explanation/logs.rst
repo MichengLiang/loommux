@@ -176,7 +176,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``page.omitted``
      - INFO
      - ``observer/page.py`` 判省略的那一处（``_delivered``）
-     - ticket、where（那一页上的坐标：``In [3]``、``look-2``、``watch train``）、看得见的字有多少 token。画页的地方不知道是哪台
+     - ticket、where（那一页上的坐标：``Out[3]``、``look-2``、``watch train``）、看得见的字有多少 token。画页的地方不知道是哪台
        kernel，同一进程里紧跟着的请求行有。各扇门各画一次，同一页在 IPython 里重显时也会再写，复盘按票号去重
    * - ``cell.submitted``、``look.submitted``
      - INFO

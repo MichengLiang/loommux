@@ -16,7 +16,8 @@ loommux：IPython 的 Agent 前端。
    一格的闹钟先响、你拿回了控制权，它还占着主壳，或者卡住了；这时还想查个变量、看看它走到哪、调试一下：看一眼（``look``），
    在 kernel 的子壳里执行一段，不进历史。与那一格交在同一条消息里不算瞄：一条消息里的调用全部回来你才读得到。
 往回翻旧输出
-   ``Outputs[n]`` 是这一生第 n 格的输出，切片、搜索都用 Python；``Outputs.raw(n)`` 是原样的一串，图在里面。
+   ``Out[n]`` 是这一生第 n 格看得见的全部输出（打印的、展示的、表达式的结果、回溯），切片、搜索都用 Python；``Out.raw(n)`` 是
+   原样的一串，图在里面；值在 ``_n``。
 屏幕只放得下这么多
    看得见的字超过 8,192 token 时，整格换成一段提示语，说清原文在哪、怎样一次读完；要整段，交的时候写 ``--full-output``。
 图画在眼前
@@ -58,14 +59,14 @@ Ctrl+C
 
 **醒来那一页。**一格一段，第一行是它的全部元信息：
 
-* ``In [3] · 1.2 s:``：跑完了，下面是输出，原样；出错时回溯就在里面。
-* ``In [4] · 10.0 s · 还在跑 · 等满 10 s · 接着等用 wait:``：到点的闹钟先响，下面是最后 5 行，那是进度，它可能还在慢慢往前走。
+* ``Out[3] · 1.2 s:``：跑完了，下面是输出，原样；出错时回溯就在里面。
+* ``Out[4] · 10.0 s · 还在跑 · 等满 10 s · 接着等用 wait:``：到点的闹钟先响，下面是最后 5 行，那是进度，它可能还在慢慢往前走。
   ``还在跑 · 35 s 没有新输出`` 是静默的闹钟先响，多半卡住了。秒数是这一次的闹钟，下一次调的就是它。
 * 看得见的字超过 8,192 token 时，整格换成一段提示语；原文一字不少地留在这一生的历史里。
 
 等的监视各一段，第一行是 ``watch <名字> · <耗时>``。
 
-细节在对象上：``watches?``、``Outputs?``、``help(Kernels)``；守护者那一侧的命令，``import loommux`` 以后
+细节在对象上：``watches?``、``Out?``、``help(Kernels)``；守护者那一侧的命令，``import loommux`` 以后
 ``help(loommux.Kernel)``、``help(loommux.Daemon)``。
 
 ## 操作指南
@@ -115,8 +116,8 @@ Ctrl+C
 不写闹钟时两个都是 10 秒，命令最多 10 秒就回来。闹钟定在 Bash 工具自己的超时以内：工具先到点，这一次调用就被结束，那一页
 也就丢了；没跑完就再 ``wait``。
 
-stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行是这一格的全部元信息：``In [1] · 47.3 s:`` 是跑完了，
-下面是它的输出，原样，出错时回溯就在里面；``In [1] · 10.0 s · 还在跑 · 等满 10 s · 接着等用 wait:`` 是到点的闹钟先响，下面是最后几行。
+stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同。第一行是这一格的全部元信息：``Out[1] · 47.3 s:`` 是跑完了，
+下面是它的输出，原样，出错时回溯就在里面；``Out[1] · 10.0 s · 还在跑 · 等满 10 s · 接着等用 wait:`` 是到点的闹钟先响，下面是最后几行。
 接着等不用带票号：
 
 .. code-block:: sh
@@ -191,8 +192,8 @@ Agent 在 Bash 工具里按住，要让按住随自己的会话结束。实测 C
 
 ### 读醒来那一页
 
-一格一段。第一行是它的全部元信息：``In [3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时回溯就在下面的
-输出里，输出太长被换成提示语时，错误才写在这一行（``In [3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着
+一格一段。第一行是它的全部元信息：``Out[3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时回溯就在下面的
+输出里，输出太长被换成提示语时，错误才写在这一行（``Out[3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着
 ``还在跑``，再说是哪个闹钟先响：到点写 ``等满 10 s``，它可能还在慢慢往前走；静默写 ``35 s 没有新输出``，
 多半是卡住了。秒数是这一次的闹钟，下一次调的就是它。末尾写着下一步 ``接着等用 wait``。没有执行、丢了、
 kernel 被回收，也写在这一行。
@@ -219,23 +220,23 @@ kernel 被回收，也写在这一行。
 
 ### 在 kernel 里读输出
 
-kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
+kernel 的命名空间里有 ``Out``，切片、搜索都用 Python：
 
 .. code-block:: python
 
-   Outputs[7].splitlines()[-40:]
-   [line for line in Outputs[7].splitlines() if "FAILED" in line]
+   Out[7].splitlines()[-40:]
+   [line for line in Out[7].splitlines() if "FAILED" in line]
 
 醒来那一页说输出已省略时就这样读。读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼（或那一格）第一行写
-``%%loommux --full-output``；前台正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。一个监视的输出不在 ``Outputs`` 里，
+``%%loommux --full-output``；前台正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。一个监视的输出不在 ``Out`` 里，
 读它是 ``await watches["名字"].output()``，规则相同。
 
-``Outputs[7]`` 是看得见的字，一张图在那里是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的 ``text/plain``）。图本身在
-``Outputs.raw(7)`` 里：那一格原样的一串，字是 ``str``（带着转义码），图是 IPython 的 ``RichOutput``，会显示自己：
+``Out[7]`` 是看得见的字，一张图在那里是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的 ``text/plain``）。图本身在
+``Out.raw(7)`` 里：那一格原样的一串，字是 ``str``（带着转义码），图是 IPython 的 ``RichOutput``，会显示自己：
 
 .. code-block:: python
 
-   parts = Outputs.raw(7)
+   parts = Out.raw(7)
    parts[3]                                        # 作为最后一个表达式：那张图再显示一次
    [p for p in parts if not isinstance(p, str)]    # 这一格的每张图
    for p in parts:                                 # 整格照先后再放一遍，字带着原来的颜色
@@ -397,13 +398,13 @@ kernel 的命名空间里有 ``watches``：
 
 .. py:class:: loommux.in_kernel.history.Outputs
 
-   这一生每一格的输出，往回翻用它：``Outputs[3]`` 是 ``In [3]`` 那一格看得见的全部输出，一个字符串；``Outputs.raw(3)`` 是原样的一串分段，图在里面。
+   这一生每一格的输出，命名空间里叫 ``Out``：``Out[3]`` 是第 3 格看得见的全部输出（打印的、展示的、表达式的结果、回溯），一个字符串；``Out.raw(3)`` 是原样的一串分段，图在里面。值在 ``_3``。
 
    ::
 
-       Outputs[12].splitlines()[-40:]                                   # 最后 40 行
-       [line for line in Outputs[12].splitlines() if "FAILED" in line]  # 找一个词
-       Outputs.raw(12)[3]                                               # 作为最后一个表达式：那张图再显示一次
+       Out[12].splitlines()[-40:]                                   # 最后 40 行
+       [line for line in Out[12].splitlines() if "FAILED" in line]  # 找一个词
+       Out.raw(12)[3]                                               # 作为最后一个表达式：那张图再显示一次
 
    醒来那一页说输出太长、换成了提示语时，就这样读；读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼（或那一格）
    第一行写 ``%%loommux --full-output``。

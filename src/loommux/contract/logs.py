@@ -80,7 +80,7 @@ CATALOG: dict[str, Event] = {
         Event("cell.request", INFO, "交一格", _REQUEST, _REQUEST_VALUES),
         Event("look.request", INFO, "看一眼", _REQUEST, _REQUEST_VALUES),
         Event("wait.request", INFO, "等", _REQUEST, _REQUEST_VALUES),
-        # where 是那一页上的坐标（In [3]、look-2、watch train）；画页的地方不知道是哪台 kernel，同一进程里紧跟着的请求行有。
+        # where 是那一页上的坐标（Out[3]、look-2、watch train）；画页的地方不知道是哪台 kernel，同一进程里紧跟着的请求行有。
         Event("page.omitted", INFO, "那一页省略了输出", ("kernel", "ticket", "where", "tokens")),
         Event("cell.submitted", INFO, "收到一格", ("kernel", "ticket", "door", "full_output", "lines")),
         Event("look.submitted", INFO, "收到一眼", ("kernel", "ticket", "door", "full_output", "lines")),

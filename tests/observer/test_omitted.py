@@ -43,8 +43,8 @@ async def test_a_cell_over_the_limit_is_read_whole_by_the_cell_its_prompt_gives(
         assert door == "交一格", page
         woke = await loommux.cell(build, code, timeout=30, silence=30)
         assert woke.output == WHOLE + "\n"
-        # 只读 Outputs[n]、不写格子头，交回的那一页又被换成提示语：两样要写在一起。
-        again = repr(await loommux.cell(build, "print(Outputs[1])", timeout=30, silence=30))
+        # 只读 Out[n]、不写格子头，交回的那一页又被换成提示语：两样要写在一起。
+        again = repr(await loommux.cell(build, "print(Out[1])", timeout=30, silence=30))
         assert "输出已省略" in again, again
 
 

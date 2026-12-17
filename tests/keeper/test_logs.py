@@ -80,7 +80,7 @@ async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: DaemonFact
     # 被拒的申请不占号：记下要放进哪一组与为什么，没有号。
     assert [fields for event, fields in events if event == "kernel.create_refused"] == [{"parent": "9", "reason": "no_parent"}]
     assert {key: first("kernel.launched")[key] for key in ("kernel", "launch")} == {"kernel": "1", "launch": 1}
-    assert first("page.omitted")["ticket"] == "cell-1" and first("page.omitted")["where"] == "In [1]"
+    assert first("page.omitted")["ticket"] == "cell-1" and first("page.omitted")["where"] == "Out[1]"
     assert [event for event, _ in events if event.startswith("presence.")] == ["presence.held", "presence.released"]
     assert first("kernel.died") == {"kernel": "1", "launch": 1, "code": -signal.SIGKILL}
     # 收尾：开着的那一台由监督收掉，守护者说开始与收完。

@@ -41,12 +41,12 @@
      - 分段的类型在 ``contract`` 里是朴素的 ``str | Display``；Hypermorph 的注解由 ``keeper/state.py`` 包在字符串那一支上
    * - IPython 现成的回看各缺一样：``Out[n]`` 只有表达式的值；``%%capture`` 要事先写，接住的文字与展示分在两处，先后丢了（实测：
        先打印、再 ``display`` 一张图、再打印，``stdout`` 是两行字，图单独在 ``outputs`` 里）；``history_manager.outputs`` 按先后存
-       类型与 bundle，在 ipykernel 里收不全（:ref:`约束 <这一生的输出：历史与 Outputs::约束>`）
-     - 回看一格由 ``Outputs`` 照先后交出分段，图段用 IPython 自己的 ``RichOutput``
+       类型与 bundle，在 ipykernel 里收不全（:ref:`约束 <这一生的输出：历史与 Out::约束>`）
+     - 回看一格由 ``Out`` 照先后交出分段，图段用 IPython 自己的 ``RichOutput``
    * - ``obj?``、``obj??`` 的说明由 IPython 的 ``show_in_pager`` 钩子交出；ipykernel 把它写成 ``execute_reply`` 的 ``payload``（``source`` 为
        ``page``），不经 IOPub，Jupyter 的前端放进 pager。loommux 的翻译器在 shell 通道上只读回复的状态，记录器只记 IOPub：实测
        ``watches?`` 交回空的一页，``help(Kernels)`` 照常（loommux#014）。终端里的 IPython 没有 pager 时把说明直接打印出来
-     - ``?`` 的说明在 kernel 里变成普通的输出流：不经守护者另读一份 payload，kernel 对象、这一生的历史与 ``Outputs`` 照常拿到同一串
+     - ``?`` 的说明在 kernel 里变成普通的输出流：不经守护者另读一份 payload，kernel 对象、这一生的历史与 ``Out`` 照常拿到同一串
    * - ipykernel 的 ``init_environment`` 在构造 shell 时改写 ``os.environ``：``FORCE_COLOR=1``、``CLICOLOR_FORCE=1``、``CLICOLOR=1``、
        ``TERM=xterm-color``、``PAGER=cat``、``GIT_PAGER=cat``，早于 ``--ext`` 的扩展与开机文件；``IPythonKernel.shell_class`` 不是可配置的
        特性，关不掉。kernel 里起的子进程都继承它们：经管道读输出时，uv、ruff、pytest、Node、tsc 与 Python 3.13 的回溯都带 ESC，去掉前三项
@@ -73,7 +73,7 @@
 
 分段的类型是 ``str | Display``：字就是 ``str``，``Display`` 是只有一项 ``data``（那个 bundle）的记录。并进一串的那一下（末段是字就
 接上，否则新起一段）、把一串派生成终端的原文、按模态归块与挑位图，这几条规则都在 ``contract`` 里各写一处：翻译器
-（``contract/translator.py``）、kernel 对象、kernel 里的记录器与 ``Outputs``、醒来那一页都照它们。守护者的读者与记录器用的仍是同一份
+（``contract/translator.py``）、kernel 对象、kernel 里的记录器与 ``Out``、醒来那一页都照它们。守护者的读者与记录器用的仍是同一份
 翻译，所以 kernel 对象上的 ``output``（以及 ``glance_output``、每个监视的 ``output``）与这一生历史库里那一格的输出仍是同一串。
 
 存的是原始数据，不翻译成任何一位读者的方言：不把图编成终端的转义序列，也不先挑一种表示。读的人有几种，挑法就有几种，
@@ -130,19 +130,19 @@ ipykernel 为 notebook 前端改写的六项是两个决定，理由不同，loo
 token 以内，这一格连字带图按先后整段交出；超了，整格换成提示语，图也在被换掉的那一格里。``--full-output`` 整格连图交出。没有另一份
 给图的上界：图不是噪声的来源，宿主有它自己的规矩。
 
-提示语照旧说清有多少、原文在哪、怎样一次读完；这一格有图时多说一句有几张图、怎样取回：一格指向 ``Outputs.raw(n)``（下一节），一眼
+提示语照旧说清有多少、原文在哪、怎样一次读完；这一格有图时多说一句有几张图、怎样取回：一格指向 ``Out.raw(n)``（下一节），一眼
 与监视不进历史，指向 kernel 对象上的原文与它们的 ``full_output``。
 
 还在跑的那一格照旧只给最后几行进度，读的是终端那一页，图处是占位符。
 
-### 回看：Outputs
+### 回看：Out
 
-``Outputs[n]`` 是 ``In[n]`` 那一格看得见的字：终端那一页的取法，图处是占位符，切片、搜索照旧是普通的 ``str``。``Outputs.raw(n)``
+``Out[n]`` 是 ``In[n]`` 那一格看得见的字：终端那一页的取法，图处是占位符，切片、搜索照旧是普通的 ``str``。``Out.raw(n)``
 交回原样的一串分段：字是 ``str``，带着转义码；图是 IPython 的 ``RichOutput``，它带着 bundle（``.data``），会显示自己：
 
 .. code-block:: python
 
-   parts = Outputs.raw(12)
+   parts = Out.raw(12)
    parts[3]                                        # 一眼里作为最后一个表达式：那张图再显示一次
    [p for p in parts if not isinstance(p, str)]    # 这一格的每张图
    for p in parts:                                 # 整格照先后再放一遍，字带着原来的颜色
@@ -154,7 +154,7 @@ token 以内，这一格连字带图按先后整段交出；超了，整格换�
 
 历史库里那一格的输出存这串分段的 JSON（``output_history`` 的 ``output``）；``NULL`` 仍说这一格还没写下，空的一串说它什么都没打印。
 记录器是这张表唯一的写者：结束以后迟到的输出，它从库里读回那一行，用 ``contract`` 里那一个并进的函数接上，再整行写回，不再靠
-SQL 的字符串拼接（:ref:`这一生的历史`）。``Outputs`` 交回“库里的接上手里还没写下的”也用同一个函数，接缝处不会出现两段相邻的字。
+SQL 的字符串拼接（:ref:`这一生的历史`）。``Out`` 交回“库里的接上手里还没写下的”也用同一个函数，接缝处不会出现两段相邻的字。
 
 ### 出错
 
@@ -197,7 +197,7 @@ SQL 的字符串拼接（:ref:`这一生的历史`）。``Outputs`` 交回“库
 
 **分段写成一个记录 ``{text, data}``，或带判别键的几种记录。**``contract`` 要不认识 Hypermorph，追加的注解就只能挂在 ``keeper`` 包在
 外面的那一层；记录的成员定义在 ``contract`` 里，追加的声明挂不上去（声明本身 Hypermorph 是兑现的，写在 ``NotRequired`` 里也一样，
-Hypermorph#155）。``str | Display`` 让字就是字，``Outputs.raw`` 交回的也是同一个形状。
+Hypermorph#155）。``str | Display`` 让字就是字，``Out.raw`` 交回的也是同一个形状。
 
 **终端那一页与块一样按块剥字。**一行进度以回车结尾、紧接着一张图时，整串剥一次是 ``<Figure …>`` 另起一行，按块剥会把占位符粘在进度
 那一行后面（实测）。终端那一页从终端的原文剥一次，与今天逐字相同。
@@ -218,7 +218,7 @@ Anthropic 没有。替读者转交一个它的宿主不认的字段，是借了�
 
 **照 ``%%capture`` 让写代码的人事先声明要接住哪一格。**事后补不上，接住的文字与图又分在两处；每一格本来就记在这一生的历史里。
 
-**守护者的翻译器读 ``execute_reply`` 里的 page payload，交进那一格的输出。**醒来那一页看得到，可这一生的历史与 ``Outputs`` 由 kernel
+**守护者的翻译器读 ``execute_reply`` 里的 page payload，交进那一格的输出。**醒来那一页看得到，可这一生的历史与 ``Out`` 由 kernel
 里的记录器写，它只记 IOPub：同一份说明一处有、一处没有。在 kernel 里把它变成输出流，存的仍是一串。
 
 **像 loommux 0.4 那样另设 ``NO_COLOR=1``、``PY_COLORS=0``。**那是反方向的强制：替程序决定了读的人不要颜色。``!cmd`` 在 pty 里本来

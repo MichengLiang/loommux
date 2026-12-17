@@ -73,10 +73,10 @@ async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_ke
         # 上面那次 wait 画了它跑完的样子，所以不提。这一次真的没有人回来看。
         await loommux.cell(build, source, timeout=0.3)
         await hypermorph.wait(build, loommux.is_idle, timeout=10, silence=10)
-        late = await loommux.cell(build, "Outputs[3]", timeout=30)
+        late = await loommux.cell(build, "Out[3]", timeout=30)
         lines = repr(late).splitlines()
         assert lines[lines.index("<notice>") + 1 :] == [
-            "↩ In [3] 跑完了，你还没看过：输出在 Outputs[3]。它那一页上还有这些话：",
+            "↩ In [3] 跑完了，你还没看过：输出在 Out[3]。它那一页上还有这些话：",
             "走开以后说的",
             "</notice>",
         ], repr(late)

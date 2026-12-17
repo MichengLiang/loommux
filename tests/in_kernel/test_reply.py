@@ -116,11 +116,11 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(
             build,
             "import hashlib\n"
             f"print(hashlib.sha256(In[{number}].rstrip().encode()).hexdigest() == {digest!r}, "
-            f"'KeyboardInterrupt' in Outputs[{number}], 'next' in Outputs[{number}])",
+            f"'KeyboardInterrupt' in Out[{number}], 'next' in Out[{number}])",
             timeout=30,
         )
         assert checked.output == "True True False\n", checked
-        # 守护者那边的历史也记下了补了回执的这一格：记录器认得补发的回执，与 Outputs、醒来那一页是同一份。
+        # 守护者那边的历史也记下了补了回执的这一格：记录器认得补发的回执，与 Out、醒来那一页是同一份。
         assert BEFORE_BODY in loommux.as_text(await recorded(build, number))
 
         # 正文之后：代码跑完了，回执还没发。输出照在，结局是这一句中断。

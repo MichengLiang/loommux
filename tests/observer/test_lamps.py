@@ -38,7 +38,7 @@ EPOCHS = "".join(f"epoch {i}\n" for i in range(9))
 def test_a_watch_past_its_time_lights_on_every_page_until_someone_handles_it() -> None:
     pending = watch(ticket="cell-1", output=EPOCHS) | {"kind": "plain", "remind": T0, "started": T0}
     assert page(andon(train=pending), 30, ticket="cell-2") == [
-        "In [2]",
+        "Out[2]",
         "<notice>",
         "⏰ watch train · 30.0 s · 待处理:",
         *(f"epoch {i}" for i in range(4, 9)),
@@ -52,22 +52,22 @@ def test_a_watch_past_its_time_lights_on_every_page_until_someone_handles_it() -
 
 def test_a_watch_does_not_light_before_its_time_nor_where_it_is_already_drawn_nor_on_the_page_of_its_cell() -> None:
     later = watch(ticket="cell-1", output=EPOCHS) | {"kind": "appointment", "remind": T0 + timedelta(seconds=90), "started": T0}
-    assert page(andon(later=later), 30, ticket="cell-2") == ["In [2]"]
+    assert page(andon(later=later), 30, ticket="cell-2") == ["Out[2]"]
     due = later | {"remind": T0}
     # 点名等它的那一页本来就画它；登记它的那一格的那一页刚把它交出去。
     assert "⏰" not in "\n".join(page(andon(later=due), 30, watches=("later",)))
-    assert page(andon(1, later=due), 30, ticket="cell-1") == ["In [1]"]
+    assert page(andon(1, later=due), 30, ticket="cell-1") == ["Out[1]"]
     # 服务不会成为待处理，已经结束的也不会：它的结局由信来说。
-    assert page(andon(web=due | {"kind": "service"}), 30, ticket="cell-2") == ["In [2]"]
-    assert page(andon(done=due | {"status": "cancelled"}), 30, ticket="cell-2") == ["In [2]"]
+    assert page(andon(web=due | {"kind": "service"}), 30, ticket="cell-2") == ["Out[2]"]
+    assert page(andon(done=due | {"status": "cancelled"}), 30, ticket="cell-2") == ["Out[2]"]
 
 
 def test_a_watch_lights_from_the_very_moment_it_was_kept_for_and_each_one_has_its_own_lamp() -> None:
     due = watch(ticket="cell-1") | {"kind": "appointment", "remind": T0 + timedelta(seconds=30), "started": T0}
     state = andon(a=due, b=due)
-    assert page(state, 29.9, ticket="cell-2") == ["In [2]"]
+    assert page(state, 29.9, ticket="cell-2") == ["Out[2]"]
     assert page(state, 30, ticket="cell-2") == [
-        "In [2]",
+        "Out[2]",
         "<notice>",
         "⏰ watch a · 30.0 s · 待处理",
         "⏰ watch b · 30.0 s · 待处理",
@@ -78,10 +78,10 @@ def test_a_watch_lights_from_the_very_moment_it_was_kept_for_and_each_one_has_it
 def test_a_watch_does_not_light_on_the_page_of_the_cell_that_moved_it_nor_once_its_cancel_was_asked_for() -> None:
     # 那一格刚把它交代过：改约它的那一页不亮，下一页照常亮；取消从请求那一刻起就算处理过（2026-12-03 走一遍实测）。
     due = watch(ticket="cell-1", output=EPOCHS) | {"kind": "appointment", "remind": T0, "started": T0, "reminded_by": "cell-2"}
-    assert page(andon(train=due), 30, ticket="cell-2") == ["In [2]"]
+    assert page(andon(train=due), 30, ticket="cell-2") == ["Out[2]"]
     assert "⏰ watch train" in "\n".join(page(andon(3, train=due), 30, ticket="cell-3"))
     asked = due | {"reminded_by": None, "cancelling": True}
-    assert page(andon(3, train=asked), 30, ticket="cell-3") == ["In [3]"]
+    assert page(andon(3, train=asked), 30, ticket="cell-3") == ["Out[3]"]
 
 
 def test_a_watch_that_ended_by_itself_is_delivered_once_as_a_letter_on_the_page_of_its_cell() -> None:
@@ -94,7 +94,7 @@ def test_a_watch_that_ended_by_itself_is_delivered_once_as_a_letter_on_the_page_
     )
     state["notices"] = ["· 体征｜平静"]
     assert page(state, 80, ticket="cell-2") == [
-        "In [2]",
+        "Out[2]",
         "<notice>",
         "· 体征｜平静",
         "📬 watch check · 70.0 s:",
@@ -216,8 +216,8 @@ def test_every_twentieth_cell_lists_the_services_still_running() -> None:
         "· 服务｜watch web 跑了 7200.0 s · watch api 跑了 6600.0 s",
         "</notice>",
     ]
-    assert page(andon(19, **services), 7200, ticket="cell-19") == ["In [19]"]
+    assert page(andon(19, **services), 7200, ticket="cell-19") == ["Out[19]"]
     # 别的监视夹在中间不挡住后面的服务；没有在跑的服务时不写这一行。
     mixed = {"w": watch(ticket="cell-20"), "web": services["web"]}
     assert "· 服务｜watch web 跑了 7200.0 s" in page(andon(20, **mixed), 7200, ticket="cell-20")
-    assert page(andon(20, dead=services["dead"]), 7200, ticket="cell-20") == ["In [20]"]
+    assert page(andon(20, dead=services["dead"]), 7200, ticket="cell-20") == ["Out[20]"]

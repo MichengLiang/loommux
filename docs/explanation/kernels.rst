@@ -96,7 +96,7 @@ kernel 作为客户端去用守护者。
 
 .. code-block:: text
 
-   In [5] · 3 ms:
+   Out[5] · 3 ms:
    42
    <notice>
    ✉ 来自 kernel 8（改 store.py）：store.py 改完了，重启一下再用
@@ -140,7 +140,7 @@ kernel 上，要么在 WSL 里白挂约 127 秒。``Kernels`` 与 kernel 里起�
 
 **入口叫 ``loommux``、``kernels``、``client`` 或 ``daemon``。**叫 ``loommux``，一格 ``import loommux`` 就把它
 换成模块；``kernels``、``client`` 太常见，与不叫 ``outputs`` 同一个理由；``daemon`` 已经是托管守护者的那个应用
-（``loommux.daemon``），同一个词说两样东西。``Kernels`` 与 ``In``、``Out``、``Outputs`` 一族：命名空间给的、大写开头的容器。
+（``loommux.daemon``），同一个词说两样东西。``Kernels`` 与 ``In``、``Out`` 一族：命名空间给的、大写开头的容器。
 
 **一封信附上怎样回。**002 的原型每封信末尾带一句 ``回信：await letters[3].reply("…")``。怎样回对每封信都一样，写进说明（:ref:`和别的 kernel 前面的人说话`），开场读一次；
 信里只写这一封才有的：谁、在做什么、什么事。
@@ -151,7 +151,7 @@ kernel 上，要么在 WSL 里白挂约 127 秒。``Kernels`` 与 kernel 里起�
 便条，后一种当场照办（002）。那是两个动作，不是一个动作的两档。后一种要认得具体是哪一家客户端，写在那一家的适配器里。
 
 **放进开机文件。**开机文件是托管的人给 kernel 挑的环境（体征这样的工具）；``Kernels`` 是 loommux 自己的一部分，与
-监视登记处、``Outputs`` 一样作为扩展加载。
+监视登记处、``Out`` 一样作为扩展加载。
 
 **守护者在 Jupyter 的通道上（旁路消息）回答 kernel 的请求。**那要在 iopub 上再造一套请求、回答与观察；Hypermorph 的协议
 与句柄已经是这一套。

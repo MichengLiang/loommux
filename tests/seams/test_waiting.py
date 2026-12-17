@@ -25,7 +25,7 @@ async def test_wait_on_a_kernel_with_nothing_running_wakes_at_once() -> None:
         with anyio.fail_after(5):
             woke = await waiting.wait(handle, timeout=60, silence=60)
     assert woke.reason == "reached"
-    assert repr(woke).splitlines()[0] == "In [1]"
+    assert repr(woke).splitlines()[0] == "Out[1]"
 
 
 async def test_wait_on_a_kernel_waits_for_the_cell_on_the_main_shell() -> None:
@@ -47,7 +47,7 @@ async def test_wait_on_a_kernel_still_running_comes_back_with_the_alarm() -> Non
         await puppet.hears(CellRunning(ticket, 1))
         woke = await waiting.wait(handle, timeout=0.3, silence=60)
     assert woke.reason == "timeout"
-    assert repr(woke).splitlines()[0] == "In [1] · 还在跑 · 等满 0.3 s · 接着等用 wait"
+    assert repr(woke).splitlines()[0] == "Out[1] · 还在跑 · 等满 0.3 s · 接着等用 wait"
 
 
 async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:

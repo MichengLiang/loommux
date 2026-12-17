@@ -138,7 +138,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
             f"工作目录  {tmp_path}",
         ], said
         refused, page = await _call(session, "cell", source="print(1)")
-        assert not refused and re.fullmatch(r"In \[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]) and page.splitlines()[1:] == ["1"], (
+        assert not refused and re.fullmatch(r"Out\[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]) and page.splitlines()[1:] == ["1"], (
             page
         )
         refused, page = await _call(session, "look", source="1 + 1")
@@ -156,8 +156,8 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         (notice,) = await _blocks(session, "cell", source=_PICTURE + "\nprint('row\\n' * 9000)")
         assert notice.type == "text" and "1 张图" in notice.text, notice
         # 看一眼把旧格子里的那张图作为最后一个表达式，它作为图片块再交回一次。
-        number = int(re.match(r"In \[(\d+)\]", text.text)[1])  # pyright: ignore[reportOptionalSubscript]
-        blocks = await _blocks(session, "look", source=f"Outputs.raw({number})[1]")
+        number = int(re.match(r"Out\[(\d+)\]", text.text)[1])  # pyright: ignore[reportOptionalSubscript]
+        blocks = await _blocks(session, "look", source=f"Out.raw({number})[1]")
         assert [block.type for block in blocks] == ["text", "image"] and blocks[1].data == picture.data, blocks
 
         # 接上一台 %cd 过的：开场白说此刻在哪，以及重启回到哪里。没能启动的一台没有版本那一行。
@@ -203,7 +203,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         refused, page = await _call(session, "cell", source="%%loommux --kernel 1\nprint(In[1])")
         assert not refused and page.splitlines()[1:] == ["print(1)"], page
         refused, page = await _call(session, "cell", source="print('kid')")
-        assert not refused and re.match(r"In \[1\]", page) and page.splitlines()[1:] == ["kid"], page
+        assert not refused and re.match(r"Out\[1\]", page) and page.splitlines()[1:] == ["kid"], page
 
         # 问一句此刻的默认：与换到它时同一段，守护者别的 kernel 不在里面。
         refused, said = await _call(session, "use")
@@ -267,9 +267,9 @@ async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, dae
 
         # 往子 kernel 交一格不换默认；格子头指同一台照常，指另一台就拒，什么都没交。
         refused, page = await _call(session, "cell", source="print('kid')", kernel="1/1")
-        assert not refused and page.startswith("In [1]"), page
+        assert not refused and page.startswith("Out[1]"), page
         refused, page = await _call(session, "cell", source="%%loommux --kernel 1/1 --silence 5\nprint('same')", kernel="1/1", timeout=5)
-        assert not refused and page.startswith("In [2]"), page
+        assert not refused and page.startswith("Out[2]"), page
         for tool, what in (("cell", "这一格"), ("look", "这一眼")):
             assert await _call(session, tool, source="%%loommux --kernel 1\n1", kernel="1/1") == (
                 True,
@@ -278,7 +278,7 @@ async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, dae
         # 闹钟两处都写：听参数的，等到了跑完。
         both = "%%loommux --wait 0.1\nimport time; time.sleep(1); print('waited')"
         refused, page = await _call(session, "cell", source=both, kernel="1/1", timeout=20)
-        assert not refused and page.startswith("In [3]") and page.splitlines()[-1] == "waited", page
+        assert not refused and page.startswith("Out[3]") and page.splitlines()[-1] == "waited", page
         refused, said = await _call(session, "use")
         assert not refused and said.startswith("默认 1：main"), said
 

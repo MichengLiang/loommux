@@ -282,7 +282,7 @@ def test_a_cell_from_stdin_and_a_glance(daemon_url: str, run: Run) -> None:
     code, out, err = run("--url", daemon_url, "cell", kernel, stdin="for i in range(3):\n    print(i * 21)\n")
     assert code == 0, err
     lines = out.splitlines()
-    assert re.fullmatch(took("In [1]") + ":", lines[0]) and lines[1:] == ["0", "21", "42"], out
+    assert re.fullmatch(took("Out[1]") + ":", lines[0]) and lines[1:] == ["0", "21", "42"], out
     code, out, err = run("--url", daemon_url, "look", kernel, "--source", "40 + 2")
     assert code == 0 and re.fullmatch(took("看一眼") + ":", out.splitlines()[0]), (out, err)
     assert out.splitlines()[1:] == ["42"], out
@@ -294,12 +294,12 @@ def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run: Ru
     held = gate("loop")
     code, out, _ = run("--url", daemon_url, "cell", kernel, "--wait", "0.5", "--source", held.holds + "print('done')")
     # 闹钟先响也是一页：以 0 退出，第一行说为什么醒。
-    assert code == 0 and re.fullmatch(took("In [1]", "还在跑 · 等满 0.5 s · 接着等用 wait"), out.splitlines()[0]), out
+    assert code == 0 and re.fullmatch(took("Out[1]", "还在跑 · 等满 0.5 s · 接着等用 wait"), out.splitlines()[0]), out
     code, out, err = run("--url", daemon_url, "cell", kernel, "--source", "1")
     assert code == 1 and out == "" and "In [1] 还没跑完" in err, (code, out, err)
     held.open()
     code, out, _ = run("--url", daemon_url, "wait", kernel, "--wait", "30", "--silence", "30")
-    assert code == 0 and re.fullmatch(took("In [1]") + ":", out.splitlines()[0]), out
+    assert code == 0 and re.fullmatch(took("Out[1]") + ":", out.splitlines()[0]), out
     assert out.splitlines()[1:] == ["done"], out
 
     source = "import anyio\nasync def run():\n    await anyio.sleep(1)\n    print('3 passed')\nwatches.start('test', run())"

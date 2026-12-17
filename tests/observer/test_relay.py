@@ -138,7 +138,7 @@ async def test_movement_deep_inside_reaches_the_outermost_cell_without_a_word_on
 
         held.open()
         assert (await loommux.wait(a, timeout=40, silence=40)).output == ""
-        told = await loommux.cell(a, "print(repr(Outputs[1]), Outputs.raw(1), r.reason)")
+        told = await loommux.cell(a, "print(repr(Out[1]), Out.raw(1), r.reason)")
         assert told.output == "'' [] reached\n", repr(told)
         assert "tick" in (await c.snapshot())["output"][0] and (await b.snapshot())["output"] == []
 

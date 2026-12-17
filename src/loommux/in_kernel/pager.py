@@ -3,7 +3,7 @@
 IPython 经 ``show_in_pager`` 钩子交出说明；ipykernel 以优先级 99 装的那一个把它写成 ``execute_reply`` 的 page payload，不经 IOPub，
 Jupyter 的前端放进 pager。loommux 的读者只读 IOPub 上的输出，这份说明就哪里都不在（loommux#014）。这里以更靠前的优先级装一个
 直接打印的钩子，像终端里没有 pager 的 IPython：说明成了标准输出上的字，归它所在的那一格或那一眼，kernel 对象、这一生的历史与
-``Outputs`` 照常拿到同一串（:ref:`存：一串分段`）。不分页、不等回答：读的一方没有键盘。
+``Out`` 照常拿到同一串（:ref:`存：一串分段`）。不分页、不等回答：读的一方没有键盘。
 """
 
 from __future__ import annotations

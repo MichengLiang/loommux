@@ -62,7 +62,7 @@
 
 ``names.py`` [T]
    :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，kernel 的号与一格的坐标的写法。
-   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, cell_coordinate, parent_of, root_of, within
+   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, output_coordinate, input_coordinate, parent_of, root_of, within
    :R: → ``-``
    :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, kernel.py, process.py, selection.py, supervision.py, page.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py
    :S: ``-``
@@ -270,8 +270,8 @@
    :S: ``-``
 
 ``history.py`` [M]
-   :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Outputs`` 读它。
-   :A: READ_SECONDS, Outputs, load_ipython_extension
+   :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Out`` 读它。
+   :A: READ_SECONDS, Shown, Outputs, load_ipython_extension
    :R: → delivery.py, contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py, platforms/in_kernel.py
    :R: ← ``-``
    :S: ``-``
@@ -790,8 +790,8 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_outputs.py`` [T]
-   :F: ``Outputs``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
+``test_outputs.py`` [S]
+   :F: ``Out``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
    :A: ``-``
    :R: → loommux/
    :R: ← ``-``

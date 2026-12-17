@@ -40,7 +40,7 @@ def test_every_output_turned_into_a_prompt_is_logged_with_where_whose_and_how_lo
     with caplog.at_level(logging.INFO):
         repr(Wakeup("reached", state, ticket="cell-1", watches=("test",)))
     assert [(record.event, record.fields) for record in caplog.records] == [  # pyright: ignore[reportAttributeAccessIssue]
-        ("page.omitted", {"ticket": "cell-1", "where": where, "tokens": delivery.tokens(ROWS)}) for where in ("In [3]", "watch test")
+        ("page.omitted", {"ticket": "cell-1", "where": where, "tokens": delivery.tokens(ROWS)}) for where in ("Out[3]", "watch test")
     ]
 
 
@@ -49,7 +49,7 @@ def test_a_page_drawn_again_says_whether_it_was_omitted_and_logs_nothing(caplog:
     with caplog.at_level(logging.INFO):
         pages = [redrawn(timed("running", started=0) | {"output": ["a\n"]}, T0 + timedelta(seconds=7))]
         pages.append(redrawn(timed("ok") | {"output": [ROWS]}, T0))
-    assert pages == [(["In [3] · 7.0 s · 还在跑 · 接着等用 wait:\na"], False), (["In [3]:\n" + delivery.omitted_cell(ROWS, 3)], True)]
+    assert pages == [(["Out[3] · 7.0 s · 还在跑 · 接着等用 wait:\na"], False), (["Out[3]:\n" + delivery.omitted_cell(ROWS, 3)], True)]
     assert caplog.records == []
 
 
@@ -136,7 +136,7 @@ def test_a_look_still_running_does_not_point_at_wait_which_cannot_wait_for_it() 
 def test_a_wakeup_shows_the_cell_number_once_the_kernel_gave_one() -> None:
     state = kernel_state()
     state["cell"]["number"] = 3
-    assert repr(Wakeup("timeout", state)).splitlines()[0] == "In [3] · 还在跑 · 接着等用 wait:"
+    assert repr(Wakeup("timeout", state)).splitlines()[0] == "Out[3] · 还在跑 · 接着等用 wait:"
 
 
 def test_a_wakeup_puts_every_notice_in_an_envelope_after_the_output() -> None:
@@ -171,7 +171,7 @@ def test_a_finished_cell_over_the_limit_is_delivered_as_a_prompt_while_its_outpu
     woke = Wakeup("reached", state)
     # 输出换成提示语时回溯看不见，错误写在第一行，不随着省略。原文不动。
     assert repr(woke).splitlines() == [
-        "In [4] · ZeroDivisionError: division by zero:",
+        "Out[4] · ZeroDivisionError: division by zero:",
         "输出已省略：3,000 行，18,000 字，17.58 KiB；超过 8,192 token 的上限。",
         *delivery.omitted_cell(ROWS, 4).splitlines()[1:],
     ]
@@ -183,7 +183,7 @@ def test_a_failed_cell_shown_whole_leaves_the_error_to_its_traceback() -> None:
     traceback = "Traceback (most recent call last)\n  ...\nZeroDivisionError: division by zero\n"
     state |= {"output": [traceback], "cell": state["cell"] | {"number": 4, "error": "ZeroDivisionError: division by zero"}}
     # 回溯的最后一行就是那句错误，第一行不写第二遍。
-    assert repr(Wakeup("reached", state)).splitlines() == ["In [4]:", *traceback.splitlines()]
+    assert repr(Wakeup("reached", state)).splitlines() == ["Out[4]:", *traceback.splitlines()]
 
 
 def test_a_cell_submitted_with_full_output_is_delivered_whole_over_the_limit() -> None:
@@ -195,7 +195,7 @@ def test_a_failed_cell_delivered_whole_by_request_leaves_the_error_to_its_traceb
     # 说了 --full-output 的一格再长也整段交出，回溯看得见，第一行就不写第二遍。
     state = kernel_state(cell_status="error", full_output=True)
     state |= {"output": [ROWS], "cell": state["cell"] | {"number": 4, "error": "ZeroDivisionError: division by zero"}}
-    assert repr(Wakeup("reached", state)).splitlines()[0] == "In [4]:"
+    assert repr(Wakeup("reached", state)).splitlines()[0] == "Out[4]:"
 
 
 def test_a_running_cell_over_the_limit_still_shows_its_last_lines() -> None:
@@ -273,16 +273,16 @@ def test_a_page_overtaken_by_a_later_cell_draws_its_own_cell_from_the_history() 
     woke = Wakeup("reached", state, ticket="cell-7", entry=recalled(["mine\n"]))
     assert woke.output == "mine\n"
     # 状态里的环境的话属于后来那一格，不画。
-    assert repr(woke).splitlines() == ["In [3] · 2.0 s · 之后 cell-8 已交进来:", "mine"]
+    assert repr(woke).splitlines() == ["Out[3] · 2.0 s · 之后 cell-8 已交进来:", "mine"]
     state["cell"]["number"] = 4
-    assert repr(woke).splitlines()[0] == "In [3] · 2.0 s · 之后 In [4] 已交进来:"
+    assert repr(woke).splitlines()[0] == "Out[3] · 2.0 s · 之后 In [4] 已交进来:"
 
 
 def test_a_recalled_cell_is_delivered_as_its_submitter_said() -> None:
     # 槽位上的 full_output 是后来那一格的；取回的那一格照交它时说的交付。
     state = kernel_state(ticket="cell-8", full_output=True)
     limited = repr(Wakeup("reached", state, ticket="cell-7", entry=recalled([ROWS]))).splitlines()
-    assert limited[1].startswith("输出已省略：3,000 行") and "Outputs[3]" in limited[2]
+    assert limited[1].startswith("输出已省略：3,000 行") and "Out[3]" in limited[2]
     whole = repr(Wakeup("reached", state, ticket="cell-7", entry=recalled([ROWS], full_output=True))).splitlines()
     assert whole[1:] == ["row 1"] * 3000
 
@@ -292,14 +292,14 @@ def test_a_recalled_cell_says_how_it_went_and_what_it_was_told() -> None:
     state = kernel_state(ticket="cell-8")
     entry = recalled([ROWS], status="error", error="ZeroDivisionError: division by zero", notices=["内存紧"])
     page = repr(Wakeup("reached", state, ticket="cell-7", entry=entry)).splitlines()
-    assert page[0] == "In [3] · 2.0 s · ZeroDivisionError: division by zero · 之后 cell-8 已交进来:"
+    assert page[0] == "Out[3] · 2.0 s · ZeroDivisionError: division by zero · 之后 cell-8 已交进来:"
     assert page[-3:] == ["<notice>", "内存紧", "</notice>"]
 
 
 def test_a_page_overtaken_says_when_the_output_is_not_written_yet_or_gone() -> None:
     state = kernel_state(ticket="cell-8")
     assert repr(Wakeup("reached", state, ticket="cell-7", entry=recalled(None))).splitlines() == [
-        "In [3] · 2.0 s · 输出还没写进历史 · 之后 cell-8 已交进来"
+        "Out[3] · 2.0 s · 输出还没写进历史 · 之后 cell-8 已交进来"
     ]
     assert repr(Wakeup("reached", state, ticket="cell-7")).splitlines() == ["cell-7 · 已被 cell-8 覆盖，不在这一生的历史里，取不回"]
 
@@ -320,21 +320,21 @@ def timed(cell_status: str, **times: float) -> dict[str, Any]:
 
 def test_the_first_line_carries_how_long_it_took() -> None:
     # 写法同 loommux 0.4：不到一秒写毫秒，一秒以上一位小数的秒，不换算成分钟。
-    assert repr(Wakeup("reached", timed("ok", started=0, finished=1.234))).splitlines()[0] == "In [3] · 1.2 s:"
-    assert repr(Wakeup("reached", timed("ok", started=0, finished=0.012))).splitlines()[0] == "In [3] · 12 ms:"
-    assert repr(Wakeup("reached", timed("ok", started=0, finished=600))).splitlines()[0] == "In [3] · 600.0 s:"
+    assert repr(Wakeup("reached", timed("ok", started=0, finished=1.234))).splitlines()[0] == "Out[3] · 1.2 s:"
+    assert repr(Wakeup("reached", timed("ok", started=0, finished=0.012))).splitlines()[0] == "Out[3] · 12 ms:"
+    assert repr(Wakeup("reached", timed("ok", started=0, finished=600))).splitlines()[0] == "Out[3] · 600.0 s:"
     # 还在跑的从醒来那一刻算：这一页画的是醒来时的样子。
     running = Wakeup("quiet", timed("running", started=0), timeout=60, silence=35, at=T0 + timedelta(seconds=47.3))
-    assert repr(running).splitlines()[0] == "In [3] · 47.3 s · 还在跑 · 35 s 没有新输出 · 接着等用 wait:"
+    assert repr(running).splitlines()[0] == "Out[3] · 47.3 s · 还在跑 · 35 s 没有新输出 · 接着等用 wait:"
     # 隔着 HTTP 的快照里，时刻是 ISO 8601 的文字。
     remote = timed("ok")
     remote["cell"] |= {"started": T0.isoformat(), "finished": (T0 + timedelta(seconds=2)).isoformat()}
-    assert repr(Wakeup("reached", remote)).splitlines()[0] == "In [3] · 2.0 s:"
+    assert repr(Wakeup("reached", remote)).splitlines()[0] == "Out[3] · 2.0 s:"
 
 
 @pytest.mark.parametrize(("seconds", "written"), [(0.999, "999 ms"), (0.9996, "1.0 s"), (1.0, "1.0 s")])
 def test_milliseconds_are_written_until_they_round_to_a_whole_second(seconds: float, written: str) -> None:
-    assert repr(Wakeup("reached", timed("ok", started=0, finished=seconds))).splitlines()[0] == f"In [3] · {written}:"
+    assert repr(Wakeup("reached", timed("ok", started=0, finished=seconds))).splitlines()[0] == f"Out[3] · {written}:"
 
 
 def test_a_cell_that_did_not_run_says_why_under_its_ticket() -> None:
@@ -344,22 +344,22 @@ def test_a_cell_that_did_not_run_says_why_under_its_ticket() -> None:
 
 def test_a_lost_cell_says_why() -> None:
     dead = timed("lost") | {"status": "dead", "error": "进程自己退出了，退出码 3"}
-    assert repr(Wakeup("reached", dead)).splitlines() == ["In [3] · 丢了：进程自己退出了，退出码 3:", "a", "b"]
-    assert repr(Wakeup("reached", timed("lost") | {"status": "idle"})).splitlines()[0] == "In [3] · 丢了：kernel 重启了:"
+    assert repr(Wakeup("reached", dead)).splitlines() == ["Out[3] · 丢了：进程自己退出了，退出码 3:", "a", "b"]
+    assert repr(Wakeup("reached", timed("lost") | {"status": "idle"})).splitlines()[0] == "Out[3] · 丢了：kernel 重启了:"
     recycled = timed("lost") | {"status": "stopping"}
-    assert repr(Wakeup("reached", recycled)).splitlines()[0] == "In [3] · 丢了：kernel 被回收:"
+    assert repr(Wakeup("reached", recycled)).splitlines()[0] == "Out[3] · 丢了：kernel 被回收:"
     # 没能启动时丢的，也写 kernel 的 error；别的状态下 error 是别的事，不当作原因。
     failed = timed("lost") | {"status": "failed", "error": "systemd-run: boom"}
-    assert repr(Wakeup("reached", failed)).splitlines()[0] == "In [3] · 丢了：systemd-run: boom:"
+    assert repr(Wakeup("reached", failed)).splitlines()[0] == "Out[3] · 丢了：systemd-run: boom:"
     stopping = recycled | {"error": "进程自己退出了，退出码 3"}
-    assert repr(Wakeup("reached", stopping)).splitlines()[0] == "In [3] · 丢了：kernel 被回收:"
+    assert repr(Wakeup("reached", stopping)).splitlines()[0] == "Out[3] · 丢了：kernel 被回收:"
     # 等的期间被回收：对象结束了，第一行已经说了回收，不再加一遍。
-    assert repr(Wakeup("ended", recycled)).splitlines()[0] == "In [3] · 丢了：kernel 被回收:"
+    assert repr(Wakeup("ended", recycled)).splitlines()[0] == "Out[3] · 丢了：kernel 被回收:"
 
 
 def test_a_recycled_kernel_is_said_on_the_first_line() -> None:
     shown = repr(Wakeup("ended", timed("ok", started=0, finished=1) | {"status": "stopping"})).splitlines()
-    assert shown[0] == "In [3] · 1.0 s · kernel 已被回收:"
+    assert shown[0] == "Out[3] · 1.0 s · kernel 已被回收:"
     assert repr(Wakeup("ended", {"status": "stopping", "cell": None, "watches": {}})) == "kernel 正在回收"
 
 

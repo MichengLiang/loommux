@@ -52,7 +52,7 @@ from loommux.contract.events import (
     WatchStarted,
     WorkingDirectory,
 )
-from loommux.contract.names import cell_coordinate
+from loommux.contract.names import input_coordinate
 from loommux.contract.refusals import LetterTooLongError, OperatedSinceError, refusal
 from loommux.keeper.notices import Ledger
 from loommux.keeper.state import Cell, Entry, HistoryCell, KernelDescription, KernelStatus, Line, Output, Watch, WatchName, wall_clock
@@ -321,7 +321,7 @@ class Kernel(LiveObject):
                 Entry(
                     **_marked(number, cell),
                     source=source,
-                    # 记录器把一串分段写成 JSON（:ref:`回看：Outputs`）；NULL 说这一格还没写下。
+                    # 记录器把一串分段写成 JSON（:ref:`回看：Out`）；NULL 说这一格还没写下。
                     output=None if output is None else json.loads(output),
                     error=None if cell is None else cell["error"],
                     full_output=None if cell is None else cell["full_output"],
@@ -490,7 +490,7 @@ class Kernel(LiveObject):
         """重启 kernel。
 
         想要一台干净的，就重启：命名空间乱了，改过源码而手上还是旧的，看一眼卡住了，进程退出了。换掉的只是进程，号、描述、起始目录
-        与子 kernel 都留着。变量、``Outputs``、监视与作业会没有，重建不了的先写进文件。
+        与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。
 
         还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。
         """
@@ -538,7 +538,7 @@ class Kernel(LiveObject):
         if self.status == "busy":
             # busy 从 submit 被接受起，到这一格结束：槽位上一定有它。
             assert self.cell is not None
-            return refusal("busy", busy_with=cell_coordinate(self.cell["ticket"], self.cell["number"]))
+            return refusal("busy", busy_with=input_coordinate(self.cell["ticket"], self.cell["number"]))
         return self._unreachable()
 
     @guard(look)
@@ -739,7 +739,7 @@ class Kernel(LiveObject):
         interrupted = cell["ticket"] == self._interrupted
         if not missed and (interrupted or cell["status"] == "lost"):
             return
-        where = cell_coordinate(cell["ticket"], cell["number"])
+        where = input_coordinate(cell["ticket"], cell["number"])
         match cell["status"]:
             case "lost":
                 said = f"↩ {where} 没跑完就随上一生丢了，那一页你没有看到"
@@ -747,7 +747,7 @@ class Kernel(LiveObject):
                 said = f"↩ {where} 没有执行，kernel 中止了它，那一页你没有看到"
             case status:
                 how = "被中断了" if interrupted else "出错了" if status == "error" else "跑完了"
-                said = f"↩ {where} {how}，你还没看过：输出在 Outputs[{cell['number']}]"
+                said = f"↩ {where} {how}，你还没看过：输出在 Out[{cell['number']}]"
         if missed:
             said += "。它那一页上还有这些话："
         self.mailbox = self._between.precede(self._ledger, said, missed, self.mailbox)

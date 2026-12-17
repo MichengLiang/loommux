@@ -8,7 +8,7 @@
      归他，所以在这一份里。
    * reading-cli：只有一个 Bash 的 Agent 与终端前的人。
    * reading-mcp：经 MCP 管自己 kernel 的 Agent。工具的说明由 MCP 宿主从工具表交给它，可它写的格子跑在 kernel 里，监视、
-     Outputs、Kernels 与环境的话只在这一页上。
+     Out、Kernels 与环境的话只在这一页上。
    后两份共用醒来那一页、格子头、kernel 里读输出与登记监视；经 MCP 的另有 Kernels（开孩子而不换默认）与寄信。它们的工具与命令
    就是动手的入口，Python 的 cell、look、wait 与唤醒条件交不进去，所以 API 只列 kernel 里写代码时用的几样；环境的话是写环境
    工具的人的事，只在 reading 里。两位没在场的读者照读者的样子读过（2026-12-01），删掉的就是他们读了用不上的。

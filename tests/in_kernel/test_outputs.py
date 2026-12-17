@@ -1,6 +1,6 @@
-"""``Outputs``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
+"""``Out``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
 
-设计见 :ref:`在 kernel 里读这一生的输出`、:ref:`回看：Outputs`。"""
+设计见 :ref:`在 kernel 里读这一生的输出`、:ref:`回看：Out`。"""
 
 from becoming import becomes
 from cells import ran
@@ -16,7 +16,7 @@ async def test_the_previous_cell_is_there_right_after_cell_wakes(idle_kernel: Ke
         for _ in range(20):
             printed = await loommux.cell(build, "print('A' * 2000)", timeout=30)
             number = printed.state["cell"]["number"]
-            read = await loommux.cell(build, f"print(len(Outputs[{number}]))", timeout=30)
+            read = await loommux.cell(build, f"print(len(Out[{number}]))", timeout=30)
             assert read.output == "2001\n", (number, read)
 
 
@@ -33,22 +33,44 @@ async def test_a_look_reads_the_tail_of_a_cell_still_running(idle_kernel: Kernel
         running = await becomes(build, lambda state: "second 3" in loommux.as_text(state["output"]))
         number = running["cell"]["number"]
         try:
-            seen = await loommux.look(build, f"Outputs[{number}].splitlines()[-2:]", timeout=10)
+            seen = await loommux.look(build, f"Out[{number}].splitlines()[-2:]", timeout=10)
             assert seen.state["glance"]["status"] == "ok" and seen.state["cell"]["status"] == "running", seen
             assert seen.output == "['second 2', 'second 3']\n", seen
         finally:
             halfway.open()
         await becomes(build, loommux.cell_finished(ticket))
-        whole = await loommux.look(build, f"Outputs[{number}]", timeout=10)
-        assert whole.output.startswith("'second 0\\nsecond 1") and "second 14" in whole.output, whole
+        # 作为最后一个表达式时照原文显示：它是一份输出，不带引号、不把换行写成 \n。
+        whole = await loommux.look(build, f"Out[{number}]", timeout=10)
+        assert whole.output.startswith("second 0\nsecond 1\n") and "second 14" in whole.output, whole
 
 
 async def test_raw_keeps_the_escapes_and_the_index_shows_what_a_reader_sees(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         colored = await loommux.cell(build, r"print('\x1b[31mred\x1b[0m')", timeout=30)
         number = colored.state["cell"]["number"]
-        read = await loommux.cell(build, f"print(repr(Outputs.raw({number})), repr(Outputs[{number}]))", timeout=30)
+        read = await loommux.cell(build, f"print(repr(Out.raw({number})), repr(Out[{number}]))", timeout=30)
         assert read.output == "['\\x1b[31mred\\x1b[0m\\n'] 'red\\n'\n", read
+
+
+async def test_out_holds_every_cell_while_the_values_stay_in_the_underscores(idle_kernel: KernelFactory) -> None:
+    # Out 原是值缓存 _oh 的别名；换成这一生的输出以后，只打印的那一格也有，值照旧在 _n、_、_oh，%history -o 照常。
+    async with idle_kernel() as build:
+        printed = (await loommux.cell(build, "print('hi')", timeout=30)).state["cell"]["number"]
+        valued = (await loommux.cell(build, "print('then')\n41 + 1", timeout=30)).state["cell"]["number"]
+        read = await loommux.cell(build, f"print(repr(Out[{printed}]), repr(Out[{valued}]), _{valued}, _oh[{valued}], _)", timeout=30)
+        assert read.output == "'hi\\n' 'then\\n42\\n' 42 42 42\n", read
+        history = await loommux.cell(build, f"%history -o -n {valued}", timeout=30)
+        assert history.output.splitlines()[-1] == "42", history
+
+
+async def test_out_as_the_last_expression_reads_as_the_output_itself(idle_kernel: KernelFactory) -> None:
+    async with idle_kernel() as build:
+        number = (await loommux.cell(build, "print('a')\nprint('b')", timeout=30)).state["cell"]["number"]
+        shown = await loommux.cell(build, f"Out[{number}]", timeout=30)
+        assert shown.output == "a\nb\n", shown
+        # 只在显示这一处不同：repr() 照旧是标准的字面量。
+        literal = await loommux.cell(build, f"print(repr(Out[{number}]))", timeout=30)
+        assert literal.output == "'a\\nb\\n'\n", literal
 
 
 _PICTURE = (
@@ -59,17 +81,15 @@ _PICTURE = (
 
 
 async def test_raw_hands_back_the_pictures_in_their_place_and_they_show_themselves(idle_kernel: KernelFactory) -> None:
-    # Outputs[n] 是终端那一页：图处是它的 text/plain；raw 交回一串，图是会显示自己的 RichOutput（:ref:`回看：Outputs`）。
+    # Out[n] 是终端那一页：图处是它的 text/plain；raw 交回一串，图是会显示自己的 RichOutput（:ref:`回看：Out`）。
     async with idle_kernel() as build:
         drawn = await loommux.cell(build, _PICTURE, timeout=30)
         number = drawn.state["cell"]["number"]
         assert drawn.output == "before\n<red>\nafter\n", drawn
-        read = await loommux.cell(
-            build, f"print(repr(Outputs[{number}]))\nprint([type(p).__name__ for p in Outputs.raw({number})])", timeout=30
-        )
+        read = await loommux.cell(build, f"print(repr(Out[{number}]))\nprint([type(p).__name__ for p in Out.raw({number})])", timeout=30)
         assert read.output == "'before\\n<red>\\nafter\\n'\n['str', 'RichOutput', 'str']\n", read
         # 在一眼里把那一张作为最后一个表达式，它就再显示一次：一眼的输出里又是那一张图。
-        again = await loommux.look(build, f"Outputs.raw({number})[1]", timeout=10)
+        again = await loommux.look(build, f"Out.raw({number})[1]", timeout=10)
         (picture,) = [part for part in again.parts if not isinstance(part, str)]
         assert picture["data"]["text/plain"] == "<red>" and picture["data"]["image/png"].startswith("iVBOR"), again
 
@@ -79,16 +99,16 @@ async def test_a_look_or_a_number_never_run_is_a_key_error(idle_kernel: KernelFa
         last = (await loommux.cell(build, "1", timeout=30)).state["cell"]["number"]
         await loommux.look(build, "print('look')", timeout=10)
         # 一眼带的号与下一格相同，可它不进历史；下一格还没交，这个号谁都没有。
-        missing = await loommux.look(build, f"try:\n    Outputs[{last + 1}]\nexcept KeyError:\n    print('KeyError')", timeout=10)
+        missing = await loommux.look(build, f"try:\n    Out[{last + 1}]\nexcept KeyError:\n    print('KeyError')", timeout=10)
         assert missing.output == "KeyError\n", missing
-        never = await loommux.cell(build, "try:\n    Outputs[999]\nexcept KeyError:\n    print('KeyError')", timeout=30)
+        never = await loommux.cell(build, "try:\n    Out[999]\nexcept KeyError:\n    print('KeyError')", timeout=30)
         assert never.output == "KeyError\n", never
 
 
-async def test_outputs_belongs_to_the_kernel_not_to_the_namespace_listing(idle_kernel: KernelFactory) -> None:
+async def test_out_belongs_to_the_kernel_not_to_the_namespace_listing(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         await ran(build, "mine = 1")
         who = await loommux.cell(build, "%who", timeout=30)
-        assert "mine" in who.output and "Outputs" not in who.output, who
-        shown = await loommux.cell(build, "Outputs", timeout=30)
-        assert "Outputs[n]" in shown.output and "In[1] 到 In[" in shown.output, shown
+        assert "mine" in who.output and "Out" not in who.output, who
+        shown = await loommux.cell(build, "Out", timeout=30)
+        assert "Out[n]" in shown.output and "Out[1] 到 Out[" in shown.output, shown

@@ -1,6 +1,6 @@
 """看一眼（:ref:`看一眼：不走格子的一扇门`）：起真实的守护者与 kernel。
 
-一眼走这一生的子壳：前台占着主线程时照样回答，不进 ``In``，``_``、``Out`` 不变；子壳里先跑的一眼不夺走主线程的唤醒登记。
+一眼走这一生的子壳：前台占着主线程时照样回答，不进 ``In``，``_``、值缓存 ``_oh`` 不变；子壳里先跑的一眼不夺走主线程的唤醒登记。
 
 证明的规格：:ref:`命令 <kernel 对象::命令>`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`。
 """
@@ -57,10 +57,10 @@ async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_lea
 
 
 async def _goes_on_recording(build: ObjectHandle[Any]) -> None:
-    """看过以后：``Out`` 里只有格子的值，后面的表达式格子照常进 ``_`` 与 ``__``（loommux#027）。"""
+    """看过以后：值缓存 ``_oh`` 里只有格子的值，后面的表达式格子照常进 ``_`` 与 ``__``（loommux#027）。"""
 
     assert (await loommux.cell(build, "'next'")).output == "'next'\n"
-    after = await loommux.cell(build, "print(list(Out.values()), _1, repr(_), repr(__))")
+    after = await loommux.cell(build, "print(list(_oh.values()), _1, repr(_), repr(__))")
     assert after.output == "[41, 'next'] 41 'next' 41\n", after
 
 

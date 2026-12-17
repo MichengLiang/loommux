@@ -412,7 +412,7 @@ worker 争用或只给两个核时它也要走完。
 ``--cov``），平时的 ``just t``、``just test`` 不量。别的平台的那一份（``platforms/macos``、``platforms/windows``）不算：它们在 Linux 上
 跑不到，证据在那个平台上自己的测试与按那个平台跑的类型检查（:doc:`platforms` 的“译本跟上原文”），算进来只会把这个数往下拉。
 
-kernel 里的代码（监视、``Outputs``、唤醒、开机文件）在 kernel 进程里跑，测试进程看不见。coverage 的
+kernel 里的代码（监视、``Out``、唤醒、开机文件）在 kernel 进程里跑，测试进程看不见。coverage 的
 ``patch = ["subprocess"]`` 让子进程也量（经 site-packages 里的 ``a1_coverage.pth``），但 kernel 最后收到的是 SIGKILL，数据来不及
 写下；所以测试给 kernel 装一个只给测试用的钩子：``tests/support/kernel_coverage/sitecustomize.py``。量覆盖率时根 conftest 把那个
 目录放上 ``PYTHONPATH``，site 处理完 ``.pth`` 再导入它，它在 kernel 里开一个线程，每 0.1 秒把采集器手上的数据写进数据库。

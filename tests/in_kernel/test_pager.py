@@ -1,6 +1,6 @@
 """``obj?`` 与 ``obj??`` 的说明交到那一页（loommux#014）：起真实的守护者与 kernel。
 
-说明在 kernel 里打印成标准输出，所以醒来那一页、``Outputs`` 与一眼都拿得到同一份（:ref:`存：一串分段`）。
+说明在 kernel 里打印成标准输出，所以醒来那一页、``Out`` 与一眼都拿得到同一份（:ref:`存：一串分段`）。
 
 证明的规格：:ref:`kernel 里 <loommux 规格::kernel 里>`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`。
 """
@@ -21,7 +21,7 @@ async def test_a_question_mark_in_a_cell_lands_on_the_page_and_in_outputs(idle_k
         source = await loommux.cell(build, "described??")
         # 原文带着 IPython 的语法高亮（转义码）；读的人看到的是剥过的那一页。
         assert "def described():" in repr(source), source
-        kept = await loommux.cell(build, 'print("这是 described 的说明。" in Outputs[2], "def described():" in Outputs[3])')
+        kept = await loommux.cell(build, 'print("这是 described 的说明。" in Out[2], "def described():" in Out[3])')
         assert kept.output == "True True\n", kept
 
 

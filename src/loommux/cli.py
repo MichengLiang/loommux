@@ -59,7 +59,7 @@ _TERMINAL = {
 loommux kernel KERNEL interrupt 这样的命令。
 
 进了格子就是 IPython：送进去的源码是一格 IPython，在那台 kernel 里跑。上面写在格子里的 Python 照样写：watches、
-Outputs、display()，以及开子 kernel、等它、往别的 kernel 交一格的 Kernels 与 loommux.cell、look、wait（先
+Out、display()，以及开子 kernel、等它、往别的 kernel 交一格的 Kernels 与 loommux.cell、look、wait（先
 import loommux；句柄由 Kernels.get、Kernels.create 交回）。命令行是从外面进门的路；进了门，正文里 Python 的写法
 都用得上。
 
@@ -77,7 +77,7 @@ stdin 送进去，或写 --source。格子头的选项也可以写在命令行�
     "look": """\
 当前是终端：KERNEL 是看哪台，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码写 --source，
 或从 stdin 送进去。格子头的选项也可以写在命令行上，两处都写时以命令行上的为准。送去的也是 IPython 源码，在子壳里跑：
-查变量、反射、Outputs[n] 照写。""",
+查变量、反射、Out[n] 照写。""",
     "wait": """\
 当前是终端：KERNEL 是等哪台，写在选项前面。上面 Python 的 watches、timeout、silence 在这里是 --watch、--wait、--silence。
 按条件等（until、on）写在交进去的格子里：import loommux 以后

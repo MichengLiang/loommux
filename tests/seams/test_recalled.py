@@ -30,8 +30,8 @@ async def test_the_page_of_a_cell_whose_output_never_got_written_says_so(tmp_pat
         handle = puppet.handle
         await puppet.runs("cell 1", 1)
         await puppet.runs("cell 2", 2)
-        assert await waiting.page_of(handle, 1) == (["In [1] · 输出还没写进历史"], False)
-        assert await waiting.page_of(handle, 2) == (["In [2]"], False)
+        assert await waiting.page_of(handle, 1) == (["Out[1] · 输出还没写进历史"], False)
+        assert await waiting.page_of(handle, 2) == (["Out[2]"], False)
         assert await waiting.page_of(handle, 3) is None
         assert await waiting.page_of(handle, 0) is None
 
@@ -54,7 +54,7 @@ async def test_the_page_waits_for_the_recorder_to_write_the_output(tmp_path: Pat
                 # 停下来时它已经读过一次、没读到，正睡在两次读之间。
                 await anyio.wait_all_tasks_blocked()
                 write_output(library, 1, ["written\n"])
-        assert page == (["In [1]:\nwritten"], False)
+        assert page == (["Out[1]:\nwritten"], False)
 
 
 async def test_a_cell_run_inside_another_is_not_waited_for(tmp_path: Path) -> None:
@@ -64,7 +64,7 @@ async def test_a_cell_run_inside_another_is_not_waited_for(tmp_path: Path) -> No
         handle = puppet.handle
         await puppet.runs("cell 1", 1)
         with anyio.fail_after(waiting._WRITTEN_SECONDS / 2):
-            assert await waiting.page_of(handle, 2) == (["In [2] · 在另一格里执行的，它的输出在那一格里"], False)
+            assert await waiting.page_of(handle, 2) == (["Out[2] · 在另一格里执行的，它的输出在那一格里"], False)
 
 
 async def test_the_page_of_the_cell_in_the_slot_leaves_its_watches_out(tmp_path: Path) -> None:
@@ -75,7 +75,7 @@ async def test_the_page_of_the_cell_in_the_slot_leaves_its_watches_out(tmp_path:
         long_ago = datetime(2026, 12, 13, tzinfo=UTC)
         await puppet.hears(WatchStarted("train", None, False, long_ago, 1.0, False))
         assert "⏰" in repr(await waiting.wait(handle, timeout=5))
-        assert (await waiting.page_of(handle, 1), ticket) == ((["In [1]"], False), "cell-1")
+        assert (await waiting.page_of(handle, 1), ticket) == ((["Out[1]"], False), "cell-1")
 
 
 async def test_a_cell_that_ends_and_is_covered_between_two_reads_is_drawn_ended(tmp_path: Path) -> None:
@@ -98,7 +98,7 @@ async def test_a_cell_that_ends_and_is_covered_between_two_reads_is_drawn_ended(
                     await handle.submit("later")
                 return entries
 
-        assert await waiting.page_of(cast("ObjectHandle[Any]", Covering()), 1) == (["In [1]:\n1"], False)
+        assert await waiting.page_of(cast("ObjectHandle[Any]", Covering()), 1) == (["Out[1]:\n1"], False)
 
 
 class _Overtaken:
@@ -162,7 +162,7 @@ async def test_cell_gives_up_polling_when_its_time_is_up(tmp_path: Path) -> None
         with anyio.fail_after(5):
             woke = await waiting.cell(handle, "mine", timeout=0.3, silence=60)
     assert woke.entry is not None and woke.entry["output"] is None
-    assert repr(woke).splitlines()[0] == "In [1] · 输出还没写进历史 · 之后 cell-2 已交进来"
+    assert repr(woke).splitlines()[0] == "Out[1] · 输出还没写进历史 · 之后 cell-2 已交进来"
 
 
 async def test_cell_says_its_cell_is_gone_when_the_life_ended(tmp_path: Path) -> None:

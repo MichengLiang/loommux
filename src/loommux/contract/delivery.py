@@ -2,7 +2,7 @@
 
 上界加在交付上，不加在产出上：kernel 对象与这一生的历史存的都是原文，守护者与记录器不判上界；只有醒来的那一页
 （``observer.page.Wakeup`` 的显示）在交出去时照这里的规则（:ref:`交付：产出原样，交到读的人眼前那一次有上界`）。
-看得见的字的规则也是 ``Outputs[n]`` 的规则，所以写在这里一处。
+看得见的字的规则也是 ``Out[n]`` 的规则，所以写在这里一处。
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def visible(text: str) -> str:
 
 @cache
 def _encoding() -> tiktoken.Encoding:
-    # 用到时才取：词表第一次加载要读文件，导入本模块（kernel 里读 Outputs 也导入它）不必为此付钱。
+    # 用到时才取：词表第一次加载要读文件，导入本模块（kernel 里读 Out 也导入它）不必为此付钱。
     import tiktoken
 
     return tiktoken.get_encoding(ENCODING)
@@ -120,14 +120,14 @@ def omitted_cell(text: str, number: int | None, pictures: int = 0) -> str:
             lines.append("图在 kernel 对象的 output 上（Wakeup.parts），照先后与字排在一起。")
         lines.append(f"如果事先就知道要完整读{_both(pictures)}：交格子时第一行写 %%loommux --full-output。")
         return "\n".join(lines)
-    read = f"Outputs[{number}]"
+    read = f"Out[{number}]"
     lines = [
         _summary(text, pictures),
         f"原文都在 {read} 里，不用重跑这一格。",
         f"如果这一次就要完整读：交一格，第一行写 %%loommux --full-output，下面 print({read})。",
     ]
     if pictures:
-        lines.append(f"图在 Outputs.raw({number}) 里，照先后与字排在一起；在一格里把要看的那一张作为最后一个表达式，它就再显示一次。")
+        lines.append(f"图在 Out.raw({number}) 里，照先后与字排在一起；在一格里把要看的那一张作为最后一个表达式，它就再显示一次。")
     lines += [
         f"如果不确定要不要全读：先交一格用 Python 找位置，例如 {read}.splitlines()[-40:]、"
         f'[l for l in {read}.splitlines() if "Error" in l]，再读需要的那一段。',

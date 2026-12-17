@@ -18,7 +18,7 @@ from typing import Any, Literal
 from hypermorph import WaitReason
 
 from loommux.contract import delivery, logs, segments
-from loommux.contract.names import cell_coordinate
+from loommux.contract.names import input_coordinate, output_coordinate
 from loommux.contract.segments import Picture, Segment
 from loommux.observer.conditions import State
 
@@ -38,7 +38,7 @@ _OUTPUTLESS = {
     None: "在另一格里执行的，它的输出在那一格里",
 }
 
-# 一段输出换成提示语时告诉谁：它在哪里（``In [3]``、``watch test``）、登记它的票号、有多少 token。
+# 一段输出换成提示语时告诉谁：它在哪里（``Out[3]``、``watch test``）、登记它的票号、有多少 token。
 type Omitting = Callable[[str, str | None, int], None]
 
 
@@ -50,7 +50,7 @@ def _log_omitted(where: str, ticket: str | None, tokens: int) -> None:
 class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
-    在 IPython 里显示为醒来的那一页：这一格一段，第一行是它的全部元信息（``In [3] · 1.2 s``，出错时接着错误，还在跑时接着
+    在 IPython 里显示为醒来的那一页：这一格一段，第一行是它的全部元信息（``Out[3] · 1.2 s``，出错时接着错误，还在跑时接着
     “还在跑”、闹钟先响时是哪一个与下一步），下面是它的输出，原样（看得见的字 8,192 token 以内整段，超了换成一段提示语）；最后是环境的话的信封。正常的
     不写：成功不写状态，kernel 空闲不写。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的那一页画的是最近一眼
     （``slot="glance"``）；环境的话属于格子，不在这一页上。
@@ -313,8 +313,8 @@ class Wakeup:
         cell = self.state.get("cell")
         if cell is None:
             return [self._kernel()] if self.ticket is None else [_vacated(self.ticket)]
-        # 坐标是回头读它用的号（Outputs[n]、history(n, n)）；还没有格子号时只有票号可写。
-        coordinate = cell_coordinate(cell["ticket"], cell["number"])
+        # 标题是回头读它写的 Out[n]（history(n, n) 用同一个号）；还没有格子号时只有票号可写。
+        coordinate = output_coordinate(cell["ticket"], cell["number"])
         part = self._section(coordinate, cell, partial(delivery.omitted_cell, number=cell["number"]), pictures)
         # 主壳还被它占着，接着交下一格会被拒（:ref:`主壳还被占着：两处都说下一步`）。看它跑没跑完，不看为什么醒来：它登记的监视
         # 先结束时，醒来的原因是 reached。
@@ -420,12 +420,14 @@ class Wakeup:
         """被后来的格子占了槽位时，从这一生的历史里取回的那一格：照它还在槽位上时画，第一行末尾说之后交进来的是哪一格。"""
 
         current = self.state["cell"]
-        after = cell_coordinate(later, current["number"])
+        after = input_coordinate(later, current["number"])
         if self.entry is None:
             # 取不回的有两种：这一生已经结束（重启、回收），或这一格没有执行（被中止）；两种都不在这一生的历史里。
             return _Part([str(self.ticket), f"已被 {after} 覆盖，不在这一生的历史里，取不回"])
         number = self.entry["number"]
-        part = self._section(f"In [{number}]", self.entry, partial(delivery.omitted_cell, number=number), pictures)
+        part = self._section(
+            output_coordinate(self.ticket or "", number), self.entry, partial(delivery.omitted_cell, number=number), pictures
+        )
         part.head.append(f"之后 {after} 已交进来")
         return part
 

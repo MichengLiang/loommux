@@ -22,7 +22,7 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 .. code-block:: text
 
    cell(timeout=300, silence=40, source='import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])')
-   look(source='Outputs[3].splitlines()[-40:]')
+   look(source='Out[3].splitlines()[-40:]')
    wait(timeout=600, silence=60)
 
 写在源码第一行的格子头里（``%%loommux --wait 300 --silence 40``）也认，意思一样。两处都写时以参数为准，参数没写的
@@ -43,12 +43,12 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
           look("plot.png", (0.5, 0.0, 1.0, 0.5), budget="read")
 
 输出超了上界时整格换成提示语，图也在被换掉的那一格里，提示语说有几张图。不想重跑那一格，就在 ``look`` 里把它取回来：
-``Outputs.raw(12)`` 是那一格原样的一串（字是 ``str``，图会显示自己），把要看的那一张作为最后一个表达式，它作为图片块再交回一次：
+``Out.raw(12)`` 是那一格原样的一串（字是 ``str``，图会显示自己），把要看的那一张作为最后一个表达式，它作为图片块再交回一次：
 
 .. code-block:: text
 
-   look:  [i for i, p in enumerate(Outputs.raw(12)) if not isinstance(p, str)]
-   look:  Outputs.raw(12)[3]
+   look:  [i for i, p in enumerate(Out.raw(12)) if not isinstance(p, str)]
+   look:  Out.raw(12)[3]
 
 SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它当图看，在 kernel 里转成位图再 ``display``。
 

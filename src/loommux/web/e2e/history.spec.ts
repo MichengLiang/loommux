@@ -83,6 +83,6 @@ test('子 kernel 的号里有斜杠：在页面上交的一格、Agent 读到的
   await expect(original(page)).toContainText(`我是 ${child}`)
   await page.getByRole('button', { name: 'Agent 读到的' }).click()
   await expect(page.getByRole('region', { name: 'Agent 读到的', exact: true })).toContainText(
-    new RegExp(`In \\[1\\] · .*我是 ${child}`, 's'),
+    new RegExp(`Out\\[1\\] · .*我是 ${child}`, 's'),
   )
 })

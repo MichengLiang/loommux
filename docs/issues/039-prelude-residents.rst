@@ -14,7 +14,7 @@
 
 * ``watches``：``src/loommux/in_kernel/watches.py``，开机时 ``shell.push({"watches": …})``。
 * ``Kernels``：``src/loommux/in_kernel/kernels.py``。
-* ``Outputs``：在 ``src/loommux/in_kernel/history.py`` 里，与记录器同一个文件、同一个扩展。
+* ``Out``（类 ``Outputs``）：在 ``src/loommux/in_kernel/history.py`` 里，与记录器同一个文件、同一个扩展。
 
 想知道 kernel 里生来有什么的人，看 ``prelude/`` 只看到一样；要加一样的人，照着邻居学，会学到两种放法。
 

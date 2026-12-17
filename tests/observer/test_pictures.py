@@ -27,18 +27,18 @@ def page(output: list[Any], **cell: Any) -> Wakeup:
 
 def test_the_terminal_page_is_the_text_and_the_blocks_carry_the_pictures_in_order() -> None:
     woke = page(["epoch 1\n", FIGURE, "done\n"])
-    assert repr(woke) == "In [4]:\nepoch 1\n<Figure size 640x480 with 1 Axes>\ndone"
+    assert repr(woke) == "Out[4]:\nepoch 1\n<Figure size 640x480 with 1 Axes>\ndone"
     assert woke.output == "epoch 1\n<Figure size 640x480 with 1 Axes>\ndone\n"
     assert woke.parts == ["epoch 1\n", FIGURE, "done\n"]
     # 第一行的元信息并进第一个文字块；图自成一块；不出空的文字块。
-    assert woke.blocks() == ["In [4]:\nepoch 1", Picture("image/png", "iVBOR", "<Figure size 640x480 with 1 Axes>"), "done"]
+    assert woke.blocks() == ["Out[4]:\nepoch 1", Picture("image/png", "iVBOR", "<Figure size 640x480 with 1 Axes>"), "done"]
 
 
 def test_a_page_starting_with_a_picture_keeps_its_head_and_its_notices_in_their_own_blocks() -> None:
     woke = page([FIGURE])
     woke.state["notices"].append("可用内存 1.9G")
     assert woke.blocks() == [
-        "In [4]:",
+        "Out[4]:",
         Picture("image/png", "iVBOR", "<Figure size 640x480 with 1 Axes>"),
         "<notice>\n可用内存 1.9G\n</notice>",
     ]
@@ -49,7 +49,7 @@ def test_a_carriage_return_before_a_picture_reads_the_same_as_before() -> None:
     woke = page(["50%|#####\r", FIGURE, "done\n"])
     assert repr(woke).splitlines()[1:] == ["<Figure size 640x480 with 1 Axes>", "done"]
     # 按块时每个文字块各自剥：回车只盖本块里的行。
-    assert woke.blocks()[0] == "In [4]:\n50%|#####"
+    assert woke.blocks()[0] == "Out[4]:\n50%|#####"
 
 
 def test_over_the_limit_the_whole_cell_with_its_pictures_becomes_the_notice() -> None:
@@ -59,7 +59,7 @@ def test_over_the_limit_the_whole_cell_with_its_pictures_becomes_the_notice() ->
     assert all(isinstance(block, str) for block in blocks) and len(blocks) == 1
     lines = repr(woke).splitlines()
     assert lines[1].startswith("输出已省略：6,001 行") and "1 张图" in lines[1], lines[1]
-    assert any("Outputs.raw(4)" in line for line in lines), lines
+    assert any("Out.raw(4)" in line for line in lines), lines
     assert lines[-1] == "如果事先就知道要完整读（连字带图）：交格子时第一行写 %%loommux --full-output。"
     # --full-output：整格连图交出。
     whole = page([rows, FIGURE, rows], full_output=True).blocks()
@@ -75,7 +75,7 @@ ENDED = {"status": "ok", "output": [FIGURE], "error": None, "full_output": False
     [
         ({"slot": "glance"}, "看一眼:"),
         ({"watches": ("train",)}, "watch train:"),
-        ({"ticket": "cell-0", "entry": ENDED | {"number": 3, "notices": []}}, "In [3] · 之后 In [4] 已交进来:"),
+        ({"ticket": "cell-0", "entry": ENDED | {"number": 3, "notices": []}}, "Out[3] · 之后 In [4] 已交进来:"),
     ],
     ids=["look", "named-watch", "recalled-cell"],
 )
@@ -88,7 +88,7 @@ def test_a_picture_is_its_own_block_whatever_the_page_draws(said: dict[str, Any]
 def test_a_picture_in_a_letter_stands_inside_the_envelope_as_its_own_block() -> None:
     woke = page(["done\n"])
     woke.state["watches"]["train"] = ENDED | {"belongs": "cell-1"}
-    assert woke.blocks() == ["In [4]:\ndone\n<notice>\n📬 watch train:", SHOWN, "</notice>"]
+    assert woke.blocks() == ["Out[4]:\ndone\n<notice>\n📬 watch train:", SHOWN, "</notice>"]
 
 
 def test_ipython_shows_the_page_block_by_block(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -98,7 +98,7 @@ def test_ipython_shows_the_page_block_by_block(monkeypatch: pytest.MonkeyPatch) 
     page(["epoch 1\n", FIGURE, "done\n"])._ipython_display_()
     assert all(raw for _, raw in shown)
     assert [data for data, _ in shown] == [
-        {"text/plain": "In [4]:\nepoch 1"},
+        {"text/plain": "Out[4]:\nepoch 1"},
         {"image/png": "iVBOR", "text/plain": "<Figure size 640x480 with 1 Axes>"},
         {"text/plain": "done"},
     ]

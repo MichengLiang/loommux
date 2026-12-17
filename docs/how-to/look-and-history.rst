@@ -29,23 +29,23 @@
 
 ## 在 kernel 里读输出
 
-kernel 的命名空间里有 ``Outputs``，切片、搜索都用 Python：
+kernel 的命名空间里有 ``Out``，切片、搜索都用 Python：
 
 .. code-block:: python
 
-   Outputs[7].splitlines()[-40:]
-   [line for line in Outputs[7].splitlines() if "FAILED" in line]
+   Out[7].splitlines()[-40:]
+   [line for line in Out[7].splitlines() if "FAILED" in line]
 
 醒来那一页说输出已省略时就这样读。读出来的照样按交付的规矩交到眼前，要整段就在读它的那一眼（或那一格）第一行写
-``%%loommux --full-output``；前台正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。一个监视的输出不在 ``Outputs`` 里，
+``%%loommux --full-output``；前台正忙着，就看一眼去读，正在跑的那一格的末尾也读得到。一个监视的输出不在 ``Out`` 里，
 读它是 ``await watches["名字"].output()``，规则相同。
 
-``Outputs[7]`` 是看得见的字，一张图在那里是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的 ``text/plain``）。图本身在
-``Outputs.raw(7)`` 里：那一格原样的一串，字是 ``str``（带着转义码），图是 IPython 的 ``RichOutput``，会显示自己：
+``Out[7]`` 是看得见的字，一张图在那里是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的 ``text/plain``）。图本身在
+``Out.raw(7)`` 里：那一格原样的一串，字是 ``str``（带着转义码），图是 IPython 的 ``RichOutput``，会显示自己：
 
 .. code-block:: python
 
-   parts = Outputs.raw(7)
+   parts = Out.raw(7)
    parts[3]                                        # 作为最后一个表达式：那张图再显示一次
    [p for p in parts if not isinstance(p, str)]    # 这一格的每张图
    for p in parts:                                 # 整格照先后再放一遍，字带着原来的颜色

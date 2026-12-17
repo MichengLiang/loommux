@@ -39,7 +39,7 @@
 
 .. literalinclude:: ../tests/in_kernel/test_outputs.py
    :language: python
-   :pyobject: test_outputs_belongs_to_the_kernel_not_to_the_namespace_listing
+   :pyobject: test_out_belongs_to_the_kernel_not_to_the_namespace_listing
 
 **等它变成某个样子。** 重启、退出、看板更新都要一会儿，用 ``becomes`` 等状态，不睡：
 
