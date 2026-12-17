@@ -260,8 +260,7 @@ def test_the_warden_kills_a_member_only_while_its_number_has_the_same_owner() ->
             member.wait(timeout=0.3)
         kill(member.pid, born)
         assert member.wait(timeout=10) == -signal.SIGKILL
-        # 已经退出、被收过尸：什么都不做。
-        kill(member.pid, born)
+        # 收过尸以后不再拿这个号去调 _kill：号在真世界里可能已经是别人的（loommux#051），挡在中间的只剩被测的核对。
     finally:
         _leave_nothing((), member)
 

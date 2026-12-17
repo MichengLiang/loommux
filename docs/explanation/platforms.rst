@@ -49,8 +49,9 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
        它们过继给最近的 subreaper，认不出了
      - 进程树是一种跨操作系统的边界：守护者那一侧 Linux 与 macOS 共用一份，不承诺的两边相同
    * - 进程号与进程组号会复用：进程被收尸，号就可以发给下一个进程；进程组号在组里没人以后也一样（Linux 只在组里还有成员时不重发它）。
-       loommux 自己发的号不复用（kernel 的号、shellwork 的作业号）。复用自然发生要等进程号绕完一整圈；测试里要在自己的进程世界里写
-       ``/proc/sys/kernel/ns_last_pid`` 才造得出（shellwork 的 SW-EXP-081 在用户命名空间里这样造），loommux 的测试还在真世界里（loommux#051）。
+       loommux 自己发的号不复用（kernel 的号、shellwork 的作业号）。复用自然发生要等进程号绕完一整圈；测试里要造，得写
+       ``/proc/sys/kernel/ns_last_pid``，它管整个 PID 命名空间怎样发号，所以只在测试自己的进程世界里写（shellwork 的 SW-EXP-081 在用户命名空间里
+       这样造），loommux 的测试还在真世界里（loommux#051）。
        撞上时误杀的可能是另一台 kernel，没有任何报错
      - 拿进程号或组号去认、去发信号的每一处，都补上一招：带上代数，或占住不放（:ref:`号是身份：被指着时不再发`）。主要靠写下来的规矩守
    * - 代码按“在哪个进程里跑”分包；kernel 有开机预算，kernel 里的代码不带守护者的依赖（psutil 等）（:doc:`architecture`）
@@ -311,8 +312,9 @@ Linux 的守夜人还剩两个窗口。一是核对“kernel 还是我的父进�
 
 有两个号根本不是身份：0 与 1。``killpg(0, …)`` 是调用者自己的进程组，``killpg(1, …)`` 在 C 库里成了 ``kill(-1, …)``，发给调用者有权发信号的每一个进程
 （2026-12-18 strace 实测；POSIX 写明小于等于 1 时 ``killpg`` 的行为未定义，IEEE Std 1003.1-2024，glibc 照传给 ``kill``）。那一天 shellwork 的一条测试拿 1 号进程的号构造进程树、拆掉核对看它红，
-使用者名下的进程全部收到 SIGTERM。所以守护者一侧的 ``ProcessTree`` 与两份守夜人的 ``reap`` 拒收小于等于 1 的号：正常路径上 kernel 的号不会是它们，
-拒收只为让一次失守的测试或以后的改动在这里报错，不至于收掉整个会话。
+使用者名下的进程全部收到 SIGTERM。所以拿号发信号的出口都拒收小于等于 1 的号：守护者一侧的 ``ProcessTree``、两份守夜人的 ``reap``，
+以及按号给一个进程发信号的 ``interrupt``、``kill``（Linux 那一份，macOS 直接引用；``os.kill`` 的 0 是自己整组，1 是 init，守护者以 root
+跑在容器里时就是容器的 1 号进程）。正常路径上 kernel 的号不会是它们，拒收只为让一次失守的测试或以后的改动在这里报错，不至于收掉整个会话。
 
 写一种新的边界、或在守夜人里多认一样东西，照这一条问一句：我用这个号的那一刻，它被谁占着？
 
@@ -359,7 +361,7 @@ Linux 的守夜人还剩两个窗口。一是核对“kernel 还是我的父进�
 在 Linux 上跑的，都在门禁里：``tests/platforms/test_process_tree.py`` 测边界与守夜人（收得掉新会话逃出的后代、CPU 单调、守夜人的两种先后、
 开机时守护者已经不在、不是组长不起；kernel 已经退出时，组号已在别人手里的不碰、组里剩下的照样收；号换了主人的成员不收）；``tests/platforms/test_process_tree_life.py`` 以 ``process_tree`` 托管一生，其中一条在没有 systemd 用户实例的
 环境里（``XDG_RUNTIME_DIR`` 指到空目录，``tests/support/machines.py``）起真的 ``serve``、``kill -9`` 它，看守夜人收尾；``tests/cli/test_serving.py``
-在同样的环境里看 ``serve`` 拒绝开不起来的 scope，也拒绝没有 ``os.pidfd_open`` 的解释器与调不通它的机器。
+在同样的环境里看 ``serve`` 拒绝开不起来的 scope，也拒绝没有 ``os.pidfd_open`` 的解释器、调不通它的机器，与调不通 ``signal.pidfd_send_signal`` 的机器。
 
 
 ## macOS 的译本

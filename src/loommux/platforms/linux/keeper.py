@@ -45,15 +45,29 @@ def exit_code(pid: int) -> int | None:
 
 
 def interrupt(pid: int) -> None:
-    """给这一个进程发 SIGINT，不发给它的进程组（:ref:`中断只打前台`）。"""
+    """给这一个进程发 SIGINT，不发给它的进程组（:ref:`中断只打前台`）。
 
-    os.kill(pid, signal.SIGINT)
+    :raises ValueError: ``pid`` 小于等于 1，什么都不发。
+    """
+
+    os.kill(_one_process(pid), signal.SIGINT)
 
 
 def kill(pid: int) -> None:
-    """给这一个进程发 SIGKILL。"""
+    """给这一个进程发 SIGKILL。
 
-    os.kill(pid, signal.SIGKILL)
+    :raises ValueError: ``pid`` 小于等于 1，什么都不发。
+    """
+
+    os.kill(_one_process(pid), signal.SIGKILL)
+
+
+def _one_process(pid: int) -> int:
+    if pid <= 1:
+        # os.kill 的号不只指一个进程：0 是守护者自己整组，-1 是能发到的所有进程，别的负数是一整组；1 是 init，守护者以 root 跑在容器里时
+        # 就是容器的 1 号进程（:ref:`号是身份：被指着时不再发`）。kernel 的号不会是它们，在这里报错，一次失守收不掉别人。
+        raise ValueError(f"kernel 的进程号不能是 {pid}：os.kill 对它发，0 是守护者自己整组，负数是一整组或所有人，1 是 init")
+    return pid
 
 
 def cwd(pid: int) -> str | None:

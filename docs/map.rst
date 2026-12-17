@@ -537,7 +537,7 @@
    :F: Linux 上守护者向操作系统要的设施：原文。
    :A: gone, exit_descriptor, exit_code, interrupt, kill, cwd, client_at, transport, hand_over, dump_stacks_on_request, unmet
    :R: → ``-``
-   :R: ← platforms/keeper.py, macos/keeper.py
+   :R: ← platforms/keeper.py, macos/keeper.py, test_linux_keeper.py
    :S: ``-``
 
 ``platforms/linux/`` [T]
@@ -1183,6 +1183,13 @@
    :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
    :A: ``-``
    :R: → loommux/, names.py, systemd_scope/keeper.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_linux_keeper.py`` [T]
+   :F: Linux 的设施（``platforms/linux/keeper.py``）：按号发信号的出口拒收不指一个进程的号。
+   :A: ``-``
+   :R: → linux/keeper.py
    :R: ← ``-``
    :S: ``-``
 
