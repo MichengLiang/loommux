@@ -1417,9 +1417,16 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
        是挑中的那一种），按先后；没有图时只有一个文字块，与那两条路由交回的逐字相同
    * - ``wait(kernel=None, watches=[], timeout=None, silence=None)``
      - 照 ``POST /kernels/{kernel}/wait`` 接着等，参数同它的请求体，``kernel`` 不写时是会话的默认；交回醒来那一页，照块交出，同上
-   * - ``interrupt(kernel=None)``、``restart(kernel=None)``、``recycle(kernel=None)``
-     - 按 kernel 对象的同名命令（``recycle`` 不带 ``seen``）；交回 ``中断了 KERNEL 正在执行的那一格``、``KERNEL 在重启``、
-       ``KERNEL 在回收``
+   * - ``interrupt(kernel=None)``
+     - 按 kernel 对象的同名命令；交回 ``中断了 KERNEL 正在执行的那一格``
+   * - ``restart(kernel=None)``
+     - 按 kernel 对象的 ``restart``，再照 ``use`` 等新的一生有了结果（至多 60 秒），交回与 ``use`` 同一段，第一句是
+       ``重启了 KERNEL：描述（状态）。``，下面是开场白，号在 ``_meta`` 的 ``loommux/kernel``；没能启动时状态带着原因
+       （``failed：…``）。到点还在重启时交回 ``KERNEL 还在重启 · 等满 60 s：接着 wait，醒来就能交格子``
+   * - ``recycle(kernel=None)``
+     - 按 kernel 对象的 ``recycle``（不带 ``seen``），等它与按下那一刻组里的子 kernel 都结束（各至多 60 秒），交回
+       ``回收了 KERNEL``，组里有孩子时接 ``（连同 7/1、7/1/1）``；会话的默认是它或它组里的一台时再接
+       ``。这个会话的默认没有了：之后先 use``。到点还没结束时交回 ``KERNEL 还在回收 · 等满 60 s``
 
 ``cell``、``look``、``wait`` 在工具的 ``_meta`` 里声明 ``anthropic/maxResultSizeChars: 200000``；返回注解是内容块的列表，所以
 没有 ``outputSchema`` 与 ``structuredContent``，图的 base64 只交一次。

@@ -181,6 +181,9 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
             ]
         ), said
         assert not any(line.startswith("Python ") for line in said.splitlines()), said
+        # 重启等新的一生有了结果才交回：起不来的当场说出状态与原因，不留到下一次 wait（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+        refused, said = await _call(session, "restart", kernel="2")
+        assert not refused and said.startswith("重启了 2：broken（failed"), said
         assert not (await _call(session, "use", kernel="1"))[0]
         # 号另放在 _meta 里给程序：申请交回发出的号，接上与问默认交回那一台的号，人话一字不变（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
         assert await _issued(session, kernel="1") == "1"
@@ -231,10 +234,20 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         refused, said = await _call(session, "interrupt")
         assert refused and "没有正在执行的格子" in said, said
 
-        # 默认记的是号：回收以后再申请的孩子是 1/2，默认不会落到它上面。
-        old = await client.get("1/1")
-        assert await _call(session, "recycle") == (False, "1/1 在回收")
-        await ended(old)
+        # 重启等新的一生启动好，交回与 use 同一段：重启了哪一台、状态与开场白；重启不换默认，不说后半句。号同样在 _meta 里。
+        assert not (await _call(session, "cell", source="x = 1"))[0]
+        restarted = await session.call_tool("restart", {})
+        said = "".join(getattr(part, "text", "") for part in restarted.content)
+        assert not restarted.is_error and said.splitlines()[:-1] == ["重启了 1/1：kid（idle）。", "", *opening], said
+        assert said.splitlines()[-1].startswith("工作目录  "), said
+        assert (restarted.meta or {}).get(mcp_tools.KERNEL_META) == "1/1"
+        # 交回时已经启动好：紧接着的一格不被“正在重启”拒收，命名空间是新的。
+        refused, page = await _call(session, "cell", source="print('x' in dir())")
+        assert not refused and page.splitlines()[1:] == ["False"], page
+
+        # 默认记的是号：回收以后再申请的孩子是 1/2，默认不会落到它上面。回收等它连同组里的孩子结束，说出回收了哪几台。
+        assert await (await client.get(DAEMON_ID)).create("grandkid", parent="1/1") == "1/1/1"
+        assert await _call(session, "recycle") == (False, "回收了 1/1（连同 1/1/1）。这个会话的默认没有了：之后先 use")
         assert await (await client.get(DAEMON_ID)).create("kid", parent="1") == "1/2"
         assert await _call(session, "cell", source="1") == (True, "默认的那一台（1/1）已经不在了，先 use")
         assert await _call(session, "use") == (False, "默认的那一台（1/1）已经不在了，先 use")

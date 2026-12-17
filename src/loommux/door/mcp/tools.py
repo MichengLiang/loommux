@@ -15,13 +15,13 @@ import hypermorph
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import ToolResult
-from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
+from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError, PythonClient, Runtime
 from mcp.types import ContentBlock, ImageContent, TextContent
 from pydantic import Field
 
 import loommux
 from loommux.contract import header, logs
-from loommux.contract.names import DAEMON_ID
+from loommux.contract.names import DAEMON_ID, kernel_id_problem, within
 from loommux.door.lookup import NoKernelError, find_kernel
 from loommux.door.mcp.sessions import Sessions
 from loommux.keeper.kernel import Kernel
@@ -96,9 +96,12 @@ _WAIT = """\
 
 _PRESS = "**经 MCP。**``kernel`` 写号，不写时是会话的默认。要动子 kernel，一定写它完整的号。"
 
+_RESTART = _PRESS + "这里等新的一生启动好再交回（至多一分钟），交回与 ``use`` 同一段：重启了哪一台、它此刻的状态与开场白，接着就能交格子。"
+
 _RECYCLE = (
     "**经 MCP。**``kernel`` 写号；不写时收的是会话的默认那台，连同它组里的子 kernel。要收子 kernel，一定写它完整的号。"
-    "这里不收 ``seen``，回收是无条件的。回收的是默认的那一台时，之后要先 ``use`` 一台别的。"
+    "这里不收 ``seen``，回收是无条件的。等它连同组里的子 kernel 都结束再交回，说出回收了哪几台。回收的是默认的那一台时，"
+    "之后要先 ``use`` 一台别的。"
 )
 
 
@@ -210,13 +213,13 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     async def interrupt(kernel: _Which = None) -> str:
         return await _press(sessions, runtime, kernel, "interrupt", "中断了 {kernel} 正在执行的那一格")
 
-    @server.tool(description=_told(Kernel.restart, _PRESS))
-    async def restart(kernel: _Which = None) -> str:
-        return await _press(sessions, runtime, kernel, "restart", "{kernel} 在重启")
+    @server.tool(description=_told(Kernel.restart, _RESTART))
+    async def restart(kernel: _Which = None) -> ToolResult:
+        return await _restart(sessions, runtime, kernel)
 
     @server.tool(description=_told(Kernel.recycle, _RECYCLE))
     async def recycle(kernel: _Which = None) -> str:
-        return await _press(sessions, runtime, kernel, "recycle", "{kernel} 在回收")
+        return await _recycle(sessions, runtime, kernel)
 
     return server
 
@@ -307,6 +310,68 @@ async def _press(sessions: Sessions, runtime: Runtime, kernel: str | None, comma
         return done.format(kernel=handle.descriptor.object_id)
 
 
+async def _restart(sessions: Sessions, runtime: Runtime, kernel: str | None) -> ToolResult:
+    """重启，等新的一生启动好，交回与 ``use`` 同一段。
+
+    重启换的是一生，源码重新导入、工作目录回到起始目录，开场白再说一遍（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
+    """
+
+    logs.DOOR.set("mcp")
+    async with PythonClient.local(runtime) as client:
+        handle = await _target(sessions, client, kernel)
+        name = cast("str", handle.descriptor.object_id)
+        try:
+            await handle.restart()
+        except CommandUnavailableError as refused:
+            raise ToolError(str(refused)) from None
+        # 与 use 等启动好同一段：门自己的等，不记成使用者的一次请求。
+        await hypermorph.wait(handle, main_shell_settled(), timeout=_START_SECONDS, silence=_START_SECONDS)
+        state = await _state(handle)
+        python = (await _state(await client.get(DAEMON_ID)))["python"]
+    if state["status"] == "restarting":
+        return _said(f"{name} 还在重启 · 等满 {_START_SECONDS} s：接着 wait，醒来就能交格子", name)
+    return _standing("重启了 ", name, state, python, then="")
+
+
+async def _recycle(sessions: Sessions, runtime: Runtime, kernel: str | None) -> str:
+    """回收，等它连同组里的子 kernel 都结束，说出回收了哪几台；回收的是这个会话的默认（或默认在这个组里）时接着说先 ``use``。"""
+
+    logs.DOOR.set("mcp")
+    session = sessions.caller()
+    async with PythonClient.local(runtime) as client:
+        handle = await _target(sessions, client, kernel)
+        name = cast("str", handle.descriptor.object_id)
+        # 孩子在按下以前取好句柄：父亲结束以后守护者连带收它们，那时再取就找不到了。
+        opened = [described.object_id for described in await client.objects()]
+        group = [
+            (child, await client.get(child))
+            for child in opened
+            if child is not None and child != name and kernel_id_problem(child) is None and within(child, name)
+        ]
+        try:
+            await handle.recycle()
+        except CommandUnavailableError as refused:
+            raise ToolError(str(refused)) from None
+        if not await _ended(handle):
+            return f"{name} 还在回收 · 等满 {_START_SECONDS} s"
+        gone = [child for child, child_handle in group if await _ended(child_handle)]
+    said = f"回收了 {name}" + (f"（连同 {'、'.join(gone)}）" if gone else "")
+    if session is not None and session.default is not None and within(session.default, name):
+        said += "。这个会话的默认没有了：之后先 use"
+    return said
+
+
+async def _ended(handle: ObjectHandle[Any]) -> bool:
+    """等这个对象结束，至多 ``_START_SECONDS``；结束了为真。"""
+
+    try:
+        # 不给 until：只在对象结束（或到点）时醒来。
+        return (await hypermorph.wait(handle, timeout=_START_SECONDS)).reason == "ended"
+    except ObjectNotFoundError:
+        # 回收只要零点几秒：开始等以前它可能已经离开目录了。
+        return True
+
+
 async def _use(
     sessions: Sessions,
     runtime: Runtime,
@@ -373,10 +438,12 @@ async def _mine(sessions: Sessions, runtime: Runtime) -> ToolResult:
     return _standing("默认 ", default, state, python)
 
 
-def _standing(made: str, kernel: str, state: dict[str, Any], python: str) -> ToolResult:
-    # 第一句带着描述：上下文压缩以后，Agent 最要知道的就是手上这台在做什么。
-    said = f"{made}{kernel}：{state['description']}（{_status(state)}）"
-    return _said(f"{said}。这个会话的 cell、look、wait 不写 kernel 时交给它。\n\n{_opening(state, python)}", kernel)
+def _standing(
+    made: str, kernel: str, state: dict[str, Any], python: str, *, then: str = "这个会话的 cell、look、wait 不写 kernel 时交给它。"
+) -> ToolResult:
+    # 第一句带着描述：上下文压缩以后，Agent 最要知道的就是手上这台在做什么。重启不换默认，不说后半句。
+    said = f"{made}{kernel}：{state['description']}（{_status(state)}）。{then}"
+    return _said(f"{said}\n\n{_opening(state, python)}", kernel)
 
 
 def _said(text: str, kernel: str | None = None) -> ToolResult:
