@@ -6,8 +6,20 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 没有 systemd 用户实例的 Linux（多数容器与云沙箱）也起得来：在 `.loommux/config.py` 里写 `boundary = "process_tree"`，每一生以进程组加
+  以 kernel 为根的进程树为界，守夜人用 pidfd 等守护者、读 `/proc` 列进程（不要 `ps`）。守得住的弱一档：用新会话逃出进程组、又马上过继走的
+  进程（双重 fork）收不掉，看板上的内存比 scope 偏多。Docker 与 Kubernetes 默认的容器、系统容器这些还没有人走过的环境记在
+  [loommux#049](https://github.com/MichengLiang/loommux/blob/main/docs/issues/049-untranslated-environments.rst)。
+- 设置 `boundary`：每一生以什么为界，`None` 取这个操作系统的第一种（Linux 上是 `systemd_scope`，macOS 上是 `process_tree`）。`loommux.daemon`
+  多了同名参数，`daemon` 对象多了字段 `boundary`，每一生的环境里多了 `LOOMMUX_BOUNDARY`，日志 `daemon.config` 多了字段 `boundary`。
+
 ### 变了
 
+- `serve` 在绑端口之前核对两样，不成立就不启动。选的边界（没写时是 systemd 用户实例的 scope）在这台机器上开不起来，以 2 退出，stderr 上是
+  `systemd-run` 的原话与还能选的边界；以前照常起来，要到拉起第一台 kernel 时它才以“没能启动”结束。解释器没有 `os.pidfd_open`（例如 uv 装的
+  CPython 3.13.6）以 1 退出，说出换哪个；以前守护者在第一台 kernel 退出时崩在监督里。
 - heredoc 的收尾写成 `名字)`：名字后面跟几个右括号都认，不跟也认，都不提醒。右括号归外面那句 Python：开头那一行还开着的括号由它
   合上（`f(<<A` … `A)`），已经合上了就丢掉（`f(<<A)` … `A)`）。说明与例子改成这样写，没有收尾时的报错也照这个样子说。正文里单独
   一行的 `名字)` 从此就是收尾。

@@ -117,8 +117,8 @@ async def test_a_boundary_that_cannot_open_here_stops_serve_before_it_binds(tmp_
     # 没有 systemd 用户实例的机器上，scope 开不起来：不悄悄换成进程树，说出选的是哪一种、从哪里来、原话与别的选择，以 2 退出。
     home = config_dir(tmp_path, **({"boundary": "systemd_scope"} if written else {}))
     command = [sys.executable, "-m", "loommux", "serve", "--config", str(home), "--announce"]
-    with anyio.fail_after(30):
-        done = await anyio.run_process(command, check=False, env=without_systemd_user_instance(tmp_path / "run"))
+    with without_systemd_user_instance() as environment, anyio.fail_after(30):
+        done = await anyio.run_process(command, check=False, env=environment)
     errors = done.stderr.decode()
     assert done.returncode == 2 and done.stdout == b"", errors
     where = f"写在 {home / 'config.py'}" if written else "没写 boundary，取默认"

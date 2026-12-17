@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, test_cli.py, test_serving.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_organization.py, cells.py, keepers.py
+   :R: ← tools.py, test_cli.py, test_serving.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_process_tree_life.py, test_organization.py, cells.py, keepers.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -61,10 +61,10 @@
    :S: ``-``
 
 ``names.py`` [T]
-   :F: 守护者、kernel 与命令行共用的几个名字：四个环境变量、三个固定的对象身份，kernel 的号与一格的坐标的写法。
-   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, output_label, input_label, output_coordinate, input_coordinate, parent_of, root_of, within
+   :F: 守护者、kernel 与命令行共用的几个名字：五个环境变量、三个固定的对象身份，kernel 的号与一格的坐标的写法。
+   :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, BOUNDARY_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, output_label, input_label, output_coordinate, input_coordinate, parent_of, root_of, within
    :R: → ``-``
-   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, in_kernel/logs.py, application.py, daemon_object.py, kernel.py, process.py, selection.py, supervision.py, page.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py
+   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, lifeline.py, in_kernel/logs.py, application.py, daemon_object.py, kernel.py, process.py, selection.py, supervision.py, page.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py, test_lifeline.py
    :S: ``-``
 
 ``events.py`` [S]
@@ -279,7 +279,7 @@
 ``lifeline.py`` [T]
    :F: kernel 里：守护者不在了，这一生自己收掉，作为 IPython 扩展加载（``--ext loommux.in_kernel.lifeline``）。
    :A: load_ipython_extension
-   :R: → contract/logs.py, platforms/in_kernel.py
+   :R: → contract/logs.py, names.py, platforms/in_kernel.py
    :R: ← ``-``
    :S: ``-``
 
@@ -374,7 +374,7 @@
 ``application.py`` [S]
    :F: 守护者的装配：宿主持有的应用 :func:`daemon`，打开 daemon、看板、在场簿与每个 kernel 对象，接上监督、读数与回收器。
    :A: Serving
-   :R: → contract/logs.py, names.py, refusals.py, board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py
+   :R: → contract/logs.py, names.py, refusals.py, board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, platforms/keeper.py
    :R: ← serving.py, test_attendance.py, test_presence.py, test_recycling.py
    :S: ``-``
 
@@ -481,16 +481,16 @@
 ## src/loommux/platforms
 
 ``platforms/keeper.py`` [S]
-   :F: 守护者进程向操作系统要的几样：接口，与选出本机的那一份。
-   :A: Boundary, Keeper, here
-   :R: → linux/keeper.py, macos/keeper.py, windows/keeper.py
-   :R: ← hosts.py, kernel.py, process.py, readings.py, supervision.py, serving.py
+   :F: 守护者进程向操作系统要的几样：两个方向的接口，与选出本机的那几份。
+   :A: Boundary, Keeper, Enclosure, here, enclosure
+   :R: → linux/keeper.py, process_tree/keeper.py, systemd_scope/keeper.py, macos/keeper.py, job_object/keeper.py, windows/keeper.py
+   :R: ← application.py, hosts.py, kernel.py, process.py, readings.py, supervision.py, serving.py, test_organization.py
    :S: ``-``
 
 ``platforms/in_kernel.py`` [T]
-   :F: kernel 进程向操作系统要的几样：接口，与选出本机的那一份。
-   :A: InKernel, here
-   :R: → linux/in_kernel.py, macos/in_kernel.py, windows/in_kernel.py
+   :F: kernel 进程向操作系统要的几样：两个方向的接口，与选出本机的那几份。
+   :A: InKernel, Guard, here
+   :R: → platforms/linux/in_kernel.py, process_tree/linux/in_kernel.py, systemd_scope/in_kernel.py, platforms/macos/in_kernel.py, process_tree/macos/in_kernel.py, job_object/in_kernel.py, windows/in_kernel.py
    :R: ← environment.py, history.py, lifeline.py, in_kernel/logs.py, wakeup.py
    :S: ``-``
 
@@ -501,31 +501,47 @@
    :R: ← ``-``
    :S: ``-``
 
+## src/loommux/platforms/job_object
+
+``job_object/in_kernel.py`` [T]
+   :F: Windows 的作业对象：kernel 那一侧，留好的口。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。只用标准库。
+   :A: guard_life
+   :R: → windows/
+   :R: ← platforms/in_kernel.py
+   :S: ``-``
+
+``job_object/keeper.py`` [T]
+   :F: Windows 的作业对象：守护者那一侧，留好的口。
+   :A: Job, enclose, boundary_of, settled, unstarted_reason
+   :R: → windows/
+   :R: ← platforms/keeper.py
+   :S: ``-``
+
+``job_object/`` [T]
+   :F: 边界的留口：Windows 的作业对象（:ref:`Windows：留好的口`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
 ## src/loommux/platforms/linux
 
+``platforms/linux/in_kernel.py`` [T]
+   :F: Linux 上 kernel 进程向操作系统要的设施：原文。接口与每一项的意思在 ``platforms/in_kernel.py`` 的 ``InKernel``。
+   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal
+   :R: → ``-``
+   :R: ← platforms/in_kernel.py, platforms/macos/in_kernel.py
+   :S: ``-``
+
 ``linux/keeper.py`` [S]
-   :F: Linux 上守护者向操作系统要的几样：原文。
-   :A: SCOPE, Scope, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, unstarted_reason, dump_stacks_on_request
+   :F: Linux 上守护者向操作系统要的设施：原文。
+   :A: gone, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, dump_stacks_on_request, unmet
    :R: → ``-``
-   :R: ← platforms/keeper.py, macos/keeper.py, test_board.py, test_process.py, test_readings.py, test_lifeline.py
+   :R: ← platforms/keeper.py, macos/keeper.py
    :S: ``-``
 
-``linux/in_kernel.py`` [S]
-   :F: Linux 上 kernel 进程向操作系统要的几样：原文。接口与每一项的意思在 ``platforms/in_kernel.py``。
-   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal, guard_life
-   :R: → linux/warden.py
-   :R: ← platforms/in_kernel.py, macos/in_kernel.py
-   :S: ``-``
-
-``linux/warden.py`` [T]
-   :F: Linux 的守夜人：守护者不在了，这一生自己收掉。
-   :A: reap
-   :R: → ``-``
-   :R: ← linux/in_kernel.py
-   :S: ``-``
-
-``linux/`` [T]
-   :F: Linux：原文。别的平台照这里的意思译。
+``platforms/linux/`` [T]
+   :F: Linux 的设施：原文。别的操作系统照这里的意思译；每一生的边界是另一个方向（``systemd_scope``、``process_tree``）。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``
@@ -533,29 +549,114 @@
 
 ## src/loommux/platforms/macos
 
-``macos/keeper.py`` [S]
-   :F: macOS 上守护者向操作系统要的几样：译本。
-   :A: ProcessGroup, enclose, boundary_of, settled, exit_descriptor, cwd, client_at, unstarted_reason
+``macos/keeper.py`` [T]
+   :F: macOS 上守护者向操作系统要的设施：译本。
+   :A: exit_descriptor, cwd, client_at, unmet
    :R: → linux/keeper.py
    :R: ← platforms/keeper.py, test_keeper.py
    :S: ``-``
 
-``macos/in_kernel.py`` [S]
-   :F: macOS 上 kernel 进程向操作系统要的几样：译本。
-   :A: launched_environment, guard_life
-   :R: → linux/in_kernel.py, macos/warden.py
+``platforms/macos/in_kernel.py`` [T]
+   :F: macOS 上 kernel 进程向操作系统要的设施：译本。
+   :A: launched_environment
+   :R: → platforms/linux/in_kernel.py
+   :R: ← platforms/in_kernel.py
+   :S: ``-``
+
+``platforms/macos/`` [T]
+   :F: macOS 的设施：译本。与 Linux 一样的几样直接引用原文，不一样的照原文的意思译（:ref:`macOS 的译本`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+## src/loommux/platforms/process_tree
+
+``process_tree/keeper.py`` [S]
+   :F: 进程组加进程树：守护者那一侧，Linux 与 macOS 共用。
+   :A: ProcessGroup, enclose, boundary_of, settled, unstarted_reason
+   :R: → ``-``
+   :R: ← platforms/keeper.py, test_keeper.py, test_process_tree.py
+   :S: ``-``
+
+``process_tree/`` [T]
+   :F: 边界的译本：进程组加以 kernel 为根的进程树（:ref:`进程树在 Linux 上`、:ref:`macOS 的译本`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+## src/loommux/platforms/process_tree/linux
+
+``process_tree/linux/in_kernel.py`` [T]
+   :F: 进程树在 Linux 上：kernel 那一侧，起这一生的守夜人。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。
+   :A: guard_life
+   :R: → linux/warden.py
+   :R: ← platforms/in_kernel.py
+   :S: ``-``
+
+``linux/warden.py`` [T]
+   :F: 进程树在 Linux 上的守夜人：守护者不在了，这一生自己收掉。
+   :A: reap
+   :R: → ``-``
+   :R: ← process_tree/linux/in_kernel.py
+   :S: ``-``
+
+``process_tree/linux/`` [T]
+   :F: 进程树在 Linux 上的那一半：kernel 一侧与守夜人，pidfd 等退出、读 ``/proc`` 列进程（:ref:`进程树在 Linux 上`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+## src/loommux/platforms/process_tree/macos
+
+``process_tree/macos/in_kernel.py`` [T]
+   :F: 进程树在 macOS 上：kernel 那一侧，起这一生的守夜人。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。
+   :A: guard_life
+   :R: → macos/warden.py
    :R: ← platforms/in_kernel.py
    :S: ``-``
 
 ``macos/warden.py`` [S]
-   :F: macOS 的守夜人：守护者不在了，这一生自己收掉。
+   :F: 进程树在 macOS 上的守夜人：守护者不在了，这一生自己收掉。
    :A: reap
    :R: → ``-``
-   :R: ← macos/in_kernel.py
+   :R: ← process_tree/macos/in_kernel.py
    :S: ``-``
 
-``macos/`` [T]
-   :F: macOS：译本。与 Linux 一样的几样直接引用原文，不一样的照原文的意思译（:ref:`macOS 的译本`）。
+``process_tree/macos/`` [T]
+   :F: 进程树在 macOS 上的那一半：kernel 一侧与守夜人，kqueue 等退出、``ps`` 列进程（:ref:`macOS 的译本`）。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← ``-``
+   :S: ``-``
+
+## src/loommux/platforms/systemd_scope
+
+``systemd_scope/keeper.py`` [S]
+   :F: systemd 的 scope：守护者那一侧，边界的原文。
+   :A: SCOPE, Scope, enclose, boundary_of, settled, unstarted_reason
+   :R: → ``-``
+   :R: ← platforms/keeper.py, test_board.py, test_process.py, test_readings.py, test_lifeline.py
+   :S: ``-``
+
+``systemd_scope/in_kernel.py`` [T]
+   :F: systemd 的 scope：kernel 那一侧，起这一生的守夜人。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。
+   :A: guard_life
+   :R: → systemd_scope/warden.py
+   :R: ← platforms/in_kernel.py
+   :S: ``-``
+
+``systemd_scope/warden.py`` [T]
+   :F: systemd 的 scope 的守夜人：守护者不在了，这一生自己收掉。
+   :A: reap
+   :R: → ``-``
+   :R: ← systemd_scope/in_kernel.py
+   :S: ``-``
+
+``systemd_scope/`` [T]
+   :F: 边界的原文：systemd 用户实例的 scope，一生一个 cgroup（:ref:`一生一个 cgroup`）。只在 Linux 上。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``
@@ -564,22 +665,22 @@
 ## src/loommux/platforms/windows
 
 ``windows/`` [T]
-   :F: Windows：留好的口。接口的每一项都在，签名对得上；拉起 kernel 时说还没有译本（:ref:`Windows：留好的口`）。
+   :F: Windows 的设施：留好的口。接口的每一项都在，签名对得上；拉起 kernel 时说还没有译本（:ref:`Windows：留好的口`）。
    :A: UNTRANSLATED
    :R: → ``-``
-   :R: ← windows/in_kernel.py, windows/keeper.py
+   :R: ← job_object/in_kernel.py, job_object/keeper.py, windows/in_kernel.py, windows/keeper.py
    :S: ``-``
 
 ``windows/in_kernel.py`` [T]
    :F: Windows 上 kernel 进程向操作系统要的几样：留好的口。
-   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal, guard_life
+   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal
    :R: → windows/
    :R: ← platforms/in_kernel.py
    :S: ``-``
 
 ``windows/keeper.py`` [S]
-   :F: Windows 上守护者向操作系统要的几样：留好的口。
-   :A: Job, enclose, boundary_of, settled, gone, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, unstarted_reason, dump_stacks_on_request
+   :F: Windows 上守护者向操作系统要的设施：留好的口。
+   :A: gone, exit_descriptor, interrupt, kill, cwd, client_at, transport, hand_over, dump_stacks_on_request, unmet
    :R: → windows/
    :R: ← platforms/keeper.py
    :S: ``-``
@@ -734,7 +835,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_heredoc.py`` [S]
+``test_heredoc.py`` [M]
    :F: heredoc：``f(<<PATCH)`` 把下面一段文字原样当作一个 ``str``。
    :A: ``-``
    :R: → loommux/, in_kernel/header.py, heredoc.py
@@ -867,7 +968,7 @@
 ``test_board.py`` [M]
    :F: 看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（:ref:`对象 board`）。
    :A: ``-``
-   :R: → events.py, board.py, state.py, linux/keeper.py
+   :R: → events.py, board.py, state.py, systemd_scope/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -951,14 +1052,14 @@
 ``test_process.py`` [M]
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
-   :R: → loommux/, process.py, linux/keeper.py
+   :R: → loommux/, process.py, systemd_scope/keeper.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_readings.py`` [M]
    :F: 看板的读数：这一生的 cgroup 的工作集；一台读不出，只淹这一台。
    :A: ``-``
-   :R: → loommux/, readings.py, linux/keeper.py
+   :R: → loommux/, readings.py, systemd_scope/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1072,7 +1173,7 @@
 ## tests/platforms
 
 ``platforms/conftest.py`` [T]
-   :F: 平台这一家（``src/loommux/platforms``）：只认操作系统的那一层，现在是守夜人等守护者退出、收掉这一生。
+   :F: 平台这一家（``src/loommux/platforms``）：几种边界收得掉什么，守夜人在守护者退出时收掉这一生。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``
@@ -1081,7 +1182,21 @@
 ``test_lifeline.py`` [S]
    :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
    :A: ``-``
-   :R: → loommux/, linux/keeper.py
+   :R: → loommux/, names.py, systemd_scope/keeper.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_process_tree.py`` [M]
+   :F: 进程树（``platforms/process_tree``）在 Linux 上：守护者一侧的边界，kernel 一侧与守夜人。
+   :A: ``-``
+   :R: → process_tree/keeper.py
+   :R: ← ``-``
+   :S: ``-``
+
+``test_process_tree_life.py`` [S]
+   :F: 以进程树为界托管一生：没有 systemd 用户实例的 Linux 上照样拉起、交格子、收得掉逃出进程组的后代。
+   :A: ``-``
+   :R: → loommux/
    :R: ← ``-``
    :S: ``-``
 
@@ -1102,9 +1217,9 @@
    :S: ``-``
 
 ``test_keeper.py`` [S]
-   :F: macOS 上守护者一侧的译本（``platforms/macos/keeper.py``）：在 macOS 上真跑。
+   :F: macOS 上守护者一侧：设施的译本与进程树的边界，在 macOS 上真跑。
    :A: ``-``
-   :R: → macos/keeper.py
+   :R: → macos/keeper.py, process_tree/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1141,7 +1256,7 @@
 ``test_organization.py`` [S]
    :F: 代码组织：包之间谁认识谁，每个入口开机时实际加载了什么（:ref:`由什么守着`）。
    :A: ``-``
-   :R: → process.py, loommux/
+   :R: → process.py, platforms/keeper.py, loommux/
    :R: ← ``-``
    :S: ``-``
 
@@ -1258,6 +1373,13 @@
    :F: 日志的记录：``caplog`` 里 loommux 自己的事件（``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状），或当场造一条。
    :A: ``-``
    :R: → contract/logs.py
+   :R: ← ``-``
+   :S: ``-``
+
+``machines.py`` [T]
+   :F: 扮演别的机器：在这台 WSL 上复现部署 loommux 的人会遇到的环境，不用另找一台。
+   :A: ``-``
+   :R: → ``-``
    :R: ← ``-``
    :S: ``-``
 

@@ -1,5 +1,6 @@
-"""macOS 上守护者一侧：设施的译本（``platforms/macos/keeper.py``）与进程树的边界（``platforms/process_tree/keeper.py``），在 macOS 上真跑。
+"""macOS 上守护者一侧：设施的译本与进程树的边界，在 macOS 上真跑。
 
+设施在 ``platforms/macos/keeper.py``，边界在 ``platforms/process_tree/keeper.py``。
 配置在旁边的 ``pytest.ini``（只在 macOS 上点名跑）。见 :ref:`macOS 的译本`。
 """
 
