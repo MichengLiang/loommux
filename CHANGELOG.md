@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
 ### 新增
 
 - 没有 systemd 用户实例的 Linux（多数容器与云沙箱）也起得来：在 `.loommux/config.py` 里写 `boundary = "process_tree"`，每一生以进程组加
@@ -218,7 +220,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/MichengLiang/loommux/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/MichengLiang/loommux/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/MichengLiang/loommux/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MichengLiang/loommux/compare/v0.5.0...v0.6.0
