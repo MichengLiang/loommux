@@ -66,7 +66,7 @@ import loommux；句柄由 Kernels.get、Kernels.create 交回）。命令行是
 退出码：0 拿到了那一页（格子里的错误是那一页的内容）；1 没有这个 kernel、此刻不能交、连不上守护者，原因在 stderr；
 2 用法错；130 Ctrl+C，只是不等了，格子照常跑。
 
-领 kernel、翻历史、看全局：loommux daemon create --description TEXT（stdout 交回发出的号）、loommux kernel KERNEL history、loommux board snapshot，
+领 kernel、翻历史、看全局：loommux daemon create --description TEXT（stdout 一行 JSON，号在 value 里：{"value": "7"}）、loommux kernel KERNEL history、loommux board snapshot，
 用法见各自的 --help。daemon create 不写 --cwd 时，kernel 开在守护者的工作目录，不是敲命令的这个目录；它按下就返回，
 kernel 这时还在启动：接着 loommux wait KERNEL，醒来就能交格子。""",
     "cell": """\
