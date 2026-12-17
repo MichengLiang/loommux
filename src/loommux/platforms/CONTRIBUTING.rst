@@ -21,8 +21,9 @@
      - 写什么
    * - ``keeper.py``、``in_kernel.py``
      - 两个都是
-     - 接口与选择：``Keeper``、``Enclosure``、``Boundary`` 与 ``native``、``enclosures``、``enclosure``；kernel 一侧 ``InKernel``、``Guard`` 与
-       ``native``、``guards``。全项目只有这两处问 ``sys.platform``
+     - 接口与选择：:class:`loommux.platforms.keeper.Keeper`、:class:`loommux.platforms.keeper.Enclosure`、:class:`loommux.platforms.keeper.Boundary`
+       与 ``native``、``enclosures``、:func:`loommux.platforms.keeper.enclosure`；kernel 一侧 :class:`loommux.platforms.in_kernel.InKernel`、
+       :class:`loommux.platforms.in_kernel.Guard` 与 ``native``、``guards``。全项目只有这两处问 ``sys.platform``
    * - ``linux/``、``macos/``、``windows/``
      - 设施
      - 等进程退出、中断与杀、工作目录、通信、交日志管道、要栈、下限；kernel 里的拉起时的环境、fork 钩子、日志写端、唤醒。``linux/`` 是原文
@@ -97,8 +98,9 @@
    pytest tests/platforms/macos                                                                       # 只在 macOS 上：照那里的 pytest.ini
 
 没有 systemd 用户实例的 Linux 不用另找一台：把 ``XDG_RUNTIME_DIR`` 指到一个空目录、从环境里去掉 ``DBUS_SESSION_BUS_ADDRESS``，
-``systemd-run --user`` 就当场失败，原话是 ``Failed to connect to bus: No such file or directory``，与豆包那台云沙箱的一样。``tests/platforms``
-里起真守护进程的测试就是这样复现它的。
+``systemd-run --user`` 就当场失败，原话是 ``Failed to connect to bus: No such file or directory``，与豆包那台云沙箱的一样。测试里用
+``tests/support/machines.py`` 的 ``without_systemd_user_instance`` 拿这样一份环境：``tests/platforms/test_process_tree_life.py`` 在里面以
+``process_tree`` 起真的 ``serve``、杀掉它看守夜人收尾，``tests/cli/test_serving.py`` 在里面看 ``serve`` 拒绝开不起来的 scope。
 
 macOS 那一份只在 CI 的 macOS 机器上真跑（:doc:`/explanation/platforms` 的“macOS 的译本”）；在这里改了它，按 Darwin 跑的类型检查守着它，
 提交说明写明没在 macOS 上跑过。

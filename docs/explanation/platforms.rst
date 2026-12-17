@@ -295,8 +295,10 @@ Windows 上只有 ``job_object``。第一种是这个操作系统的原文：配
 
 ``systemd_scope`` 开得起来的机器上也可以选 ``process_tree``，只是弱一档；看板的内存也换成上面那个偏多的口径。
 
-在 Linux 上跑的：门禁收 ``tests/platforms`` 里进程树的测试（守护者一侧的边界、CPU 单调、守夜人的两种先后、开机时守护者已经不在、不是组长不起），
-与在没有 systemd 用户实例的环境里（``XDG_RUNTIME_DIR`` 指到空目录）以 ``process_tree`` 托管一生、``serve`` 拒绝开不起来的 scope 的测试。
+在 Linux 上跑的，都在门禁里：``tests/platforms/test_process_tree.py`` 测边界与守夜人（收得掉新会话逃出的后代、CPU 单调、守夜人的两种先后、
+开机时守护者已经不在、不是组长不起）；``tests/platforms/test_process_tree_life.py`` 以 ``process_tree`` 托管一生，其中一条在没有 systemd 用户实例的
+环境里（``XDG_RUNTIME_DIR`` 指到空目录，``tests/support/machines.py``）起真的 ``serve``、``kill -9`` 它，看守夜人收尾；``tests/cli/test_serving.py``
+在同样的环境里看 ``serve`` 拒绝开不起来的 scope、拒绝没有 ``os.pidfd_open`` 的解释器。
 
 
 ## macOS 的译本
