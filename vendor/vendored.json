@@ -2,7 +2,7 @@
   "sources": {
     "hypermorph": {
       "repository": "../../../playground/Hypermorph",
-      "commit": "1d2ac1d2c0e99295a4b63d03cd1d78f0d0153fb6",
+      "commit": "00278688f027a15a69a715f62aa9185c7daa664d",
       "delivery": "scripts/delivery/deliver.py",
       "take": [
         {
@@ -14,8 +14,8 @@
         "hypermorph/examples/"
       ],
       "wheel": {
-        "file": "hypermorph-0.1.0+g1d2ac1d2-py3-none-any.whl",
-        "sha256": "478841998c5cf9f0612c33b5ece62cd5b9bca09cd897bb19fead296126fc8b3d"
+        "file": "hypermorph-0.1.0+g00278688-py3-none-any.whl",
+        "sha256": "0f0d32d346be9eff3d6134fee316fccaa6e1d8134fbcbdc34dda0ce646e6eddf"
       },
       "requires": [
         "anyio>=4.16.0,<5",
@@ -39,7 +39,7 @@
     },
     "docparts": {
       "repository": "../../docparts",
-      "commit": "f4a2995d333c2ca1444f91772b653075eb0e81b4",
+      "commit": "785457ba6de01ad8fed3ce19fb3728c194a0abfa",
       "take": [
         {
           "from": "src/docparts/__init__.py",
@@ -57,7 +57,7 @@
     },
     "quandian": {
       "repository": "../../..",
-      "commit": "11ae40cccd947fe12d247d2ff17e54d5e583ad60",
+      "commit": "56e54e4af861ea0662b063008ddea32c754794fd",
       "take": [
         {
           "from": "playground/quandian/src/quandian/",
@@ -67,7 +67,7 @@
     },
     "shellwork": {
       "repository": "../../..",
-      "commit": "1a80b6e16f7a6dddbca87b744df3e9f9f7d1b694",
+      "commit": "56e54e4af861ea0662b063008ddea32c754794fd",
       "take": [
         {
           "from": "projects/shellwork/src/shellwork/",
@@ -85,7 +85,7 @@
     {
       "file": "docparts/addresses.py",
       "from": "docparts/src/docparts/addresses.py",
-      "sha256": "7a5beda5b43ba969bf249e63db3fcabc285128a150c5eeb1262a3e1348199697"
+      "sha256": "f9000a1d6dd706b97d5f7079fe1275f0f034ef5abfd97eb8fbb664d16b8b707a"
     },
     {
       "file": "docparts/notation.py",
@@ -4120,7 +4120,7 @@
     {
       "file": "shellwork/_runtime/cell_clock.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/cell_clock.py",
-      "sha256": "5281e1734f9f7f19490b105fa28465351ae98a5a57fcca2bbd981efd42b0199d"
+      "sha256": "3a628efa8888c9d3b221c21634ca7beb80dcbe5849e4ddbc65d9b3af47d112cb"
     },
     {
       "file": "shellwork/_runtime/engine.py",
@@ -4140,12 +4140,12 @@
     {
       "file": "shellwork/_runtime/foreground.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/foreground.py",
-      "sha256": "c4d317ae4a11829503090d5ee8e851a12743d18d9f04de4dd8550b7f1674938c"
+      "sha256": "6b06c21280c5bab7afc7925cbf63f4b0c1b970f1778732ac4bbc534eefba890c"
     },
     {
       "file": "shellwork/_runtime/handoff.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/handoff.py",
-      "sha256": "cdc1ecf214656bd673fb6d696779be08af2a8620b7be03100254e5d8779768fb"
+      "sha256": "5866b26840715fc21da5275d809bb64f677bffb4e8144dcef7e6bb9c61e53c71"
     },
     {
       "file": "shellwork/_runtime/leader.py",
@@ -4205,12 +4205,12 @@
     {
       "file": "shellwork/_runtime/task.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/task.py",
-      "sha256": "8c11d773136e3dc652bccf845126541710b6e48443e44b1eb5db17a1368250d8"
+      "sha256": "7c6e93d8fa08b5f2484cec527c706aa5e51dc74e2e14fb5b5af3010253487bb1"
     },
     {
       "file": "shellwork/api.py",
       "from": "shellwork/projects/shellwork/src/shellwork/api.py",
-      "sha256": "38cef16f0f2b0bfdb3b83ea6ab1f457f70617437ee4f76fcc774e325533303c6"
+      "sha256": "2dc491f775249ea6a87d410665b8b0b2428ab5e0a19a1c8946fc0fab6cc3d615"
     },
     {
       "file": "shellwork/engine.py",
@@ -4220,17 +4220,17 @@
     {
       "file": "shellwork/ipython.py",
       "from": "shellwork/projects/shellwork/src/shellwork/ipython.py",
-      "sha256": "198731d06ad62407c38967de2cf9599e74382d90ec26f65d8dc564866ca4bc62"
+      "sha256": "dcf5e0793ec67a12bbbdb6f4189f4a141990355b5df483280be4842256a29a01"
     },
     {
       "file": "shellwork/job.py",
       "from": "shellwork/projects/shellwork/src/shellwork/job.py",
-      "sha256": "f49d27020143dded8015fa9a09531f180face06988736f85df931ee20558f52c"
+      "sha256": "d6ac7ae88d60889eb5b3ef5796b6499eea595298fbd0caa433b16ff4f19a4bc5"
     },
     {
       "file": "shellwork/popen.py",
       "from": "shellwork/projects/shellwork/src/shellwork/popen.py",
-      "sha256": "e1346a3bc0bea3c6f1df84d732844052b9cd36e9936e1422127644ff3208f06f"
+      "sha256": "47c68ee353d23c8a2a63644d355b8500f71ca06c08b91af9d4b7150205d57ba4"
     },
     {
       "file": "shellwork/registry.py",
@@ -4270,7 +4270,7 @@
     {
       "file": "shellwork/tools/_start.py",
       "from": "shellwork/projects/shellwork/src/shellwork/tools/_start.py",
-      "sha256": "8b3087292dc30bf771f342f95f9d33bdaae5dab8dc7f19ffee293238f9da575f"
+      "sha256": "a76f9bb57c007954658000fd64161ab80f876f90610cb8a5ef743b08d4d47536"
     }
   ]
 }

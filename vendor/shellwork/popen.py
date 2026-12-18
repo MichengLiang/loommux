@@ -35,7 +35,7 @@ class Popen[AnyStr: (str, bytes)](subprocess.Popen[AnyStr]):
     * it is listed in ``jobs`` under a job number, and whatever is left of the
       group is stopped when this interpreter exits.
 
-    Nobody reminds you of it: like ``run(..., wait=0)``, the code that started it
+    Nobody reminds you of it: like ``run(..., done_within=0)``, the code that started it
     looks after it.
     """
 

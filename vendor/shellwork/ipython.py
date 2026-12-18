@@ -5,12 +5,12 @@ Load it in a kernel served by loommux::
     %load_ext shellwork.ipython
 
 From then on, a Job still running after its foreground wait, a Job started with
-``background=``, and a service started with ``service=True`` are each handed to
+``background=True``, and a service started with ``service=True`` are each handed to
 a watch named after the job number (``%4``).  loommux's andon takes over
 from there: a Job past its appointment lights ⏰ on every page until you wait,
-make another appointment with ``job.background(seconds)``, or stop it; one that
+make another appointment with ``job.background(done_within)``, or stop it; one that
 ends by itself is delivered once as 📬; services are listed every 20 cells.
-``wait=0`` hands nothing over.  Without loommux's ``watches`` in the
+``done_within=0`` hands nothing over.  Without loommux's ``watches`` in the
 namespace, Jobs run as usual and nobody reminds you.
 
 Cancelling such a watch stops only the following.  When the Job is still
@@ -21,18 +21,25 @@ While a cell waits for a Job whose output is not written (captured, ``show``, a 
 wait, ``await job``), the extension tells loommux that the Job moves, so the cell's
 silence alarm does not ring for a task at work.
 
-It also marks when each cell begins, so a foreground wait you do not
-write ends 9.5 seconds after that, before the cell's own ten-second alarm: the
-ending or the pending line then lands on the same page as the cell.
+It also marks when each cell begins and reads what its submitter expects, the
+``done_within`` and ``longest_quiet`` a host such as loommux puts into the
+execute_request metadata (the workbench's third convention,
+``.aktant/notifications/docs/design.md``).  A foreground wait you do not write
+then ends half a second before that deadline, and before the cell's quiet alarm;
+without them it ends 9.5 seconds after the cell began, before the cell's default
+ten-second alarm.  Either way the ending or the pending line lands on the same
+page as the cell (design decisions D-025, D-036).
 """
 
 from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from shellwork._runtime import activity, cell_clock, handoff
@@ -59,6 +66,11 @@ NOTICE_MIME = "application/vnd.workbench.notice"
 # nothing is drawn; loommux restarts the silence alarm of whoever waits for the cell.
 ACTIVITY_MIME = "application/vnd.workbench.activity"
 
+# The third one points inward: the host that submitted the cell says what it expects,
+# under this key of the execute_request metadata, in seconds from the message header's
+# ``date``.  The submitter's clock and the kernel's are the same machine's.
+EXPECTATION_KEY = "application/vnd.workbench.expectation"
+
 
 def load_ipython_extension(ip: Any) -> None:  # noqa: ANN401 - IPython's shell, not imported here
     """Install the hand-off for this IPython shell and mark when each cell begins."""
@@ -72,16 +84,24 @@ def load_ipython_extension(ip: Any) -> None:  # noqa: ANN401 - IPython's shell, 
         watches = namespace.get("watches")
         if watches is None:
             return None
+        # 约定在 loommux 那里对外写成 background=True 加 done_within（它的“预估写成对工作的断言”）；服务不约时间。
         return watches.start(
             f"%{job._record.number}",
             follow(job, service=service, say=say),
-            remind=remind,
+            background=remind is not None,
+            done_within=remind,
             service=service,
         )
 
     def mark_cell(info: object) -> None:
-        del info
-        cell_clock.mark(time.monotonic())
+        # A glance runs in a subshell thread and fires pre_run_cell too, and so do the
+        # startup lines that keep no history: neither is the cell a foreground wait
+        # belongs to, and marking them moved the cell's start (D-036).
+        if threading.current_thread() is not threading.main_thread():
+            return
+        if not getattr(info, "store_history", True):
+            return
+        cell_clock.mark(_cell_from(ip.kernel.get_parent() if hasattr(ip, "kernel") else None))
 
     def moved() -> None:
         ip.display_pub.publish({ACTIVITY_MIME: ""})
@@ -90,6 +110,32 @@ def load_ipython_extension(ip: Any) -> None:  # noqa: ANN401 - IPython's shell, 
     handoff.install(hand_off)
     activity.install(moved)
     ip.events.register("pre_run_cell", mark_cell)
+
+
+def _cell_from(parent: Any) -> cell_clock.Cell:  # noqa: ANN401 - a Jupyter message, a plain dict
+    """The cell that just began, with its submitter's expectation when the message carries one."""
+
+    now = time.monotonic()
+    said = parent.get("metadata", {}).get(EXPECTATION_KEY) if isinstance(parent, dict) else None
+    if not isinstance(said, dict):
+        return cell_clock.Cell(now)
+    sent = parent.get("header", {}).get("date")
+    if isinstance(sent, str):
+        sent = datetime.fromisoformat(sent)
+    # The seconds count from when the host sent the request; a cell that waited for the
+    # kernel's event loop has used part of them already.
+    used = (datetime.now(UTC) - sent).total_seconds() if isinstance(sent, datetime) else 0.0
+    return cell_clock.Cell(
+        now,
+        deadline=_seconds(said.get("done_within"), now - max(used, 0.0)),
+        longest_quiet=_seconds(said.get("longest_quiet"), 0.0),
+    )
+
+
+def _seconds(value: object, since: float) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+        return None
+    return since + float(value)
 
 
 def unload_ipython_extension(ip: Any) -> None:  # noqa: ANN401

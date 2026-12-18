@@ -9,8 +9,9 @@ from pathlib import Path
 
 from shellwork._runtime.engine import ExecutionEngine
 from shellwork._runtime.foreground import (
-    DEFAULT_WAIT,
-    resolve_wait,
+    DEFAULT_DONE_WITHIN,
+    resolve_done_within,
+    resolve_longest_quiet,
     validate_alarms,
     validate_plan,
     validate_show,
@@ -33,6 +34,12 @@ _HABITS = {
     "stderr": _CAPTURED,
     "stdin": "交数据用 input=",
 }
+# Shellwork 自己的旧名字：它们说的是观察的一方能忍多久，改成对工作的预估（D-037）。不兼容，拒收时说出新写法。
+_RENAMED = {
+    "wait": "写 done_within=：预计多少秒内做完，前台最多等到那时",
+    "silence": "写 longest_quiet=：健康地跑着时两次输出之间最长安静多久",
+}
+_TOLD = _HABITS | _RENAMED
 
 
 def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
@@ -40,11 +47,11 @@ def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
 
     @functools.wraps(entry)
     def guarded(*args: P.args, **kwargs: P.kwargs) -> R:
-        habits = [name for name in kwargs if name in _HABITS]
+        habits = [name for name in kwargs if name in _TOLD]
         if habits:
             told: dict[str, list[str]] = {}
             for name in habits:
-                told.setdefault(_HABITS[name], []).append(f"{name}=")
+                told.setdefault(_TOLD[name], []).append(f"{name}=")
             lines = [f"{'、'.join(names)}：{advice}" for advice, names in told.items()]
             raise TypeError(f"{entry.__name__}() 不收这些参数。" + "；".join(lines))
         return entry(*args, **kwargs)
@@ -124,10 +131,10 @@ def run(
     # Named after subprocess.run(input=...): data for stdin, not a handle (D-027).
     input: str | None = None,  # noqa: A002
     timeout: float | None = None,
-    wait: float = DEFAULT_WAIT,
-    silence: float | None = None,
+    done_within: float = DEFAULT_DONE_WITHIN,
+    longest_quiet: float | None = None,
     show: Show | None = None,
-    background: float | None = None,
+    background: bool = False,
     service: bool = False,
     capture_output: bool = False,
     text: bool | None = None,
@@ -145,11 +152,22 @@ def run(
     ``engine`` does not apply.
 
     After the task is accepted and registered in ``jobs``, the call waits on the
-    caller's thread until the task ends or ``wait`` seconds pass, whichever comes
-    first, and returns the Job.  A quiet task is waited for just as long; write
-    ``silence`` to come back earlier, after that many seconds without new output.
-    Neither alarm touches the task.  ``wait=0`` returns at once and writes nothing.
-    A ``KeyboardInterrupt`` ends only the wait.
+    caller's thread until the task ends or ``done_within`` seconds pass, whichever
+    comes first, and returns the Job.  ``done_within`` is your expectation of the
+    work: it should be done within that many seconds, an upper bound with your own
+    margin, taken from how long it took last time (the ending line says).
+    ``longest_quiet`` is the longest stretch it stays quiet when healthy; after that
+    many seconds without new output the call comes back early.  Neither touches the
+    task.  ``done_within=0`` returns at once and writes nothing.  A
+    ``KeyboardInterrupt`` ends only the wait.
+
+    Unwritten, both follow the cell: in a kernel with the ``shellwork.ipython``
+    extension whose host says what the cell expects (loommux does), the wait ends
+    half a second before the cell's own deadline and before its quiet alarm, so the
+    ending or the pending line lands on the same page.  Without that, an unwritten
+    ``done_within`` ends 9.5 seconds after the cell began (ten seconds from the call
+    outside a cell) and no quiet alarm is set.  The old names ``wait`` and
+    ``silence`` are refused with the new ones.
 
     While the call waits, the output is written as it arrives, as an uncaptured
     ``subprocess.run`` child writes to the terminal; then one line, the job
@@ -160,7 +178,7 @@ def run(
     too.  ``text=True``, ``universal_newlines=True`` and a ``shell`` that agrees
     with the command's type are accepted, because they say what happens anyway.
     Code that must act on output before the end, such as waiting for a line or
-    forwarding a log, starts the task with ``wait=0`` and reads
+    forwarding a log, starts the task with ``done_within=0`` and reads
     :meth:`Job.read_since`.
 
     ``check=True`` checks before returning, with ``subprocess``'s own
@@ -172,20 +190,24 @@ def run(
     ``timeout`` is the one limit that does touch the task, as in
     ``subprocess.run``: that many seconds after it started, its whole process
     group is stopped, whether or not anybody is waiting.  Nothing is raised; the
-    ending line says so, ``job.timed_out`` is true and ``job.ok`` is false.
+    ending line says so, ``job.timed_out`` is true and ``job.ok`` is false.  Unlike
+    in ``subprocess.run``, it does not decide how long the call waits: that is
+    ``done_within``, written here or on the cell.
 
     ``show`` decides what to look at, written once at start: a function that
     takes the Job and returns text, which the wait writes under that line
     instead of the output.  :meth:`Job.wait` keeps using it.
 
-    ``background`` starts the task without waiting and makes an appointment to
-    look again in that many seconds; it is not combined with ``wait`` or
-    ``service``.  ``service=True`` marks something that never ends by itself,
-    such as a development server: ``wait`` is the time given to collect its
-    startup log, whose last lines are written.  In a kernel with the ``shellwork.ipython`` extension, a task
-    still running after its wait, a background task and a service are handed to
-    loommux watches named after the job number, which remind you on later
-    pages; ``wait=0`` hands nothing over, the calling code looks after the task.
+    ``background=True`` is the decision not to wait now: the task starts and the
+    call returns, and the ``done_within`` written with it says when to look again;
+    it must be written, and it is not combined with ``service``.
+    ``service=True`` marks something that never ends by itself, such as a
+    development server: ``done_within`` is how long it is expected to take to come
+    up, and its startup log is collected until then, whose last lines are written.
+    In a kernel with the ``shellwork.ipython`` extension, a task still running after
+    its wait, a background task and a service are handed to loommux watches named
+    after the job number, which remind you on later pages; ``done_within=0`` hands
+    nothing over, the calling code looks after the task.
 
     ``cwd`` and ``env`` are copied at admission time. A nonzero exit
     remains a normal Job result. Parameter errors and operating-system creation
@@ -211,8 +233,10 @@ def run(
         universal_newlines=universal_newlines,
         shell=shell,
     )
-    total, quiet = validate_alarms(resolve_wait(wait), silence)
-    later = validate_plan(wait, background=background, service=service)
+    total, quiet = validate_alarms(
+        resolve_done_within(done_within), resolve_longest_quiet(longest_quiet)
+    )
+    later = validate_plan(done_within, background=background, service=service)
     _check_plan(check, wait=total, background=later, service=service)
     looked = validate_show(show)
     limit = None if timeout is None else _validate_timeout(timeout, name="timeout")
@@ -242,7 +266,9 @@ def run(
         job._cmd = looked.command
     else:
         job._cmd = source if isinstance(source, str) else list(source)
-    job._start(total, quiet, show=looked, background=later, service=service, capture=capture_output)
+    job._start(
+        total, quiet, show=looked, appointment=later, service=service, capture=capture_output
+    )
     if check:
         raise_unless_succeeded(job, waited=total)
     return job
@@ -291,7 +317,7 @@ def _check_plan(check: bool, *, wait: float, background: float | None, service: 
         return
     if background is not None or wait == 0:
         raise ValueError(
-            "check 不与 background、wait=0 同时给：此刻没有人等，成败无从查起；之后查用 job.check_returncode()"
+            "check 不与 background、done_within=0 同时给：此刻没有人等，成败无从查起；之后查用 job.check_returncode()"
         )
     if service:
         raise ValueError("check 不与 service 同时给：服务不会自己结束，等完总是还在跑")

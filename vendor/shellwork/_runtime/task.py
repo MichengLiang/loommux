@@ -59,6 +59,7 @@ class TaskRecord:
         "_last_output",
         "_listeners",
         "_log",
+        "_longest_gap",
         "_open_channels",
         "_phase",
         "_private_returncode",
@@ -129,6 +130,10 @@ class TaskRecord:
         self._accepted = time.monotonic()
         self._last_output: float | None = None
         self._finished: float | None = None
+        # The longest stretch without output seen so far, start and end included: the
+        # cell's quiet alarm counts the same stretches, so this is what the next
+        # ``longest_quiet`` is written from (design decision D-037).
+        self._longest_gap = 0.0
 
     @property
     def process(self) -> ProcessHandle:
@@ -258,10 +263,21 @@ class TaskRecord:
             last = self._accepted if self._last_output is None else self._last_output
             return self._until() - last
 
+    @property
+    def longest_quiet(self) -> float:
+        """Return the longest stretch without output, the current one up to now or the end included."""
+
+        with self._condition:
+            last = self._accepted if self._last_output is None else self._last_output
+            return max(self._longest_gap, self._until() - last)
+
     def append_output(self, channel: Channel, data: bytes) -> None:
         with self._condition:
             if data:
-                self._last_output = time.monotonic()
+                now = time.monotonic()
+                last = self._accepted if self._last_output is None else self._last_output
+                self._longest_gap = max(self._longest_gap, now - last)
+                self._last_output = now
             self._log.add(channel, self._decoders[channel].append(data))
             self._condition.notify_all()
         self._notify_listeners()

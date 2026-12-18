@@ -1,31 +1,48 @@
-"""When the current IPython cell began, for the default foreground wait (design decision D-025).
+"""The current IPython cell: when it began and what its submitter expects (D-025, D-036).
 
 loommux's cell alarm counts from the moment a cell was submitted; a
-foreground wait counts from its own call, a little later.  With both defaults at
-ten seconds the outer alarm always rings first, and the page misses the line the
-inner wait was about to write.  The extension ``shellwork.ipython`` marks the
-start of every cell here so a wait the caller did not write can hand control
-back before the cell's alarm.  One per interpreter, like the hand-off.
+foreground wait counts from its own call, a little later.  When the inner wait
+outlasts the outer alarm, the page misses the line the inner wait was about to
+write.  The extension ``shellwork.ipython`` marks every cell here so a wait the
+caller did not write can hand control back before the cell's alarm.
+
+The host that submitted the cell may say what it expects, in the execute_request
+metadata (the workbench's third convention, ``.aktant/notifications/docs/design.md``):
+the cell's deadline and its longest quiet stretch.  Without that, only the cell's
+start is known and the default ten seconds are assumed.  One per interpreter, like
+the hand-off.
 """
 
 from __future__ import annotations
 
-_started: float | None = None
+from dataclasses import dataclass
 
 
-def mark(at: float) -> None:
-    """Record the monotonic moment the current cell began."""
+@dataclass(frozen=True, slots=True)
+class Cell:
+    """One cell as the foreground wait sees it; moments are ``time.monotonic()``."""
 
-    global _started
-    _started = at
+    started: float
+    deadline: float | None = None
+    longest_quiet: float | None = None
+
+
+_current: Cell | None = None
+
+
+def mark(cell: Cell) -> None:
+    """Record the cell that just began."""
+
+    global _current
+    _current = cell
 
 
 def clear() -> None:
-    global _started
-    _started = None
+    global _current
+    _current = None
 
 
-def started() -> float | None:
-    """Return when the current cell began, or ``None`` outside an IPython cell."""
+def current() -> Cell | None:
+    """Return the cell running now, or ``None`` outside an IPython cell."""
 
-    return _started
+    return _current

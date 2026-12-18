@@ -7,13 +7,15 @@ import functools
 import os
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Generator
 from typing import cast, final
 
 from shellwork._runtime import activity, cell_clock, page
 from shellwork._runtime.foreground import (
-    DEFAULT_WAIT,
-    resolve_wait,
+    DEFAULT_DONE_WITHIN,
+    resolve_done_within,
+    resolve_longest_quiet,
     validate_alarms,
     wait_in_foreground,
 )
@@ -23,6 +25,8 @@ from shellwork._runtime.task import TaskRecord, _validate_timeout
 from shellwork.report import Reader, Report
 
 _UNINITIALIZED_RECORD = object()
+# 超过格子默认的十秒，下一次才要自己写预估；那时最长安静才是用得上的先验。
+_QUIET_WORTH_SAYING = 10.0
 
 type Show = Callable[[Job], str]
 
@@ -35,16 +39,25 @@ _POPEN_HABITS = {
 }
 
 
+# job.wait() 照 Popen.wait 的手写来的 timeout=，与 Shellwork 自己的旧名字（D-037）：说出该写什么。
+_WAIT_WORDS = {
+    "timeout": (
+        "Job.wait() 不收 timeout=：它到点交回 Job、不抛异常，预计还要几秒写在第一个参数，如 job.wait(60)；"
+        "到点还没成要异常，等完写 job.check_returncode()"
+    ),
+    "wait": "Job.wait() 不收 wait=：写 done_within=（预计还要几秒做完），或写在第一个参数，如 job.wait(60)",
+    "silence": "Job.wait() 不收 silence=：写 longest_quiet=（健康时两次输出之间最长安静多久）",
+}
+
+
 def _no_timeout_keyword[**P, R](wait: Callable[P, R]) -> Callable[P, R]:
-    """Answer ``job.wait(timeout=...)``, written from ``Popen.wait``, with what to write instead."""
+    """Answer keywords written from ``Popen.wait`` or from the old names with what to write instead."""
 
     @functools.wraps(wait)
     def guarded(*args: P.args, **kwargs: P.kwargs) -> R:
-        if "timeout" in kwargs:
-            raise TypeError(
-                "Job.wait() 不收 timeout=：它到点交回 Job、不抛异常，秒数写在第一个参数，如 job.wait(60)；"
-                "到点还没成要异常，等完写 job.check_returncode()"
-            )
+        for name, advice in _WAIT_WORDS.items():
+            if name in kwargs:
+                raise TypeError(advice)
         return wait(*args, **kwargs)
 
     return guarded
@@ -65,7 +78,7 @@ def raise_unless_succeeded(job: Job, *, waited: float) -> None:
             command, round(waited, 1), output=job.stdout, stderr=job.stderr
         )
         error.add_note(
-            f"任务还在跑，没有停：{where}。要它跑完再查，把 run() 的 wait= 写长，或先 job.wait(秒)"
+            f"任务还在跑，没有停：{where}。要它跑完再查，照上一次的耗时写 run() 的 done_within=，或先 job.wait(预计还要几秒)"
         )
     elif job.timed_out:
         error = subprocess.TimeoutExpired(
@@ -133,7 +146,7 @@ class Job:
         job = object.__new__(cls)
         job._record = record
         job._show = None
-        # Started with wait=0: the code that started it looks after it, so it
+        # Started with done_within=0: the code that started it looks after it, so it
         # is never handed to a watch on its own.
         job._kept_by_caller = False
         job._service = False
@@ -291,39 +304,45 @@ class Job:
 
     @_no_timeout_keyword
     def wait(
-        self, wait: float = DEFAULT_WAIT, silence: float | None = None, *, quiet: bool = False
+        self,
+        done_within: float = DEFAULT_DONE_WITHIN,
+        longest_quiet: float | None = None,
+        *,
+        quiet: bool = False,
     ) -> Job:
         """Wait another round on the caller's thread and return this Job.
 
         The rules are those of :func:`shellwork.run`: the round ends when the
-        task ends or ``wait`` seconds pass, and, when you write ``silence``, also after
-        that many seconds without new output.  Output arriving during the round is
+        task ends or ``done_within`` seconds pass (how much longer you expect it to
+        take), or after ``longest_quiet`` seconds without new output.  Output arriving during the round is
         written as it comes, then the ending line; output that arrived while nobody
         waited is not written again, one line says how much and where it is.
         ``capture_output=True`` and a ``show`` given at start apply here too.
         ``quiet=True`` writes nothing, for code that looks after its own task.
         The alarms and a ``KeyboardInterrupt`` end only the wait; the task keeps
         running.  In a kernel with the ``shellwork.ipython`` extension, a task still
-        running afterwards is handed to a watch that reminds you on every page, and a
-        ``wait`` you do not write ends 9.5 seconds after the cell began, before
-        the cell's own ten-second alarm.
+        running afterwards is handed to a watch that reminds you on every page, and
+        the two you do not write follow the cell, as in :func:`shellwork.run`.
         """
 
         if not isinstance(quiet, bool):
             raise TypeError("quiet must be bool")
-        total, silent = validate_alarms(resolve_wait(wait), silence)
+        total, silent = validate_alarms(
+            resolve_done_within(done_within), resolve_longest_quiet(longest_quiet)
+        )
         return self._round(total, silent, quiet=quiet)
 
-    def background(self, seconds: float) -> Job:
-        """Look at this Job again in ``seconds``, without waiting now; return it.
+    def background(self, done_within: float) -> Job:
+        """Stop waiting for this Job now and look again when it should be done; return it.
 
-        In a kernel with the ``shellwork.ipython`` extension the Job is handed to
-        a watch with that appointment, or the watch it already has is given a new
-        one; from then on every page reminds you until you wait, make another
-        appointment, or stop it.  A service has no appointment: ``ValueError``.
+        ``done_within`` is how many more seconds you expect it to take.  In a kernel
+        with the ``shellwork.ipython`` extension the Job is handed to a watch with
+        that appointment, or the watch it already has is given a new one; from then
+        on every page reminds you until you wait, make another appointment, or stop
+        it.  A service has no appointment: ``ValueError``.
         """
 
-        seconds = _validate_timeout(seconds, name="seconds")
+        seconds = _validate_timeout(done_within, name="done_within")
         if self._service:
             raise ValueError("服务不约时间：它不会自己结束，按格数巡检提醒")
         if self.done:
@@ -340,7 +359,7 @@ class Job:
         silence: float | None,
         *,
         show: Show | None,
-        background: float | None,
+        appointment: float | None,
         service: bool,
         capture: bool = False,
     ) -> Job:
@@ -349,10 +368,10 @@ class Job:
         self._show = show
         self._service = service
         self._capture = capture
-        if background is not None:
-            self._appoint(background)
+        if appointment is not None:
+            self._appoint(appointment)
             if self._watch is not None:
-                self._say(f"%{self._record.number} 在后台，约在 {_duration(background)} 以后")
+                self._say(f"%{self._record.number} 在后台，约在 {_duration(appointment)} 以后")
             return self
         if total == 0:
             if service:
@@ -376,6 +395,7 @@ class Job:
         if total == 0:
             return self
         writes = not (quiet or self._capture or self._show is not None)
+        began = time.monotonic()
         try:
             if writes:
                 if not starting:
@@ -390,9 +410,9 @@ class Job:
             else:
                 wait_in_foreground(self._record, total=total, silence=silence)
         except KeyboardInterrupt:
-            self._round_over(quiet=quiet)
+            self._round_over(quiet=quiet, waited=time.monotonic() - began)
             raise
-        self._round_over(quiet=quiet)
+        self._round_over(quiet=quiet, waited=time.monotonic() - began)
         return self
 
     def _echo(self, text: str, cursor: int) -> None:
@@ -415,10 +435,10 @@ class Job:
                 flush=True,
             )
 
-    def _round_over(self, *, quiet: bool) -> None:
+    def _round_over(self, *, quiet: bool, waited: float) -> None:
         if not quiet:
             self._write_ending()
-        self._after_round(quiet=quiet)
+        self._after_round(quiet=quiet, waited=waited)
 
     def _write_ending(self) -> None:
         """Write the line that ends a foreground wait, after the output it wrote (D-026, D-033).
@@ -440,7 +460,7 @@ class Job:
             not (self._capture and self._show is None and self.done) or self._record.output_end == 0
         )
 
-    def _after_round(self, *, quiet: bool) -> None:
+    def _after_round(self, *, quiet: bool, waited: float | None = None) -> None:
         if self.done:
             self._ending_shown()
             return
@@ -453,9 +473,16 @@ class Job:
         self._appoint(0)
         if self._watch is not None and not quiet:
             # 卡住的任务平常按 cancel：先请它停，宽限期到了补一刀；现成的动作给温和的那一个。
-            self._say(
+            lines = [
                 f"→ %{self._record.number} 待处理：.wait(秒) 接着等 · .background(秒) 放后台 · .cancel() 停掉"
-            )
+            ]
+            if (limit := self._record.timeout) is not None:
+                # 照 subprocess 的手，timeout= 常被读成“等到这时”；这一格却已经交还了（shellwork#004、D-037）。
+                waited_text = "" if waited is None else f"（这一次等了 {_duration(waited)}）"
+                lines.append(
+                    f"  timeout={limit:g} 只管到点停掉，不管等多久；等多久写 done_within=，或写在格子上{waited_text}"
+                )
+            self._say("\n".join(lines))
 
     def _ending_shown(self) -> None:
         """The ending is in front of the reader: a watch still following the Job sends no letter.
@@ -473,7 +500,7 @@ class Job:
     def _appoint(self, seconds: float) -> None:
         watch = self._watch
         if watch is not None and watch.status == "running":
-            watch.remind(seconds)
+            watch.background(seconds)
         else:
             self._watch = hand_off(self, remind=seconds, service=False)
 
@@ -615,7 +642,7 @@ class Job:
     def _here(self) -> tuple[object, ...]:
         """Name the page a line written now lands on, and what it can say."""
 
-        return cell_clock.started(), threading.get_ident(), self.done
+        return cell_clock.current(), threading.get_ident(), self.done
 
     def _say(self, line: str) -> None:
         print(line)
@@ -667,7 +694,7 @@ class Job:
         ``NotImplementedError`` is how IPython is told to go on to ``_repr_pretty_``.
         """
 
-        if cell_clock.started() is None:
+        if cell_clock.current() is None:
             raise NotImplementedError
         # A watch handing the Job back: that letter is the reader's first sight of the ending.
         from_watch = self._returned
@@ -723,7 +750,11 @@ class Job:
                 )
                 if record.timed_out:
                     outcome = f"到了 {limit}，已停掉 · {outcome}"
-                return f"%{record.number} · {outcome} · 耗时 {elapsed}"
+                line = f"%{record.number} · {outcome} · 耗时 {elapsed}"
+                # 两个预估的先验都在这一行上（D-037）；十秒以内的照默认就够，写了只是噪声。
+                if record.elapsed > _QUIET_WORTH_SAYING:
+                    line += f" · 最长安静 {_duration(record.longest_quiet)}"
+                return line
             status = f"done returncode={returncode} · {elapsed}"
             if record.timed_out:
                 status += f" · 到了 {limit}，已停掉"

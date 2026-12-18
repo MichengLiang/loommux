@@ -20,16 +20,16 @@ type Argument = str | os.PathLike[str]
 class Options(TypedDict, total=False):
     """The options of :func:`shellwork.run` that a tool passes on; their meaning is there.
 
-    No defaults are repeated here: ``run`` can tell a ``wait`` that was written from
-    one that was not.
+    No defaults are repeated here: ``run`` can tell a ``done_within`` that was written
+    from one that was not.
     """
 
     cwd: str | os.PathLike[str] | None
     env: Mapping[str, str] | None
     timeout: float | None
-    wait: float
-    silence: float | None
-    background: float | None
+    done_within: float
+    longest_quiet: float | None
+    background: bool
     check: bool
 
 

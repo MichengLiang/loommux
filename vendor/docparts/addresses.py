@@ -125,7 +125,7 @@ def shortest_address(target: Heading, headings: Sequence[Heading]) -> str | None
 
 
 def candidate_lines(matches: Sequence[Match], headings: Sequence[Heading], where: Callable[[Heading], str], *, without_labels: Collection[Heading] = ()) -> list[str]:
-    """逐候选给出位置与最短地址；限定词分不开时，对只能按标题寻址的候选建议改名。"""
+    """逐候选给出位置与最短地址；限定词分不开时，先请作者改新写的那一节的名字（容器模型《撞了名，新来的让路》），只能按标题寻址的就只能改名。"""
     lines: list[str] = []
     for match in matches:
         heading = match.heading
@@ -133,8 +133,8 @@ def candidate_lines(matches: Sequence[Match], headings: Sequence[Heading], where
         if shortest is not None:
             advice = f"写成「{shortest}」"
         elif heading in without_labels:
-            advice = "限定词分不开：书节按标题寻址，请把其中一节改名"
+            advice = "限定词分不开：书节按标题寻址，改新写的那一节的名字"
         else:
-            advice = "完全限定名与另一节完全相同，限定词分不开：给要引用的那一节加标签，引用写标签"
+            advice = "完全限定名与另一节完全相同，限定词分不开：改新写的那一节的名字；标题改不了时，给要引用的那一节加标签，引用写标签"
         lines.append(f"  {_SEPARATOR.join(heading.path)}（{where(heading)}）→ {advice}")
     return lines
