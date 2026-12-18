@@ -130,9 +130,8 @@ class TaskRecord:
         self._accepted = time.monotonic()
         self._last_output: float | None = None
         self._finished: float | None = None
-        # The longest stretch without output seen so far, start and end included: the
-        # cell's quiet alarm counts the same stretches, so this is what the next
-        # ``longest_quiet`` is written from (design decision D-037).
+        # 到此刻为止最长的一段没有输出，开头与结尾那两段也算：格子的安静闹钟数的是同样的段，
+        # 下一次的 longest_quiet 就照它写（D-037）。
         self._longest_gap = 0.0
 
     @property

@@ -57,7 +57,7 @@
     },
     "quandian": {
       "repository": "../../..",
-      "commit": "56e54e4af861ea0662b063008ddea32c754794fd",
+      "commit": "d8af5c864f21f2ce64b4eff4b99f76f5c69112f6",
       "take": [
         {
           "from": "playground/quandian/src/quandian/",
@@ -67,7 +67,7 @@
     },
     "shellwork": {
       "repository": "../../..",
-      "commit": "56e54e4af861ea0662b063008ddea32c754794fd",
+      "commit": "d8af5c864f21f2ce64b4eff4b99f76f5c69112f6",
       "take": [
         {
           "from": "projects/shellwork/src/shellwork/",
@@ -4140,7 +4140,7 @@
     {
       "file": "shellwork/_runtime/foreground.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/foreground.py",
-      "sha256": "6b06c21280c5bab7afc7925cbf63f4b0c1b970f1778732ac4bbc534eefba890c"
+      "sha256": "6567f5c5f9d6b492d69963d377cf4c799193d3602031fb1f3c530de55daf24e6"
     },
     {
       "file": "shellwork/_runtime/handoff.py",
@@ -4205,12 +4205,12 @@
     {
       "file": "shellwork/_runtime/task.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/task.py",
-      "sha256": "7c6e93d8fa08b5f2484cec527c706aa5e51dc74e2e14fb5b5af3010253487bb1"
+      "sha256": "2530358350feacda830e16cccbaebdc683031cc37a1d34a06fa2d068976de0f5"
     },
     {
       "file": "shellwork/api.py",
       "from": "shellwork/projects/shellwork/src/shellwork/api.py",
-      "sha256": "2dc491f775249ea6a87d410665b8b0b2428ab5e0a19a1c8946fc0fab6cc3d615"
+      "sha256": "c0223a1e7daa406c7358831470721d38ffeedf9e8307445919df551d81d0a30e"
     },
     {
       "file": "shellwork/engine.py",
@@ -4220,12 +4220,12 @@
     {
       "file": "shellwork/ipython.py",
       "from": "shellwork/projects/shellwork/src/shellwork/ipython.py",
-      "sha256": "dcf5e0793ec67a12bbbdb6f4189f4a141990355b5df483280be4842256a29a01"
+      "sha256": "9fbfaf9844bd52539e9439b5ea84b5649c6a29adfad49be2cf510980d7c0ab12"
     },
     {
       "file": "shellwork/job.py",
       "from": "shellwork/projects/shellwork/src/shellwork/job.py",
-      "sha256": "d6ac7ae88d60889eb5b3ef5796b6499eea595298fbd0caa433b16ff4f19a4bc5"
+      "sha256": "f599c8c499a5f988251a75744f4b48ddb5451013a8739017ab88b29351bd5c97"
     },
     {
       "file": "shellwork/popen.py",
@@ -4270,7 +4270,7 @@
     {
       "file": "shellwork/tools/_start.py",
       "from": "shellwork/projects/shellwork/src/shellwork/tools/_start.py",
-      "sha256": "a76f9bb57c007954658000fd64161ab80f876f90610cb8a5ef743b08d4d47536"
+      "sha256": "753d552980d0a3c525d08da1af64efe2202e02ae870ad1c224d8ad93bfd51097"
     }
   ]
 }

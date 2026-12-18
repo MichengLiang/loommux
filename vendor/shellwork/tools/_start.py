@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict
 
-from shellwork.api import run
+from shellwork.api import refuse_told, run
 from shellwork.job import Job
 from shellwork.report import Reader
 
@@ -41,6 +41,8 @@ def start(
 ) -> Job:
     """Run ``command``; the Job is known by the tool's name and the caller's ``arguments``."""
 
+    # 选项原样转给 run()：写错的词由它拒，可拒收要说调用者写的那个工具（git status 写作 git_status）。
+    refuse_told(reader.name.replace(" ", "_"), options)
     reader.command = shlex.join([*reader.name.split(), *(os.fspath(word) for word in arguments)])
     return run(command, show=reader, **options)
 

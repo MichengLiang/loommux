@@ -10,7 +10,7 @@ a watch named after the job number (``%4``).  loommux's andon takes over
 from there: a Job past its appointment lights ⏰ on every page until you wait,
 make another appointment with ``job.background(done_within)``, or stop it; one that
 ends by itself is delivered once as 📬; services are listed every 20 cells.
-``done_within=0`` hands nothing over.  Without loommux's ``watches`` in the
+``done_within=0`` hands nothing over, except a service.  Without loommux's ``watches`` in the
 namespace, Jobs run as usual and nobody reminds you.
 
 Cancelling such a watch stops only the following.  When the Job is still
@@ -25,15 +25,19 @@ It also marks when each cell begins and reads what its submitter expects, the
 ``done_within`` and ``longest_quiet`` a host such as loommux puts into the
 execute_request metadata (the workbench's third convention,
 ``.aktant/notifications/docs/design.md``).  A foreground wait you do not write
-then ends half a second before that deadline, and before the cell's quiet alarm;
-without them it ends 9.5 seconds after the cell began, before the cell's default
-ten-second alarm.  Either way the ending or the pending line lands on the same
-page as the cell (design decisions D-025, D-036).
+then ends half a second before that deadline, and before the cell's quiet alarm,
+and one started past the deadline is handed over at once; without them it ends
+9.5 seconds after the cell began, before the cell's default ten-second alarm.  A
+service collects its own startup log, ten seconds from the call, still ending
+before the deadline the host said.  Either way the ending or the pending
+line lands on the same page as the cell (design decisions D-025, D-036).  Whatever
+in the message cannot be read counts as not said.
 """
 
 from __future__ import annotations
 
 import asyncio
+import math
 import sys
 import threading
 import time
@@ -66,9 +70,8 @@ NOTICE_MIME = "application/vnd.workbench.notice"
 # nothing is drawn; loommux restarts the silence alarm of whoever waits for the cell.
 ACTIVITY_MIME = "application/vnd.workbench.activity"
 
-# The third one points inward: the host that submitted the cell says what it expects,
-# under this key of the execute_request metadata, in seconds from the message header's
-# ``date``.  The submitter's clock and the kernel's are the same machine's.
+# 第三条约定往里说：交这一格的宿主说出它的预估，放在 execute_request 的 metadata 的这个键下，秒数从消息头的
+# ``date`` 算起。交格子的宿主与 kernel 在同一台机器上，用的是同一个钟。
 EXPECTATION_KEY = "application/vnd.workbench.expectation"
 
 
@@ -94,9 +97,8 @@ def load_ipython_extension(ip: Any) -> None:  # noqa: ANN401 - IPython's shell, 
         )
 
     def mark_cell(info: object) -> None:
-        # A glance runs in a subshell thread and fires pre_run_cell too, and so do the
-        # startup lines that keep no history: neither is the cell a foreground wait
-        # belongs to, and marking them moved the cell's start (D-036).
+        # 看一眼在子壳的线程里跑，也触发 pre_run_cell；不进历史的开机几行也触发。两样都不是前台等待所属的那一格，
+        # 记下它们就挪动了这一格的开始（D-036）。
         if threading.current_thread() is not threading.main_thread():
             return
         if not getattr(info, "store_history", True):
@@ -112,30 +114,59 @@ def load_ipython_extension(ip: Any) -> None:  # noqa: ANN401 - IPython's shell, 
     ip.events.register("pre_run_cell", mark_cell)
 
 
-def _cell_from(parent: Any) -> cell_clock.Cell:  # noqa: ANN401 - a Jupyter message, a plain dict
-    """The cell that just began, with its submitter's expectation when the message carries one."""
+def _cell_from(parent: object) -> cell_clock.Cell:
+    """The cell that just began, with its submitter's expectation when the message carries one.
+
+    The message comes from another program: whatever cannot be read counts as not said.
+    """
 
     now = time.monotonic()
-    said = parent.get("metadata", {}).get(EXPECTATION_KEY) if isinstance(parent, dict) else None
-    if not isinstance(said, dict):
+    said = _expectation(parent)
+    if said is None:
         return cell_clock.Cell(now)
-    sent = parent.get("header", {}).get("date")
-    if isinstance(sent, str):
-        sent = datetime.fromisoformat(sent)
-    # The seconds count from when the host sent the request; a cell that waited for the
-    # kernel's event loop has used part of them already.
-    used = (datetime.now(UTC) - sent).total_seconds() if isinstance(sent, datetime) else 0.0
+    done_within = _positive_seconds(said.get("done_within"))
+    # 秒数从宿主发出请求时算起；这一格等 kernel 的事件循环时已经用掉了一段。
+    sent = now - _seconds_since_sent(parent)
     return cell_clock.Cell(
         now,
-        deadline=_seconds(said.get("done_within"), now - max(used, 0.0)),
-        longest_quiet=_seconds(said.get("longest_quiet"), 0.0),
+        deadline=None if done_within is None else sent + done_within,
+        longest_quiet=_positive_seconds(said.get("longest_quiet")),
     )
 
 
-def _seconds(value: object, since: float) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+def _expectation(parent: object) -> dict[str, object] | None:
+    if not isinstance(parent, dict):
         return None
-    return since + float(value)
+    metadata = parent.get("metadata")
+    said = metadata.get(EXPECTATION_KEY) if isinstance(metadata, dict) else None
+    return said if isinstance(said, dict) else None
+
+
+def _seconds_since_sent(parent: object) -> float:
+    """How long ago the host sent the request; 0 when its ``date`` cannot be read.
+
+    jupyter_client hands the date over as an aware ``datetime``; text and a time
+    without a zone come from other hosts, and a zoneless one cannot be set against
+    this machine's clock.
+    """
+
+    header = parent.get("header") if isinstance(parent, dict) else None
+    sent = header.get("date") if isinstance(header, dict) else None
+    if isinstance(sent, str):
+        try:
+            sent = datetime.fromisoformat(sent)
+        except ValueError:
+            return 0.0
+    if not isinstance(sent, datetime) or sent.tzinfo is None:
+        return 0.0
+    return max((datetime.now(UTC) - sent).total_seconds(), 0.0)
+
+
+def _positive_seconds(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    seconds = float(value)
+    return seconds if seconds > 0 and math.isfinite(seconds) else None
 
 
 def unload_ipython_extension(ip: Any) -> None:  # noqa: ANN401

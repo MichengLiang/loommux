@@ -34,25 +34,25 @@ class _TenSeconds(float):
         return "10"
 
 
+# 整套工具共用一个默认：它也是 loommux 格子的默认闹钟，从交格子起算（D-025）。
 DEFAULT_DONE_WITHIN: float = _TenSeconds(10)
 
-# loommux's default cell alarm, counted from submission; the same ten seconds
-# as DEFAULT_DONE_WITHIN because the whole toolkit shares one default.  The margin
-# leaves room for the messages and the page to settle: the two alarms are tens of
-# milliseconds apart in practice (design decision D-025).
-_CELL_ALARM = 10.0
+# 赶在格子的闹钟之前交还，留给消息与页面落定：两个闹钟实际只差几十毫秒（D-025）。
 _MARGIN = 0.5
 
 
-def resolve_done_within(done_within: float) -> float:
+def resolve_done_within(done_within: float, *, service: bool = False) -> float:
     """Return how long to wait; an unwritten one follows the cell (D-025, D-036).
 
     When the host said what the cell expects, an unwritten wait ends half a second
     before that deadline, so the ending or the pending line lands on the same page
-    as the cell.  Without it, the cell's default alarm is assumed: 9.5 seconds after
-    the cell began.  A cell already past that moment: the deadline the host said has
-    gone by, or a longer alarm was written somewhere this side cannot read; the
-    default is then ten seconds from the call again.  A written one is kept.
+    as the cell; past the deadline the page has already come back, and it waits no
+    more.  A service's unwritten ``done_within`` collects its own startup log: ten
+    seconds from the call, still ending before that deadline.  Without what the
+    host said, the cell's default alarm is assumed for every task: 9.5 seconds
+    after the cell began, and past that moment ten seconds from the call again,
+    since a longer alarm may be written somewhere this side cannot read.  A written
+    one is kept.
     """
 
     if done_within is not DEFAULT_DONE_WITHIN:
@@ -60,8 +60,15 @@ def resolve_done_within(done_within: float) -> float:
     cell = cell_clock.current()
     if cell is None:
         return done_within
-    ends = cell.started + _CELL_ALARM if cell.deadline is None else cell.deadline
-    left = ends - _MARGIN - time.monotonic()
+    now = time.monotonic()
+    if cell.deadline is not None:
+        left = cell.deadline - _MARGIN - now
+        if service:
+            # 服务收的是它自己的启动日志，格子等的不是它的结果：从这一次调用算，晚起的也收得到（D-036）。
+            left = min(left, DEFAULT_DONE_WITHIN)
+        # 期限已经过了：页面已经交还，再等只是占着主壳；看一眼就交出去（D-036）。
+        return max(left, 0.0)
+    left = cell.started + DEFAULT_DONE_WITHIN - _MARGIN - now
     return left if left > 0 else done_within
 
 
@@ -103,7 +110,9 @@ def validate_show[T](show: T | None) -> T | None:
     return show
 
 
-def validate_plan(done_within: float, *, background: bool, service: bool) -> float | None:
+def validate_plan(
+    done_within: float, longest_quiet: float | None, *, background: bool, service: bool
+) -> float | None:
     """Check the start-time choice between waiting now, later, or as a service.
 
     Returns the appointment in seconds for ``background=True``, else ``None``.
@@ -114,16 +123,23 @@ def validate_plan(done_within: float, *, background: bool, service: bool) -> flo
     if not isinstance(service, bool):
         raise TypeError("service must be bool")
     if not isinstance(background, bool):
-        # 原来 background 收秒数：那个数是预估，与“此刻不等”这个决定分开写（D-037）。
-        raise TypeError(
-            "background 是“此刻不等”这个决定，写 True；预计多久有结果写在 done_within 上，"
-            f"如 background=True, done_within={background!r}"
-        )
+        if isinstance(background, Real):
+            # 原来 background 收秒数：那个数是预估，与“此刻不等”这个决定分开写（D-037）。
+            raise TypeError(
+                "background 是“此刻不等”这个决定，写 True；预计多久有结果写在 done_within 上，"
+                f"如 background=True, done_within={background!r}"
+            )
+        raise TypeError("background 是“此刻不等”这个决定：写 True 或 False")
     if not background:
         return None
     if service:
         raise ValueError(
             "background 不与 service 同时给：服务不会自己结束，不约时间，按格数巡检提醒"
+        )
+    if longest_quiet is not None:
+        raise ValueError(
+            "background=True 不与 longest_quiet 同时给：此刻不等，这一次没有谁听它安静多久；"
+            "等它的时候写在那一次等待上"
         )
     if done_within is DEFAULT_DONE_WITHIN:
         raise ValueError(
@@ -137,11 +153,11 @@ def wait_in_foreground(
     record: TaskRecord,
     *,
     total: float,
-    silence: float | None,
+    longest_quiet: float | None,
     write: Callable[[str, int], None] | None = None,
     cursor: int = 0,
 ) -> None:
-    """Wait on the caller's thread until the task ends or an alarm rings.
+    """Wait on the caller's thread until the task ends or an alarm rings; ``total`` 0 looks once.
 
     With ``write``, output published after ``cursor`` goes to it as it arrives,
     together with the cursor after it, so an interrupted wait still leaves the
@@ -153,8 +169,6 @@ def wait_in_foreground(
     cell said its own (D-020, D-036).  A ``KeyboardInterrupt`` ends only this wait.
     """
 
-    if total == 0:
-        return
     pace = Pace()
     started = time.monotonic()
     deadline = started + total
@@ -174,10 +188,10 @@ def wait_in_foreground(
             if finished:
                 return
             rings = deadline
-            if silence is not None:
+            if longest_quiet is not None:
                 last = record.last_output_at
                 quiet_since = started if last is None or last < started else last
-                rings = min(deadline, quiet_since + silence)
+                rings = min(deadline, quiet_since + longest_quiet)
             remaining = rings - time.monotonic()
             if remaining <= 0:
                 return

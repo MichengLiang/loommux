@@ -42,18 +42,26 @@ _RENAMED = {
 _TOLD = _HABITS | _RENAMED
 
 
-def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
-    """Answer ``subprocess.run`` keywords that mean nothing here with what to write instead."""
+def refuse_told(entry: str, written: Mapping[str, object]) -> None:
+    """Answer ``subprocess.run`` keywords and old names that mean nothing here with what to write.
 
+    ``entry`` is the function the caller wrote: a tool passes its options on to
+    ``run()``, but the refusal names the tool.
+    """
+
+    habits = [name for name in written if name in _TOLD]
+    if habits:
+        told: dict[str, list[str]] = {}
+        for name in habits:
+            told.setdefault(_TOLD[name], []).append(f"{name}=")
+        lines = [f"{'、'.join(names)}：{advice}" for advice, names in told.items()]
+        raise TypeError(f"{entry}() 不收这些参数。" + "；".join(lines))
+
+
+def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
     @functools.wraps(entry)
     def guarded(*args: P.args, **kwargs: P.kwargs) -> R:
-        habits = [name for name in kwargs if name in _TOLD]
-        if habits:
-            told: dict[str, list[str]] = {}
-            for name in habits:
-                told.setdefault(_TOLD[name], []).append(f"{name}=")
-            lines = [f"{'、'.join(names)}：{advice}" for advice, names in told.items()]
-            raise TypeError(f"{entry.__name__}() 不收这些参数。" + "；".join(lines))
+        refuse_told(entry.__name__, kwargs)
         return entry(*args, **kwargs)
 
     return guarded
@@ -164,9 +172,12 @@ def run(
     Unwritten, both follow the cell: in a kernel with the ``shellwork.ipython``
     extension whose host says what the cell expects (loommux does), the wait ends
     half a second before the cell's own deadline and before its quiet alarm, so the
-    ending or the pending line lands on the same page.  Without that, an unwritten
-    ``done_within`` ends 9.5 seconds after the cell began (ten seconds from the call
-    outside a cell) and no quiet alarm is set.  The old names ``wait`` and
+    ending or the pending line lands on the same page; a task started after that
+    deadline is handed over at once.  Without that, an unwritten ``done_within``
+    ends 9.5 seconds after the cell began (ten seconds from the call outside a cell)
+    and no quiet alarm is set.  A service's unwritten ``done_within`` collects its
+    own startup log: with the host's deadline, ten seconds from the call, still
+    ending half a second before that deadline.  The old names ``wait`` and
     ``silence`` are refused with the new ones.
 
     While the call waits, the output is written as it arrives, as an uncaptured
@@ -200,7 +211,7 @@ def run(
 
     ``background=True`` is the decision not to wait now: the task starts and the
     call returns, and the ``done_within`` written with it says when to look again;
-    it must be written, and it is not combined with ``service``.
+    it must be written, and it is not combined with ``service`` or ``longest_quiet``.
     ``service=True`` marks something that never ends by itself, such as a
     development server: ``done_within`` is how long it is expected to take to come
     up, and its startup log is collected until then, whose last lines are written.
@@ -234,10 +245,12 @@ def run(
         shell=shell,
     )
     total, quiet = validate_alarms(
-        resolve_done_within(done_within), resolve_longest_quiet(longest_quiet)
+        resolve_done_within(done_within, service=service), resolve_longest_quiet(longest_quiet)
     )
-    later = validate_plan(done_within, background=background, service=service)
-    _check_plan(check, wait=total, background=later, service=service)
+    later = validate_plan(done_within, longest_quiet, background=background, service=service)
+    # 写下的 0 是“由启动它的代码照看”；格子的期限过了解析出的 0 不是，那只是不再等（D-036）。
+    kept = done_within == 0
+    _check_plan(check, kept_by_caller=kept, background=later, service=service)
     looked = validate_show(show)
     limit = None if timeout is None else _validate_timeout(timeout, name="timeout")
     fixed_cwd = _snapshot_cwd(cwd)
@@ -267,7 +280,13 @@ def run(
     else:
         job._cmd = source if isinstance(source, str) else list(source)
     job._start(
-        total, quiet, show=looked, appointment=later, service=service, capture=capture_output
+        total,
+        quiet,
+        show=looked,
+        appointment=later,
+        service=service,
+        kept_by_caller=kept,
+        capture=capture_output,
     )
     if check:
         raise_unless_succeeded(job, waited=total)
@@ -308,14 +327,16 @@ def _check_subprocess_words(
         )
 
 
-def _check_plan(check: bool, *, wait: float, background: float | None, service: bool) -> None:
+def _check_plan(
+    check: bool, *, kept_by_caller: bool, background: float | None, service: bool
+) -> None:
     """``check`` asks for a verdict at return, so somebody has to be waiting then."""
 
     if not isinstance(check, bool):
         raise TypeError("check must be bool")
     if not check:
         return
-    if background is not None or wait == 0:
+    if background is not None or kept_by_caller:
         raise ValueError(
             "check 不与 background、done_within=0 同时给：此刻没有人等，成败无从查起；之后查用 job.check_returncode()"
         )
