@@ -422,10 +422,22 @@ class Wakeup:
 
         if "done_within" not in self.written or self.done_within is None or item["status"] in ("queued", "running"):
             return []
+        if self._left_running(item):
+            return []
         took = self._seconds(item)
         if took is None or took <= 0 or took * _OVERESTIMATE > self.done_within or self.done_within - took <= _OVERESTIMATE_BY:
             return []
         return [f"预计 {self.done_within:g} s", f"估大了 {math.floor(self.done_within / took)} 倍"]
+
+    def _left_running(self, item: Mapping[str, Any]) -> bool:
+        """这一格结束了，它登记或交出去的监视还有在跑的（不是服务）：工作还没做完，那一格的耗时不是这件事的耗时。
+
+        前台到期交出去的作业（shellwork 的 ``%N``）就是这样：格子在预估之前交还，作业接着跑；这时写“估大了”是把没做完的当成做完了。
+        只对一格这样看（槽位里的格子有 ``number``）：一个监视结束了就是它那件事做完了，同一格登记的别的监视与它无关。"""
+
+        if "number" not in item or (ticket := item.get("ticket")) is None:
+            return False
+        return any(watch.get("ticket") == ticket and alive(watch) for watch in (self.state.get("watches") or {}).values())
 
     def _why_lost(self) -> str:
         # 进程退出时 kernel 的 error 写着退出码；回收时丢的，是回收丢的；别的时候丢，是重启丢的。

@@ -462,3 +462,16 @@ def test_the_overestimate_lands_on_what_was_waited_for() -> None:
     page = repr(Wakeup("reached", state, ticket="cell-1", watches=("test",), done_within=300, written=WRITTEN)).splitlines()
     assert page[0] == "Out[3] · 20 ms:"
     assert page[3] == "watch test · 25.0 s · 预计 300 s · 估大了 12 倍:"
+
+
+def test_no_overestimate_while_what_the_cell_handed_off_is_still_running() -> None:
+    # 验收照出的：格子写 --done-within 60，run("sleep 30") 在预估之前交还、作业转待处理，那一格 4.5 秒结束；工作还没做完，
+    # 不能写“估大了 13 倍”。它交出去的监视（ticket 是它、还在跑、不是服务）还在跑时不对账；服务不算，它不会自己结束。
+    state = timed("ok", started=0, finished=4.5)
+    state["cell"]["ticket"] = "cell-1"
+    state["watches"] = {"%1": watch("running", ticket="cell-1") | {"kind": "appointment"}}
+    handed = Wakeup("reached", state, done_within=60, longest_quiet=5, written=WRITTEN)
+    assert repr(handed).splitlines()[0] == "Out[3] · 4.5 s:"
+    state["watches"] = {"web": watch("running", ticket="cell-1") | {"kind": "service"}, "%1": watch("ok", ticket="cell-1")}
+    served = Wakeup("reached", state, done_within=60, longest_quiet=5, written=WRITTEN)
+    assert repr(served).splitlines()[0] == "Out[3] · 4.5 s · 预计 60 s · 估大了 13 倍:"
