@@ -27,6 +27,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
 
+from loommux.contract.estimates import RENAMED
 from loommux.contract.names import kernel_id_problem
 
 MAGIC = "loommux"
@@ -127,19 +128,13 @@ def _parser() -> _Parser:
 
 _PARSER = _parser()
 
-# 旧的写法说的是观察的一方能忍多久，召唤“宽一点”的先验，改成对工作的预估（:ref:`预估写成对工作的断言`）。
-# 不兼容：写了就拒，说出新的写法。
-_RENAMED = {
-    "--wait": "--wait 改名 --done-within：预计多少秒之内做完，照上一次的耗时写",
-    "--silence": "--silence 改名 --longest-quiet：健康地跑着时两次输出之间最长安静多久",
-}
-
 
 def _renamed(arguments: Sequence[str]) -> None:
+    """旧的两个选项写了就拒，说出新的写法（:mod:`loommux.contract.estimates`）。"""
     for token in arguments:
         flag = token.partition("=")[0]
-        if flag in _RENAMED:
-            raise HeaderError(_RENAMED[flag])
+        if flag in ("--wait", "--silence"):
+            raise HeaderError(RENAMED[flag])
 
 
 def arguments_of(line: str) -> str | None:

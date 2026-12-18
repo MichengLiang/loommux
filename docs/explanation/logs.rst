@@ -109,9 +109,9 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
    16:04:05.103 INFO    守护者      kernel.created      申请  kernel=3 description=验收 cwd=/home/t103o/workbench/projects/loommux
    16:04:05.286 INFO    守护者      kernel.launched     拉起  kernel=3 launch=1 pid=462648 python=3.13.16 ipython=9.19.1 seconds=0.562
-   16:04:06.602 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=3 done_within=1.0 longest_quiet=5.0 ticket=cell-2 outcome=timeout seconds=1.004
+   16:04:06.602 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=3 done_within=1.0 longest_quiet=5.0 written=['done_within', 'longest_quiet'] ticket=cell-2 outcome=timeout seconds=1.004
    16:04:06.661 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=1 done_within=10.0 longest_quiet=10.0 outcome=refused reason=busy busy_with=cell-2 seconds=0.001
-   16:04:18.956 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=2 done_within=30.0 longest_quiet=10.0 ticket=cell-4 outcome=abandoned seconds=0.95
+   16:04:18.956 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=2 done_within=30.0 longest_quiet=10.0 written=['done_within'] ticket=cell-4 outcome=abandoned seconds=0.95
    16:04:21.152 WARNING kernel 3    history.unrecorded  这一格的输出没记全  kernel=3 number=5
    Traceback (most recent call last): …
    16:04:21.291 WARNING 守护者      kernel.died         进程自己退出了  kernel=3 launch=1 code=-9
@@ -172,7 +172,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``cell.request``、``look.request``、``wait.request``
      - INFO
      - 观察者的三个对外入口；门上先拒的（MCP 读格子头挑 kernel、命令行本地解析选项、路由的 404）在门上写同一个事件
-     - kernel、door、ticket、outcome、reason、seconds、两个预估的有效值（done_within、longest_quiet）、点名的监视、full_output、源码的行数。
+     - kernel、door、ticket、outcome、reason、seconds、两个预估的有效值（done_within、longest_quiet）与写的人写了哪几个（written：没写的是默认的 10 秒，复盘只数写下的）、点名的监视、full_output、源码的行数。
        通用的 ``loommux.wait(handle, until)`` 等的不一定是 kernel，kernel 与 ticket 可以为空
    * - ``page.omitted``
      - INFO

@@ -83,11 +83,13 @@ class Wakeup:
     watches: tuple[str, ...] = ()
     # watches 是不点名的 wait 替读的人挑的（:ref:`接着等：不点名的 wait`）：这一页再写一行还在跑、这一次没等的，被排除的不是悄悄丢掉的。
     picked: bool = False
-    # 这次等待的两个预估（秒，生效值）：闹钟先响时那一页说是哪一个，“等满 10 s”或“35 s 没有新输出”。
+    # 这次等待的两个预估（秒，生效值）：闹钟先响时那一页说是哪一个，“过了预计的 31 s”或“10 s 没有新输出”。
     done_within: float | None = None
     longest_quiet: float | None = None
     # 写的人说了哪几个（"done_within"、"longest_quiet"）：写了的才是预估，没写的是默认的 10 秒（:ref:`预估写成对工作的断言`）。
     written: frozenset[str] = frozenset()
+    # 这一次等待开始的那一刻：写下的预估说的是从这时起的工作，在它之前就结束的不拿来对账。
+    since: datetime | None = None
     at: datetime | None = None
     # 画页时换成提示语就告诉它，缺省记日志；不是醒来、只是把一页重新画给人看的（redrawn），换成自己的。
     omitting: Omitting = field(default=_log_omitted, compare=False)
@@ -404,23 +406,28 @@ class Wakeup:
 
         秒数是这一次等待的那个闹钟，读的人下一步要调的就是它；“还在跑”与耗时都说不出这一次为什么回来。"""
 
-        # 写了的才是预估，超过它是“超出预计”；没写的是默认的 10 秒，不是谁的判断（:ref:`预估写成对工作的断言`）。
+        # 写了的才是预估，超过它是“过了预计”；没写的是默认的 10 秒，不是谁的判断（:ref:`预估写成对工作的断言`）。
         if self.reason == "timeout" and self.done_within is not None:
-            return [f"超出预计 {self.done_within:g} s" if "done_within" in self.written else f"等满 {self.done_within:g} s"]
+            return [f"过了预计的 {self.done_within:g} s" if "done_within" in self.written else f"等满 {self.done_within:g} s"]
         if self.reason == "quiet" and self.longest_quiet is not None:
             if "longest_quiet" in self.written:
-                return [f"安静超出预计 {self.longest_quiet:g} s"]
+                return [f"安静过了预计的 {self.longest_quiet:g} s"]
             return [f"{self.longest_quiet:g} s 没有新输出"]
         return []
 
     def _estimate(self, item: Mapping[str, Any]) -> list[str]:
         """估得离谱时并排写出写下的预计（:ref:`醒来那一页：一行元信息，下面原样`）。
 
-        写了预估、这件事已经结束、实际不到它的三分之一又差出 10 秒以上时才写。
+        写了预估、这件事在这一次等待里做成了（``ok``，结束在 ``since`` 之后）、实际不到它的三分之一又差出 10 秒以上时才写。
         估长了平时看不出，一结束就醒，代价只在卡住的时候付；没有一处把写了多少和用了多少放在一起，写的人就一直往大了写。
-        差得不多的不写，那不改变下一步。``wait`` 写的是还要多久，耗时却从这件事开始算：比出来只会少报，不会误报。"""
+        差得不多的不写，那不改变下一步。``wait`` 写的是还要多久，耗时却从这件事开始算：比出来只会少报，不会误报。
+        这句话的前提是这一次等的时候它还在跑：等待开始前就结束了的（主壳空着时 ``wait`` 当场醒，画的是上一格）、出错结束的
+        （5 毫秒的 ``SyntaxError``），写下的预估说的都不是它，比出来全是误报。"""
 
-        if "done_within" not in self.written or self.done_within is None or item["status"] in ("queued", "running"):
+        if "done_within" not in self.written or self.done_within is None or item["status"] != "ok":
+            return []
+        finished = moment(item.get("finished"))
+        if self.since is None or finished is None or finished < self.since:
             return []
         if self._left_running(item):
             return []

@@ -98,7 +98,7 @@
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
-   :R: → names.py
+   :R: → estimates.py, names.py
    :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, contract/test_header.py, observer/test_logs.py, observer/test_waiting.py
    :S: ``-``
 
@@ -107,6 +107,13 @@
    :A: MIME, NOTICE_MIME, ACTIVITY_MIME, EXPECTATION_KEY, Expectation, NoticeFields, Registered, Done, Remind, Cancelling, payload_in, notice_in, notice_fields
    :R: → ``-``
    :R: ← translator.py, in_kernel/sideband.py, kernel.py, process.py, state.py, supervision.py, relay.py, test_translator.py, test_isolation.py, test_relay.py
+   :S: ``-``
+
+``estimates.py`` [T]
+   :F: 交格子、等一件事的人对这件工作的两个预估：预计多久做完、健康时最长安静多久（:ref:`预估写成对工作的断言`）。
+   :A: DEFAULT_SECONDS, DONE_WITHIN, LONGEST_QUIET, RENAMED, Said, Estimates
+   :R: → ``-``
+   :R: ← contract/header.py, app.py, watches.py, kernel.py, waiting.py, observer/test_waiting.py
    :S: ``-``
 
 ``config.py`` [M]
@@ -146,18 +153,18 @@
    :R: ← app.py, sessions.py, test_attendance.py, keeper/test_logs.py
    :S: ``-``
 
+``app.py`` [M]
+   :F: 门：一个地址上的对象协议、检查器、loommux 的页面，三条交回醒来那一页的路由，一条交回历史里那一页的，与一条按住的路由。
+   :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
+   :R: → contract/logs.py, estimates.py, attendance.py, lookup.py, waiting.py, page.py, door.py
+   :R: ← serving.py, test_routes.py
+   :S: ``-``
+
 ``lookup.py`` [T]
    :F: 按号取一个 kernel 的句柄：HTTP 的路由与 MCP 的工具问的是同一处。
    :A: NoKernelError
    :R: → names.py
    :R: ← app.py, tools.py
-   :S: ``-``
-
-``app.py`` [M]
-   :F: 门：一个地址上的对象协议、检查器、loommux 的页面，三条交回醒来那一页的路由，一条交回历史里那一页的，与一条按住的路由。
-   :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
-   :R: → contract/logs.py, attendance.py, lookup.py, waiting.py, page.py, door.py
-   :R: ← serving.py
    :S: ``-``
 
 ``door/`` [T]
@@ -248,6 +255,13 @@
    :R: ← test_underscore.py
    :S: ``-``
 
+``watches.py`` [M]
+   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
+   :A: Watch, Watches, load_ipython_extension
+   :R: → delivery.py, contract/logs.py, segments.py, estimates.py, in_kernel/sideband.py
+   :R: ← test_watches.py
+   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(301)
+
 ``in_kernel/`` [T]
    :F: kernel 里：守护者以 --ext 装进每个 kernel 的 IPython 扩展，以及守夜人。开机的导入闭包只有本包与 contract。
    :A: ``-``
@@ -311,13 +325,6 @@
    :R: ← ``-``
    :S: ``-``
 
-``watches.py`` [M]
-   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
-   :A: Watch, Watches, load_ipython_extension
-   :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
-   :R: ← ``-``
-   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(298)
-
 ## src/loommux/in_kernel/prelude
 
 ``heredoc.py`` [M]
@@ -339,7 +346,7 @@
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
-   :R: → contract/header.py, contract/logs.py, segments.py, events.py, names.py, refusals.py, contract/sideband.py, notices.py, state.py, platforms/keeper.py
+   :R: → contract/header.py, contract/logs.py, segments.py, estimates.py, events.py, names.py, refusals.py, contract/sideband.py, notices.py, state.py, platforms/keeper.py
    :R: ← tools.py, application.py, supervision.py, test_attendance.py, test_mcp.py, test_commands.py, test_letters.py, test_presence.py, test_recycling.py, test_supervision.py, puppets.py
    :S: ``-``
 
@@ -445,8 +452,8 @@
 
 ``waiting.py`` [L]
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
-   :A: DEFAULT_SECONDS, refused_at_door
-   :R: → contract/header.py, contract/logs.py, refusals.py, segments.py, relay.py, conditions.py, page.py
+   :A: refused_at_door
+   :R: → estimates.py, contract/header.py, contract/logs.py, refusals.py, segments.py, relay.py, conditions.py, page.py
    :R: ← app.py, tools.py, test_cli.py, test_mcp.py, test_routes.py, test_lamps.py, observer/test_waiting.py, test_delivered.py, test_recalled.py, seams/test_waiting.py
    :S: ``-``
 
@@ -815,7 +822,7 @@
 ``test_routes.py`` [M]
    :F: 门（:ref:`门`）：三条路由替隔着网络的读者等，交回醒来那一页。
    :A: ``-``
-   :R: → loommux/, waiting.py
+   :R: → loommux/, app.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -936,7 +943,7 @@
 ``test_watches.py`` [M]
    :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值、同名再登记与约错时间。起真守护者与 kernel。
    :A: ``-``
-   :R: → loommux/
+   :R: → loommux/, watches.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1173,7 +1180,7 @@
 ``observer/test_waiting.py`` [S]
    :F: 等待的四种醒法，与格子头写错时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
-   :R: → contract/header.py, waiting.py, page.py
+   :R: → contract/header.py, estimates.py, waiting.py, page.py
    :R: ← ``-``
    :S: ``-``
 

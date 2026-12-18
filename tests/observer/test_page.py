@@ -430,13 +430,13 @@ WRITTEN = frozenset({"done_within", "longest_quiet"})
 
 
 def test_a_written_expectation_that_rings_says_it_was_overrun() -> None:
-    # 写了的才是预估：超过它是“超出预计”；没写的是默认的 10 秒，照旧说等满（:ref:`预估写成对工作的断言`）。
+    # 写了的才是预估：超过它是“过了预计”；没写的是默认的 10 秒，照旧说等满（:ref:`预估写成对工作的断言`）。
     timeout, quiet = (
         repr(Wakeup(reason, kernel_state(), done_within=31, longest_quiet=6, written=WRITTEN)).splitlines()[0]
         for reason in ("timeout", "quiet")
     )
-    assert timeout == "cell-1 · 还在跑 · 超出预计 31 s · 接着等用 wait:"
-    assert quiet == "cell-1 · 还在跑 · 安静超出预计 6 s · 接着等用 wait:"
+    assert timeout == "cell-1 · 还在跑 · 过了预计的 31 s · 接着等用 wait:"
+    assert quiet == "cell-1 · 还在跑 · 安静过了预计的 6 s · 接着等用 wait:"
     # 只写了一样：另一样响时照旧。
     only = Wakeup("quiet", kernel_state(), done_within=31, longest_quiet=10, written=frozenset({"done_within"}))
     assert repr(only).splitlines()[0] == "cell-1 · 还在跑 · 10 s 没有新输出 · 接着等用 wait:"
@@ -444,14 +444,18 @@ def test_a_written_expectation_that_rings_says_it_was_overrun() -> None:
 
 def test_a_far_overestimate_is_written_beside_how_long_it_took() -> None:
     # 估长了平时看不出：一结束就醒。不到三分之一、又差出 10 秒以上，第一行并排写出预计与估大了几倍（倍数取整）。
-    far = Wakeup("reached", timed("ok", started=0, finished=25.6), done_within=320, longest_quiet=10, written=frozenset({"done_within"}))
+    far = Wakeup(
+        "reached", timed("ok", started=0, finished=25.6), done_within=320, longest_quiet=10, written=frozenset({"done_within"}), since=T0
+    )
     assert repr(far).splitlines()[0] == "Out[3] · 25.6 s · 预计 320 s · 估大了 12 倍:"
     # 差得不多、差不出 10 秒、没写（默认的 10 秒）、还在跑：都不写，那不改变下一步。
     for done_within, finished, written in ((70, 25.6, WRITTEN), (9, 0.5, WRITTEN), (320, 25.6, frozenset())):
-        quiet = Wakeup("reached", timed("ok", started=0, finished=finished), done_within=done_within, longest_quiet=10, written=written)
+        quiet = Wakeup(
+            "reached", timed("ok", started=0, finished=finished), done_within=done_within, longest_quiet=10, written=written, since=T0
+        )
         assert "预计" not in repr(quiet).splitlines()[0], quiet
-    running = Wakeup("timeout", timed("running", started=0), done_within=320, written=WRITTEN, at=T0 + timedelta(seconds=40))
-    assert repr(running).splitlines()[0] == "Out[3] · 40.0 s · 还在跑 · 超出预计 320 s · 接着等用 wait:"
+    running = Wakeup("timeout", timed("running", started=0), done_within=320, written=WRITTEN, since=T0, at=T0 + timedelta(seconds=40))
+    assert repr(running).splitlines()[0] == "Out[3] · 40.0 s · 还在跑 · 过了预计的 320 s · 接着等用 wait:"
 
 
 def test_the_overestimate_lands_on_what_was_waited_for() -> None:
@@ -459,7 +463,7 @@ def test_the_overestimate_lands_on_what_was_waited_for() -> None:
     ran = {"started": T0, "finished": T0 + timedelta(seconds=25)}
     state = timed("ok", started=0, finished=0.02)
     state["watches"] = {"test": watch("ok", ticket="cell-1", output="done\n") | ran}
-    page = repr(Wakeup("reached", state, ticket="cell-1", watches=("test",), done_within=300, written=WRITTEN)).splitlines()
+    page = repr(Wakeup("reached", state, ticket="cell-1", watches=("test",), done_within=300, written=WRITTEN, since=T0)).splitlines()
     assert page[0] == "Out[3] · 20 ms:"
     assert page[3] == "watch test · 25.0 s · 预计 300 s · 估大了 12 倍:"
 
@@ -470,8 +474,29 @@ def test_no_overestimate_while_what_the_cell_handed_off_is_still_running() -> No
     state = timed("ok", started=0, finished=4.5)
     state["cell"]["ticket"] = "cell-1"
     state["watches"] = {"%1": watch("running", ticket="cell-1") | {"kind": "appointment"}}
-    handed = Wakeup("reached", state, done_within=60, longest_quiet=5, written=WRITTEN)
+    handed = Wakeup("reached", state, done_within=60, longest_quiet=5, written=WRITTEN, since=T0)
     assert repr(handed).splitlines()[0] == "Out[3] · 4.5 s:"
     state["watches"] = {"web": watch("running", ticket="cell-1") | {"kind": "service"}, "%1": watch("ok", ticket="cell-1")}
-    served = Wakeup("reached", state, done_within=60, longest_quiet=5, written=WRITTEN)
+    served = Wakeup("reached", state, done_within=60, longest_quiet=5, written=WRITTEN, since=T0)
     assert repr(served).splitlines()[0] == "Out[3] · 4.5 s · 预计 60 s · 估大了 13 倍:"
+
+
+def test_no_overestimate_for_what_ended_before_this_wait_began() -> None:
+    # 主壳空着时 wait(done_within=60) 当场醒，画的是早已结束的上一格：这一次什么也没等，写下的预估说的不是它
+    # （2026-12-18 在新守护者上复现：“Out[44] · 28 ms · 预计 60 s · 估大了 2146 倍”）。
+    before = Wakeup("reached", timed("ok", started=0, finished=0.028), done_within=60, written=WRITTEN, since=T0 + timedelta(seconds=9))
+    assert repr(before).splitlines()[0] == "Out[3] · 28 ms:"
+    # 点名一个早已结束的监视也一样。
+    state = kernel_state(cell_status="ok")
+    state["watches"] = {"test": watch("ok", output="done\n") | {"started": T0, "finished": T0 + timedelta(seconds=2)}}
+    named = Wakeup("reached", state, watches=("test",), done_within=60, written=WRITTEN, since=T0 + timedelta(seconds=9))
+    assert repr(named).splitlines()[0] == "watch test · 2.0 s:"
+
+
+def test_no_overestimate_for_what_failed() -> None:
+    # 23 毫秒就 SyntaxError 的一格，工作根本没做（2026-12-18 复现：“Out[45] · 23 ms · 预计 48 s · 估大了 2119 倍”）：
+    # 只有做成了的才拿来与预估比。
+    failed = timed("error", started=0, finished=0.023)
+    failed["cell"]["error"] = "SyntaxError: invalid syntax"
+    woke = Wakeup("reached", failed | {"output": ["SyntaxError: invalid syntax\n"]}, done_within=48, written=WRITTEN, since=T0)
+    assert "预计" not in repr(woke).splitlines()[0], repr(woke)

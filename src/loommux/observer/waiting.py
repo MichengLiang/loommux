@@ -14,7 +14,7 @@ import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
@@ -22,7 +22,8 @@ import anyio
 import hypermorph
 from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError
 
-from loommux.contract import header, logs, refusals
+from loommux.contract import estimates, header, logs, refusals
+from loommux.contract.estimates import Estimates
 from loommux.contract.segments import Picture
 from loommux.observer import relay
 from loommux.observer.conditions import (
@@ -39,19 +40,13 @@ from loommux.observer.conditions import (
 )
 from loommux.observer.page import Wakeup, redrawn
 
-# 两个闹钟都没人说时的长度：直接调用 cell 最多这么久就带着原因回来，格子在 kernel 里照常跑。
-DEFAULT_SECONDS = 10.0
-
 # 画历史里的一页时，至多等记录线程这么久：它与守护者各自收到收尾消息，平常只差几毫秒。
 _WRITTEN_SECONDS = 2.0
 
 _log = logging.getLogger(__name__)
 
-# 旧的名字说的是观察的一方能忍多久，召唤“宽一点”的先验，改成对工作的预估（:ref:`预估写成对工作的断言`）。不兼容：写了就拒，说出新的写法。
-_RENAMED = {
-    "timeout": "timeout= 改名 done_within=：预计多少秒之内做完，照上一次的耗时写",
-    "silence": "silence= 改名 longest_quiet=：健康地跑着时两次输出之间最长安静多久",
-}
+# cell、look、wait 原来收的两个名字（:ref:`预估写成对工作的断言`）。
+_OLD_NAMES = ("timeout", "silence")
 
 
 def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
@@ -59,8 +54,8 @@ def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
 
     @functools.wraps(entry)
     def guarded(*args: P.args, **kwargs: P.kwargs) -> R:
-        if old := [name for name in kwargs if name in _RENAMED]:
-            raise TypeError(f"{entry.__name__}() 不收这些参数：" + "；".join(_RENAMED[name] for name in old))
+        if old := [name for name in kwargs if name in _OLD_NAMES]:
+            raise TypeError(f"{entry.__name__}() 不收这些参数：" + "；".join(estimates.RENAMED[name] for name in old))
         return entry(*args, **kwargs)
 
     return guarded
@@ -118,10 +113,13 @@ async def wait(
     :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
     """
 
-    alarms = _Alarms.of(done_within, longest_quiet)
-    request = _Request(handle, watches=list(watches) or None, done_within=alarms.done_within, longest_quiet=alarms.longest_quiet)
+    request = _Request(handle, watches=list(watches) or None)
     try:
-        return request.woke(await _delivered(handle, await _wait(handle, until, watches=watches, alarms=alarms, on=on)))
+        expected = Estimates.of(done_within, longest_quiet)
+        request.said(expected)
+        return request.woke(
+            await _delivered(handle, await _wait(handle, until, watches=watches, expected=expected, on=on, since=datetime.now(UTC)))
+        )
     except BaseException as error:
         request.failed(error)
         raise
@@ -134,8 +132,9 @@ async def _wait(
     until: Callable[[State], bool] | None,
     *,
     watches: Sequence[str],
-    alarms: _Alarms,
+    expected: Estimates,
     on: Callable[[State], object] | None = None,
+    since: datetime,
 ) -> Wakeup:
     named = tuple(watches)
     if until is not None and named:
@@ -154,7 +153,9 @@ async def _wait(
     # 在一格或一个监视里等时，等的这件事动了，也替它往外说一层（:ref:`动静往外说一层`）。
     woke = await relay.relayed(
         # Hypermorph 的 wait 仍叫 timeout、silence：那是它的接口，名字在这一层换（:ref:`预估写成对工作的断言`）。
-        lambda moved: hypermorph.wait(handle, until, timeout=alarms.done_within, silence=alarms.longest_quiet, on=relay.telling(on, moved)),
+        lambda moved: hypermorph.wait(
+            handle, until, timeout=expected.done_within, silence=expected.longest_quiet, on=relay.telling(on, moved)
+        ),
         relay.voice(),
     )
     picked = () if continuing is None else continuing.watches
@@ -163,9 +164,10 @@ async def _wait(
         woke.snapshot.to_dict(),
         watches=named or picked,
         picked=bool(picked),
-        done_within=alarms.done_within,
-        longest_quiet=alarms.longest_quiet,
-        written=alarms.written,
+        done_within=expected.done_within,
+        longest_quiet=expected.longest_quiet,
+        written=expected.written,
+        since=since,
         at=datetime.now(UTC),
     )
 
@@ -230,13 +232,13 @@ async def cell(
     * ``--longest-quiet SECONDS``：健康时最长安静多久，连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时；这一格里等着的命令、别的 kernel
       在动，也重新计时。只看这一格与它要等的监视，别的监视在打印不算。
 
-    过了只是先回来，这一格照常在跑：那一页写着 ``还在跑 · 超出预计 48 s`` 与最后几行，接着 ``wait``（同样两个预估），或看一眼、中断。
+    过了只是先回来，这一格照常在跑：那一页写着 ``还在跑 · 过了预计的 48 s`` 与最后几行，接着 ``wait``（同样两个预估），或看一眼、中断。
 
     估长了平时看不出：一结束就醒。代价在卡住的时候：你对着没有动静的东西等满那么久，看着的人等着一动不动的你；上次 43 秒、
-    这次 200 秒的变慢也从眼前溜过去。估短了，那一页写着“超出预计”，接着 ``wait`` 一次就接上。所以照上一次估，不写 30、120、600
+    这次 200 秒的变慢也从眼前溜过去。估短了，那一页写着“过了预计”，接着 ``wait`` 一次就接上。所以照上一次估，不写 30、120、600
     这类凑整的数：``--done-within`` 是上一次的耗时加几秒或一成，取大的；``--longest-quiet`` 是健康运行里两行输出之间最长的间隔，
     照 shellwork 结局行上一次的 ``最长安静`` 同样加，不知道就先不写（安静的长任务在 10 秒处先回来，那一页上就看得到它多久打一行）。
-    估大了三倍以上，跑完的那一页第一行写 ``预计 N s · 估大了 K 倍``。上面的测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；
+    估大了三倍以上、又差出 10 秒以上，跑完的那一页第一行写 ``预计 N s · 估大了 K 倍``。上面的测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；
     训练 12 个 epoch、每个约 280 秒才打一行（共约 3360 秒）时，写 ``--done-within 3696 --longest-quiet 308``。
     不写时两个都是 10 秒，几秒内结束的格子不用写。第一次跑、没有上一次可照时，两个都不写：10 秒先回来，看过进度与已经跑了多久，
     再照它估剩下的、接着 ``wait``。
@@ -332,16 +334,15 @@ async def _cell(
     longest_quiet: float | None,
 ) -> Wakeup:
     said = header.read(source)
-    alarms = _Alarms.of(done_within, longest_quiet, said)
+    expected = Estimates.of(done_within, longest_quiet, said)
     named = tuple(watches) or said.watches
     full_output = full_output or said.full_output
-    request.said(
-        done_within=alarms.done_within, longest_quiet=alarms.longest_quiet, watches=list(named) or None, full_output=full_output or None
-    )
-    deadline = anyio.current_time() + alarms.done_within
+    request.said(expected, watches=list(named) or None, full_output=full_output or None)
+    deadline = anyio.current_time() + expected.done_within
+    since = datetime.now(UTC)
     # 两个预估随这一格交给守护者，它写进 execute_request（:ref:`期限往里说一层`）：写了的是写的，没写的是默认的，正是这一次等的那两个闹钟。
     ticket = request.ticket(
-        await handle.submit(source, full_output=full_output, done_within=alarms.done_within, longest_quiet=alarms.longest_quiet)
+        await handle.submit(source, full_output=full_output, done_within=expected.done_within, longest_quiet=expected.longest_quiet)
     )
 
     def waited(state: State) -> tuple[str, ...]:
@@ -351,7 +352,7 @@ async def _cell(
         return (cell_part(state), *(watch_part(name)(state) for name in waited(state)))
 
     try:
-        woke = await _wait(handle, cell_settled(ticket, named), watches=(), alarms=alarms, on=part)
+        woke = await _wait(handle, cell_settled(ticket, named), watches=(), expected=expected, on=part, since=since)
     except anyio.get_cancelled_exc_class():
         # 等的人走开了（按了停、断开、中断）：一页都没拿到。这一句要送到才算数，不随这次取消中断；守护者就在本机，一秒够了。
         with anyio.move_on_after(1, shield=True), suppress(CommandUnavailableError, ObjectNotFoundError):
@@ -484,41 +485,18 @@ async def _look(
     longest_quiet: float | None,
 ) -> Wakeup:
     said = header.read(source, "look")
-    alarms = _Alarms.of(done_within, longest_quiet, said)
-    request.said(done_within=alarms.done_within, longest_quiet=alarms.longest_quiet, full_output=(full_output or said.full_output) or None)
+    expected = Estimates.of(done_within, longest_quiet, said)
+    request.said(expected, full_output=(full_output or said.full_output) or None)
+    since = datetime.now(UTC)
     ticket = request.ticket(await handle.look(source, full_output=full_output))
-    woke = await _wait(handle, glance_finished(ticket), watches=(), alarms=alarms, on=glance_part)
+    woke = await _wait(handle, glance_finished(ticket), watches=(), expected=expected, on=glance_part, since=since)
     return replace(woke, slot="glance", ticket=ticket)
-
-
-@dataclass(frozen=True)
-class _Alarms:
-    """这一次等待的两个预估（秒，生效值）与写的人说了哪几个（:ref:`预估写成对工作的断言`）。
-
-    写没写要一直带到画页那里：写了的才是预估，估得离谱时那一页并排写出来；没写的是默认的 10 秒，不是谁的判断。"""
-
-    done_within: float
-    longest_quiet: float
-    written: frozenset[str]
-
-    @classmethod
-    def of(cls, done_within: float | None, longest_quiet: float | None, said: header.Header | None = None) -> _Alarms:
-        """给了参数就用它，没给取格子头，都没说时 10 秒（:ref:`格子头：提交与等待写在一起`）。"""
-
-        done_within = done_within if done_within is not None else (said.done_within if said is not None else None)
-        longest_quiet = longest_quiet if longest_quiet is not None else (said.longest_quiet if said is not None else None)
-        written = frozenset(name for name, value in (("done_within", done_within), ("longest_quiet", longest_quiet)) if value is not None)
-        return cls(
-            DEFAULT_SECONDS if done_within is None else done_within,
-            DEFAULT_SECONDS if longest_quiet is None else longest_quiet,
-            written,
-        )
 
 
 class _Request:
     """一次请求的结局（:doc:`/explanation/logs` 的“每一次请求一行结局”）：入口在 ``finally`` 里把它写成一行。
 
-    闹钟的有效值只有观察者知道（``Kernel.submit`` 只收源码），所以与结局写在同一行：复盘数得出“闹钟响得准不准”。
+    预估的生效值与写没写只有观察者全知道（守护者收到的只是生效值），所以与结局写在同一行：复盘数得出“预估准不准”。
     """
 
     def __init__(self, handle: ObjectHandle[Any], **fields: object) -> None:
@@ -526,8 +504,10 @@ class _Request:
         # 别的进程里的观察者（IPython 里的 loommux、Kernels）走的是对象协议；守护者里的由门放进上下文。
         self._fields: dict[str, object] = {"kernel": handle.descriptor.object_id, "door": logs.DOOR.get() or "protocol", **fields}
 
-    def said(self, **alarms: object) -> None:
-        self._fields |= alarms
+    def said(self, expected: Estimates, **fields: object) -> None:
+        # 写没写也记下：生效值里的 10 秒分不出是写的还是默认的，复盘只数写下的预估（loommux#054 的口径）。
+        written = sorted(expected.written) or None
+        self._fields |= {"done_within": expected.done_within, "longest_quiet": expected.longest_quiet, "written": written, **fields}
 
     def ticket(self, ticket: object) -> str:
         self._fields["ticket"] = str(ticket)

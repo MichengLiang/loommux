@@ -31,6 +31,7 @@ import anyio
 from IPython.display import display
 
 from loommux.contract import delivery, logs, segments
+from loommux.contract.estimates import RENAMED
 from loommux.in_kernel import sideband
 
 if TYPE_CHECKING:
@@ -123,21 +124,23 @@ class Watch:
         return f"<Watch {self.name!r} {self.status}>"
 
 
-def _appointment(background: object, done_within: float | None, service: bool, renamed: dict[str, object]) -> float | None:
+def _appointment(background: object, done_within: float | None, service: bool, unknown: dict[str, object]) -> float | None:
     """登记时说的“此刻不等”与预估，换成约好的秒数；此刻就等的为 None（:ref:`预估写成对工作的断言`）。
 
     ``background`` 是决定，``done_within`` 是预估，两样分开写：原来的 ``remind=秒`` 把两样揉在一个数里。"""
 
-    if "remind" in renamed:
-        raise TypeError("remind= 改名：写 background=True, done_within=秒（预计多少秒以后有结果，照上一次的耗时写）")
-    if renamed:
-        raise TypeError(f"start() 不认这些参数：{'、'.join(renamed)}")
+    if "remind" in unknown:
+        raise TypeError(RENAMED["remind"])
+    if unknown:
+        raise TypeError(f"start() 不认这些参数：{'、'.join(unknown)}")
     if not isinstance(background, bool):
         raise TypeError(
             f"background 是“此刻不等”这个决定，写 True；预计多久有结果写在 done_within 上，如 background=True, done_within={background!r}"
         )
     if background and service:
         raise ValueError("background 与 service 只给一个：服务不会自己结束，不约时间")
+    if service and done_within is not None:
+        raise ValueError("服务不写 done_within：它不会自己结束，没有做完的时候，不约时间")
     if not background:
         if done_within is not None:
             raise ValueError("只写了 done_within：此刻就等的监视由登记它的那一格等，预估写在那一格上；此刻不等写 background=True")
@@ -228,7 +231,7 @@ class Watches:
         background: bool = False,
         done_within: float | None = None,
         service: bool = False,
-        **renamed: object,
+        **unknown: object,
     ) -> Watch:
         """登记并启动一个监视，立即返回。在主壳的格子里调用。
 
@@ -253,7 +256,7 @@ class Watches:
                 awaitable.close()  # 不会再有人等它；不关掉，解释器会报"协程从未被等待"
             raise RuntimeError("监视只能在主壳的格子里登记：看一眼在子壳的线程里跑，在这里登记的监视没有地方跑")
         try:
-            remind = _appointment(background, done_within, service, renamed)
+            remind = _appointment(background, done_within, service, unknown)
         except (ValueError, TypeError):
             if inspect.iscoroutine(awaitable):
                 awaitable.close()

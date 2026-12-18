@@ -62,8 +62,8 @@ Ctrl+C
 **醒来那一页。**一格一段，第一行是它的全部元信息：
 
 * ``Out[3] · 1.2 s:``：跑完了，下面是输出，原样；出错时回溯就在里面。
-* ``Out[4] · 31.0 s · 还在跑 · 超出预计 31 s · 接着等用 wait:``：过了你写的预计还没完，下面是最后 5 行，那是进度，它可能还在
-  慢慢往前走。``还在跑 · 安静超出预计 8 s`` 是安静得比预计的还久，多半卡住了。没写预估时是默认的 10 秒（``等满 10 s``、``10 s 没有
+* ``Out[4] · 31.0 s · 还在跑 · 过了预计的 31 s · 接着等用 wait:``：过了你写的预计还没完，下面是最后 5 行，那是进度，它可能还在
+  慢慢往前走。``还在跑 · 安静过了预计的 8 s`` 是安静得比预计的还久，多半卡住了。没写预估时是默认的 10 秒（``等满 10 s``、``10 s 没有
   新输出``）。秒数是这一次的预估，下一次调的就是它。
 * ``Out[5] · 25.6 s · 预计 320 s · 估大了 12 倍:``：跑完了，你写的预估比实际大得离谱；下一次照 25.6 秒写。
 * 看得见的字超过 8,192 token 时，整格换成一段提示语；原文一字不少地留在这一生的历史里。
@@ -271,7 +271,8 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
 
 一格一段。第一行是它的全部元信息：``Out[3] · 1.2 s`` 是跑完了，耗时取自 kernel，下一次闹钟照它定；出错时回溯就在下面的
 输出里，输出太长被换成提示语时，错误才写在这一行（``Out[3] · 0.8 s · ZeroDivisionError: division by zero``）；闹钟先响时接着
-``还在跑``，再说是哪个闹钟先响：到点写 ``等满 10 s``，它可能还在慢慢往前走；静默写 ``35 s 没有新输出``，
+``还在跑``，再说是哪个闹钟先响：到点写 ``过了预计的 31 s``（没写预估时是 ``等满 10 s``），它可能还在慢慢往前走；静默写
+``安静过了预计的 8 s``（没写时是 ``10 s 没有新输出``），
 多半是卡住了。秒数是这一次的闹钟，下一次调的就是它。末尾写着下一步 ``接着等用 wait``。没有执行、丢了、
 kernel 被回收，也写在这一行。
 后面有输出时这一行以冒号结束，下面就是输出，原样：
@@ -557,10 +558,10 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
            await anyio.sleep(30)
        return 结果
 
-   watches.start("等CI", 等CI(), background=True, done_within=3600);
+   watches.start("等CI", 等CI(), background=True, done_within=726);   # 上次 CI 跑了 11 分钟，加一成
 
 条件自己写，等什么都行。监视结束时你没去等它，结局在你的下一页以 ``📬`` 送一次；可你停下了就不会有下一页，要当场醒来，在监视的最后一行
-用你那一家客户端的门往自己的号说一句，写上等到了什么，醒来就能接着做。``remind`` 是约好多久以后还没等到，就在你的页上提醒一次。
+用你那一家客户端的门往自己的号说一句，写上等到了什么，醒来就能接着做。``done_within`` 是预计多久以后有结果：过了还没等到，就在你的每一页上亮 ⏰，直到你等它、再约或取消。
 
 #### 你的描述
 
@@ -603,13 +604,13 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    * ``--longest-quiet SECONDS``：健康时最长安静多久，连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时；这一格里等着的命令、别的 kernel
      在动，也重新计时。只看这一格与它要等的监视，别的监视在打印不算。
 
-   过了只是先回来，这一格照常在跑：那一页写着 ``还在跑 · 超出预计 48 s`` 与最后几行，接着 ``wait``（同样两个预估），或看一眼、中断。
+   过了只是先回来，这一格照常在跑：那一页写着 ``还在跑 · 过了预计的 48 s`` 与最后几行，接着 ``wait``（同样两个预估），或看一眼、中断。
 
    估长了平时看不出：一结束就醒。代价在卡住的时候：你对着没有动静的东西等满那么久，看着的人等着一动不动的你；上次 43 秒、
-   这次 200 秒的变慢也从眼前溜过去。估短了，那一页写着“超出预计”，接着 ``wait`` 一次就接上。所以照上一次估，不写 30、120、600
+   这次 200 秒的变慢也从眼前溜过去。估短了，那一页写着“过了预计”，接着 ``wait`` 一次就接上。所以照上一次估，不写 30、120、600
    这类凑整的数：``--done-within`` 是上一次的耗时加几秒或一成，取大的；``--longest-quiet`` 是健康运行里两行输出之间最长的间隔，
    照 shellwork 结局行上一次的 ``最长安静`` 同样加，不知道就先不写（安静的长任务在 10 秒处先回来，那一页上就看得到它多久打一行）。
-   估大了三倍以上，跑完的那一页第一行写 ``预计 N s · 估大了 K 倍``。上面的测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；
+   估大了三倍以上、又差出 10 秒以上，跑完的那一页第一行写 ``预计 N s · 估大了 K 倍``。上面的测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；
    训练 12 个 epoch、每个约 280 秒才打一行（共约 3360 秒）时，写 ``--done-within 3696 --longest-quiet 308``。
    不写时两个都是 10 秒，几秒内结束的格子不用写。第一次跑、没有上一次可照时，两个都不写：10 秒先回来，看过进度与已经跑了多久，
    再照它估剩下的、接着 ``wait``。
@@ -762,7 +763,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :raises ValueError: ``done_within`` 或 ``longest_quiet`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
    :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
 
-.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), picked: bool = False, done_within: float | None = None, longest_quiet: float | None = None, written: frozenset[str] = frozenset(), at: datetime | None = None, omitting: Omitting = _log_omitted)
+.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), picked: bool = False, done_within: float | None = None, longest_quiet: float | None = None, written: frozenset[str] = frozenset(), since: datetime | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
@@ -1119,7 +1120,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
                if not job.done:
                    job.cancel()
 
-   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, background: bool = False, done_within: float | None = None, service: bool = False, **renamed: object) -> Watch
+   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, background: bool = False, done_within: float | None = None, service: bool = False, **unknown: object) -> Watch
 
       登记并启动一个监视，立即返回。在主壳的格子里调用。
 

@@ -17,6 +17,7 @@ from gates import GateFactory
 from keepers import DaemonFactory
 
 import loommux
+from loommux.door.app import CellRequest, LookRequest, WaitRequest
 from loommux.observer import waiting
 
 
@@ -65,7 +66,7 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(d
         await hosted.kernel()
         early = await http.post("/kernels/1/cell", json={"source": held.holds + "print('done')", "done_within": 0.3})
         assert early.status_code == 200, early.text
-        assert re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 超出预计 0.3 s · 接着等用 wait", early.text.splitlines()[0]), early.text
+        assert re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 过了预计的 0.3 s · 接着等用 wait", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
         assert early.headers["loommux-slot"] == "cell"
         assert early.headers["loommux-ticket"] == "cell-1"
@@ -221,3 +222,15 @@ async def test_a_recycled_kernel_ends_its_holds_and_a_new_number_starts_undeclar
         created = await http.post("/objects/daemon/commands/create", json={"description": "build"})
         assert created.status_code == 200 and created.json()["value"] == "2", created.text
         assert await _presence(http) == {}
+
+
+@pytest.mark.parametrize("body", [CellRequest, LookRequest, WaitRequest])
+def test_a_route_refuses_what_it_does_not_know_and_points_the_old_names_to_the_new(body: Any) -> None:
+    # pydantic 默认丢掉不认的字段：{"timeout": 30} 原来被静默收下，照默认的 10 秒等（审读 2026-12-18）。
+    required = {"source": "1"} if body is not WaitRequest else {}
+    with pytest.raises(ValueError, match="timeout= 改名 done_within="):
+        body.model_validate(required | {"timeout": 30})
+    with pytest.raises(ValueError, match="silence= 改名 longest_quiet="):
+        body.model_validate(required | {"silence": 8})
+    with pytest.raises(ValueError, match="extra"):
+        body.model_validate(required | {"done_whitin": 30})

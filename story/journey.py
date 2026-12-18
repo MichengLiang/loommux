@@ -779,7 +779,7 @@ async def only_bash(address: str) -> None:
     with tempfile.TemporaryDirectory(prefix="loommux-story-gate-") as gates:
         door = Path(gates) / "done"
         code, page = await run("cell", shell, "--done-within", "0.5", stdin=held_until(door) + "print('done')\n")
-        assert code == 0 and re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 超出预计 0.5 s · 接着等用 wait", page.splitlines()[0]), page
+        assert code == 0 and re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 过了预计的 0.5 s · 接着等用 wait", page.splitlines()[0]), page
         door.touch()
         # 预估照实际写：门一开它就跑完，差不出 10 秒，第一行不写对账那一项。
         code, page = await run("wait", shell, "--done-within", "5", "--longest-quiet", "5")

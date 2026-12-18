@@ -180,7 +180,7 @@ test('Agent 读到的：与门交回的逐字相同，换一格视图留着，�
 }) => {
   const id = await kernel(request, '两种看法')
   const ask = async (source: string) =>
-    (await request.post(`/kernels/${id}/cell`, { data: { source, timeout: 30 } })).text()
+    (await request.post(`/kernels/${id}/cell`, { data: { source } })).text()
   const short = await ask("print('\\x1b[32m绿\\x1b[0m')")
   const long = await ask("for i in range(3000): print(i, 'y' * 50)")
   expect(long).toContain('输出已省略')
@@ -210,9 +210,7 @@ test('复制输出：看着哪一种就复制哪一种的全部；代码也能�
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const id = await kernel(request, '复制')
   const source = "print('\\x1b[32m绿\\x1b[0m\\n'); [print(i, 'y' * 50) for i in range(3000)];"
-  const read = await (
-    await request.post(`/kernels/${id}/cell`, { data: { source, timeout: 30 } })
-  ).text()
+  const read = await (await request.post(`/kernels/${id}/cell`, { data: { source } })).text()
   await submit(request, id, 2, 'x = 1')
   await page.goto(addressOf(id, '?cell=1'))
   const { original, agent, toAgent, rows, cell } = on(page)
@@ -263,7 +261,7 @@ async def train():
     print('第一轮')
     while not pathlib.Path('gate').exists(): await anyio.sleep(0.02)
     print('收工')
-watches.start('train', train(), background=True, done_within=600);`
+watches.start('train', train(), background=True, done_within=20);   # 这一条几秒内就开门`
   await submit(request, id, 1, source)
   await submit(request, id, 2, 'x = 1')
   await page.goto(addressOf(id))

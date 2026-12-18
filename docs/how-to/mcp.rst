@@ -21,14 +21,15 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 
 .. code-block:: text
 
-   cell(done_within=300, longest_quiet=40, source='import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])')
+   cell(done_within=48, longest_quiet=33, source='import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])')
    look(source='Out[3].splitlines()[-40:]')
-   wait(done_within=600, longest_quiet=60)
+   wait(done_within=20, longest_quiet=33)
 
-写在源码第一行的格子头里（``%%loommux --done-within 300 --longest-quiet 40``）也认，意思一样。两处都写时以参数为准，参数没写的
+两个数照上一次估：这套测试上次跑了 43 秒，两行输出之间最长隔了 28 秒，各加几秒或一成；过了预计还在跑，就照进度估还要多久，
+``wait`` 写剩下的。写在源码第一行的格子头里（``%%loommux --done-within 48 --longest-quiet 33``）也认，意思一样。两处都写时以参数为准，参数没写的
 那几样仍听格子头；只有 ``kernel`` 两处要指同一台，指着两台会被拒。
 
-闹钟先响时那一格照常在跑，第一行写着 ``还在跑 · 等满 10 s · 接着等用 wait``（静默先响时是 ``35 s 没有新输出``）。查状态、读旧输出、在输出里找一个词，都是 ``look``
+闹钟先响时那一格照常在跑，第一行写着 ``还在跑 · 等满 10 s · 接着等用 wait``（静默先响时是 ``10 s 没有新输出``；写了预估的是 ``过了预计的 31 s``、``安静过了预计的 8 s``）。查状态、读旧输出、在输出里找一个词，都是 ``look``
 一段 Python；kernel 里的 ``Kernels`` 能问守护者别的事。
 
 ## 看图

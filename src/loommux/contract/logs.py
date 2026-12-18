@@ -65,6 +65,7 @@ _REQUEST = (
     "seconds",
     "done_within",
     "longest_quiet",
+    "written",
     "watches",
     "full_output",
     "lines",

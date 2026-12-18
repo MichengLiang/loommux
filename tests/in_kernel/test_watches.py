@@ -8,12 +8,14 @@
 import importlib.util
 
 import anyio
+import pytest
 from becoming import becomes
 from cells import ran
 from gates import GateFactory
 from keepers import KernelFactory
 
 import loommux
+from loommux.in_kernel import watches as watches_module
 
 # 监视模块的源文件：回溯里不该有它的帧。按模块找，不写字面的路径：文件挪了位置，写死的路径会让断言永远成立。
 _SPEC = importlib.util.find_spec("loommux.in_kernel.watches")
@@ -181,6 +183,7 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
         "async def nothing():\n    pass\n"
         "wrong = {\n"
         "    'both': {'background': True, 'done_within': 1, 'service': True},\n"
+        "    'served': {'done_within': 5, 'service': True},\n"
         "    'negative': {'background': True, 'done_within': -1},\n"
         "    'infinite': {'background': True, 'done_within': float('inf')},\n"
         "    'nan': {'background': True, 'done_within': float('nan')},\n"
@@ -203,6 +206,7 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
         # 交来的协程已经关掉：不会再有人等它，留着不关，回收它时解释器报“从未被等待”。
         assert refused.output.splitlines() == [
             "both ValueError CORO_CLOSED",
+            "served ValueError CORO_CLOSED",
             "negative ValueError CORO_CLOSED",
             "infinite ValueError CORO_CLOSED",
             "nan ValueError CORO_CLOSED",
@@ -272,3 +276,9 @@ async def test_a_bare_wait_after_a_watch_was_left_running_waits_for_it(idle_kern
         assert woke.reason == "reached", woke
         assert woke.watches == ("w",) and woke.picked, woke
         assert woke.state["watches"]["w"]["status"] == "ok", woke
+
+
+def test_a_service_given_done_within_is_told_it_is_a_service() -> None:
+    # 服务不会自己结束，没有“做完”可以预估；原来报的是写给普通监视的那一句（“此刻就等的监视由登记它的那一格等”），读的人照着改不对。
+    with pytest.raises(ValueError, match="服务不写 done_within"):
+        watches_module._appointment(False, 5, True, {})

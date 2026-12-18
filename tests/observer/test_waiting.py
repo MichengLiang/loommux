@@ -14,6 +14,7 @@ from becoming import waits_then
 from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runtime, modifies
 
 from loommux.contract import header
+from loommux.contract.estimates import Estimates
 from loommux.observer import waiting
 from loommux.observer.page import Wakeup
 
@@ -123,9 +124,18 @@ async def test_an_object_that_ends_ends_the_wait() -> None:
 
 
 async def test_alarms_are_positive_seconds() -> None:
+    # 报错用新名字：原来漏到 Hypermorph 那一层，说的是“timeout must be…”，照着写 timeout= 又被拒。
     async with lamp() as (_, handle):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="done_within 要一个正的有限秒数"):
             await waiting.wait(handle, never, done_within=0)
+        with pytest.raises(ValueError, match="longest_quiet 要一个正的有限秒数"):
+            await waiting.wait(handle, never, longest_quiet=float("nan"))
+
+
+@pytest.mark.parametrize("entry", [waiting.cell, waiting.look])
+async def test_cell_and_look_check_the_estimates_before_submitting(entry: Any) -> None:
+    with pytest.raises(ValueError, match="done_within 要一个正的有限秒数"):
+        await entry(cast("ObjectHandle[Any]", _Untouched()), "x", done_within=-1)
 
 
 class _Untouched:
@@ -163,10 +173,10 @@ async def test_look_refuses_a_watch() -> None:
 
 def test_an_expectation_takes_the_argument_then_the_header_then_ten_seconds_and_remembers_which_were_written() -> None:
     said = header.Header(done_within=900, longest_quiet=None)
-    assert waiting._Alarms.of(3, None, said) == waiting._Alarms(3, 10, frozenset({"done_within"}))
-    assert waiting._Alarms.of(None, None, said) == waiting._Alarms(900, 10, frozenset({"done_within"}))
+    assert Estimates.of(3, None, said) == Estimates(3, 10, frozenset({"done_within"}))
+    assert Estimates.of(None, None, said) == Estimates(900, 10, frozenset({"done_within"}))
     # 没写的是默认的 10 秒，不是谁的预估：那一页不拿它对账。
-    assert waiting._Alarms.of(None, None) == waiting._Alarms(10, 10, frozenset())
+    assert Estimates.of(None, None) == Estimates(10, 10, frozenset())
 
 
 @pytest.mark.parametrize(("entry", "old"), [(waiting.cell, "timeout"), (waiting.look, "silence"), (waiting.wait, "timeout")])

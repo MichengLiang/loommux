@@ -37,6 +37,7 @@ from IPython.core.history import HistoryAccessor
 from pydantic import StringConstraints
 
 from loommux.contract import header, logs, segments
+from loommux.contract.estimates import Estimates
 from loommux.contract.events import (
     CellFinished,
     CellMoved,
@@ -73,12 +74,15 @@ def _seconds(started: datetime | None, finished: datetime | None) -> float | Non
     return None if started is None or finished is None else round((finished - started).total_seconds(), 3)
 
 
-def _expectation(done_within: float | None, longest_quiet: float | None) -> Expectation | None:
-    """交格子的人说的两个预估；一样也没说时为空（:ref:`期限往里说一层`）。只说了一样时，另一样取格子的默认 10 秒：观察者那里也是这样。"""
+def _expectation(expected: Estimates) -> Expectation | None:
+    """往 kernel 里说的两个预估（:ref:`期限往里说一层`）；一样也没说时为空。
 
-    if done_within is None and longest_quiet is None:
+    直接交格子、什么都没说的人没有拿闹钟等它，kernel 里的代码照没有宿主时那样等。只说了一样时，另一样取默认，同观察者。
+    """
+
+    if not expected.written:
         return None
-    return Expectation(done_within=done_within or 10.0, longest_quiet=longest_quiet or 10.0)
+    return Expectation(done_within=expected.done_within, longest_quiet=expected.longest_quiet)
 
 
 def _stamp(at: datetime | None) -> datetime:
@@ -220,10 +224,7 @@ class Kernel(LiveObject):
         said = header.read(source)
         header.same_kernel(said, self._id, named_by="这一格交到的 kernel ")
         full_output = full_output or said.full_output
-        expectation = _expectation(
-            done_within if done_within is not None else said.done_within,
-            longest_quiet if longest_quiet is not None else said.longest_quiet,
-        )
+        expectation = _expectation(Estimates.of(done_within, longest_quiet, said))
         self._cells += 1
         ticket = f"cell-{self._cells}"
         self._bring_unread()

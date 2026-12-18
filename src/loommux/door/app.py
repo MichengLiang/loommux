@@ -26,10 +26,11 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from hypermorph import CommandUnavailableError, ObjectHandle, PythonClient, Runtime
 from hypermorph.http.application import create_app as create_runtime_app
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from loommux.contract import logs
+from loommux.contract.estimates import RENAMED
 from loommux.door.attendance import attending, until_gone
 from loommux.door.lookup import NoKernelError, find_kernel
 from loommux.observer import waiting
@@ -63,7 +64,23 @@ class _Door:
         await self._app(scope, receive, send)
 
 
-class CellRequest(BaseModel):
+class _Body(BaseModel):
+    """三条路由的请求体：不认的字段拒收，不静默丢掉。
+
+    pydantic 默认丢掉不认的字段：旧名字 ``{"timeout": 30}`` 会被收下，照默认的 10 秒等，写的人以为说过了
+    （:ref:`预估写成对工作的断言`）。旧的两个名字拒收时说出新的写法，同 Python 入口。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _renamed(cls, data: object) -> object:
+        if isinstance(data, dict) and (old := [name for name in ("timeout", "silence") if name in data]):
+            raise ValueError("；".join(RENAMED[name] for name in old))
+        return data
+
+
+class CellRequest(_Body):
     """``POST /kernels/{kernel}/cell`` 的请求体：字段与 :func:`loommux.cell` 的参数同名。"""
 
     source: Annotated[str, Field(min_length=1)]
@@ -73,7 +90,7 @@ class CellRequest(BaseModel):
     longest_quiet: Seconds = None
 
 
-class LookRequest(BaseModel):
+class LookRequest(_Body):
     """``POST /kernels/{kernel}/look`` 的请求体：字段与 :func:`loommux.look` 的参数同名。"""
 
     source: Annotated[str, Field(min_length=1)]
@@ -82,7 +99,7 @@ class LookRequest(BaseModel):
     longest_quiet: Seconds = None
 
 
-class WaitRequest(BaseModel):
+class WaitRequest(_Body):
     """``POST /kernels/{kernel}/wait`` 的请求体：字段与 :func:`loommux.wait` 不给唤醒条件时的参数同名。"""
 
     watches: list[str] = []
