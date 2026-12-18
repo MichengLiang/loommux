@@ -55,7 +55,7 @@ _TERMINAL = {
 
 上面的 cell、look、wait 在这里是 loommux cell KERNEL、look KERNEL、wait KERNEL：源码从 stdin 送进去（heredoc 写
 多行不用和引号较劲），一行的写 --source；stdout 就是醒来那一页，图在这里是一行占位符，要看图开 loommux 的页面。
-闹钟定在 Bash 工具自己的超时以内：工具先到点，这一页就丢了，没跑完就再 wait。interrupt、restart、recycle 是
+预估写在 Bash 工具自己的超时以内：工具先到点，这一页就丢了，没跑完就再 wait。interrupt、restart、recycle 是
 loommux kernel KERNEL interrupt 这样的命令。
 
 进了格子就是 IPython：送进去的源码是一格 IPython，在那台 kernel 里跑。上面写在格子里的 Python 照样写：watches、

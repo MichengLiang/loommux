@@ -440,7 +440,7 @@ class Kernel(LiveObject):
           三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。
         * 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。
           ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs["%3"]`` 找回。想中断以后名字还在，先放到后台再等：
-          ``test = shellwork.run("uv run pytest -q", background=True, done_within=95)``，下一格 ``test.wait(秒)``。
+          ``test = shellwork.run("uv run pytest -q", background=True, done_within=95)``（上次 88 秒），下一格 ``test.wait(还要几秒)``。
         * 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs["%3"].cancel()``。
 
         Python 里的协程登记成监视，停它是 ``watches["名字"].cancel()``，前台正忙时在看一眼里写。

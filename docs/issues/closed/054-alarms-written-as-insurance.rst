@@ -52,3 +52,20 @@
 * 估得离谱时，那一页上看得出写了多少、用了多少。
 * 估短了的代价小：接着等一次就接上（loommux#053）。
 * 示例与说明里不再有教人往大了写、教人“放后台再等”的句子。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/054-alarms-written-as-insurance.rst``）
+
+名字、对账与示例三样齐了：
+
+* 名字（9343ded）：格子头 ``--done-within``、``--longest-quiet``，参数 ``done_within``、``longest_quiet``；监视此刻不等写 ``background=True`` 与 ``done_within``；
+  旧的 ``--wait``、``--silence``、``timeout=``、``silence=``、``remind=`` 拒收并说出新写法。设计见 ``docs/explanation/waiting.rst`` 的“预估写成对工作的断言”。
+* 对账（9fbd432）：写了预估的到点写“超出预计 N s”，安静写“安静超出预计 N s”；实际不到预估的三分之一又差出 10 秒以上时，第一行写
+  “预计 N s · 估大了 K 倍”。
+* 说明与示例（这一个提交）：摘要、``cell``、``look``、``wait`` 的说明把两个闹钟讲成对工作的预估，不再讲成总超时与 read timeout；
+  先写估长了的后果（卡住时对着没有动静的东西等、看着的人等着一动不动的你、变慢认不出），再写照上一次的耗时估；删掉“闹钟估大一点不要紧”；
+  跑测试的示范改成一格写预估、一次等到，``background=True`` 只示范真要并行时，数写依据。
+* 估短了的代价靠 loommux#053（93f093d）变小：不点名的 ``wait`` 接着等。
+
+上线一周后照同一个口径再数一次，登记在 workbench 的 ``maintenance/pending.md``。
