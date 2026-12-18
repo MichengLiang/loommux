@@ -8,18 +8,27 @@
 
 ### 变了
 
-- 等待的数改名，说成对工作的预估（[loommux#054](https://github.com/MichengLiang/loommux/blob/main/docs/issues/054-alarms-written-as-insurance.rst)）：
+- 等待的数改名，说成对工作的预估（[loommux#054](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/054-alarms-written-as-insurance.rst)）：
   格子头 `--wait`、`--silence` 改为 `--done-within`（预计多少秒之内做完）、`--longest-quiet`（健康时两次输出之间最长安静多久）；`cell`、`look`、`wait`
   的参数（Python、MCP、路由的请求体）`timeout`、`silence` 改为 `done_within`、`longest_quiet`；`watches.start(…, remind=秒)` 改为
   `background=True, done_within=秒`，`Watch.remind(秒)` 改为 `Watch.background(done_within)`。旧名字不收，拒收时说出新的写法。`Wakeup` 的
   `timeout`、`silence` 改为 `done_within`、`longest_quiet`，多了 `written`（写的人说了哪几个）。日志 `cell.request`、`look.request`、
-  `wait.request` 的字段随之改名。Hypermorph 的 `wait` 仍叫 `timeout`、`silence`。
+  `wait.request` 的字段随之改名，多了 `written`：写下的 10 秒与默认的 10 秒从此分得出。Hypermorph 的 `wait` 仍叫 `timeout`、`silence`。
+- 不点名的 `wait`（不给 `until`）在主壳空着时，接着等上一页没有着落的监视：最近一格登记或交出去、还在跑的，加上亮着 ⏰ 的，任何一个结束就醒；
+  这些都没有就等全部还在跑、不是服务的（[loommux#053](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/053-bare-wait-misses-pending.rst)）。
+  以前主壳空着就当场醒，交回上一页，放到后台的作业一个也不等。替读的人挑了的那一页，再写一行还在跑、这一次没等的。`Wakeup` 多了 `picked`。
+- 闹钟先响时，写了预估的写 `过了预计的 31 s`、`安静过了预计的 8 s`；没写、用默认的照旧 `等满 10 s`、`10 s 没有新输出`。
+- 路由的请求体拒收不认的字段（以前静默丢掉，`{"timeout": 30}` 照默认的 10 秒等）；旧的 `timeout`、`silence` 拒收时说出新的写法。
+  预估不是正的有限秒数时，`cell`、`look` 在交出去之前就拒，消息用新名字。
 
 ### 新增
 
 - 交格子时把两个预估交进 kernel：`Kernel.submit` 多了 `done_within`、`longest_quiet`（没给时取格子头），记在 `Cell.expectation`，发
   execute_request 时写进 `metadata["application/vnd.workbench.expectation"]`（workbench 的第三条约定）。kernel 里在前台等命令的代码（shellwork
   的 `run()`）没写自己等多久时跟着它，结局或“待处理”那一行与格子落在同一页上（shellwork#004）。
+- 页上对账：写了预估、这件事在这一次等待里做成了，实际又不到预估的三分之一、差出 10 秒以上时，第一行并排写 `预计 320 s · 估大了 12 倍`。
+  等待开始前就结束的、出错结束的不对账。`Wakeup` 多了 `since`（这一次等待开始的那一刻）。
+- `loommux.contract.estimates`：两个预估的默认、“参数、格子头、默认”的取法与旧名字的改名说法写在这一处，观察者与守护者共用。
 
 ## [0.9.1] - 2026-12-18
 
