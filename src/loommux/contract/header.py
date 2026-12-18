@@ -95,12 +95,12 @@ _OPTIONS: dict[str, dict[str, Any]] = {
     "--done-within": {
         "type": _seconds,
         "metavar": "SECONDS",
-        "help": "预计多少秒之内做完：照上一次的耗时，带上自己的余量；到了还没完就先回来（默认 10 秒）",
+        "help": "预计多少秒之内做完：上一次的耗时加几秒或一成，取大的；到了还没完就先回来（默认 10 秒）",
     },
     "--longest-quiet": {
         "type": _seconds,
         "metavar": "SECONDS",
-        "help": "健康地跑着时两次输出之间最长安静多久；安静过了它就先回来，多半卡住了（默认 10 秒）",
+        "help": "健康地跑着时两次输出之间最长安静多久，照上一次的最长安静同样加；不知道就先不写；安静过了它就先回来，多半卡住了（默认 10 秒）",
     },
     "--watch": {
         "action": "append",

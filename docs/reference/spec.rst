@@ -660,7 +660,7 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
    watches.start("pipeline", pipeline.run())         # 登记一个监视，立即返回 Watch
    watches.start("ready", pipeline.ready.wait())     # 等一个事件
    watches.start("test", run_tests(), full_output=True);  # 醒来那一页整段交付它的输出；分号让 IPython 不显示交回的 Watch
-   watches.start("check", run_check(), background=True, done_within=95);   # 此刻不等：预计 95 秒后有结果，过了还在跑就亮 ⏰
+   watches.start("check", run_check(), background=True, done_within=97);   # 此刻不等：预计 97 秒后有结果（上次 88 秒加一成），过了还在跑就亮 ⏰
    watches.start("web", dev_server(), service=True); # 服务：登记它的那一格不等它，不亮 ⏰，每 20 格巡检
    watches["check"].background(290)                 # 改约：预计还要 290 秒；普通的约过以后成为带约定的
    watches["ready"].cancel()                         # 取消；它以 cancelled 结束（格子与看一眼里都可以）

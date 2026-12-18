@@ -306,8 +306,8 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、预计多�
 
 .. code-block:: text
 
-   %%loommux --done-within 850 --longest-quiet 45
-   watches.start("test", run_tests())    # 上次 812 秒，两次输出之间最长 38 秒
+   %%loommux --done-within 893 --longest-quiet 43
+   watches.start("test", run_tests())    # 上次 812 秒，两次输出之间最长 38 秒；各加几秒或一成，取大的
 
 这一格登记完监视就结束；这次调用等到 ``test`` 结束（或闹钟响）才回来：这一格启动的，就是它要等的。
 

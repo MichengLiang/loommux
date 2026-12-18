@@ -11,9 +11,9 @@ loommux：IPython 的 Agent 前端。
 
 看着一格跑完
    交一格（``cell``），读醒来那一页。你看不见它在跑，所以交的时候说出你对它的两个预估：预计多久做完，健康地跑着时最长
-   安静多久；过了就先回来，那一格照常在跑，接着等（``wait``，不点名也接得上）。估长了平时看不出，它一结束就醒；代价在卡住的
-   时候：你对着没有动静的东西等满那么久，看着的人等着一动不动的你，变慢也认不出。所以照上一次的耗时估，差几秒就够：每页
-   第一行写着这一次跑了多久，估大了几倍也写在那里。
+   安静多久；过了就先回来，那一格照常在跑，接着等（``wait``，不点名也接得上，中间交过别的格子也一样）。估长了平时看不出，它一结束就醒；代价在卡住的
+   时候：你对着没有动静的东西等满那么久，看着的人等着一动不动的你，变慢也认不出。所以照上一次的耗时估：加几秒或一成，取大的；
+   每页第一行写着这一次跑了多久，估大了几倍也写在那里。第一次跑、没有上一次可照时，两个都不写：10 秒先回来，看过进度再估剩下的。
 跑着的时候瞄一眼
    一格的闹钟先响、你拿回了控制权，它还占着主壳，或者卡住了；这时还想查个变量、看看它走到哪、调试一下：看一眼（``look``），
    在 kernel 的子壳里执行一段，不进历史。与那一格交在同一条消息里不算瞄：一条消息里的调用全部回来你才读得到。
@@ -47,7 +47,7 @@ loommux：IPython 的 Agent 前端。
    格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等（``wait``）。此刻不想等，登记时写
    ``background=True`` 与预计多久有结果（``done_within=秒``）。外部命令（测试、构建、开发服务器）交给 shellwork：一格里的
    ``shellwork.run(...)`` 不写等多久，就跟着这一格的预估，跑完就在这一页；跑着还要去做别的事，才写 ``background=True`` 与上一次的
-   耗时（``shellwork.run("just build", background=True, done_within=305)``，上次 4 分 52 秒），它登记成以作业号为名的监视（``%3``）。
+   耗时（``shellwork.run("just build", background=True, done_within=321)``，上次 4 分 52 秒，加一成），它登记成以作业号为名的监视（``%3``）。
 Ctrl+C
    中断（``interrupt``）只到前台：信号只给 kernel 进程，监视与子进程都收不到这个信号。卡住的作业在看一眼里
    ``shellwork.jobs[-1].cancel()``，监视 ``watches["名字"].cancel()``；哪些停、哪些不停，见 ``interrupt`` 的说明。
@@ -265,7 +265,7 @@ IPython 里托管的守护者要自己造一个 MCP 门交给门与守护者两�
    woke                                         # 醒来那一页
 
 下面格子头的每个说法，在程序里都有对应的参数：
-``cell(build, source, full_output=True, watches=("test",), done_within=900, longest_quiet=120)``。
+``cell(build, source, full_output=True, watches=("test",), done_within=893, longest_quiet=43)``（测试上次 812 秒、最长安静 38 秒，各加几秒或一成，取大的）。
 
 #### 读醒来那一页
 
@@ -305,7 +305,7 @@ kernel 被回收，也写在这一行。
 
 这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。不写 ``--watch``，等的是这一格登记的全部，任何一个结束就醒；
 登记了几个、只想等其中几个，在格子头点名。这一格出错，或者点名的那个它没有登记，立刻醒。只认这一格登记的：同名的旧监视
-早已结束，不会让人一提交就醒。此刻不想等，登记时约个时间（``watches.start("test", run_tests(), background=True, done_within=900)``）：这一格不等它，
+早已结束，不会让人一提交就醒。此刻不想等，登记时约个时间（``watches.start("test", run_tests(), background=True, done_within=893)``，上次 812 秒加一成）：这一格不等它，
 到点还在跑，每一页末尾的信封里亮 ``⏰``，直到你等它、再约（``background``）或取消它。
 
 #### 自己定唤醒条件
@@ -438,7 +438,7 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   test = shellwork.run("uv run pytest -q", background=True, done_within=290)   # 不等，作业交给监视 %3；上次 268 秒，过了预计还在跑就亮 ⏰
+   test = shellwork.run("uv run pytest -q", background=True, done_within=295)   # 不等，作业交给监视 %3；上次 268 秒，加一成，过了预计还在跑就亮 ⏰
 
 想等时在前台等它，格子头的闹钟比里面的长；被中断时作业照常跑，``test`` 还在：
 
@@ -506,7 +506,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. code-block:: python
 
-   watches.start("build", loommux.cell(build, "import pytest; pytest.main(['-q'])", done_within=900, longest_quiet=120));
+   watches.start("build", loommux.cell(build, "import pytest; pytest.main(['-q'])", done_within=893, longest_quiet=43));   # 上次 812 秒、最长安静 38 秒，各加一成或几秒
 
 ``build`` 醒来那一页就是这个监视的输出；交这一格的调用就在等这个监视，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。
@@ -591,7 +591,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    **格子头。**第一行写 ``%%loommux``，给这一格加选项；选项只管这一格，下一行可以接另一个 cell magic::
 
-       %%loommux --done-within 52 --longest-quiet 35
+       %%loommux --done-within 48 --longest-quiet 33
        %%bash
        uv run pytest -n 8
 
@@ -603,19 +603,21 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    * ``--longest-quiet SECONDS``：健康时最长安静多久，连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时；这一格里等着的命令、别的 kernel
      在动，也重新计时。只看这一格与它要等的监视，别的监视在打印不算。
 
-   过了只是先回来，这一格照常在跑：那一页写着 ``还在跑 · 超出预计 52 s`` 与最后几行，接着 ``wait``（同样两个预估），或看一眼、中断。
+   过了只是先回来，这一格照常在跑：那一页写着 ``还在跑 · 超出预计 48 s`` 与最后几行，接着 ``wait``（同样两个预估），或看一眼、中断。
 
    估长了平时看不出：一结束就醒。代价在卡住的时候：你对着没有动静的东西等满那么久，看着的人等着一动不动的你；上次 43 秒、
-   这次 200 秒的变慢也从眼前溜过去。估短了，那一页写着“超出预计”，接着 ``wait`` 一次就接上。所以照上一次的耗时估，差几秒就够，
-   不写 30、120、600 这类凑整的数：``--done-within`` 是带着你的余量的上界，``--longest-quiet`` 是健康运行里两行输出之间最长的间隔
-   （shellwork 的结局行写着上一次的 ``最长安静``）。估大了三倍以上，跑完的那一页第一行写 ``预计 N s · 估大了 K 倍``。上面的测试上次
-   8 个 worker 跑了 43 秒，最慢的一条 28 秒；训练 12 个 epoch、每个约 280 秒才打一行时，写 ``--done-within 3420 --longest-quiet 300``。
-   不写时两个都是 10 秒，几秒内结束的格子不用写；只写 ``--done-within`` 时安静仍是 10 秒，安静的长任务会在 10 秒处先回来。
+   这次 200 秒的变慢也从眼前溜过去。估短了，那一页写着“超出预计”，接着 ``wait`` 一次就接上。所以照上一次估，不写 30、120、600
+   这类凑整的数：``--done-within`` 是上一次的耗时加几秒或一成，取大的；``--longest-quiet`` 是健康运行里两行输出之间最长的间隔，
+   照 shellwork 结局行上一次的 ``最长安静`` 同样加，不知道就先不写（安静的长任务在 10 秒处先回来，那一页上就看得到它多久打一行）。
+   估大了三倍以上，跑完的那一页第一行写 ``预计 N s · 估大了 K 倍``。上面的测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；
+   训练 12 个 epoch、每个约 280 秒才打一行（共约 3360 秒）时，写 ``--done-within 3696 --longest-quiet 308``。
+   不写时两个都是 10 秒，几秒内结束的格子不用写。第一次跑、没有上一次可照时，两个都不写：10 秒先回来，看过进度与已经跑了多久，
+   再照它估剩下的、接着 ``wait``。
 
    格子里的 shellwork 作业（``shellwork.run``、``shellwork.pytest``）不写等多久，就跟着这一格的两个预估：等到预计之前交还，结局与
    这一格落在同一页，卡住时也不占着主壳。预估写在格子上，一处：
 
-       %%loommux --done-within 31 --longest-quiet 6
+       %%loommux --done-within 31 --longest-quiet 8
        tests = shellwork.pytest("tests", "-q", cwd=project)   # 上次 25.6 秒，最长安静 3 秒
 
    **跑着的时候还想做事，先拿回控制权。**一条消息里的几个调用全部回来，你才读得到其中任何一页；Claude Code 还一个接一个地
@@ -624,7 +626,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    要并行，就让这一格早点回来：
 
    * 只想查变量、看进度：把 ``--done-within`` 写短，回来以后看一眼查想查的，再 ``wait``。一个脚本上次跑了 42 秒、每 7 秒打一行，
-     写 ``--done-within 9 --longest-quiet 12``，看过以后 ``wait``（``--done-within 47 --longest-quiet 12``）等它跑完。
+     写 ``--done-within 9 --longest-quiet 12``，看过以后 ``wait``（``--done-within 38 --longest-quiet 12``：剩下 33 秒再加几秒）等它跑完。
    * 跑着还要做别的事（读文件、改代码、交别的格子）：长活登记成监视（下面第 1 条），这一格当场回来，主壳空着，接着交。
 
    每一页第一行写着这一格跑了多久，如 ``Out[7] · 54.3 s:``，还在跑时是从开始执行到现在（排着队的不写）；下一次估计照着它修正。
@@ -636,7 +638,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    **什么时候登记监视、开子 kernel 呢？**
 
    1. 跑测试、构建、训练，跑的时候还要接着交别的格子：外部命令（测试、构建）交给 shellwork，``shellwork.run("just build",
-      background=True, done_within=305)`` 起一个作业（上次 4 分 52 秒），它自己登记成以作业号为名的监视（``%3``），用法见
+      background=True, done_within=321)`` 起一个作业（上次 4 分 52 秒，加一成），它自己登记成以作业号为名的监视（``%3``），用法见
       ``projects/shellwork/IPYTHON.md``；要等它的结果才往下走，就不放后台，照上面写在一格里等到。
       Python 里的活（一个训练循环、一个协程）登记成监视，主壳空出来接着交别的::
 
@@ -647,7 +649,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       想看它走到哪，``wait`` 点名 ``train``、``done_within`` 写短：还在跑时它那一段写着 ``还在跑``，下面是最后几行。要等它结束，
       ``wait`` 等它（点名，或不点名接着等上一页没着落的），``done_within`` 写它还要多久；已经结束的立即醒。它的返回值在等它的那一页上它那一段里，也在
       ``start`` 交回的 Watch 上：留着它（``train = watches.start(...)``），结束过了一格，监视从 ``watches`` 里退场，句柄
-      照旧在。只想登记、立刻回来接着交别的，登记时约个时间：``watches.start("train", train(), background=True, done_within=3420)``（12 个 epoch，约 3360 秒），那一格不等它，
+      照旧在。只想登记、立刻回来接着交别的，登记时约个时间：``watches.start("train", train(), background=True, done_within=3696)``（12 个 epoch 约 3360 秒，加一成），那一格不等它，
       到点还在跑才亮 ``⏰``。
 
       监视与前台的格子共用 kernel 的事件循环：前台一格同步地跑很久，监视停住等它；监视里长时间的同步计算（async 函数里
@@ -723,9 +725,10 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    接着等：等主壳此刻的这一格结束，或等上一页上还没有着落的监视，或等点名的监视；交回醒来那一页。
 
-   闹钟先响、那一格还在跑时，用它接着等，不用带格号：kernel 一次只执行一格，主壳此刻在跑的只有一格。kernel 还在启动
+   闹钟先响、那一格还在跑时，用它接着等，不用带格号：kernel 一次只执行一格，主壳此刻在跑的只有一格。接着等默认用它：
+   主壳空着，等的时候还能回来交别的格子；同一格后面的代码要用作业的结果，才在那一格里写 ``job.wait(还要几秒)``。kernel 还在启动
    或重启时，先等它启动好，醒来就能交格子。主壳空着时，不点名也接得上还在跑的：最近一格登记或交出去的监视与作业
-   （``%3``），加上亮着 ⏰ 的，任何一个结束就醒；这些都没有，就等全部还在跑、不是服务的；什么都没有时立即醒。那一页画出
+   （``%3``，中间交过别的格子也接得上），加上亮着 ⏰ 的，任何一个结束就醒；这些都没有，就等全部还在跑、不是服务的；什么都没有时立即醒。那一页画出
    等了哪几个，还在跑而这一次没等的写成一行。点名监视（``--watch test``）时，点名的任何一个结束就醒；已经结束了的，立即醒。
 
    想看它走到哪，``done_within`` 写短：还在跑时它那一段写着 ``还在跑``，下面是最后几行，那是进度。要等它结束，照它上一次的
@@ -895,7 +898,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
         三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。
       * 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。
         ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs["%3"]`` 找回。想中断以后名字还在，先放到后台再等：
-        ``test = shellwork.run("uv run pytest -q", background=True, done_within=95)``（上次 88 秒），下一格 ``test.wait(还要几秒)``。
+        ``test = shellwork.run("uv run pytest -q", background=True, done_within=97)``（上次 88 秒，加一成），下一格 ``test.wait(还要几秒)``。
       * 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs["%3"].cancel()``。
 
       Python 里的协程登记成监视，停它是 ``watches["名字"].cancel()``，前台正忙时在看一眼里写。
@@ -1075,7 +1078,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
        watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
        watches.start("eval", evaluate(), full_output=True);   # 等它的人醒来时，那一页整段交付它的输出
-       watches.start("sync", sync_loop(), background=True, done_within=95);   # 此刻不等：预计 95 秒后有结果（上次 88 秒）
+       watches.start("sync", sync_loop(), background=True, done_within=97);   # 此刻不等：预计 97 秒后有结果（上次 88 秒，加一成）
        watches.start("feed", listen(), service=True);    # 服务：不会自己结束
        watches                                     # 各监视的名字与状态
        test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
@@ -1102,7 +1105,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。
 
    监视放的是 Python 里的活：一个协程、一个“等它就绪”的条件、另一台 kernel 的一格。外部命令（测试、构建、训练、开发服务器）
-   交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=True, done_within=95)`` 起一个作业（上次 88 秒），它自己登记成
+   交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=True, done_within=97)`` 起一个作业（上次 88 秒，加一成），它自己登记成
    以作业号为名的监视（``%3``），约好的时刻、⏰ 与 📬 照样有。这个监视只跟着作业：取消它只是不跟了，作业照常跑；停作业是
    ``shellwork.jobs["%3"].cancel()``，整组一起收。
 

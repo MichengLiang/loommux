@@ -9,7 +9,7 @@
    woke                                         # 醒来那一页
 
 下面格子头的每个说法，在程序里都有对应的参数：
-``cell(build, source, full_output=True, watches=("test",), done_within=900, longest_quiet=120)``。
+``cell(build, source, full_output=True, watches=("test",), done_within=893, longest_quiet=43)``（测试上次 812 秒、最长安静 38 秒，各加几秒或一成，取大的）。
 
 ## 读醒来那一页
 
@@ -49,7 +49,7 @@ kernel 被回收，也写在这一行。
 
 这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。不写 ``--watch``，等的是这一格登记的全部，任何一个结束就醒；
 登记了几个、只想等其中几个，在格子头点名。这一格出错，或者点名的那个它没有登记，立刻醒。只认这一格登记的：同名的旧监视
-早已结束，不会让人一提交就醒。此刻不想等，登记时约个时间（``watches.start("test", run_tests(), background=True, done_within=900)``）：这一格不等它，
+早已结束，不会让人一提交就醒。此刻不想等，登记时约个时间（``watches.start("test", run_tests(), background=True, done_within=893)``，上次 812 秒加一成）：这一格不等它，
 到点还在跑，每一页末尾的信封里亮 ``⏰``，直到你等它、再约（``background``）或取消它。
 
 ## 自己定唤醒条件

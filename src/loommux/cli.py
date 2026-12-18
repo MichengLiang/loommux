@@ -71,7 +71,7 @@ import loommux；句柄由 Kernels.get、Kernels.create 交回）。命令行是
 kernel 这时还在启动：接着 loommux wait KERNEL，醒来就能交格子。""",
     "cell": """\
 当前是终端：KERNEL 是这一格交给的那台的号，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码从
-stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（loommux cell 7 --done-within 52 --longest-quiet 35 <<'EOF'），
+stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（loommux cell 7 --done-within 48 --longest-quiet 33 <<'EOF'），
 两处都写时以命令行上的为准。上面格子里的写法（watches.start、Kernels.create、await loommux.wait(build)）原样写进
 送去的源码。""",
     "look": """\

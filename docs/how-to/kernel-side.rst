@@ -50,7 +50,7 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   test = shellwork.run("uv run pytest -q", background=True, done_within=290)   # 不等，作业交给监视 %3；上次 268 秒，过了预计还在跑就亮 ⏰
+   test = shellwork.run("uv run pytest -q", background=True, done_within=295)   # 不等，作业交给监视 %3；上次 268 秒，加一成，过了预计还在跑就亮 ⏰
 
 想等时在前台等它，格子头的闹钟比里面的长；被中断时作业照常跑，``test`` 还在：
 
@@ -118,7 +118,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. code-block:: python
 
-   watches.start("build", loommux.cell(build, "import pytest; pytest.main(['-q'])", done_within=900, longest_quiet=120));
+   watches.start("build", loommux.cell(build, "import pytest; pytest.main(['-q'])", done_within=893, longest_quiet=43));   # 上次 812 秒、最长安静 38 秒，各加一成或几秒
 
 ``build`` 醒来那一页就是这个监视的输出；交这一格的调用就在等这个监视，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。

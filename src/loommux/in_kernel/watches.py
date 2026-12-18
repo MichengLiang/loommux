@@ -6,7 +6,7 @@
     watches.start("pipeline", pipeline.run())        # 活儿本身可以是监视
     watches.start("ready", pipeline.ready.wait())    # 一个条件也可以是监视
     watches.start("test", run_tests(), full_output=True)   # 醒来那一页整段交付它的输出
-    watches.start("check", run_check(), background=True, done_within=95)   # 此刻不等，预计 95 秒后有结果（上次 88 秒）
+    watches.start("check", run_check(), background=True, done_within=97)   # 此刻不等，预计 97 秒后有结果（上次 88 秒，加一成）
     watches.start("web", dev_server(), service=True) # 不会自己结束的服务
     watches["ready"].cancel()
 
@@ -164,7 +164,7 @@ class Watches:
 
         watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
         watches.start("eval", evaluate(), full_output=True);   # 等它的人醒来时，那一页整段交付它的输出
-        watches.start("sync", sync_loop(), background=True, done_within=95);   # 此刻不等：预计 95 秒后有结果（上次 88 秒）
+        watches.start("sync", sync_loop(), background=True, done_within=97);   # 此刻不等：预计 97 秒后有结果（上次 88 秒，加一成）
         watches.start("feed", listen(), service=True);    # 服务：不会自己结束
         watches                                     # 各监视的名字与状态
         test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
@@ -191,7 +191,7 @@ class Watches:
     不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。
 
     监视放的是 Python 里的活：一个协程、一个“等它就绪”的条件、另一台 kernel 的一格。外部命令（测试、构建、训练、开发服务器）
-    交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=True, done_within=95)`` 起一个作业（上次 88 秒），它自己登记成
+    交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=True, done_within=97)`` 起一个作业（上次 88 秒，加一成），它自己登记成
     以作业号为名的监视（``%3``），约好的时刻、⏰ 与 📬 照样有。这个监视只跟着作业：取消它只是不跟了，作业照常跑；停作业是
     ``shellwork.jobs["%3"].cancel()``，整组一起收。
 
