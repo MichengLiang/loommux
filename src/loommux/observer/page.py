@@ -9,6 +9,7 @@ MCP 门与 IPython 的显示用它），字与图按先后分块（:ref:`取：�
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -29,6 +30,10 @@ type Item = str | Picture
 
 # 服务每隔这么多格巡检一次：学体征的平安报，按格数而不按钟表，20 也是它的默认间隔（:ref:`约定与安灯：活过了等待的监视`）。
 PATROL_EVERY = 20
+
+# 估得离谱：实际不到写下的预估的三分之一，又差出这么多秒；差得不多的不改变下一步，不写（:ref:`醒来那一页：一行元信息，下面原样`）。
+_OVERESTIMATE = 3
+_OVERESTIMATE_BY = 10.0
 
 # 这几种状态没有输出可画，一行说完。没有状态的是历史里有号而没有票的一格：一格里再执行的一格（``run_cell(…, store_history=True)``），
 # 它打印的都归外面那一格。
@@ -306,7 +311,7 @@ class Wakeup:
         glance = self.state.get("glance")
         if glance is None:
             return [] if self.ticket is None else [_vacated(self.ticket)]
-        return [self._section("看一眼", glance, delivery.omitted_glance, pictures)]
+        return [self._section("看一眼", glance, delivery.omitted_glance, pictures, waited=True)]
 
     def _main_shell(self, pictures: bool) -> list[_Part]:
         """主壳那一段：最近一格；被后来的格子占了时是取回的那一格；还没交过格子时是 kernel 此刻的样子。"""
@@ -318,15 +323,18 @@ class Wakeup:
             return [self._kernel()] if self.ticket is None else [_vacated(self.ticket)]
         # 标题是回头读它写的 Out[n]（history(n, n) 用同一个号）；还没有格子号时只有票号可写。
         coordinate = output_coordinate(cell["ticket"], cell["number"])
-        part = self._section(coordinate, cell, partial(delivery.omitted_cell, number=cell["number"]), pictures)
+        # 这一次等的是它自己时，预估说的是它；还等着它登记的监视时，预估说的是整件事，对账落在那几个监视上。
+        part = self._section(coordinate, cell, partial(delivery.omitted_cell, number=cell["number"]), pictures, waited=not self.watches)
         # 主壳还被它占着，接着交下一格会被拒（:ref:`主壳还被占着：两处都说下一步`）。看它跑没跑完，不看为什么醒来：它登记的监视
         # 先结束时，醒来的原因是 reached。只有 kernel 被回收了（ended）不说：它不会再跑完，wait 也没有可等的。
         if cell["status"] in ("queued", "running") and self.reason != "ended":
             part.head.append("接着等用 wait")
         return [part]
 
-    def _section(self, coordinate: str, item: Mapping[str, Any], omitted: Omitted, pictures: bool) -> _Part:
-        """一格、一眼或一个监视的一段：第一行是它的全部元信息，下面是它的输出。"""
+    def _section(self, coordinate: str, item: Mapping[str, Any], omitted: Omitted, pictures: bool, *, waited: bool = False) -> _Part:
+        """一格、一眼或一个监视的一段：第一行是它的全部元信息，下面是它的输出。
+
+        ``waited``：这一次等的就是它，写下的预估说的是它，估得离谱时紧跟耗时并排写出来（:meth:`_estimate`）。"""
 
         status = item["status"]
         if (said := _OUTPUTLESS.get(status)) is not None:
@@ -334,6 +342,8 @@ class Wakeup:
         head = [coordinate]
         if (took := self._took(item)) is not None:
             head.append(took)
+            if waited:
+                head += self._estimate(item)
         parts: Sequence[Segment] | None = item["output"] if "output" in item else self.parts
         if parts is None:
             return _Part([*head, "输出还没写进历史"])
@@ -366,31 +376,56 @@ class Wakeup:
 
     def _watch(self, name: str, pictures: bool) -> _Part:
         if name in self._drawn():
-            return self._section(f"watch {name}", self.state["watches"][name], partial(delivery.omitted_watch, name=name), pictures)
+            return self._section(
+                f"watch {name}", self.state["watches"][name], partial(delivery.omitted_watch, name=name), pictures, waited=True
+            )
         watch = self.state["watches"].get(name)
         if watch is None and self.ticket is None:
             return _Part([f"watch {name}", "没有这个监视：还没有登记，或已经退场"])
         return _Part([f"watch {name}", "这一格没有登记它"])
 
     def _took(self, item: Mapping[str, Any]) -> str | None:
-        """它跑了多久：结束了的用 kernel 打下的两个时刻，还在跑的用醒来那一刻；没有开始时刻时为 None。"""
+        """它跑了多久，写成页上的样子；没有开始时刻时为 None。"""
+
+        seconds = self._seconds(item)
+        return None if seconds is None else format_duration(seconds)
+
+    def _seconds(self, item: Mapping[str, Any]) -> float | None:
+        """它跑了多少秒：结束了的用 kernel 打下的两个时刻，还在跑的用醒来那一刻；没有开始时刻时为 None。"""
 
         started = moment(item.get("started"))
         end = self.at if item["status"] == "running" else moment(item.get("finished"))
         if started is None or end is None:
             return None
-        return format_duration(max((end - started).total_seconds(), 0.0))
+        return max((end - started).total_seconds(), 0.0)
 
     def _alarm(self) -> list[str]:
         """闹钟先响时是哪一个，写在还没着落的那一段上（:ref:`醒来那一页：一行元信息，下面原样`）；等到了、对象结束了时没有这一项。
 
         秒数是这一次等待的那个闹钟，读的人下一步要调的就是它；“还在跑”与耗时都说不出这一次为什么回来。"""
 
+        # 写了的才是预估，超过它是“超出预计”；没写的是默认的 10 秒，不是谁的判断（:ref:`预估写成对工作的断言`）。
         if self.reason == "timeout" and self.done_within is not None:
-            return [f"等满 {self.done_within:g} s"]
+            return [f"超出预计 {self.done_within:g} s" if "done_within" in self.written else f"等满 {self.done_within:g} s"]
         if self.reason == "quiet" and self.longest_quiet is not None:
+            if "longest_quiet" in self.written:
+                return [f"安静超出预计 {self.longest_quiet:g} s"]
             return [f"{self.longest_quiet:g} s 没有新输出"]
         return []
+
+    def _estimate(self, item: Mapping[str, Any]) -> list[str]:
+        """估得离谱时并排写出写下的预计（:ref:`醒来那一页：一行元信息，下面原样`）。
+
+        写了预估、这件事已经结束、实际不到它的三分之一又差出 10 秒以上时才写。
+        估长了平时看不出，一结束就醒，代价只在卡住的时候付；没有一处把写了多少和用了多少放在一起，写的人就一直往大了写。
+        差得不多的不写，那不改变下一步。``wait`` 写的是还要多久，耗时却从这件事开始算：比出来只会少报，不会误报。"""
+
+        if "done_within" not in self.written or self.done_within is None or item["status"] in ("queued", "running"):
+            return []
+        took = self._seconds(item)
+        if took is None or took <= 0 or took * _OVERESTIMATE > self.done_within or self.done_within - took <= _OVERESTIMATE_BY:
+            return []
+        return [f"预计 {self.done_within:g} s", f"估大了 {math.floor(self.done_within / took)} 倍"]
 
     def _why_lost(self) -> str:
         # 进程退出时 kernel 的 error 写着退出码；回收时丢的，是回收丢的；别的时候丢，是重启丢的。

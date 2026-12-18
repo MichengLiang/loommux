@@ -424,3 +424,41 @@ def test_a_bare_wait_draws_the_watches_it_picked_and_names_those_it_left_out() -
     ]
     # 点名等的那一页不写这一行：等哪几个是读的人自己说的。
     assert "还在跑、这一次没等" not in repr(Wakeup("quiet", state, watches=("%3",), done_within=20, longest_quiet=5))
+
+
+WRITTEN = frozenset({"done_within", "longest_quiet"})
+
+
+def test_a_written_expectation_that_rings_says_it_was_overrun() -> None:
+    # 写了的才是预估：超过它是“超出预计”；没写的是默认的 10 秒，照旧说等满（:ref:`预估写成对工作的断言`）。
+    timeout, quiet = (
+        repr(Wakeup(reason, kernel_state(), done_within=31, longest_quiet=6, written=WRITTEN)).splitlines()[0]
+        for reason in ("timeout", "quiet")
+    )
+    assert timeout == "cell-1 · 还在跑 · 超出预计 31 s · 接着等用 wait:"
+    assert quiet == "cell-1 · 还在跑 · 安静超出预计 6 s · 接着等用 wait:"
+    # 只写了一样：另一样响时照旧。
+    only = Wakeup("quiet", kernel_state(), done_within=31, longest_quiet=10, written=frozenset({"done_within"}))
+    assert repr(only).splitlines()[0] == "cell-1 · 还在跑 · 10 s 没有新输出 · 接着等用 wait:"
+
+
+def test_a_far_overestimate_is_written_beside_how_long_it_took() -> None:
+    # 估长了平时看不出：一结束就醒。不到三分之一、又差出 10 秒以上，第一行并排写出预计与估大了几倍（倍数取整）。
+    far = Wakeup("reached", timed("ok", started=0, finished=25.6), done_within=320, longest_quiet=10, written=frozenset({"done_within"}))
+    assert repr(far).splitlines()[0] == "Out[3] · 25.6 s · 预计 320 s · 估大了 12 倍:"
+    # 差得不多、差不出 10 秒、没写（默认的 10 秒）、还在跑：都不写，那不改变下一步。
+    for done_within, finished, written in ((70, 25.6, WRITTEN), (9, 0.5, WRITTEN), (320, 25.6, frozenset())):
+        quiet = Wakeup("reached", timed("ok", started=0, finished=finished), done_within=done_within, longest_quiet=10, written=written)
+        assert "预计" not in repr(quiet).splitlines()[0], quiet
+    running = Wakeup("timeout", timed("running", started=0), done_within=320, written=WRITTEN, at=T0 + timedelta(seconds=40))
+    assert repr(running).splitlines()[0] == "Out[3] · 40.0 s · 还在跑 · 超出预计 320 s · 接着等用 wait:"
+
+
+def test_the_overestimate_lands_on_what_was_waited_for() -> None:
+    # 格子等着它登记的监视时，预估说的是整件事：对账落在监视那一段，几毫秒就跑完的那一格不算估大了。
+    ran = {"started": T0, "finished": T0 + timedelta(seconds=25)}
+    state = timed("ok", started=0, finished=0.02)
+    state["watches"] = {"test": watch("ok", ticket="cell-1", output="done\n") | ran}
+    page = repr(Wakeup("reached", state, ticket="cell-1", watches=("test",), done_within=300, written=WRITTEN)).splitlines()
+    assert page[0] == "Out[3] · 20 ms:"
+    assert page[3] == "watch test · 25.0 s · 预计 300 s · 估大了 12 倍:"

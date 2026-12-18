@@ -36,7 +36,9 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
         watch = woke.state["watches"]["test"]
         assert watch["started"] is not None and watch["finished"] > watch["started"]
         assert repr(woke).splitlines()[-2][:11] == "watch test ", repr(woke)
-        assert repr(woke).splitlines()[-2].endswith(" s:") and repr(woke).splitlines()[-1] == "done", repr(woke)
+        # 写了 20 秒、监视一两秒就跑完：第一行并排写出预计与估大了几倍（:ref:`醒来那一页：一行元信息，下面原样`）。
+        assert re.fullmatch(r"watch test · \d+\.\d s · 预计 20 s · 估大了 \d+ 倍:", repr(woke).splitlines()[-2]), repr(woke)
+        assert repr(woke).splitlines()[-1] == "done", repr(woke)
 
         # 同一个名字下已经有结束了的那一个：再交一格不登记新的，它不能把人叫醒成“结束了”，只能说没有登记。
         again = await loommux.cell(build, "1", watches=("test",), done_within=10)
@@ -102,7 +104,7 @@ async def test_the_header_says_whom_to_wait_for_and_the_kernel_runs_the_body_as_
         woke = await loommux.cell(build, source)
         assert woke.reason == "reached", woke
         assert woke.state["cell"]["status"] == "ok" and woke.state["watches"]["test"]["status"] == "ok", woke
-        assert re.fullmatch(r"watch test · (\d+ ms|\d+\.\d s):", repr(woke).splitlines()[-2]), repr(woke)
+        assert re.fullmatch(r"watch test · (\d+ ms|\d+\.\d s)( · 预计 \d+ s · 估大了 \d+ 倍)?:", repr(woke).splitlines()[-2]), repr(woke)
         assert repr(woke).splitlines()[-1] == "done", repr(woke)
 
         # In[n] 里格子头是一个空行，行号仍按写下的格子数；进历史的原文带着它。

@@ -296,17 +296,18 @@ def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run: Ru
     held = gate("loop")
     code, out, _ = run("--url", daemon_url, "cell", kernel, "--done-within", "0.5", "--source", held.holds + "print('done')")
     # 闹钟先响也是一页：以 0 退出，第一行说为什么醒。
-    assert code == 0 and re.fullmatch(took("Out[1]", "还在跑 · 等满 0.5 s · 接着等用 wait"), out.splitlines()[0]), out
+    assert code == 0 and re.fullmatch(took("Out[1]", "还在跑 · 超出预计 0.5 s · 接着等用 wait"), out.splitlines()[0]), out
     code, out, err = run("--url", daemon_url, "cell", kernel, "--source", "1")
     assert code == 1 and out == "" and "In [1] 还没跑完" in err, (code, out, err)
     held.open()
-    code, out, _ = run("--url", daemon_url, "wait", kernel, "--done-within", "30", "--longest-quiet", "30")
+    # 预估照实际写：放开以后几百毫秒就完，差不出 10 秒，第一行不写对账那一项。
+    code, out, _ = run("--url", daemon_url, "wait", kernel, "--done-within", "5", "--longest-quiet", "5")
     assert code == 0 and re.fullmatch(took("Out[1]") + ":", out.splitlines()[0]), out
     assert out.splitlines()[1:] == ["done"], out
 
     source = "import anyio\nasync def run():\n    await anyio.sleep(1)\n    print('3 passed')\nwatches.start('test', run())"
     code, out, _ = run(
-        "--url", daemon_url, "cell", kernel, "--watch", "test", "--done-within", "30", "--longest-quiet", "30", "--source", source
+        "--url", daemon_url, "cell", kernel, "--watch", "test", "--done-within", "5", "--longest-quiet", "5", "--source", source
     )
     assert code == 0 and re.fullmatch(took("watch test") + ":", out.splitlines()[-2]), out
     assert out.splitlines()[-1] == "3 passed", out

@@ -6,6 +6,7 @@
 """
 
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -50,6 +51,15 @@ def _written(blocks: list[str | Picture]) -> list[dict[str, str]]:
     return [{"text": block} if isinstance(block, str) else {"mime": block.mime, "data": block.data, "alt": block.alt} for block in blocks]
 
 
+def _as_read(woke: loommux.Wakeup) -> list[dict[str, str]]:
+    """Agent 读到的那一页，去掉只属于那一次观察的对账：预计与估大了几倍同“等满”一样说的是那一次等，历史重画不带它。"""
+
+    blocks = _written(woke.blocks())
+    if blocks and "text" in blocks[0]:
+        blocks[0]["text"] = re.sub(r" · 预计 \d+ s · 估大了 \d+ 倍", "", blocks[0]["text"], count=1)
+    return blocks
+
+
 async def test_a_covered_cell_is_drawn_as_the_page_its_agent_read(daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="loommux")
     async with daemon(door=True) as hosted, hosted.http() as http:
@@ -57,7 +67,7 @@ async def test_a_covered_cell_is_drawn_as_the_page_its_agent_read(daemon: Daemon
         read = {}
         for name, source in SOURCES.items():
             woke = await loommux.cell(build, source, done_within=30, longest_quiet=30)
-            read[name] = {"blocks": _written(woke.blocks()), "omitted": name.startswith("omitted")}
+            read[name] = {"blocks": _as_read(woke), "omitted": name.startswith("omitted")}
         assert len(read["picture"]["blocks"]) == 3 and "内存紧" in read["notice"]["blocks"][0]["text"], read
         await ran(build, "'the last one'")
 
@@ -78,7 +88,7 @@ async def test_the_cell_in_the_slot_is_drawn_as_it_is_now(daemon: DaemonFactory,
         assert "还在跑" in running["text"].splitlines()[0] and running["text"].splitlines()[1:] == ["started"] and not omitted, running
         held.open()
         ended = await loommux.wait(build, done_within=30, longest_quiet=30)
-        assert await _page(http, 1) == {"blocks": _written(ended.blocks()), "omitted": False}
+        assert await _page(http, 1) == {"blocks": _as_read(ended), "omitted": False}
 
         # 进程死在下一格上：前一格照历史画，这一格照槽位画，说它丢了。
         # os._exit 不等别的线程：前一格先写下，进程再死，不然那一页照实说“还没写进历史”。
@@ -87,7 +97,7 @@ async def test_the_cell_in_the_slot_is_drawn_as_it_is_now(daemon: DaemonFactory,
         await becomes(build, lambda state: "here" in loommux.as_text(state["output"]))
         leaving.open()
         await becomes(build, lambda state: state["status"] == "dead")
-        assert await _page(http, 1) == {"blocks": _written(ended.blocks()), "omitted": False}
+        assert await _page(http, 1) == {"blocks": _as_read(ended), "omitted": False}
         (lost,) = (await _page(http, 2))["blocks"]
         assert "丢了" in lost["text"].splitlines()[0] and lost["text"].splitlines()[1:] == ["here"], lost
 

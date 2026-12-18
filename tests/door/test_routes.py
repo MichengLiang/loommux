@@ -65,7 +65,7 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(d
         await hosted.kernel()
         early = await http.post("/kernels/1/cell", json={"source": held.holds + "print('done')", "done_within": 0.3})
         assert early.status_code == 200, early.text
-        assert re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 等满 0.3 s · 接着等用 wait", early.text.splitlines()[0]), early.text
+        assert re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 超出预计 0.3 s · 接着等用 wait", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
         assert early.headers["loommux-slot"] == "cell"
         assert early.headers["loommux-ticket"] == "cell-1"
@@ -81,7 +81,7 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(d
         assert registered.status_code == 200, registered.text
         watched = await http.post("/kernels/1/wait", json={"watches": ["test"], "done_within": 30, "longest_quiet": 30})
         assert watched.status_code == 200 and watched.text.splitlines() == [watched.text.splitlines()[0], "3 passed"], watched.text
-        assert re.fullmatch(r"watch test · (\d+ ms|\d+\.\d s):", watched.text.splitlines()[0]), watched.text
+        assert re.fullmatch(r"watch test · (\d+ ms|\d+\.\d s)( · 预计 30 s · 估大了 \d+ 倍)?:", watched.text.splitlines()[0]), watched.text
 
         missing = await http.post("/kernels/nobody/wait", json={})
         assert missing.status_code == 404, missing.text

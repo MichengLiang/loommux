@@ -775,13 +775,14 @@ async def only_bash(address: str) -> None:
     shell = json.loads(created)["value"]
     code, page = await run("wait", shell, "--done-within", "30", "--longest-quiet", "30")
     assert code == 0 and page.startswith("kernel 空闲，这一生还没交过格子"), page
-    # 闹钟先响：那一页说还在跑、等满了哪个闹钟，命令照样以 0 回来；接着等不带票号。这一格停在旅程打开的门上，闹钟一定先响。
+    # 闹钟先响：那一页说还在跑、超出了写下的哪个预计，命令照样以 0 回来；接着等不带票号。这一格停在旅程打开的门上，闹钟一定先响。
     with tempfile.TemporaryDirectory(prefix="loommux-story-gate-") as gates:
         door = Path(gates) / "done"
         code, page = await run("cell", shell, "--done-within", "0.5", stdin=held_until(door) + "print('done')\n")
-        assert code == 0 and re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 等满 0.5 s · 接着等用 wait", page.splitlines()[0]), page
+        assert code == 0 and re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 超出预计 0.5 s · 接着等用 wait", page.splitlines()[0]), page
         door.touch()
-        code, page = await run("wait", shell, "--done-within", "30", "--longest-quiet", "30")
+        # 预估照实际写：门一开它就跑完，差不出 10 秒，第一行不写对账那一项。
+        code, page = await run("wait", shell, "--done-within", "5", "--longest-quiet", "5")
     # 这个守护进程装着旅程的开机文件，秒表可能在那一页末尾的信封里说这一格跑了多久：只比这一格与它的输出。用时看门什么时候开。
     assert code == 0 and re.fullmatch(r"Out\[1\] · (\d+ ms|\d+\.\d s):", page.splitlines()[0]) and page.splitlines()[1] == "done", page
     code, history = await run("kernel", shell, "history")

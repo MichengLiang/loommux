@@ -46,7 +46,10 @@ async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_lea
             seen = await loommux.look(build, "x + 1", done_within=20, longest_quiet=20)
             assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
             assert seen.output == "42\n" and seen.state["status"] == "busy" and seen.state["cell"]["status"] == "running", seen
-            assert re.fullmatch(r"看一眼 · \d+ ms:", repr(seen).splitlines()[0]) and repr(seen).splitlines()[1] == "42", repr(seen)
+            assert (
+                re.fullmatch(r"看一眼 · \d+ ms( · 预计 20 s · 估大了 \d+ 倍)?:", repr(seen).splitlines()[0])
+                and repr(seen).splitlines()[1] == "42"
+            ), repr(seen)
         finally:
             held.open()
         await becomes(build, loommux.cell_finished(ticket))
