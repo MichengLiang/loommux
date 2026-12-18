@@ -97,7 +97,7 @@ async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(
         "print(sorted(k for k in os.environ if k.startswith('LOOMMUX_LOG')))\n"
     )
     async with idle_kernel() as build:
-        page = await loommux.cell(build, source, timeout=30)
+        page = await loommux.cell(build, source, done_within=30)
         crashed = await _relayed(caplog, "线程 loommux probe")
         assert (crashed.origin, crashed.fields["kernel"], crashed.levelno) == ("kernel 1", "1", logging.ERROR)  # pyright: ignore[reportAttributeAccessIssue]
         assert "RuntimeError: loommux 的线程崩了" in str(crashed.exc_text)
@@ -115,5 +115,5 @@ async def test_the_kernel_side_reaches_the_daemon_log_and_leaves_the_user_alone(
         await build.restart()
         await becomes(build, loommux.is_idle)
         again = "import threading\ndef boom(): raise RuntimeError('又一生')\nt = threading.Thread(target=boom, name='loommux again'); t.start(); t.join()"
-        await loommux.cell(build, again, timeout=30)
+        await loommux.cell(build, again, done_within=30)
         assert "RuntimeError: 又一生" in str((await _relayed(caplog, "线程 loommux again")).exc_text)

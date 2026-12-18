@@ -35,6 +35,6 @@ async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(
         after = await runtime.snapshot("1")
         assert (after.version, after["status"], after["cell"]) == (before.version, "idle", None)
 
-        woke = await loommux.cell(build, "print('after')", timeout=30)
+        woke = await loommux.cell(build, "print('after')", done_within=30)
         assert (woke.state["cell"]["status"], woke.output) == ("ok", "after\n")
         assert not (tmp_path / "touched").exists()

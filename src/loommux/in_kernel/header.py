@@ -40,7 +40,7 @@ def _misread(line: str, cell: str) -> None:
         parse_text(line)
     except HeaderError as exc:
         raise UsageError(f"格子头 {PREFIX} 写得不对：{exc}") from None
-    raise UsageError(f"一格只有一个格子头，写在第一行；把选项都写在那一行，例如 {PREFIX} --watch test --wait 900")
+    raise UsageError(f"一格只有一个格子头，写在第一行；把选项都写在那一行，例如 {PREFIX} --watch test --done-within 840")
 
 
 def _misplaced(line: str) -> None:

@@ -18,12 +18,12 @@ async def test_wait_on_a_kernel_with_nothing_running_wakes_at_once() -> None:
     async with puppet_kernel() as puppet:
         handle = puppet.handle
         with anyio.fail_after(5):
-            fresh = await waiting.wait(handle, timeout=60, silence=60)
+            fresh = await waiting.wait(handle, done_within=60, longest_quiet=60)
         assert (fresh.reason, repr(fresh)) == ("reached", "kernel 空闲，这一生还没交过格子")
         ticket = str(await handle.submit("print(1)"))
         await puppet.hears(CellRunning(ticket, 1), CellFinished(ticket, "ok", None))
         with anyio.fail_after(5):
-            woke = await waiting.wait(handle, timeout=60, silence=60)
+            woke = await waiting.wait(handle, done_within=60, longest_quiet=60)
     assert woke.reason == "reached"
     assert repr(woke).splitlines()[0] == "Out[1]"
 
@@ -34,7 +34,7 @@ async def test_wait_on_a_kernel_waits_for_the_cell_on_the_main_shell() -> None:
         ticket = str(await handle.submit("train()"))
         await puppet.hears(CellRunning(ticket, 1))
         woke = await waits_then(
-            lambda: waiting.wait(handle, timeout=60, silence=60),
+            lambda: waiting.wait(handle, done_within=60, longest_quiet=60),
             lambda: puppet.hears(CellFinished(ticket, "ok", None)),
         )
         assert (woke.reason, woke.state["cell"]["status"]) == ("reached", "ok")
@@ -45,14 +45,14 @@ async def test_wait_on_a_kernel_still_running_comes_back_with_the_alarm() -> Non
         handle = puppet.handle
         ticket = str(await handle.submit("train()"))
         await puppet.hears(CellRunning(ticket, 1))
-        woke = await waiting.wait(handle, timeout=0.3, silence=60)
+        woke = await waiting.wait(handle, done_within=0.3, longest_quiet=60)
     assert woke.reason == "timeout"
     assert repr(woke).splitlines()[0] == "Out[1] · 还在跑 · 等满 0.3 s · 接着等用 wait"
 
 
 async def test_wait_on_a_kernel_that_is_starting_comes_back_once_it_is_idle() -> None:
     async with puppet_kernel(ready=False) as puppet:
-        woke = await waits_then(lambda: waiting.wait(puppet.handle, timeout=60, silence=60), puppet.ready)
+        woke = await waits_then(lambda: waiting.wait(puppet.handle, done_within=60, longest_quiet=60), puppet.ready)
     assert (woke.reason, woke.state["status"]) == ("reached", "idle")
 
 
@@ -64,7 +64,7 @@ async def test_wait_on_a_kernel_that_is_restarting_comes_back_once_it_is_up_agai
         await puppet.hears(CellRunning(ticket, 1), CellFinished(ticket, "ok", None))
         await handle.restart()
         woke = await waits_then(
-            lambda: waiting.wait(handle, timeout=60, silence=60),
+            lambda: waiting.wait(handle, done_within=60, longest_quiet=60),
             lambda: puppet.ready(2, 4343),
         )
     assert (woke.reason, woke.state["status"], woke.state["pid"]) == ("reached", "idle", 4343)
@@ -82,7 +82,7 @@ async def test_wait_on_a_named_watch_draws_it_and_looks_at_it_alone() -> None:
                 await puppet.hears(WatchOutput("test", f"{i} passed\n"))
             await puppet.hears(WatchFinished("test", "ok", None))
 
-        woke = await waits_then(lambda: waiting.wait(handle, watches=["test"], timeout=60, silence=60), run)
+        woke = await waits_then(lambda: waiting.wait(handle, watches=["test"], done_within=60, longest_quiet=60), run)
     assert woke.reason == "reached"
     # 点名监视的 wait 只画监视：主壳上那一格与它无关。
     assert repr(woke).splitlines() == ["watch test:", "0 passed", "1 passed", "2 passed"]

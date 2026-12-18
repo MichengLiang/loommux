@@ -17,9 +17,9 @@ async def ran(kernel: ObjectHandle[Any], source: str, *, within: float = 30, **g
     这里接着等到这一格自己结束：交回以后一定能再交下一格。
     """
 
-    woke = await loommux.cell(kernel, source, timeout=within, silence=within, **given)
+    woke = await loommux.cell(kernel, source, done_within=within, longest_quiet=within, **given)
     if woke.reason == "reached" and woke.state["cell"]["status"] == "running":
         ticket = woke.state["cell"]["ticket"]
-        woke = await loommux.wait(kernel, loommux.cell_finished(ticket), timeout=within, silence=within)
+        woke = await loommux.wait(kernel, loommux.cell_finished(ticket), done_within=within, longest_quiet=within)
     assert (woke.reason, woke.state["cell"]["status"]) == ("reached", "ok"), f"这一格没有跑完（{woke.reason}）：\n{woke!r}"
     return woke

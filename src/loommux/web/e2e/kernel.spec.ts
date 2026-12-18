@@ -263,7 +263,7 @@ async def train():
     print('第一轮')
     while not pathlib.Path('gate').exists(): await anyio.sleep(0.02)
     print('收工')
-watches.start('train', train(), remind=600);`
+watches.start('train', train(), background=True, done_within=600);`
   await submit(request, id, 1, source)
   await submit(request, id, 2, 'x = 1')
   await page.goto(addressOf(id))

@@ -13,6 +13,7 @@ import pytest
 from becoming import waits_then
 from hypermorph import LiveObject, ObjectGroup, ObjectHandle, PythonClient, Runtime, modifies
 
+from loommux.contract import header
 from loommux.observer import waiting
 from loommux.observer.page import Wakeup
 
@@ -46,19 +47,21 @@ async def test_what_already_happened_wakes_at_once() -> None:
     async with lamp() as (_, handle):
         await handle.brighten()
         with anyio.fail_after(5):
-            woke = await waiting.wait(handle, lambda state: state["level"] >= 1, timeout=60, silence=60)
+            woke = await waiting.wait(handle, lambda state: state["level"] >= 1, done_within=60, longest_quiet=60)
     assert (woke.reason, woke.state["level"]) == ("reached", 1)
 
 
 async def test_a_change_wakes_the_waiter() -> None:
     async with lamp() as (_, handle):
-        woke = await waits_then(lambda: waiting.wait(handle, lambda state: state["level"] >= 1, timeout=60, silence=60), handle.brighten)
+        woke = await waits_then(
+            lambda: waiting.wait(handle, lambda state: state["level"] >= 1, done_within=60, longest_quiet=60), handle.brighten
+        )
     assert woke.reason == "reached"
 
 
 async def test_nothing_new_for_a_while_is_quiet() -> None:
     async with lamp() as (_, handle):
-        woke = await waiting.wait(handle, never, timeout=60, silence=0.2)
+        woke = await waiting.wait(handle, never, done_within=60, longest_quiet=0.2)
     assert woke.reason == "quiet"
 
 
@@ -71,14 +74,14 @@ async def test_steady_changes_without_the_condition_run_out_the_clock() -> None:
                 await anyio.sleep(0.02)
 
         tasks.start_soon(keep_pressing)
-        woke = await waiting.wait(handle, never, timeout=0.3, silence=60)
+        woke = await waiting.wait(handle, never, done_within=0.3, longest_quiet=60)
         tasks.cancel_scope.cancel()
         assert woke.reason == "timeout" and woke.state["level"] > 0
 
 
 async def test_both_alarms_due_together_report_quiet() -> None:
     async with lamp() as (_, handle):
-        woke = await waiting.wait(handle, never, timeout=0.2, silence=0.2)
+        woke = await waiting.wait(handle, never, done_within=0.2, longest_quiet=0.2)
     assert woke.reason == "quiet"
 
 
@@ -93,7 +96,7 @@ async def test_changes_outside_the_part_on_watches_do_not_keep_the_wait_awake() 
 
         tasks.start_soon(keep_buzzing)
         with anyio.fail_after(30):
-            woke = await waiting.wait(handle, never, timeout=60, silence=0.2, on=lambda state: state["level"])
+            woke = await waiting.wait(handle, never, done_within=60, longest_quiet=0.2, on=lambda state: state["level"])
         tasks.cancel_scope.cancel()
         assert woke.reason == "quiet" and woke.state["hum"] > 0
 
@@ -110,7 +113,7 @@ async def test_an_object_that_ends_ends_the_wait() -> None:
 
         async def wait() -> None:
             nonlocal woke
-            woke = await waiting.wait(handle, until, timeout=60, silence=60)
+            woke = await waiting.wait(handle, until, done_within=60, longest_quiet=60)
 
         tasks.start_soon(wait)
         with anyio.fail_after(5):
@@ -122,7 +125,7 @@ async def test_an_object_that_ends_ends_the_wait() -> None:
 async def test_alarms_are_positive_seconds() -> None:
     async with lamp() as (_, handle):
         with pytest.raises(ValueError):
-            await waiting.wait(handle, never, timeout=0)
+            await waiting.wait(handle, never, done_within=0)
 
 
 class _Untouched:
@@ -142,7 +145,10 @@ class _Untouched:
     [
         ("%%loommux --wai 5\nx", {}, "--wai"),
         # 给了参数，写错的格子头也不放过。
-        ("%%loommux --wait abc\nx", {"timeout": 3}, "--wait"),
+        ("%%loommux --done-within abc\nx", {"done_within": 3}, "--done-within"),
+        # 旧的名字说的是忍多久，改成预估：写了就拒，说出新写法（:ref:`预估写成对工作的断言`）。
+        ("%%loommux --wait 5\nx", {}, "改名 --done-within"),
+        ("%%loommux --silence 5\nx", {}, "改名 --longest-quiet"),
     ],
 )
 async def test_cell_refuses_a_malformed_header_and_submits_nothing(source: str, given: dict[str, Any], problem: str) -> None:
@@ -155,10 +161,18 @@ async def test_look_refuses_a_watch() -> None:
         await waiting.look(cast("ObjectHandle[Any]", _Untouched()), "%%loommux --watch test\nx")
 
 
-def test_an_alarm_takes_the_argument_then_the_header_then_ten_seconds() -> None:
-    assert waiting._alarm(3, 900) == 3
-    assert waiting._alarm(None, 900) == 900
-    assert waiting._alarm(None, None) == 10
+def test_an_expectation_takes_the_argument_then_the_header_then_ten_seconds_and_remembers_which_were_written() -> None:
+    said = header.Header(done_within=900, longest_quiet=None)
+    assert waiting._Alarms.of(3, None, said) == waiting._Alarms(3, 10, frozenset({"done_within"}))
+    assert waiting._Alarms.of(None, None, said) == waiting._Alarms(900, 10, frozenset({"done_within"}))
+    # 没写的是默认的 10 秒，不是谁的预估：那一页不拿它对账。
+    assert waiting._Alarms.of(None, None) == waiting._Alarms(10, 10, frozenset())
+
+
+@pytest.mark.parametrize(("entry", "old"), [(waiting.cell, "timeout"), (waiting.look, "silence"), (waiting.wait, "timeout")])
+def test_the_old_names_are_refused_with_the_new_ones(entry: Any, old: str) -> None:
+    with pytest.raises(TypeError, match="改名 (done_within|longest_quiet)"):
+        entry(cast("ObjectHandle[Any]", _Untouched()), **({"source": "x"} if entry is not waiting.wait else {}), **{old: 5})
 
 
 async def test_wait_takes_the_condition_in_one_place() -> None:

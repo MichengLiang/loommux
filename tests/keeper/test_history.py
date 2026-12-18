@@ -113,7 +113,7 @@ async def test_a_covered_cell_still_says_how_it_went(tmp_path: Path) -> None:
 async def test_the_contents_show_the_first_line_after_the_header(tmp_path: Path) -> None:
     sources = [
         "import os",
-        "\n\n  %%loommux --wait 60 --silence 20\n\n    train()\nmore()",
+        "\n\n  %%loommux --done-within 60 --longest-quiet 20\n\n    train()\nmore()",
         "%%loommux --full-output\n%%bash\nls",
         "%%loommux",
         "  \n",

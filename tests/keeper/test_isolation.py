@@ -12,6 +12,7 @@ from keepers import DaemonFactory
 from logbook import written
 
 import loommux
+from loommux.contract.sideband import Expectation
 from loommux.keeper import supervision
 from loommux.keeper.process import KernelProcess
 
@@ -22,13 +23,13 @@ MALFORMED = (
 
 
 async def _works(handle: Any) -> None:
-    assert (await loommux.cell(handle, "print(21 * 2)", timeout=30)).output == "42\n"
+    assert (await loommux.cell(handle, "print(21 * 2)", done_within=30)).output == "42\n"
 
 
 async def test_a_message_the_reader_cannot_translate_is_skipped(daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
     async with daemon() as hosted:
         a, b = await hosted.kernel("a"), await hosted.kernel("b")
-        assert (await loommux.cell(a, MALFORMED, timeout=30)).output == "sent\n"
+        assert (await loommux.cell(a, MALFORMED, done_within=30)).output == "sent\n"
         # 读这一页的 Agent 由 kernel 里的记录器报“没记全”：它用的是同一份翻译，在同一条消息上出同样的错。
         # 记录线程在那一格之后写库：那一格结束以后才说的在信箱里。
         await becomes(a, lambda state: any("没记全" in notice for notice in [*state["notices"], *state["mailbox"]]))
@@ -71,16 +72,16 @@ async def test_a_tending_that_breaks_ends_only_its_own_life(
 ) -> None:
     real = KernelProcess.execute
 
-    def execute(self: KernelProcess, source: str) -> str:
+    def execute(self: KernelProcess, source: str, expectation: Expectation | None = None) -> str:
         # a 是这个守护者领的第一台：1 号。
         if self._identity == "1":
             raise RuntimeError("发不出去")
-        return real(self, source)
+        return real(self, source, expectation)
 
     async with daemon() as hosted:
         a, b = await hosted.kernel("a"), await hosted.kernel("b")
         monkeypatch.setattr(KernelProcess, "execute", execute)
-        woke = await loommux.cell(a, "1", timeout=30)
+        woke = await loommux.cell(a, "1", done_within=30)
         # 交出去的那一格随这一生没了，等它的人醒来；对象写明是守护者出的错。
         assert woke.state["cell"]["status"] == "lost"
         assert "守护者看护它时出错（RuntimeError: 发不出去）" in (await becomes(a, lambda state: state["status"] == "dead"))["error"]

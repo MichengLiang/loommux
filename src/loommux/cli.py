@@ -71,7 +71,7 @@ import loommux；句柄由 Kernels.get、Kernels.create 交回）。命令行是
 kernel 这时还在启动：接着 loommux wait KERNEL，醒来就能交格子。""",
     "cell": """\
 当前是终端：KERNEL 是这一格交给的那台的号，写在选项前面；源码第一行的格子头写了 --kernel，只核对是不是同一台。源码从
-stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（loommux cell 7 --wait 52 --silence 35 <<'EOF'），
+stdin 送进去，或写 --source。格子头的选项也可以写在命令行上（loommux cell 7 --done-within 52 --longest-quiet 35 <<'EOF'），
 两处都写时以命令行上的为准。上面格子里的写法（watches.start、Kernels.create、await loommux.wait(build)）原样写进
 送去的源码。""",
     "look": """\
@@ -79,7 +79,7 @@ stdin 送进去，或写 --source。格子头的选项也可以写在命令行�
 或从 stdin 送进去。格子头的选项也可以写在命令行上，两处都写时以命令行上的为准。送去的也是 IPython 源码，在子壳里跑：
 查变量、反射、Out[n] 照写。""",
     "wait": """\
-当前是终端：KERNEL 是等哪台，写在选项前面。上面 Python 的 watches、timeout、silence 在这里是 --watch、--wait、--silence。
+当前是终端：KERNEL 是等哪台，写在选项前面。上面 Python 的 watches、done_within、longest_quiet 在这里是 --watch、--done-within、--longest-quiet。
 按条件等（until、on）写在交进去的格子里：import loommux 以后
 await loommux.wait(await Kernels.get("<号>"), loommux.is_idle)。""",
 }
@@ -140,7 +140,7 @@ def _page(reader: Reader, said: argparse.Namespace, *, url: str, caller: str | N
         header.same_kernel(options, said.kernel, named_by="KERNEL ")
     except ValueError as wrong:
         return _fail(str(wrong), 2)
-    body: dict[str, object] = {"timeout": options.wait, "silence": options.silence}
+    body: dict[str, object] = {"done_within": options.done_within, "longest_quiet": options.longest_quiet}
     if reader != "wait":
         source = _source(said)
         if source is None:
@@ -294,7 +294,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     said.passed = passed
     at = _command_at(given)
     following = given[at + 1 : at + 2]
-    # argparse 会把写在号前面的选项的值当成号：--wait 5 的 5 本身就是一个合法的号，不拦下就交给了 5 号。
+    # argparse 会把写在号前面的选项的值当成号：--done-within 5 的 5 本身就是一个合法的号，不拦下就交给了 5 号。
     leading = following[0].split("=", 1)[0] if following else ""
     if given[at : at + 1] in (["cell"], ["look"], ["wait"]) and leading.startswith("-") and leading not in _LEAF_OPTIONS:
         return _fail(f"kernel 的号写在选项前面，收到 {following[0]!r}", 2)

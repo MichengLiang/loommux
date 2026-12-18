@@ -224,7 +224,7 @@ async def test_a_third_stop_during_wind_down_is_forced(tmp_path: Path) -> None:
             address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
             async with httpx.AsyncClient(trust_env=False) as http, PythonClient.remote(address, client=http) as client:
                 identity = await (await client.get("daemon")).create("build")
-                await loommux.wait(await client.get(identity), loommux.is_idle, timeout=50)
+                await loommux.wait(await client.get(identity), loommux.is_idle, done_within=50)
         for _ in range(3):
             server.send_signal(signal.SIGINT)
             await anyio.sleep(0.05)

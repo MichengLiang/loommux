@@ -21,13 +21,13 @@ async def test_prompts_in_magic_bodies_and_strings_arrive_as_written(daemon: Dae
     async with daemon() as hosted:
         build = await hosted.kernel()
         for life in (1, 2):
-            assert (await loommux.cell(build, MAGIC_BODY, timeout=30)).output == DOCTEST, life
-            assert (await loommux.cell(build, ASSIGNED, timeout=30)).output == "\n" + DOCTEST, life
+            assert (await loommux.cell(build, MAGIC_BODY, done_within=30)).output == DOCTEST, life
+            assert (await loommux.cell(build, ASSIGNED, done_within=30)).output == "\n" + DOCTEST, life
             # 格子头照旧化掉，正文照原文。
-            headed = await loommux.cell(build, f"%%loommux --full-output\n{ASSIGNED}", timeout=30)
+            headed = await loommux.cell(build, f"%%loommux --full-output\n{ASSIGNED}", done_within=30)
             assert headed.output == "\n" + DOCTEST, life
             # 粘贴的会话记录不再被剥成代码：当场一个 SyntaxError。
-            pasted = await loommux.cell(build, ">>> 1 + 1", timeout=30)
+            pasted = await loommux.cell(build, ">>> 1 + 1", done_within=30)
             assert "SyntaxError" in pasted.output, (life, pasted)
 
             # 重启是新的一生，扩展重新加载。

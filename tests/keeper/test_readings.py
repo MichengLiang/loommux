@@ -226,7 +226,7 @@ async def test_a_daemon_that_cannot_read_its_kernels_still_works_and_stops_on_re
                     build = await client.get(await (await client.get("daemon")).create("build"))
                     await becomes(build, loommux.is_idle)
                     said = (await errors.receive_until(b"kernel.unread", 1 << 20)).decode()
-                    assert (await loommux.cell(build, "print(6 * 7)", timeout=20)).output == "42\n"
+                    assert (await loommux.cell(build, "print(6 * 7)", done_within=20)).output == "42\n"
         finally:
             if server.returncode is None:
                 server.send_signal(signal.SIGINT)

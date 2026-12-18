@@ -43,7 +43,7 @@ async def test_a_look_answers_while_the_foreground_holds_the_main_thread_and_lea
         ticket = str(await build.submit(foreground))
         await becomes(build, lambda state: state["cell"]["status"] == "running")
         try:
-            seen = await loommux.look(build, "x + 1", timeout=20, silence=20)
+            seen = await loommux.look(build, "x + 1", done_within=20, longest_quiet=20)
             assert seen.reason == "reached" and seen.state["glance"]["status"] == "ok", seen
             assert seen.output == "42\n" and seen.state["status"] == "busy" and seen.state["cell"]["status"] == "running", seen
             assert re.fullmatch(r"看一眼 · \d+ ms:", repr(seen).splitlines()[0]) and repr(seen).splitlines()[1] == "42", repr(seen)
@@ -93,7 +93,7 @@ async def test_a_look_that_starts_before_the_foreground_reaches_its_code_still_l
         seen: list[loommux.Wakeup] = []
 
         async def look() -> None:
-            seen.append(await loommux.look(build, glance, timeout=20, silence=20))
+            seen.append(await loommux.look(build, glance, done_within=20, longest_quiet=20))
 
         try:
             async with anyio.create_task_group() as tasks:
@@ -127,7 +127,7 @@ async def test_a_look_that_runs_first_in_a_life_leaves_the_wakeup_to_the_main_th
         await anyio.sleep(0.5)
         await build.interrupt()
         # 格子永远等着：没有唤醒，中断就一直生效不了。时限只防挂住，正确的实现约 0.15 s。
-        woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10, silence=10)
+        woke = await loommux.wait(build, loommux.cell_finished(ticket), done_within=10, longest_quiet=10)
         assert woke.reason == "reached", woke
         assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
 
@@ -157,14 +157,14 @@ async def test_a_look_leaves_the_foregrounds_figures_to_the_foreground(idle_kern
         ticket = str(await build.submit(drawing))
         await becomes(build, lambda state: "drawn" in loommux.as_text(state["output"]))
         try:
-            seen = await loommux.look(build, "1 + 1", timeout=20, silence=20)
+            seen = await loommux.look(build, "1 + 1", done_within=20, longest_quiet=20)
             assert seen.parts == ["2\n"], seen
-            shown = await loommux.look(build, "display(fig)", timeout=20, silence=20)
+            shown = await loommux.look(build, "display(fig)", done_within=20, longest_quiet=20)
             (picture,) = [part for part in shown.parts if not isinstance(part, str)]
             assert picture["data"]["image/png"].startswith("iVBOR"), shown
         finally:
             held.open()
-        done = await loommux.wait(build, loommux.cell_finished(ticket), timeout=20, silence=20)
+        done = await loommux.wait(build, loommux.cell_finished(ticket), done_within=20, longest_quiet=20)
         assert done.reason == "reached", done
         # 前台的图还开着，前台这一格结束时由主线程冲出，进它自己的输出。
         words, figure = done.parts

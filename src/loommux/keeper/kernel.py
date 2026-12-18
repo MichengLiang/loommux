@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
-from annotated_types import Ge, MinLen
+from annotated_types import Ge, Gt, MinLen
 from hypermorph import (
     Caller,
     Description,
@@ -54,6 +54,7 @@ from loommux.contract.events import (
 )
 from loommux.contract.names import input_coordinate
 from loommux.contract.refusals import LetterTooLongError, OperatedSinceError, refusal
+from loommux.contract.sideband import Expectation
 from loommux.keeper.notices import Ledger
 from loommux.keeper.state import Cell, Entry, HistoryCell, KernelDescription, KernelStatus, Line, Output, Watch, WatchName, wall_clock
 from loommux.platforms.keeper import native
@@ -70,6 +71,14 @@ def _seconds(started: datetime | None, finished: datetime | None) -> float | Non
     """从开始到结束过了多少秒；没开始（排队时就丢了、被中止）时没有。"""
 
     return None if started is None or finished is None else round((finished - started).total_seconds(), 3)
+
+
+def _expectation(done_within: float | None, longest_quiet: float | None) -> Expectation | None:
+    """交格子的人说的两个预估；一样也没说时为空（:ref:`期限往里说一层`）。只说了一样时，另一样取格子的默认 10 秒：观察者那里也是这样。"""
+
+    if done_within is None and longest_quiet is None:
+        return None
+    return Expectation(done_within=done_within or 10.0, longest_quiet=longest_quiet or 10.0)
 
 
 def _stamp(at: datetime | None) -> datetime:
@@ -186,6 +195,8 @@ class Kernel(LiveObject):
         self,
         source: Annotated[str, MinLen(1), Title("代码"), Language("python")],
         full_output: Annotated[bool, Title("完整输出")] = False,
+        done_within: Annotated[float | None, Gt(0), Title("预计多久做完")] = None,
+        longest_quiet: Annotated[float | None, Gt(0), Title("最长安静多久")] = None,
     ) -> str:
         """交一格。
 
@@ -194,11 +205,14 @@ class Kernel(LiveObject):
         结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。
 
         第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
-        ``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。
+        ``--kernel`` 写了另一台就拒收。等谁是观察者的事，这里不读；两个预估没交来时取格子头的。
 
         :param source: 这一格的代码。
         :param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样
             留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。
+        :param done_within: 交它的人预计它多少秒之内做完；与 ``longest_quiet`` 一起在发这一格时写进 execute_request 的 metadata，
+            kernel 里在前台等命令的代码没写自己等多久时跟着它。守护者只转交，不在里面等。
+        :param longest_quiet: 健康地跑着时两次输出之间最长安静多少秒。两样只说了一样时，另一样取 10 秒。
         :returns: 这一格的票号，例如 ``cell-3``。
         :raises ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。
         """
@@ -206,6 +220,10 @@ class Kernel(LiveObject):
         said = header.read(source)
         header.same_kernel(said, self._id, named_by="这一格交到的 kernel ")
         full_output = full_output or said.full_output
+        expectation = _expectation(
+            done_within if done_within is not None else said.done_within,
+            longest_quiet if longest_quiet is not None else said.longest_quiet,
+        )
         self._cells += 1
         ticket = f"cell-{self._cells}"
         self._bring_unread()
@@ -220,6 +238,7 @@ class Kernel(LiveObject):
             status="queued",
             error=None,
             full_output=full_output,
+            expectation=expectation,
             started=None,
             finished=None,
             unread=None,
@@ -274,6 +293,7 @@ class Kernel(LiveObject):
             status="queued",
             error=None,
             full_output=full_output,
+            expectation=None,
             started=None,
             finished=None,
             unread=None,
@@ -420,7 +440,7 @@ class Kernel(LiveObject):
           三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。
         * 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。
           ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs["%3"]`` 找回。想中断以后名字还在，先放到后台再等：
-          ``test = shellwork.run("uv run pytest -q", background=300)``，下一格 ``test.wait(秒)``。
+          ``test = shellwork.run("uv run pytest -q", background=True, done_within=95)``，下一格 ``test.wait(秒)``。
         * 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs["%3"].cancel()``。
 
         Python 里的协程登记成监视，停它是 ``watches["名字"].cancel()``，前台正忙时在看一眼里写。

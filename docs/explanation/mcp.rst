@@ -55,7 +55,7 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
    * - 2026-12-02 到 12-14，``cell``、``look`` 只收 ``source`` 的时候：约 2.8 万格里 61% 带着格子头；28 次把说法写成了参数被拒，来自 22 个会话，
        24 次是 deepseek-flash（两家客户端的会话记录；loommux#036）。``cell`` 的 schema 只有 ``source`` 时 63 token，把几样参数都写上约 300，
        它的说明正文 1,820（``o200k_base``）
-     - 有的模型照说明里的 ``timeout``、``full_output`` 写参数，参数就该在那里；格子头已经写惯了，照旧认
+     - 有的模型照说明里的 ``done_within``、``full_output`` 写参数，参数就该在那里；格子头已经写惯了，照旧认
 
 
 ## 推出的形状
@@ -80,10 +80,10 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
      - 结构化：号；要不要新申请；描述（申请时必填，接一台已有的时写了就改它）；申请时的工作目录与组。什么都不写时交回此刻的默认与它的开场白
      - 它说的是这个会话本身，不是一格：用哪一台、这一台此后在做什么；接哪一台，号随接它的理由一起到
    * - ``cell``、``look``
-     - ``source``：整格源码；``kernel``、``timeout``、``silence``、``full_output``，``cell`` 还有 ``watches``，都可省
+     - ``source``：整格源码；``kernel``、``done_within``、``longest_quiet``、``full_output``，``cell`` 还有 ``watches``，都可省
      - 源码是源码，说给工具的话是参数，与门上的路由、Python 的同名函数一样；写在源码第一行的格子头里也认
    * - ``wait``
-     - 结构化：``kernel``、``watches``、``timeout``、``silence``，都可省
+     - 结构化：``kernel``、``watches``、``done_within``、``longest_quiet``，都可省
      - 不写代码；后三项是门上 ``wait`` 路由的请求体，``kernel`` 是那条路由路径里的号
    * - ``interrupt``、``restart``、``recycle``
      - ``kernel``，可省
@@ -96,12 +96,12 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
 
 **源码一个参数，说给工具的话各一个参数。**``cell``、``look``、``wait`` 的参数就是 Python 同名函数的参数，第一个句柄换成 ``kernel``，
 与门上路由的请求体同名：模型照 schema 写，类型由 schema 校验，前端拿到的是字段，不用从源码里拆。参数的说明取自
-``contract/header.py`` 的选项表，与格子头的选项、命令行的 ``--help`` 是同一处：``watches`` 对 ``--watch``，``timeout`` 对 ``--wait``，
-``silence``、``full_output``、``kernel`` 同名；名字随门上的路由，意思随格子头。
+``contract/header.py`` 的选项表，与格子头的选项、命令行的 ``--help`` 是同一处：``watches`` 对 ``--watch``，``done_within`` 对 ``--done-within``，
+``longest_quiet`` 对 ``--longest-quiet``，``full_output``、``kernel`` 同名；名字随门上的路由，意思随格子头。
 
 ``source`` 第一行的格子头照样认：把 ``source`` 单独映射成 custom 工具的宿主只交得出这一段
 （:ref:`约束 <MCP 那扇门：管自己的 kernel，会话记得默认::约束>`），从别处抄来的格子原样能交。同一件事两处都写，照各扇门同一条规矩
-（:ref:`格子头 <格子头：提交与等待写在一起>`）：``timeout``、``silence``、``watches`` 以参数为准，``kernel`` 指同一台照常、指两台就拒，
+（:ref:`格子头 <格子头：提交与等待写在一起>`）：``done_within``、``longest_quiet``、``watches`` 以参数为准，``kernel`` 指同一台照常、指两台就拒，
 ``full_output`` 哪一处说了都算。门不另立规矩：参数原样交给观察者的同名函数，核对在那里。
 
 **会话记得默认。**命令行每次把话说全；IPython 把句柄留在命名空间里；MCP 的会话在，服务器为它记下默认，此后每次调用省掉

@@ -63,7 +63,7 @@ async def test_each_cell_keeps_the_same_output_as_the_kernel_object(idle_kernel:
     ]
     async with _build(idle_kernel) as (build, path):
         for number, source in enumerate(cells, start=1):
-            woke = await loommux.cell(build, source, timeout=30)
+            woke = await loommux.cell(build, source, done_within=30)
             assert woke.state["cell"]["status"] in ("ok", "error"), woke
             assert woke.output, woke
             mark = source.splitlines()[-1]
@@ -118,7 +118,7 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
 
 async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_kernel: KernelFactory) -> None:
     async with _build(idle_kernel) as (build, path):
-        assert (await loommux.look(build, 'print("look_out"); 7', timeout=30)).state["glance"]["status"] == "ok"
+        assert (await loommux.look(build, 'print("look_out"); 7', done_within=30)).state["glance"]["status"] == "ok"
         source = (
             "from loommux import notify\n"
             "async def w():\n"
@@ -127,7 +127,7 @@ async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_ke
             'notify("env_says")\n'
             'print("cell_says")'
         )
-        woke = await loommux.cell(build, source, timeout=30)
+        woke = await loommux.cell(build, source, done_within=30)
         assert woke.notices == ["env_says"], woke
         await becomes(build, loommux.watch_finished("w"))
         assert await _stored(path, "cell_says", until="cell_says") == ["cell_says\n"]
@@ -142,7 +142,7 @@ async def test_output_arriving_after_the_cell_finished_is_appended(idle_kernel: 
     body = "".join(f"    {line}\n" for line in late.holds.splitlines())
     source = f'import threading\ndef late():\n{body}    print("late_7")\nthreading.Thread(target=late).start()\nprint("early_7")'
     async with _build(idle_kernel) as (build, path):
-        woke = await loommux.cell(build, source, timeout=30)
+        woke = await loommux.cell(build, source, done_within=30)
         assert woke.output == "early_7\n", woke
         late.open()
         # 之后不交新的请求：线程的打印归到最近一次请求，也就是这一格。迟到的接在末段的字上，不出两段相邻的字。
@@ -178,7 +178,7 @@ async def test_a_picture_is_stored_in_its_place_among_the_words(idle_kernel: Ker
         "print('after_10')"
     )
     async with _build(idle_kernel) as (build, path):
-        woke = await loommux.cell(build, source, timeout=30)
+        woke = await loommux.cell(build, source, done_within=30)
         stored = await _stored(path, "after_10", until="after_10")
         assert stored == woke.parts, woke
         assert stored is not None and len(stored) == 3

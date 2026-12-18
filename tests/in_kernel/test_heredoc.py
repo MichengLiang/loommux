@@ -55,7 +55,7 @@ def kernel() -> Kernel:
         "回车\rraise SystemExit\r\n分页\x0c空字符\x00行分隔\u2028完\n",
     ],
 )
-@pytest.mark.parametrize("header", ["", "%%loommux --wait 5\n", "\n\n%%loommux\n"])
+@pytest.mark.parametrize("header", ["", "%%loommux --done-within 5\n", "\n\n%%loommux\n"])
 def test_the_body_arrives_as_written(kernel: Kernel, header: str, body: str) -> None:
     assert kernel.run(f"{header}x = echo(<<PATCH, 1)\n{body}PATCH\n")["x"] == (body, 1)
 
@@ -198,7 +198,7 @@ def test_quotes_around_the_tag_mean_the_same(kernel: Kernel) -> None:
         "lines = !cat <<EOF\n",
         "%sql (<<EOF\n",
         "%%bash\ncat <<EOF\nhi\nEOF\n",
-        "%%loommux --wait 5\n%%bash\ncat (<<EOF\nEOF\n",
+        "%%loommux --done-within 5\n%%bash\ncat (<<EOF\nEOF\n",
         "print(1)\n",
     ],
 )
@@ -251,11 +251,11 @@ async def test_every_kernel_is_born_with_it(daemon: DaemonFactory) -> None:
     async with daemon() as hosted:
         build = await hosted.kernel()
         for life in (1, 2):
-            assert (await loommux.cell(build, cell, timeout=30)).output == f"{body!r}\n", life
+            assert (await loommux.cell(build, cell, done_within=30)).output == f"{body!r}\n", life
             # 看一眼走同一条转换；cell magic 把正文交回 IPython 的，里面照样认。
-            assert (await loommux.look(build, "len(<<T)\nabc\nT", timeout=30)).output == "4\n", life
-            assert (await loommux.cell(build, "%%capture said\nprint(<<T)\nabc\nT", timeout=30)).output == "", life
-            assert (await loommux.cell(build, "len(<<T);\nabc\nT", timeout=30)).output == "", life
+            assert (await loommux.look(build, "len(<<T)\nabc\nT", done_within=30)).output == "4\n", life
+            assert (await loommux.cell(build, "%%capture said\nprint(<<T)\nabc\nT", done_within=30)).output == "", life
+            assert (await loommux.cell(build, "len(<<T);\nabc\nT", done_within=30)).output == "", life
 
             await build.restart()
             await becomes(build, loommux.is_idle)
@@ -264,17 +264,17 @@ async def test_every_kernel_is_born_with_it(daemon: DaemonFactory) -> None:
 async def test_a_slipped_parenthesis_is_told_on_the_page_of_that_cell(daemon: DaemonFactory) -> None:
     async with daemon() as hosted:
         build = await hosted.kernel()
-        ran = await loommux.cell(build, "print(len(<<T))\nabc\nT)", timeout=30)
+        ran = await loommux.cell(build, "print(len(<<T))\nabc\nT)", done_within=30)
         assert ran.output == "4\n", ran
         assert ran.notices == [
             "<<T 的收尾写成了 T)：开头那一行没有开着的圆括号，这个右括号丢掉了。正文照常到那一行为止；收尾只写名字就行。"
         ]
         # 两层括号写平在收尾上：解析就失败，走不到 AST 变换，执行完照样说括号丢掉了。
-        failed = await loommux.cell(build, "x = len(\n    <<T\nabc\nT))", timeout=30)
+        failed = await loommux.cell(build, "x = len(\n    <<T\nabc\nT))", done_within=30)
         assert failed.state["cell"]["status"] == "error"
         assert len(failed.notices) == 1 and "开头那一行没有开着的圆括号，这几个右括号丢掉了" in failed.notices[0], failed
         # 没带括号的一格什么都不说；上一格说过的不再说。
-        quiet = await loommux.cell(build, "print(len(<<T))\nabc\nT", timeout=30)
+        quiet = await loommux.cell(build, "print(len(<<T))\nabc\nT", done_within=30)
         assert quiet.output == "4\n" and quiet.notices == [], quiet
 
 
@@ -282,18 +282,18 @@ async def test_an_error_shows_the_short_line_and_the_history_keeps_the_original(
     failing = "len(<<N, 1)\n" + "很长的正文\n" * 40 + "N\n"
     async with daemon() as hosted:
         build = await hosted.kernel()
-        failed = await loommux.cell(build, failing, timeout=30)
+        failed = await loommux.cell(build, failing, done_within=30)
         assert failed.state["cell"]["status"] == "error"
         assert "----> 1 len(__N_1__, 1)" in repr(failed)
         (entry,) = await build.history(1, 1)
         assert entry["source"].rstrip("\n") == failing.rstrip("\n")
 
-        unclosed = await loommux.cell(build, "x = 1\nint(<<N)\n正文", timeout=30)
+        unclosed = await loommux.cell(build, "x = 1\nint(<<N)\n正文", done_within=30)
         assert unclosed.state["cell"]["status"] == "error"
         assert "<<N 没有收尾" in repr(unclosed)
         assert "int(<<N)" in repr(unclosed)
         # 看一眼同样只说一遍：quiet 在开头的钩子里也转换这段源码，那里不另报一次。
-        glanced = await loommux.look(build, "int(<<N)\n正文", timeout=30)
+        glanced = await loommux.look(build, "int(<<N)\n正文", done_within=30)
         assert glanced.output.count("<<N 没有收尾") == 1 and "Error in callback" not in glanced.output, glanced
         # 没写对的一格什么都没执行。
-        assert "NameError" in (await loommux.cell(build, "x", timeout=30)).output
+        assert "NameError" in (await loommux.cell(build, "x", done_within=30)).output

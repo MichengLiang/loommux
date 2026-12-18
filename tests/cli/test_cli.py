@@ -174,13 +174,13 @@ print(sorted(heavy & {name.split(".")[0] for name in sys.modules}))
     ("args", "stdin", "problem"),
     [
         (["cell", "7", "--wai", "5", "--source", "x"], None, "--wai"),
-        (["cell", "--wait", "5", "7", "--source", "x"], None, "号写在选项前面"),
+        (["cell", "--done-within", "5", "7", "--source", "x"], None, "号写在选项前面"),
         (["wait", "7", "--full-output"], None, "wait 不认 --full-output"),
         (["look", "7", "--watch", "t", "--source", "x"], None, "一眼不认 --watch"),
         (["cell", "7"], "  \n", "没有要交的代码"),
         (["cell", "build", "--source", "x"], None, "'build' 不是 kernel 的号"),
         (["kernel", "小汤/build", "interrupt"], None, "不是 kernel 的号"),
-        (["board", "snapshot", "--wait", "5"], None, "--wait"),
+        (["board", "snapshot", "--done-within", "5"], None, "--done-within"),
     ],
 )
 def test_usage_errors_exit_2_before_connecting(args: list[str], stdin: str | None, problem: str, run: Run, never_connect: None) -> None:
@@ -216,7 +216,7 @@ def _create(run: Run, url: str, description: str) -> str:
     kernel = json.loads(out)["value"]
     assert re.fullmatch(r"[1-9][0-9]*", kernel), out
     # 申请以后接着等：wait 等过启动，醒来就能交格子。
-    code, out, err = run("--url", url, "wait", kernel, "--wait", "60", "--silence", "60")
+    code, out, err = run("--url", url, "wait", kernel, "--done-within", "60", "--longest-quiet", "60")
     assert code == 0 and out == "kernel 空闲，这一生还没交过格子\n", (code, out, err)
     return kernel
 
@@ -294,18 +294,20 @@ def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run: Ru
     kernel = _create(run, daemon_url, "loop")
     # 格子停在闸门上：闹钟一定先响，第二格一定撞上它还在跑；之后才放它走。
     held = gate("loop")
-    code, out, _ = run("--url", daemon_url, "cell", kernel, "--wait", "0.5", "--source", held.holds + "print('done')")
+    code, out, _ = run("--url", daemon_url, "cell", kernel, "--done-within", "0.5", "--source", held.holds + "print('done')")
     # 闹钟先响也是一页：以 0 退出，第一行说为什么醒。
     assert code == 0 and re.fullmatch(took("Out[1]", "还在跑 · 等满 0.5 s · 接着等用 wait"), out.splitlines()[0]), out
     code, out, err = run("--url", daemon_url, "cell", kernel, "--source", "1")
     assert code == 1 and out == "" and "In [1] 还没跑完" in err, (code, out, err)
     held.open()
-    code, out, _ = run("--url", daemon_url, "wait", kernel, "--wait", "30", "--silence", "30")
+    code, out, _ = run("--url", daemon_url, "wait", kernel, "--done-within", "30", "--longest-quiet", "30")
     assert code == 0 and re.fullmatch(took("Out[1]") + ":", out.splitlines()[0]), out
     assert out.splitlines()[1:] == ["done"], out
 
     source = "import anyio\nasync def run():\n    await anyio.sleep(1)\n    print('3 passed')\nwatches.start('test', run())"
-    code, out, _ = run("--url", daemon_url, "cell", kernel, "--watch", "test", "--wait", "30", "--silence", "30", "--source", source)
+    code, out, _ = run(
+        "--url", daemon_url, "cell", kernel, "--watch", "test", "--done-within", "30", "--longest-quiet", "30", "--source", source
+    )
     assert code == 0 and re.fullmatch(took("watch test") + ":", out.splitlines()[-2]), out
     assert out.splitlines()[-1] == "3 passed", out
     code, out, _ = run("--url", daemon_url, "wait", kernel, "--watch", "test")
@@ -315,8 +317,8 @@ def test_keep_waiting_on_the_main_shell_then_on_a_watch(daemon_url: str, run: Ru
 
 def test_an_alarm_on_the_command_line_outweighs_the_header(daemon_url: str, run: Run) -> None:
     kernel = _create(run, daemon_url, "twice")
-    source = "%%loommux --wait 0.1\nimport time; time.sleep(1); print('waited')"
-    code, out, err = run("--url", daemon_url, "cell", kernel, "--wait", "20", "--source", source)
+    source = "%%loommux --done-within 0.1\nimport time; time.sleep(1); print('waited')"
+    code, out, err = run("--url", daemon_url, "cell", kernel, "--done-within", "20", "--source", source)
     assert code == 0 and out.splitlines()[1:] == ["waited"], (code, out, err)
 
 
@@ -365,7 +367,7 @@ def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str, run: Run, gate:
     held = gate("walk")
     source = held.holds + "print('finished')"
     with subprocess.Popen(
-        [*COMMAND, "--url", daemon_url, "cell", kernel, "--wait", "30", "--silence", "30", "--source", source],
+        [*COMMAND, "--url", daemon_url, "cell", kernel, "--done-within", "30", "--longest-quiet", "30", "--source", source],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -377,7 +379,7 @@ def test_ctrl_c_walks_away_and_the_cell_runs_on(daemon_url: str, run: Run, gate:
     held.open()
     assert waiting_process.returncode == 130 and stdout == "", (waiting_process.returncode, stdout)
     # 走开的只是观察者：格子照常跑完。
-    code, out, _ = run("--url", daemon_url, "wait", kernel, "--wait", "30", "--silence", "30")
+    code, out, _ = run("--url", daemon_url, "wait", kernel, "--done-within", "30", "--longest-quiet", "30")
     assert code == 0 and out.splitlines()[1:] == ["finished"], out
 
 
@@ -437,7 +439,7 @@ def test_inside_a_kernel_the_command_line_reaches_its_own_daemon(daemon_url: str
         "r = subprocess.run([sys.executable, '-m', 'loommux', 'board', 'snapshot'], capture_output=True, text=True, timeout=60)\n"
         "print(r.returncode, os.environ['LOOMMUX_KERNEL'] in json.loads(r.stdout)['state']['kernels'])\n"
     )
-    code, out, _ = run("--url", daemon_url, "cell", kernel, "--wait", "90", "--silence", "90", stdin=source)
+    code, out, _ = run("--url", daemon_url, "cell", kernel, "--done-within", "90", "--longest-quiet", "90", stdin=source)
     assert code == 0 and out.splitlines()[1:] == ["0 True"], out
 
 

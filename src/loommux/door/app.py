@@ -69,8 +69,8 @@ class CellRequest(BaseModel):
     source: Annotated[str, Field(min_length=1)]
     full_output: bool = False
     watches: list[str] = []
-    timeout: Seconds = None
-    silence: Seconds = None
+    done_within: Seconds = None
+    longest_quiet: Seconds = None
 
 
 class LookRequest(BaseModel):
@@ -78,16 +78,16 @@ class LookRequest(BaseModel):
 
     source: Annotated[str, Field(min_length=1)]
     full_output: bool = False
-    timeout: Seconds = None
-    silence: Seconds = None
+    done_within: Seconds = None
+    longest_quiet: Seconds = None
 
 
 class WaitRequest(BaseModel):
     """``POST /kernels/{kernel}/wait`` 的请求体：字段与 :func:`loommux.wait` 不给唤醒条件时的参数同名。"""
 
     watches: list[str] = []
-    timeout: Seconds = None
-    silence: Seconds = None
+    done_within: Seconds = None
+    longest_quiet: Seconds = None
 
 
 def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None = None) -> FastAPI:
@@ -112,7 +112,12 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
 
         def wait(handle: ObjectHandle[Any]) -> Awaitable[Wakeup]:
             return waiting.cell(
-                handle, body.source, full_output=body.full_output, watches=body.watches, timeout=body.timeout, silence=body.silence
+                handle,
+                body.source,
+                full_output=body.full_output,
+                watches=body.watches,
+                done_within=body.done_within,
+                longest_quiet=body.longest_quiet,
             )
 
         return await _page(runtime, request, kernel, "cell", wait)
@@ -121,20 +126,17 @@ def create_app(runtime: Runtime, *, browser: Path = BROWSER, mcp: McpDoor | None
         """看一眼并等，交回醒来那一页。"""
 
         def wait(handle: ObjectHandle[Any]) -> Awaitable[Wakeup]:
-            return waiting.look(handle, body.source, full_output=body.full_output, timeout=body.timeout, silence=body.silence)
+            return waiting.look(
+                handle, body.source, full_output=body.full_output, done_within=body.done_within, longest_quiet=body.longest_quiet
+            )
 
         return await _page(runtime, request, kernel, "look", wait)
 
     async def keep_waiting(kernel: str, body: WaitRequest, request: Request) -> Response:
-        """接着等主壳此刻的这一格或点名的监视，交回醒来那一页。"""
+        """接着等主壳此刻的这一格、上一页上没着落的或点名的监视，交回醒来那一页。"""
 
         def wait(handle: ObjectHandle[Any]) -> Awaitable[Wakeup]:
-            return waiting.wait(
-                handle,
-                watches=body.watches,
-                timeout=waiting.DEFAULT_SECONDS if body.timeout is None else body.timeout,
-                silence=waiting.DEFAULT_SECONDS if body.silence is None else body.silence,
-            )
+            return waiting.wait(handle, watches=body.watches, done_within=body.done_within, longest_quiet=body.longest_quiet)
 
         return await _page(runtime, request, kernel, "wait", wait)
 

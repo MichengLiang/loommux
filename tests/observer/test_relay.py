@@ -119,7 +119,7 @@ async def _moves_again(handle: ObjectHandle[Any], read: Any) -> dict[str, Any]:
             first.append(moved)
         return bool(first) and moved != first[0]
 
-    woke = await loommux.wait(handle, again, timeout=40, silence=40)
+    woke = await loommux.wait(handle, again, done_within=40, longest_quiet=40)
     assert woke.reason == "reached", repr(woke)
     return dict(woke.state)
 
@@ -129,15 +129,15 @@ async def test_movement_deep_inside_reaches_the_outermost_cell_without_a_word_on
     async with daemon(door=True) as hosted:
         a, b, c = [await hosted.kernel(name) for name in ("a", "b", "c")]
         innermost = TICKS.format(gate=str(held.path))
-        middle = f"import loommux\nr = await loommux.cell(await Kernels.get('3'), {innermost!r}, timeout=50, silence=50)"
-        outer = f"import loommux\nr = await loommux.cell(await Kernels.get('2'), {middle!r}, timeout=50, silence=50)"
+        middle = f"import loommux\nr = await loommux.cell(await Kernels.get('3'), {innermost!r}, done_within=50, longest_quiet=50)"
+        outer = f"import loommux\nr = await loommux.cell(await Kernels.get('2'), {middle!r}, done_within=50, longest_quiet=50)"
         await a.submit(outer)
 
         now = await _moves_again(a, lambda state: state["cell"]["moved"])
         assert now["cell"]["status"] == "running" and now["output"] == [] and now["notices"] == []
 
         held.open()
-        assert (await loommux.wait(a, timeout=40, silence=40)).output == ""
+        assert (await loommux.wait(a, done_within=40, longest_quiet=40)).output == ""
         told = await loommux.cell(a, "print(repr(Out[1]), Out.raw(1), r.reason)")
         assert told.output == "'' [] reached\n", repr(told)
         assert "tick" in (await c.snapshot())["output"][0] and (await b.snapshot())["output"] == []
@@ -149,7 +149,7 @@ async def test_a_wait_registered_as_a_watch_moves_the_watch_and_not_the_foregrou
         a = await hosted.kernel("a")
         await hosted.kernel("b")
         inner = TICKS.format(gate=str(held.path))
-        registers = f"import loommux\nb = await Kernels.get('2')\nwatches.start('b', loommux.cell(b, {inner!r}, timeout=50, silence=50));\n"
+        registers = f"import loommux\nb = await Kernels.get('2')\nwatches.start('b', loommux.cell(b, {inner!r}, done_within=50, longest_quiet=50));\n"
         await a.submit(registers + front.awaits)
 
         now = await _moves_again(a, lambda state: state["watches"]["b"]["moved"] if "b" in state["watches"] else None)
@@ -157,4 +157,4 @@ async def test_a_wait_registered_as_a_watch_moves_the_watch_and_not_the_foregrou
         assert now["watches"]["b"]["output"] == [] and now["output"] == []
         held.open()
         front.open()
-        assert (await loommux.wait(a, watches=["b"], timeout=40, silence=40)).reason == "reached"
+        assert (await loommux.wait(a, watches=["b"], done_within=40, longest_quiet=40)).reason == "reached"

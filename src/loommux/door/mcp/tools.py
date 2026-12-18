@@ -48,8 +48,8 @@ _Which = Annotated[str | None, Field(description="kernel 的号，组里的写�
 # cell、look、wait 共用的参数：名字随观察者的同名函数，说明取自格子头的选项表，同一件事两种写法说的是同一句。
 _Kernel = Annotated[str | None, Field(description=f"{header.option_help('--kernel')}；不写时是会话的默认")]
 _Watches = Annotated[list[str], Field(description=header.option_help("--watch"))]
-_Timeout = Annotated[float | None, Field(gt=0, description=header.option_help("--wait"))]
-_Silence = Annotated[float | None, Field(gt=0, description=header.option_help("--silence"))]
+_DoneWithin = Annotated[float | None, Field(gt=0, description=header.option_help("--done-within"))]
+_LongestQuiet = Annotated[float | None, Field(gt=0, description=header.option_help("--longest-quiet"))]
 _FullOutput = Annotated[bool, Field(description=header.option_help("--full-output"))]
 
 # 申请的写法：还没有默认时，与写了 cwd、parent 却没说要申请时，都照它说。
@@ -77,20 +77,21 @@ _OVERVIEW = """\
 用得上。"""
 
 _CELL = """\
-**经 MCP。**格子头的几样，这里直接写成参数：``--wait`` 是 ``timeout``，``--watch`` 是 ``watches``，``kernel``、``silence``、
-``full_output`` 同名。写在第一行也认，两处都写时以参数为准，只有 ``kernel`` 两处要指同一台。``kernel`` 不写时交给会话的默认
+**经 MCP。**格子头的几样，这里直接写成参数：``--done-within`` 是 ``done_within``，``--longest-quiet`` 是 ``longest_quiet``，
+``--watch`` 是 ``watches``，``kernel``、``full_output`` 同名。写在第一行也认，两处都写时以参数为准，只有 ``kernel`` 两处要指同一台。``kernel`` 不写时交给会话的默认
 （``use`` 设的那台）。
 
 上面格子里的写法（``watches.start``、``Kernels.create``、``await loommux.wait(build)``）原样写进 ``source``。"""
 
 _LOOK = """\
-**经 MCP。**格子头的几样，这里直接写成参数：``--wait`` 是 ``timeout``，``kernel``、``silence``、``full_output`` 同名。写在第一行也认，
+**经 MCP。**格子头的几样，这里直接写成参数：``--done-within`` 是 ``done_within``，``--longest-quiet`` 是 ``longest_quiet``，
+``kernel``、``full_output`` 同名。写在第一行也认，
 两处都写时以参数为准，只有 ``kernel`` 两处要指同一台。``kernel`` 不写时看会话的默认（``use`` 设的那台）。
 
 ``source`` 也是 IPython 源码，在子壳里跑：查变量、反射、``Out[n]`` 照写。"""
 
 _WAIT = """\
-**经 MCP。**``watches``、``timeout``、``silence`` 与格子头的 ``--watch``、``--wait``、``--silence`` 同义；``kernel`` 不写时
+**经 MCP。**``watches``、``done_within``、``longest_quiet`` 与格子头的 ``--watch``、``--done-within``、``--longest-quiet`` 同义；``kernel`` 不写时
 等会话的默认。按条件等（``until``、``on``）写在交进去的格子里：``import loommux`` 以后
 ``await loommux.wait(await Kernels.get("<号>"), loommux.is_idle)``。"""
 
@@ -159,9 +160,9 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
     async def cell(
         source: Annotated[str, Field(min_length=1, description="整格源码")],
         kernel: _Kernel = None,
-        # 名字随门上路由的请求体；它是观察者的闹钟，到点交回一页，不是取消（observer/waiting.py 同一个理由）。
-        timeout: _Timeout = None,  # noqa: ASYNC109
-        silence: _Silence = None,
+        # 名字随门上路由的请求体；它是交格子的人的预估，到点交回一页，不是取消（observer/waiting.py 同一个理由）。
+        done_within: _DoneWithin = None,
+        longest_quiet: _LongestQuiet = None,
         full_output: _FullOutput = False,
         watches: _Watches = [],  # noqa: B006 - 工具参数的默认值，FastMCP 不改它
     ) -> list[ContentBlock]:
@@ -170,15 +171,17 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             runtime,
             _named(source, "cell", kernel),
             "cell",
-            lambda handle: waiting.cell(handle, source, full_output=full_output, watches=watches, timeout=timeout, silence=silence),
+            lambda handle: waiting.cell(
+                handle, source, full_output=full_output, watches=watches, done_within=done_within, longest_quiet=longest_quiet
+            ),
         )
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.look, _LOOK))
     async def look(
         source: Annotated[str, Field(min_length=1, description="要看的代码")],
         kernel: _Kernel = None,
-        timeout: _Timeout = None,  # noqa: ASYNC109 - 同 cell
-        silence: _Silence = None,
+        done_within: _DoneWithin = None,
+        longest_quiet: _LongestQuiet = None,
         full_output: _FullOutput = False,
     ) -> list[ContentBlock]:
         return await _page(
@@ -186,27 +189,22 @@ def server(sessions: Sessions, runtime: Runtime) -> FastMCP:
             runtime,
             _named(source, "look", kernel),
             "look",
-            lambda handle: waiting.look(handle, source, full_output=full_output, timeout=timeout, silence=silence),
+            lambda handle: waiting.look(handle, source, full_output=full_output, done_within=done_within, longest_quiet=longest_quiet),
         )
 
     @server.tool(meta=_PAGE_META, description=_told(waiting.wait, _WAIT))
     async def wait(
         kernel: _Kernel = None,
         watches: _Watches = [],  # noqa: B006 - 同 cell
-        timeout: _Timeout = None,  # noqa: ASYNC109 - 同 cell
-        silence: _Silence = None,
+        done_within: _DoneWithin = None,
+        longest_quiet: _LongestQuiet = None,
     ) -> list[ContentBlock]:
         return await _page(
             sessions,
             runtime,
             kernel,
             "wait",
-            lambda handle: waiting.wait(
-                handle,
-                watches=watches,
-                timeout=waiting.DEFAULT_SECONDS if timeout is None else timeout,
-                silence=waiting.DEFAULT_SECONDS if silence is None else silence,
-            ),
+            lambda handle: waiting.wait(handle, watches=watches, done_within=done_within, longest_quiet=longest_quiet),
         )
 
     @server.tool(description=_told(Kernel.interrupt, _PRESS))

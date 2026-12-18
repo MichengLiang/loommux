@@ -56,7 +56,7 @@ async def test_a_covered_cell_is_drawn_as_the_page_its_agent_read(daemon: Daemon
         build = await hosted.kernel()
         read = {}
         for name, source in SOURCES.items():
-            woke = await loommux.cell(build, source, timeout=30, silence=30)
+            woke = await loommux.cell(build, source, done_within=30, longest_quiet=30)
             read[name] = {"blocks": _written(woke.blocks()), "omitted": name.startswith("omitted")}
         assert len(read["picture"]["blocks"]) == 3 and "内存紧" in read["notice"]["blocks"][0]["text"], read
         await ran(build, "'the last one'")
@@ -77,7 +77,7 @@ async def test_the_cell_in_the_slot_is_drawn_as_it_is_now(daemon: DaemonFactory,
         ((running,), omitted) = page["blocks"], page["omitted"]
         assert "还在跑" in running["text"].splitlines()[0] and running["text"].splitlines()[1:] == ["started"] and not omitted, running
         held.open()
-        ended = await loommux.wait(build, timeout=30, silence=30)
+        ended = await loommux.wait(build, done_within=30, longest_quiet=30)
         assert await _page(http, 1) == {"blocks": _written(ended.blocks()), "omitted": False}
 
         # 进程死在下一格上：前一格照历史画，这一格照槽位画，说它丢了。

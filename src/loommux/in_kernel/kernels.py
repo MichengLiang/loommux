@@ -54,7 +54,7 @@ class Kernels:
 
     在一格里等另一个 kernel，这台的主壳就在这一格里忙着。要它空着，把等待登记成监视，再在外面等这个监视::
 
-        watches.start("build", loommux.cell(build, source, timeout=900, silence=120));
+        watches.start("build", loommux.cell(build, source, done_within=840, longest_quiet=45));   # 上次 812 秒、最长安静 38 秒
 
     中断等待的那一格只是不等了，被等的 kernel 照常跑；要停下它，``await build.interrupt()``。第一次用时连上，连接跨格子活着；
     主壳、监视与看一眼里都能用。

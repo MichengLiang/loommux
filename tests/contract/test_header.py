@@ -14,11 +14,11 @@ def test_a_cell_without_a_header_says_nothing() -> None:
 
 
 def test_a_header_says_each_option_and_repeats_watch() -> None:
-    said = header.read("%%loommux --full-output --wait 900 --silence 120 --watch test --watch lint\nwatches.start(...)")
-    assert said == Header(full_output=True, wait=900.0, silence=120.0, watches=("test", "lint"))
+    said = header.read("%%loommux --full-output --done-within 900 --longest-quiet 120 --watch test --watch lint\nwatches.start(...)")
+    assert said == Header(full_output=True, done_within=900.0, longest_quiet=120.0, watches=("test", "lint"))
     assert header.read("%%loommux\nprint(1)") == Header()
     # 正的秒数，不必满一秒。
-    assert header.read("%%loommux --wait 0.5\nx").wait == 0.5
+    assert header.read("%%loommux --done-within 0.5\nx").done_within == 0.5
 
 
 def test_a_header_after_blank_lines_or_indent_is_still_the_first_line() -> None:
@@ -34,9 +34,9 @@ def test_a_header_after_blank_lines_or_indent_is_still_the_first_line() -> None:
     ("line", "problem"),
     [
         ("%%loommux --wai 5", "--wai"),  # 不认缩写
-        ("%%loommux --wait 0", "正的秒数"),
-        ("%%loommux --silence -1", "正的秒数"),
-        ("%%loommux --wait nan", "正的秒数"),
+        ("%%loommux --done-within 0", "正的秒数"),
+        ("%%loommux --longest-quiet -1", "正的秒数"),
+        ("%%loommux --done-within nan", "正的秒数"),
         ("%%loommux full-output", "full-output"),  # 不收位置参数
         ("%%loommux --kernel", "--kernel"),  # 少了号
         ("%%loommux --kernel build", "'build' 不是 kernel 的号：kernel 用号寻址，写 7，组里的写 7/2"),
@@ -60,7 +60,7 @@ def test_a_look_does_not_take_watch() -> None:
 def test_every_reader_takes_kernel_and_a_kernel_given_elsewhere_must_be_the_same_one() -> None:
     for reader in ("cell", "look", "wait"):
         assert header.parse(["--kernel", "7/2"], reader) == Header(kernel="7/2")
-    assert header.read("%%loommux --kernel 7/2 --wait 5\nx") == Header(kernel="7/2", wait=5.0)
+    assert header.read("%%loommux --kernel 7/2 --done-within 5\nx") == Header(kernel="7/2", done_within=5.0)
     # 指的是同一台，或格子头没说：没有两个说法。
     header.same_kernel(Header(kernel="7/2"), "7/2", named_by="KERNEL ")
     header.same_kernel(Header(), "7/2", named_by="KERNEL ")
@@ -69,7 +69,7 @@ def test_every_reader_takes_kernel_and_a_kernel_given_elsewhere_must_be_the_same
 
 
 def test_the_command_line_hands_its_options_to_the_same_grammar() -> None:
-    assert header.parse(["--watch", "test", "--wait", "600"]) == Header(wait=600.0, watches=("test",))
+    assert header.parse(["--watch", "test", "--done-within", "600"]) == Header(done_within=600.0, watches=("test",))
     assert header.parse([], "wait") == Header()
     with pytest.raises(HeaderError, match="--wai"):
         header.parse(["--wai", "6"])
@@ -81,12 +81,12 @@ def test_the_command_line_hands_its_options_to_the_same_grammar() -> None:
 
 def test_each_reader_is_told_the_options_it_takes() -> None:
     every = header.options_help()
-    assert all(flag in every for flag in ("--full-output", "--wait SECONDS", "--silence SECONDS", "--watch NAME"))
+    assert all(flag in every for flag in ("--full-output", "--done-within SECONDS", "--longest-quiet SECONDS", "--watch NAME"))
     assert "--watch" not in header.options_help("look")
     assert "--full-output" not in header.options_help("wait")
     # 跳过它不认的那一个，后面的照写。
-    assert "--silence SECONDS" in header.options_help("wait")
-    assert header.usage() == "[--kernel KERNEL] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]..."
-    assert header.usage("wait") == "[--kernel KERNEL] [--wait SECONDS] [--silence SECONDS] [--watch NAME]..."
+    assert "--longest-quiet SECONDS" in header.options_help("wait")
+    assert header.usage() == "[--kernel KERNEL] [--full-output] [--done-within SECONDS] [--longest-quiet SECONDS] [--watch NAME]..."
+    assert header.usage("wait") == "[--kernel KERNEL] [--done-within SECONDS] [--longest-quiet SECONDS] [--watch NAME]..."
     # 格子头的求助读的是同一张表。
     assert every in header.HELP

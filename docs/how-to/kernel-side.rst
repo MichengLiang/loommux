@@ -50,14 +50,14 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   test = shellwork.run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
+   test = shellwork.run("uv run pytest -q", background=True, done_within=290)   # 不等，作业交给监视 %3；上次 268 秒，过了预计还在跑就亮 ⏰
 
 想等时在前台等它，格子头的闹钟比里面的长；被中断时作业照常跑，``test`` 还在：
 
 .. code-block:: python
 
-   %%loommux --wait 250 --silence 70
-   test.wait(240, silence=60);
+   %%loommux --done-within 250 --longest-quiet 70
+   test.wait(240, longest_quiet=60);
 
 停作业用手里的句柄：``test.cancel()``，先 SIGTERM，三秒后 SIGKILL，整组一起收。
 
@@ -107,7 +107,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    import loommux
 
    build = await Kernels.create("跑测试")                   # 一句描述；工作目录省略时取这个 kernel 此刻的
-   await loommux.wait(build, loommux.is_idle, timeout=30)
+   await loommux.wait(build, loommux.is_idle, done_within=30)
    woke = await loommux.cell(build, "import pytest; pytest.main(['-q'])")
    board = await Kernels.get("board")
    Kernels.id                                              # 这个 kernel 自己的号；build 的号在 build.descriptor.object_id
@@ -118,7 +118,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 .. code-block:: python
 
-   watches.start("build", loommux.cell(build, "import pytest; pytest.main(['-q'])", timeout=900, silence=120));
+   watches.start("build", loommux.cell(build, "import pytest; pytest.main(['-q'])", done_within=900, longest_quiet=120));
 
 ``build`` 醒来那一页就是这个监视的输出；交这一格的调用就在等这个监视，醒来就看得到它。中断等待的那一格只是
 不等了，``build`` 照常跑；要停下它，``await build.interrupt()``。

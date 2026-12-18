@@ -1,15 +1,16 @@
 """格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
 
-约定是交给哪个 kernel、要不要一次读完；等它的说法是等谁、最多多久、多久没动静算卡住。
+约定是交给哪个 kernel、要不要一次读完；等它的说法是等谁，与交格子的人对这件工作的两个预估：预计多久做完、健康时最长安静多久
+（:ref:`预估写成对工作的断言`）。
 
 写法与 IPython 的 cell magic 一样，可它不交给 IPython 解释（:ref:`格子头：提交与等待写在一起`）。
 语法与每个选项的说明只写在这里一处，几个读者都用它，所以不会对语法各执一词：
 
-* 守护者的 ``submit``、``look`` 读 ``--full-output``，记在槽位上；
+* 守护者的 ``submit``、``look`` 读 ``--full-output``，``submit`` 还读两个预估（观察者没交来时），记在槽位上；
 * 解析时照 :func:`loommux.contract.names.kernel_id_problem` 核对 ``--kernel`` 写的是不是号；kernel 对象的 ``submit``、``look``
   用 :func:`same_kernel` 核对它指的是不是自己：别的门都经过它，指名的地方各不相同，核对只在这一处；
 * kernel 里的转换器（:mod:`loommux.in_kernel.header`，作为 IPython 扩展加载）化掉它；
-* 观察者的 ``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；
+* 观察者的 ``cell``、``look`` 读 ``--done-within``、``--longest-quiet``、``--watch``；
 * 命令行的 ``cell``、``look``、``wait`` 把收到的选项交给 :func:`parse`，帮助里的选项说明取自 :func:`options_help`，usage 行里的
   选项取自 :func:`usage`；选项里的 ``--kernel`` 与位置参数 ``KERNEL`` 也用 :func:`same_kernel` 核对。
 
@@ -50,8 +51,8 @@ class Header:
 
     kernel: str | None = None
     full_output: bool = False
-    wait: float | None = None
-    silence: float | None = None
+    done_within: float | None = None
+    longest_quiet: float | None = None
     watches: tuple[str, ...] = ()
 
 
@@ -79,7 +80,7 @@ def kernel_id(value: str) -> str:
     return value
 
 
-# 只收选项，写全：argparse 默认的前缀匹配会把手误的 --wai 5 悄悄读成 --wait 5，位置参数会把漏了两个横杠的字读成
+# 只收选项，写全：argparse 默认的前缀匹配会把手误的 --done 5 悄悄读成 --done-within 5，位置参数会把漏了两个横杠的字读成
 # 别的东西；两样都不收，写错就是错（loommux 0.4 的 cell_header.py 也这样）。默认值都是 None：没说与说了 10 秒是两回事，
 # 观察者凭它一样一样地取：参数没说才看格子头，格子头也没说才是 10 秒。
 # help 是每个选项唯一的说明：解析器、格子头的求助（%%loommux?）与命令行的帮助都从这张表取。
@@ -91,8 +92,16 @@ _OPTIONS: dict[str, dict[str, Any]] = {
         "help": "哪一台 kernel：写它的号，组里的写完整的号，例如 7/2",
     },
     "--full-output": {"action": "store_true", "help": "这一格的输出整段交回，不受 8,192 token 的上限"},
-    "--wait": {"type": _seconds, "metavar": "SECONDS", "help": "这一次最多等多久（默认 10 秒）"},
-    "--silence": {"type": _seconds, "metavar": "SECONDS", "help": "等的那一格或监视连续这么久没有新输出就先回来（默认 10 秒）"},
+    "--done-within": {
+        "type": _seconds,
+        "metavar": "SECONDS",
+        "help": "预计多少秒之内做完：照上一次的耗时，带上自己的余量；到了还没完就先回来（默认 10 秒）",
+    },
+    "--longest-quiet": {
+        "type": _seconds,
+        "metavar": "SECONDS",
+        "help": "健康地跑着时两次输出之间最长安静多久；安静过了它就先回来，多半卡住了（默认 10 秒）",
+    },
     "--watch": {
         "action": "append",
         "default": [],
@@ -118,6 +127,20 @@ def _parser() -> _Parser:
 
 _PARSER = _parser()
 
+# 旧的写法说的是观察的一方能忍多久，召唤“宽一点”的先验，改成对工作的预估（:ref:`预估写成对工作的断言`）。
+# 不兼容：写了就拒，说出新的写法。
+_RENAMED = {
+    "--wait": "--wait 改名 --done-within：预计多少秒之内做完，照上一次的耗时写",
+    "--silence": "--silence 改名 --longest-quiet：健康地跑着时两次输出之间最长安静多久",
+}
+
+
+def _renamed(arguments: Sequence[str]) -> None:
+    for token in arguments:
+        flag = token.partition("=")[0]
+        if flag in _RENAMED:
+            raise HeaderError(_RENAMED[flag])
+
 
 def arguments_of(line: str) -> str | None:
     """``line`` 是格子头时交出它的参数文本，否则 None。
@@ -133,15 +156,20 @@ def arguments_of(line: str) -> str | None:
 
 
 def parse(arguments: Sequence[str], reader: Reader = "cell") -> Header:
-    """把一串已经分好的参数（例如命令行收到的 ``--watch test --wait 900``）读成一个 ``Header``。
+    """把一串已经分好的参数（例如命令行收到的 ``--watch test --done-within 840``）读成一个 ``Header``。
 
     与格子头同一个语法：选项写全、不收位置参数；``reader`` 不认的选项写了也是语法不对（见 :data:`Reader`）。
 
     :raises HeaderError: 语法不对，消息说出哪里不对。
     """
+    _renamed(arguments)
     options = _PARSER.parse_args(list(arguments))
     said = Header(
-        kernel=options.kernel, full_output=options.full_output, wait=options.wait, silence=options.silence, watches=tuple(options.watch)
+        kernel=options.kernel,
+        full_output=options.full_output,
+        done_within=options.done_within,
+        longest_quiet=options.longest_quiet,
+        watches=tuple(options.watch),
     )
     given = {"--full-output": said.full_output, "--watch": bool(said.watches)}
     for flag, why in _REFUSED[reader].items():
@@ -153,7 +181,7 @@ def parse(arguments: Sequence[str], reader: Reader = "cell") -> Header:
 def same_kernel(said: Header, kernel: str, *, named_by: str) -> None:
     """别处已经指了一台（``kernel``，由 ``named_by`` 指出）时核对 ``--kernel``：没写或是同一台照常，指向另一台就拒。
 
-    ``--wait`` 两处都写时以参数为准，``--kernel`` 不这样：闹钟挑错了再等一次就接上，代码交错了一台，已经在别人的命名空间里
+    ``--done-within`` 两处都写时以参数为准，``--kernel`` 不这样：闹钟挑错了再等一次就接上，代码交错了一台，已经在别人的命名空间里
     跑过，收不回来。指的是同一台就没有两个说法：MCP 门照格子头挑出 kernel 再交给它，挑的与核的读的是同一行。
 
     :raises KernelMismatchError: 两处指的不是同一台，消息写明各指哪一台。
@@ -176,7 +204,7 @@ def options_help(reader: Reader = "cell") -> str:
 
 
 def usage(reader: Reader = "cell") -> str:
-    """``reader`` 认得的选项写成 usage 行的样子，例如 ``[--wait SECONDS] [--watch NAME]...``；命令行的 usage 行用它。
+    """``reader`` 认得的选项写成 usage 行的样子，例如 ``[--done-within SECONDS] [--watch NAME]...``；命令行的 usage 行用它。
 
     命令行不把这些选项声明给 argparse（选项交给 :func:`parse`），argparse 就写不出它们；照这张表写，说明仍只有一处。
     """
@@ -191,7 +219,7 @@ def usage(reader: Reader = "cell") -> str:
 
 
 def option_help(flag: str) -> str:
-    """一个选项的说明，例如 ``option_help("--wait")``；MCP 门的 ``wait`` 工具用它说明与这个选项同义的结构化参数。"""
+    """一个选项的说明，例如 ``option_help("--done-within")``；MCP 门的 ``wait`` 工具用它说明与这个选项同义的结构化参数。"""
 
     return _OPTIONS[flag]["help"]
 
@@ -237,7 +265,7 @@ def head(source: str) -> str:
 
 HELP = f"""在格子的第一行说这一格的约定与等它的说法。
 
-    {PREFIX} [--kernel KERNEL] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+    {PREFIX} [--kernel KERNEL] [--full-output] [--done-within SECONDS] [--longest-quiet SECONDS] [--watch NAME]...
 
 {options_help()}
 

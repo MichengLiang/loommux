@@ -145,7 +145,9 @@ async def test_each_life_has_one_warden_and_it_goes_with_the_life(idle_kernel: K
         old_life = procfs.cgroup(old["pid"])
         await procfs.until(lambda: len(_wardens(old_life)) == 1)
         await build.restart()
-        restarted = await loommux.wait(build, lambda state: state["launch"] == old["launch"] + 1 and state["status"] == "idle", timeout=30)
+        restarted = await loommux.wait(
+            build, lambda state: state["launch"] == old["launch"] + 1 and state["status"] == "idle", done_within=30
+        )
         assert restarted.reason == "reached", restarted
         new_life = procfs.cgroup(restarted.state["pid"])
         await procfs.until(lambda: not _wardens(old_life))

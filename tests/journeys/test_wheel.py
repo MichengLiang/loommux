@@ -89,7 +89,7 @@ def test_the_wheel_installs_outside_the_workbench_and_serves_a_cell(tmp_path: Pa
 
             created = run("daemon", "create", "--description", "smoke")
             assert created.returncode == 0 and json.loads(created.stdout) == {"value": "1"}, created.stderr
-            waited = run("wait", "1", "--wait", "60", "--silence", "60")
+            waited = run("wait", "1", "--done-within", "60", "--longest-quiet", "60")
             assert waited.stdout == "kernel 空闲，这一生还没交过格子\n", (waited.stdout, waited.stderr, errors.read_text())
             cell = run("cell", "1", stdin='print(6 * 7, "shellwork.ipython" in get_ipython().extension_manager.loaded)\n')
             assert cell.returncode == 0 and cell.stdout.splitlines()[1:] == ["42 True"], (cell.stdout, cell.stderr)

@@ -21,11 +21,11 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 
 .. code-block:: text
 
-   cell(timeout=300, silence=40, source='import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])')
+   cell(done_within=300, longest_quiet=40, source='import subprocess; subprocess.run(["uv", "run", "pytest", "-q"])')
    look(source='Out[3].splitlines()[-40:]')
-   wait(timeout=600, silence=60)
+   wait(done_within=600, longest_quiet=60)
 
-写在源码第一行的格子头里（``%%loommux --wait 300 --silence 40``）也认，意思一样。两处都写时以参数为准，参数没写的
+写在源码第一行的格子头里（``%%loommux --done-within 300 --longest-quiet 40``）也认，意思一样。两处都写时以参数为准，参数没写的
 那几样仍听格子头；只有 ``kernel`` 两处要指同一台，指着两台会被拒。
 
 闹钟先响时那一格照常在跑，第一行写着 ``还在跑 · 等满 10 s · 接着等用 wait``（静默先响时是 ``35 s 没有新输出``）。查状态、读旧输出、在输出里找一个词，都是 ``look``
@@ -58,7 +58,7 @@ SVG 是一段代码，不是位图：它只以 ``text/plain`` 交回。想把它
 
 .. code-block:: text
 
-   cell(kernel="7/1", timeout=600, source="...")
+   cell(kernel="7/1", done_within=600, source="...")
 
 用 ``use(create=true, description="跑测试", parent="7")`` 申请一个孩子时，默认随之换到孩子；只想开一台而不换默认，在默认的那一台里
 写 ``await Kernels.create("跑测试", parent=Kernels.id)``。看一眼别人的 kernel 也写 ``kernel``：不设默认，就不算在用它。

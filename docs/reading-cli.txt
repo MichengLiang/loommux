@@ -42,9 +42,10 @@ loommux：IPython 的 Agent 前端。
    只在格子里有，``.py`` 文件里没有。
 另开一个终端跑长活
    登记成监视（kernel 里的 ``watches``）：格子只负责启动，主壳空出来接着用；等待在 kernel 外面。登记它的那一格像普通的
-   格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时约个
-   时间（``remind=秒``）。外部命令（测试、构建、开发服务器）交给 shellwork：``shellwork.run("uv run pytest -q", background=300)``
-   起一个作业，它自己登记成以作业号为名的监视（``%3``），``background=`` 就是约好的时间。
+   格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时写
+   ``background=True`` 与预计多久有结果（``done_within=秒``）。外部命令（测试、构建、开发服务器）交给 shellwork：
+   ``shellwork.run("uv run pytest -q", background=True, done_within=95)`` 起一个作业，它自己登记成以作业号为名的监视（``%3``），
+   ``done_within`` 就是约好的时间。
 Ctrl+C
    中断（``interrupt``）只到前台：信号只给 kernel 进程，监视与子进程都收不到这个信号。卡住的作业在看一眼里
    ``shellwork.jobs[-1].cancel()``，监视 ``watches["名字"].cancel()``；哪些停、哪些不停，见 ``interrupt`` 的说明。
@@ -101,14 +102,14 @@ Ctrl+C
 .. code-block:: sh
 
    loommux cell 7 <<'EOF'
-   %%loommux --wait 260 --silence 35
+   %%loommux --done-within 260 --longest-quiet 35
    import time
    for epoch in range(3):
        time.sleep(60)
        print("epoch", epoch)
    EOF
 
-格子头的选项也可以写在命令行上：``loommux cell 7 --wait 260 --silence 35 <<'EOF' …``。同一个说法两处都写时
+格子头的选项也可以写在命令行上：``loommux cell 7 --done-within 260 --longest-quiet 35 <<'EOF' …``。同一个说法两处都写时
 以命令行上的为准（``--full-output`` 哪一处写了都算）。一行的代码用 ``--source``：
 ``loommux cell 7 --source 'print(1)'``。
 
@@ -121,7 +122,7 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 
 .. code-block:: sh
 
-   loommux wait 7 --wait 600 --silence 60   # 等主壳此刻的这一格
+   loommux wait 7 --done-within 600 --longest-quiet 60   # 等主壳此刻的这一格
 
 一格 ``display`` 的图在这一页上是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的一行）：终端只读得到字。要看图，
 开 loommux 的页面，或经 MCP 门。
@@ -132,11 +133,11 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 
 .. code-block:: sh
 
-   loommux cell 7 --watch test --wait 900 <<'EOF'
+   loommux cell 7 --watch test --done-within 900 <<'EOF'
    watches.start("test", run_tests());
    EOF
 
-   loommux wait 7 --watch test --wait 900    # 主壳空着时，这样接着等它
+   loommux wait 7 --watch test --done-within 900    # 主壳空着时，这样接着等它
 
 主壳没有被监视占住，等的期间照样可以交别的格子。反过来，一格在前台跑着时，这个 kernel 拒收别的格子（看一眼照样能看）：
 跑得久、跑的时候还要往这个 kernel 交别的，就登记成监视；不然前台跑就行，或者把别的事交给另一台 kernel。
@@ -209,10 +210,10 @@ kernel 被回收，也写在这一行。
 
 .. code-block:: text
 
-   %%loommux --full-output --wait 900 --silence 120 --watch test
+   %%loommux --full-output --done-within 900 --longest-quiet 120 --watch test
 
 * ``--full-output``：醒来那一页整段交付这一格的输出，不受上界。它是这一格的约定，交的时候说；等多久都不改变它交出什么。
-* ``--wait``、``--silence``：两个闹钟的秒数。
+* ``--done-within``、``--longest-quiet``：两个闹钟的秒数。
 * ``--watch NAME``：只等这一格登记的这几个监视，可以写几个，任何一个结束就醒；不写时等它登记的全部。
 
 格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。
@@ -247,7 +248,7 @@ kernel 的命名空间里有 ``Out``，切片、搜索都用 Python：
 
 .. code-block:: python
 
-   await loommux.wait(build, lambda state: "epoch 3" in loommux.as_text(state["output"]), timeout=600)
+   await loommux.wait(build, lambda state: "epoch 3" in loommux.as_text(state["output"]), done_within=600)
 
 ### 把一段文字原样当作一个值：heredoc
 
@@ -299,14 +300,14 @@ kernel 的命名空间里有 ``watches``：
 
 .. code-block:: python
 
-   test = shellwork.run("uv run pytest -q", background=300)   # 不等，作业交给监视 %3，五分钟后还在跑就亮 ⏰
+   test = shellwork.run("uv run pytest -q", background=True, done_within=290)   # 不等，作业交给监视 %3；上次 268 秒，过了预计还在跑就亮 ⏰
 
 想等时在前台等它，格子头的闹钟比里面的长；被中断时作业照常跑，``test`` 还在：
 
 .. code-block:: python
 
-   %%loommux --wait 250 --silence 70
-   test.wait(240, silence=60);
+   %%loommux --done-within 250 --longest-quiet 70
+   test.wait(240, longest_quiet=60);
 
 停作业用手里的句柄：``test.cancel()``，先 SIGTERM，三秒后 SIGKILL，整组一起收。
 
@@ -339,13 +340,13 @@ kernel 的命名空间里有 ``watches``：
 
        watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
        watches.start("eval", evaluate(), full_output=True);   # 等它的人醒来时，那一页整段交付它的输出
-       watches.start("sync", sync_loop(), remind=90);   # 此刻不等：登记它的那一格照常回来，九十秒以后再看
+       watches.start("sync", sync_loop(), background=True, done_within=95);   # 此刻不等：预计 95 秒后有结果（上次 88 秒）
        watches.start("feed", listen(), service=True);    # 服务：不会自己结束
        watches                                     # 各监视的名字与状态
        test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
        test.status, test.result
        print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
-       watches["train"].remind(300)                # 再约：五分钟以后再看
+       watches["train"].background(290)           # 再约：预计还要 290 秒
        watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
    等它：登记它的那一格就在等它，跑完就回来，闹钟先响就带着最后几行回来；之后 ``wait`` 点名 ``test`` 接着等，它结束就醒，
@@ -353,8 +354,9 @@ kernel 的命名空间里有 ``watches``：
    它单独一段；返回值也在交回的 Watch 上（``test.result``）。
 
    活过了等待的监视有人提醒。普通的监视，登记它的那一格回来时它还在跑，从下一页起它是待处理：每一页末尾的信封里亮着
-   ``⏰``，带着它的最后几行，直到你 ``wait`` 点名它、``remind`` 再约，或取消它。登记时写 ``remind=秒`` 是说此刻不等：
-   登记它的那一格不等它，到点还在跑才亮。``service=True`` 是不会自己结束的服务：不亮 ⏰，每 20 格提一句它还开着。
+   ``⏰``，带着它的最后几行，直到你 ``wait`` 等它、``background`` 再约，或取消它。登记时写 ``background=True`` 是说此刻不等，
+   和它一起写的 ``done_within`` 是预计多久有结果：登记它的那一格不等它，过了预计的时间还在跑才亮。``service=True`` 是不会自己
+   结束的服务：不亮 ⏰，每 20 格提一句它还开着。
    没人等到的结局，在它结束以后的那一页上以 ``📬`` 送一次；被取消的不送。
 
    结束的监视归它结束时正在跑的那一格，没有格子在跑时结束的归下一格；那一格过去、再交进来一格时，它从 ``watches`` 退场，
@@ -365,21 +367,21 @@ kernel 的命名空间里有 ``watches``：
    不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。
 
    监视放的是 Python 里的活：一个协程、一个“等它就绪”的条件、另一台 kernel 的一格。外部命令（测试、构建、训练、开发服务器）
-   交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
+   交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=True, done_within=95)`` 起一个作业，它自己登记成
    以作业号为名的监视（``%3``），约好的时刻、⏰ 与 📬 照样有。这个监视只跟着作业：取消它只是不跟了，作业照常跑；停作业是
    ``shellwork.jobs["%3"].cancel()``，整组一起收。
 
    协程里起的作业归这个协程收：``await job`` 只是在等它，监视被取消时作业不跟着停::
 
        async def 流水线():
-           job = spawn(["uv", "run", "pytest", "-q"], wait=0)
+           job = shellwork.run(["uv", "run", "pytest", "-q"], done_within=0)
            try:
                await job
            finally:
                if not job.done:
                    job.cancel()
 
-   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, remind: float | None = None, service: bool = False) -> Watch
+   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, background: bool = False, done_within: float | None = None, service: bool = False, **renamed: object) -> Watch
 
       登记并启动一个监视，立即返回。在主壳的格子里调用。
 
@@ -388,12 +390,14 @@ kernel 的命名空间里有 ``watches``：
       ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
       有几个人在等，怎样交付跟着产出它的这一方。
 
-      ``remind`` 说此刻不等、约好再过多少秒看它：登记它的那一格不等它，到点还在跑就每一页亮 ⏰。``service`` 说它是不会
-      自己结束的服务：登记它的那一格不等它，它不亮 ⏰。两样都不写，就是此刻等它：登记它的那一格等它，那一格回来时它还在跑，
-      从下一页起亮 ⏰。
+      ``background=True`` 说此刻不等，是一个决定；和它一起写的 ``done_within`` 是预计多少秒以后有结果，照上一次的耗时写：
+      登记它的那一格不等它，过了那时还在跑就每一页亮 ⏰。``service`` 说它是不会自己结束的服务：登记它的那一格不等它，它不亮 ⏰。
+      都不写，就是此刻等它：登记它的那一格等它，预估写在那一格上；那一格回来时它还在跑，从下一页起亮 ⏰。
 
       :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
-      :raises ValueError: 这个名字下的监视还在运行；``remind`` 与 ``service`` 同时给了；``remind`` 不是零或正的有限秒数。
+      :raises ValueError: 这个名字下的监视还在运行；``background`` 与 ``service`` 同时给了；``background=True`` 没写 ``done_within``，
+          或只写了 ``done_within`` 没写 ``background``；``done_within`` 不是零或正的有限秒数。
+      :raises TypeError: ``background`` 写成了秒数，或写了旧名字 ``remind``；消息说出新的写法。
 
 .. py:class:: loommux.in_kernel.history.Outputs
 

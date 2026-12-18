@@ -30,7 +30,7 @@ async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_plac
     (tmp_path / "noisy_tool.py").write_text(TOOL)
     async with idle_kernel() as build:
         await ran(build, f"import sys; sys.path.insert(0, {str(tmp_path)!r})\nimport noisy_tool")
-        woke = await loommux.cell(build, "noisy_tool.install()\nprint('hi')", timeout=30)
+        woke = await loommux.cell(build, "noisy_tool.install()\nprint('hi')", done_within=30)
         assert woke.output == "hi\n", woke
         (report,) = woke.notices
         lines = report.splitlines()
@@ -47,7 +47,7 @@ async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_plac
 async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
         source = 'from loommux import speaker\nsay = speaker("训练进度", budget=100)\nsay(" x" * 60)\nsay(" y" * 60)'
-        woke = await loommux.cell(build, source, timeout=30)
+        woke = await loommux.cell(build, source, done_within=30)
         (report,) = woke.notices
         lines = report.splitlines()
         assert lines[0] == ("⚠ 环境的话越过上界：「训练进度」在这一格说了 120 token，上界 100（登记时给的）；它在这一格说的话没有留下。"), (
@@ -57,7 +57,7 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(i
         assert lines[lines.index("登记的地方：") + 1].endswith(", line 2, in <module>"), report
 
         # 上界以内的话照常留下，一句一条。
-        quiet = await loommux.cell(build, 'say = speaker("短话", budget=100)\nsay("一")\nsay("二")', timeout=30)
+        quiet = await loommux.cell(build, 'say = speaker("短话", budget=100)\nsay("一")\nsay("二")', done_within=30)
         assert quiet.notices == ["一", "二"], quiet
 
 
@@ -65,15 +65,15 @@ async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_ke
     # loommux#040，从头到尾走一遍：闹钟先响，走开，环境又说了一句，格子跑完，没有回来看就交下一格。
     async with idle_kernel() as build:
         source = "import anyio, loommux\nawait anyio.sleep(1)\nloommux.notify('走开以后说的')\nprint('跑完了')"
-        early = await loommux.cell(build, source, timeout=0.3)
+        early = await loommux.cell(build, source, done_within=0.3)
         assert early.reason == "timeout" and early.notices == [], repr(early)
-        await loommux.wait(build, loommux.is_idle, on=lambda state: state["status"], timeout=10, silence=10)
-        read = await loommux.cell(build, "1 + 1", timeout=30)
+        await loommux.wait(build, loommux.is_idle, on=lambda state: state["status"], done_within=10, longest_quiet=10)
+        read = await loommux.cell(build, "1 + 1", done_within=30)
         assert read.notices == [], repr(read)
         # 上面那次 wait 画了它跑完的样子，所以不提。这一次真的没有人回来看。
-        await loommux.cell(build, source, timeout=0.3)
+        await loommux.cell(build, source, done_within=0.3)
         await hypermorph.wait(build, loommux.is_idle, timeout=10, silence=10)
-        late = await loommux.cell(build, "Out[3]", timeout=30)
+        late = await loommux.cell(build, "Out[3]", done_within=30)
         lines = repr(late).splitlines()
         assert lines[lines.index("<notice>") + 1 :] == [
             "↩ In [3] 跑完了，你还没看过：输出在 Out[3]。它那一页上还有这些话：",
@@ -92,17 +92,17 @@ async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_
             "watches.start('late', late());"
         )
         # 闹钟先响，不等它；它在这一格之后、下一格之前结束。
-        await loommux.cell(build, source, timeout=0.3)
-        await loommux.wait(build, loommux.watch_finished("late"), timeout=10)
+        await loommux.cell(build, source, done_within=0.3)
+        await loommux.wait(build, loommux.watch_finished("late"), done_within=10)
         # 回头读上一格的那一页：信不在上面，那一格已经过去了。
-        back = await loommux.wait(build, timeout=10)
+        back = await loommux.wait(build, done_within=10)
         assert back.reason == "reached" and back.notices == [] and "late" not in repr(back), repr(back)
-        heard = await loommux.cell(build, "1 + 1", timeout=30)
+        heard = await loommux.cell(build, "1 + 1", done_within=30)
         assert heard.output == "2\n" and heard.notices == ["late 说完了"], heard
         lines = repr(heard).splitlines()
         assert lines[lines.index("<notice>") + 1 :] == ["late 说完了", lines[-2], "</notice>"], repr(heard)
         assert lines[-2].startswith("📬 watch late · "), repr(heard)
-        after = await loommux.cell(build, "loommux.notify('这一格说的')", timeout=30)
+        after = await loommux.cell(build, "loommux.notify('这一格说的')", done_within=30)
         assert after.notices == ["这一格说的"] and "📬" not in repr(after), repr(after)
-        again = await loommux.cell(build, "2 + 2", timeout=30)
+        again = await loommux.cell(build, "2 + 2", done_within=30)
         assert again.notices == [], again

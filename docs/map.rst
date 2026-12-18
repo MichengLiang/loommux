@@ -27,7 +27,7 @@
    :F: loommux：IPython 的 Agent 前端。
    :A: ``-``
    :R: → ``-``
-   :R: ← tools.py, test_cli.py, test_serving.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_process_tree_life.py, test_organization.py, cells.py, keepers.py
+   :R: ← tools.py, test_cli.py, test_serving.py, test_history_page.py, test_mcp.py, test_routes.py, test_expectation.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_process_tree_life.py, test_organization.py, cells.py, keepers.py
    :S: ``-``
 
 ``serving.py`` [M]
@@ -99,14 +99,14 @@
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
    :R: → names.py
-   :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, contract/test_header.py, observer/test_logs.py
+   :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, contract/test_header.py, observer/test_logs.py, observer/test_waiting.py
    :S: ``-``
 
-``contract/sideband.py`` [T]
+``contract/sideband.py`` [S]
    :F: 旁路消息与环境的话在消息里的样子：kernel 里发、读者读，两边照这一份。
-   :A: MIME, NOTICE_MIME, ACTIVITY_MIME, NoticeFields, Registered, Done, Remind, Cancelling, payload_in, notice_in, notice_fields
+   :A: MIME, NOTICE_MIME, ACTIVITY_MIME, EXPECTATION_KEY, Expectation, NoticeFields, Registered, Done, Remind, Cancelling, payload_in, notice_in, notice_fields
    :R: → ``-``
-   :R: ← translator.py, in_kernel/sideband.py, relay.py, test_translator.py, test_relay.py
+   :R: ← translator.py, in_kernel/sideband.py, kernel.py, process.py, state.py, supervision.py, relay.py, test_translator.py, test_isolation.py, test_relay.py
    :S: ``-``
 
 ``config.py`` [M]
@@ -316,7 +316,7 @@
    :A: Watch, Watches, load_ipython_extension
    :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
    :R: ← ``-``
-   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(265)
+   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(296)
 
 ## src/loommux/in_kernel/prelude
 
@@ -339,14 +339,14 @@
 ``kernel.py`` [L]
    :F: kernel 对象：一个 kernel 的此刻，以及几个立即返回的按钮。
    :A: Kernel
-   :R: → contract/header.py, contract/logs.py, segments.py, events.py, names.py, refusals.py, notices.py, state.py, platforms/keeper.py
+   :R: → contract/header.py, contract/logs.py, segments.py, events.py, names.py, refusals.py, contract/sideband.py, notices.py, state.py, platforms/keeper.py
    :R: ← tools.py, application.py, supervision.py, test_attendance.py, test_mcp.py, test_commands.py, test_letters.py, test_presence.py, test_recycling.py, test_supervision.py, puppets.py
    :S: ``-``
 
-``state.py`` [S]
+``state.py`` [M]
    :F: kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。
    :A: wall_clock, Cell, Watch, HistoryCell, Line, Entry
-   :R: → segments.py
+   :R: → segments.py, contract/sideband.py
    :R: ← board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
    :S: ``-``
 
@@ -388,14 +388,14 @@
 ``process.py`` [M]
    :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
    :A: READY_SECONDS, SETTLE_SECONDS, KernelProcess
-   :R: → contract/logs.py, names.py, platforms/keeper.py
+   :R: → contract/logs.py, names.py, contract/sideband.py, platforms/keeper.py
    :R: ← supervision.py, test_isolation.py, test_process.py, test_organization.py
    :S: ``-``
 
 ``supervision.py`` [M]
    :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
    :A: ``-``
-   :R: → contract/logs.py, events.py, names.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py, platforms/keeper.py
+   :R: → contract/logs.py, events.py, names.py, contract/sideband.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py, platforms/keeper.py
    :R: ← application.py, test_groups.py, test_isolation.py, test_recycling.py
    :S: ``-``
 
@@ -828,6 +828,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``test_expectation.py`` [T]
+   :F: 交格子时说的两个预估随 execute_request 交进 kernel（:ref:`期限往里说一层`）。
+   :A: ``-``
+   :R: → loommux/
+   :R: ← ``-``
+   :S: ``-``
+
 ``in_kernel/test_header.py`` [T]
    :F: kernel 里怎样化掉格子头：换成一个空行，行号不变，下一行的 cell magic 照常开头（:ref:`loommux 规格::格子头`）。
    :A: ``-``
@@ -1010,7 +1017,7 @@
 ``test_isolation.py`` [T]
    :F: 一台出错，只淹这一台：kernel 发来的消息逐条防着，读者与看护里没想到的错只结束那一台的这一生。
    :A: ``-``
-   :R: → loommux/, supervision.py, process.py
+   :R: → loommux/, supervision.py, contract/sideband.py, process.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1166,7 +1173,7 @@
 ``observer/test_waiting.py`` [S]
    :F: 等待的四种醒法，与格子头写错时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
-   :R: → waiting.py, page.py
+   :R: → contract/header.py, waiting.py, page.py
    :R: ← ``-``
    :S: ``-``
 

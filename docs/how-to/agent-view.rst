@@ -28,8 +28,8 @@
         -d '{"source": "for i in range(5000): print(i)"}'
 
 交回 ``text/plain`` 的那一页。请求体的字段与 ``loommux.cell`` 的参数同名：``source``、``full_output``、``watches``、
-``timeout``、``silence``；``/look`` 没有 ``watches``。这几样也可以写在 ``source`` 第一行的格子头里，两处都写时以请求体为准。
-``/wait`` 接着等主壳此刻的这一格，或点名的监视：字段是 ``watches``、``timeout``、``silence``。
+``done_within``、``longest_quiet``；``/look`` 没有 ``watches``。这几样也可以写在 ``source`` 第一行的格子头里，两处都写时以请求体为准。
+``/wait`` 接着等主壳此刻的这一格，或点名的监视：字段是 ``watches``、``done_within``、``longest_quiet``。
 
 翻回去看第 3 格那时读到的那一页：
 

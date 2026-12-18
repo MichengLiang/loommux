@@ -64,7 +64,7 @@ async def test_a_daemon_writes_a_kernels_life_and_its_own_end(daemon: DaemonFact
         with pytest.raises(ValueError):
             await hosted.create("孤儿", parent="9")
         # 一页装不下的输出：画页的那一刻换成提示语，写 page.omitted。
-        woke = await loommux.cell(build, "print('x' * 200_000)", timeout=30)
+        woke = await loommux.cell(build, "print('x' * 200_000)", done_within=30)
         assert "输出已省略" in repr(woke)
         async with attending(hosted.runtime, "1"):
             pass

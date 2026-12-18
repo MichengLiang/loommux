@@ -104,7 +104,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         assert set(tools) == {"use", "cell", "look", "wait", "interrupt", "restart", "recycle"}
         # 交回那一页的工具声明宿主的结果上限；源码一个参数，说给工具的话各一个。
         assert tools["cell"].meta is not None and tools["cell"].meta.get("anthropic/maxResultSizeChars") == 200_000
-        options = {"kernel", "timeout", "silence", "full_output"}
+        options = {"kernel", "done_within", "longest_quiet", "full_output"}
         assert set(tools["cell"].inputSchema["properties"]) == {"source", "watches", *options}
         assert set(tools["look"].inputSchema["properties"]) == {"source", *options}
         # 名字就是观察者同名函数的参数，另加 kernel（那里是句柄）。
@@ -113,7 +113,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         assert tools["cell"].inputSchema["required"] == ["source"]
         # use 交回一段话，号另在 _meta：没有 outputSchema，也就没有 structuredContent。
         assert tools["use"].outputSchema is None
-        assert set(tools["wait"].inputSchema["properties"]) == {"kernel", "watches", "timeout", "silence"}
+        assert set(tools["wait"].inputSchema["properties"]) == {"kernel", "watches", "done_within", "longest_quiet"}
 
         assert await _call(session, "cell", source="1") == (True, "这个会话还没有默认，也没写 kernel：先 use")
         # 什么都不写只说这个会话自己；还没有默认时说申请的写法。只写了 cwd 是一次没写全的申请，拒收（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）。
@@ -143,7 +143,7 @@ async def test_use_then_cell_look_wait_go_to_the_default_and_the_header_points_a
         )
         refused, page = await _call(session, "look", source="1 + 1")
         assert not refused and page.splitlines()[-1] == "2", page
-        refused, page = await _call(session, "wait", timeout=5)
+        refused, page = await _call(session, "wait", done_within=5)
         assert not refused and page.splitlines()[1:] == ["1"], page
 
         # 没有图的那一页只有一个文字块；图在字中间时照块交出：字、图（base64 原样）、字（:ref:`取：各扇门各取所需`）。
@@ -263,25 +263,27 @@ async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, dae
         client = hosted.client
         assert not (await _call(session, "use", create=True, description="main", cwd=str(tmp_path)))[0]
         assert await (await client.get(DAEMON_ID)).create("kid", parent="1") == "1/1"
-        assert not (await _call(session, "wait", kernel="1/1", timeout=60, silence=60))[0]
+        assert not (await _call(session, "wait", kernel="1/1", done_within=60, longest_quiet=60))[0]
 
         refused, page = await _call(session, "cell", source="print('row ' * 9000)", full_output=True)
         assert not refused and page.count("row ") == 9000, page[:200]
         # 闹钟是这一次说的那个，不是默认的 10 秒。
-        refused, page = await _call(session, "cell", source="import time; time.sleep(3); print('slept')", timeout=0.5)
+        refused, page = await _call(session, "cell", source="import time; time.sleep(3); print('slept')", done_within=0.5)
         assert not refused and "还在跑" in page.splitlines()[0], page
-        assert not (await _call(session, "wait", timeout=20, silence=20))[0]
+        assert not (await _call(session, "wait", done_within=20, longest_quiet=20))[0]
         # 点名的监视才画在这一页上。
         started = "import anyio\nwatches.start('slow', anyio.sleep(30));\nwatches.start('quick', anyio.sleep(0.1));"
-        refused, page = await _call(session, "cell", source=started, watches=["quick"], timeout=20, silence=20)
+        refused, page = await _call(session, "cell", source=started, watches=["quick"], done_within=20, longest_quiet=20)
         assert not refused and "watch quick" in page and "watch slow" not in page, page
-        refused, page = await _call(session, "look", source="watches['slow'].cancel(); 40 + 2", kernel="1", timeout=5, silence=5)
+        refused, page = await _call(session, "look", source="watches['slow'].cancel(); 40 + 2", kernel="1", done_within=5, longest_quiet=5)
         assert not refused and page.splitlines()[-1] == "42", page
 
         # 往子 kernel 交一格不换默认；格子头指同一台照常，指另一台就拒，什么都没交。
         refused, page = await _call(session, "cell", source="print('kid')", kernel="1/1")
         assert not refused and page.startswith("Out[1]"), page
-        refused, page = await _call(session, "cell", source="%%loommux --kernel 1/1 --silence 5\nprint('same')", kernel="1/1", timeout=5)
+        refused, page = await _call(
+            session, "cell", source="%%loommux --kernel 1/1 --longest-quiet 5\nprint('same')", kernel="1/1", done_within=5
+        )
         assert not refused and page.startswith("Out[2]"), page
         for tool, what in (("cell", "这一格"), ("look", "这一眼")):
             assert await _call(session, tool, source="%%loommux --kernel 1\n1", kernel="1/1") == (
@@ -289,14 +291,14 @@ async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, dae
                 f"--kernel 写的是 1，{what}交到的 kernel 是 1/1：两处指的不是同一台",
             )
         # 闹钟两处都写：听参数的，等到了跑完。
-        both = "%%loommux --wait 0.1\nimport time; time.sleep(1); print('waited')"
-        refused, page = await _call(session, "cell", source=both, kernel="1/1", timeout=20)
+        both = "%%loommux --done-within 0.1\nimport time; time.sleep(1); print('waited')"
+        refused, page = await _call(session, "cell", source=both, kernel="1/1", done_within=20)
         assert not refused and page.startswith("Out[3]") and page.splitlines()[-1] == "waited", page
         refused, said = await _call(session, "use")
         assert not refused and said.startswith("默认 1：main"), said
 
         # 一眼不等监视；不认识的、不成立的值由 schema 拒。
-        for tool, wrong in (("look", {"watches": ["slow"]}), ("cell", {"odd": 1}), ("cell", {"timeout": 0})):
+        for tool, wrong in (("look", {"watches": ["slow"]}), ("cell", {"odd": 1}), ("cell", {"done_within": 0})):
             refused, said = await _call(session, tool, source="1", **wrong)
             assert refused and next(iter(wrong)) in said, said
 

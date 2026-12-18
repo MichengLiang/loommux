@@ -6,6 +6,21 @@
 
 ## [Unreleased]
 
+### 变了
+
+- 等待的数改名，说成对工作的预估（[loommux#054](https://github.com/MichengLiang/loommux/blob/main/docs/issues/054-alarms-written-as-insurance.rst)）：
+  格子头 `--wait`、`--silence` 改为 `--done-within`（预计多少秒之内做完）、`--longest-quiet`（健康时两次输出之间最长安静多久）；`cell`、`look`、`wait`
+  的参数（Python、MCP、路由的请求体）`timeout`、`silence` 改为 `done_within`、`longest_quiet`；`watches.start(…, remind=秒)` 改为
+  `background=True, done_within=秒`，`Watch.remind(秒)` 改为 `Watch.background(done_within)`。旧名字不收，拒收时说出新的写法。`Wakeup` 的
+  `timeout`、`silence` 改为 `done_within`、`longest_quiet`，多了 `written`（写的人说了哪几个）。日志 `cell.request`、`look.request`、
+  `wait.request` 的字段随之改名。Hypermorph 的 `wait` 仍叫 `timeout`、`silence`。
+
+### 新增
+
+- 交格子时把两个预估交进 kernel：`Kernel.submit` 多了 `done_within`、`longest_quiet`（没给时取格子头），记在 `Cell.expectation`，发
+  execute_request 时写进 `metadata["application/vnd.workbench.expectation"]`（workbench 的第三条约定）。kernel 里在前台等命令的代码（shellwork
+  的 `run()`）没写自己等多久时跟着它，结局或“待处理”那一行与格子落在同一页上（shellwork#004）。
+
 ## [0.9.1] - 2026-12-18
 
 ### 修好了

@@ -67,7 +67,7 @@ async def _stopped(build: ObjectHandle[Any], source: str, reached: Gate) -> Any:
     # 门说的是 kernel 到了那里；“开始执行”的消息这时可能还在去守护者的路上，守护者看到它以前照规矩拒收中断。
     await becomes(build, lambda state: state["cell"]["ticket"] == ticket and state["cell"]["status"] == "running")
     await build.interrupt()
-    woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
+    woke = await loommux.wait(build, loommux.cell_finished(ticket), done_within=10)
     assert woke.reason == "reached", woke
     return woke
 
@@ -108,7 +108,7 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(
         assert cell["error"] == f"KeyboardInterrupt: {BEFORE_BODY}", cell
         assert not ran.exists(), "中断落在正文之前，正文照样执行了"
         number = cell["number"]
-        following = await loommux.cell(build, "print('next')", timeout=30)
+        following = await loommux.cell(build, "print('next')", done_within=30)
         assert following.state["cell"]["number"] == number + 1, following
         # 原文进了历史。核对的这一格里不能出现记号（钩子会再停它），比摘要。
         digest = hashlib.sha256(source.encode()).hexdigest()
@@ -117,7 +117,7 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(
             "import hashlib\n"
             f"print(hashlib.sha256(In[{number}].rstrip().encode()).hexdigest() == {digest!r}, "
             f"'KeyboardInterrupt' in Out[{number}], 'next' in Out[{number}])",
-            timeout=30,
+            done_within=30,
         )
         assert checked.output == "True True False\n", checked
         # 守护者那边的历史也记下了补了回执的这一格：记录器认得补发的回执，与 Out、醒来那一页是同一份。
@@ -133,12 +133,12 @@ async def test_a_cell_whose_handler_ends_without_a_reply_still_ends(
         assert kept.startswith("body ran\n") and AFTER_BODY in kept, kept
 
         # 冲出来的是异常：它自己的名字与话。
-        exploded = await loommux.cell(build, "# explode after\nprint(1)", timeout=30)
+        exploded = await loommux.cell(build, "# explode after\nprint(1)", done_within=30)
         assert exploded.state["cell"]["status"] == "error", exploded
         assert exploded.state["cell"]["error"] == "RuntimeError: finish_metadata exploded", exploded
 
         # 之后照常接下一格。
-        assert (await loommux.cell(build, "print('still here')", timeout=30)).output == "still here\n"
+        assert (await loommux.cell(build, "print('still here')", done_within=30)).output == "still here\n"
 
     supplied = records(caplog, "cell.reply_supplied")
     assert [(record.levelno, record.fields["landed"]) for record in supplied] == [  # pyright: ignore[reportAttributeAccessIssue]
@@ -159,12 +159,12 @@ async def test_an_interrupt_inside_ipythons_own_transform_shows_nothing_of_the_i
 
     async with daemon(startup=[startup]) as hosted:
         build = await hosted.kernel()
-        await ran(build, f"{done.job}\nwatches.start('w', job(), remind=600);")
+        await ran(build, f"{done.job}\nwatches.start('w', job(), background=True, done_within=600);")
         woke = await _stopped(build, "# stuck inside\nprint('body ran')", before)
         assert woke.state["cell"]["error"] == f"KeyboardInterrupt: {BEFORE_BODY}", woke
         assert "Error in callback" not in woke.output and "AttributeError" not in woke.output, woke.output
         assert "body ran" not in woke.output, woke.output
         # 这一格算结束了：在它以后、下一格以前结束的监视，留给下一格。
         done.open()
-        assert (await loommux.wait(build, watches=["w"], timeout=20, silence=20)).reason == "reached"
-        assert (await loommux.cell(build, "print(watches['w'].status)", timeout=30)).output == "ok\n"
+        assert (await loommux.wait(build, watches=["w"], done_within=20, longest_quiet=20)).reason == "reached"
+        assert (await loommux.cell(build, "print(watches['w'].status)", done_within=30)).output == "ok\n"

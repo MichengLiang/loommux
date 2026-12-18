@@ -113,13 +113,13 @@ async def test_recycling_removes_the_history(idle_kernel: KernelFactory) -> None
 
 async def test_a_cell_carries_the_number_ipython_gave_it_and_a_new_life_counts_from_one(idle_kernel: KernelFactory) -> None:
     async with idle_kernel() as build:
-        first = await loommux.cell(build, "1", timeout=30)
-        second = await loommux.cell(build, "2", timeout=30)
+        first = await loommux.cell(build, "1", done_within=30)
+        second = await loommux.cell(build, "2", done_within=30)
         assert (first.state["cell"]["number"], second.state["cell"]["number"]) == (1, 2)
         launch = (await build.snapshot()).to_dict()["launch"]
         await build.restart()
         await becomes(build, lambda state: state["launch"] == launch + 1 and state["status"] == "idle")
-        assert (await loommux.cell(build, "3", timeout=30)).state["cell"]["number"] == 1
+        assert (await loommux.cell(build, "3", done_within=30)).state["cell"]["number"] == 1
 
 
 async def test_a_dead_kernel_keeps_its_history_until_it_is_recycled(idle_kernel: KernelFactory) -> None:

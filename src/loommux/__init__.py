@@ -38,9 +38,10 @@
    只在格子里有，``.py`` 文件里没有。
 另开一个终端跑长活
    登记成监视（kernel 里的 ``watches``）：格子只负责启动，主壳空出来接着用；等待在 kernel 外面。登记它的那一格像普通的
-   格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时约个
-   时间（``remind=秒``）。外部命令（测试、构建、开发服务器）交给 shellwork：``shellwork.run("uv run pytest -q", background=300)``
-   起一个作业，它自己登记成以作业号为名的监视（``%3``），``background=`` 就是约好的时间。
+   格子一样等它：跑完就回来，没跑完就带着最后几行回来，它照常跑；之后接着等，``wait`` 点名它。此刻不想等，登记时写
+   ``background=True`` 与预计多久有结果（``done_within=秒``）。外部命令（测试、构建、开发服务器）交给 shellwork：
+   ``shellwork.run("uv run pytest -q", background=True, done_within=95)`` 起一个作业，它自己登记成以作业号为名的监视（``%3``），
+   ``done_within`` 就是约好的时间。
 Ctrl+C
    中断（``interrupt``）只到前台：信号只给 kernel 进程，监视与子进程都收不到这个信号。卡住的作业在看一眼里
    ``shellwork.jobs[-1].cancel()``，监视 ``watches["名字"].cancel()``；哪些停、哪些不停，见 ``interrupt`` 的说明。

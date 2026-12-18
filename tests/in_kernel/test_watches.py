@@ -24,7 +24,7 @@ WATCHES = _SPEC.origin
 async def test_a_watch_that_raises_ends_in_error_and_its_traceback_starts_in_the_registered_code(idle_kernel: KernelFactory) -> None:
     source = "async def job():\n    raise RuntimeError('boom 7')\nwatches.start('w', job())"
     async with idle_kernel() as build:
-        woke = await loommux.cell(build, source, watches=("w",), timeout=20, silence=20)
+        woke = await loommux.cell(build, source, watches=("w",), done_within=20, longest_quiet=20)
         assert woke.reason == "reached", woke
         watch = woke.state["watches"]["w"]
         assert (watch["status"], watch["error"]) == ("error", "RuntimeError: boom 7"), watch
@@ -39,27 +39,27 @@ async def test_a_watch_that_exits_or_raises_keyboard_interrupt_ends_in_error_and
     async with idle_kernel() as build:
         for name, raised in (("exits", "SystemExit(3)"), ("stops", "KeyboardInterrupt()")):
             source = f"async def job():\n    raise {raised}\nwatches.start({name!r}, job())"
-            woke = await loommux.cell(build, source, watches=(name,), timeout=20, silence=20)
+            woke = await loommux.cell(build, source, watches=(name,), done_within=20, longest_quiet=20)
             assert woke.state["watches"][name]["status"] == "error", woke
             # cell 在监视结束时就醒（wait -n），登记它的那一格可能还差一点收尾：等它空闲再交下一格。
             await becomes(build, loommux.is_idle)
         assert [woke.state["watches"][name]["error"] for name in ("exits", "stops")] == ["SystemExit: 3", "KeyboardInterrupt: "]
-        assert (await loommux.cell(build, "print('kernel 还在')", timeout=20)).output == "kernel 还在\n"
-        assert (await loommux.cell(build, "async def ok():\n    return 7\nwatches.start('ok', ok());", watches=("ok",), timeout=20)).state[
-            "watches"
-        ]["ok"]["status"] == "ok"
+        assert (await loommux.cell(build, "print('kernel 还在')", done_within=20)).output == "kernel 还在\n"
+        assert (
+            await loommux.cell(build, "async def ok():\n    return 7\nwatches.start('ok', ok());", watches=("ok",), done_within=20)
+        ).state["watches"]["ok"]["status"] == "ok"
 
 
 async def test_a_cancelled_watch_ends_cancelled_and_wakes_whoever_waits_for_it(idle_kernel: KernelFactory, gate: GateFactory) -> None:
     # 监视停在一扇永远不开的门上：它只会因为取消而结束。
     never = gate("never")
     async with idle_kernel() as build:
-        # remind：此刻不等它。登记的那一格会等普通监视，这个监视有意不结束，那一格就要等满闹钟才回来（loommux#044）。
-        await ran(build, f"{never.job}\nwatches.start('w', job(), remind=600)")
+        # background=True：此刻不等它。登记的那一格会等普通监视，这个监视有意不结束，那一格就要等满闹钟才回来（loommux#044）。
+        await ran(build, f"{never.job}\nwatches.start('w', job(), background=True, done_within=600)")
         woken: list[loommux.Wakeup] = []
 
         async def waits() -> None:
-            woken.append(await loommux.wait(build, watches=["w"], timeout=20, silence=20))
+            woken.append(await loommux.wait(build, watches=["w"], done_within=20, longest_quiet=20))
 
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(waits)
@@ -78,10 +78,10 @@ async def test_a_watch_whose_wait_is_already_over_when_cancelled_still_ends_canc
         await ran(
             build,
             "import asyncio\n到了 = asyncio.Event()\nasync def job():\n    await 到了.wait()\n    return '不该显示'\n"
-            "watches.start('w', job(), remind=600);",
+            "watches.start('w', job(), background=True, done_within=600);",
         )
         await ran(build, "到了.set()\nwatches['w'].cancel()")
-        woke = await loommux.wait(build, watches=["w"], timeout=20, silence=20)
+        woke = await loommux.wait(build, watches=["w"], done_within=20, longest_quiet=20)
         assert woke.reason == "reached", woke
         watch = woke.state["watches"]["w"]
         assert (watch["status"], watch["error"]) == ("cancelled", None), woke
@@ -92,11 +92,11 @@ async def test_a_watch_cancelled_from_a_look_ends_without_anything_else_waking_t
     # 前台忙着时，看一眼是唯一能去取消监视的地方；它在子壳的线程里跑，监视在主线程的事件循环上（loommux#010）。
     # 监视等 sleep_forever，不用闸门：闸门每 10 毫秒叫醒一次主循环，取消就搭了它的便车。取消以后也不再交格子。
     async with idle_kernel() as build:
-        # remind：此刻不等它（loommux#044）。
-        await ran(build, "import anyio\nwatches.start('w', anyio.sleep_forever(), remind=600);")
-        looked = await loommux.look(build, "watches['w'].cancel()", timeout=20)
+        # background=True：此刻不等它（loommux#044）。
+        await ran(build, "import anyio\nwatches.start('w', anyio.sleep_forever(), background=True, done_within=600);")
+        looked = await loommux.look(build, "watches['w'].cancel()", done_within=20)
         assert looked.state["glance"]["status"] == "ok", looked
-        woke = await loommux.wait(build, watches=["w"], timeout=20, silence=20)
+        woke = await loommux.wait(build, watches=["w"], done_within=20, longest_quiet=20)
         assert woke.reason == "reached", woke
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["error"]) == ("cancelled", None), woke
 
@@ -105,10 +105,10 @@ async def test_a_watch_started_from_a_look_is_refused_and_the_main_shells_watche
     # 看一眼在子壳的线程里跑。在那里登记，根任务会挂到子壳的循环上，此后主壳登记的监视都没有地方跑（loommux#020）。
     tried = "async def job():\n    print('看一眼里')\ntry:\n    watches.start('look', job())\nexcept RuntimeError as refused:\n    print(type(refused).__name__)"
     async with idle_kernel() as build:
-        looked = await loommux.look(build, tried, timeout=20)
+        looked = await loommux.look(build, tried, done_within=20)
         assert looked.output == "RuntimeError\n", looked
         woke = await loommux.cell(
-            build, "async def job():\n    print('主壳里')\nwatches.start('w', job())", watches=("w",), timeout=10, silence=10
+            build, "async def job():\n    print('主壳里')\nwatches.start('w', job())", watches=("w",), done_within=10, longest_quiet=10
         )
         assert woke.reason == "reached", woke
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", ["主壳里\n"]), woke
@@ -118,7 +118,7 @@ async def test_a_watch_started_from_a_look_is_refused_and_the_main_shells_watche
 async def test_a_watch_that_returns_a_value_shows_it(idle_kernel: KernelFactory) -> None:
     source = "async def job():\n    return 41 + 1\nwatches.start('w', job())"
     async with idle_kernel() as build:
-        woke = await loommux.cell(build, source, watches=("w",), timeout=20, silence=20)
+        woke = await loommux.cell(build, source, watches=("w",), done_within=20, longest_quiet=20)
         assert woke.reason == "reached", woke
         assert (woke.state["watches"]["w"]["status"], woke.state["watches"]["w"]["output"]) == ("ok", ["42\n"]), woke
 
@@ -138,15 +138,15 @@ async def test_a_name_still_running_is_refused_and_the_refused_coroutine_is_clos
         "print([str(w.message) for w in caught if 'never awaited' in str(w.message)])"
     )
     async with idle_kernel() as build:
-        # remind：此刻不等它（loommux#044）。
-        await ran(build, f"{held.job}\nwatches.start('w', job(), remind=600)")
+        # background=True：此刻不等它（loommux#044）。
+        await ran(build, f"{held.job}\nwatches.start('w', job(), background=True, done_within=600)")
         try:
             refused = await ran(build, again)
             assert refused.output == "监视 'w' 还在运行：先取消它，或者换一个名字\n[]\n", refused
             assert refused.state["watches"]["w"]["status"] == "running", refused
         finally:
             held.open()
-        done = await loommux.wait(build, watches=["w"], timeout=20, silence=20)
+        done = await loommux.wait(build, watches=["w"], done_within=20, longest_quiet=20)
         assert done.reason == "reached" and done.state["watches"]["w"]["status"] == "ok", done
 
 
@@ -155,18 +155,20 @@ async def test_a_watch_kept_for_later_does_not_hold_its_cell_and_can_be_kept_aga
     held = gate("held")
     async with idle_kernel() as build:
         try:
-            woke = await loommux.cell(build, f"{held.job}\nwatches.start('later', job(), remind=90);", timeout=8, silence=8)
+            woke = await loommux.cell(
+                build, f"{held.job}\nwatches.start('later', job(), background=True, done_within=90);", done_within=8, longest_quiet=8
+            )
             # 普通监视会让这一格等到闹钟响；带约定的不拖住它。
             assert woke.reason == "reached", woke
             assert woke.state["watches"]["later"]["kind"] == "appointment", woke
             # 改约到此刻：从下一页起它就是待处理，每一页都亮 ⏰。
-            moved = await ran(build, "watches['later'].remind(0)")
+            moved = await ran(build, "watches['later'].background(0)")
             # 改约它的那一格刚把它交代过，那一页上不亮。
             assert "⏰" not in repr(moved), moved
-            nudged = await loommux.cell(build, "1 + 1", timeout=8)
+            nudged = await loommux.cell(build, "1 + 1", done_within=8)
             assert "⏰ watch later" in repr(nudged), nudged
             # 在一格里取消：取消要等这一格跑完才落地，可请求一发出就算处理过，那一页上不亮。
-            stopped = await loommux.cell(build, "watches['later'].cancel()", timeout=8)
+            stopped = await loommux.cell(build, "watches['later'].cancel()", done_within=8)
             assert "⏰" not in repr(stopped), stopped
         finally:
             held.open()
@@ -178,12 +180,16 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
         "import inspect\n"
         "async def nothing():\n    pass\n"
         "wrong = {\n"
-        "    'both': {'remind': 1, 'service': True},\n"
-        "    'negative': {'remind': -1},\n"
-        "    'infinite': {'remind': float('inf')},\n"
-        "    'nan': {'remind': float('nan')},\n"
-        "    'bool': {'remind': True},\n"
-        "    'text': {'remind': '90'},\n"
+        "    'both': {'background': True, 'done_within': 1, 'service': True},\n"
+        "    'negative': {'background': True, 'done_within': -1},\n"
+        "    'infinite': {'background': True, 'done_within': float('inf')},\n"
+        "    'nan': {'background': True, 'done_within': float('nan')},\n"
+        "    'bool': {'background': True, 'done_within': True},\n"
+        "    'text': {'background': True, 'done_within': '90'},\n"
+        "    'unsaid': {'background': True},\n"
+        "    'alone': {'done_within': 90},\n"
+        "    'seconds': {'background': 90},\n"
+        "    'renamed': {'remind': 90},\n"
         "}\n"
         "for name, kwargs in wrong.items():\n"
         "    job = nothing()\n"
@@ -202,6 +208,11 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
             "nan ValueError CORO_CLOSED",
             "bool ValueError CORO_CLOSED",
             "text ValueError CORO_CLOSED",
+            # 预估写成对工作的断言：background 是决定、done_within 是预估，两样分开写；旧名字拒收并说出新写法。
+            "unsaid ValueError CORO_CLOSED",
+            "alone ValueError CORO_CLOSED",
+            "seconds TypeError CORO_CLOSED",
+            "renamed TypeError CORO_CLOSED",
             "Watches()",
         ], refused
         # 守护者那一侧也没有听说过它们。
@@ -212,7 +223,7 @@ async def test_a_senseless_new_appointment_is_refused_and_changes_no_watch(idle_
     tried = (
         "wrong = [(later, -1), (later, float('inf')), (later, float('nan')), (later, True), (later, '90'), (web, 5), (ended, 5)]\n"
         "for watch, seconds in wrong:\n"
-        "    try:\n        watch.remind(seconds)\n        said = 'accepted'\n"
+        "    try:\n        watch.background(seconds)\n        said = 'accepted'\n"
         "    except Exception as error:\n        said = type(error).__name__\n"
         "    print(watch, repr(seconds), said)"
     )
@@ -221,7 +232,7 @@ async def test_a_senseless_new_appointment_is_refused_and_changes_no_watch(idle_
         await ran(build, "async def nothing():\n    pass\nended = watches.start('later', nothing());")
         source = (
             "import anyio\n"
-            "later = watches.start('later', anyio.sleep_forever(), remind=600)\n"
+            "later = watches.start('later', anyio.sleep_forever(), background=True, done_within=600)\n"
             "web = watches.start('web', anyio.sleep_forever(), service=True)"
         )
         before = (await ran(build, source)).state["watches"]
@@ -247,11 +258,11 @@ async def test_a_bare_wait_after_a_watch_was_left_running_waits_for_it(idle_kern
     # loommux#053：主壳空着时不点名的 wait 原来当场醒来，交回上一页，放到后台的那一个不等。
     opens = gate("opens")
     async with idle_kernel() as build:
-        await ran(build, f"{opens.job}\nwatches.start('w', job(), remind=600)")
+        await ran(build, f"{opens.job}\nwatches.start('w', job(), background=True, done_within=600)")
         woken: list[loommux.Wakeup] = []
 
         async def waits() -> None:
-            woken.append(await loommux.wait(build, timeout=20, silence=20))
+            woken.append(await loommux.wait(build, done_within=20, longest_quiet=20))
 
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(waits)

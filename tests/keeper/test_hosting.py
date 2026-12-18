@@ -23,7 +23,7 @@ async def test_a_workbench_hosts_the_daemon_and_closing_it_takes_its_kernels(tmp
         daemon = await bench.client.get("daemon")
         build = await bench.client.get(await daemon.create("build", cwd=str(tmp_path)))
         await becomes(build, loommux.is_idle)
-        woke = await loommux.cell(build, "print(6 * 7)", timeout=20)
+        woke = await loommux.cell(build, "print(6 * 7)", done_within=20)
         assert woke.reason == "reached" and woke.output == "42\n", woke
         pid = (await build.snapshot()).to_dict()["pid"]
     finally:

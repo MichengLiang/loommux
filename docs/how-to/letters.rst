@@ -33,7 +33,7 @@
            await anyio.sleep(30)
        return 结果
 
-   watches.start("等CI", 等CI(), remind=3600);
+   watches.start("等CI", 等CI(), background=True, done_within=3600);
 
 条件自己写，等什么都行。监视结束时你没去等它，结局在你的下一页以 ``📬`` 送一次；可你停下了就不会有下一页，要当场醒来，在监视的最后一行
 用你那一家客户端的门往自己的号说一句，写上等到了什么，醒来就能接着做。``remind`` 是约好多久以后还没等到，就在你的页上提醒一次。

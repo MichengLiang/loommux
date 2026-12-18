@@ -9,7 +9,7 @@
    woke                                         # 醒来那一页
 
 下面格子头的每个说法，在程序里都有对应的参数：
-``cell(build, source, full_output=True, watches=("test",), timeout=900, silence=120)``。
+``cell(build, source, full_output=True, watches=("test",), done_within=900, longest_quiet=120)``。
 
 ## 读醒来那一页
 
@@ -31,10 +31,10 @@ kernel 被回收，也写在这一行。
 
 .. code-block:: text
 
-   %%loommux --full-output --wait 900 --silence 120 --watch test
+   %%loommux --full-output --done-within 900 --longest-quiet 120 --watch test
 
 * ``--full-output``：醒来那一页整段交付这一格的输出，不受上界。它是这一格的约定，交的时候说；等多久都不改变它交出什么。
-* ``--wait``、``--silence``：两个闹钟的秒数。
+* ``--done-within``、``--longest-quiet``：两个闹钟的秒数。
 * ``--watch NAME``：只等这一格登记的这几个监视，可以写几个，任何一个结束就醒；不写时等它登记的全部。
 
 格子头写在第一行。它在 kernel 里化成一个空行，正文就是这一格本身，顶层 ``await`` 照常；原文连同格子头进历史。
@@ -45,19 +45,19 @@ kernel 被回收，也写在这一行。
 
 .. code-block:: python
 
-   woke = await loommux.cell(build, '%%loommux --wait 900 --silence 120\nwatches.start("test", run_tests());')
+   woke = await loommux.cell(build, '%%loommux --done-within 900 --longest-quiet 120\nwatches.start("test", run_tests());')
 
 这一次调用等到 ``test`` 结束才回来，那一页画出这个监视与它的输出。不写 ``--watch``，等的是这一格登记的全部，任何一个结束就醒；
 登记了几个、只想等其中几个，在格子头点名。这一格出错，或者点名的那个它没有登记，立刻醒。只认这一格登记的：同名的旧监视
-早已结束，不会让人一提交就醒。此刻不想等，登记时约个时间（``watches.start("test", run_tests(), remind=900)``）：这一格不等它，
-到点还在跑，每一页末尾的信封里亮 ``⏰``，直到你等它、再约（``remind``）或取消它。
+早已结束，不会让人一提交就醒。此刻不想等，登记时约个时间（``watches.start("test", run_tests(), background=True, done_within=900)``）：这一格不等它，
+到点还在跑，每一页末尾的信封里亮 ``⏰``，直到你等它、再约（``background``）或取消它。
 
 ## 自己定唤醒条件
 
 .. code-block:: python
 
    woke = await loommux.wait(
-       build, loommux.watch_finished("test"), timeout=3600, silence=600, on=loommux.watch_part("test"),
+       build, loommux.watch_finished("test"), done_within=3600, longest_quiet=600, on=loommux.watch_part("test"),
    )
 
 格子头只说得出名字；唤醒条件要写成 Python、或者等的不是这一格登记的东西（别的格子登记的监视、kernel 空闲）时，用 ``wait``，

@@ -22,6 +22,7 @@ from jupyter_client.manager import AsyncKernelManager
 
 from loommux.contract import logs
 from loommux.contract.names import BOUNDARY_VARIABLE, KERNEL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, URL_VARIABLE
+from loommux.contract.sideband import EXPECTATION_KEY, Expectation
 from loommux.platforms.keeper import Boundary, Enclosure, enclosures, native
 
 _log = logging.getLogger(__name__)
@@ -185,11 +186,27 @@ class KernelProcess:
         # 线程，不是事件循环上的任务：事件循环卡住时照样读；读不动的管道满了，kernel 那一侧只会丢记录，不会卡住。
         threading.Thread(target=_relay, args=(reading, self._identity), name=f"loommux log {self._identity}", daemon=True).start()
 
-    def execute(self, source: str) -> str:
-        """交一格，交回它的父消息号。"""
+    def execute(self, source: str, expectation: Expectation | None = None) -> str:
+        """交一格，交回它的父消息号。
+
+        交它的人说了预估时写进 execute_request 的 metadata（workbench 的第三条约定，:ref:`期限往里说一层`）：秒数从这条消息头的
+        ``date`` 算起。从守护者收下到这里发出只隔一次事务，毫秒级；读的一方各留了余量。``jupyter_client`` 的 ``execute`` 不收
+        metadata，所以同 :meth:`look` 自己拼消息，内容与它拼的一样。
+        """
         # stop_on_error=False：一格出错以后，kernel 不在随后的一小段时间里丢弃接着交来的格子。
         # allow_stdin=False：没有一扇门送得进键盘输入。不说的话 input() 一直等，那一格永远在跑；说了它当场报错。
-        return self.client.execute(source, stop_on_error=False, allow_stdin=False)
+        content = {
+            "code": source,
+            "silent": False,
+            "store_history": True,
+            "user_expressions": {},
+            "allow_stdin": False,
+            "stop_on_error": False,
+        }
+        metadata = {} if expectation is None else {EXPECTATION_KEY: dict(expectation)}
+        message = self.client.session.msg("execute_request", content, metadata=metadata)
+        self.client.shell_channel.send(message)
+        return message["header"]["msg_id"]
 
     def look(self, source: str) -> str:
         """看一眼：在这一生的子壳里执行，不进历史；交回它的父消息号。

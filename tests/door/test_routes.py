@@ -63,7 +63,7 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(d
     held = gate("cell")
     async with daemon(door=True) as hosted, hosted.http() as http:
         await hosted.kernel()
-        early = await http.post("/kernels/1/cell", json={"source": held.holds + "print('done')", "timeout": 0.3})
+        early = await http.post("/kernels/1/cell", json={"source": held.holds + "print('done')", "done_within": 0.3})
         assert early.status_code == 200, early.text
         assert re.fullmatch(r"Out\[1\] · \d+ ms · 还在跑 · 等满 0.3 s · 接着等用 wait", early.text.splitlines()[0]), early.text
         # 闹钟先响：槽是 cell，醒来的原因是 timeout；这一页仍然认得自己等的票（这一格还没结束）。
@@ -72,14 +72,14 @@ async def test_the_wait_route_keeps_waiting_on_the_main_shell_or_a_named_watch(d
         assert early.headers["loommux-reason"] == "timeout"
         held.open()
         # 交回“还在跑”以后接着等：不带票号，等的是主壳此刻的这一格。
-        later = await http.post("/kernels/1/wait", json={"timeout": 30, "silence": 30})
+        later = await http.post("/kernels/1/wait", json={"done_within": 30, "longest_quiet": 30})
         assert later.status_code == 200 and later.text.splitlines()[1:] == ["done"], later.text
         assert later.headers["loommux-reason"] == "reached" and "loommux-ticket" not in later.headers, later.headers
 
         source = "import anyio\nasync def run():\n    await anyio.sleep(1)\n    print('3 passed')\nwatches.start('test', run())"
         registered = await http.post("/kernels/1/cell", json={"source": source})
         assert registered.status_code == 200, registered.text
-        watched = await http.post("/kernels/1/wait", json={"watches": ["test"], "timeout": 30, "silence": 30})
+        watched = await http.post("/kernels/1/wait", json={"watches": ["test"], "done_within": 30, "longest_quiet": 30})
         assert watched.status_code == 200 and watched.text.splitlines() == [watched.text.splitlines()[0], "3 passed"], watched.text
         assert re.fullmatch(r"watch test · (\d+ ms|\d+\.\d s):", watched.text.splitlines()[0]), watched.text
 
@@ -96,7 +96,7 @@ async def test_refusals_say_why_and_submit_nothing(daemon: DaemonFactory, gate: 
             # 没有页，也就没有这一页的那几样。
             assert "loommux-slot" not in missing.headers
 
-        wrong = await http.post("/kernels/1/cell", json={"source": "%%loommux --wait\n1"})
+        wrong = await http.post("/kernels/1/cell", json={"source": "%%loommux --done-within\n1"})
         assert wrong.status_code == 422, wrong.text
         assert "loommux-slot" not in wrong.headers
         elsewhere = await http.post("/kernels/1/cell", json={"source": "%%loommux --kernel 2\n1"})
@@ -132,13 +132,13 @@ async def test_a_reader_who_leaves_abandons_the_wait_and_the_cell_runs_on(
         source = held.holds + "print('done')"
         # 读者在格子跑着的时候走开：看到它在跑，再取消这次请求，不靠请求的超时与格子睡多久比快慢。
         async with anyio.create_task_group() as tasks:
-            tasks.start_soon(lambda: http.post("/kernels/1/cell", json={"source": source, "timeout": 30, "silence": 30}))
+            tasks.start_soon(lambda: http.post("/kernels/1/cell", json={"source": source, "done_within": 30, "longest_quiet": 30}))
             await becomes(build, lambda state: (state["cell"] or {}).get("status") == "running")
             tasks.cancel_scope.cancel()
         with anyio.fail_after(5):
             await abandoned.wait()
         held.open()
-        woke = await loommux.wait(build, loommux.cell_finished("cell-1"), timeout=10)
+        woke = await loommux.wait(build, loommux.cell_finished("cell-1"), done_within=10)
         assert woke.reason == "reached" and woke.output == "done\n", woke
 
 
@@ -148,7 +148,7 @@ async def test_a_kernel_in_a_group_is_reached_by_its_whole_number(daemon: Daemon
         await hosted.kernel()
         created = await http.post("/objects/daemon/commands/create", json={"description": "b", "parent": "1"})
         assert created.status_code == 200 and created.json()["value"] == "1/1", created.text
-        woke = await http.post("/kernels/1/1/wait", json={"timeout": 30, "silence": 30})
+        woke = await http.post("/kernels/1/1/wait", json={"done_within": 30, "longest_quiet": 30})
         assert woke.status_code == 200, woke.text
         answer = await http.post("/kernels/1/1/cell", json={"source": "21 * 2"})
         assert answer.status_code == 200 and answer.text.splitlines()[1:] == ["42"], answer.text

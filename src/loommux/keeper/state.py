@@ -12,6 +12,7 @@ from hypermorph import Description, Language, Title, UpdateMode, ValueDescriptio
 from pydantic import StringConstraints
 
 from loommux.contract.segments import Display, Segment
+from loommux.contract.sideband import Expectation
 
 # 一行、不全是空白：看板一行、开场白一句里放得下，读的人读得到一句话（:ref:`号与描述：号不变，描述可改`）。
 type KernelDescription = Annotated[
@@ -104,6 +105,13 @@ class Cell(TypedDict):
         bool,
         Title("完整输出"),
         Description("交的时候说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
+    ]
+    expectation: Annotated[
+        Expectation | None,
+        Title("预估"),
+        Description(
+            "交的时候说的预估：预计多久做完、健康时最长安静多久（秒）；发 execute_request 时写进 metadata，kernel 里等着的代码跟着它。没说时为空，一眼也为空"
+        ),
     ]
     # 时刻取自 kernel 打在消息头里的 date，耗时由它们算。
     started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻；还没开始、没有执行时为空")]

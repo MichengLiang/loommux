@@ -70,26 +70,31 @@ def test_a_watch_over_the_limit_is_delivered_as_its_prompt_unless_it_was_registe
 
 def test_a_running_cell_says_which_alarm_rang_between_its_state_and_the_next_step() -> None:
     # 元信息只在第一行；下面原样，不缩进、不加竖线。闹钟先响时说是哪一个，秒数是这一次等待的那个闹钟：下一步要调的就是它。
-    timeout, quiet = (repr(Wakeup(reason, kernel_state(), timeout=10, silence=35)).splitlines() for reason in ("timeout", "quiet"))
+    timeout, quiet = (
+        repr(Wakeup(reason, kernel_state(), done_within=10, longest_quiet=35)).splitlines() for reason in ("timeout", "quiet")
+    )
     assert timeout == ["cell-1 · 还在跑 · 等满 10 s · 接着等用 wait:", "a", "b"]
     assert quiet == ["cell-1 · 还在跑 · 35 s 没有新输出 · 接着等用 wait:", "a", "b"]
     assert (
-        repr(Wakeup("timeout", kernel_state(), timeout=0.5, silence=10)).splitlines()[0] == "cell-1 · 还在跑 · 等满 0.5 s · 接着等用 wait:"
+        repr(Wakeup("timeout", kernel_state(), done_within=0.5, longest_quiet=10)).splitlines()[0]
+        == "cell-1 · 还在跑 · 等满 0.5 s · 接着等用 wait:"
     )
 
 
 def test_every_section_not_yet_settled_says_which_alarm_rang() -> None:
     queued = kernel_state(cell_status="queued")
-    assert repr(Wakeup("timeout", queued, timeout=10, silence=10)) == "cell-1 · 排队，还没开始执行 · 等满 10 s · 接着等用 wait"
+    assert repr(Wakeup("timeout", queued, done_within=10, longest_quiet=10)) == "cell-1 · 排队，还没开始执行 · 等满 10 s · 接着等用 wait"
     glance = {"ticket": "look-1", "number": None, "source": "x", "status": "running", "error": None, "full_output": False}
     looking = kernel_state() | {"glance": glance, "glance_output": []}
-    assert repr(Wakeup("timeout", looking, slot="glance", ticket="look-1", timeout=10, silence=10)) == "看一眼 · 还在跑 · 等满 10 s"
+    assert (
+        repr(Wakeup("timeout", looking, slot="glance", ticket="look-1", done_within=10, longest_quiet=10)) == "看一眼 · 还在跑 · 等满 10 s"
+    )
     starting = {"status": "starting", "cell": None, "watches": {}}
-    assert repr(Wakeup("quiet", starting, timeout=60, silence=10)) == "kernel 还在启动 · 10 s 没有新输出"
+    assert repr(Wakeup("quiet", starting, done_within=60, longest_quiet=10)) == "kernel 还在启动 · 10 s 没有新输出"
     # 这一格跑完了、它登记的监视还在跑：说闹钟的只是监视那一段，跑完的那一格不像是到点了。
     state = kernel_state(cell_status="ok", watches={"train": watch(output="epoch 1\n")})
     for reason, rang in (("timeout", "等满 10 s"), ("quiet", "35 s 没有新输出")):
-        assert repr(Wakeup(reason, state, ticket="cell-1", watches=("train",), timeout=10, silence=35)).splitlines() == [
+        assert repr(Wakeup(reason, state, ticket="cell-1", watches=("train",), done_within=10, longest_quiet=35)).splitlines() == [
             "cell-1:",
             "a",
             "b",
@@ -100,8 +105,8 @@ def test_every_section_not_yet_settled_says_which_alarm_rang() -> None:
 
 def test_a_wait_that_reached_or_ended_writes_no_alarm() -> None:
     # 等到了：等的东西就画在这一页上。对象结束了：末尾说 kernel 已被回收，不叫人接着等，那一格不会再跑完。两种都不是闹钟先响。
-    assert repr(Wakeup("reached", kernel_state(), timeout=10, silence=35)).splitlines()[0] == "cell-1 · 还在跑 · 接着等用 wait:"
-    assert repr(Wakeup("ended", kernel_state(), timeout=10, silence=35)).splitlines()[0] == "cell-1 · 还在跑 · kernel 已被回收:"
+    assert repr(Wakeup("reached", kernel_state(), done_within=10, longest_quiet=35)).splitlines()[0] == "cell-1 · 还在跑 · 接着等用 wait:"
+    assert repr(Wakeup("ended", kernel_state(), done_within=10, longest_quiet=35)).splitlines()[0] == "cell-1 · 还在跑 · kernel 已被回收:"
 
 
 def test_a_watch_named_after_recycling_does_not_hide_that_the_kernel_was_recycled() -> None:
@@ -113,7 +118,7 @@ def test_a_watch_named_after_recycling_does_not_hide_that_the_kernel_was_recycle
 def test_a_cell_still_holding_the_main_shell_says_to_keep_waiting_even_when_its_watch_woke_the_reader() -> None:
     # 它登记的监视先结束，等它的人醒来，它自己还没跑完：接着交下一格照样被拒。监视那一段不写，也没有闹钟可说。
     state = kernel_state(watches={"ready": watch("ok", output="up\n"), "train": watch(output="epoch 1\n")})
-    woke = Wakeup("reached", state, ticket="cell-1", watches=("ready", "train"), timeout=10, silence=35)
+    woke = Wakeup("reached", state, ticket="cell-1", watches=("ready", "train"), done_within=10, longest_quiet=35)
     assert repr(woke).splitlines() == [
         "cell-1 · 还在跑 · 接着等用 wait:",
         "a",
@@ -322,7 +327,7 @@ def test_the_first_line_carries_how_long_it_took() -> None:
     assert repr(Wakeup("reached", timed("ok", started=0, finished=0.012))).splitlines()[0] == "Out[3] · 12 ms:"
     assert repr(Wakeup("reached", timed("ok", started=0, finished=600))).splitlines()[0] == "Out[3] · 600.0 s:"
     # 还在跑的从醒来那一刻算：这一页画的是醒来时的样子。
-    running = Wakeup("quiet", timed("running", started=0), timeout=60, silence=35, at=T0 + timedelta(seconds=47.3))
+    running = Wakeup("quiet", timed("running", started=0), done_within=60, longest_quiet=35, at=T0 + timedelta(seconds=47.3))
     assert repr(running).splitlines()[0] == "Out[3] · 47.3 s · 还在跑 · 35 s 没有新输出 · 接着等用 wait:"
     # 隔着 HTTP 的快照里，时刻是 ISO 8601 的文字。
     remote = timed("ok")
@@ -411,11 +416,11 @@ def test_a_bare_wait_draws_the_watches_it_picked_and_names_those_it_left_out() -
             "web": watch(ticket="cell-0") | {"kind": "service"},
         },
     )
-    woke = Wakeup("quiet", state, watches=("%3",), picked=True, timeout=20, silence=5)
+    woke = Wakeup("quiet", state, watches=("%3",), picked=True, done_within=20, longest_quiet=5)
     assert repr(woke).splitlines() == [
         "watch %3 · 还在跑 · 5 s 没有新输出:",
         "tick 1",
         "还在跑、这一次没等：train · 要等它们就点名（--watch）",
     ]
     # 点名等的那一页不写这一行：等哪几个是读的人自己说的。
-    assert "还在跑、这一次没等" not in repr(Wakeup("quiet", state, watches=("%3",), timeout=20, silence=5))
+    assert "还在跑、这一次没等" not in repr(Wakeup("quiet", state, watches=("%3",), done_within=20, longest_quiet=5))

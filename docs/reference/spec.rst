@@ -507,8 +507,10 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 
 ``submit`` 与 ``look`` 的 ``source`` 不能为空字符串；它的标题是“代码”，标了文法 ``python``（检查器里用代码编辑器填）。
 它们先读 ``source`` 第一行的格子头（见“格子头”）：语法不对，或 ``look`` 的格子头写了 ``--watch``，``ValueError``，
-什么都不交。等待的说法（``--wait``、``--silence``、``--watch``）它们不读，那是观察者的；``source`` 原样交给 kernel。
-``full_output`` 的标题是“完整输出”。
+什么都不交。等谁（``--watch``）它们不读，那是观察者的；``source`` 原样交给 kernel。
+``full_output`` 的标题是“完整输出”。``submit`` 还收 ``done_within``、``longest_quiet``（正的秒数，标题“预计多久做完”“最长安静多久”；
+省略时取格子头的 ``--done-within``、``--longest-quiet``，只说了一样时另一样取 10 秒），记在 ``Cell.expectation``，发 execute_request 时写进
+``metadata['application/vnd.workbench.expectation']``（见“kernel 进程”）；两样都没说时 ``expectation`` 为 None，metadata 里不写。
 ``restart`` 与 ``recycle`` 撤不回来（``@irreversible``）：检查器里按下先确认。
 
 一眼卡住时（看的代码自己不结束），``glance`` 停在 ``running``，再看被拒；``interrupt`` 只落在主线程，管不到它，出路是
@@ -658,9 +660,9 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
    watches.start("pipeline", pipeline.run())         # 登记一个监视，立即返回 Watch
    watches.start("ready", pipeline.ready.wait())     # 等一个事件
    watches.start("test", run_tests(), full_output=True);  # 醒来那一页整段交付它的输出；分号让 IPython 不显示交回的 Watch
-   watches.start("check", run_check(), remind=90);   # 此刻不等：登记它的那一格不等它，九十秒以后还在跑就亮 ⏰
+   watches.start("check", run_check(), background=True, done_within=95);   # 此刻不等：预计 95 秒后有结果，过了还在跑就亮 ⏰
    watches.start("web", dev_server(), service=True); # 服务：登记它的那一格不等它，不亮 ⏰，每 20 格巡检
-   watches["check"].remind(300)                      # 改约：再过五分钟看；普通的约过以后成为带约定的
+   watches["check"].background(290)                 # 改约：预计还要 290 秒；普通的约过以后成为带约定的
    watches["ready"].cancel()                         # 取消；它以 cancelled 结束（格子与看一眼里都可以）
    watches                                            # 各监视的名字与状态
 
@@ -675,9 +677,11 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
   ``error`` 是 ``类型: 消息``，回溯进入 ``output``，从被登记的那段代码起，不含登记处自己 ``await`` 它的那一帧；被取消为
   ``cancelled``。
 * ``full_output`` 随 ``registered`` 旁路消息交给守护者，记在 ``Watch.full_output`` 上。
-* ``remind``（零或正的有限秒数）与 ``service`` 也随 ``registered`` 交过去；两样同时给、``remind`` 不合法时 ``ValueError``，
-  不登记，交来的协程关掉。``Watch.remind(seconds)`` 发一条 ``remind`` 旁路消息，格子与看一眼里都可以调用；对服务、对已经
-  结束的监视、秒数不合法时 ``ValueError``。规矩见 :ref:`约定与安灯：活过了等待的监视`。
+* ``background=True`` 与 ``done_within``（零或正的有限秒数）一起说此刻不等、预计多久有结果，作为 ``remind`` 随 ``registered`` 交过去；
+  ``service`` 也随它交过去。``background`` 与 ``service`` 同时给、``background=True`` 没写 ``done_within``、只写 ``done_within`` 不写 ``background``、
+  ``done_within`` 不合法时 ``ValueError``；``background`` 不是布尔、写了旧名字 ``remind=`` 时 ``TypeError``，说出新写法；都不登记，交来的协程关掉。
+  ``Watch.background(done_within)`` 发一条 ``remind`` 旁路消息，格子与看一眼里都可以调用；对服务、对已经结束的监视、秒数不合法时
+  ``ValueError``。``Watch.remind`` 是旧名字，调用时 ``TypeError``，说出新写法。规矩见 :ref:`约定与安灯：活过了等待的监视`。
 * ``Watch.cancel()`` 对还在跑的监视先发一条 ``cancelling`` 旁路消息，再送出取消：取消要等事件循环转到它才落地，在一格里调用
   时那是这一格跑完以后，请求此刻就告诉守护者。请求发出以后，协程在取消落地之前就返回了（它等的事恰好已经完成），监视也以
   ``cancelled`` 结束：它交回的值不显示、不记进 ``result``，不送 📬。
@@ -900,7 +904,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 读者同时读一个 kernel 的 iopub 与 shell 通道，把消息译成事件交给 kernel 对象。它知道两种地址：
 
-* 格子：监督调用 ``execute`` 得到父消息号，在下一个 ``await`` 之前交给读者，与票号对上。
+* 格子：监督调用 ``execute`` 得到父消息号，在下一个 ``await`` 之前交给读者，与票号对上。``execute`` 自己拼 execute_request
+  （``code`` 是源码，``silent`` 假、``store_history`` 真、``user_expressions`` 空、``allow_stdin`` 与 ``stop_on_error`` 假），这一格的
+  ``expectation`` 不为 None 时写进 ``metadata['application/vnd.workbench.expectation']``：``{"done_within": 秒, "longest_quiet": 秒}``，
+  秒数从这条消息头的 ``date`` 算起（workbench 的第三条约定，:ref:`期限往里说一层`）。
   一眼也是这样一个地址，票号是 ``look-N``；它的事件落在 ``glance`` 与 ``glance_output`` 上，不改 ``status``。
 * 监视：读到 ``registered`` 旁路消息时，把监视的 ``msg_id`` 与名字对上。
 
@@ -982,19 +989,19 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ## 观察者的等
 
-``wait(handle, until=None, *, watches=(), timeout=10, silence=10, on=None) -> Wakeup``
-   观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``，
-   这里只给两个闹钟各 10 秒的默认值，并把结果交成 ``Wakeup``：
+``wait(handle, until=None, *, watches=(), done_within=None, longest_quiet=None, on=None) -> Wakeup``
+   观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``（那里叫 ``timeout``、
+   ``silence``），这里两个预估没写时各 10 秒，并把结果交成 ``Wakeup``：
 
    * ``reached``：``until(state)`` 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回；对象结束前的
      最终状态也先查。
    * ``ended``：对象结束（例如 kernel 被回收），``state`` 是它的最终状态。
-   * ``quiet``：连续 ``silence`` 秒里，看的那一部分（``on``）没有变；省略 ``on`` 时是没有新版本。第一帧不算变化，
+   * ``quiet``：连续 ``longest_quiet`` 秒里，看的那一部分（``on``）没有变；省略 ``on`` 时是没有新版本。第一帧不算变化，
      静默从开始等与最近一次变化中较晚的一刻算起。
-   * ``timeout``：从开始等算起过了 ``timeout`` 秒。两个闹钟同时到，报告 ``quiet``。
+   * ``timeout``：从开始等算起过了 ``done_within`` 秒。两个闹钟同时到，报告 ``quiet``。
 
    ``on`` 是状态的投影，与 ``until`` 收到同一个只读视图，结果与上一次 ``!=`` 才算变化；它只管什么算动静，
-   ``until`` 照旧读整个状态。``timeout`` 与 ``silence`` 必须是正数。离开（取消这次等待）只结束观察，被观察的东西
+   ``until`` 照旧读整个状态。``done_within`` 与 ``longest_quiet`` 必须是正数；写了旧名字 ``timeout``、``silence`` 时 ``TypeError``，说出新写法。离开（取消这次等待）只结束观察，被观察的东西
    照常运行。
 
    不给 ``until`` 时，``handle`` 是一个 kernel，等的是它：
@@ -1017,8 +1024,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    那一页画了最近一格、而它的 ``unread`` 不是该记着的那样（``Wakeup.turned``）时也说一声：还在跑，调 ``left(ticket, heard)``，``heard`` 是
    那一页上环境的话的条数；跑完了，随 ``delivered`` 带上 ``cell=ticket``。
 
-``cell(handle, source, *, full_output=False, watches=(), timeout=None, silence=None) -> Wakeup``
-   读 ``source`` 的格子头（见“格子头”），``submit(source, full_output)``，再 ``wait`` 到下面的条件之一：
+``cell(handle, source, *, full_output=False, watches=(), done_within=None, longest_quiet=None) -> Wakeup``
+   读 ``source`` 的格子头（见“格子头”），``submit(source, full_output, done_within, longest_quiet)``（两个预估是这一次实际用的闹钟：
+   写了的是写的，没写的是 10 秒），再 ``wait`` 到下面的条件之一：
 
    * 这一格以 ``error``、``aborted``、``lost`` 结束；
    * 这一格要等的监视里任何一个不在运行。要等的：点名了（参数 ``watches`` 或格子头的 ``--watch``）是点名的那几个，
@@ -1031,17 +1039,17 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    那一页画了结局的监视（``Wakeup.endings``：由这一格登记、画了结局的，与以信送的），交回之前最后一步调 ``delivered(names)``
    记下送到了，在取回被覆盖的那一格之后：送到就是交回这一页；``ended`` 时不调。
    画的最近一格照 ``wait`` 同样说一声。等待被取消时，不随这次取消中断地调 ``left(ticket, 0)``，至多等一秒，再把取消抛出。
-   ``timeout``、``silence``、``watches`` 给了就用给的，没给的（None、空的 ``watches``）取格子头的 ``--wait``、``--silence``、
+   ``done_within``、``longest_quiet``、``watches`` 给了就用给的，没给的（None、空的 ``watches``）取格子头的 ``--done-within``、``--longest-quiet``、
    ``--watch``，各取各的；闹钟格子头也没说时各 10 秒。``full_output`` 与 ``--full-output`` 哪一处说了都算。格子头写错、
    ``--kernel`` 指的是另一台时 ``ValueError``，什么都不交，给没给参数都一样。kernel 不能交格子时，守卫的
    ``CommandUnavailableError`` 原样抛出。
 
    醒来时槽位已经被后来的格子占了（观察跳过了这一格结束的那几版），就凭票号调 ``history(ticket=…)`` 取回这一格，
    交回的 ``Wakeup`` 带着它（``entry``），那一页画它（见“醒来那一页”）；环境的话属于后来那一格，不在这一页上。
-   取回的这一格输出还没写下（``output`` 为 None）时，在剩下的时限（``timeout`` 减去已经等了的）里每 0.05 秒再取
+   取回的这一格输出还没写下（``output`` 为 None）时，在剩下的时限（``done_within`` 减去已经等了的）里每 0.05 秒再取
    一次，直到写下；时限用完仍没写下，交回的 ``entry`` 照样带着它。
 
-``look(handle, source, *, full_output=False, timeout=None, silence=None) -> Wakeup``
+``look(handle, source, *, full_output=False, done_within=None, longest_quiet=None) -> Wakeup``
    读格子头，``look(source, full_output)``，再 ``wait`` 到这一眼看完，``on=glance_part``；闹钟与格子头的规矩同
    ``cell``，格子头写了 ``--watch`` 时 ``ValueError``。不能看时，守卫的 ``CommandUnavailableError`` 原样抛出。醒来的
    那一页画的是这一眼；环境的话属于格子，不在这一页上。
@@ -1065,8 +1073,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``glance_part(state)``：最近一眼的槽位与它的输出。
 
 ``Wakeup`` 有 ``reason``、``state``（醒来时看到的状态字典）、``ticket``（``cell``、``look`` 等的那张票；``wait`` 交回的
-为 None）、``watches``（``cell`` 点名的监视）、``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）、``timeout`` 与 ``silence``（这次等待的两个闹钟，秒，生效值；闹钟先响时画是哪一个
-用）与 ``at``（醒来那一刻，带时区；还在跑的耗时从它减）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
+为 None）、``watches``（``cell`` 点名的监视）、``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）、``done_within`` 与 ``longest_quiet``（这次等待的两个预估，秒，生效值；闹钟先响时画是哪一个
+用）、``written``（写的人说了哪几个：``"done_within"``、``"longest_quiet"``；没写的是默认的 10 秒）与 ``at``（醒来那一刻，带时区；还在跑的耗时从它减）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
 （自己那一格还在槽位上时为 None）。``parts`` 是这一页画的那一格原样的一串分段（``state["output"]`` 或 ``glance_output``，
 不受上界）；被覆盖时是取回的那一格的输出（还没写下或取不回时为空列表）。``output`` 是它终端的原文（``as_text(parts)``，
 带着转义码，图处是占位符）。``notices`` 是 ``state["notices"]``。``endings`` 是这一页画出了结局、还没有 ``delivered`` 的监视：
@@ -1079,17 +1087,18 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 .. code-block:: text
 
-   %%loommux [--kernel KERNEL] [--full-output] [--wait SECONDS] [--silence SECONDS] [--watch NAME]...
+   %%loommux [--kernel KERNEL] [--full-output] [--done-within SECONDS] [--longest-quiet SECONDS] [--watch NAME]...
 
 * 写在格子的第一行，一格只有一个；``SECONDS`` 是正数；``--watch`` 可以写几次，``NAME`` 是监视的名字。选项不缩写，
   不收位置参数；语法不对时报出哪里不对。
 * ``--kernel KERNEL`` 说这一格交给哪个 kernel，写它的号，组里的写完整的号，例如 ``7/2``；写的不是号就是语法不对，说出号怎样写。
   别处已经指了名（IPython 的句柄、路由的路径、命令行的 ``KERNEL``、对象命令所在的 kernel）时只核对：是同一台照常，不是就拒，原因是“``--kernel`` 写的是 X，
   ……是 Y：两处指的不是同一台”。MCP 门照它挑 kernel（见“MCP 门”）。
-* 语法只在 ``loommux/contract/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``；kernel 里的
-  ``loommux.in_kernel.header`` 化掉它；``cell``、``look`` 读 ``--wait``、``--silence``、``--watch``；命令行的 ``cell``、``look``、
+* 语法只在 ``loommux/contract/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``，``submit`` 还读两个预估；kernel 里的
+  ``loommux.in_kernel.header`` 化掉它；``cell``、``look`` 读 ``--done-within``、``--longest-quiet``、``--watch``；命令行的 ``cell``、``look``、
   ``wait`` 把自己收到的选项交给它（见“命令行”）。每个选项的说明也写在这里的解析器上，命令行的帮助读它。
-* 按读者收选项：``look`` 不认 ``--watch``，命令行的 ``wait`` 不认 ``--full-output``；写了就是语法不对。
+* 按读者收选项：``look`` 不认 ``--watch``，命令行的 ``wait`` 不认 ``--full-output``；写了就是语法不对。旧的 ``--wait``、``--silence``
+  也是语法不对，说出新的写法（``--done-within``、``--longest-quiet``）。
 * 原文连同格子头交给 kernel、进这一生的历史（``history`` 的 ``source``、``Out`` 对应的那一格的输入都带着它）；
   ``In[n]`` 里它是一个空行。
 
@@ -1139,9 +1148,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        - ``Out[3] · 0.8 s:``，下面是输出，回溯在其中；输出被换成提示语时 ``Out[3] · 0.8 s · ZeroDivisionError: division by zero:``
          （错误是 ``Cell.error``；中断时是 ``KeyboardInterrupt`` 或 ``CancelledError``）
      * - ``running``，因到点醒来
-       - ``Out[3] · 10.0 s · 还在跑 · 等满 10 s · 接着等用 wait:``，秒数是这次等待的 ``timeout``，下面是最后几行
+       - ``Out[3] · 10.0 s · 还在跑 · 等满 10 s · 接着等用 wait:``，秒数是这次等待的 ``done_within``，下面是最后几行
      * - ``running``，因静默醒来
-       - ``Out[3] · 47.3 s · 还在跑 · 35 s 没有新输出 · 接着等用 wait:``，秒数是这次等待的 ``silence``，下面是最后几行
+       - ``Out[3] · 47.3 s · 还在跑 · 35 s 没有新输出 · 接着等用 wait:``，秒数是这次等待的 ``longest_quiet``，下面是最后几行
      * - ``queued``
        - ``cell-7 · 排队，还没开始执行 · 接着等用 wait``；闹钟先响时同上，下一步之前加 ``等满 10 s`` 或 ``35 s 没有新输出``
      * - ``aborted``
@@ -1151,7 +1160,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
          kernel 在回收时写 ``kernel 被回收``，别的时候写 ``kernel 重启了``；还没开始就丢了时坐标写票号，不写耗时
 
   闹钟先响（醒来的原因是 ``timeout`` 或 ``quiet``）时，每一段还没着落的（排队或还在跑的一格、一眼与监视，``kernel 还在启动``、
-  ``kernel 还在重启`` 那一行）在状态之后加一项说是哪一个：``timeout`` 写 ``等满 <timeout> s``，``quiet`` 写 ``<silence> s 没有新输出``，
+  ``kernel 还在重启`` 那一行）在状态之后加一项说是哪一个：``timeout`` 写 ``等满 <done_within> s``，``quiet`` 写 ``<longest_quiet> s 没有新输出``，
   秒数照 ``:g`` 写（``10``、``0.5``）。醒来的原因是 ``reached``、``ended`` 时没有这一项；已经结束的段上也没有。
   `` · 接着等用 wait`` 只接在占着主壳、还没跑完的那一格上，不论是等到了还是闹钟先响，排在闹钟那一项之后；一眼没看完时没有这一项，
   监视也没有（:ref:`主壳还被占着：两处都说下一步`）。对象已经结束（醒来的原因是 ``ended``，kernel 被回收）时不写：那一格不会再跑完，
@@ -1310,10 +1319,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 三条路由的请求体是 JSON，字段与同名函数的参数一一对应：
 
-* ``cell``：``source``（必填）、``full_output``（默认 ``false``）、``watches``（名字的列表，默认空）、``timeout``、
-  ``silence``（秒，省略时取格子头，格子头也没说时各 10 秒）。
-* ``look``：``source``、``full_output``、``timeout``、``silence``。
-* ``wait``：``watches``（默认空：等主壳）、``timeout``、``silence``（省略时各 10 秒）。
+* ``cell``：``source``（必填）、``full_output``（默认 ``false``）、``watches``（名字的列表，默认空）、``done_within``、
+  ``longest_quiet``（秒，省略时取格子头，格子头也没说时各 10 秒）。
+* ``look``：``source``、``full_output``、``done_within``、``longest_quiet``。
+* ``wait``：``watches``（默认空：接着等，见“观察者的等”）、``done_within``、``longest_quiet``（省略时各 10 秒）。
 
 回答：
 
@@ -1371,9 +1380,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    loommux [--url URL] [--caller NAME] board {select,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] kernel KERNEL {submit,look,history,interrupt,set-description,restart,recycle,snapshot,watch} ...
-   loommux [--url URL] cell KERNEL [--source TEXT] [--kernel KERNEL] [--full-output] [--wait S] [--silence S] [--watch W]...
-   loommux [--url URL] look KERNEL [--source TEXT] [--kernel KERNEL] [--full-output] [--wait S] [--silence S]
-   loommux [--url URL] wait KERNEL [--kernel KERNEL] [--watch W]... [--wait S] [--silence S]
+   loommux [--url URL] cell KERNEL [--source TEXT] [--kernel KERNEL] [--full-output] [--done-within S] [--longest-quiet S] [--watch W]...
+   loommux [--url URL] look KERNEL [--source TEXT] [--kernel KERNEL] [--full-output] [--done-within S] [--longest-quiet S]
+   loommux [--url URL] wait KERNEL [--kernel KERNEL] [--watch W]... [--done-within S] [--longest-quiet S]
    loommux [--url URL] attend KERNEL
 
 * ``serve``：守护进程，参数与含义见“托管”；它不读 ``--url`` 与 ``--caller``。走到它时才导入 ``loommux.serving``，选项与
@@ -1448,13 +1457,13 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
 
        说的是一台 kernel 时（``申请了``、``设为默认``、``默认``），结果的 ``_meta`` 带 ``{"loommux/kernel": KERNEL}``；
        还没有默认、默认已经不在时没有 ``_meta``。只有一个文字块，没有 ``outputSchema`` 与 ``structuredContent``
-   * - ``cell(source, kernel=None, timeout=None, silence=None, full_output=False, watches=[])``、
-       ``look(source, kernel=None, timeout=None, silence=None, full_output=False)``
+   * - ``cell(source, kernel=None, done_within=None, longest_quiet=None, full_output=False, watches=[])``、
+       ``look(source, kernel=None, done_within=None, longest_quiet=None, full_output=False)``
      - 交给 ``kernel`` 指的那一台，没写时是格子头 ``--kernel`` 指的那一台，都不写时交给会话的默认；其余参数同 ``loommux.cell``、``look`` 的同名参数，
        也是 ``POST /kernels/{kernel}/cell``、``/look`` 的请求体，``source`` 第一行的格子头照样认。照它们交并等，交回醒来那一页，
        照 ``Wakeup.blocks()`` 的块交出：文字块是 ``TextContent``，图是 ``ImageContent``（``data`` 是 base64 原样，``mimeType``
        是挑中的那一种），按先后；没有图时只有一个文字块，与那两条路由交回的逐字相同
-   * - ``wait(kernel=None, watches=[], timeout=None, silence=None)``
+   * - ``wait(kernel=None, watches=[], done_within=None, longest_quiet=None)``
      - 照 ``POST /kernels/{kernel}/wait`` 接着等，参数同它的请求体，``kernel`` 不写时是会话的默认；交回醒来那一页，照块交出，同上
    * - ``interrupt(kernel=None)``
      - 按 kernel 对象的同名命令；交回 ``中断了 KERNEL 正在执行的那一格``

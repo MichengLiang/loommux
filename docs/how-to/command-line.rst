@@ -29,14 +29,14 @@
 .. code-block:: sh
 
    loommux cell 7 <<'EOF'
-   %%loommux --wait 260 --silence 35
+   %%loommux --done-within 260 --longest-quiet 35
    import time
    for epoch in range(3):
        time.sleep(60)
        print("epoch", epoch)
    EOF
 
-格子头的选项也可以写在命令行上：``loommux cell 7 --wait 260 --silence 35 <<'EOF' …``。同一个说法两处都写时
+格子头的选项也可以写在命令行上：``loommux cell 7 --done-within 260 --longest-quiet 35 <<'EOF' …``。同一个说法两处都写时
 以命令行上的为准（``--full-output`` 哪一处写了都算）。一行的代码用 ``--source``：
 ``loommux cell 7 --source 'print(1)'``。
 
@@ -49,7 +49,7 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 
 .. code-block:: sh
 
-   loommux wait 7 --wait 600 --silence 60   # 等主壳此刻的这一格
+   loommux wait 7 --done-within 600 --longest-quiet 60   # 等主壳此刻的这一格
 
 一格 ``display`` 的图在这一页上是它的占位符（``<Figure size 640x480 with 1 Axes>`` 这样的一行）：终端只读得到字。要看图，
 开 loommux 的页面，或经 MCP 门。
@@ -60,11 +60,11 @@ stdout 就是醒来那一页，与 IPython 里显示的 ``Wakeup`` 逐字相同�
 
 .. code-block:: sh
 
-   loommux cell 7 --watch test --wait 900 <<'EOF'
+   loommux cell 7 --watch test --done-within 900 <<'EOF'
    watches.start("test", run_tests());
    EOF
 
-   loommux wait 7 --watch test --wait 900    # 主壳空着时，这样接着等它
+   loommux wait 7 --watch test --done-within 900    # 主壳空着时，这样接着等它
 
 主壳没有被监视占住，等的期间照样可以交别的格子。反过来，一格在前台跑着时，这个 kernel 拒收别的格子（看一眼照样能看）：
 跑得久、跑的时候还要往这个 kernel 交别的，就登记成监视；不然前台跑就行，或者把别的事交给另一台 kernel。

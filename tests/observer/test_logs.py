@@ -24,16 +24,16 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
     async with idle_kernel() as build:
         # 夹具等它空闲的那一次 wait 也记了一行：只看这里起的请求。
         caplog.clear()
-        await loommux.cell(build, "%%loommux --wait 20 --silence 15\n1 + 1")
-        assert (await loommux.cell(build, "import time\ntime.sleep(3)", timeout=0.5)).reason == "timeout"
+        await loommux.cell(build, "%%loommux --done-within 20 --longest-quiet 15\n1 + 1")
+        assert (await loommux.cell(build, "import time\ntime.sleep(3)", done_within=0.5)).reason == "timeout"
         with pytest.raises(CommandUnavailableError):
             await loommux.cell(build, "2")
         await loommux.look(build, "3")
-        assert (await loommux.wait(build, timeout=10)).reason == "reached"
+        assert (await loommux.wait(build, done_within=10)).reason == "reached"
         with pytest.raises(header.HeaderError):
-            await loommux.cell(build, "%%loommux --wait abc\n1")
+            await loommux.cell(build, "%%loommux --done-within abc\n1")
         # 两处都说了的以参数为准，参数没说的取格子头：闹钟的有效值就在这一行里。
-        await loommux.cell(build, "%%loommux --wait 5 --silence 15 --watch theirs\n1", timeout=20, watches=("ours",))
+        await loommux.cell(build, "%%loommux --done-within 5 --longest-quiet 15 --watch theirs\n1", done_within=20, watches=("ours",))
         with pytest.raises(header.KernelMismatchError):
             await loommux.cell(build, "%%loommux --kernel 2\n1")
     seen = [(name, _without_seconds(fields)) for name, fields in requests(caplog)]
@@ -44,8 +44,8 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
             {
                 **on_build,
                 "lines": 2,
-                "timeout": 20.0,
-                "silence": 15.0,
+                "done_within": 20.0,
+                "longest_quiet": 15.0,
                 "watches": None,
                 "full_output": None,
                 "ticket": "cell-1",
@@ -57,8 +57,8 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
             {
                 **on_build,
                 "lines": 2,
-                "timeout": 0.5,
-                "silence": 10.0,
+                "done_within": 0.5,
+                "longest_quiet": 10.0,
                 "watches": None,
                 "full_output": None,
                 "ticket": "cell-2",
@@ -71,8 +71,8 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
             {
                 **on_build,
                 "lines": 1,
-                "timeout": 10.0,
-                "silence": 10.0,
+                "done_within": 10.0,
+                "longest_quiet": 10.0,
                 "watches": None,
                 "full_output": None,
                 "outcome": "refused",
@@ -82,17 +82,25 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
         ),
         (
             "look.request",
-            {**on_build, "lines": 1, "timeout": 10.0, "silence": 10.0, "full_output": None, "ticket": "look-1", "outcome": "reached"},
+            {
+                **on_build,
+                "lines": 1,
+                "done_within": 10.0,
+                "longest_quiet": 10.0,
+                "full_output": None,
+                "ticket": "look-1",
+                "outcome": "reached",
+            },
         ),
-        ("wait.request", {**on_build, "watches": None, "timeout": 10, "silence": 10, "outcome": "reached"}),
+        ("wait.request", {**on_build, "watches": None, "done_within": 10, "longest_quiet": 10, "outcome": "reached"}),
         ("cell.request", {**on_build, "lines": 2, "outcome": "refused", "reason": "header_syntax"}),
         (
             "cell.request",
             {
                 **on_build,
                 "lines": 2,
-                "timeout": 20,
-                "silence": 15.0,
+                "done_within": 20,
+                "longest_quiet": 15.0,
                 "watches": ["ours"],
                 "full_output": None,
                 "ticket": "cell-3",
@@ -104,8 +112,8 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
             {
                 **on_build,
                 "lines": 2,
-                "timeout": 10.0,
-                "silence": 10.0,
+                "done_within": 10.0,
+                "longest_quiet": 10.0,
                 "watches": None,
                 "full_output": None,
                 "outcome": "refused",

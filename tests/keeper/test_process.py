@@ -107,13 +107,13 @@ async def test_the_daemon_leaving_ends_whoever_waits_and_removes_its_directory(t
             async with loommux.daemon(runtime, nobody_stops) as keeper:
                 build = await client.get((await runtime.submit(keeper.create, "build", str(tmp_path))).value)
                 await becomes(build, loommux.is_idle)
-                said = await loommux.cell(build, "print(get_ipython().history_manager.hist_file)", timeout=30)
+                said = await loommux.cell(build, "print(get_ipython().history_manager.hist_file)", done_within=30)
                 history = anyio.Path(said.output.strip())
                 directory = history.parent.parent
                 assert await history.exists() and directory.name.startswith("loommux")
 
                 async def watch() -> None:
-                    woke.append(await loommux.wait(build, lambda state: False, timeout=60, silence=60))
+                    woke.append(await loommux.wait(build, lambda state: False, done_within=60, longest_quiet=60))
 
                 tasks.start_soon(watch)
                 await anyio.wait_all_tasks_blocked()

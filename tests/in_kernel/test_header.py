@@ -18,7 +18,7 @@ def test_the_kernel_dissolves_the_header_into_a_blank_line() -> None:
 
 def test_a_cell_magic_after_the_header_starts_the_cell() -> None:
     # %%bash 要在第一行才认得。
-    assert kernel_header.dissolve(["%%loommux --wait 60\n", "%%bash\n", "echo hi\n"]) == ["%%bash\n", "echo hi\n"]
+    assert kernel_header.dissolve(["%%loommux --done-within 60\n", "%%bash\n", "echo hi\n"]) == ["%%bash\n", "echo hi\n"]
 
 
 @pytest.mark.parametrize(
@@ -27,7 +27,7 @@ def test_a_cell_magic_after_the_header_starts_the_cell() -> None:
         ["print(1)\n"],
         [],
         ["%%loommux --wai 5\n", "print(1)\n"],  # 语法不对：留给同名的魔法报错
-        ["%%loommux\n", "%%loommux --wait 5\n", "print(1)\n"],  # 两行格子头
+        ["%%loommux\n", "%%loommux --done-within 5\n", "print(1)\n"],  # 两行格子头
         ["%%bash\n", "echo hi\n"],
     ],
 )

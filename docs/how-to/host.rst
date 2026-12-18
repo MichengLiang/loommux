@@ -43,7 +43,7 @@ Hypermorph 的检查器，``POST /kernels/{kernel}/cell``、``/look`` 与 ``/wai
    daemon = await bench.client.get("daemon")
    number = await daemon.create("跑 x 的测试", cwd="/home/t103o/workbench/projects/x")   # 交回守护者发的号，比如 "1"
    build = await bench.client.get(number)      # 号就是身份
-   await loommux.wait(build, loommux.is_idle, timeout=30)
+   await loommux.wait(build, loommux.is_idle, done_within=30)
 
 ``create`` 立即返回发出的号，kernel 这时在启动中；等到空闲再交格子。号按申请的先后发，回收了的不再发；第一个参数是这台
 kernel 在做什么，一行，写在它的 ``description`` 上，不参与寻址。进程起不来时 kernel 变成“没能启动”，原因在它的 ``error`` 里。

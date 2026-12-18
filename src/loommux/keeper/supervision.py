@@ -22,6 +22,7 @@ from hypermorph import CommandUnavailableError, ObjectGroup, ObjectLife, ObjectN
 from loommux.contract import logs
 from loommux.contract.events import Event
 from loommux.contract.names import parent_of
+from loommux.contract.sideband import Expectation
 from loommux.contract.translator import Translator
 from loommux.keeper.kernel import Kernel
 from loommux.keeper.process import KernelProcess
@@ -33,14 +34,18 @@ from loommux.platforms.keeper import native
 _log = logging.getLogger(__name__)
 
 
+# 一个槽位里监督要看的：票号、状态、代码与交它的人说的预估。
+type _Slot = tuple[str, CellStatus, str, Expectation | None]
+
+
 @dataclass(frozen=True)
 class _Plan:
     """监督看的那几项：第几次拉起、进程的状态，以及最近一格、最近一眼各自的票号、状态与代码。"""
 
     launch: int
     status: KernelStatus
-    cell: tuple[str, CellStatus, str] | None
-    glance: tuple[str, CellStatus, str] | None
+    cell: _Slot | None
+    glance: _Slot | None
 
 
 async def spot(
@@ -132,18 +137,18 @@ async def _follow_parent(runtime: Runtime, kernel: Kernel, identity: str) -> Non
 
 
 def _plan(state: Mapping[str, Any]) -> _Plan:
-    def slot(cell: Mapping[str, Any] | None) -> tuple[str, CellStatus, str] | None:
-        return None if cell is None else (cell["ticket"], cell["status"], cell["source"])
+    def slot(cell: Mapping[str, Any] | None) -> _Slot | None:
+        return None if cell is None else (cell["ticket"], cell["status"], cell["source"], cell.get("expectation"))
 
     return _Plan(state["launch"], state["status"], slot(state["cell"]), slot(state["glance"]))
 
 
-def _unsent(slot: tuple[str, CellStatus, str] | None, sent: str | None) -> tuple[str, str] | None:
-    """一个槽位里排着、还没发出去的那一格或一眼：（票号，代码）。"""
+def _unsent(slot: _Slot | None, sent: str | None) -> tuple[str, str, Expectation | None] | None:
+    """一个槽位里排着、还没发出去的那一格或一眼：（票号，代码，交它的人说的预估）。"""
 
     if slot is None or slot[1] != "queued" or slot[0] == sent:
         return None
-    return slot[0], slot[2]
+    return slot[0], slot[2], slot[3]
 
 
 async def _tend(
@@ -235,10 +240,10 @@ class _Tending:
             return
         # 父消息号在下一个 await 之前交给读者：读者在这之前读不到这一格、这一眼的回音。
         if plan.status == "busy" and (cell := _unsent(plan.cell, self._sent)) is not None:
-            self._sent, source = cell
-            self._listening.translator.expect(self._process.execute(source), self._sent)
+            self._sent, source, expectation = cell
+            self._listening.translator.expect(self._process.execute(source, expectation), self._sent)
         if plan.status in ("idle", "busy") and (glance := _unsent(plan.glance, self._looked)) is not None:
-            self._looked, source = glance
+            self._looked, source, _ = glance
             self._listening.translator.expect(self._process.look(source), self._looked)
 
     async def _relaunch(self, launch: int, tasks: TaskGroup) -> None:

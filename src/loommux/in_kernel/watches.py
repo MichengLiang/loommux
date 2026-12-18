@@ -6,7 +6,7 @@
     watches.start("pipeline", pipeline.run())        # 活儿本身可以是监视
     watches.start("ready", pipeline.ready.wait())    # 一个条件也可以是监视
     watches.start("test", run_tests(), full_output=True)   # 醒来那一页整段交付它的输出
-    watches.start("check", run_check(), remind=90)   # 此刻不等，九十秒以后再看
+    watches.start("check", run_check(), background=True, done_within=95)   # 此刻不等，预计 95 秒后有结果（上次 88 秒）
     watches.start("web", dev_server(), service=True) # 不会自己结束的服务
     watches["ready"].cancel()
 
@@ -25,7 +25,7 @@ import threading
 import traceback
 import uuid
 from collections.abc import Awaitable, Iterator
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
 import anyio
 from IPython.display import display
@@ -81,20 +81,27 @@ class Watch:
         # selector 上没人叫醒，要等它因为别的事醒来（loommux#010）；call_soon_threadsafe 排进去并叫醒它。
         self._loop.call_soon_threadsafe(self._scope.cancel)
 
-    def remind(self, seconds: float) -> None:
-        """约好再过 ``seconds`` 秒看它：在那之前它不亮 ⏰；到点还在跑，每一页都亮，直到再约、取消或它结束。
+    def background(self, done_within: float) -> None:
+        """此刻不等它，预计再过 ``done_within`` 秒有结果：在那之前它不亮 ⏰；过了还在跑，每一页都亮，直到再约、取消或它结束。
 
-        普通的监视约过以后不再拖住任何格子。``0`` 是“现在就该拍板”。格子与看一眼里都可以调用。
+        ``done_within`` 是你对它还要多久的预估，照它上一次的耗时写（:ref:`预估写成对工作的断言`）。普通的监视约过以后不再拖住
+        任何格子。``0`` 是“现在就该拍板”。格子与看一眼里都可以调用。
 
-        :raises ValueError: 它是服务（服务不需要约）、已经结束，或 ``seconds`` 不是零或正的有限秒数。
+        :raises ValueError: 它是服务（服务不需要约）、已经结束，或 ``done_within`` 不是零或正的有限秒数。
         """
-        seconds = _seconds(seconds)
+        seconds = _seconds(done_within)
         if self.service:
             raise ValueError(f"监视 {self.name!r} 是服务：服务不会成为待处理，不需要约")
         if self.status != "running":
             raise ValueError(f"监视 {self.name!r} 已经结束（{self.status}），不需要再约")
         # 发在调用者的父消息头下：读者凭它认出是哪一格改的约，那一格的那一页上不亮；从看一眼里发的对不上格子。
+        # 旁路消息与守护者那里仍叫约定（remind）：那是安灯自己的词，对外的写法是 background（:ref:`约定与安灯：活过了等待的监视`）。
         sideband.send({"event": "remind", "name": self.name, "seconds": seconds})
+
+    def remind(self, *_: object, **__: object) -> NoReturn:
+        """旧的名字：改成了 :meth:`background`。写了就拒，说出新的写法（:ref:`预估写成对工作的断言`）。"""
+
+        raise TypeError("Watch.remind() 改名 Watch.background(done_within)：预计再过多少秒有结果，照上一次的耗时写")
 
     async def output(self) -> str:
         """这个监视看得见的全部输出（打印的、展示的与不为 None 的返回值），一个字符串；与 ``Out[n]`` 同一条规则：图处是它的占位符。
@@ -116,6 +123,30 @@ class Watch:
         return f"<Watch {self.name!r} {self.status}>"
 
 
+def _appointment(background: object, done_within: float | None, service: bool, renamed: dict[str, object]) -> float | None:
+    """登记时说的“此刻不等”与预估，换成约好的秒数；此刻就等的为 None（:ref:`预估写成对工作的断言`）。
+
+    ``background`` 是决定，``done_within`` 是预估，两样分开写：原来的 ``remind=秒`` 把两样揉在一个数里。"""
+
+    if "remind" in renamed:
+        raise TypeError("remind= 改名：写 background=True, done_within=秒（预计多少秒以后有结果，照上一次的耗时写）")
+    if renamed:
+        raise TypeError(f"start() 不认这些参数：{'、'.join(renamed)}")
+    if not isinstance(background, bool):
+        raise TypeError(
+            f"background 是“此刻不等”这个决定，写 True；预计多久有结果写在 done_within 上，如 background=True, done_within={background!r}"
+        )
+    if background and service:
+        raise ValueError("background 与 service 只给一个：服务不会自己结束，不约时间")
+    if not background:
+        if done_within is not None:
+            raise ValueError("只写了 done_within：此刻就等的监视由登记它的那一格等，预估写在那一格上；此刻不等写 background=True")
+        return None
+    if done_within is None:
+        raise ValueError("background=True 要写 done_within：预计多少秒以后有结果，到那时还在跑才亮 ⏰；照上一次的耗时写")
+    return _seconds(done_within)
+
+
 def _seconds(value: object) -> float:
     """约的秒数：零或正的有限实数。"""
 
@@ -133,13 +164,13 @@ class Watches:
 
         watches.start("train", train());            # 登记并启动，立即返回；末尾的分号让这一格不显示交回的 Watch
         watches.start("eval", evaluate(), full_output=True);   # 等它的人醒来时，那一页整段交付它的输出
-        watches.start("sync", sync_loop(), remind=90);   # 此刻不等：登记它的那一格照常回来，九十秒以后再看
+        watches.start("sync", sync_loop(), background=True, done_within=95);   # 此刻不等：预计 95 秒后有结果（上次 88 秒）
         watches.start("feed", listen(), service=True);    # 服务：不会自己结束
         watches                                     # 各监视的名字与状态
         test = watches.start("test", run_tests());  # 留着交回的 Watch：结束过了一格，它从 watches 里退场，句柄照旧在
         test.status, test.result
         print(await watches["test"].output())       # 它看得见的全部输出；醒来那一页省略了它时这样读
-        watches["train"].remind(300)                # 再约：五分钟以后再看
+        watches["train"].background(290)           # 再约：预计还要 290 秒
         watches["test"].cancel()                    # 取消；前台忙着时在看一眼里写
 
     等它：登记它的那一格就在等它，跑完就回来，闹钟先响就带着最后几行回来；之后 ``wait`` 点名 ``test`` 接着等，它结束就醒，
@@ -147,8 +178,9 @@ class Watches:
     它单独一段；返回值也在交回的 Watch 上（``test.result``）。
 
     活过了等待的监视有人提醒。普通的监视，登记它的那一格回来时它还在跑，从下一页起它是待处理：每一页末尾的信封里亮着
-    ``⏰``，带着它的最后几行，直到你 ``wait`` 点名它、``remind`` 再约，或取消它。登记时写 ``remind=秒`` 是说此刻不等：
-    登记它的那一格不等它，到点还在跑才亮。``service=True`` 是不会自己结束的服务：不亮 ⏰，每 20 格提一句它还开着。
+    ``⏰``，带着它的最后几行，直到你 ``wait`` 等它、``background`` 再约，或取消它。登记时写 ``background=True`` 是说此刻不等，
+    和它一起写的 ``done_within`` 是预计多久有结果：登记它的那一格不等它，过了预计的时间还在跑才亮。``service=True`` 是不会自己
+    结束的服务：不亮 ⏰，每 20 格提一句它还开着。
     没人等到的结局，在它结束以后的那一页上以 ``📬`` 送一次；被取消的不送。
 
     结束的监视归它结束时正在跑的那一格，没有格子在跑时结束的归下一格；那一格过去、再交进来一格时，它从 ``watches`` 退场，
@@ -159,14 +191,14 @@ class Watches:
     不论在前台的格子里还是在监视里，都会占住事件循环，所有监视随之停住，取消也要等它让出来。
 
     监视放的是 Python 里的活：一个协程、一个“等它就绪”的条件、另一台 kernel 的一格。外部命令（测试、构建、训练、开发服务器）
-    交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=300)`` 起一个作业，它自己登记成
+    交给 shellwork（教程在 ``projects/shellwork/IPYTHON.md``）：``shellwork.run("uv run pytest -q", background=True, done_within=95)`` 起一个作业，它自己登记成
     以作业号为名的监视（``%3``），约好的时刻、⏰ 与 📬 照样有。这个监视只跟着作业：取消它只是不跟了，作业照常跑；停作业是
     ``shellwork.jobs["%3"].cancel()``，整组一起收。
 
     协程里起的作业归这个协程收：``await job`` 只是在等它，监视被取消时作业不跟着停::
 
         async def 流水线():
-            job = spawn(["uv", "run", "pytest", "-q"], wait=0)
+            job = shellwork.run(["uv", "run", "pytest", "-q"], done_within=0)
             try:
                 await job
             finally:
@@ -193,8 +225,10 @@ class Watches:
         awaitable: Awaitable[Any],
         *,
         full_output: bool = False,
-        remind: float | None = None,
+        background: bool = False,
+        done_within: float | None = None,
         service: bool = False,
+        **renamed: object,
     ) -> Watch:
         """登记并启动一个监视，立即返回。在主壳的格子里调用。
 
@@ -203,12 +237,14 @@ class Watches:
         ``full_output`` 是这个监视的约定：等它的人醒来时，那一页整段交付它的输出，不受 8,192 token 的上限。一个监视可能
         有几个人在等，怎样交付跟着产出它的这一方。
 
-        ``remind`` 说此刻不等、约好再过多少秒看它：登记它的那一格不等它，到点还在跑就每一页亮 ⏰。``service`` 说它是不会
-        自己结束的服务：登记它的那一格不等它，它不亮 ⏰。两样都不写，就是此刻等它：登记它的那一格等它，那一格回来时它还在跑，
-        从下一页起亮 ⏰。
+        ``background=True`` 说此刻不等，是一个决定；和它一起写的 ``done_within`` 是预计多少秒以后有结果，照上一次的耗时写：
+        登记它的那一格不等它，过了那时还在跑就每一页亮 ⏰。``service`` 说它是不会自己结束的服务：登记它的那一格不等它，它不亮 ⏰。
+        都不写，就是此刻等它：登记它的那一格等它，预估写在那一格上；那一格回来时它还在跑，从下一页起亮 ⏰。
 
         :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
-        :raises ValueError: 这个名字下的监视还在运行；``remind`` 与 ``service`` 同时给了；``remind`` 不是零或正的有限秒数。
+        :raises ValueError: 这个名字下的监视还在运行；``background`` 与 ``service`` 同时给了；``background=True`` 没写 ``done_within``，
+            或只写了 ``done_within`` 没写 ``background``；``done_within`` 不是零或正的有限秒数。
+        :raises TypeError: ``background`` 写成了秒数，或写了旧名字 ``remind``；消息说出新的写法。
         """
         # 看一眼在子壳的线程里跑，那里有自己的事件循环。第一次登记若落在那里，根任务就挂到子壳的循环上，此后主壳登记的
         # 监视都没有地方跑（loommux#020）；所以在做任何事之前拒绝。
@@ -217,11 +253,8 @@ class Watches:
                 awaitable.close()  # 不会再有人等它；不关掉，解释器会报"协程从未被等待"
             raise RuntimeError("监视只能在主壳的格子里登记：看一眼在子壳的线程里跑，在这里登记的监视没有地方跑")
         try:
-            if remind is not None:
-                if service:
-                    raise ValueError("remind 与 service 只给一个：服务不会成为待处理，不需要约")
-                remind = _seconds(remind)
-        except ValueError:
+            remind = _appointment(background, done_within, service, renamed)
+        except (ValueError, TypeError):
             if inspect.iscoroutine(awaitable):
                 awaitable.close()
             raise

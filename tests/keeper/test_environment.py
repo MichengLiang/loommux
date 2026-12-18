@@ -42,12 +42,12 @@ async def test_each_life_is_told_its_number_and_the_daemon_address(daemon: Daemo
     async with daemon(url=url) as hosted:
         assert (await hosted.runtime.snapshot("daemon"))["url"] == url
         build = await hosted.kernel()
-        assert (await loommux.cell(build, READ, timeout=30)).output == f"1 {url}\n"
+        assert (await loommux.cell(build, READ, done_within=30)).output == f"1 {url}\n"
 
         # 重启是新的一生，同样拿到这两样。
         await build.restart()
         await becomes(build, loommux.is_idle)
-        assert (await loommux.cell(build, READ, timeout=30)).output == f"1 {url}\n"
+        assert (await loommux.cell(build, READ, done_within=30)).output == f"1 {url}\n"
 
 
 async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(
@@ -58,7 +58,7 @@ async def test_without_an_address_an_inherited_one_does_not_reach_the_kernel(
     async with daemon() as hosted:
         assert (await hosted.runtime.snapshot("daemon"))["url"] is None
         build = await hosted.kernel()
-        assert (await loommux.cell(build, READ, timeout=30)).output == "1 None\n"
+        assert (await loommux.cell(build, READ, done_within=30)).output == "1 None\n"
 
 
 async def test_children_get_the_daemons_colors_and_no_pager(monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory) -> None:
@@ -66,17 +66,17 @@ async def test_children_get_the_daemons_colors_and_no_pager(monkeypatch: pytest.
     _plain_host(monkeypatch)
     async with daemon() as hosted:
         build = await hosted.kernel()
-        seen = json.loads((await loommux.cell(build, READ_COLORS, timeout=30)).output)
+        seen = json.loads((await loommux.cell(build, READ_COLORS, done_within=30)).output)
         assert seen == dict.fromkeys(_COLORS) | {"TERM": "xterm-256color", "PAGER": "cat", "GIT_PAGER": "cat"}
-        assert (await loommux.cell(build, PIPED_TRACEBACK, timeout=30)).output == "False\n"
+        assert (await loommux.cell(build, PIPED_TRACEBACK, done_within=30)).output == "False\n"
         # 不赋值的 !cmd 跑在 pty 里：程序看见终端，自己上色，检查器照样画得出来。
-        in_pty = await loommux.cell(build, "import sys\n!{sys.executable} -c '1/0'", timeout=30)
+        in_pty = await loommux.cell(build, "import sys\n!{sys.executable} -c '1/0'", done_within=30)
         assert "\x1b[" in in_pty.output and "ZeroDivisionError" in in_pty.output, in_pty
 
         # 重启是新的一生，ipykernel 又写一遍，同样改回。
         await build.restart()
         await becomes(build, loommux.is_idle)
-        assert json.loads((await loommux.cell(build, READ_COLORS, timeout=30)).output) == seen
+        assert json.loads((await loommux.cell(build, READ_COLORS, done_within=30)).output) == seen
 
 
 async def test_colors_said_by_the_host_or_a_startup_file_stand(
@@ -89,7 +89,7 @@ async def test_colors_said_by_the_host_or_a_startup_file_stand(
     startup.write_text("import os\nos.environ['FORCE_COLOR'] = '1'\n")
     async with daemon(startup=[startup]) as hosted:
         build = await hosted.kernel()
-        seen = json.loads((await loommux.cell(build, READ_COLORS, timeout=30)).output)
+        seen = json.loads((await loommux.cell(build, READ_COLORS, done_within=30)).output)
         assert (seen["CLICOLOR_FORCE"], seen["FORCE_COLOR"], seen["CLICOLOR"]) == ("1", "1", None)
 
 
@@ -109,7 +109,7 @@ async def test_where_a_kernel_stands_and_that_it_prints_unbuffered(
             handle = await hosted.client.get(identity)
             await becomes(handle, loommux.is_idle)
             assert (await handle.snapshot())["cwd"] == str(expected)
-            woke = await loommux.cell(handle, "import os; print(os.getcwd(), os.environ.get('PYTHONUNBUFFERED'))", timeout=30)
+            woke = await loommux.cell(handle, "import os; print(os.getcwd(), os.environ.get('PYTHONUNBUFFERED'))", done_within=30)
             assert woke.output == f"{expected} 1\n"
 
 
@@ -127,7 +127,7 @@ async def test_each_life_knows_its_versions_and_where_it_stands_now(tmp_path: Pa
 
         await ran(build, f"%cd {tmp_path / 'a'}")
         assert (await build.snapshot())["cwd"] == str(tmp_path / "a")
-        await loommux.look(build, f"import os; os.chdir({str(tmp_path / 'b')!r})", timeout=30)
+        await loommux.look(build, f"import os; os.chdir({str(tmp_path / 'b')!r})", done_within=30)
         state = await build.snapshot()
         assert (state["cwd"], state["start_dir"]) == (str(tmp_path / "b"), str(tmp_path))
 

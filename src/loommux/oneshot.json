@@ -92,7 +92,7 @@
     "commands": [
       {
         "cli": "submit",
-        "help": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。\n上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收；等待的说法是观察者的，这里不读。\n\n交回：这一格的票号，例如 ``cell-3``。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n这条命令只改动 cell、output、notices、mailbox、watches、status、touched。",
+        "help": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。\n上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收。等谁是观察者的事，这里不读；两个预估没交来时取格子头的。\n\n交回：这一格的票号，例如 ``cell-3``。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。\n\n这条命令只改动 cell、output、notices、mailbox、watches、status、touched。",
         "name": "submit",
         "parameters": [
           {
@@ -109,6 +109,22 @@
             "mode": "boolean",
             "name": "full_output",
             "option": "--full-output",
+            "required": false
+          },
+          {
+            "help": "预计多久做完：交它的人预计它多少秒之内做完；与 ``longest_quiet`` 一起在发这一格时写进 execute_request 的 metadata，\nkernel 里在前台等命令的代码没写自己等多久时跟着它。守护者只转交，不在里面等。0 < done_within；可以是 None",
+            "kind": "positional_or_keyword",
+            "mode": "number",
+            "name": "done_within",
+            "option": "--done-within",
+            "required": false
+          },
+          {
+            "help": "最长安静多久：健康地跑着时两次输出之间最长安静多少秒。两样只说了一样时，另一样取 10 秒。0 < longest_quiet；可以是 None",
+            "kind": "positional_or_keyword",
+            "mode": "number",
+            "name": "longest_quiet",
+            "option": "--longest-quiet",
             "required": false
           }
         ]
@@ -238,7 +254,7 @@
       },
       {
         "cli": "interrupt",
-        "help": "中断正在执行的格子。\n\n像终端里的 Ctrl+C，只到前台：信号只发给 kernel 进程，不发给它的进程组。这一格以 ``KeyboardInterrupt`` 结束（异步的格子是\n一次取消，``CancelledError``）；监视、看一眼与子进程都收不到这个信号。子进程停不停，看起它的一方：\n\n* ``subprocess.run`` 接到中断时 kill 掉子进程（SIGKILL，不给它收尾），``!cmd`` 也自己收；\n* ``subprocess.Popen`` 起、留在变量里的照常跑，停它用 ``p.terminate()``；\n* ``%%bash`` 退出时，它起的进程留下接着跑；``await anyio.run_process(...)`` 要等子进程自己结束。\n\n外部命令交给 shellwork（开机就在，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的\n进程组里，这个信号碰不到它。作业号写在它的结局行里，``shellwork.jobs`` 一行一个作业，``shellwork.jobs[-1]`` 是最近起的那个。\n\n* 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``shellwork.jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，\n  三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。\n* 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。\n  ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs[\"%3\"]`` 找回。想中断以后名字还在，先放到后台再等：\n  ``test = shellwork.run(\"uv run pytest -q\", background=300)``，下一格 ``test.wait(秒)``。\n* 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs[\"%3\"].cancel()``。\n\nPython 里的协程登记成监视，停它是 ``watches[\"名字\"].cancel()``，前台正忙时在看一眼里写。\n\n这一生起的一切，``Popen`` 起的服务、shellwork 的作业、留下的孤儿进程，都在这一生里：``restart``、``recycle`` 时一起收掉。\n\n看一眼在子壳里跑，中断打不断它；卡住的一眼只能 ``restart``。\n\n这条命令只改动 touched。",
+        "help": "中断正在执行的格子。\n\n像终端里的 Ctrl+C，只到前台：信号只发给 kernel 进程，不发给它的进程组。这一格以 ``KeyboardInterrupt`` 结束（异步的格子是\n一次取消，``CancelledError``）；监视、看一眼与子进程都收不到这个信号。子进程停不停，看起它的一方：\n\n* ``subprocess.run`` 接到中断时 kill 掉子进程（SIGKILL，不给它收尾），``!cmd`` 也自己收；\n* ``subprocess.Popen`` 起、留在变量里的照常跑，停它用 ``p.terminate()``；\n* ``%%bash`` 退出时，它起的进程留下接着跑；``await anyio.run_process(...)`` 要等子进程自己结束。\n\n外部命令交给 shellwork（开机就在，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的\n进程组里，这个信号碰不到它。作业号写在它的结局行里，``shellwork.jobs`` 一行一个作业，``shellwork.jobs[-1]`` 是最近起的那个。\n\n* 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``shellwork.jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，\n  三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。\n* 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。\n  ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs[\"%3\"]`` 找回。想中断以后名字还在，先放到后台再等：\n  ``test = shellwork.run(\"uv run pytest -q\", background=True, done_within=95)``，下一格 ``test.wait(秒)``。\n* 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs[\"%3\"].cancel()``。\n\nPython 里的协程登记成监视，停它是 ``watches[\"名字\"].cancel()``，前台正忙时在看一眼里写。\n\n这一生起的一切，``Popen`` 起的服务、shellwork 的作业、留下的孤儿进程，都在这一生里：``restart``、``recycle`` 时一起收掉。\n\n看一眼在子壳里跑，中断打不断它；卡住的一眼只能 ``restart``。\n\n这条命令只改动 touched。",
         "name": "interrupt",
         "parameters": []
       },
@@ -294,7 +310,7 @@
         ]
       }
     ],
-    "contract": "f92f68c4d6d216ec956f6996fade19370acf1a293123843c962a239e30fc543a",
+    "contract": "73c11fe3eee4f85514ab57694b0a601f7ea90193a77b65a327cb596a599c8999",
     "help": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、寄信、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。"
   },
   "Presence": {

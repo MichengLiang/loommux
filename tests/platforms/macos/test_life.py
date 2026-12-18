@@ -62,7 +62,7 @@ class Daemon:
         """申请一个 kernel、等它空闲，交回守护者发的号。"""
 
         name = json.loads(self.run("daemon", "create", "--description", description))["value"]
-        assert self.run("wait", name, "--wait", "45", "--silence", "45") == "kernel 空闲，这一生还没交过格子\n"
+        assert self.run("wait", name, "--done-within", "45", "--longest-quiet", "45") == "kernel 空闲，这一生还没交过格子\n"
         return name
 
     def state(self, name: str) -> dict:
@@ -71,7 +71,7 @@ class Daemon:
     def cell(self, name: str, source: str) -> list[str]:
         """交一格、等它结束，交回输出的行（醒来那一页的第一行是元信息）。"""
 
-        return self.run("cell", name, "--wait", "45", "--silence", "45", stdin=source).splitlines()[1:]
+        return self.run("cell", name, "--done-within", "45", "--longest-quiet", "45", stdin=source).splitlines()[1:]
 
     def spawn(self, name: str, marks: tuple[str, str]) -> None:
         """在 kernel 里派生两个带记号的 sleep：一个在进程组里，一个用新会话逃出进程组。"""
@@ -128,7 +128,7 @@ def test_an_interrupt_stops_the_foreground_cell_and_nothing_else(daemon: Daemon)
         daemon.run("kernel", interrupted, "submit", "--source", "import time\ntime.sleep(40)\n")
         until(lambda: daemon.state(interrupted)["cell"]["status"] == "running")
         daemon.run("kernel", interrupted, "interrupt")
-        page = daemon.run("wait", interrupted, "--wait", "30", "--silence", "30")
+        page = daemon.run("wait", interrupted, "--done-within", "30", "--longest-quiet", "30")
         assert "KeyboardInterrupt" in page, page
         # 中断只发给 kernel 这一个进程：它派生的进程照常活着。
         assert len(marked(marks)) == 2
@@ -144,7 +144,7 @@ def test_a_restart_takes_the_old_life_with_it(daemon: Daemon) -> None:
     try:
         daemon.spawn(restarted, marks)
         daemon.run("kernel", restarted, "restart")
-        assert daemon.run("wait", restarted, "--wait", "45", "--silence", "45") == "kernel 空闲，这一生还没交过格子\n"
+        assert daemon.run("wait", restarted, "--done-within", "45", "--longest-quiet", "45") == "kernel 空闲，这一生还没交过格子\n"
         assert daemon.state(restarted)["pid"] != old
         until(lambda: not marked(marks) and not psutil.pid_exists(old))
     finally:

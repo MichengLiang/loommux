@@ -15,6 +15,17 @@ NOTICE_MIME = "application/vnd.workbench.notice"
 # 谁的父消息头下；不附 text/plain，哪一种前端都画不出字。shellwork 等命令、loommux 的观察者等别的 kernel，都照它说。
 ACTIVITY_MIME = "application/vnd.workbench.activity"
 
+# 第三条约定往里说，家也在同一篇：守护者交格子时，把交它的人对这件工作的两个预估放进 execute_request 的 metadata，这是键；
+# 秒数从这条消息头的 date 算起。shellwork 的前台等待没写自己等多久时跟着它（:ref:`期限往里说一层`）。
+EXPECTATION_KEY = "application/vnd.workbench.expectation"
+
+
+class Expectation(TypedDict):
+    """交格子的人对这件工作的预估（``metadata[EXPECTATION_KEY]``），秒（:ref:`预估写成对工作的断言`）。"""
+
+    done_within: float
+    longest_quiet: float
+
 
 class NoticeFields(TypedDict, total=False):
     """约定的 metadata（``metadata[NOTICE_MIME]``），每一样都可以省略。"""

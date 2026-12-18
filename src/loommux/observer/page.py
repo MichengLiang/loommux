@@ -78,9 +78,11 @@ class Wakeup:
     watches: tuple[str, ...] = ()
     # watches 是不点名的 wait 替读的人挑的（:ref:`接着等：不点名的 wait`）：这一页再写一行还在跑、这一次没等的，被排除的不是悄悄丢掉的。
     picked: bool = False
-    # 这次等待的两个闹钟（秒，生效值）：闹钟先响时那一页说是哪一个，“等满 10 s”或“35 s 没有新输出”。
-    timeout: float | None = None
-    silence: float | None = None
+    # 这次等待的两个预估（秒，生效值）：闹钟先响时那一页说是哪一个，“等满 10 s”或“35 s 没有新输出”。
+    done_within: float | None = None
+    longest_quiet: float | None = None
+    # 写的人说了哪几个（"done_within"、"longest_quiet"）：写了的才是预估，没写的是默认的 10 秒（:ref:`预估写成对工作的断言`）。
+    written: frozenset[str] = frozenset()
     at: datetime | None = None
     # 画页时换成提示语就告诉它，缺省记日志；不是醒来、只是把一页重新画给人看的（redrawn），换成自己的。
     omitting: Omitting = field(default=_log_omitted, compare=False)
@@ -384,10 +386,10 @@ class Wakeup:
 
         秒数是这一次等待的那个闹钟，读的人下一步要调的就是它；“还在跑”与耗时都说不出这一次为什么回来。"""
 
-        if self.reason == "timeout" and self.timeout is not None:
-            return [f"等满 {self.timeout:g} s"]
-        if self.reason == "quiet" and self.silence is not None:
-            return [f"{self.silence:g} s 没有新输出"]
+        if self.reason == "timeout" and self.done_within is not None:
+            return [f"等满 {self.done_within:g} s"]
+        if self.reason == "quiet" and self.longest_quiet is not None:
+            return [f"{self.longest_quiet:g} s 没有新输出"]
         return []
 
     def _why_lost(self) -> str:

@@ -35,7 +35,7 @@ async def test_the_header_full_output_is_read_on_submit_and_look_and_the_source_
     # 格子头是参数的另一种写法：--full-output 哪一处说了都算；原文连同格子头交给 kernel，在那里化掉。
     async with puppet_kernel() as puppet:
         handle = puppet.handle
-        source = "%%loommux --full-output --wait 900\nprint(1)"
+        source = "%%loommux --full-output --done-within 900\nprint(1)"
         ticket = str(await handle.submit(source))
         await handle.look("%%loommux --full-output\nprogress")
         now = await state(handle)

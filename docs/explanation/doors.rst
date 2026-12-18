@@ -96,7 +96,7 @@
    loommux [--url URL] board watch --timeout 60
    loommux [--url URL] cell 7 [--source TEXT] [格子头的选项]      # 不给 --source 时读 stdin
    loommux [--url URL] look 7 --source 'progress'
-   loommux [--url URL] wait 7 [--watch NAME]... [--wait SECONDS] [--silence SECONDS]
+   loommux [--url URL] wait 7 [--watch NAME]... [--done-within SECONDS] [--longest-quiet SECONDS]
 
 **等就是一次工具调用不返回。**站在 Agent 那一侧：命令行这个进程挂在一个请求上，门里那位观察者替它等，守护者与 kernel
 照常跑；几个 Agent 同时等，就是几个这样的请求各自挂着。等到了，那一页交回、打出来，进程退出。两个闹钟默认各 10 秒，所以命令总会回来，早于
@@ -171,7 +171,7 @@ IPython，加载 ``o200k_base`` 词表，建一个 HTTPX 客户端，一次约 0
 换行写成 ``\n``；``run_application`` 交出值以后等停止请求，适合“进入一个应用、等它说走”，不是一次等待。路由交回的也是
 纯文字。
 
-**在命令行的树上为 ``cell``、``look``、``wait`` 另外声明 ``--wait``、``--silence`` 这些选项。**一个语法两份，迟早对不上，格子头的
+**在命令行的树上为 ``cell``、``look``、``wait`` 另外声明 ``--done-within``、``--longest-quiet`` 这些选项。**一个语法两份，迟早对不上，格子头的
 规矩（不缩写、不收位置参数）也得再写一遍。
 
 **看帮助时导入 ``loommux.observer.waiting`` 取 docstring，或用 AST 现读源码。**导入它要装起整套观察者，看一次帮助付一次全价；
@@ -183,7 +183,7 @@ AST 现读要随包带源码、每次解析。docstring 只在源码改动时变
 改写 ``loommux serve``，旧写法一次改掉，不留兼容。
 
 **命令行的 ``KERNEL`` 可省，号取自格子头的 ``--kernel``。**可省的位置参数在 ``parse_known_args`` 下会把选项的值吞成位置参数
-（实测：``cell --wait 5`` 得到 ``5``，``cell --kernel a/b --wait 5`` 得到 ``a/b``）；号写成数以后更糟，吞进来的 ``5`` 本身就是
+（实测：``cell --done-within 5`` 得到 ``5``，``cell --kernel a/b --done-within 5`` 得到 ``a/b``）；号写成数以后更糟，吞进来的 ``5`` 本身就是
 一个合法的号，格子会悄悄交给 5 号。从源码里读格子头还要 IPython 的输入清理，命令行的入口只导入标准库。命令行每次把话说全，
 ``KERNEL`` 照旧必写，源码里的 ``--kernel`` 由门核对。
 

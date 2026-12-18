@@ -9,11 +9,12 @@
 
 from __future__ import annotations
 
+import functools
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
@@ -46,16 +47,35 @@ _WRITTEN_SECONDS = 2.0
 
 _log = logging.getLogger(__name__)
 
+# 旧的名字说的是观察的一方能忍多久，召唤“宽一点”的先验，改成对工作的预估（:ref:`预估写成对工作的断言`）。不兼容：写了就拒，说出新的写法。
+_RENAMED = {
+    "timeout": "timeout= 改名 done_within=：预计多少秒之内做完，照上一次的耗时写",
+    "silence": "silence= 改名 longest_quiet=：健康地跑着时两次输出之间最长安静多久",
+}
+
+
+def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
+    """写了旧名字的，当场说出新的写法；不然 Python 只说“没有这个参数”。"""
+
+    @functools.wraps(entry)
+    def guarded(*args: P.args, **kwargs: P.kwargs) -> R:
+        if old := [name for name in kwargs if name in _RENAMED]:
+            raise TypeError(f"{entry.__name__}() 不收这些参数：" + "；".join(_RENAMED[name] for name in old))
+        return entry(*args, **kwargs)
+
+    return guarded
+
 
 # timeout 不是取消，是观察者的闹钟：到点是一种醒来，要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，
 # 所以它是参数（与 Hypermorph 的 wait 同一个理由；ruff 的 ASYNC109 在 pyproject 里对本文件豁免）。
+@_points_the_way
 async def wait(
     handle: ObjectHandle[Any],
     until: Callable[[State], bool] | None = None,
     *,
     watches: Sequence[str] = (),
-    timeout: float = 10,
-    silence: float = 10,
+    done_within: float | None = None,
+    longest_quiet: float | None = None,
     on: Callable[[State], object] | None = None,
 ) -> Wakeup:
     """接着等：等主壳此刻的这一格结束，或等上一页上还没有着落的监视，或等点名的监视；交回醒来那一页。
@@ -74,7 +94,7 @@ async def wait(
     ``wait``；手上暂时没别的事，才等到底。
 
     两个闹钟同 ``cell``，静默从这次开始等算起。那一页第一行写着从提交到现在跑了多久，对照预期估出剩下的整数秒：交的时候
-    估 260 秒、已经跑了 90 秒，就写 ``--wait 170 --silence 35``（参数写 ``timeout=170, silence=35``）。
+    估 260 秒、已经跑了 90 秒，就写 ``--done-within 170 --longest-quiet 35``（参数写 ``done_within=170, longest_quiet=35``）。
 
     要不要整段交回，是那一格交的时候说的（``--full-output``）；等待只是迟一点去取，这里没有这一项。不想等了就走开：
     结束这次等待只结束观察，格子与监视照常跑。
@@ -88,17 +108,19 @@ async def wait(
         ``cell_finished``、``watch_finished``；读状态上的输出用 ``loommux.as_text``。给了它就不再按主壳与监视等，
         与 ``watches`` 只给一个。
     :param watches: 同 ``--watch``：等这几个名字的监视，任何一个结束就醒。
-    :param timeout: 同 ``--wait``：这一次最多等多久。
-    :param silence: 同 ``--silence``：连续这么久没有动静就先回来。
+    :param done_within: 同 ``--done-within``：预计还要多少秒做完，到了还没完就先回来。
+    :param longest_quiet: 同 ``--longest-quiet``：健康时最长安静多久，连续这么久没有动静就先回来。
     :param on: 什么算动静：状态的一个投影，结果变了才算。不给时等主壳看那一格，等监视看等的那几个（点名的，或
         不点名时接着等的），别的监视与环境的话不算。
     :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
-    :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
+    :raises ValueError: ``done_within`` 或 ``longest_quiet`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
+    :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
     """
 
-    request = _Request(handle, watches=list(watches) or None, timeout=timeout, silence=silence)
+    alarms = _Alarms.of(done_within, longest_quiet)
+    request = _Request(handle, watches=list(watches) or None, done_within=alarms.done_within, longest_quiet=alarms.longest_quiet)
     try:
-        return request.woke(await _delivered(handle, await _wait(handle, until, watches=watches, timeout=timeout, silence=silence, on=on)))
+        return request.woke(await _delivered(handle, await _wait(handle, until, watches=watches, alarms=alarms, on=on)))
     except BaseException as error:
         request.failed(error)
         raise
@@ -111,8 +133,7 @@ async def _wait(
     until: Callable[[State], bool] | None,
     *,
     watches: Sequence[str],
-    timeout: float,
-    silence: float,
+    alarms: _Alarms,
     on: Callable[[State], object] | None = None,
 ) -> Wakeup:
     named = tuple(watches)
@@ -131,7 +152,9 @@ async def _wait(
             on = continuing.part
     # 在一格或一个监视里等时，等的这件事动了，也替它往外说一层（:ref:`动静往外说一层`）。
     woke = await relay.relayed(
-        lambda moved: hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=relay.telling(on, moved)), relay.voice()
+        # Hypermorph 的 wait 仍叫 timeout、silence：那是它的接口，名字在这一层换（:ref:`预估写成对工作的断言`）。
+        lambda moved: hypermorph.wait(handle, until, timeout=alarms.done_within, silence=alarms.longest_quiet, on=relay.telling(on, moved)),
+        relay.voice(),
     )
     picked = () if continuing is None else continuing.watches
     return Wakeup(
@@ -139,8 +162,9 @@ async def _wait(
         woke.snapshot.to_dict(),
         watches=named or picked,
         picked=bool(picked),
-        timeout=timeout,
-        silence=silence,
+        done_within=alarms.done_within,
+        longest_quiet=alarms.longest_quiet,
+        written=alarms.written,
         at=datetime.now(UTC),
     )
 
@@ -174,14 +198,15 @@ async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:
     return woke
 
 
+@_points_the_way
 async def cell(
     handle: ObjectHandle[Any],
     source: str,
     *,
     full_output: bool = False,
     watches: Sequence[str] = (),
-    timeout: float | None = None,
-    silence: float | None = None,
+    done_within: float | None = None,
+    longest_quiet: float | None = None,
 ) -> Wakeup:
     """交一格，等它结束，交回醒来那一页。
 
@@ -192,7 +217,7 @@ async def cell(
 
     **格子头。**第一行写 ``%%loommux``，给这一格加选项；选项只管这一格，下一行可以接另一个 cell magic::
 
-        %%loommux --wait 52 --silence 35
+        %%loommux --done-within 52 --longest-quiet 35
         %%bash
         uv run pytest -n 8
 
@@ -200,24 +225,24 @@ async def cell(
 
     两个闹钟，对应 HTTP 客户端的总超时与 read timeout（CI 里是 job timeout 与 no_output_timeout）：
 
-    * ``--wait SECONDS``：这一次最多等多久；
-    * ``--silence SECONDS``：连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时；这一格里等着的命令、别的 kernel
+    * ``--done-within SECONDS``：预计多少秒之内做完，到了还没完就先回来；
+    * ``--longest-quiet SECONDS``：健康时最长安静多久，连续这么久没有新输出就先回来，从提交起计，每来一条输出重新计时；这一格里等着的命令、别的 kernel
       在动，也重新计时。只看这一格与它要等的监视，别的监视在打印不算。
 
     到点只是先回来，这一格照常在跑：那一页写着 ``还在跑 · 等满 52 s`` 与最后几行，接着 ``wait``（同样两个闹钟），或看一眼、中断。
 
     不写时两个都是 10 秒，几秒内结束的格子不用写。要跑更久，就按这次具体在跑的东西估两个整数秒，不写 30、120、600 这类
-    凑整的数：``--wait`` 是略高于预期、超过就该回来看看的上限；``--silence`` 是健康运行里两行输出之间最长的间隔。上面的
+    凑整的数：``--done-within`` 是略高于预期、超过就该回来看看的上限；``--longest-quiet`` 是健康运行里两行输出之间最长的间隔。上面的
     测试上次 8 个 worker 跑了 43 秒，最慢的一条 28 秒；训练 12 个 epoch、每个约 280 秒才打一行时，写
-    ``--wait 3500 --silence 320``。只写 ``--wait`` 时静默仍是 10 秒，安静的长任务会在 10 秒处先回来。
+    ``--done-within 3500 --longest-quiet 320``。只写 ``--done-within`` 时静默仍是 10 秒，安静的长任务会在 10 秒处先回来。
 
     **跑着的时候还想做事，先拿回控制权。**一条消息里的几个调用全部回来，你才读得到其中任何一页；Claude Code 还一个接一个地
     执行它们，后一个等前一个回来才出发。所以长格子后面、同一条消息里的一眼与一格换不来并行：一眼等这一格跑完才去看，看到的已是
     事后（实测一格 264 秒，同一条消息里的一眼在它回来以后才执行，14 毫秒）；一格在这一格的闹钟先响、它还占着主壳时被拒。
     要并行，就让这一格早点回来：
 
-    * 只想查变量、看进度：把 ``--wait`` 写短，回来以后看一眼查想查的，再 ``wait``。一个脚本上次跑了 42 秒、每 7 秒打一行，
-      写 ``--wait 9 --silence 12``，看过以后 ``wait``（``--wait 47 --silence 12``）等它跑完。
+    * 只想查变量、看进度：把 ``--done-within`` 写短，回来以后看一眼查想查的，再 ``wait``。一个脚本上次跑了 42 秒、每 7 秒打一行，
+      写 ``--done-within 9 --longest-quiet 12``，看过以后 ``wait``（``--done-within 47 --longest-quiet 12``）等它跑完。
     * 跑着还要做别的事（读文件、改代码、交别的格子）：长活登记成监视（下面第 1 条），这一格当场回来，主壳空着，接着交。
 
     每一页第一行写着这一格跑了多久，如 ``Out[7] · 54.3 s:``，还在跑时是从开始执行到现在（排着队的不写）；下一次估计照着它修正。
@@ -229,7 +254,7 @@ async def cell(
     **什么时候登记监视、开子 kernel 呢？**
 
     1. 跑测试、构建、训练，跑的时候还要接着交别的格子：外部命令（测试、构建）交给 shellwork，``shellwork.run("uv run pytest -q",
-       background=300)`` 起一个作业，它自己登记成以作业号为名的监视（``%3``），用法见 ``projects/shellwork/IPYTHON.md``；
+       background=True, done_within=300)`` 起一个作业，它自己登记成以作业号为名的监视（``%3``），用法见 ``projects/shellwork/IPYTHON.md``；
        Python 里的活（一个训练循环、一个协程）登记成监视，主壳空出来接着交别的::
 
            watches.start("train", train());   # 分号：不显示交回的 Watch
@@ -239,7 +264,7 @@ async def cell(
        想看它走到哪，``wait`` 点名 ``train``、闹钟写短：还在跑时它那一段写着 ``还在跑``，下面是最后几行。要等它结束，
        ``wait`` 点名它，闹钟估大一点不要紧：它一结束就醒，已经结束的立即醒。它的返回值在等它的那一页上它那一段里，也在
        ``start`` 交回的 Watch 上：留着它（``train = watches.start(...)``），结束过了一格，监视从 ``watches`` 里退场，句柄
-       照旧在。只想登记、立刻回来接着交别的，登记时约个时间：``watches.start("train", train(), remind=3400)``，那一格不等它，
+       照旧在。只想登记、立刻回来接着交别的，登记时约个时间：``watches.start("train", train(), background=True, done_within=3400)``，那一格不等它，
        到点还在跑才亮 ``⏰``。
 
        监视与前台的格子共用 kernel 的事件循环：前台一格同步地跑很久，监视停住等它；监视里长时间的同步计算（async 函数里
@@ -261,17 +286,21 @@ async def cell(
     :param source: 整格源码，第一行可以是格子头。
     :param full_output: 同 ``--full-output``；与格子头写在哪一处都算。
     :param watches: 同 ``--watch``。
-    :param timeout: 同 ``--wait``。
-    :param silence: 同 ``--silence``。这三项给了就用给的，没给的取格子头。
+    :param done_within: 同 ``--done-within``。
+    :param longest_quiet: 同 ``--longest-quiet``。这三项给了就用给的，没给的取格子头。两个预估随这一格交给守护者，
+        写进 execute_request 的 metadata：kernel 里在前台等命令的代码（shellwork 的 ``run()``）没写自己等多久时跟着它。
     :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后；这一格的字是 ``output``，醒来的原因是 ``reason``，其余反射它。
     :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
     :raises ValueError: 格子头写错，或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
+    :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
     """
 
     request = _Request(handle, lines=len(source.splitlines()))
     try:
         return request.woke(
-            await _cell(handle, source, request, full_output=full_output, watches=watches, timeout=timeout, silence=silence)
+            await _cell(
+                handle, source, request, full_output=full_output, watches=watches, done_within=done_within, longest_quiet=longest_quiet
+            )
         )
     except BaseException as error:
         request.failed(error)
@@ -287,17 +316,21 @@ async def _cell(
     *,
     full_output: bool,
     watches: Sequence[str],
-    timeout: float | None,
-    silence: float | None,
+    done_within: float | None,
+    longest_quiet: float | None,
 ) -> Wakeup:
     said = header.read(source)
-    timeout = _alarm(timeout, said.wait)
-    silence = _alarm(silence, said.silence)
+    alarms = _Alarms.of(done_within, longest_quiet, said)
     named = tuple(watches) or said.watches
     full_output = full_output or said.full_output
-    request.said(timeout=timeout, silence=silence, watches=list(named) or None, full_output=full_output or None)
-    deadline = anyio.current_time() + timeout
-    ticket = request.ticket(await handle.submit(source, full_output=full_output))
+    request.said(
+        done_within=alarms.done_within, longest_quiet=alarms.longest_quiet, watches=list(named) or None, full_output=full_output or None
+    )
+    deadline = anyio.current_time() + alarms.done_within
+    # 两个预估随这一格交给守护者，它写进 execute_request（:ref:`期限往里说一层`）：写了的是写的，没写的是默认的，正是这一次等的那两个闹钟。
+    ticket = request.ticket(
+        await handle.submit(source, full_output=full_output, done_within=alarms.done_within, longest_quiet=alarms.longest_quiet)
+    )
 
     def waited(state: State) -> tuple[str, ...]:
         return named or registered_by(ticket, state)
@@ -306,7 +339,7 @@ async def _cell(
         return (cell_part(state), *(watch_part(name)(state) for name in waited(state)))
 
     try:
-        woke = await _wait(handle, cell_settled(ticket, named), watches=(), timeout=timeout, silence=silence, on=part)
+        woke = await _wait(handle, cell_settled(ticket, named), watches=(), alarms=alarms, on=part)
     except anyio.get_cancelled_exc_class():
         # 等的人走开了（按了停、断开、中断）：一页都没拿到。这一句要送到才算数，不随这次取消中断；守护者就在本机，一秒够了。
         with anyio.move_on_after(1, shield=True), suppress(CommandUnavailableError, ObjectNotFoundError):
@@ -369,13 +402,14 @@ async def page_of(handle: ObjectHandle[Any], number: int) -> tuple[list[str | Pi
         await anyio.sleep(0.05)
 
 
+@_points_the_way
 async def look(
     handle: ObjectHandle[Any],
     source: str,
     *,
     full_output: bool = False,
-    timeout: float | None = None,
-    silence: float | None = None,
+    done_within: float | None = None,
+    longest_quiet: float | None = None,
 ) -> Wakeup:
     """看一眼：在 kernel 的子壳里执行一段，等它看完，交回醒来那一页。
 
@@ -408,16 +442,19 @@ async def look(
         不一样就拒收。
     :param source: 要执行的一段，第一行可以是格子头。
     :param full_output: 同 ``--full-output``。
-    :param timeout: 同 ``--wait``。
-    :param silence: 同 ``--silence``。这两项给了就用给的，没给的取格子头。
+    :param done_within: 同 ``--done-within``。
+    :param longest_quiet: 同 ``--longest-quiet``。这两项给了就用给的，没给的取格子头。
     :returns: 醒来那一页（``Wakeup``）：这一眼的字是 ``output``，其余反射它。
     :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
     :raises ValueError: 格子头写错、写了 ``--watch``，或 ``--kernel`` 指的是另一台。
+    :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
     """
 
     request = _Request(handle, lines=len(source.splitlines()))
     try:
-        return request.woke(await _look(handle, source, request, full_output=full_output, timeout=timeout, silence=silence))
+        return request.woke(
+            await _look(handle, source, request, full_output=full_output, done_within=done_within, longest_quiet=longest_quiet)
+        )
     except BaseException as error:
         request.failed(error)
         raise
@@ -426,23 +463,44 @@ async def look(
 
 
 async def _look(
-    handle: ObjectHandle[Any], source: str, request: _Request, *, full_output: bool, timeout: float | None, silence: float | None
+    handle: ObjectHandle[Any],
+    source: str,
+    request: _Request,
+    *,
+    full_output: bool,
+    done_within: float | None,
+    longest_quiet: float | None,
 ) -> Wakeup:
     said = header.read(source, "look")
-    timeout = _alarm(timeout, said.wait)
-    silence = _alarm(silence, said.silence)
-    request.said(timeout=timeout, silence=silence, full_output=(full_output or said.full_output) or None)
+    alarms = _Alarms.of(done_within, longest_quiet, said)
+    request.said(done_within=alarms.done_within, longest_quiet=alarms.longest_quiet, full_output=(full_output or said.full_output) or None)
     ticket = request.ticket(await handle.look(source, full_output=full_output))
-    woke = await _wait(handle, glance_finished(ticket), watches=(), timeout=timeout, silence=silence, on=glance_part)
+    woke = await _wait(handle, glance_finished(ticket), watches=(), alarms=alarms, on=glance_part)
     return replace(woke, slot="glance", ticket=ticket)
 
 
-def _alarm(given: float | None, said: float | None) -> float:
-    """一个闹钟的长度：给了参数就用它，没给取格子头，都没说时 10 秒（:ref:`格子头：提交与等待写在一起`）。"""
+@dataclass(frozen=True)
+class _Alarms:
+    """这一次等待的两个预估（秒，生效值）与写的人说了哪几个（:ref:`预估写成对工作的断言`）。
 
-    if given is not None:
-        return given
-    return DEFAULT_SECONDS if said is None else said
+    写没写要一直带到画页那里：写了的才是预估，估得离谱时那一页并排写出来；没写的是默认的 10 秒，不是谁的判断。"""
+
+    done_within: float
+    longest_quiet: float
+    written: frozenset[str]
+
+    @classmethod
+    def of(cls, done_within: float | None, longest_quiet: float | None, said: header.Header | None = None) -> _Alarms:
+        """给了参数就用它，没给取格子头，都没说时 10 秒（:ref:`格子头：提交与等待写在一起`）。"""
+
+        done_within = done_within if done_within is not None else (said.done_within if said is not None else None)
+        longest_quiet = longest_quiet if longest_quiet is not None else (said.longest_quiet if said is not None else None)
+        written = frozenset(name for name, value in (("done_within", done_within), ("longest_quiet", longest_quiet)) if value is not None)
+        return cls(
+            DEFAULT_SECONDS if done_within is None else done_within,
+            DEFAULT_SECONDS if longest_quiet is None else longest_quiet,
+            written,
+        )
 
 
 class _Request:

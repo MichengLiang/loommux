@@ -22,7 +22,7 @@ async def test_the_doors_say_which_door_and_what_they_refused_themselves(daemon:
             assert (await http.post("/kernels/1/cell", json={"source": "1"})).status_code == 200
         async with Client(StreamableHttpTransport(hosted.mcp), timeout=60) as session:
             assert (await session.call_tool("look", {"source": "1"}, raise_on_error=False)).is_error
-            assert (await session.call_tool("cell", {"source": "%%loommux --wait\n1"}, raise_on_error=False)).is_error
+            assert (await session.call_tool("cell", {"source": "%%loommux --done-within\n1"}, raise_on_error=False)).is_error
             await session.call_tool("use", {"kernel": "1"})
             await session.call_tool("look", {"source": "1"})
     seen = [(name, fields.get("door"), fields.get("kernel"), fields["outcome"], fields.get("reason")) for name, fields in requests(caplog)]

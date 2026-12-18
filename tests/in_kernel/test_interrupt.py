@@ -39,7 +39,7 @@ def _untouched_by_sigint(pid: int) -> bool:
 
 # 监视等前台那一格开始执行才起子进程：执行格子时 kernel 换上的是 Python 处理函数，子进程 exec 以后复位为默认，
 # 收到 SIGINT 就退出。两格之间起的子进程继承了“忽略”，整组的 SIGINT 也打不死它，测不出区别。
-# remind：登记它的那一格此刻不等它，它要到测试结束才收（loommux#044）。
+# background=True：登记它的那一格此刻不等它，它要到测试结束才收（loommux#044）。
 _WATCH_SPAWNS_DURING_THE_CELL = """
 import anyio
 spawn_now, spawned = anyio.Event(), []
@@ -48,7 +48,7 @@ async def helper():
     async with await anyio.open_process(['sleep', '600']) as process:
         spawned.append(process.pid)
         return await process.wait()
-watches.start('helper', helper(), remind=600)
+watches.start('helper', helper(), background=True, done_within=600)
 """
 
 
@@ -61,11 +61,11 @@ async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_a_watch_sta
                 build,
                 "spawn_now.set()\nwhile not spawned:\n    await anyio.sleep(0.01)\nprint(spawned[0])\nawait anyio.sleep_forever()",
             )
-            started = await loommux.wait(build, lambda state: loommux.as_text(state["output"]).strip().isdigit(), timeout=10)
+            started = await loommux.wait(build, lambda state: loommux.as_text(state["output"]).strip().isdigit(), done_within=10)
             assert started.reason == "reached", started
             child = int(started.output)
             await build.interrupt()
-            woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
+            woke = await loommux.wait(build, loommux.cell_finished(ticket), done_within=10)
             assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
             assert _untouched_by_sigint(child), "监视起的子进程收到了中断"
             assert (await build.snapshot()).to_dict()["watches"]["helper"]["status"] == "running"
@@ -89,11 +89,11 @@ async def test_an_interrupt_ends_the_foreground_cell_and_spares_what_the_cell_it
     try:
         async with idle_kernel() as build:
             ticket = await _running(build, _CELL_SPAWNS_A_CHILD)
-            started = await loommux.wait(build, lambda state: loommux.as_text(state["output"]).strip().isdigit(), timeout=10)
+            started = await loommux.wait(build, lambda state: loommux.as_text(state["output"]).strip().isdigit(), done_within=10)
             assert started.reason == "reached", started
             child = int(started.output)
             await build.interrupt()
-            woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
+            woke = await loommux.wait(build, loommux.cell_finished(ticket), done_within=10)
             assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
             assert _untouched_by_sigint(child), "格子自己起的子进程收到了中断"
     finally:
@@ -116,7 +116,7 @@ async def test_an_interrupt_ends_an_awaiting_cell_with_nothing_else_waking_the_l
         await anyio.sleep(0.5)
         await build.interrupt()
         # 时限只防挂住：正确的实现约 0.15 s。
-        woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10, silence=10)
+        woke = await loommux.wait(build, loommux.cell_finished(ticket), done_within=10, longest_quiet=10)
         assert woke.reason == "reached", woke
         assert "CancelledError" in (woke.state["cell"]["error"] or ""), woke
 
@@ -152,10 +152,10 @@ async def test_an_interrupt_in_an_opening_hook_ends_the_cell_before_its_code(
         ticket = await _running(build, source)
         await reached.arrived()
         # 停着的时候看一眼照常回答：它在子壳的线程里也触发开头的事件，不碰主线程记下的那一笔。
-        seen = await loommux.look(build, "1 + 1", timeout=20, silence=20)
+        seen = await loommux.look(build, "1 + 1", done_within=20, longest_quiet=20)
         assert seen.output == "2\n", seen
         await build.interrupt()
-        woke = await loommux.wait(build, loommux.cell_finished(ticket), timeout=10)
+        woke = await loommux.wait(build, loommux.cell_finished(ticket), done_within=10)
         assert woke.reason == "reached", woke
         return woke.state["cell"]
 
@@ -179,6 +179,6 @@ async def test_an_interrupt_in_an_opening_hook_ends_the_cell_before_its_code(
 async def test_input_ends_the_cell_instead_of_waiting_for_a_keyboard(idle_kernel: KernelFactory) -> None:
     # 没有一扇门送得进键盘输入：不拒绝的话，这一格永远在跑。
     async with idle_kernel() as build:
-        woke = await loommux.cell(build, "input('名字？')", timeout=20, silence=20)
+        woke = await loommux.cell(build, "input('名字？')", done_within=20, longest_quiet=20)
         assert woke.reason == "reached" and woke.state["cell"]["status"] == "error", woke
         assert "StdinNotImplementedError" in woke.state["cell"]["error"], woke
