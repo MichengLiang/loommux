@@ -42,3 +42,18 @@ Python 的监视也一样：格子闹钟 6 秒，登记一个 15 秒的监视，
 * 主壳上还有格子在跑时，不点名的 ``wait`` 照旧等那一格。
 * 什么都没有可等时，照旧立即醒，说 kernel 此刻怎样。
 * 服务不在“接着等”之列：它不会自己结束。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/053-bare-wait-misses-pending.rst``）
+
+不点名、不给 ``until`` 的 ``wait`` 在第一次看到 kernel 启动好的那一帧上定下等什么（``observer/conditions.py`` 的 ``Continuing``）：
+主壳上有格子在跑，照旧等那一格；主壳空着，等 ``left_waiting`` 选出的监视，任何一个结束就醒，静默只看它们。``left_waiting`` 选还在跑、
+不是服务、没请求取消的监视里最近一格登记或交出去的，加上此刻过了约定的（与亮 ⏰ 同一个判定 ``overdue``，``page.py`` 也改用它）；
+选出来是空的就是全部这样的。那一页同点名只画选中的，再写一行还在跑、这一次没等的（``Wakeup.picked``）。设计见
+``docs/explanation/waiting.rst`` 的“接着等：不点名的 wait”。
+
+新增测试：``tests/observer/test_conditions.py`` 六条（主壳有格子在跑、上一格放到后台的、前面几格亮着的、隔一格退回全部、
+什么都没有立即醒、只听选进来的）；``tests/observer/test_page.py`` 一条（选中的画出来、没等的写成一行）；
+``tests/in_kernel/test_watches.py`` 一条真 kernel 的回归（约了时间的监视登记以后，不点名的 wait 等到它结束）。
+``tests/seams/test_recalled.py`` 那一条原来借不点名的 wait 取此刻的页，现在它会接着等亮着的监视，改用立即成立的唤醒条件。

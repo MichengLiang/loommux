@@ -25,13 +25,12 @@ from loommux.contract import header, logs, refusals
 from loommux.contract.segments import Picture
 from loommux.observer import relay
 from loommux.observer.conditions import (
+    Continuing,
     State,
     cell_part,
     cell_settled,
     glance_finished,
     glance_part,
-    main_shell_part,
-    main_shell_settled,
     registered_by,
     watch_part,
     watch_parts,
@@ -59,11 +58,12 @@ async def wait(
     silence: float = 10,
     on: Callable[[State], object] | None = None,
 ) -> Wakeup:
-    """接着等：等主壳此刻的这一格结束，或等点名的监视；交回醒来那一页。
+    """接着等：等主壳此刻的这一格结束，或等上一页上还没有着落的监视，或等点名的监视；交回醒来那一页。
 
     闹钟先响、那一格还在跑时，用它接着等，不用带格号：kernel 一次只执行一格，主壳此刻在跑的只有一格。kernel 还在启动
-    或重启时，先等它启动好，醒来就能交格子；主壳上没有在跑的格子时立即醒。点名监视（``--watch test``）时，点名的任何
-    一个结束就醒；已经结束了的，立即醒。
+    或重启时，先等它启动好，醒来就能交格子。主壳空着时，不点名也接得上还在跑的：最近一格登记或交出去的监视与作业
+    （``%3``），加上亮着 ⏰ 的，任何一个结束就醒；这些都没有，就等全部还在跑、不是服务的；什么都没有时立即醒。那一页画出
+    等了哪几个，还在跑而这一次没等的写成一行。点名监视（``--watch test``）时，点名的任何一个结束就醒；已经结束了的，立即醒。
 
     点名监视时，想看它走到哪，闹钟写短：还在跑时它那一段写着 ``还在跑``，下面是最后几行，那是进度。要等它结束，闹钟估大
     一点不要紧：它一结束就醒。
@@ -90,8 +90,8 @@ async def wait(
     :param watches: 同 ``--watch``：等这几个名字的监视，任何一个结束就醒。
     :param timeout: 同 ``--wait``：这一次最多等多久。
     :param silence: 同 ``--silence``：连续这么久没有动静就先回来。
-    :param on: 什么算动静：状态的一个投影，结果变了才算。不给时等主壳看那一格，等监视看点名的监视，别的监视与环境的话
-        不算。
+    :param on: 什么算动静：状态的一个投影，结果变了才算。不给时等主壳看那一格，等监视看等的那几个（点名的，或
+        不点名时接着等的），别的监视与环境的话不算。
     :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
     :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
     """
@@ -118,15 +118,31 @@ async def _wait(
     named = tuple(watches)
     if until is not None and named:
         raise ValueError("until 与 watches 都说了醒的条件：只在一处说")
-    if until is None:
-        until = watches_settled(named) if named else main_shell_settled()
+    continuing: Continuing | None = None
+    if until is None and named:
+        until = watches_settled(named)
         if on is None:
-            on = watch_parts(named) if named else main_shell_part
+            on = watch_parts(named)
+    elif until is None:
+        # 不点名：接着等上一页上还没有着落的（:ref:`接着等：不点名的 wait`）；等什么在第一帧上定下。
+        continuing = Continuing()
+        until = continuing.settled
+        if on is None:
+            on = continuing.part
     # 在一格或一个监视里等时，等的这件事动了，也替它往外说一层（:ref:`动静往外说一层`）。
     woke = await relay.relayed(
         lambda moved: hypermorph.wait(handle, until, timeout=timeout, silence=silence, on=relay.telling(on, moved)), relay.voice()
     )
-    return Wakeup(woke.reason, woke.snapshot.to_dict(), watches=named, timeout=timeout, silence=silence, at=datetime.now(UTC))
+    picked = () if continuing is None else continuing.watches
+    return Wakeup(
+        woke.reason,
+        woke.snapshot.to_dict(),
+        watches=named or picked,
+        picked=bool(picked),
+        timeout=timeout,
+        silence=silence,
+        at=datetime.now(UTC),
+    )
 
 
 async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:

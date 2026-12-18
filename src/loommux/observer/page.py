@@ -20,7 +20,7 @@ from hypermorph import WaitReason
 from loommux.contract import delivery, logs, segments
 from loommux.contract.names import input_coordinate, output_coordinate, output_label
 from loommux.contract.segments import Picture, Segment
-from loommux.observer.conditions import State
+from loommux.observer.conditions import State, alive, moment, overdue
 
 _log = logging.getLogger(__name__)
 
@@ -62,6 +62,7 @@ class Wakeup:
     ``cell`` 等监视（``watches``：点名的那几个，没点名时是这一格登记的全部）时，这一格之后为每个画一段，照它登记时说的
     ``full_output`` 交付；点名的这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait``
     点名监视时只画监视：它们不认登记它的格子，名字下的那一个就画它，名字下没有（还没有登记，或已经退场）时如实说。
+    不点名的 ``wait`` 在主壳空着时替读的人挑了监视（``picked``），同样只画它们，再写一行还在跑、这一次没等的。
 
     耗时：结束了的是 kernel 打下的结束减开始，还在跑的是醒来那一刻（``at``）减开始，所以这一页画的总是醒来时的样子。
 
@@ -75,6 +76,8 @@ class Wakeup:
     ticket: str | None = None
     entry: Mapping[str, Any] | None = None
     watches: tuple[str, ...] = ()
+    # watches 是不点名的 wait 替读的人挑的（:ref:`接着等：不点名的 wait`）：这一页再写一行还在跑、这一次没等的，被排除的不是悄悄丢掉的。
+    picked: bool = False
     # 这次等待的两个闹钟（秒，生效值）：闹钟先响时那一页说是哪一个，“等满 10 s”或“35 s 没有新输出”。
     timeout: float | None = None
     silence: float | None = None
@@ -181,6 +184,8 @@ class Wakeup:
             parts = self._main_shell(pictures)
         if self.slot == "cell":
             parts += [self._watch(name, pictures) for name in self.watches]
+        if self.picked and (others := self._not_waited()):
+            parts.append(_Part([f"还在跑、这一次没等：{'、'.join(others)}", "要等它们就点名（--watch）"]))
         if self.reason == "ended":
             if not parts:
                 parts = [_Part(["kernel 已被回收"])]
@@ -264,16 +269,7 @@ class Wakeup:
         drawn = self._drawn()
         items: list[Item] = []
         for name, watch in (self.state.get("watches") or {}).items():
-            remind = _moment(watch.get("remind"))
-            if (
-                watch["status"] != "running"
-                or watch.get("kind", "plain") == "service"
-                or watch.get("cancelling")
-                or remind is None
-                or remind > now
-                or name in drawn
-                or (own is not None and own in (watch.get("ticket"), watch.get("reminded_by")))
-            ):
+            if not overdue(watch, now) or name in drawn or (own is not None and own in (watch.get("ticket"), watch.get("reminded_by"))):
                 continue
             head = [f"⏰ watch {name}"]
             if (took := self._took(watch)) is not None:
@@ -281,6 +277,11 @@ class Wakeup:
             head.append("待处理")
             items += _section(head, _progress(segments.terminal(watch["output"])))
         return items
+
+    def _not_waited(self) -> list[str]:
+        """还在跑、不是服务、没人请求取消，而这一次没等的监视。"""
+
+        return [name for name, watch in (self.state.get("watches") or {}).items() if name not in self.watches and alive(watch)]
 
     def _patrol(self) -> list[Item]:
         """格子号是 :data:`PATROL_EVERY` 的倍数时，一行列出还开着的服务与各跑了多久。"""
@@ -372,8 +373,8 @@ class Wakeup:
     def _took(self, item: Mapping[str, Any]) -> str | None:
         """它跑了多久：结束了的用 kernel 打下的两个时刻，还在跑的用醒来那一刻；没有开始时刻时为 None。"""
 
-        started = _moment(item.get("started"))
-        end = self.at if item["status"] == "running" else _moment(item.get("finished"))
+        started = moment(item.get("started"))
+        end = self.at if item["status"] == "running" else moment(item.get("finished"))
         if started is None or end is None:
             return None
         return format_duration(max((end - started).total_seconds(), 0.0))
@@ -474,13 +475,6 @@ def format_duration(seconds: float) -> str:
 
     milliseconds = round(seconds * 1000)
     return f"{milliseconds} ms" if milliseconds < 1000 else f"{seconds:.1f} s"
-
-
-def _moment(value: object) -> datetime | None:
-    # 本地句柄交来 datetime；隔着 HTTP 的快照里时刻是 ISO 8601 的文字。
-    if isinstance(value, datetime):
-        return value
-    return datetime.fromisoformat(value) if isinstance(value, str) else None
 
 
 def _section(head: list[str], body: Sequence[Item]) -> list[Item]:

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 from loommux.contract import segments
@@ -56,6 +57,77 @@ def main_shell_settled() -> Callable[[State], bool]:
         return ticket is None or cell_finished(ticket)(state)
 
     return settled
+
+
+def moment(value: object) -> datetime | None:
+    """状态里的一个时刻：本地句柄交来 datetime；隔着 HTTP 的快照里时刻是 ISO 8601 的文字。"""
+    if isinstance(value, datetime):
+        return value
+    return datetime.fromisoformat(value) if isinstance(value, str) else None
+
+
+def alive(watch: Mapping[str, Any]) -> bool:
+    """还在跑、会自己结束、没人请求取消的监视：服务不会自己结束，请求过取消的已经有人处理了。"""
+    return watch["status"] == "running" and watch.get("kind", "plain") != "service" and not watch.get("cancelling")
+
+
+def overdue(watch: Mapping[str, Any], now: datetime) -> bool:
+    """过了约定还在跑、不是服务、没人请求取消：页上亮 ⏰ 的那种（:ref:`约定与安灯：活过了等待的监视`）。
+
+    普通监视的约定时刻是登记它的那一格结束的时刻，带约定的是约好的那一刻；还没有约定时刻的（登记它的那一格还在跑）不算。"""
+
+    remind = moment(watch.get("remind"))
+    return alive(watch) and remind is not None and remind <= now
+
+
+def left_waiting(state: State, now: datetime) -> tuple[str, ...]:
+    """主壳空着时，不点名的 ``wait`` 等的监视，照状态里的先后（:ref:`接着等：不点名的 wait`）。
+
+    上一页上还没有着落的那几样：最近一格登记或交出去、还在跑的（不论普通还是约了时间），加上此刻过了约定的（:func:`overdue`）。
+    这样选出来是空的，就是全部还在跑、不是服务、没人请求取消的：放后台以后中间插了一格别的，也接得上。不一开始就选全部，
+    是因为静默看的是选进来的那几个：一直打印的长训练会把刚放后台、卡住不出声的那一个盖住。"""
+
+    cell = state.get("cell")
+    latest = None if cell is None else cell["ticket"]
+    running = [name for name, watch in state["watches"].items() if alive(watch)]
+    chosen = [name for name in running if state["watches"][name].get("ticket") == latest or overdue(state["watches"][name], now)]
+    return tuple(chosen or running)
+
+
+class Continuing:
+    """不点名、不给 ``until`` 的 ``wait`` 等什么：第一次看到 kernel 启动好的那一帧上定下，之后不变（:ref:`接着等：不点名的 wait`）。
+
+    主壳上有格子在跑，等那一格结束，同 :func:`main_shell_settled`；主壳空着，等 :func:`left_waiting` 选出的监视，任何一个结束就醒
+    （同 ``--watch``）；两样都没有，立即醒。``settled`` 是唤醒条件，``part`` 是静默看的那一部分；定下之前看主壳。
+    """
+
+    def __init__(self, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
+        self._now = now
+        self.decided = False
+        self.ticket: str | None = None
+        self.watches: tuple[str, ...] = ()
+
+    def settled(self, state: State) -> bool:
+        if not self.decided:
+            if state["status"] in _STARTING:
+                return False
+            self._decide(state)
+        if self.ticket is not None:
+            return cell_finished(self.ticket)(state)
+        if self.watches:
+            return watches_settled(self.watches)(state)
+        return True
+
+    def part(self, state: State) -> object:
+        return watch_parts(self.watches)(state) if self.watches else main_shell_part(state)
+
+    def _decide(self, state: State) -> None:
+        self.decided = True
+        current = state["cell"]
+        if _running(current):
+            self.ticket = current["ticket"]
+        else:
+            self.watches = left_waiting(state, self._now())
 
 
 def watches_settled(named: tuple[str, ...]) -> Callable[[State], bool]:

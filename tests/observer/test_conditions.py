@@ -3,6 +3,8 @@
 见 :ref:`等待属于观察者`。
 """
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from states import kernel_state, watch
 
@@ -178,3 +180,75 @@ def test_wait_on_named_watches_wakes_on_the_first_to_end_or_when_there_is_nothin
     assert not settled(kernel_state(cell_status="queued", watches={"test": watch()}))
     assert not settled(kernel_state(cell_status="running", watches={"test": watch()}))
     assert settled(kernel_state(cell_status="ok", watches={"test": watch()}))
+
+
+T0 = datetime(2026, 12, 18, 12, tzinfo=UTC)
+LATER = {"kind": "appointment", "remind": T0 + timedelta(seconds=60)}
+
+
+def test_a_bare_wait_with_a_cell_running_waits_for_that_cell_as_before() -> None:
+    continuing = conditions.Continuing(now=lambda: T0)
+    assert not continuing.settled(kernel_state(cell_status="running", watches={"%3": watch(ticket="cell-0") | LATER}))
+    assert continuing.watches == ()
+    assert continuing.settled(kernel_state(cell_status="ok"))
+
+
+def test_a_bare_wait_on_an_idle_main_shell_waits_for_what_the_last_page_left_running() -> None:
+    # loommux#053：上一格放到后台的作业，不点名的 wait 原来一个都不等，当场醒来交回上一页。
+    state = kernel_state(
+        status="idle",
+        cell_status="ok",
+        watches={
+            "%2": watch() | LATER,
+            "train": watch(ticket="cell-0") | {"kind": "appointment", "remind": T0 + timedelta(hours=3)},
+            "web": watch() | {"kind": "service"},
+            "dropped": watch() | {"cancelling": True},
+        },
+    )
+    continuing = conditions.Continuing(now=lambda: T0)
+    assert not continuing.settled(state)
+    # 早先约在三小时以后的训练不在里面：它一直打印，会把这一个卡住不出声盖住；服务与请求过取消的也不算。
+    assert continuing.watches == ("%2",)
+    assert continuing.settled(state | {"watches": state["watches"] | {"%2": watch("ok") | LATER}})
+
+
+def test_a_bare_wait_also_takes_what_is_lit_from_earlier_cells() -> None:
+    # 前一格前台没等完交出去的作业约在登记那一刻（remind=0），此刻亮着 ⏰：上一页上它就在。
+    state = kernel_state(
+        status="idle",
+        cell_status="ok",
+        watches={"%1": watch(ticket="cell-0") | {"kind": "appointment", "remind": T0}, "%2": watch() | LATER},
+    )
+    assert conditions.left_waiting(state, T0) == ("%1", "%2")
+
+
+def test_a_bare_wait_falls_back_to_everything_still_running_when_the_last_page_left_nothing() -> None:
+    # 放后台以后中间插了一格别的：最近一格什么也没登记，也没有亮着的；退回全部还在跑、不是服务的。
+    state = kernel_state(
+        status="idle",
+        cell_status="ok",
+        ticket="cell-2",
+        watches={"%1": watch(ticket="cell-1") | LATER, "web": watch(ticket="cell-0") | {"kind": "service"}},
+    )
+    assert conditions.left_waiting(state, T0) == ("%1",)
+
+
+def test_a_bare_wait_with_nothing_to_wait_for_wakes_at_once() -> None:
+    continuing = conditions.Continuing(now=lambda: T0)
+    assert continuing.settled(kernel_state(status="idle", cell_status="ok", watches={"web": watch() | {"kind": "service"}}))
+    assert (continuing.ticket, continuing.watches) == (None, ())
+
+
+def test_a_bare_wait_decides_once_the_kernel_is_up_and_then_listens_only_to_what_it_picked() -> None:
+    continuing = conditions.Continuing(now=lambda: T0)
+    assert not continuing.settled({"status": "starting", "cell": None, "output": [], "watches": {}})
+    assert not continuing.decided
+    state = kernel_state(
+        status="idle", cell_status="ok", watches={"%2": watch() | LATER, "train": watch(ticket="cell-0", output="epoch 1\n") | LATER}
+    )
+    continuing.settled(state)
+    assert continuing.watches == ("%2",)
+    # 别的监视在打印不算动静：静默看的只是选进来的那几个。
+    louder = state | {"watches": state["watches"] | {"train": watch(ticket="cell-0", output="epoch 2\n") | LATER}}
+    assert continuing.part(louder) == continuing.part(state)
+    assert continuing.part(state | {"watches": state["watches"] | {"%2": watch(output="tick\n") | LATER}}) != continuing.part(state)

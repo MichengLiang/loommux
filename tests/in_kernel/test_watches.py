@@ -241,3 +241,23 @@ async def test_a_senseless_new_appointment_is_refused_and_changes_no_watch(idle_
         ], refused
         # 约好的时刻、谁改的约，都还是原来的。
         assert refused.state["watches"] == before, refused
+
+
+async def test_a_bare_wait_after_a_watch_was_left_running_waits_for_it(idle_kernel: KernelFactory, gate: GateFactory) -> None:
+    # loommux#053：主壳空着时不点名的 wait 原来当场醒来，交回上一页，放到后台的那一个不等。
+    opens = gate("opens")
+    async with idle_kernel() as build:
+        await ran(build, f"{opens.job}\nwatches.start('w', job(), remind=600)")
+        woken: list[loommux.Wakeup] = []
+
+        async def waits() -> None:
+            woken.append(await loommux.wait(build, timeout=20, silence=20))
+
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(waits)
+            await anyio.wait_all_tasks_blocked()
+            opens.open()
+        (woke,) = woken
+        assert woke.reason == "reached", woke
+        assert woke.watches == ("w",) and woke.picked, woke
+        assert woke.state["watches"]["w"]["status"] == "ok", woke

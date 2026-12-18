@@ -457,9 +457,9 @@
    :R: ← app.py, tools.py, waiting.py, test_lamps.py, test_page.py, test_pictures.py, observer/test_waiting.py
    :S: ``-``
 
-``conditions.py`` [S]
+``conditions.py`` [M]
    :F: 唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
-   :A: as_text, main_shell_part, main_shell_settled, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, registered_by, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :A: as_text, main_shell_part, main_shell_settled, moment, alive, overdue, left_waiting, Continuing, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, registered_by, glance_finished, watch_finished, cell_part, watch_part, glance_part
    :R: → segments.py
    :R: ← tools.py, page.py, waiting.py, test_conditions.py, seams/test_waiting.py
    :S: ``-``
@@ -1114,7 +1114,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_conditions.py`` [S]
+``test_conditions.py`` [M]
    :F: 唤醒的条件：什么算等到了，哪一部分算动静。都是状态的纯函数（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
    :R: → segments.py, conditions.py

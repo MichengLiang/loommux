@@ -74,7 +74,8 @@ async def test_the_page_of_the_cell_in_the_slot_leaves_its_watches_out(tmp_path:
         ticket = await puppet.runs("cell 1", 1)
         long_ago = datetime(2026, 12, 13, tzinfo=UTC)
         await puppet.hears(WatchStarted("train", None, False, long_ago, 1.0, False))
-        assert "⏰" in repr(await waiting.wait(handle, timeout=5))
+        # 不点名的 wait 会把亮着的它当成没着落的接着等（loommux#053）；这里只要此刻这一页，唤醒条件立即成立。
+        assert "⏰" in repr(await waiting.wait(handle, lambda _state: True, timeout=5))
         assert (await waiting.page_of(handle, 1), ticket) == ((["Out[1]"], False), "cell-1")
 
 

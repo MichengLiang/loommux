@@ -704,11 +704,12 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 .. py:function:: loommux.observer.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), timeout: float = 10, silence: float = 10, on: Callable[[State], object] | None = None) -> Wakeup
    :async:
 
-   接着等：等主壳此刻的这一格结束，或等点名的监视；交回醒来那一页。
+   接着等：等主壳此刻的这一格结束，或等上一页上还没有着落的监视，或等点名的监视；交回醒来那一页。
 
    闹钟先响、那一格还在跑时，用它接着等，不用带格号：kernel 一次只执行一格，主壳此刻在跑的只有一格。kernel 还在启动
-   或重启时，先等它启动好，醒来就能交格子；主壳上没有在跑的格子时立即醒。点名监视（``--watch test``）时，点名的任何
-   一个结束就醒；已经结束了的，立即醒。
+   或重启时，先等它启动好，醒来就能交格子。主壳空着时，不点名也接得上还在跑的：最近一格登记或交出去的监视与作业
+   （``%3``），加上亮着 ⏰ 的，任何一个结束就醒；这些都没有，就等全部还在跑、不是服务的；什么都没有时立即醒。那一页画出
+   等了哪几个，还在跑而这一次没等的写成一行。点名监视（``--watch test``）时，点名的任何一个结束就醒；已经结束了的，立即醒。
 
    点名监视时，想看它走到哪，闹钟写短：还在跑时它那一段写着 ``还在跑``，下面是最后几行，那是进度。要等它结束，闹钟估大
    一点不要紧：它一结束就醒。
@@ -735,12 +736,12 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param watches: 同 ``--watch``：等这几个名字的监视，任何一个结束就醒。
    :param timeout: 同 ``--wait``：这一次最多等多久。
    :param silence: 同 ``--silence``：连续这么久没有动静就先回来。
-   :param on: 什么算动静：状态的一个投影，结果变了才算。不给时等主壳看那一格，等监视看点名的监视，别的监视与环境的话
-       不算。
+   :param on: 什么算动静：状态的一个投影，结果变了才算。不给时等主壳看那一格，等监视看等的那几个（点名的，或
+       不点名时接着等的），别的监视与环境的话不算。
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
    :raises ValueError: ``timeout`` 或 ``silence`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
 
-.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), timeout: float | None = None, silence: float | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
+.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), picked: bool = False, timeout: float | None = None, silence: float | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
@@ -756,6 +757,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    ``cell`` 等监视（``watches``：点名的那几个，没点名时是这一格登记的全部）时，这一格之后为每个画一段，照它登记时说的
    ``full_output`` 交付；点名的这一格没有登记它（名字下没有，或是别的格子登记的那一个）时如实说，不画输出。``wait``
    点名监视时只画监视：它们不认登记它的格子，名字下的那一个就画它，名字下没有（还没有登记，或已经退场）时如实说。
+   不点名的 ``wait`` 在主壳空着时替读的人挑了监视（``picked``），同样只画它们，再写一行还在跑、这一次没等的。
 
    耗时：结束了的是 kernel 打下的结束减开始，还在跑的是醒来那一刻（``at``）减开始，所以这一页画的总是醒来时的样子。
 

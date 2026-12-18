@@ -398,3 +398,24 @@ def test_a_page_of_a_plain_wait_draws_the_watch_under_the_name_whichever_cell_re
     state = kernel_state(cell_status="ok", watches={"test": watch("ok", ticket="cell-0", output="done\n")})
     woke = Wakeup("reached", state, watches=("test", "never"))
     assert repr(woke).splitlines() == ["watch test:", "done", "watch never · 没有这个监视：还没有登记，或已经退场"]
+
+
+def test_a_bare_wait_draws_the_watches_it_picked_and_names_those_it_left_out() -> None:
+    # 被排除的不是悄悄丢掉的：还在跑、这一次没等的写成一行，连同点名的写法。服务不写，它不会自己结束。
+    state = kernel_state(
+        status="idle",
+        cell_status="ok",
+        watches={
+            "%3": watch(output="tick 1\n"),
+            "train": watch(ticket="cell-0", output="epoch 1\n"),
+            "web": watch(ticket="cell-0") | {"kind": "service"},
+        },
+    )
+    woke = Wakeup("quiet", state, watches=("%3",), picked=True, timeout=20, silence=5)
+    assert repr(woke).splitlines() == [
+        "watch %3 · 还在跑 · 5 s 没有新输出:",
+        "tick 1",
+        "还在跑、这一次没等：train · 要等它们就点名（--watch）",
+    ]
+    # 点名等的那一页不写这一行：等哪几个是读的人自己说的。
+    assert "还在跑、这一次没等" not in repr(Wakeup("quiet", state, watches=("%3",), timeout=20, silence=5))
