@@ -41,6 +41,16 @@ class Estimates:
     longest_quiet: float
     written: frozenset[str]
 
+    @property
+    def hears_quiet(self) -> bool:
+        """安静那一道这一次听不听。
+
+        安静靠输出分辨“在跑”与“卡住”，只对会出声的活有用。写了 ``longest_quiet`` 又不小于 ``done_within``，是写的人说这件活
+        中途不出声、安静不算信号：这一次只按 ``done_within`` 醒，醒来说的是过了预计，不说安静（:ref:`预估写成对工作的断言`）。
+        没写的 10 秒不是谁的判断，照旧听：两个默认同时到时说“没有新输出”，读的人由此知道它一声没出。"""
+
+        return "longest_quiet" not in self.written or self.longest_quiet < self.done_within
+
     @classmethod
     def of(cls, done_within: float | None, longest_quiet: float | None, said: Said | None = None) -> Estimates:
         """给了参数就用它，没给取格子头，都没说时 :data:`DEFAULT_SECONDS`（:ref:`格子头：提交与等待写在一起`）。

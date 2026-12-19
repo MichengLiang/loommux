@@ -151,7 +151,11 @@ async def _wait(
         # Hypermorph 的 wait 仍叫 timeout、silence，到点的原因也叫 timeout：那是它的接口，名字在这一层换，进去的在这里，
         # 出来的在下面交成 Wakeup 时（:ref:`预估写成对工作的断言`）。
         lambda moved: hypermorph.wait(
-            handle, until, timeout=expected.done_within, silence=expected.longest_quiet, on=relay.telling(on, moved)
+            handle,
+            until,
+            timeout=expected.done_within,
+            silence=expected.longest_quiet if expected.hears_quiet else None,
+            on=relay.telling(on, moved),
         ),
         relay.voice(),
     )

@@ -1177,7 +1177,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``observer/test_waiting.py`` [S]
+``observer/test_waiting.py`` [M]
    :F: 等待的四种醒法，与格子头写错时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
    :A: ``-``
    :R: → contract/header.py, estimates.py, waiting.py, page.py

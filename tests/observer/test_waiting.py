@@ -5,6 +5,7 @@
 
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -80,10 +81,31 @@ async def test_steady_changes_without_the_condition_run_out_the_clock() -> None:
         assert woke.reason == "overdue" and woke.state["level"] > 0
 
 
-async def test_both_alarms_due_together_report_quiet() -> None:
+async def test_both_defaults_due_together_report_quiet() -> None:
+    # 没写的两个默认同时到：说安静，读的人由此知道它一声没出。默认是 10 秒，这里直接给生效值。
+    async with lamp() as (_, handle):
+        woke = await waiting._wait(  # pyright: ignore[reportPrivateUsage]
+            handle, never, watches=(), expected=Estimates(0.2, 0.2, frozenset()), since=datetime.now(UTC)
+        )
+    assert woke.reason == "quiet"
+
+
+async def test_a_written_quiet_equal_to_done_within_only_wakes_overdue() -> None:
+    # 写成一样是说这件活中途不出声：一声不出也不报安静，只报过了预计（:ref:`预估写成对工作的断言`）。
     async with lamp() as (_, handle):
         woke = await waiting.wait(handle, never, done_within=0.2, longest_quiet=0.2)
-    assert woke.reason == "quiet"
+    assert woke.reason == "overdue"
+
+
+def test_quiet_is_heard_unless_it_was_written_no_shorter_than_done_within() -> None:
+    assert Estimates.of(30, 8).hears_quiet
+    assert not Estimates.of(30, 30).hears_quiet
+    assert not Estimates.of(30, 45).hears_quiet
+    # 只写了安静、恰好等于默认的 10 秒，也是写的人说的。
+    assert not Estimates.of(None, 10).hears_quiet
+    # 没写的 10 秒不是谁的判断：只写 done_within、两个都没写，照旧听。
+    assert Estimates.of(30, None).hears_quiet
+    assert Estimates.of(None, None).hears_quiet
 
 
 async def test_changes_outside_the_part_on_watches_do_not_keep_the_wait_awake() -> None:

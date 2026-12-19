@@ -1000,6 +1000,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      静默从开始等与最近一次变化中较晚的一刻算起。
    * ``overdue``：从开始等算起过了 ``done_within`` 秒，等的事还没成立。两个闹钟同时到，报告 ``quiet``。
 
+   写了的 ``longest_quiet`` 不小于 ``done_within``（生效值）时，这一次不因安静醒来，到点只有 ``overdue``：写的人说的是这件活
+   中途不出声。没写的 10 秒照旧听。
+
    ``on`` 是状态的投影，与 ``until`` 收到同一个只读视图，结果与上一次 ``!=`` 才算变化；它只管什么算动静，
    ``until`` 照旧读整个状态。``done_within`` 与 ``longest_quiet`` 必须是正数；写了 ``timeout`` 时 ``TypeError``，说这里写 ``done_within``；别的不认的参数照 Python 的样子 ``TypeError``。离开（取消这次等待）只结束观察，被观察的东西
    照常运行。
