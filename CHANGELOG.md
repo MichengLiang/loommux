@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-19
+
 ### 变了
 
 - 说明里不再提旧名字：`cell`、`look`、`wait` 的说明去掉“写了旧名字 `timeout`、`silence`”那一行，`watches.start` 去掉“写了旧名字 `remind`”。
@@ -264,7 +266,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/MichengLiang/loommux/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/MichengLiang/loommux/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/MichengLiang/loommux/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/MichengLiang/loommux/compare/v0.8.0...v0.9.0
