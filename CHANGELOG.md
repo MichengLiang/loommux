@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-19
+
 ### 变了
 
 - 两个预估写成一样，说的是这件活中途不出声：写了的 `longest_quiet` 不小于 `done_within` 时，这一次不因安静醒来，到点只说“过了预计的 N s”。
@@ -274,7 +276,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/MichengLiang/loommux/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/MichengLiang/loommux/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/MichengLiang/loommux/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/MichengLiang/loommux/compare/v0.9.0...v0.9.1
