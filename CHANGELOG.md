@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-19
+
 ### 修了
 
 - 不点名的 `wait` 接得上刚结束的：作业或监视恰好在上一页与这次 `wait` 之间结束时，当场醒来、画出它的结局；原来交回上一页原样，还写着它在跑，
@@ -284,7 +286,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/MichengLiang/loommux/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/MichengLiang/loommux/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/MichengLiang/loommux/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/MichengLiang/loommux/compare/v0.9.1...v0.10.0
