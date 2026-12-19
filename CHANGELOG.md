@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-18
+
 ### 变了
 
 - 等待的数改名，说成对工作的预估（[loommux#054](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/054-alarms-written-as-insurance.rst)）：
@@ -252,7 +254,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/MichengLiang/loommux/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/MichengLiang/loommux/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/MichengLiang/loommux/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/MichengLiang/loommux/compare/v0.7.0...v0.8.0
