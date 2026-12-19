@@ -21,21 +21,10 @@ import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-import type { ConsoleMessage } from '@playwright/test'
-
 import { test as base, expect } from '../e2e/browser-test.ts'
+import { isInterfaceFailure } from '../e2e/interface.ts'
 
 export { expect }
-
-/**
- * 守护者的接口：对象协议与交回那一页的路由（vite.config.ts 的 server.proxy 是同一组）。它们回答 4xx、用例掐断请求、
- * 守护者停了的时候，浏览器自己往控制台写一行“Failed to load resource”，来源是接口的地址；页面已经接住并画了出来，不是程序错误。
- */
-const OWN_INTERFACE = /^\/(?:objects?|commands|kernels)(?:\/|$)/
-const isInterfaceFailure = (message: ConsoleMessage) => {
-  const { url } = message.location()
-  return URL.canParse(url) && OWN_INTERFACE.test(new URL(url).pathname)
-}
 
 const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const PROJECT = resolve(WEB, '../../..')

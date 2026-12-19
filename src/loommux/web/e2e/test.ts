@@ -10,28 +10,15 @@
  * 世界与 keeper 都没回答好的请求，用例结束时让它红：放过去的话，页面照样画出一个“出错了”，正在测出错样子的用例就悄悄绿了。
  * 用例自己拦请求时写 route.fallback()，不写 route.continue()：continue 直接发到网络，绕过后面改投到世界的那一层。
  */
-import type { ConsoleMessage } from '@playwright/test'
-
 import { openWorld, type World } from '../hypermorph/world/index.js'
-import { isProtocolUrl, routeProtocol } from '../hypermorph/world/route.js'
+import { routeProtocol } from '../hypermorph/world/route.js'
 import { serve } from '../hypermorph/world/serve.js'
 
 import { test as base, expect } from './browser-test.ts'
+import { isInterfaceFailure, isKeeperRoute } from './interface.ts'
 import { Keeper } from './keeper.ts'
 
 export { expect }
-
-/** 守护者自己的路由：交回那一页（docs/explanation/doors.rst 的“Agent 那扇门与自己的页面”）。 */
-const isKeeperRoute = (url: URL) => /^\/kernels\/[^/]+\/cells\/\d+\/page$/.test(url.pathname)
-
-/**
- * 接口回答 4xx、用例掐断请求、世界不在的时候，浏览器自己往控制台写一行“Failed to load resource”，来源是接口的地址；页面已经接住
- * 并画了出来，不是程序错误。
- */
-const isInterfaceFailure = (message: ConsoleMessage) => {
-  const { url } = message.location()
-  return URL.canParse(url) && (isProtocolUrl(url) || isKeeperRoute(new URL(url)))
-}
 
 export const test = base.extend<{ world: World; keeper: Keeper }>({
   // oxlint-disable-next-line no-empty-pattern

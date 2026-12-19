@@ -5,8 +5,8 @@
  *
  * 它不替守护者判断什么。哪些合清理的条件、收不收、一格怎样执行、交回那一页怎样写，都是守护者的判断，由 Python 的测试与
  * e2e-daemon 里接真守护者的那几条证明。这里由用例说此刻有什么、接着发生了什么。页面读到的形状与真守护者交出的相同：类的描述
- * 与状态的类型取自领域类的生成物（scripts/export_generated.py 写出、Python 的测试核对它们没有过时），不可用表与拒绝的原话照
- * 守护者的守卫与 public_errors 抄来。
+ * 与状态的类型取自领域类的生成物（scripts/export_generated.py 写出、Python 的测试核对它们没有过时）。守护者拒收时说的话由用例给：
+ * 这一层看的是页面把它写在哪里，不是它怎样措辞。
  */
 import { readFileSync } from 'node:fs'
 
@@ -32,9 +32,6 @@ import type { DescriptorMessage, JsonValue } from '../hypermorph/protocol.js'
 const DESCRIPTORS = JSON.parse(
   readFileSync(new URL('./descriptors.generated.json', import.meta.url), 'utf8'),
 ) as Record<'Daemon' | 'Board' | 'Presence' | 'Kernel', DescriptorMessage>
-
-/** 守护者的 public_errors 在线上的标识：模块加类名，与真守护者的错误信封相同。 */
-const REFUSED = 'loommux.contract.refusals'
 
 /**
  * 守护者交出的时刻是带时区的 ISO 文本；页面按它算多久以前、按它排“最后操作”，或原样交回去比较。连着几步落在同一毫秒时排序就
@@ -104,7 +101,7 @@ export class Kernel {
     this.stage
       .on('contents', ({ first, last }) => wire(this.#rows(first, last).map(lineOf)))
       .on('history', ({ first, last, ticket }) => wire(this.#history(first, last, ticket)))
-      .on('recycle', ({ seen }) => this.#recycle(seen as string | null | undefined))
+      .on('recycle', () => this.keeper.remove(this.id))
       // 页面上交的一格：默认当场跑完、没有输出，像一句很快的代码；用例要它停在半路或有输出时，自己登记 submit 的回答。
       .on('submit', ({ source }) => {
         const ticket = this.begin(String(source))
@@ -229,35 +226,11 @@ export class Kernel {
       output,
     }))
   }
-
-  #recycle(seen: string | null | undefined) {
-    // 守护者的 Kernel.recycle：给了 seen 而它在那以后又被操作过，不收（OperatedSinceError）。
-    if (seen != null && seen !== this.state.touched)
-      throw new Refusal('这个 kernel 在你看到以后又被操作过，没有回收', {
-        identifier: `${REFUSED}.OperatedSinceError`,
-      })
-    this.keeper.remove(this.id)
-  }
 }
 
-/** 守护者的守卫（keeper/kernel.py 的 @guard）在这几种状态下的原话。 */
-function guards(state: KernelState): Record<string, string> {
-  const ready = state.status === 'idle' || state.status === 'busy'
-  const table: Record<string, string> = {}
-  if (state.status === 'busy' && state.cell !== null)
-    table.submit = `In [${state.cell.number}] 还没跑完，跑完才能交下一格：用 wait 等它，或用 look 看一眼`
-  if (state.status !== 'busy' || state.cell === null) table.interrupt = '没有正在执行的格子'
-  if (!ready) {
-    table.submit ??= `kernel ${STATUS_SAID[state.status] ?? '不在'}`
-    table.contents = table.history = table.submit
-  }
-  return table
-}
-const STATUS_SAID: Record<string, string> = {
-  starting: '还在启动',
-  restarting: '正在重启',
-  stopping: '正在回收',
-}
+/** 不可用表：忙着时交不了下一格，闲着时没有可中断的。页面只看某条命令在不在表里，把那句话原样写出来。 */
+const guards = (state: KernelState): Record<string, string> =>
+  state.status === 'busy' ? { submit: '这一格还没跑完' } : { interrupt: '没有正在执行的格子' }
 
 /** 交给世界的命令回答：生成的类型里一张图的 data 是 unknown（任意的 MIME bundle），线上它总是 JSON。 */
 const wire = (value: unknown) => value as JsonValue
@@ -297,8 +270,8 @@ export class Keeper {
   readonly pages = new Map<string, AgentPage>()
   /** 守护者自己的路由上没有回答的请求；夹具在用例结束时断言它是空的。 */
   readonly unanswered: string[] = []
-  /** 这些工作目录存在：新建时写别的目录，守护者拒收。 */
-  readonly directories = new Set<string>()
+  /** 写了它，新建就被拒收，说这句话；用例接着要新建成，就清掉它。 */
+  refusesCreate: string | null = null
   readonly #issued = new Map<string, number>()
   readonly world: World
 
@@ -310,10 +283,8 @@ export class Keeper {
     this.board = world.open<BoardState>('board', DESCRIPTORS.Board, { state: { kernels: {} } })
     world.open<PresenceState>('presence', DESCRIPTORS.Presence, { state: { kernels: {} } })
     this.daemon
-      .on('create', ({ description, cwd, parent }) => {
-        // 守护者的 Daemon.create：写的工作目录不存在时拒收（NoDirectoryError），原话照它。
-        if (typeof cwd === 'string' && cwd !== '' && !this.directories.has(cwd))
-          throw new Refusal(`工作目录 ${cwd} 不存在`, { identifier: `${REFUSED}.NoDirectoryError` })
+      .on('create', ({ description, parent }) => {
+        if (this.refusesCreate !== null) throw new Refusal(this.refusesCreate)
         return this.kernel(String(description), {}, typeof parent === 'string' ? parent : undefined)
           .id
       })
@@ -345,12 +316,6 @@ export class Keeper {
     this.kernels.set(id, kernel)
     this.row(kernel)
     return kernel
-  }
-
-  /** 看板上的读数与在场换成这些。 */
-  read(id: string, reading: Reading) {
-    this.#readings.set(id, { ...this.#readings.get(id), ...reading })
-    this.row(this.kernels.get(id)!)
   }
 
   /** 这台机器此刻的读数。 */
@@ -386,15 +351,11 @@ export class Keeper {
     this.board.set({ kernels: { ...this.board.state.kernels, [kernel.id]: row } })
   }
 
-  /** 收掉一台，连同它的孩子（守护者回收时孩子随父 kernel）。 */
+  /** 收掉一台。连谁一起收是守护者的判断，用例要时自己逐台收。 */
   remove(id: string) {
-    const gone = [...this.kernels.keys()].filter((each) => each === id || each.startsWith(`${id}/`))
-    const kernels = { ...this.board.state.kernels }
-    for (const each of gone) {
-      this.kernels.get(each)!.stage.close()
-      this.kernels.delete(each)
-      delete kernels[each]
-    }
+    this.kernels.get(id)!.stage.close()
+    this.kernels.delete(id)
+    const { [id]: _gone, ...kernels } = this.board.state.kernels
     this.board.set({ kernels })
   }
 

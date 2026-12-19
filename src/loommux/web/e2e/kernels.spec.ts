@@ -183,8 +183,10 @@ test('新建：描述必须写；放进一组，建好就到它那一页', async
   await expect(dialog.getByRole('alert')).toHaveText('必须填写')
   await dialog.getByRole('textbox', { name: '描述' }).fill('先写错目录')
   await dialog.getByRole('textbox', { name: '工作目录' }).fill('/没有这里')
+  keeper.refusesCreate = '工作目录 /没有这里 不存在'
   await dialog.getByRole('button', { name: '新建' }).click()
   await expect(dialog.getByRole('alert')).toHaveText('工作目录 /没有这里 不存在')
+  keeper.refusesCreate = null
   await dialog.getByRole('textbox', { name: '工作目录' }).fill('')
   await dialog.getByRole('textbox', { name: '描述' }).fill('跑测试')
   await dialog.getByRole('combobox', { name: '放进哪一组' }).click()

@@ -79,7 +79,7 @@ web: _web-deps
 check *args: _web-deps
     uv run --package loommux docparts check . {{ args }}
     {{ python }} scripts/page_comments.py
-    uv run --package loommux docparts once 页面 {{ args }} --unread '*.py' --unread src/loommux/web/e2e-daemon {{ page_unread }} -- pnpm -C {{ web_dir }} gate
+    uv run --package loommux docparts once 页面 {{ args }} --unread '*.py' {{ page_unread }} -- pnpm -C {{ web_dir }} gate
     uv run --package loommux docparts once 页面接守护者 {{ args }} {{ page_unread }} -- pnpm -C {{ web_dir }} e2e:daemon
 
 # 改了领域类或 cell、look、wait、serve 的 docstring 以后重写生成物：命令行随包的两份，页面的类型与浏览器测试用的类的描述（测试核对它们与源码一致）
