@@ -745,8 +745,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    结束这次等待只结束观察，格子与监视照常跑。
 
    给了 ``until`` 时，``handle`` 可以是任何 Hypermorph 对象，等的是它成立：醒来的原因是 ``reached``（成立了）、
-   ``ended``（对象结束了，kernel 被回收也是）、``quiet``（静默的闹钟先响）或 ``timeout``（到点）。不给 ``until`` 的等
-   醒来也是这四种。
+   ``ended``（对象结束了，kernel 被回收也是）、``quiet``（安静过了 ``longest_quiet``）或 ``overdue``（过了 ``done_within``
+   还没成立）。不给 ``until`` 的等醒来也是这四种。
 
    :param handle: 等哪个 kernel：``Kernels.get``、``Kernels.create`` 交回的句柄。
    :param until: 唤醒条件，读对象此刻的状态；第一帧先查一次，已经成立的立即返回。现成的有 ``loommux.is_idle``、
@@ -760,7 +760,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
    :raises ValueError: ``done_within`` 或 ``longest_quiet`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
 
-.. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), picked: bool = False, done_within: float | None = None, longest_quiet: float | None = None, written: frozenset[str] = frozenset(), since: datetime | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
+.. py:class:: loommux.observer.page.Wakeup(reason: Reason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), picked: bool = False, done_within: float | None = None, longest_quiet: float | None = None, written: frozenset[str] = frozenset(), since: datetime | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 

@@ -67,7 +67,8 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        ``dead``、``failed``；一眼另有“上一眼还在看”）；格子头的错有两种：语法不对、``--kernel`` 指的不是这一台。
        守卫在每次事务提交时重新求值（Hypermorph ``runtime/object.py``）；对象协议上的拒收，是 Hypermorph 在进入方法之前抛给调用方的
      - 拒收带一个稳定的代码值；在接住它的地方记（观察者、门的 ``except``），守卫里不写日志
-   * - 醒来的原因是 Hypermorph 的 ``WaitReason``：``reached``、``ended``、``quiet``、``timeout``；一格的成败（``ok``、``error``、
+   * - 醒来的原因是 ``Wakeup.reason``：``reached``、``ended``、``quiet``、``overdue``（照 Hypermorph 的 ``WaitReason``，到点的那一个在调它的
+       那一层换了名字，:ref:`预估写成对工作的断言`）；一格的成败（``ok``、``error``、
        ``aborted``、``lost``）在它的状态里，不在醒来的原因里
      - 记录照实用这几个值，成败另一个字段
    * - 那一页省略输出、换成提示语，是画页时才判的（``observer/page.py`` 的 ``_delivered``），各扇门各画一次
@@ -109,7 +110,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
    16:04:05.103 INFO    守护者      kernel.created      申请  kernel=3 description=验收 cwd=/home/t103o/workbench/projects/loommux
    16:04:05.286 INFO    守护者      kernel.launched     拉起  kernel=3 launch=1 pid=462648 python=3.13.16 ipython=9.19.1 seconds=0.562
-   16:04:06.602 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=3 done_within=1.0 longest_quiet=5.0 written=['done_within', 'longest_quiet'] ticket=cell-2 outcome=timeout seconds=1.004
+   16:04:06.602 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=3 done_within=1.0 longest_quiet=5.0 written=['done_within', 'longest_quiet'] ticket=cell-2 outcome=overdue seconds=1.004
    16:04:06.661 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=1 done_within=10.0 longest_quiet=10.0 outcome=refused reason=busy busy_with=cell-2 seconds=0.001
    16:04:18.956 INFO    守护者      cell.request        交一格  kernel=3 door=route lines=2 done_within=30.0 longest_quiet=10.0 written=['done_within'] ticket=cell-4 outcome=abandoned seconds=0.95
    16:04:21.152 WARNING kernel 3    history.unrecorded  这一格的输出没记全  kernel=3 number=5
@@ -127,7 +128,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 正是复盘要数的“Agent 遇到了什么”。调用方已经收到的拒绝，不写回溯，只记代码。``cell`` 与 ``look`` 内部也等，写在对外的入口，
 一次请求只写一次。
 
-``outcome`` 的取值：``reached``、``ended``、``quiet``、``timeout``（醒来的原因，照 Hypermorph）；``refused``（带 ``reason``）；
+``outcome`` 的取值：``reached``、``ended``、``quiet``、``overdue``（醒来的原因，``Wakeup.reason``；2026-12-19 以前的日志里 ``overdue`` 写作 ``timeout``，数旧日志时两个都认）；``refused``（带 ``reason``）；
 ``abandoned``（等的人在拿到那一页之前走开：连接断了、MCP 取消、Ctrl+C）；``failed``（别的错交回了调用方，例如连不上守护者）。
 
 写法：观察者的三个入口各包着一个私有的函数体（``_cell``、``_look``、``_wait``），入口在 ``finally`` 里写这一行，函数体一路

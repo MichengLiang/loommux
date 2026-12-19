@@ -46,7 +46,7 @@ async def test_wait_on_a_kernel_still_running_comes_back_with_the_alarm() -> Non
         ticket = str(await handle.submit("train()"))
         await puppet.hears(CellRunning(ticket, 1))
         woke = await waiting.wait(handle, done_within=0.3, longest_quiet=60)
-    assert woke.reason == "timeout"
+    assert woke.reason == "overdue"
     assert repr(woke).splitlines()[0] == "Out[1] · 还在跑 · 过了预计的 0.3 s · 接着等用 wait"
 
 

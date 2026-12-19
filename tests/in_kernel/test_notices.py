@@ -66,7 +66,7 @@ async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_ke
     async with idle_kernel() as build:
         source = "import anyio, loommux\nawait anyio.sleep(1)\nloommux.notify('走开以后说的')\nprint('跑完了')"
         early = await loommux.cell(build, source, done_within=0.3)
-        assert early.reason == "timeout" and early.notices == [], repr(early)
+        assert early.reason == "overdue" and early.notices == [], repr(early)
         await loommux.wait(build, loommux.is_idle, on=lambda state: state["status"], done_within=10, longest_quiet=10)
         read = await loommux.cell(build, "1 + 1", done_within=30)
         assert read.notices == [], repr(read)

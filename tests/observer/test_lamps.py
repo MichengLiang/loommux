@@ -171,7 +171,7 @@ def test_the_endings_a_page_reports_are_exactly_the_endings_it_drew() -> None:
     )
     pages = [
         Wakeup("reached", state, ticket="cell-2", watches=("test", "x", "busy")),
-        Wakeup("timeout", state, ticket="cell-2"),
+        Wakeup("overdue", state, ticket="cell-2"),
         Wakeup("reached", state, watches=("test", "gone", "seen")),
         Wakeup("reached", state, slot="glance"),
         Wakeup("reached", state, ticket="cell-1", watches=("test",)),
@@ -198,7 +198,7 @@ async def test_a_letter_reported_once_is_not_sent_again_when_its_cell_wakes_agai
             kept["watches"][name]["delivered"] = True
 
     handle = cast(ObjectHandle[Any], SimpleNamespace(delivered=delivered))
-    first = await waiting._delivered(handle, Wakeup("timeout", copy.deepcopy(kept), ticket="cell-2"))
+    first = await waiting._delivered(handle, Wakeup("overdue", copy.deepcopy(kept), ticket="cell-2"))
     assert "📬 watch short" in repr(first)
     assert reported == [["short"]]
     second = await waiting._delivered(handle, Wakeup("reached", copy.deepcopy(kept), ticket="cell-2"))

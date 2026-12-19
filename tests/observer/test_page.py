@@ -70,30 +70,30 @@ def test_a_watch_over_the_limit_is_delivered_as_its_prompt_unless_it_was_registe
 
 def test_a_running_cell_says_which_alarm_rang_between_its_state_and_the_next_step() -> None:
     # 元信息只在第一行；下面原样，不缩进、不加竖线。闹钟先响时说是哪一个，秒数是这一次等待的那个闹钟：下一步要调的就是它。
-    timeout, quiet = (
-        repr(Wakeup(reason, kernel_state(), done_within=10, longest_quiet=35)).splitlines() for reason in ("timeout", "quiet")
+    overdue, quiet = (
+        repr(Wakeup(reason, kernel_state(), done_within=10, longest_quiet=35)).splitlines() for reason in ("overdue", "quiet")
     )
-    assert timeout == ["cell-1 · 还在跑 · 等满 10 s · 接着等用 wait:", "a", "b"]
+    assert overdue == ["cell-1 · 还在跑 · 等满 10 s · 接着等用 wait:", "a", "b"]
     assert quiet == ["cell-1 · 还在跑 · 35 s 没有新输出 · 接着等用 wait:", "a", "b"]
     assert (
-        repr(Wakeup("timeout", kernel_state(), done_within=0.5, longest_quiet=10)).splitlines()[0]
+        repr(Wakeup("overdue", kernel_state(), done_within=0.5, longest_quiet=10)).splitlines()[0]
         == "cell-1 · 还在跑 · 等满 0.5 s · 接着等用 wait:"
     )
 
 
 def test_every_section_not_yet_settled_says_which_alarm_rang() -> None:
     queued = kernel_state(cell_status="queued")
-    assert repr(Wakeup("timeout", queued, done_within=10, longest_quiet=10)) == "cell-1 · 排队，还没开始执行 · 等满 10 s · 接着等用 wait"
+    assert repr(Wakeup("overdue", queued, done_within=10, longest_quiet=10)) == "cell-1 · 排队，还没开始执行 · 等满 10 s · 接着等用 wait"
     glance = {"ticket": "look-1", "number": None, "source": "x", "status": "running", "error": None, "full_output": False}
     looking = kernel_state() | {"glance": glance, "glance_output": []}
     assert (
-        repr(Wakeup("timeout", looking, slot="glance", ticket="look-1", done_within=10, longest_quiet=10)) == "看一眼 · 还在跑 · 等满 10 s"
+        repr(Wakeup("overdue", looking, slot="glance", ticket="look-1", done_within=10, longest_quiet=10)) == "看一眼 · 还在跑 · 等满 10 s"
     )
     starting = {"status": "starting", "cell": None, "watches": {}}
     assert repr(Wakeup("quiet", starting, done_within=60, longest_quiet=10)) == "kernel 还在启动 · 10 s 没有新输出"
     # 这一格跑完了、它登记的监视还在跑：说闹钟的只是监视那一段，跑完的那一格不像是到点了。
     state = kernel_state(cell_status="ok", watches={"train": watch(output="epoch 1\n")})
-    for reason, rang in (("timeout", "等满 10 s"), ("quiet", "35 s 没有新输出")):
+    for reason, rang in (("overdue", "等满 10 s"), ("quiet", "35 s 没有新输出")):
         assert repr(Wakeup(reason, state, ticket="cell-1", watches=("train",), done_within=10, longest_quiet=35)).splitlines() == [
             "cell-1:",
             "a",
@@ -133,13 +133,13 @@ def test_a_cell_still_holding_the_main_shell_says_to_keep_waiting_even_when_its_
 def test_a_look_still_running_does_not_point_at_wait_which_cannot_wait_for_it() -> None:
     glance = {"ticket": "look-1", "number": None, "source": "x", "status": "running", "error": None, "full_output": False}
     state = kernel_state() | {"glance": glance, "glance_output": []}
-    assert repr(Wakeup("timeout", state, slot="glance", ticket="look-1")) == "看一眼 · 还在跑"
+    assert repr(Wakeup("overdue", state, slot="glance", ticket="look-1")) == "看一眼 · 还在跑"
 
 
 def test_a_wakeup_shows_the_cell_number_once_the_kernel_gave_one() -> None:
     state = kernel_state()
     state["cell"]["number"] = 3
-    assert repr(Wakeup("timeout", state)).splitlines()[0] == "Out[3] · 还在跑 · 接着等用 wait:"
+    assert repr(Wakeup("overdue", state)).splitlines()[0] == "Out[3] · 还在跑 · 接着等用 wait:"
 
 
 def test_a_wakeup_puts_every_notice_in_an_envelope_after_the_output() -> None:
@@ -204,12 +204,12 @@ def test_a_failed_cell_delivered_whole_by_request_leaves_the_error_to_its_traceb
 def test_a_running_cell_over_the_limit_still_shows_its_last_lines() -> None:
     # 还在跑的那一格没有产出可交：最后几行是进度，不换成提示语。
     state = kernel_state() | {"output": [ROWS]}
-    assert repr(Wakeup("timeout", state)).splitlines()[1:] == ["row 1"] * 5
+    assert repr(Wakeup("overdue", state)).splitlines()[1:] == ["row 1"] * 5
 
 
 def test_each_line_of_progress_is_cut_at_two_hundred_letters() -> None:
     state = kernel_state() | {"output": ["长" * 200 + "\n" + "长" * 201 + "\n"]}
-    assert repr(Wakeup("timeout", state)).splitlines()[1:] == ["长" * 200] * 2
+    assert repr(Wakeup("overdue", state)).splitlines()[1:] == ["长" * 200] * 2
 
 
 def test_the_limit_counts_the_letters_a_reader_sees() -> None:
@@ -341,7 +341,7 @@ def test_milliseconds_are_written_until_they_round_to_a_whole_second(seconds: fl
 
 
 def test_a_cell_that_did_not_run_says_why_under_its_ticket() -> None:
-    assert repr(Wakeup("timeout", kernel_state(cell_status="queued"))) == "cell-1 · 排队，还没开始执行 · 接着等用 wait"
+    assert repr(Wakeup("overdue", kernel_state(cell_status="queued"))) == "cell-1 · 排队，还没开始执行 · 接着等用 wait"
     assert repr(Wakeup("reached", kernel_state(cell_status="aborted"))) == "cell-1 · 没有执行，kernel 中止了它"
 
 
@@ -431,11 +431,11 @@ WRITTEN = frozenset({"done_within", "longest_quiet"})
 
 def test_a_written_expectation_that_rings_says_it_was_overrun() -> None:
     # 写了的才是预估：超过它是“过了预计”；没写的是默认的 10 秒，照旧说等满（:ref:`预估写成对工作的断言`）。
-    timeout, quiet = (
+    overdue, quiet = (
         repr(Wakeup(reason, kernel_state(), done_within=31, longest_quiet=6, written=WRITTEN)).splitlines()[0]
-        for reason in ("timeout", "quiet")
+        for reason in ("overdue", "quiet")
     )
-    assert timeout == "cell-1 · 还在跑 · 过了预计的 31 s · 接着等用 wait:"
+    assert overdue == "cell-1 · 还在跑 · 过了预计的 31 s · 接着等用 wait:"
     assert quiet == "cell-1 · 还在跑 · 安静过了预计的 6 s · 接着等用 wait:"
     # 只写了一样：另一样响时照旧。
     only = Wakeup("quiet", kernel_state(), done_within=31, longest_quiet=10, written=frozenset({"done_within"}))
@@ -454,7 +454,7 @@ def test_a_far_overestimate_is_written_beside_how_long_it_took() -> None:
             "reached", timed("ok", started=0, finished=finished), done_within=done_within, longest_quiet=10, written=written, since=T0
         )
         assert "预计" not in repr(quiet).splitlines()[0], quiet
-    running = Wakeup("timeout", timed("running", started=0), done_within=320, written=WRITTEN, since=T0, at=T0 + timedelta(seconds=40))
+    running = Wakeup("overdue", timed("running", started=0), done_within=320, written=WRITTEN, since=T0, at=T0 + timedelta(seconds=40))
     assert repr(running).splitlines()[0] == "Out[3] · 40.0 s · 还在跑 · 过了预计的 320 s · 接着等用 wait:"
 
 

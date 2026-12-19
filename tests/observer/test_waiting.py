@@ -77,7 +77,7 @@ async def test_steady_changes_without_the_condition_run_out_the_clock() -> None:
         tasks.start_soon(keep_pressing)
         woke = await waiting.wait(handle, never, done_within=0.3, longest_quiet=60)
         tasks.cancel_scope.cancel()
-        assert woke.reason == "timeout" and woke.state["level"] > 0
+        assert woke.reason == "overdue" and woke.state["level"] > 0
 
 
 async def test_both_alarms_due_together_report_quiet() -> None:

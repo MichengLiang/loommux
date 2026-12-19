@@ -226,8 +226,6 @@ max-complexity = 10
     "S101",   # pytest 测试必须使用 assert
     "C901",   # McCabe 圈复杂度
 ]
-# wait 与 cell 的 timeout 是观察者的闹钟，到点是一种结果（理由写在 waiting.py 的 wait 上方）。
-"src/loommux/observer/waiting.py" = ["ASYNC109"]
 
 [tool.ruff.format]
 quote-style = "double"

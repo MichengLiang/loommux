@@ -37,9 +37,9 @@ class Event:
     values: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
 
-# 醒来的原因照 Hypermorph 的 WaitReason；refused、abandoned（等的人在拿到那一页之前走开）与 failed（别的错交回了调用方，
+# 前四个是醒来的原因（``Wakeup.reason``）；refused、abandoned（等的人在拿到那一页之前走开）与 failed（别的错交回了调用方，
 # 例如连不上守护者）是请求自己的结局。
-OUTCOMES = ("reached", "ended", "quiet", "timeout", "refused", "abandoned", "failed")
+OUTCOMES = ("reached", "ended", "quiet", "overdue", "refused", "abandoned", "failed")
 # 拒收的代码：调用方收到的是一句中文，复盘要数的是这一个值。
 REASONS = (
     "busy",

@@ -25,7 +25,7 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
         # 夹具等它空闲的那一次 wait 也记了一行：只看这里起的请求。
         caplog.clear()
         await loommux.cell(build, "%%loommux --done-within 20 --longest-quiet 15\n1 + 1")
-        assert (await loommux.cell(build, "import time\ntime.sleep(3)", done_within=0.5)).reason == "timeout"
+        assert (await loommux.cell(build, "import time\ntime.sleep(3)", done_within=0.5)).reason == "overdue"
         with pytest.raises(CommandUnavailableError):
             await loommux.cell(build, "2")
         await loommux.look(build, "3")
@@ -64,7 +64,7 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
                 "watches": None,
                 "full_output": None,
                 "ticket": "cell-2",
-                "outcome": "timeout",
+                "outcome": "overdue",
             },
         ),
         # 一次请求一行：被拒的不交，没有票号；拒收的那句话认回代码，忙着的是哪一格另记。

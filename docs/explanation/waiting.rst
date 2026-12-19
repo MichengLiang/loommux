@@ -41,7 +41,7 @@
 
 "动静"是等的那件事的动静，不是整个 kernel 对象的。一个 kernel 对象里同住着前台一格、后台的几个监视与环境的话：
 前台一格一声不吭地卡住时，若监视的每一行输出都重拨静默闹钟，等这一格的人只要有监视在说话，就永远等不到"卡住了"
-（实测：前台 ``await anyio.sleep(8)``、一个监视每 0.5 秒打印，``cell`` 在 6 秒报 ``timeout``；看这一格时 2 秒
+（实测：前台 ``await anyio.sleep(8)``、一个监视每 0.5 秒打印，``cell`` 在 6 秒报 ``overdue``；看这一格时 2 秒
 ``quiet``）。这是这个项目的第一版按地址计静默的那件事：一格是一格，一个监视是一个监视。Hypermorph 的 ``wait``
 由等的人说出看的那一部分（``on``，Hypermorph#122），loommux 的糖替使用者把它交进去：``cell`` 看这一格的槽位与
 它的输出；等监视时看那个监视（``watch_part``）。环境的话不算这一格的动静：体征说内存越线了，不说明这一格在往前走。
@@ -260,7 +260,12 @@ ipykernel 7.4 实测：``pre_run_cell`` 钩子里 ``get_parent()["metadata"]`` �
 字段一律拒收：pydantic 默认丢掉不认的字段，``{"timeout": 30}`` 原来被静默收下、照默认的 10 秒等，写的人以为说过了（审读 2026-12-18）。
 MCP 的工具不另说：schema 上写的就是这里的名字，客户端写了不认的参数当场被拒。
 
-Hypermorph 的 ``wait`` 仍叫 ``timeout``、``silence``：那是它自己的接口，loommux 在调它的这一层换名字。
+Hypermorph 的 ``wait`` 仍叫 ``timeout``、``silence``，到点醒来的原因也叫 ``timeout``：那是它自己的接口，等的是任意对象，说的就是观察者的闹钟。
+loommux 在调它的这一层把名字换完，进去的与出来的都换：``done_within``、``longest_quiet`` 交成它的 ``timeout``、``silence``，它交回的
+``timeout`` 在 ``Wakeup.reason`` 上叫 ``overdue``。醒来的原因有读者：kernel 里写 Python 的人照它分支，``wait`` 的说明因此要写出四个值；
+响应头 ``Loommux-Reason`` 与日志的 ``outcome`` 取的也是它。原因的名字与预估是同一套，说的是被等的那件事：``quiet`` 是安静过了
+``longest_quiet``，``overdue`` 是过了 ``done_within`` 还没做完，逾期的事照常在做。``timeout`` 在 shellwork（``timeout=`` 到点停掉整个进程组）、
+systemd 与 GitHub Actions 里说的都是任务被停掉，与这里到点以后那一格照常在跑正相反。
 
 
 ### 醒来那一页：一行元信息，下面原样
@@ -478,6 +483,11 @@ Agent 也少一次工具调用。等待的说法有三样：等谁、预计多�
 ``timeout`` 的是凭习惯写的，对他说“改了名”，说的是一件他没经历过的事；说明里那一行又把要退场的词摆回每个读者眼前，在 MCP 门上也不成立
 （schema 当场拒，不是这个 ``TypeError``）。``silence``、``--wait``、``--silence``、``remind`` 只在 loommux 自己用过，没有谁会凭习惯写出它们，照
 不认的名字拒收就够。
+
+**醒来的原因照 Hypermorph 叫 ``timeout``。**0.10.0 这样做：名字只换了进去的方向，``wait`` 的说明里写着“``timeout``（到点）”，参数却叫
+``done_within``，一件事两个名字；这个词又带着“任务被停掉”的意思（:ref:`预估写成对工作的断言`）。别的词各缺一样：``late`` 分不清做完了没有；
+``unfinished`` 在闹钟响之前也成立，说不出为什么这时醒；``elapsed``、``expired`` 说的是计时器，回到了等的人那一边。写了预估与默认的 10 秒
+不分成两个值：写没写在 ``Wakeup.written`` 上，原因只说发生了什么。
 
 **页的第一行总是写出预计多少。**差得不多时它不改变下一步，是噪声；估大了几倍，才是要读的那一句。
 

@@ -12,6 +12,9 @@
 - 写了 `timeout` 时，`cell`、`look`、`wait` 与 HTTP 的三条路由说这里怎样写（“这里没有 timeout：写 done_within=，……”），不再说它改过名。
   `silence`、格子头的 `--wait`、`--silence` 与 `watches.start(…, remind=)` 照不认的名字拒收，不再单独说新写法；`Watch.remind()` 不在了。
 - `cell` 的说明不再点名凑整的数（“不写 30、120、600 这类凑整的数”那半句删掉）：怎样估由“上一次的耗时加几秒或一成”与照实测写的例子来教。
+- **不兼容**：到点醒来的原因从 `timeout` 改叫 `overdue`（过了 `done_within` 还没做完，那件事照常在做），`Wakeup.reason`、响应头
+  `Loommux-Reason` 与日志的 `outcome` 一起变；`reached`、`ended`、`quiet` 不变。参数叫 `done_within`，原因却叫 `timeout`，一件事两个名字；
+  `timeout` 在 shellwork、systemd 里说的又是任务被停掉。数 2026-12-19 以前的日志时，`outcome` 的两个值都认。
 
 ## [0.10.0] - 2026-12-18
 

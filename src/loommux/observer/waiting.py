@@ -58,8 +58,8 @@ def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
     return guarded
 
 
-# timeout 不是取消，是观察者的闹钟：到点是一种醒来，要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，
-# 所以它是参数（与 Hypermorph 的 wait 同一个理由；ruff 的 ASYNC109 在 pyproject 里对本文件豁免）。
+# done_within 到了不是取消，是一种醒来：要交回原因与最后看到的状态；外面套一层 fail_after 交不回这两样，所以它是参数
+# （与 Hypermorph 的 wait 同一个理由）。
 @_points_the_way
 async def wait(
     handle: ObjectHandle[Any],
@@ -93,8 +93,8 @@ async def wait(
     结束这次等待只结束观察，格子与监视照常跑。
 
     给了 ``until`` 时，``handle`` 可以是任何 Hypermorph 对象，等的是它成立：醒来的原因是 ``reached``（成立了）、
-    ``ended``（对象结束了，kernel 被回收也是）、``quiet``（静默的闹钟先响）或 ``timeout``（到点）。不给 ``until`` 的等
-    醒来也是这四种。
+    ``ended``（对象结束了，kernel 被回收也是）、``quiet``（安静过了 ``longest_quiet``）或 ``overdue``（过了 ``done_within``
+    还没成立）。不给 ``until`` 的等醒来也是这四种。
 
     :param handle: 等哪个 kernel：``Kernels.get``、``Kernels.create`` 交回的句柄。
     :param until: 唤醒条件，读对象此刻的状态；第一帧先查一次，已经成立的立即返回。现成的有 ``loommux.is_idle``、
@@ -148,7 +148,8 @@ async def _wait(
             on = continuing.part
     # 在一格或一个监视里等时，等的这件事动了，也替它往外说一层（:ref:`动静往外说一层`）。
     woke = await relay.relayed(
-        # Hypermorph 的 wait 仍叫 timeout、silence：那是它的接口，名字在这一层换（:ref:`预估写成对工作的断言`）。
+        # Hypermorph 的 wait 仍叫 timeout、silence，到点的原因也叫 timeout：那是它的接口，名字在这一层换，进去的在这里，
+        # 出来的在下面交成 Wakeup 时（:ref:`预估写成对工作的断言`）。
         lambda moved: hypermorph.wait(
             handle, until, timeout=expected.done_within, silence=expected.longest_quiet, on=relay.telling(on, moved)
         ),
@@ -156,7 +157,7 @@ async def _wait(
     )
     picked = () if continuing is None else continuing.watches
     return Wakeup(
-        woke.reason,
+        "overdue" if woke.reason == "timeout" else woke.reason,
         woke.snapshot.to_dict(),
         watches=named or picked,
         picked=bool(picked),

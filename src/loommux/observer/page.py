@@ -16,8 +16,6 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Literal
 
-from hypermorph import WaitReason
-
 from loommux.contract import delivery, logs, segments
 from loommux.contract.names import input_coordinate, output_coordinate, output_label
 from loommux.contract.segments import Picture, Segment
@@ -27,6 +25,10 @@ _log = logging.getLogger(__name__)
 
 # 画法里的一项：一行字，或一张图。终端那一页只有行。
 type Item = str | Picture
+
+# 醒来的原因。前三个照 Hypermorph 的 WaitReason；到点的那一个它叫 timeout，这里叫 overdue：说的是被等的那件事过了 done_within
+# 还没做完、照常在做，不是它被停掉了（:ref:`预估写成对工作的断言`）。
+type Reason = Literal["reached", "ended", "quiet", "overdue"]
 
 # 服务每隔这么多格巡检一次：学体征的平安报，按格数而不按钟表，20 也是它的默认间隔（:ref:`约定与安灯：活过了等待的监视`）。
 PATROL_EVERY = 20
@@ -75,7 +77,7 @@ class Wakeup:
     图片块，IPython 里显示时照它依次发出字与图。整格去留：看得见的字超了上界，这一格连字带图换成提示语。
     """
 
-    reason: WaitReason
+    reason: Reason
     state: State
     slot: Literal["cell", "glance"] = "cell"
     ticket: str | None = None
@@ -407,7 +409,7 @@ class Wakeup:
         秒数是这一次等待的那个闹钟，读的人下一步要调的就是它；“还在跑”与耗时都说不出这一次为什么回来。"""
 
         # 写了的才是预估，超过它是“过了预计”；没写的是默认的 10 秒，不是谁的判断（:ref:`预估写成对工作的断言`）。
-        if self.reason == "timeout" and self.done_within is not None:
+        if self.reason == "overdue" and self.done_within is not None:
             return [f"过了预计的 {self.done_within:g} s" if "done_within" in self.written else f"等满 {self.done_within:g} s"]
         if self.reason == "quiet" and self.longest_quiet is not None:
             if "longest_quiet" in self.written:

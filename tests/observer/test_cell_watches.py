@@ -83,7 +83,7 @@ async def test_without_naming_a_cell_waits_for_the_watches_it_registered(idle_ke
         # 监视比闹钟慢：带着进度回来，监视照常跑。上一个监视的结局已经画在上一页上，这一页不再以信送一次。
         slow = "async def slow():\n    print('step 1')\n    await anyio.sleep(30)\nwatches.start('slow', slow());"
         early = await loommux.cell(build, slow, done_within=2, longest_quiet=10)
-        assert early.reason == "timeout", early
+        assert early.reason == "overdue", early
         assert early.state["watches"]["slow"]["status"] == "running", early
         assert "还在跑" in repr(early).splitlines()[-2], repr(early)
         assert repr(early).splitlines()[-1] == "step 1", repr(early)

@@ -990,15 +990,15 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 ## 观察者的等
 
 ``wait(handle, until=None, *, watches=(), done_within=None, longest_quiet=None, on=None) -> Wakeup``
-   观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``（那里叫 ``timeout``、
-   ``silence``），这里两个预估没写时各 10 秒，并把结果交成 ``Wakeup``：
+   观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``（那里两个预估叫 ``timeout``、
+   ``silence``，到点的原因叫 ``timeout``），这里两个预估没写时各 10 秒，并把结果交成 ``Wakeup``，原因在 ``Wakeup.reason``：
 
    * ``reached``：``until(state)`` 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回；对象结束前的
      最终状态也先查。
    * ``ended``：对象结束（例如 kernel 被回收），``state`` 是它的最终状态。
    * ``quiet``：连续 ``longest_quiet`` 秒里，看的那一部分（``on``）没有变；省略 ``on`` 时是没有新版本。第一帧不算变化，
      静默从开始等与最近一次变化中较晚的一刻算起。
-   * ``timeout``：从开始等算起过了 ``done_within`` 秒。两个闹钟同时到，报告 ``quiet``。
+   * ``overdue``：从开始等算起过了 ``done_within`` 秒，等的事还没成立。两个闹钟同时到，报告 ``quiet``。
 
    ``on`` 是状态的投影，与 ``until`` 收到同一个只读视图，结果与上一次 ``!=`` 才算变化；它只管什么算动静，
    ``until`` 照旧读整个状态。``done_within`` 与 ``longest_quiet`` 必须是正数；写了 ``timeout`` 时 ``TypeError``，说这里写 ``done_within``；别的不认的参数照 Python 的样子 ``TypeError``。离开（取消这次等待）只结束观察，被观察的东西
@@ -1158,9 +1158,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        - ``Out[3] · 12.4 s · 丢了：<原因>:``，原因是 kernel 的 ``error``（进程退出时，例如 ``进程自己退出了，退出码 3``），
          kernel 在回收时写 ``kernel 被回收``，别的时候写 ``kernel 重启了``；还没开始就丢了时坐标写票号，不写耗时
 
-  闹钟先响（醒来的原因是 ``timeout`` 或 ``quiet``）时，每一段还没着落的（排队或还在跑的一格、一眼与监视，``kernel 还在启动``、
-  ``kernel 还在重启`` 那一行）在状态之后加一项说是哪一个：``timeout`` 写 ``等满 <done_within> s``，``quiet`` 写 ``<longest_quiet> s 没有新输出``；
-  那个预估是写的（``Wakeup.written`` 里有它）时，``timeout`` 写 ``过了预计的 <done_within> s``，``quiet`` 写 ``安静过了预计的 <longest_quiet> s``，
+  闹钟先响（醒来的原因是 ``overdue`` 或 ``quiet``）时，每一段还没着落的（排队或还在跑的一格、一眼与监视，``kernel 还在启动``、
+  ``kernel 还在重启`` 那一行）在状态之后加一项说是哪一个：``overdue`` 写 ``等满 <done_within> s``，``quiet`` 写 ``<longest_quiet> s 没有新输出``；
+  那个预估是写的（``Wakeup.written`` 里有它）时，``overdue`` 写 ``过了预计的 <done_within> s``，``quiet`` 写 ``安静过了预计的 <longest_quiet> s``，
   秒数照 ``:g`` 写（``10``、``0.5``）。醒来的原因是 ``reached``、``ended`` 时没有这一项；已经结束的段上也没有。
   这一次等的那件事在这一次等待里做成了（状态 ``ok``，``finished`` 不早于等待开始的 ``Wakeup.since``）、``done_within`` 是写的、耗时不到它的三分之一又差出 10 秒以上时，耗时之后加两项 ``预计 <done_within> s · 估大了 <K> 倍``
   （K 是预估除以耗时取整；那一格登记或交出去的监视还有在跑的、不是服务时不加：工作还没做完）：等的是这一格（不等监视的 ``cell``、``wait`` 主壳）就加在这一格上，``look`` 加在这一眼上，等的是监视就加在每个结束了的
@@ -1342,7 +1342,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``Loommux-Slot``：``cell`` 或 ``look``。
 * ``Loommux-Ticket``：那一格的票号，例如 ``cell-3``。接着等主壳的那一页、一眼的那一页没有这一项（一眼不进历史，
   票号在它自己的那边）。
-* ``Loommux-Reason``：为什么醒：``reached`` 等到了，``quiet`` 静默了提前回来，``timeout`` 到点了，``ended``
+* ``Loommux-Reason``：为什么醒：``reached`` 等到了，``quiet`` 静默了提前回来，``overdue`` 过了预计还没做完，``ended``
   kernel 被回收。
 
 连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。

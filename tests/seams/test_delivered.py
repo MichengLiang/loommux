@@ -31,7 +31,7 @@ async def test_waiting_twice_on_a_cell_brings_its_letter_once() -> None:
         ticket = str(await handle.submit("watches.start('short', job(), background=True, done_within=100); await later()"))
         await _ended_while_the_cell_ran(puppet, ticket)
         first = await waiting.wait(handle, done_within=0.2, longest_quiet=60)
-        assert first.reason == "timeout" and "📬 watch short:" in repr(first).splitlines()
+        assert first.reason == "overdue" and "📬 watch short:" in repr(first).splitlines()
         await puppet.hears(CellFinished(ticket, "ok", None))
         with anyio.fail_after(5):
             second = await waiting.wait(handle, done_within=60, longest_quiet=60)
@@ -48,7 +48,7 @@ async def test_leaving_early_owes_a_page_until_one_shows_how_it_ended() -> None:
             return (await handle.snapshot()).to_dict()["cell"]["unread"]
 
         woke = await waiting.cell(handle, "long", done_within=0.1, longest_quiet=60)
-        assert woke.reason == "timeout" and await owed() == 0
+        assert woke.reason == "overdue" and await owed() == 0
         await _ended_while_the_cell_ran(puppet, "cell-1")
         await puppet.hears(Notice(text="说了一句"))
         await waiting.wait(handle, done_within=0.1, longest_quiet=60)
