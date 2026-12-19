@@ -414,6 +414,10 @@ class Wakeup:
         if self.reason == "quiet" and self.longest_quiet is not None:
             if "longest_quiet" in self.written:
                 return [f"安静过了预计的 {self.longest_quiet:g} s"]
+            # 只写了 done_within 的人说过这件活要多久，叫他回来的却是他没写的那一个：点出它的名字，下一步要写的就是它。
+            # 会话记录里有一格这样连着回来 5 次，5 次改的都是 done_within（:ref:`预估写成对工作的断言`）。
+            if "done_within" in self.written:
+                return [f"{self.longest_quiet:g} s 没有新输出", "longest_quiet 没写"]
             return [f"{self.longest_quiet:g} s 没有新输出"]
         return []
 

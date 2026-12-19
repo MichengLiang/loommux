@@ -437,9 +437,14 @@ def test_a_written_expectation_that_rings_says_it_was_overrun() -> None:
     )
     assert overdue == "cell-1 · 还在跑 · 过了预计的 31 s · 接着等用 wait:"
     assert quiet == "cell-1 · 还在跑 · 安静过了预计的 6 s · 接着等用 wait:"
-    # 只写了一样：另一样响时照旧。
+    # 只写了 done_within、被没写的安静叫回来：点出它的名字，下一步要写的就是它。
     only = Wakeup("quiet", kernel_state(), done_within=31, longest_quiet=10, written=frozenset({"done_within"}))
-    assert repr(only).splitlines()[0] == "cell-1 · 还在跑 · 10 s 没有新输出 · 接着等用 wait:"
+    assert repr(only).splitlines()[0] == "cell-1 · 还在跑 · 10 s 没有新输出 · longest_quiet 没写 · 接着等用 wait:"
+    # 两个都没写时没有谁说过要多久，照旧；只写了安静、到点的是默认的那一个，也照旧。
+    neither = Wakeup("quiet", kernel_state(), done_within=10, longest_quiet=10)
+    assert repr(neither).splitlines()[0] == "cell-1 · 还在跑 · 10 s 没有新输出 · 接着等用 wait:"
+    quiet_only = Wakeup("overdue", kernel_state(), done_within=10, longest_quiet=30, written=frozenset({"longest_quiet"}))
+    assert repr(quiet_only).splitlines()[0] == "cell-1 · 还在跑 · 等满 10 s · 接着等用 wait:"
 
 
 def test_a_far_overestimate_is_written_beside_how_long_it_took() -> None:

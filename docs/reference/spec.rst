@@ -1163,7 +1163,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
   闹钟先响（醒来的原因是 ``overdue`` 或 ``quiet``）时，每一段还没着落的（排队或还在跑的一格、一眼与监视，``kernel 还在启动``、
   ``kernel 还在重启`` 那一行）在状态之后加一项说是哪一个：``overdue`` 写 ``等满 <done_within> s``，``quiet`` 写 ``<longest_quiet> s 没有新输出``；
-  那个预估是写的（``Wakeup.written`` 里有它）时，``overdue`` 写 ``过了预计的 <done_within> s``，``quiet`` 写 ``安静过了预计的 <longest_quiet> s``，
+  那个预估是写的（``Wakeup.written`` 里有它）时，``overdue`` 写 ``过了预计的 <done_within> s``，``quiet`` 写 ``安静过了预计的 <longest_quiet> s``；
+  只写了 ``done_within``、因没写的安静醒来时，``quiet`` 那一项之后再加一项 ``longest_quiet 没写``。
   秒数照 ``:g`` 写（``10``、``0.5``）。醒来的原因是 ``reached``、``ended`` 时没有这一项；已经结束的段上也没有。
   这一次等的那件事在这一次等待里做成了（状态 ``ok``，``finished`` 不早于等待开始的 ``Wakeup.since``）、``done_within`` 是写的、耗时不到它的三分之一又差出 10 秒以上时，耗时之后加两项 ``预计 <done_within> s · 估大了 <K> 倍``
   （K 是预估除以耗时取整；那一格登记或交出去的监视还有在跑的、不是服务时不加：工作还没做完）：等的是这一格（不等监视的 ``cell``、``wait`` 主壳）就加在这一格上，``look`` 加在这一眼上，等的是监视就加在每个结束了的
