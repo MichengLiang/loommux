@@ -100,7 +100,8 @@ _OPTIONS: dict[str, dict[str, Any]] = {
     "--longest-quiet": {
         "type": _seconds,
         "metavar": "SECONDS",
-        "help": "健康地跑着时两次输出之间最长安静多久，照上一次的最长安静同样加；不知道就先不写；安静过了它就先回来，多半卡住了（默认 10 秒）",
+        "help": "健康地跑着时两次输出之间最长安静多久，照上一次的最长安静同样加；安静过了它就先回来，多半卡住了。"
+        "中途不出声的活写成与 --done-within 一样；说不准就先不写（默认 10 秒）",
     },
     "--watch": {
         "action": "append",
