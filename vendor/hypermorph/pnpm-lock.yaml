@@ -749,6 +749,8 @@ importers:
 
   javascript/view: {}
 
+  javascript/world: {}
+
   workbench/inspector/web:
     dependencies:
       '@base-ui/react':

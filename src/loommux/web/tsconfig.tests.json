@@ -10,7 +10,11 @@
     /* 同步工具是 .mjs，它的测试要引用它：类型从源码推。 */
     "allowJs": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      /* loommux：测试从领域类的生成物取类型，生成物按类型引用 SDK 的 Node 句柄。 */
+      "@hypermorph/view": ["./hypermorph/view/index.d.ts"],
+      "@hypermorph/node": ["./hypermorph/node/index.d.ts"],
+      "@hypermorph/state": ["./hypermorph/state/index.d.ts"]
     },
 
     /* Bundler mode */
@@ -24,6 +28,6 @@
     "noFallthroughCasesInSwitch": true
   },
   /* e2e/fixtures 是打进测试产物、跑在浏览器里的页面，归 tsconfig.app.json。 */
-  "include": ["tests", "e2e", "playwright.config.ts"],
+  "include": ["tests", "e2e", "e2e-*/**/*", "playwright*.config.ts"],
   "exclude": ["e2e/fixtures"]
 }

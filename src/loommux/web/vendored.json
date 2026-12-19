@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "5348cdf720433b3157124a08915ed498621cc851",
+      "commit": "7cf214185bf2a1138b6b663bf41ae1c6abb97fc2",
       "take": [
         {
           "from": "src/shell/",
@@ -665,12 +665,7 @@
     {
       "file": "toolchain.ts",
       "from": "showhouse/toolchain.ts",
-      "sha256": "ade2f112e1e5a451a4aad76df22ee3899586d995fff69154f44ff644cb39e907"
-    },
-    {
-      "file": "tsconfig.tests.json",
-      "from": "showhouse/tsconfig.tests.json",
-      "sha256": "77c07444837ef404908e76c7021eae2e3a2aad1eca32241d3d49dbbcf22cca85"
+      "sha256": "671c4586c1d733e61fc3b6c72188462559577703265591ac80b87ad2b0e7bdb1"
     },
     {
       "file": "vite-plugins/first-paint.ts",
@@ -685,6 +680,13 @@
       "why": "存储命名空间：设置与侧栏几何存在 loommux 自己的键上（loommux:settings、loommux:shell），否则与同机其它拷走 showhouse 壳的应用共用一份。",
       "contains": "'loommux'",
       "sha256": "5b25ea47b63a4f7faed0681f784bc3a2d37fdfeb26a739599f4f5adead089b41"
+    },
+    {
+      "file": "tsconfig.tests.json",
+      "from": "showhouse/tsconfig.tests.json",
+      "why": "测试从领域类的生成物取类型，生成物按类型引用 SDK 的 Node 句柄，paths 要认得 @hypermorph/*。",
+      "contains": "@hypermorph/view",
+      "sha256": "ccee6b8ed2695106eb42b0bf3f85ab9be4be2d06b10419316c7735aad962a88f"
     }
   ]
 }

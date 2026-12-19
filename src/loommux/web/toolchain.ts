@@ -112,7 +112,7 @@ export const lint = {
       },
     },
     {
-      files: ['e2e/**', 'tests/**'],
+      files: ['e2e/**', 'e2e-*/**', 'tests/**'],
       rules: {
         'max-lines-per-function': 'off',
         'max-lines': [
@@ -126,7 +126,7 @@ export const lint = {
       },
     },
     {
-      files: ['e2e/**/*.spec.ts'],
+      files: ['e2e/**/*.spec.ts', 'e2e-*/**/*.spec.ts'],
       rules: {
         'no-restricted-imports': [
           'error',

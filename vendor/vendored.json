@@ -2,7 +2,7 @@
   "sources": {
     "hypermorph": {
       "repository": "../../../playground/Hypermorph",
-      "commit": "00278688f027a15a69a715f62aa9185c7daa664d",
+      "commit": "1fa10b78daae41f5b2ab3932fae5b4126d77e9bd",
       "delivery": "scripts/delivery/deliver.py",
       "take": [
         {
@@ -14,8 +14,8 @@
         "hypermorph/examples/"
       ],
       "wheel": {
-        "file": "hypermorph-0.1.0+g00278688-py3-none-any.whl",
-        "sha256": "0f0d32d346be9eff3d6134fee316fccaa6e1d8134fbcbdc34dda0ce646e6eddf"
+        "file": "hypermorph-0.1.0+g1fa10b78-py3-none-any.whl",
+        "sha256": "6f74e01fee0afe361327b1a2643674d06ab6b15c0dde5df42d6d07a78c70e9d6"
       },
       "requires": [
         "anyio>=4.16.0,<5",
@@ -160,12 +160,17 @@
     {
       "file": "hypermorph/clients/projection/__init__.pyi",
       "from": "hypermorph/hypermorph/clients/projection/__init__.pyi",
-      "sha256": "b588e18cbeb7039c597fa1f0d847b31be3314978e8c67b1d207c0643d27aba25"
+      "sha256": "bca62c419cca902400cda0d1f0f610ec601e832028abacc3b0e5ed6705b6612b"
     },
     {
       "file": "hypermorph/clients/projection/__main__.py",
       "from": "hypermorph/hypermorph/clients/projection/__main__.py",
       "sha256": "7743a1923f0ee1c033d488d032aa8b0f1cf9b5ffb716eae276ff5eefe8e5f43e"
+    },
+    {
+      "file": "hypermorph/clients/projection/descriptors.py",
+      "from": "hypermorph/hypermorph/clients/projection/descriptors.py",
+      "sha256": "e02bb7dfb836b8d68117138a6d2639aed08aecadfa790cd3d6897ac5c49f0844"
     },
     {
       "file": "hypermorph/clients/projection/domains.py",
@@ -180,7 +185,7 @@
     {
       "file": "hypermorph/clients/projection/spec.py",
       "from": "hypermorph/hypermorph/clients/projection/spec.py",
-      "sha256": "b87f68e89c12b8a4ed3ed86d05e55fec2bced397ebc5a01458eeb533c8b847e0"
+      "sha256": "daace8bf8b76214cd70dfc3ca37650839574e095b8eb4b3a7f510c5ce9e22627"
     },
     {
       "file": "hypermorph/clients/projection/typescript.py",
@@ -485,7 +490,7 @@
     {
       "file": "hypermorph/javascript/package.json",
       "from": "hypermorph/hypermorph/javascript/package.json",
-      "sha256": "a25aef84a17bc294443857dddd5da58b261b09691864b0136928336d3f9fb745"
+      "sha256": "ca59f3895c09b82397a711334d668cad42d30ebf5fab4d2b3ac75de39c205814"
     },
     {
       "file": "hypermorph/javascript/protocol.d.ts",
@@ -805,7 +810,7 @@
     {
       "file": "hypermorph/javascript/tsconfig.json",
       "from": "hypermorph/hypermorph/javascript/tsconfig.json",
-      "sha256": "b92d5927f5b7f84fd8fd79af131e48cc3e22582b7de2e61e4de441988436cdb2"
+      "sha256": "d36aa144327c8572e38df8c02b706c4d7ec0e694d537cdfe8d9ebaedc66a6531"
     },
     {
       "file": "hypermorph/javascript/view/index.d.ts",
@@ -831,6 +836,51 @@
       "file": "hypermorph/javascript/view/test/view.test.js",
       "from": "hypermorph/hypermorph/javascript/view/test/view.test.js",
       "sha256": "bf2239bb740fc8a2bed647bc55baae1b6cd87c07cce2daedada6d012765b3bbd"
+    },
+    {
+      "file": "hypermorph/javascript/world/index.d.ts",
+      "from": "hypermorph/hypermorph/javascript/world/index.d.ts",
+      "sha256": "0716098861162386522f37efba0aebe82a98b55bfa236e70883ce57aa8e9d937"
+    },
+    {
+      "file": "hypermorph/javascript/world/index.js",
+      "from": "hypermorph/hypermorph/javascript/world/index.js",
+      "sha256": "68501fb0d99c0a68ceb5c96ddec02cf571f174bab1ca986af0d50f1447e821b1"
+    },
+    {
+      "file": "hypermorph/javascript/world/package.json",
+      "from": "hypermorph/hypermorph/javascript/world/package.json",
+      "sha256": "043e2c889a772206505bd5d02827e7e8d76f914cb5ffcf3092519128378d7cae"
+    },
+    {
+      "file": "hypermorph/javascript/world/route.d.ts",
+      "from": "hypermorph/hypermorph/javascript/world/route.d.ts",
+      "sha256": "2096bd9e42adeda06fd4ab7461d583eaba3736d0d4ff60fe21014643a1a9a1f2"
+    },
+    {
+      "file": "hypermorph/javascript/world/route.js",
+      "from": "hypermorph/hypermorph/javascript/world/route.js",
+      "sha256": "0fefa27d9ee3eeac1f965dcd777439f80ff9f30dc1c2f77b0f25fc5eba1412fe"
+    },
+    {
+      "file": "hypermorph/javascript/world/serve.d.ts",
+      "from": "hypermorph/hypermorph/javascript/world/serve.d.ts",
+      "sha256": "0ed993e7fde0edf49f9a953c0a151a65e6f09b703d9c03025cd1d1286838a12a"
+    },
+    {
+      "file": "hypermorph/javascript/world/serve.js",
+      "from": "hypermorph/hypermorph/javascript/world/serve.js",
+      "sha256": "da2a194817cd733d2d612236ef0ea4aa76de43198ad7c5d8f01db8a6b979e211"
+    },
+    {
+      "file": "hypermorph/javascript/world/source.js",
+      "from": "hypermorph/hypermorph/javascript/world/source.js",
+      "sha256": "1f8526b1c58159a4f990f906a846b6d1981464f234a364b07c1d1270a90e1b37"
+    },
+    {
+      "file": "hypermorph/javascript/world/test/world.test.js",
+      "from": "hypermorph/hypermorph/javascript/world/test/world.test.js",
+      "sha256": "9c78a3490645fb1296c8ab19ba89f2c33aa5c9a5896fe94b691ff7e8c0243a39"
     },
     {
       "file": "hypermorph/mcp.py",
@@ -930,7 +980,7 @@
     {
       "file": "hypermorph/pnpm-lock.yaml",
       "from": "hypermorph/hypermorph/pnpm-lock.yaml",
-      "sha256": "b8cab64439e22dde6b8363aef477a073d082b581294f46025ee590268be3fac7"
+      "sha256": "e33e001d225f568283817317dbf203cbe276a4cd2739b42e0a84b3c56e952fe1"
     },
     {
       "file": "hypermorph/pnpm-workspace.yaml",

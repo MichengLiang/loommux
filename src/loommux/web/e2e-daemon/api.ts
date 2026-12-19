@@ -1,5 +1,5 @@
 /*
- * 三条 e2e 共用的对象接口：一个 kernel 此刻的状态、起一个 kernel、交一格并等它跑完。它们问的都是同一个守护进程的同一组
+ * 接守护者那一层共用的对象接口：一个 kernel 此刻的状态、起一个 kernel、交一格并等它跑完。它们问的都是同一个守护进程的同一组
  * 路由，各写一份的代价是同一个等待条件在几个文件里慢慢长成几种；超时多久、等哪个字段、失败时说哪句话，改一处就漏两处。
  */
 import { expect, type APIRequestContext } from '@playwright/test'
@@ -38,16 +38,4 @@ export async function submit(
   await expect
     .poll(async () => (await state(request, id)).cell.status, { timeout: 30_000 })
     .toBe('ok')
-}
-
-/**
- * 一扇由用例打开的闸：拦住的请求 ``await opened``，用例采够了、看够了再 ``release()``。不按时长放：机器慢时，按住 300ms
- * 可能在页面走到要测的那一段之前就放开了（docs/explanation/testing.rst 的“判据只取决于被测的树”）。
- */
-export function hold() {
-  let release = () => {}
-  const opened = new Promise<void>((done) => {
-    release = done
-  })
-  return { opened, release: () => release() }
 }

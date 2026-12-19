@@ -1,8 +1,5 @@
-/* Kernel 详情页上的几处，与让一格停在半路的办法：kernel.spec.ts、compose.spec.ts 与 fetching.spec.ts 共用。 */
-import type { APIRequestContext, Page } from '@playwright/test'
-
-import { state } from './api.ts'
-import { expect } from './test.ts'
+/* Kernel 详情页上的几处：两层的 kernel 详情测试共用。 */
+import type { Page } from '@playwright/test'
 
 export const addressOf = (id: string, query = '') => `/#/kernels/${encodeURIComponent(id)}${query}`
 
@@ -24,18 +21,3 @@ export const on = (page: Page) => {
     said: form.getByRole('status'),
   }
 }
-
-/** 一格停在一扇由用例打开的门前：kernel 的工作目录里出现 ``gate`` 这个文件才往下走。 */
-export const GATE = `import pathlib, time
-while not pathlib.Path('gate').exists(): time.sleep(0.02)`
-
-export const send = async (request: APIRequestContext, id: string, name: string, source: string) =>
-  expect((await request.post(`/objects/${id}/commands/${name}`, { data: { source } })).ok()).toBe(
-    true,
-  )
-
-export const open = (request: APIRequestContext, id: string) =>
-  send(request, id, 'look', "import pathlib; pathlib.Path('gate').touch()")
-
-export const busy = (request: APIRequestContext, id: string) =>
-  expect.poll(async () => (await state(request, id)).cell?.status).toBe('running')

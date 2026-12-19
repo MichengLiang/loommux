@@ -3,5 +3,5 @@
     "target": "ES2024", "module": "NodeNext", "moduleResolution": "NodeNext",
     "strict": true, "noEmit": true, "skipLibCheck": false
   },
-  "include": ["state/*.d.ts", "node/*.d.ts", "view/*.d.ts", "protocol.d.ts"]
+  "include": ["state/*.d.ts", "node/*.d.ts", "view/*.d.ts", "world/*.d.ts", "protocol.d.ts"]
 }

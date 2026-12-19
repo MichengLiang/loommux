@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "pnpm --dir state test && pnpm --dir node test && pnpm --dir view test && pnpm --dir registry test",
+    "test": "pnpm --dir state test && pnpm --dir node test && pnpm --dir view test && pnpm --dir world test && pnpm --dir registry test",
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },

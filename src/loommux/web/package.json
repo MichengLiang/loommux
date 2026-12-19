@@ -6,7 +6,7 @@
     "dev": "vp dev --port 5196 --strictPort",
     "build": "tsc -b && vp build",
     "typecheck": "tsc -b",
-    "lint": "vp lint src e2e tests playwright.config.ts --max-warnings 0",
+    "lint": "vp lint src e2e e2e-daemon tests playwright.config.ts playwright.daemon.config.ts --max-warnings 0",
     "format": "vp fmt --check",
     "check:clones": "jscpd src --exit-code 1",
     "check:unused": "knip --no-progress",
@@ -14,7 +14,8 @@
     "test": "vp test",
     "e2e": "vp build --logLevel warn && env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy playwright test",
     "gate": "vp run gate:steps",
-    "gate:steps": "vp run typecheck && vp run lint && vp run format && vp run check:clones && vp run check:unused && vp run check:copies && vp run test && vp run e2e"
+    "gate:steps": "vp run typecheck && vp run lint && vp run format && vp run check:clones && vp run check:unused && vp run check:copies && vp run test && vp run e2e",
+    "e2e:daemon": "vp build --logLevel warn && env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy playwright test -c playwright.daemon.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

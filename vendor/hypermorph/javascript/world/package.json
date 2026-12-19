@@ -1,0 +1,22 @@
+{
+  "name": "@hypermorph/world",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./serve": {
+      "types": "./serve.d.ts",
+      "import": "./serve.js"
+    },
+    "./route": {
+      "types": "./route.d.ts",
+      "import": "./route.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

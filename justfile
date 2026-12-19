@@ -4,6 +4,8 @@ default:
 
 python := justfile_directory() / "../../.venv/bin/python"
 web_dir := justfile_directory() / "src/loommux/web"
+# 页面的两份都不读的：文章、Python 的测试与旅程、维护材料。
+page_unread := "--unread docs --unread tests --unread story --unread maintenance --unread spikes --unread .github --unread CONTRIBUTING.rst --unread CHANGELOG.md"
 
 # 上次失败的先跑；不量覆盖率（docs/explanation/testing.rst 的时刻表）。
 # 改代码中：不给路径跑单元层，串行，几秒；给路径跑这些路径里的全部测试，8 个 worker（docs/explanation/testing.rst 的“三层”）。先估要
@@ -70,13 +72,15 @@ web: _web-deps
 # 门禁，交付前跑（收桌、推送、发布）；提交时自己挑相关的几条（docs/explanation/testing.rst 的时刻表）。动了什么就重新验什么，没变的沿用
 # 上一次的通过，写明是几时的；--force 全部重跑。
 # 先是 docparts check，分车道同时跑代码（ruff、格式、basedpyright、complexipy）、测试（8 个 worker 与覆盖率，参数在 pyproject 的
-# [tool.docparts] pytest）、地图与文章、文章里的例子、源码包；再核对页面注释指着的那几节还在；最后是页面工程的门禁（pnpm gate）：类型、lint、
-# 格式、查重、无用代码、壳与组件副本的离线核对、逻辑的测试，与起真守护进程的浏览器测试，所以 Python 源码也是它的条件。
+# [tool.docparts] pytest）、地图与文章、文章里的例子、源码包；再核对页面注释指着的那几节还在；最后是页面的两份（docs/explanation/testing.rst 的
+# “页面的测试：给定状态的，与接守护者的”）。页面：pnpm gate，类型、lint、格式、查重、无用代码、副本的离线核对、逻辑的测试与对着世界的浏览器测试，
+# 不读 Python；页面接守护者：pnpm e2e:daemon，起真守护进程的那几条，Python 源码也是它的条件。
 # 先后跑，不同时：页面的构建写 src/loommux/browser，源码包正读 src。
 check *args: _web-deps
     uv run --package loommux docparts check . {{ args }}
     {{ python }} scripts/page_comments.py
-    uv run --package loommux docparts once 页面 {{ args }} --unread docs --unread tests --unread story --unread maintenance --unread spikes --unread .github --unread CONTRIBUTING.rst --unread CHANGELOG.md -- pnpm -C {{ web_dir }} gate
+    uv run --package loommux docparts once 页面 {{ args }} --unread '*.py' --unread src/loommux/web/e2e-daemon {{ page_unread }} -- pnpm -C {{ web_dir }} gate
+    uv run --package loommux docparts once 页面接守护者 {{ args }} {{ page_unread }} -- pnpm -C {{ web_dir }} e2e:daemon
 
 # 改了领域类或 cell、look、wait、serve 的 docstring 以后重写生成物：命令行随包的两份，页面的类型与浏览器测试用的类的描述（测试核对它们与源码一致）
 generated:

@@ -1,21 +1,21 @@
 /*
- * Kernel 详情页取数不顺的时候：还在路上、没有取成、守护进程太旧。每条测试有自己的守护进程（e2e/test.ts）。
+ * Kernel 详情页取数不顺的时候：还在路上、没有取成、守护进程太旧。kernel 由每条用例的世界给（e2e/test.ts 的 keeper）；守护者重启以后
+ * 同一个号是另一台，要真守护者才证明得了，在 e2e-daemon/kernel.spec.ts。
  */
-import { hold, kernel, submit } from './api.ts'
-import { expect, test } from './test.ts'
 import { addressOf, on } from './kernel-page.ts'
+import { expect, hold, test } from './test.ts'
 
-test('要换上的一格还在路上时，画面仍是原来那一格；到了整块换掉', async ({ page, request }) => {
-  const id = await kernel(request, '路上')
-  await submit(request, id, 1, "print('甲')")
-  await submit(request, id, 2, "print('乙')")
+test('要换上的一格还在路上时，画面仍是原来那一格；到了整块换掉', async ({ page, keeper }) => {
+  const kernel = keeper.kernel('路上')
+  kernel.run("print('甲')", '甲\n')
+  kernel.run("print('乙')", '乙\n')
   const gate = hold()
   await page.route('**/commands', async (route) => {
     const { name } = route.request().postDataJSON() as { name?: string }
     if (name === 'history') await gate.opened
-    await route.continue()
+    await route.fallback()
   })
-  await page.goto(addressOf(id))
+  await page.goto(addressOf(kernel.id))
   const { rows, cell, current, original } = on(page)
   await expect(original).toContainText('乙')
   await rows.first().click()
@@ -28,17 +28,17 @@ test('要换上的一格还在路上时，画面仍是原来那一格；到了�
   await expect(cell(2)).toHaveCount(0)
 })
 
-test('补取格子没有成：已经列出的各行还在，说出原因，重试就列全', async ({ page, request }) => {
-  const id = await kernel(request, '补取')
-  await submit(request, id, 1, 'x = 1')
-  await page.goto(addressOf(id))
+test('补取格子没有成：已经列出的各行还在，说出原因，重试就列全', async ({ page, keeper }) => {
+  const kernel = keeper.kernel('补取')
+  kernel.run('x = 1')
+  await page.goto(addressOf(kernel.id))
   const { rows } = on(page)
   await expect(rows).toHaveCount(1)
   await page.route('**/commands', (route) => {
     const { name } = route.request().postDataJSON() as { name?: string }
-    return name === 'contents' ? route.abort() : route.continue()
+    return name === 'contents' ? route.abort() : route.fallback()
   })
-  await submit(request, id, 2, 'x = 2')
+  kernel.run('x = 2')
   await expect(page.getByRole('alert')).toContainText('格子没有列全')
   await expect(rows.first()).toContainText('x = 1')
   await page.unroute('**/commands')
@@ -47,34 +47,21 @@ test('补取格子没有成：已经列出的各行还在，说出原因，重�
   await expect(rows).toHaveCount(2)
 })
 
-test('守护进程重启以后，同一个号是另一台：原来那台的格子一行也不留', async ({
+test('守护进程还是旧的一版：列不出格子照实说，最近一格与写一格照常', async ({
   page,
-  request,
-  daemon,
+  keeper,
+  world,
 }) => {
-  const id = await kernel(request, '原来的')
-  for (const number of [1, 2, 3]) await submit(request, id, number, `old = ${number}`)
-  await page.goto(addressOf(id))
-  const { rows, cell } = on(page)
-  await expect(rows).toHaveCount(3)
-  await daemon.restart()
-  expect(await kernel(request, '新来的')).toBe(id)
-  await submit(request, id, 1, "print('新的')")
-  await expect(page.locator('[data-header]')).toContainText('新来的', { timeout: 20_000 })
-  await expect(rows).toHaveCount(1)
-  await expect(cell(1)).toContainText('新的')
-})
-
-test('守护进程还是旧的一版：列不出格子照实说，最近一格与写一格照常', async ({ page, request }) => {
-  const id = await kernel(request, '旧的')
-  await submit(request, id, 1, "print('还看得到')")
+  const kernel = keeper.kernel('旧的')
+  kernel.run("print('还看得到')", '还看得到\n')
   // 旧的一版没有 contents：从它交出的描述里去掉这一条。
   await page.route('**/object/descriptor?*', async (route) => {
-    const response = await route.fetch()
-    const body = await response.text()
-    await route.fulfill({ response, body: body.replaceAll('"contents"', '"contents_later"') })
+    const { pathname, search } = new URL(route.request().url())
+    const response = await world.fetch(`${pathname}${search}`)
+    const body = (await response.text()).replaceAll('"contents"', '"contents_later"')
+    await route.fulfill({ status: response.status, contentType: 'application/json', body })
   })
-  await page.goto(addressOf(id))
+  await page.goto(addressOf(kernel.id))
   const { original, editor, cell } = on(page)
   await expect(page.getByText('守护进程还是旧的一版，重启以后才列得出格子')).toBeVisible()
   await expect(original).toContainText('还看得到')

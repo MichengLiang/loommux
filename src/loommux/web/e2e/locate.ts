@@ -16,3 +16,27 @@ export const lineOf = (page: Page, id: string) =>
     .getByRole('dialog')
     .getByRole('listitem')
     .filter({ has: page.getByRole('checkbox', { name: named(id) }) })
+
+/** 列表上勾一台、全选、选中条、按“回收…”、确认回收的对话框。 */
+export const tick = (page: Page, id: string) =>
+  page.getByRole('checkbox', { name: `选中 ${id}`, exact: true })
+export const all = (page: Page) => page.getByRole('checkbox', { name: '全选' })
+export const bar = (page: Page) => page.getByRole('group', { name: /^已选/ })
+export const ask = (page: Page) => bar(page).getByRole('button', { name: '回收…' }).click()
+export const confirmOf = (page: Page) => {
+  const dialog = page.getByRole('alertdialog')
+  return { dialog, recycle: dialog.getByRole('button', { name: '回收' }) }
+}
+
+/** 打开清理闲置，交回对话框与里面的几样。 */
+export const openTidy = async (page: Page) => {
+  await page.goto('/#/kernels')
+  await page.getByRole('button', { name: '清理闲置' }).click()
+  const dialog = page.getByRole('dialog', { name: '清理闲置' })
+  return {
+    dialog,
+    idle: dialog.getByRole('textbox', { name: '最后操作超过' }),
+    away: dialog.getByRole('textbox', { name: '会话断开超过' }),
+    recycle: dialog.getByRole('button', { name: /^回收/ }),
+  }
+}

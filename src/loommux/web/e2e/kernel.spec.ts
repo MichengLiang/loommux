@@ -1,13 +1,13 @@
 /// <reference lib="dom" />
 /*
  * Kernel 详情页：一屏里左边是这一生的格子，右边是正在看的这一格，最下面写一格（docs/explanation/pages.rst 的“Kernel 详情：
- * 一屏里的三栏”）。每条测试有自己的守护进程（e2e/test.ts）。
+ * 一屏里的三栏”）。kernel 此刻的样子由每条用例的世界给（e2e/test.ts 的 keeper）；中断、重启、回收与 Agent 读到的那一页怎样写要真
+ * 守护者才证明得了，在 e2e-daemon/kernel.spec.ts。
  */
 import type { Page } from '@playwright/test'
 
-import { kernel, state, submit } from './api.ts'
+import { addressOf, on } from './kernel-page.ts'
 import { expect, test } from './test.ts'
-import { addressOf, busy, GATE, on, open, send } from './kernel-page.ts'
 
 /** 几个框此刻的位置与大小；框动没动，看它们一不一样。 */
 const frames = (page: Page) =>
@@ -24,34 +24,35 @@ const frames = (page: Page) =>
     }),
   )
 
-test('从列表点进来看一台；子 kernel 的号里有斜杠，地址与面包屑都认得', async ({
-  page,
-  request,
-}) => {
-  const id = await kernel(request, '主刀')
-  const child = await kernel(request, '跑测试', id)
-  await submit(request, child, 1, "print('孩子')")
+/** 0 到 count-1 各打一行，像 for i in range(count): print(prefix, i)。 */
+const printed = (count: number, line: (i: number) => string = String) =>
+  Array.from({ length: count }, (_, i) => `${line(i)}\n`).join('')
+
+test('从列表点进来看一台；子 kernel 的号里有斜杠，地址与面包屑都认得', async ({ page, keeper }) => {
+  const team = keeper.kernel('主刀').id
+  const child = keeper.kernel('跑测试', {}, team)
+  child.run("print('孩子')", '孩子\n')
 
   await page.goto('/#/kernels')
-  await page.getByRole('link', { name: `${child} 跑测试` }).click()
-  await expect(page).toHaveURL(new RegExp(`#/kernels/${encodeURIComponent(child)}$`))
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(child)
+  await page.getByRole('link', { name: `${child.id} 跑测试` }).click()
+  await expect(page).toHaveURL(new RegExp(`#/kernels/${encodeURIComponent(child.id)}$`))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(child.id)
   await expect(page.locator('[data-header]')).toContainText('跑测试')
   await expect(on(page).original).toContainText('孩子')
   await on(page).rows.first().click()
-  await expect(page).toHaveURL(new RegExp(`${encodeURIComponent(child)}\\?cell=1$`))
+  await expect(page).toHaveURL(new RegExp(`${encodeURIComponent(child.id)}\\?cell=1$`))
 
   await page.getByRole('navigation', { name: '所在位置' }).getByRole('link').click()
   await expect(page).toHaveURL(/#\/kernels$/)
 })
 
-test('长短不同的格子之间换：框一像素不动，整页不滚，每一格都从头读', async ({ page, request }) => {
-  const id = await kernel(request, '长短')
-  await submit(request, id, 1, 'x = 1')
-  await submit(request, id, 2, 'for i in range(3000): print(i)')
+test('长短不同的格子之间换：框一像素不动，整页不滚，每一格都从头读', async ({ page, keeper }) => {
+  const kernel = keeper.kernel('长短')
+  kernel.run('x = 1')
+  kernel.run('for i in range(3000): print(i)', printed(3000))
   const long = Array.from({ length: 200 }, (_, n) => `a${n} = ${n}`).join('\n')
-  await submit(request, id, 3, `${long}\nfor i in range(500): print(i)`)
-  await page.goto(addressOf(id))
+  kernel.run(`${long}\nfor i in range(500): print(i)`, printed(500))
+  await page.goto(addressOf(kernel.id))
   const { rows, cell, original, code } = on(page)
   await expect(rows).toHaveCount(3)
   await expect(cell(3)).toBeVisible()
@@ -88,12 +89,11 @@ test('长短不同的格子之间换：框一像素不动，整页不滚，每�
 
 test('格子多得一屏放不下：打开时最新一格的那一行看得见，来了新的仍看得见', async ({
   page,
-  request,
+  keeper,
 }) => {
-  const id = await kernel(request, '很多格')
-  for (let number = 1; number <= 30; number += 1)
-    await submit(request, id, number, `第几格 = ${number}`)
-  await page.goto(addressOf(id))
+  const kernel = keeper.kernel('很多格')
+  for (let number = 1; number <= 30; number += 1) kernel.run(`第几格 = ${number}`)
+  await page.goto(addressOf(kernel.id))
   const { rows, current } = on(page)
   await expect(rows).toHaveCount(30)
   await expect(current).toContainText('第几格 = 30')
@@ -106,20 +106,22 @@ test('格子多得一屏放不下：打开时最新一格的那一行看得见�
       )
     })
   await expect.poll(clear).toBe(true)
-  await submit(request, id, 31, '第几格 = 31')
+  kernel.run('第几格 = 31')
   await expect(current).toContainText('第几格 = 31')
   await expect.poll(clear).toBe(true)
 })
 
-test('输出在长：框不动，跟着最新的往下走，跑完以后仍在原处', async ({ page, request }) => {
-  const id = await kernel(request, '在长')
-  await send(request, id, 'submit', `print('开头')\n${GATE}\nfor i in range(400): print('行', i)`)
-  await page.goto(addressOf(id))
+test('输出在长：框不动，跟着最新的往下走，跑完以后仍在原处', async ({ page, keeper }) => {
+  const kernel = keeper.kernel('在长')
+  kernel.begin("print('开头')\nfor i in range(400): print('行', i)", '开头\n')
+  await page.goto(addressOf(kernel.id))
   const { original, cell, rows } = on(page)
   await expect(original).toContainText('开头')
   await expect(rows).toHaveCount(1)
   const before = await frames(page)
-  await open(request, id)
+  // 一段一段地长，像 kernel 一次次交来的输出。
+  for (let from = 0; from < 400; from += 100) kernel.write(printed(100, (i) => `行 ${from + i}`))
+  kernel.end()
   await expect(cell(1)).toContainText('成功')
   await expect(original).toContainText('行 399')
   expect(await frames(page)).toEqual(before)
@@ -128,11 +130,14 @@ test('输出在长：框不动，跟着最新的往下走，跑完以后仍在�
     .toBeLessThan(2)
 })
 
-test('很长的输出：颜色跨行延续，空行复制得到', async ({ page, request }) => {
-  const id = await kernel(request, '颜色')
+test('很长的输出：颜色跨行延续，空行复制得到', async ({ page, keeper }) => {
+  const kernel = keeper.kernel('颜色')
   // 第一行打开红色，一直没有关：翻到末尾，没画过的那些行上的颜色也要算在内。
-  await submit(request, id, 1, `print('\\x1b[31m开头'); print('行\\n' * 3000); print('末尾')`)
-  await page.goto(addressOf(id))
+  kernel.run(
+    `print('\\x1b[31m开头'); print('行\\n' * 3000); print('末尾')`,
+    `\x1b[31m开头\n${'行\n'.repeat(3000)}\n末尾\n`,
+  )
+  await page.goto(addressOf(kernel.id))
   const { original } = on(page)
   await original.focus()
   await page.keyboard.press('End')
@@ -148,71 +153,46 @@ test('很长的输出：颜色跨行延续，空行复制得到', async ({ page,
 
 test('停在旧的一格时来了新的：正在看的与已有各行都不动，按“最新”接着跟', async ({
   page,
-  request,
+  keeper,
 }) => {
-  const id = await kernel(request, '停着')
-  await submit(request, id, 1, "print('甲')")
-  await submit(request, id, 2, "print('乙')")
-  await page.goto(addressOf(id))
+  const kernel = keeper.kernel('停着')
+  kernel.run("print('甲')", '甲\n')
+  kernel.run("print('乙')", '乙\n')
+  await page.goto(addressOf(kernel.id))
   const { rows, current, original, cell } = on(page)
   await expect(original).toContainText('乙')
   await rows.first().click()
   await expect(original).toContainText('甲')
   const before = await frames(page)
 
-  await submit(request, id, 3, "print('丙')")
+  kernel.run("print('丙')", '丙\n')
   await expect(rows).toHaveCount(3)
   await expect(current).toContainText("print('甲')")
   await expect(original).toContainText('甲')
   expect(await frames(page)).toEqual(before)
   await page.getByRole('button', { name: '最新 · 又来了 1 格' }).click()
   await expect(cell(3)).toContainText('丙')
-  await expect(page).toHaveURL(new RegExp(`#/kernels/${id}$`))
+  await expect(page).toHaveURL(new RegExp(`#/kernels/${kernel.id}$`))
   // 接着跟：再来一格就跟过去。
-  await submit(request, id, 4, "print('丁')")
+  kernel.run("print('丁')", '丁\n')
   await expect(cell(4)).toContainText('丁')
   await expect(current).toContainText("print('丁')")
 })
 
-test('Agent 读到的：与门交回的逐字相同，换一格视图留着，省略了的说出来，刷新回到同一格', async ({
-  page,
-  request,
-}) => {
-  const id = await kernel(request, '两种看法')
-  const ask = async (source: string) =>
-    (await request.post(`/kernels/${id}/cell`, { data: { source } })).text()
-  const short = await ask("print('\\x1b[32m绿\\x1b[0m')")
-  const long = await ask("for i in range(3000): print(i, 'y' * 50)")
-  expect(long).toContain('输出已省略')
-
-  await page.goto(addressOf(id, '?cell=1'))
-  const { rows, original, agent, toAgent, cell } = on(page)
-  await expect(original).toHaveText(/^绿\s*$/)
-  await toAgent.click()
-  // textContent 不折叠空白：比的是逐字。
-  await expect.poll(() => agent.evaluate((node) => node.textContent)).toBe(short)
-  await rows.nth(1).click()
-  await expect.poll(() => agent.evaluate((node) => node.textContent)).toBe(long)
-  await expect(cell(2)).toContainText('太长，已省略')
-  await expect(page).toHaveURL(/\?cell=2&view=agent$/)
-  await page.reload()
-  await expect(cell(2)).toBeVisible()
-  await expect.poll(() => agent.evaluate((node) => node.textContent)).toBe(long)
-  await page.getByRole('button', { name: '原文' }).click()
-  await expect(original).toContainText('y'.repeat(50))
-})
-
 test('复制输出：看着哪一种就复制哪一种的全部；代码也能整份复制', async ({
   page,
-  request,
+  keeper,
   context,
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  const id = await kernel(request, '复制')
+  const kernel = keeper.kernel('复制')
   const source = "print('\\x1b[32m绿\\x1b[0m\\n'); [print(i, 'y' * 50) for i in range(3000)];"
-  const read = await (await request.post(`/kernels/${id}/cell`, { data: { source } })).text()
-  await submit(request, id, 2, 'x = 1')
-  await page.goto(addressOf(id, '?cell=1'))
+  kernel.run(source, `\x1b[32m绿\x1b[0m\n\n${printed(3000, (i) => `${i} ${'y'.repeat(50)}`)}`)
+  // 守护者交回的那一页怎样写由它自己的测试证明；这里只要一页省略过的，看复制的是不是它的全部。
+  const read = `Out[1] · 0.4 s:\n绿\n\n0 ${'y'.repeat(50)}\n…（输出已省略，共 3002 行）\n`
+  kernel.page(1, { blocks: [{ text: read }], omitted: true })
+  kernel.run('x = 1')
+  await page.goto(addressOf(kernel.id, '?cell=1'))
   const { original, agent, toAgent, rows, cell } = on(page)
   const copy = page.getByRole('button', { name: '复制输出' })
   const copied = () => page.evaluate(() => navigator.clipboard.readText())
@@ -242,35 +222,35 @@ test('复制输出：看着哪一种就复制哪一种的全部；代码也能�
 
 test('停在还没有的一格上：说没有；数到它时当场画出来，又来了几格也数得对', async ({
   page,
-  request,
+  keeper,
 }) => {
-  const id = await kernel(request, '从头数')
-  await page.goto(addressOf(id, '?cell=2'))
+  const kernel = keeper.kernel('从头数')
+  await page.goto(addressOf(kernel.id, '?cell=2'))
   const { cell, rows } = on(page)
   await expect(page.getByText('这一生没有第 2 格')).toBeVisible()
-  for (const number of [1, 2, 3]) await submit(request, id, number, `print('第', ${number})`)
+  for (const number of [1, 2, 3]) kernel.run(`print('第', ${number})`, `第 ${number}\n`)
   await expect(rows).toHaveCount(3)
   await expect(cell(2)).toContainText('第 2')
   await expect(page.getByRole('button', { name: '最新 · 又来了 3 格' })).toBeVisible()
 })
 
-test('监视各一行，右边是它的输出；登记它的那一格点得过去', async ({ page, request }) => {
-  const id = await kernel(request, '监视')
-  const source = `import anyio, pathlib
-async def train():
-    print('第一轮')
-    while not pathlib.Path('gate').exists(): await anyio.sleep(0.02)
-    print('收工')
-watches.start('train', train(), background=True, done_within=20);   # 这一条几秒内就开门`
-  await submit(request, id, 1, source)
-  await submit(request, id, 2, 'x = 1')
-  await page.goto(addressOf(id))
+test('监视各一行，右边是它的输出；登记它的那一格点得过去', async ({ page, keeper }) => {
+  const kernel = keeper.kernel('监视')
+  kernel.run("watches.start('train', train(), background=True, done_within=20);")
+  kernel.watch('train', {
+    status: 'running',
+    output: ['第一轮\n'],
+    ticket: 'cell-1',
+    belongs: 'cell-1',
+  })
+  kernel.run('x = 1')
+  await page.goto(addressOf(kernel.id))
   await page.getByRole('button', { name: '监视 1' }).click()
   const { original, cell } = on(page)
   const watch = page.getByRole('region', { name: '监视 train' })
   await expect(original).toContainText('第一轮')
   await expect(watch).toContainText('运行中')
-  await open(request, id)
+  kernel.watch('train', { status: 'ok', output: ['第一轮\n', '收工\n'] })
   await expect(original).toContainText('收工')
   await expect(watch).toContainText('成功')
   await watch.getByRole('link', { name: 'In [1] 登记' }).click()
@@ -279,13 +259,14 @@ watches.start('train', train(), background=True, done_within=20);   # 这一条�
 
 test('“更多”顶上写着这台的工作目录、进程号、第几次拉起与版本；工作目录写全，拖着选得中', async ({
   page,
-  request,
+  keeper,
 }) => {
-  const id = await kernel(request, '细节')
-  await page.goto(addressOf(id))
+  const kernel = keeper.kernel('细节')
+  kernel.stage.set({ cwd: '/home/t103o/workbench/projects/loommux/tmp/一个很深的工作目录' })
+  await page.goto(addressOf(kernel.id))
   await page.getByRole('button', { name: '更多' }).click()
   const about = page.getByRole('group', { name: '这台 Kernel' })
-  const now = await state(request, id)
+  const now = kernel.state
   for (const value of [now.cwd, now.pid, now.launch, now.python, now.ipython])
     await expect(about.getByText(String(value), { exact: true })).toBeVisible()
   const cwd = about.getByText(now.cwd, { exact: true })
@@ -300,67 +281,22 @@ test('“更多”顶上写着这台的工作目录、进程号、第几次拉�
   await expect(page.getByRole('menuitem', { name: '重启' })).toBeVisible()
 })
 
-test('页头：中断只在执行时按得了；重启以后格子从头数，原来那一格说没有；回收以后说没有这台', async ({
-  page,
-  request,
-}) => {
-  const id = await kernel(request, '生灭')
-  await submit(request, id, 1, "print('上一生')")
-  await submit(request, id, 2, 'x = 1')
-  await page.goto(addressOf(id))
-  const { rows, cell, original } = on(page)
-  const interrupt = page.getByRole('button', { name: '中断' })
-  const more = page.getByRole('button', { name: '更多' })
-  await expect(rows).toHaveCount(2)
-  await expect(interrupt).toHaveAttribute('aria-disabled', 'true')
-  await send(request, id, 'submit', GATE)
-  await busy(request, id)
-  const before = await interrupt.boundingBox()
-  await interrupt.click()
-  await expect(cell(3)).toContainText('KeyboardInterrupt')
-  await expect(interrupt).toHaveAttribute('aria-disabled', 'true')
-  expect(await interrupt.boundingBox()).toEqual(before)
-
-  await more.click()
-  await page.getByRole('menuitem', { name: '重启' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: '重启' }).click()
-  await expect(page.getByText('还没有格子，在下面写一格')).toBeVisible({ timeout: 30_000 })
-  await expect(rows).toHaveCount(0)
-  await submit(request, id, 1, "print('这一生')")
-  await expect(original).toContainText('这一生')
-  await expect(rows).toHaveCount(1)
-  await page.goto(addressOf(id, '?cell=2'))
-  await expect(page.getByText('这一生没有第 2 格')).toBeVisible()
-  await page.getByRole('link', { name: '看最新一格' }).click()
-  await expect(original).toContainText('这一生')
-
-  await more.click()
-  await page.getByRole('menuitem', { name: '回收' }).click()
-  const recycle = page.getByRole('alertdialog').getByRole('button', { name: '回收' })
-  await expect(recycle).toBeVisible()
-  // 打开确认以后有人用过它：被拒，焦点还在按钮上，再按一次照新的最后操作收。
-  await send(request, id, 'look', '1')
-  await expect.poll(async () => (await state(request, id)).glance?.status).toBe('ok')
-  await recycle.click()
-  await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText('又被操作过')
-  await expect(recycle).toBeFocused()
-  await recycle.click()
-  await expect(page.getByText(`没有 ${id} 号 kernel`)).toBeVisible({ timeout: 30_000 })
-})
-
 for (const [width, height] of [
   [900, 800],
   [390, 844],
 ] as const)
   test(`${width} 宽放不下列表：前后按钮换格，写一格仍在最下面，横向不溢出`, async ({
     page,
-    request,
+    keeper,
   }) => {
-    const id = await kernel(request, '窄')
-    await submit(request, id, 1, "print('甲')")
-    await submit(request, id, 2, "for i in range(300): print('乙', i)")
+    const kernel = keeper.kernel('窄')
+    kernel.run("print('甲')", '甲\n')
+    kernel.run(
+      "for i in range(300): print('乙', i)",
+      printed(300, (i) => `乙 ${i}`),
+    )
     await page.setViewportSize({ width, height })
-    await page.goto(addressOf(id))
+    await page.goto(addressOf(kernel.id))
     const { cell, form } = on(page)
     await expect(cell(2)).toContainText('300 行')
     // 代码与输出上下排，两块一起放得下，不用再滚一层。

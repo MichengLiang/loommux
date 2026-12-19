@@ -1,6 +1,6 @@
 """一个应用发布的投影：写一次领域类，再写哪几种投影各落在哪个文件；写出与核对都认这一份。
 
-三个生成函数只交出文本；这一份说明把文本接到文件上，说明写在应用模块里，命令行
+几个生成函数只交出文本；这一份说明把文本接到文件上，说明写在应用模块里，命令行
 （``python -m hypermorph.clients.projection``）按 ``模块:名字`` 接上它（:ref:`生成物写在哪里、怎样核对`）。
 生成物的格式归生成器：比较按字节，不经使用方的格式化器。
 """
@@ -23,6 +23,7 @@ class ProjectionSpec:
     :ivar python: Python 具体句柄的模块（:func:`~hypermorph.clients.python_projection`）。
     :ivar typescript: Node 句柄的模块（:func:`~hypermorph.clients.typescript_projection`）。
     :ivar oneshot: 一次性终端的命令树（:func:`~hypermorph.oneshot.spec.oneshot_spec`）。
+    :ivar descriptors: 类的描述，页面测试交给假后端开对象（:func:`~hypermorph.clients.projection.descriptors.descriptor_projection`）。
     :raises ValueError: 没有领域类、一个去向都没有、去向不是绝对路径，或两种投影写同一个文件。
     """
 
@@ -30,13 +31,14 @@ class ProjectionSpec:
     python: Path | None = None
     typescript: Path | None = None
     oneshot: Path | None = None
+    descriptors: Path | None = None
 
     def __post_init__(self) -> None:
-        destinations = [path for path in (self.python, self.typescript, self.oneshot) if path is not None]
+        destinations = [path for path in (self.python, self.typescript, self.oneshot, self.descriptors) if path is not None]
         if not self.domains:
             raise ValueError("a projection spec needs at least one domain class")
         if not destinations:
-            raise ValueError("a projection spec needs at least one of python=, typescript= or oneshot=")
+            raise ValueError("a projection spec needs at least one of python=, typescript=, oneshot= or descriptors=")
         for path in destinations:
             if not path.is_absolute():
                 raise ValueError(f"{path}: write the destination as an absolute path, e.g. Path(__file__).with_name(...), so the result does not depend on where it runs")
@@ -61,6 +63,10 @@ class ProjectionSpec:
             from hypermorph.oneshot.spec import oneshot_spec
 
             rendered[self.oneshot] = oneshot_spec(*(describe_type(domain) for domain in self.domains))
+        if self.descriptors is not None:
+            from .descriptors import descriptor_projection
+
+            rendered[self.descriptors] = descriptor_projection(*self.domains)
         return rendered
 
     def stale(self) -> list[Path]:
