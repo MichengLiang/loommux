@@ -225,12 +225,12 @@ async def test_a_recycled_kernel_ends_its_holds_and_a_new_number_starts_undeclar
 
 
 @pytest.mark.parametrize("body", [CellRequest, LookRequest, WaitRequest])
-def test_a_route_refuses_what_it_does_not_know_and_points_the_old_names_to_the_new(body: Any) -> None:
+def test_a_route_refuses_what_it_does_not_know_and_says_how_to_write_timeout_here(body: Any) -> None:
     # pydantic 默认丢掉不认的字段：{"timeout": 30} 原来被静默收下，照默认的 10 秒等（审读 2026-12-18）。
     required = {"source": "1"} if body is not WaitRequest else {}
-    with pytest.raises(ValueError, match="timeout= 改名 done_within="):
+    with pytest.raises(ValueError, match="这里没有 timeout：写 done_within="):
         body.model_validate(required | {"timeout": 30})
-    with pytest.raises(ValueError, match="silence= 改名 longest_quiet="):
+    with pytest.raises(ValueError, match="extra"):
         body.model_validate(required | {"silence": 8})
     with pytest.raises(ValueError, match="extra"):
         body.model_validate(required | {"done_whitin": 30})

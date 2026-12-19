@@ -679,9 +679,9 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
 * ``full_output`` 随 ``registered`` 旁路消息交给守护者，记在 ``Watch.full_output`` 上。
 * ``background=True`` 与 ``done_within``（零或正的有限秒数）一起说此刻不等、预计多久有结果，作为 ``remind`` 随 ``registered`` 交过去；
   ``service`` 也随它交过去。``background`` 与 ``service`` 同时给、``background=True`` 没写 ``done_within``、只写 ``done_within`` 不写 ``background``、
-  ``done_within`` 不合法时 ``ValueError``；``background`` 不是布尔、写了旧名字 ``remind=`` 时 ``TypeError``，说出新写法；都不登记，交来的协程关掉。
+  ``done_within`` 不合法时 ``ValueError``；``background`` 不是布尔时 ``TypeError``，说出该怎样写，写了不认的参数也是 ``TypeError``；都不登记，交来的协程关掉。
   ``Watch.background(done_within)`` 发一条 ``remind`` 旁路消息，格子与看一眼里都可以调用；对服务、对已经结束的监视、秒数不合法时
-  ``ValueError``。``Watch.remind`` 是旧名字，调用时 ``TypeError``，说出新写法。规矩见 :ref:`约定与安灯：活过了等待的监视`。
+  ``ValueError``。规矩见 :ref:`约定与安灯：活过了等待的监视`。
 * ``Watch.cancel()`` 对还在跑的监视先发一条 ``cancelling`` 旁路消息，再送出取消：取消要等事件循环转到它才落地，在一格里调用
   时那是这一格跑完以后，请求此刻就告诉守护者。请求发出以后，协程在取消落地之前就返回了（它等的事恰好已经完成），监视也以
   ``cancelled`` 结束：它交回的值不显示、不记进 ``result``，不送 📬。
@@ -1001,7 +1001,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * ``timeout``：从开始等算起过了 ``done_within`` 秒。两个闹钟同时到，报告 ``quiet``。
 
    ``on`` 是状态的投影，与 ``until`` 收到同一个只读视图，结果与上一次 ``!=`` 才算变化；它只管什么算动静，
-   ``until`` 照旧读整个状态。``done_within`` 与 ``longest_quiet`` 必须是正数；写了旧名字 ``timeout``、``silence`` 时 ``TypeError``，说出新写法。离开（取消这次等待）只结束观察，被观察的东西
+   ``until`` 照旧读整个状态。``done_within`` 与 ``longest_quiet`` 必须是正数；写了 ``timeout`` 时 ``TypeError``，说这里写 ``done_within``；别的不认的参数照 Python 的样子 ``TypeError``。离开（取消这次等待）只结束观察，被观察的东西
    照常运行。
 
    不给 ``until`` 时，``handle`` 是一个 kernel，等的是它：
@@ -1097,8 +1097,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 语法只在 ``loommux/contract/header.py`` 一处，几个读者都用它：``submit``、``look`` 读 ``--full-output``、核对 ``--kernel``，``submit`` 还读两个预估；kernel 里的
   ``loommux.in_kernel.header`` 化掉它；``cell``、``look`` 读 ``--done-within``、``--longest-quiet``、``--watch``；命令行的 ``cell``、``look``、
   ``wait`` 把自己收到的选项交给它（见“命令行”）。每个选项的说明也写在这里的解析器上，命令行的帮助读它。
-* 按读者收选项：``look`` 不认 ``--watch``，命令行的 ``wait`` 不认 ``--full-output``；写了就是语法不对。旧的 ``--wait``、``--silence``
-  也是语法不对，说出新的写法（``--done-within``、``--longest-quiet``）。
+* 按读者收选项：``look`` 不认 ``--watch``，命令行的 ``wait`` 不认 ``--full-output``；写了就是语法不对。
 * 原文连同格子头交给 kernel、进这一生的历史（``history`` 的 ``source``、``Out`` 对应的那一格的输入都带着它）；
   ``In[n]`` 里它是一个空行。
 

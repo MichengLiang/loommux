@@ -156,9 +156,6 @@ class _Untouched:
         ("%%loommux --wai 5\nx", {}, "--wai"),
         # 给了参数，写错的格子头也不放过。
         ("%%loommux --done-within abc\nx", {"done_within": 3}, "--done-within"),
-        # 旧的名字说的是忍多久，改成预估：写了就拒，说出新写法（:ref:`预估写成对工作的断言`）。
-        ("%%loommux --wait 5\nx", {}, "改名 --done-within"),
-        ("%%loommux --silence 5\nx", {}, "改名 --longest-quiet"),
     ],
 )
 async def test_cell_refuses_a_malformed_header_and_submits_nothing(source: str, given: dict[str, Any], problem: str) -> None:
@@ -179,10 +176,11 @@ def test_an_expectation_takes_the_argument_then_the_header_then_ten_seconds_and_
     assert Estimates.of(None, None) == Estimates(10, 10, frozenset())
 
 
-@pytest.mark.parametrize(("entry", "old"), [(waiting.cell, "timeout"), (waiting.look, "silence"), (waiting.wait, "timeout")])
-def test_the_old_names_are_refused_with_the_new_ones(entry: Any, old: str) -> None:
-    with pytest.raises(TypeError, match="改名 (done_within|longest_quiet)"):
-        entry(cast("ObjectHandle[Any]", _Untouched()), **({"source": "x"} if entry is not waiting.wait else {}), **{old: 5})
+@pytest.mark.parametrize("entry", [waiting.cell, waiting.look, waiting.wait])
+def test_timeout_is_refused_with_how_to_write_it_here(entry: Any) -> None:
+    # timeout 是写等待时人人顺手的那个词：写了它，当场说这里写什么（:ref:`预估写成对工作的断言`）。
+    with pytest.raises(TypeError, match="这里没有 timeout：写 done_within="):
+        entry(cast("ObjectHandle[Any]", _Untouched()), **({"source": "x"} if entry is not waiting.wait else {}), timeout=5)
 
 
 async def test_wait_takes_the_condition_in_one_place() -> None:

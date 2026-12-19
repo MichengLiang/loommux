@@ -192,7 +192,7 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
         "    'unsaid': {'background': True},\n"
         "    'alone': {'done_within': 90},\n"
         "    'seconds': {'background': 90},\n"
-        "    'renamed': {'remind': 90},\n"
+        "    'unknown': {'later': 90},\n"
         "}\n"
         "for name, kwargs in wrong.items():\n"
         "    job = nothing()\n"
@@ -212,11 +212,11 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
             "nan ValueError CORO_CLOSED",
             "bool ValueError CORO_CLOSED",
             "text ValueError CORO_CLOSED",
-            # 预估写成对工作的断言：background 是决定、done_within 是预估，两样分开写；旧名字拒收并说出新写法。
+            # 预估写成对工作的断言：background 是决定、done_within 是预估，两样分开写。
             "unsaid ValueError CORO_CLOSED",
             "alone ValueError CORO_CLOSED",
             "seconds TypeError CORO_CLOSED",
-            "renamed TypeError CORO_CLOSED",
+            "unknown TypeError CORO_CLOSED",
             "Watches()",
         ], refused
         # 守护者那一侧也没有听说过它们。

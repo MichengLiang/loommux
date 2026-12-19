@@ -25,13 +25,12 @@ import threading
 import traceback
 import uuid
 from collections.abc import Awaitable, Iterator
-from typing import TYPE_CHECKING, Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal
 
 import anyio
 from IPython.display import display
 
 from loommux.contract import delivery, logs, segments
-from loommux.contract.estimates import RENAMED
 from loommux.in_kernel import sideband
 
 if TYPE_CHECKING:
@@ -99,11 +98,6 @@ class Watch:
         # 旁路消息与守护者那里仍叫约定（remind）：那是安灯自己的词，对外的写法是 background（:ref:`约定与安灯：活过了等待的监视`）。
         sideband.send({"event": "remind", "name": self.name, "seconds": seconds})
 
-    def remind(self, *_: object, **__: object) -> NoReturn:
-        """旧的名字：改成了 :meth:`background`。写了就拒，说出新的写法（:ref:`预估写成对工作的断言`）。"""
-
-        raise TypeError("Watch.remind() 改名 Watch.background(done_within)：预计再过多少秒有结果，照上一次的耗时写")
-
     async def output(self) -> str:
         """这个监视看得见的全部输出（打印的、展示的与不为 None 的返回值），一个字符串；与 ``Out[n]`` 同一条规则：图处是它的占位符。
 
@@ -127,10 +121,8 @@ class Watch:
 def _appointment(background: object, done_within: float | None, service: bool, unknown: dict[str, object]) -> float | None:
     """登记时说的“此刻不等”与预估，换成约好的秒数；此刻就等的为 None（:ref:`预估写成对工作的断言`）。
 
-    ``background`` 是决定，``done_within`` 是预估，两样分开写：原来的 ``remind=秒`` 把两样揉在一个数里。"""
+    ``background`` 是决定，``done_within`` 是预估，两样分开写：一个秒数说不清是哪一样。"""
 
-    if "remind" in unknown:
-        raise TypeError(RENAMED["remind"])
     if unknown:
         raise TypeError(f"start() 不认这些参数：{'、'.join(unknown)}")
     if not isinstance(background, bool):
@@ -247,7 +239,7 @@ class Watches:
         :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
         :raises ValueError: 这个名字下的监视还在运行；``background`` 与 ``service`` 同时给了；``background=True`` 没写 ``done_within``，
             或只写了 ``done_within`` 没写 ``background``；``done_within`` 不是零或正的有限秒数。
-        :raises TypeError: ``background`` 写成了秒数，或写了旧名字 ``remind``；消息说出新的写法。
+        :raises TypeError: ``background`` 写成了秒数，消息说出该怎样写；或写了不认的参数。
         """
         # 看一眼在子壳的线程里跑，那里有自己的事件循环。第一次登记若落在那里，根任务就挂到子壳的循环上，此后主壳登记的
         # 监视都没有地方跑（loommux#020）；所以在做任何事之前拒绝。

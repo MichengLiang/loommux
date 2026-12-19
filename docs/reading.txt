@@ -678,7 +678,6 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后；这一格的字是 ``output``，醒来的原因是 ``reason``，其余反射它。
    :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
    :raises ValueError: 格子头写错，或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
-   :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
 
 .. py:function:: loommux.observer.waiting.look(handle: ObjectHandle[Any], source: str, *, full_output: bool = False, done_within: float | None = None, longest_quiet: float | None = None) -> Wakeup
    :async:
@@ -719,7 +718,6 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :returns: 醒来那一页（``Wakeup``）：这一眼的字是 ``output``，其余反射它。
    :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
    :raises ValueError: 格子头写错、写了 ``--watch``，或 ``--kernel`` 指的是另一台。
-   :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
 
 .. py:function:: loommux.observer.waiting.wait(handle: ObjectHandle[Any], until: Callable[[State], bool] | None = None, *, watches: Sequence[str] = (), done_within: float | None = None, longest_quiet: float | None = None, on: Callable[[State], object] | None = None) -> Wakeup
    :async:
@@ -761,7 +759,6 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
        不点名时接着等的），别的监视与环境的话不算。
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
    :raises ValueError: ``done_within`` 或 ``longest_quiet`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
-   :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
 
 .. py:class:: loommux.observer.page.Wakeup(reason: WaitReason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), picked: bool = False, done_within: float | None = None, longest_quiet: float | None = None, written: frozenset[str] = frozenset(), since: datetime | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
 
@@ -1136,7 +1133,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
       :raises ValueError: 这个名字下的监视还在运行；``background`` 与 ``service`` 同时给了；``background=True`` 没写 ``done_within``，
           或只写了 ``done_within`` 没写 ``background``；``done_within`` 不是零或正的有限秒数。
-      :raises TypeError: ``background`` 写成了秒数，或写了旧名字 ``remind``；消息说出新的写法。
+      :raises TypeError: ``background`` 写成了秒数，消息说出该怎样写；或写了不认的参数。
 
 .. py:class:: loommux.in_kernel.history.Outputs
 

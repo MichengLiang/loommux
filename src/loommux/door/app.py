@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from loommux.contract import logs
-from loommux.contract.estimates import RENAMED
+from loommux.contract.estimates import NO_TIMEOUT
 from loommux.door.attendance import attending, until_gone
 from loommux.door.lookup import NoKernelError, find_kernel
 from loommux.observer import waiting
@@ -67,16 +67,16 @@ class _Door:
 class _Body(BaseModel):
     """三条路由的请求体：不认的字段拒收，不静默丢掉。
 
-    pydantic 默认丢掉不认的字段：旧名字 ``{"timeout": 30}`` 会被收下，照默认的 10 秒等，写的人以为说过了
-    （:ref:`预估写成对工作的断言`）。旧的两个名字拒收时说出新的写法，同 Python 入口。"""
+    pydantic 默认丢掉不认的字段：``{"timeout": 30}`` 会被收下，照默认的 10 秒等，写的人以为说过了
+    （:ref:`预估写成对工作的断言`）。写了 ``timeout`` 时说一句这里怎样写，同 Python 入口。"""
 
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="before")
     @classmethod
-    def _renamed(cls, data: object) -> object:
-        if isinstance(data, dict) and (old := [name for name in ("timeout", "silence") if name in data]):
-            raise ValueError("；".join(RENAMED[name] for name in old))
+    def _no_timeout(cls, data: object) -> object:
+        if isinstance(data, dict) and "timeout" in data:
+            raise ValueError(NO_TIMEOUT)
         return data
 
 

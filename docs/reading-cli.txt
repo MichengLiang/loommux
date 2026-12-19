@@ -402,7 +402,7 @@ kernel 的命名空间里有 ``watches``：
       :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
       :raises ValueError: 这个名字下的监视还在运行；``background`` 与 ``service`` 同时给了；``background=True`` 没写 ``done_within``，
           或只写了 ``done_within`` 没写 ``background``；``done_within`` 不是零或正的有限秒数。
-      :raises TypeError: ``background`` 写成了秒数，或写了旧名字 ``remind``；消息说出新的写法。
+      :raises TypeError: ``background`` 写成了秒数，消息说出该怎样写；或写了不认的参数。
 
 .. py:class:: loommux.in_kernel.history.Outputs
 

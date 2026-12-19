@@ -98,7 +98,7 @@
 ``contract/header.py`` [M]
    :F: 格子头：一格第一行的 ``%%loommux``，说这一格的约定与等它的说法。
    :A: MAGIC, PREFIX, HeaderError, KernelMismatchError, Header, kernel_id, arguments_of, parse, same_kernel, options_help, usage, option_help, parse_text, read, head, HELP
-   :R: → estimates.py, names.py
+   :R: → names.py
    :R: ← cli.py, tools.py, in_kernel/header.py, heredoc.py, kernel.py, waiting.py, test_cli.py, contract/test_header.py, observer/test_logs.py, observer/test_waiting.py
    :S: ``-``
 
@@ -109,18 +109,18 @@
    :R: ← translator.py, in_kernel/sideband.py, kernel.py, process.py, state.py, supervision.py, relay.py, test_translator.py, test_isolation.py, test_relay.py
    :S: ``-``
 
-``estimates.py`` [T]
-   :F: 交格子、等一件事的人对这件工作的两个预估：预计多久做完、健康时最长安静多久（:ref:`预估写成对工作的断言`）。
-   :A: DEFAULT_SECONDS, DONE_WITHIN, LONGEST_QUIET, RENAMED, Said, Estimates
-   :R: → ``-``
-   :R: ← contract/header.py, app.py, watches.py, kernel.py, waiting.py, observer/test_waiting.py
-   :S: ``-``
-
 ``config.py`` [M]
    :F: 起守护进程的人在哪里说话：往上找最近的 ``.loommux/``（:doc:`/explanation/config`）。
    :A: DIRECTORY, LEVELS, ConfigError, Settings, SETTINGS, address, reachable, URL, find, locate, load, startup_files, log_file, render, init
    :R: → ``-``
    :R: ← cli.py, serving.py, test_cli.py, test_config.py
+   :S: ``-``
+
+``estimates.py`` [T]
+   :F: 交格子、等一件事的人对这件工作的两个预估：预计多久做完、健康时最长安静多久（:ref:`预估写成对工作的断言`）。
+   :A: DEFAULT_SECONDS, DONE_WITHIN, LONGEST_QUIET, NO_TIMEOUT, Said, Estimates
+   :R: → ``-``
+   :R: ← app.py, kernel.py, waiting.py, observer/test_waiting.py
    :S: ``-``
 
 ``translator.py`` [S]
@@ -258,9 +258,9 @@
 ``watches.py`` [M]
    :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
    :A: Watch, Watches, load_ipython_extension
-   :R: → delivery.py, contract/logs.py, segments.py, estimates.py, in_kernel/sideband.py
+   :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
    :R: ← test_watches.py
-   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(301)
+   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(293)
 
 ``in_kernel/`` [T]
    :F: kernel 里：守护者以 --ext 装进每个 kernel 的 IPython 扩展，以及守夜人。开机的导入闭包只有本包与 contract。

@@ -27,7 +27,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
 
-from loommux.contract.estimates import RENAMED
 from loommux.contract.names import kernel_id_problem
 
 MAGIC = "loommux"
@@ -129,14 +128,6 @@ def _parser() -> _Parser:
 _PARSER = _parser()
 
 
-def _renamed(arguments: Sequence[str]) -> None:
-    """旧的两个选项写了就拒，说出新的写法（:mod:`loommux.contract.estimates`）。"""
-    for token in arguments:
-        flag = token.partition("=")[0]
-        if flag in ("--wait", "--silence"):
-            raise HeaderError(RENAMED[flag])
-
-
 def arguments_of(line: str) -> str | None:
     """``line`` 是格子头时交出它的参数文本，否则 None。
 
@@ -157,7 +148,6 @@ def parse(arguments: Sequence[str], reader: Reader = "cell") -> Header:
 
     :raises HeaderError: 语法不对，消息说出哪里不对。
     """
-    _renamed(arguments)
     options = _PARSER.parse_args(list(arguments))
     said = Header(
         kernel=options.kernel,

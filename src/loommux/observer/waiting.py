@@ -45,17 +45,14 @@ _WRITTEN_SECONDS = 2.0
 
 _log = logging.getLogger(__name__)
 
-# cell、look、wait 原来收的两个名字（:ref:`预估写成对工作的断言`）。
-_OLD_NAMES = ("timeout", "silence")
-
 
 def _points_the_way[**P, R](entry: Callable[P, R]) -> Callable[P, R]:
-    """写了旧名字的，当场说出新的写法；不然 Python 只说“没有这个参数”。"""
+    """写了 ``timeout`` 的，当场说这里怎样写；不然 Python 只说“没有这个参数”（:ref:`预估写成对工作的断言`）。"""
 
     @functools.wraps(entry)
     def guarded(*args: P.args, **kwargs: P.kwargs) -> R:
-        if old := [name for name in kwargs if name in _OLD_NAMES]:
-            raise TypeError(f"{entry.__name__}() 不收这些参数：" + "；".join(estimates.RENAMED[name] for name in old))
+        if "timeout" in kwargs:
+            raise TypeError(f"{entry.__name__}()：{estimates.NO_TIMEOUT}")
         return entry(*args, **kwargs)
 
     return guarded
@@ -110,7 +107,6 @@ async def wait(
         不点名时接着等的），别的监视与环境的话不算。
     :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
     :raises ValueError: ``done_within`` 或 ``longest_quiet`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
-    :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
     """
 
     request = _Request(handle, watches=list(watches) or None)
@@ -306,7 +302,6 @@ async def cell(
     :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，字与图照先后；这一格的字是 ``output``，醒来的原因是 ``reason``，其余反射它。
     :raises CommandUnavailableError: 此刻不能交，例如正在执行另一格；消息写着为什么。
     :raises ValueError: 格子头写错，或格子头的 ``--kernel`` 指的是另一台。这时什么都不交。
-    :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
     """
 
     request = _Request(handle, lines=len(source.splitlines()))
@@ -460,7 +455,6 @@ async def look(
     :returns: 醒来那一页（``Wakeup``）：这一眼的字是 ``output``，其余反射它。
     :raises CommandUnavailableError: 此刻不能看，例如上一眼还没看完；消息写着为什么。
     :raises ValueError: 格子头写错、写了 ``--watch``，或 ``--kernel`` 指的是另一台。
-    :raises TypeError: 写了旧名字 ``timeout``、``silence``；消息说出新的写法。
     """
 
     request = _Request(handle, lines=len(source.splitlines()))

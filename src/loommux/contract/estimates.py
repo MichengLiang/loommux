@@ -1,7 +1,7 @@
 """交格子、等一件事的人对这件工作的两个预估：预计多久做完、健康时最长安静多久（:ref:`预估写成对工作的断言`）。
 
-没写时的默认、“参数、格子头、默认”的取法与旧名字的改名提示只写在这里：观察者照它等，守护者照它往 kernel 里说
-（:ref:`期限往里说一层`），格子头与 kernel 里的监视拒收旧名字时说的也是这里的话。
+没写时的默认、“参数、格子头、默认”的取法与写了 ``timeout`` 时的那句话只写在这里：观察者照它等，守护者照它往 kernel 里说
+（:ref:`期限往里说一层`），Python 入口与 HTTP 路由拒收 ``timeout`` 时说的也是这里的话。
 """
 
 from __future__ import annotations
@@ -16,18 +16,13 @@ DEFAULT_SECONDS = 10.0
 DONE_WITHIN = "预计多少秒之内做完，照上一次的耗时写"
 LONGEST_QUIET = "健康地跑着时两次输出之间最长安静多久"
 
-# 旧的名字说的是观察的一方能忍多久，召唤“宽一点”的先验；不兼容：写了就拒，说出新的写法。格子头的选项与参数各有各的拼法。
-RENAMED = {
-    "--wait": f"--wait 改名 --done-within：{DONE_WITHIN}",
-    "--silence": f"--silence 改名 --longest-quiet：{LONGEST_QUIET}",
-    "timeout": f"timeout= 改名 done_within=：{DONE_WITHIN}",
-    "silence": f"silence= 改名 longest_quiet=：{LONGEST_QUIET}",
-    "remind": "remind= 改名：写 background=True, done_within=秒（预计多少秒以后有结果，照上一次的耗时写）",
-}
+# timeout 是满世界写等待时的那个词，读的人没读到它也会写出来，所以写了它的那一刻说一句这里怎样写；不说它改过名：
+# 读的人没有那段历史（:ref:`预估写成对工作的断言`）。别的不认的名字照 Python 不认一个参数的样子拒收，说明里也不提。
+NO_TIMEOUT = f"这里没有 timeout：写 done_within=，{DONE_WITHIN}"
 
 
 class Said(Protocol):
-    """格子头说的两个预估（:class:`loommux.contract.header.Header` 就是）。只认这两样：格子头从这里取改名的说法，这里不反过来认它。"""
+    """格子头说的两个预估（:class:`loommux.contract.header.Header` 就是）。只认这两样：格子头从这里取默认，这里不反过来认它。"""
 
     @property
     def done_within(self) -> float | None: ...
