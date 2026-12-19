@@ -21,3 +21,10 @@
 ## 要你们定的
 
 阅读文档的根标题是手写的，改不改、改成什么由你们定，例如“loommux 的阅读文档”。改了以后 ``docparts reading`` 重拼 ``docs/reading.txt``。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/052-reading-title-meets-package.rst``）
+
+根标题改成《loommux 的阅读文档》。改之前，图上有 52 处出现连到这一节（``import loommux`` 与 ``automodule``，它们同时也连着包），改之后一处也没有，只连到包。
+另两份的标题（“loommux：经 MCP”“loommux：只有一个 Bash”）本来就不与包同名，没有动。

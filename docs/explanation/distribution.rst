@@ -52,7 +52,7 @@ shellwork（管外部命令的作业，:doc:`design` 的“围着它的一圈工
      - 账本记来源与每个文件的哈希，离线核对进门禁
    * - 门禁的文档车道在 quire 的图上查项目根以下每个 ``.py`` 写下的引用；副本里 Hypermorph 的 docstring 指着 Hypermorph 自己的文档。
        ``.gitattributes`` 的 ``text=auto`` 在提交时改写换行
-     - 图只读 loommux 自己写的那几处（``.quire/config.toml`` 的 ``read``）；副本原样入库（``vendor/** -text``）；ruff 不查副本
+     - 图不读副本（``.quire/config.toml`` 的 ``exclude``）；副本原样入库（``vendor/** -text``）；ruff 不查副本
    * - hatchling 1.33（读码、实测）：选文件时顺着符号链接往下走，每个目录只进一次；项目根 ``node_modules/.pnpm`` 里有 pnpm 指回
        ``src/loommux/web`` 的链接，按名字排在 ``src`` 前面。从项目根往下走，页面工程经那条链接先被走到、在那一路被 ``.gitignore``
        丢掉，真的 ``src/loommux/web`` 随之被跳过（源码包与从它重建的 wheel 都少了页面工程的源码）

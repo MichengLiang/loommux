@@ -26,3 +26,10 @@
 ## 要你们定的
 
 多进来的那些该不该进图，例如 ``spikes/`` 与 ``raw/``；不该进的一并写进 ``exclude``。改与不改都由你们定，这封只是转告。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/050-quire-read-allowlist-to-exclude.rst``）
+
+换成 ``exclude = ["vendor/**", "raw/**"]``，``read`` 去掉。``raw/`` 是小亮留下的原始资料，不入库，不进图（小亮 2026-12-19 同意）；``spikes/`` 与根上的文件照进。
+投影两次比过：进图的文件从 572 个到 601 个，多的是 ``spikes/`` 14 个与根上的、``.github/``、``.quire/`` 的，没有 ``vendor/`` 与 ``raw/`` 的。
