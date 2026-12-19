@@ -25,7 +25,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"],
-  // 单元测试由 node --test 直接跑，要 Node 的类型；它们归 tsconfig.node.json 检查，页面代码里不漏进 Node 的类型。
-  "exclude": ["src/**/*.test.ts"]
+  "include": ["src"]
 }

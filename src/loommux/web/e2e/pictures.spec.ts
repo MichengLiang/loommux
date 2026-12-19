@@ -2,7 +2,7 @@
 /*
  * 看图：一格 display 的图画在页面上，与前后的字按先后（docs/explanation/output.rst 的“取：各扇门各取所需”）。
  */
-import { expect, test } from './fixtures.ts'
+import { expect, test } from './test.ts'
 
 import { kernel, submit } from './api.ts'
 import { addressOf, GATE, on, open, send } from './kernel-page.ts'

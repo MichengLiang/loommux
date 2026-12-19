@@ -5,8 +5,12 @@ import { realpathSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig, searchForWorkspaceRoot } from 'vite'
+import { defineConfig, lazyPlugins, searchForWorkspaceRoot } from 'vite-plus'
 
+// lint 与格式的规则、逻辑的测试在哪里找，拷自 showhouse，一字不改；这里只接上 loommux 多出来的。不引用它的 run：那一项让
+// Vite+ 记着门禁每一步的通过，而这里有几步读的东西它看不见，页面的通过只由 docparts 记（docs/explanation/testing.rst 的
+// “通过各记各的”）。
+import { fmt, lint, test } from './toolchain.ts'
 // 首帧脚本（拷自 showhouse）：在 React 挂载之前把记住的主题与排版设置写到根元素上，深色页面打开时不先闪白。
 import firstPaint from './vite-plugins/first-paint.ts'
 
@@ -14,8 +18,14 @@ const DAEMON = 'http://127.0.0.1:8812'
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
+// SDK 渲染组件的副本随来源整体替换，照来源的样子留着；browser/ 是构建产物。两样都不归这里的 lint 与格式管。
+const NOT_OURS = ['src/components/live/**', 'browser/**']
+
 export default defineConfig({
-  plugins: [firstPaint(), react(), tailwindcss()],
+  fmt: { ...fmt, ignorePatterns: [...NOT_OURS, 'test-results/**', 'playwright-report/**'] },
+  lint: { ...lint, ignorePatterns: [...lint.ignorePatterns, ...NOT_OURS] },
+  test,
+  plugins: lazyPlugins(() => [firstPaint(), react(), tailwindcss()]),
   base: '/assets/',
   // 开发时页面与协议不同源：vite 只发静态文件，对象协议与交回那一页的几条路由在守护进程上。转给开发用的那一个
   // （just serve，听 8812）：日常的 8811 上是大家正用着的 kernel，开发时按下回收，收的会是它们。

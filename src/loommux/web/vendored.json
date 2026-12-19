@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "11c3c5ef16a2f8e9668d4238b6725fe9075a7ebb",
+      "commit": "5348cdf720433b3157124a08915ed498621cc851",
       "take": [
         {
           "from": "src/shell/",
@@ -147,6 +147,22 @@
         {
           "from": "scripts/vendor.mjs",
           "to": "scripts/vendor.mjs"
+        },
+        {
+          "from": "toolchain.ts",
+          "to": "toolchain.ts"
+        },
+        {
+          "from": "e2e/browser-test.ts",
+          "to": "e2e/browser-test.ts"
+        },
+        {
+          "from": "tsconfig.tests.json",
+          "to": "tsconfig.tests.json"
+        },
+        {
+          "from": ".prettierignore",
+          "to": ".prettierignore"
         }
       ]
     },
@@ -162,6 +178,16 @@
   },
   "copies": [
     {
+      "file": ".prettierignore",
+      "from": "showhouse/.prettierignore",
+      "sha256": "baf874cba6f511619da6084f435521398b791fef6dce0f7a46f4d7098caf35b2"
+    },
+    {
+      "file": "e2e/browser-test.ts",
+      "from": "showhouse/e2e/browser-test.ts",
+      "sha256": "db1298e0e29aa5027bfc5276b9aa6184b8dab08b289e024b25907b3a6476dc54"
+    },
+    {
       "file": "scripts/vendor.mjs",
       "from": "showhouse/scripts/vendor.mjs",
       "sha256": "7db1de47daf1ecb97bb55e6d0ed7831560ddad8228683ab2777e57dde1ef2cb7"
@@ -169,7 +195,7 @@
     {
       "file": "src/app.css",
       "from": "showhouse/src/index.css",
-      "sha256": "d7e51dedb20707192d719a8e660b688258108d9e764d6d4ca3f2d75ec569ac76"
+      "sha256": "7b805e993d5b008259830a6fd50073445bc2c07e0d4b9f7a9535cc2a8fae7de9"
     },
     {
       "file": "src/biz/confirm.tsx",
@@ -635,6 +661,16 @@
       "file": "src/shell/use-shell-geometry.ts",
       "from": "showhouse/src/shell/use-shell-geometry.ts",
       "sha256": "47e7d4ae6a1b9f648b6240a877d991ee57d9c5ca9ee693841ed19b8f709e4a8b"
+    },
+    {
+      "file": "toolchain.ts",
+      "from": "showhouse/toolchain.ts",
+      "sha256": "ade2f112e1e5a451a4aad76df22ee3899586d995fff69154f44ff644cb39e907"
+    },
+    {
+      "file": "tsconfig.tests.json",
+      "from": "showhouse/tsconfig.tests.json",
+      "sha256": "77c07444837ef404908e76c7021eae2e3a2aad1eca32241d3d49dbbcf22cca85"
     },
     {
       "file": "vite-plugins/first-paint.ts",

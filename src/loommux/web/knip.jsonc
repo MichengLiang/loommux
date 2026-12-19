@@ -12,7 +12,11 @@
     "src/settings/**",
     "src/pages/settings/**",
   ],
+  // vite 与 vite-plus 的版本写在项目根 pnpm-workspace.yaml 的 catalog 里；Knip 从页面工程这个目录起，看不到上一层的那一份。
+  "exclude": ["catalogReferences"],
   "ignoreIssues": {
+    // 拷自 showhouse 的工具链配置：用哪几样由 vite.config.ts 挑，这里不引用它的 run（见那里的注释）。
+    "toolchain.ts": ["exports"],
     "src/components/ui/**": ["exports", "types"],
     "src/components/reui/**": ["exports", "types"],
     "src/components/live/**": ["exports", "types"],

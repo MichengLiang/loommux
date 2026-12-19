@@ -1,4 +1,7 @@
 /*
+ * spec 都从这里导入 test。每条用例都守着的两件事（页面上没有程序错误、没有向自己的服务以外发请求）来自壳的
+ * e2e/browser-test.ts（拷自 showhouse），这里接着它加 loommux 自己的夹具：守护进程。
+ *
  * e2e 的服务：每条测试在自己的临时目录里起一个守护进程，kernel 的工作目录就是那里，不碰日常的 8811 与开发用的 8812。
  *
  * 每条一个，不共用：看板的筛选、自动回收的策略、目录里排第一的 kernel 都是守护者的全局状态，共用一个守护者时一条测试的
@@ -11,14 +14,27 @@
  * 这些值写在临时目录里的 .loommux/config.py，再 --config 点名：serve 的值只从配置目录来，往上找会找到 loommux 自己那一份
  * （开发用，听 8812，docs/explanation/config.rst 的“找到它”）。
  */
-import { test as base } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-export { expect } from '@playwright/test'
+import type { ConsoleMessage } from '@playwright/test'
+
+import { test as base, expect } from './browser-test.ts'
+
+export { expect }
+
+/**
+ * 守护者的接口：对象协议与交回那一页的路由（vite.config.ts 的 server.proxy 是同一组）。它们回答 4xx、用例掐断请求、
+ * 守护者停了的时候，浏览器自己往控制台写一行“Failed to load resource”，来源是接口的地址；页面已经接住并画了出来，不是程序错误。
+ */
+const OWN_INTERFACE = /^\/(?:objects?|commands|kernels)(?:\/|$)/
+const isInterfaceFailure = (message: ConsoleMessage) => {
+  const { url } = message.location()
+  return URL.canParse(url) && OWN_INTERFACE.test(new URL(url).pathname)
+}
 
 const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const PROJECT = resolve(WEB, '../../..')
@@ -78,6 +94,8 @@ async function launch(cwd: string, port: string) {
 }
 
 export const test = base.extend<{ daemon: Daemon }>({
+  // oxlint-disable-next-line no-empty-pattern
+  writtenByBrowser: async ({}, provide) => provide(isInterfaceFailure),
   daemon: [
     // Playwright 从第一个参数的解构认出这个夹具依赖谁：不依赖别的夹具，就写空的解构（它的文档也这样写）。
     // oxlint-disable-next-line no-empty-pattern

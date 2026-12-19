@@ -1,12 +1,12 @@
 /// <reference lib="dom" />
 /*
  * Kernel 详情页：一屏里左边是这一生的格子，右边是正在看的这一格，最下面写一格（docs/explanation/pages.rst 的“Kernel 详情：
- * 一屏里的三栏”）。每条测试有自己的守护进程（e2e/fixtures.ts）。
+ * 一屏里的三栏”）。每条测试有自己的守护进程（e2e/test.ts）。
  */
 import type { Page } from '@playwright/test'
 
 import { kernel, state, submit } from './api.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, test } from './test.ts'
 import { addressOf, busy, GATE, on, open, send } from './kernel-page.ts'
 
 /** 几个框此刻的位置与大小；框动没动，看它们一不一样。 */

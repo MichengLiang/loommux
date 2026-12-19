@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// 每条测试起自己的守护进程（e2e/fixtures.ts 的 daemon，baseURL 由它给）：测试之间不共用守护者的全局状态，所以可以并行。
+// 每条测试起自己的守护进程（e2e/test.ts 的 daemon，baseURL 由它给）：测试之间不共用守护者的全局状态，所以可以并行。
 // 8 个 worker：2026-12-01 实测 27 条 8 个 22.8 s、4 个 34.7 s，原先共用一个守护者、1 个 worker 72 s。门禁里它排在 docparts check
 // 之后，不与 pytest 争机器。
 export default defineConfig({

@@ -1,4 +1,8 @@
-@import 'tailwindcss';
+/*
+ * 类名只从这份样式表所在的目录里找（showhouse 的 02 号书《类名只从应用的源码里找》）。不写范围时 Tailwind 扫整个仓库，
+ * 文档与书里举例写到的类名也会进产物。类名写在这个目录以外的，由用到它们的那一方在自己的样式表里用 @source 补上。
+ */
+@import 'tailwindcss' source('.');
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';

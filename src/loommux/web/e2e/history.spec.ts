@@ -1,11 +1,11 @@
 /*
  * 翻这一生的历史：最近一格读活对象，被后来的格子覆盖以后才按号去取（src/pages/kernels/$id/use-entry.ts）。每条测试有自己的
- * 守护进程（e2e/fixtures.ts）。
+ * 守护进程（e2e/test.ts）。
  */
 import type { Page } from '@playwright/test'
 
 import { hold, kernel, submit } from './api.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, test } from './test.ts'
 
 const original = (page: Page) => page.getByRole('region', { name: '原文', exact: true })
 const cell = (page: Page, number: number) =>

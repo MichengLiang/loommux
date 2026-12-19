@@ -1,0 +1,7 @@
+src/components/ui/
+src/components/reui/
+bookshelf/
+dist/
+test-results/
+node_modules/
+*.md

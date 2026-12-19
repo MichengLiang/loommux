@@ -361,8 +361,15 @@ touchstone 来信）。所以另有一份预算：时限宽，到点打断；预
 
 * **测试不读文章。** ``[tool.docparts] tests-unread`` 写着它，读了的那条测试当场失败。原先有一条读：核对页面注释里“docs/某篇.rst 的某一节”还在不在。它验的是文章与注释对不
   对得上，不是代码的行为，一瞬间就跑完，却让每改一句正文都陪跑全部测试。所以它不在 pytest 里，是 ``scripts/page_comments.py``，``just check`` 每次都跑它，不记通过。
-* **页面一份**，用 ``docparts once`` 包住 ``pnpm check``：浏览器测试起真的守护者，所以 Python 源码算在条件里；文章与 Python 的测试不算。静态检查不另记一份：它不读 Python，
+* **页面一份**，用 ``docparts once`` 包住 ``pnpm gate``：浏览器测试起真的守护者，所以 Python 源码算在条件里；文章与 Python 的测试不算。静态检查不另记一份：它不读 Python，
   单独记能在只改 Python 时省下三秒，不值得多一份要维护的条件。
+
+  页面工程的壳、工具链与测试放在哪里，照 showhouse（``projects/showhouse`` 的 02 号书《工具链从一个入口进》《一条测试放在哪一层》）：``gate`` 是
+  ``vp run gate:steps``，逻辑的测试在 ``web/tests/`` 经 ``vp test`` 跑，浏览器测试在 ``web/e2e/``。showhouse 还让 Vite+ 记着链上每一步的通过；这里不开
+  （``vite.config.ts`` 不引用 ``toolchain.ts`` 的 ``run``），页面的通过只由 docparts 这一份记。Vite+ 只认 ``pnpm-lock.yaml`` 所在目录（这里是项目根）以内、
+  照这个目录里的路径读的文件。浏览器测试起的守护者要导入别的工作区成员；SDK 的 JavaScript 经符号链接 ``web/hypermorph`` 进来，入口以内互相引用的模块
+  是照它们真实的路径读的。这两样变了，Vite+ 照样沿用上一次的通过。量法（2026-12-19）：根里放一条指向根以外的符号链接，一条脚本经它导入一个模块，
+  那个模块再导入同目录的另一个；经 ``vp run`` 跑两遍，改入口是 ``cache miss``，改里面那一个仍是 ``cache hit``，放出来的是旧的输出。
 * **不再往下分到子包。** 单元层全跑只要几秒，集成层的条件是全部源码，分细了省不下时间。
 * **页面的源码仍是测试的条件**：装发出去的 wheel 的那条冒烟把整个 ``src/loommux`` 打进包里，页面工程也在其中。所以只改页面也要重跑测试。
 
@@ -379,14 +386,14 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 先等到管线停下再起静默闹钟；耗时只说给看的人，只有“至少睡了多久”这样的下界进断言。它在自己的临时目录里走：它最后
 断言当前目录里没有多出文件，项目根有覆盖率与别的测试在写。
 
-浏览器测试每条起自己的守护者（``loommux serve --config <临时目录>/.loommux --announce``，配置里 ``port = 0``，``e2e/fixtures.ts``），
+浏览器测试每条起自己的守护者（``loommux serve --config <临时目录>/.loommux --announce``，配置里 ``port = 0``，``e2e/test.ts``），
 由测试的夹具交出地址，8 个 worker 并行。Python 的测试与旅程也一样写临时配置目录（``tests/support/configs.py``）：``serve`` 的值只从
 配置目录来，在项目里往上找，找到的是 loommux 自己那一份，开发时常开着它（听 8812；:doc:`config`）。
 它们原先共用一个守护者，看板的筛选、自动回收的策略、目录里排第一的 kernel 都是全局的，一条测试的结论取决于别的测试做过
 什么（当时有一条为此写着绕开的注释）；拆开以后翻出了一个被别的测试盖住的页面缺陷（loommux#006）。不取“每个
 worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
 
-不取“``just check`` 里 docparts check 与页面检查同时跑”：页面检查的 ``vite build`` 写 ``src/loommux/browser``，源码包
+不取“``just check`` 里 docparts check 与页面检查同时跑”：页面检查的构建写 ``src/loommux/browser``，源码包
 车道正读 ``src``。
 
 各平台译本自己的测试（``tests/platforms/macos``）不在门禁里：它们只在那个平台上跑，在装着 loommux 的环境里点名跑，那里没有 testguards。

@@ -1,8 +1,8 @@
 /*
- * Kernel 详情页最下面写一格的地方（src/pages/kernels/$id/compose.tsx）。每条测试有自己的守护进程（e2e/fixtures.ts）。
+ * Kernel 详情页最下面写一格的地方（src/pages/kernels/$id/compose.tsx）。每条测试有自己的守护进程（e2e/test.ts）。
  */
 import { hold, kernel, submit } from './api.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, test } from './test.ts'
 import { addressOf, busy, GATE, on, open, send } from './kernel-page.ts'
 
 test('写一格：运行以后回到最新一格；忙着时说得出为什么不收，字还在，看一眼照样有结果', async ({

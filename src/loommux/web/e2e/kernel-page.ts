@@ -2,7 +2,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 
 import { state } from './api.ts'
-import { expect } from './fixtures.ts'
+import { expect } from './test.ts'
 
 export const addressOf = (id: string, query = '') => `/#/kernels/${encodeURIComponent(id)}${query}`
 

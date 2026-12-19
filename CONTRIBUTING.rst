@@ -99,7 +99,7 @@
    just stress    # 偶发时、改了并发与收尾的代码时：只给两个核跑全量
    just mutate    # 怀疑测试不管用时、大批搬动测试的前后：往纯逻辑里埋错，列出没有一条测试认得出的；给名字只埋那几块，just mutate keeper.selection
    just check     # 门禁，交付前跑：docparts check（代码、测试、地图、文章、文章里的例子、源码包），核对页面注释指着的那几节，
-                  # 再跑页面工程的检查：类型、lint、格式、查重、无用代码、副本的离线核对、起真守护进程的浏览器冒烟。
+                  # 再跑页面工程的门禁：类型、lint、格式、查重、无用代码、副本的离线核对、逻辑的测试、起真守护进程的浏览器测试。
                   # 动了什么就重新验什么，没变的沿用上一次的通过；just check --force 全部重跑
    just map       # 改了源码以后重算 docs/map.rst
    just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
@@ -307,6 +307,24 @@ registry 随包分发、不在 npm 上），安装锁定的依赖，再构建。
 pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升级在工作台做一次，各个项目就都换了。大版本之间 ``node_modules`` 的存储不同，
 跨大版本以后第一次 ``pnpm install`` 会重建它，锁不变。CI 的机器上没有这个 pnpm，大版本写在 ``.github/workflows/ci.yml`` 的
 ``pnpm/action-setup``，工作台换大版本时一起改。
+
+工具链与测试放在哪里照 showhouse：开发服务器、构建、lint、格式与逻辑的测试都经 Vite+ 的 ``vp`` 进，它们的规则在拷来的 ``toolchain.ts``，
+``vite.config.ts`` 引用它，再接上这里多出来的（SDK 组件的副本与构建产物不归 lint 与格式管）。``vite`` 与 ``vite-plus`` 的版本写在项目根
+``pnpm-workspace.yaml`` 的 ``catalog``，升级时两样一起动。
+
+.. code-block:: sh
+
+   # 在 src/loommux/web 执行
+   pnpm gate            # 页面工程的门禁，just check 里跑的就是它：下面几样加类型、查重、无用代码与副本核对
+   pnpm lint            # vp lint
+   pnpm format          # vp fmt --check；要它改写，pnpm exec vp fmt
+   pnpm test            # 逻辑的测试：tests/ 下的 *.test.ts，目录照被测的文件排，test 与 expect 从 vite-plus/test 取
+   pnpm e2e             # 构建，再跑浏览器测试：e2e/*.spec.ts，test 与 expect 从 ./test 导入
+
+一条测试放哪一层：给它数据、看它交回什么就能判断的，写进 ``tests/``；要浏览器把页面画出来才看得到的，写进 ``e2e/``
+（showhouse 的 ``docs/how-to/add-a-gate.rst``）。``e2e/test.ts`` 接着拷来的 ``e2e/browser-test.ts`` 加上每条用例自己的守护进程：
+每条浏览器测试结束时都核对页面上没有程序错误、没有向守护者以外发请求。门禁的通过怎样记、Vite+ 的任务缓存在这里为什么不开，
+见 :doc:`/explanation/testing` 的“通过各记各的”。
 
 壳、设置页与几件原子拷自 ``projects/showhouse``，渲染组件（``components/live/``）拷自 SDK 的 registry；来源与每个副本的哈希记在
 ``web/vendored.json``。有意保留的本地差异登记在它的 ``modified``，附理由。来源修了缺陷、提交以后再同步：

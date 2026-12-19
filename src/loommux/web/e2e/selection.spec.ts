@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test'
 
 import { kernel, state } from './api.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, test } from './test.ts'
 import { rowOf } from './locate.ts'
 
 const tick = (page: Page, id: string) =>

@@ -1,8 +1,8 @@
 /*
- * Kernel 详情页取数不顺的时候：还在路上、没有取成、守护进程太旧。每条测试有自己的守护进程（e2e/fixtures.ts）。
+ * Kernel 详情页取数不顺的时候：还在路上、没有取成、守护进程太旧。每条测试有自己的守护进程（e2e/test.ts）。
  */
 import { hold, kernel, submit } from './api.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, test } from './test.ts'
 import { addressOf, on } from './kernel-page.ts'
 
 test('要换上的一格还在路上时，画面仍是原来那一格；到了整块换掉', async ({ page, request }) => {

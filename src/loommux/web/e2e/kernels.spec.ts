@@ -1,12 +1,12 @@
 /// <reference lib="dom" />
 /*
  * Kernel 列表、清理闲置、新建，设置里的自动回收与关于，状态栏（docs/explanation/pages.rst 的“Kernel 列表”）。每条测试有
- * 自己的守护进程（e2e/fixtures.ts）。
+ * 自己的守护进程（e2e/test.ts）。
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 
 import { kernel, state } from './api.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, test } from './test.ts'
 import { lineOf, rowOf } from './locate.ts'
 
 /** 列表此刻从上到下是哪几台。 */
