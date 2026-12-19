@@ -64,3 +64,13 @@ prelude 的约束表记着，第二步正是为了让回溯里那一行短（读
 否掉的一条：把命名空间里的 ``In``、``_ih`` 换成 ``input_hist_raw``，让 ``In[n]`` 就是原文。``In`` 存转换以后的源码有它的
 用处（``exec(In[n])``），原文 IPython 已经放在 ``_iN``；2026-12-15 小亮与小汤谈过以后，取回原文改为在
 《关于Ipython工具的思考与践行》里教 ``_iN``（workbench 根仓库），不改 ``In``。这份记录只修 ``In`` 自己的那条用处。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/047-heredoc-in-not-executable.rst``）
+
+正文的名字也放进 ``builtins``（``in_kernel/prelude/heredoc.py`` 的 ``load_ipython_extension``），``exec(In[n])`` 找得到它。没有照“方向”里试过的那条推进
+命名空间：``%reset -s`` 清空命名空间、留着 ``In`` 以后会找不到，``exec`` 到另一个字典里也找不到；``builtins`` 两样都成立，``%who`` 本来就不列它。
+回溯里仍印短的占位名，那是 prelude 的约束，没有动，``edit_file`` 里还原它的正则照旧要。
+
+新增测试：``tests/in_kernel/test_heredoc.py`` 一条，先红过：``exec`` 到另一个字典、``%who_ls`` 不多列、``%reset -sf`` 以后仍能重跑。

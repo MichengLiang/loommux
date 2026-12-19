@@ -447,6 +447,22 @@ def test_a_written_expectation_that_rings_says_it_was_overrun() -> None:
     assert repr(quiet_only).splitlines()[0] == "cell-1 · 还在跑 · 等满 10 s · 接着等用 wait:"
 
 
+def test_an_omitted_output_still_shows_the_last_lines_while_what_it_handed_over_runs() -> None:
+    # 话多的作业没跑完就交还：输出整段换成提示语，作业号与“待处理”都在末尾几行里，跟着没了（shellwork#005）。
+    said = ROWS + "→ %1 待处理：接着等用 wait\n"
+    state = kernel_state(status="idle", cell_status="ok", watches={"%1": watch()}) | {"output": [said]}
+    state["cell"]["number"] = 3
+    tail = ["它交出去的还在跑，最后几行是进度：", *["row 1"] * 4, "→ %1 待处理：接着等用 wait"]
+    assert repr(Wakeup("reached", state, ticket="cell-1")).splitlines() == [
+        "Out[3]:",
+        *delivery.omitted_cell(said.rstrip("\n") + "\n", 3).splitlines(),
+        *tail,
+    ]
+    # 交出去的也结束了，或交出去的是服务：输出就是全部产出，照旧只有提示语。
+    for done in (watch("ok"), watch() | {"kind": "service"}):
+        assert tail[0] not in repr(Wakeup("reached", state | {"watches": {"%1": done}}, ticket="cell-1"))
+
+
 def test_a_far_overestimate_is_written_beside_how_long_it_took() -> None:
     # 估长了平时看不出：一结束就醒。不到三分之一、又差出 10 秒以上，第一行并排写出预计与估大了几倍（倍数取整）。
     far = Wakeup(

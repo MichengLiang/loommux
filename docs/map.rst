@@ -466,7 +466,7 @@
 
 ``conditions.py`` [M]
    :F: 唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
-   :A: as_text, main_shell_part, main_shell_settled, moment, alive, overdue, left_waiting, Continuing, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, registered_by, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :A: as_text, main_shell_part, main_shell_settled, moment, alive, overdue, undelivered, left_waiting, Continuing, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, registered_by, glance_finished, watch_finished, cell_part, watch_part, glance_part
    :R: → segments.py
    :R: ← tools.py, page.py, waiting.py, test_conditions.py, seams/test_waiting.py
    :S: ``-``

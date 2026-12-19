@@ -11,10 +11,12 @@
 from __future__ import annotations
 
 import ast
+import builtins
 import itertools
 import re
 import threading
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from loommux.contract.header import arguments_of
@@ -88,9 +90,12 @@ class Bodies:
     """这一生取走的各段正文，各有一个名字。同一段再来一次还是同一个名字：IPython 可能把同一格转换不止一次。
 
     不清理：这一格的原文 IPython 本来就在 ``In`` 与历史里留到这一生结束，这里多的是同样长的一份。
+
+    ``publish`` 收到每个新名字与它的正文：kernel 里把它放进 ``builtins``（:func:`load_ipython_extension`）。
     """
 
-    def __init__(self) -> None:
+    def __init__(self, publish: Callable[[str, str], None] = lambda name, body: None) -> None:
+        self._publish = publish
         self._names: dict[tuple[str, str], str] = {}
         self._bodies: dict[str, str] = {}
         self._numbers = itertools.count(1)
@@ -105,6 +110,7 @@ class Bodies:
                 # 编号，不用正文的哈希：哈希截短了会相撞，撞上时悄悄换成别的一段。
                 name = self._names[tag, body] = f"__{tag}_{next(self._numbers)}__"
                 self._bodies[name] = body
+                self._publish(name, body)
         return name
 
     def get(self, name: str) -> str | None:
@@ -272,7 +278,9 @@ class Fill(ast.NodeTransformer):
 
 
 def load_ipython_extension(shell: InteractiveShell) -> None:
-    bodies = Bodies()
+    # In[n] 存的是输入转换以后的源码，里面是名字；exec(In[n]) 不经 AST 变换，名字要自己找得到（loommux#047）。放进 builtins，
+    # 不放进命名空间：%who 不多列，%reset -s 清空命名空间、留着 In 以后，或 exec 到另一个字典里，照样找得到。
+    bodies = Bodies(partial(setattr, builtins))
     # 排在最前：IPython 去公共缩进的那一步（textwrap.dedent）把只含空白的行清成空行，正文要在那之前取走。
     shell.input_transformers_cleanup.insert(0, Transform(bodies))
     shell.ast_transformers.append(Fill(bodies))

@@ -19,7 +19,7 @@ from typing import Any, Literal
 from loommux.contract import delivery, logs, segments
 from loommux.contract.names import input_coordinate, output_coordinate, output_label
 from loommux.contract.segments import Picture, Segment
-from loommux.observer.conditions import State, alive, moment, overdue
+from loommux.observer.conditions import State, alive, moment, overdue, undelivered
 
 _log = logging.getLogger(__name__)
 
@@ -127,7 +127,7 @@ class Wakeup:
         """
 
         watches = self.state.get("watches") or {}
-        named = [name for name in self._drawn() if watches[name]["status"] in ("ok", "error") and not watches[name].get("delivered")]
+        named = [name for name in self._drawn() if undelivered(watches[name])]
         own = self._own()
         return named + ([] if own is None else self._letter_names(own))
 
@@ -268,7 +268,7 @@ class Wakeup:
         return [
             name
             for name, watch in (self.state.get("watches") or {}).items()
-            if watch.get("belongs") == own and watch["status"] in ("ok", "error") and not watch.get("delivered") and name not in drawn
+            if watch.get("belongs") == own and undelivered(watch) and name not in drawn
         ]
 
     def _lamps(self, own: str | None) -> list[Item]:
@@ -375,6 +375,7 @@ class Wakeup:
             omitted=omitted,
             pictures=pictures,
             omitting=partial(self.omitting, coordinate, item.get("ticket")),
+            unfinished=self._left_running(item),
         )
         return _Part(head, delivered, recycled=recycled)
 
@@ -547,18 +548,22 @@ def _section(head: list[str], body: Sequence[Item]) -> list[Item]:
 
 
 def _delivered(
-    parts: Sequence[Segment], *, full_output: bool, omitted: Omitted, pictures: bool, omitting: Callable[[int], None]
+    parts: Sequence[Segment], *, full_output: bool, omitted: Omitted, pictures: bool, omitting: Callable[[int], None], unfinished: bool
 ) -> list[Item]:
     """一段结束了的输出画在那一页上的几项：整段时原样；超了上界时整段换成提示语，图也在其中（:ref:`交付：一格整段去留`）。
 
     上界数终端那一页看得见的字（占位符也算）。终端那一页从派生的整串剥一次；按块时每个文字块各自剥，图原样。
     换成提示语的那一刻告诉 ``omitting``，缺省写 ``page.omitted``：省略是画页时才判的，各扇门各画一次，同一页可能记几次，复盘按票号去重。
+
+    ``unfinished``：这一格结束了，它交出去的还在跑。它打出来的还不是全部产出，是进度：提示语之后照还在跑的那样附上最后几行。前台到期
+    交还的作业，作业号与“待处理”那一句就在这几行里。
     """
 
     text, whole = delivery.deliver(segments.terminal(parts), full_output=full_output)
     if not whole:
         omitting(delivery.tokens(text))
-        return list(omitted(text, pictures=segments.pictures(parts)).splitlines())
+        tail = ["它交出去的还在跑，最后几行是进度：", *_last_lines(text)] if unfinished else []
+        return [*omitted(text, pictures=segments.pictures(parts)).splitlines(), *tail]
     if not pictures:
         return list(text.splitlines())
     items: list[Item] = []
@@ -570,4 +575,8 @@ def _delivered(
 def _progress(raw: str) -> list[str]:
     """还在跑的东西没有产出可交：最后 5 行，每行至多 200 字，那是进度。"""
 
-    return [line[:200] for line in delivery.visible(raw).splitlines()[-5:]]
+    return _last_lines(delivery.visible(raw))
+
+
+def _last_lines(text: str) -> list[str]:
+    return [line[:200] for line in text.splitlines()[-5:]]

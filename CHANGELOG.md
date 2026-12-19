@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### 修了
+
+- 不点名的 `wait` 接得上刚结束的：作业或监视恰好在上一页与这次 `wait` 之间结束时，当场醒来、画出它的结局；原来交回上一页原样，还写着它在跑，
+  结局到下一格才以 📬 送到（[loommux#055](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/055-bare-wait-after-job-just-ended.rst)）。
+- 话多的作业没跑完就交还、输出换成“输出已省略”时，提示语之后附上最后 5 行：作业号、进度与“待处理”都看得到。
+- 有 heredoc 的格子，`exec(In[n])` 能重跑，不再是 `NameError`
+  （[loommux#047](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/047-heredoc-in-not-executable.rst)）。
+
 ## [0.12.0] - 2026-12-19
 
 ### 变了

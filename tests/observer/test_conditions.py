@@ -222,6 +222,22 @@ def test_a_bare_wait_also_takes_what_is_lit_from_earlier_cells() -> None:
     assert conditions.left_waiting(state, T0) == ("%1", "%2")
 
 
+def test_a_bare_wait_takes_what_ended_before_anyone_heard_of_it() -> None:
+    # 上一页写着它还在跑，它在两次调用之间结束了：结局还没画在哪一页上，就还没有着落（loommux#055）。
+    unheard = {"belongs": None, "delivered": False}
+    watches = {
+        "heard": watch("ok") | unheard | {"delivered": True},
+        "dropped": watch("cancelled") | unheard,
+        "%1": watch("ok") | unheard,
+        "boom": watch("error", ticket="cell-0") | unheard,
+        "%2": watch() | LATER,
+    }
+    continuing = conditions.Continuing(now=lambda: T0)
+    # 有一个已经结束，当场醒；还在跑的照旧算在里面，那一页一起画。
+    assert continuing.settled(kernel_state(status="idle", cell_status="ok", watches=watches))
+    assert continuing.watches == ("%1", "boom", "%2")
+
+
 def test_a_bare_wait_falls_back_to_everything_still_running_when_the_last_page_left_nothing() -> None:
     # 放后台以后中间插了一格别的：最近一格什么也没登记，也没有亮着的；退回全部还在跑、不是服务的。
     state = kernel_state(

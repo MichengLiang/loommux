@@ -63,3 +63,14 @@ loommux#053 修的是“还在跑的接不上”；这是同一处剩下的一�
 * 主壳上有格子在跑时，照旧等那一格。
 * 没有还在跑的、也没有结束了还没送到的，照旧立即醒，说 kernel 此刻怎样。
 * Python 协程登记的监视在两次调用之间结束，同样。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/055-bare-wait-after-job-just-ended.rst``）
+
+``left_waiting`` 选的原来只有还在跑的，现在连结束了而结局还没送到的也算（``observer/conditions.py`` 的 ``undelivered``，与以 📬 送信的同一个判断，
+``page.py`` 也改用它）。选进来就当场醒，那一页照点名等它时那样画出结局，画了就记作送到，下一格不再送。一起选进来的还有在跑的时，那一页也画它们的进度。
+设计在 ``docs/explanation/waiting.rst`` 的“接着等：不点名的 wait”。
+
+新增测试：``tests/observer/test_conditions.py`` 一条（结束了没送到的选、送到了的与被取消的不选），``tests/in_kernel/test_watches.py`` 一条真 kernel 的
+（两次调用之间结束，``wait`` 画出结局，下一格不再送）；都先红过。真的 shellwork 作业与 Python 协程照记录里的复现各走过一遍。

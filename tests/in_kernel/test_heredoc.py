@@ -297,3 +297,17 @@ async def test_an_error_shows_the_short_line_and_the_history_keeps_the_original(
         assert glanced.output.count("<<N 没有收尾") == 1 and "Error in callback" not in glanced.output, glanced
         # 没写对的一格什么都没执行。
         assert "NameError" in (await loommux.cell(build, "x", done_within=30)).output
+
+
+async def test_a_cell_with_a_body_runs_again_from_in(daemon: DaemonFactory) -> None:
+    # 原版 IPython 里 exec(In[n]) 重跑那一格；正文的名字只有编译那一步认得时，这里是 NameError（loommux#047）。
+    async with daemon() as hosted:
+        build = await hosted.kernel()
+        await loommux.cell(build, "x = <<T\n正文\nT", done_within=30)
+        again = await loommux.cell(build, "n = {}\nexec(In[1], n)\nprint(repr(n['x']))", done_within=30)
+        assert again.output == "'正文\\n'\n", again
+        # 命名空间里没有多出名字；清空它而留着 In 时照样能重跑。
+        listed = await loommux.cell(build, "%who_ls", done_within=30)
+        assert "__T_1__" not in listed.output, listed
+        reset = await loommux.cell(build, "%reset -sf\nexec(In[1])\nprint(repr(x))", done_within=30)
+        assert reset.output.endswith("'正文\\n'\n"), reset

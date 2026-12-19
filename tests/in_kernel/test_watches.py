@@ -278,6 +278,20 @@ async def test_a_bare_wait_after_a_watch_was_left_running_waits_for_it(idle_kern
         assert woke.state["watches"]["w"]["status"] == "ok", woke
 
 
+async def test_a_bare_wait_after_a_watch_ended_between_two_calls_tells_its_ending(idle_kernel: KernelFactory, gate: GateFactory) -> None:
+    # loommux#055：它在两次调用之间结束，不点名的 wait 原来交回上一页原样，结局到下一格才以 📬 送到。
+    opens = gate("opens")
+    async with idle_kernel() as build:
+        await ran(build, f"{opens.job}\nwatches.start('w', job(), background=True, done_within=600)")
+        opens.open()
+        await becomes(build, lambda state: state["watches"]["w"]["status"] == "ok")
+        woke = await loommux.wait(build, done_within=20, longest_quiet=20)
+        assert woke.reason == "reached" and woke.watches == ("w",), woke
+        assert repr(woke).startswith("watch w · "), woke
+        # 结局只送一次：这一页画了它，下一格的页不再送。
+        assert "📬" not in repr(await ran(build, "1 + 1"))
+
+
 def test_a_service_given_done_within_is_told_it_is_a_service() -> None:
     # 服务不会自己结束，没有“做完”可以预估；原来报的是写给普通监视的那一句（“此刻就等的监视由登记它的那一格等”），读的人照着改不对。
     with pytest.raises(ValueError, match="服务不写 done_within"):
