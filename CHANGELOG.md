@@ -11,6 +11,7 @@
 - 说明里不再提旧名字：`cell`、`look`、`wait` 的说明去掉“写了旧名字 `timeout`、`silence`”那一行，`watches.start` 去掉“写了旧名字 `remind`”。
 - 写了 `timeout` 时，`cell`、`look`、`wait` 与 HTTP 的三条路由说这里怎样写（“这里没有 timeout：写 done_within=，……”），不再说它改过名。
   `silence`、格子头的 `--wait`、`--silence` 与 `watches.start(…, remind=)` 照不认的名字拒收，不再单独说新写法；`Watch.remind()` 不在了。
+- `cell` 的说明不再点名凑整的数（“不写 30、120、600 这类凑整的数”那半句删掉）：怎样估由“上一次的耗时加几秒或一成”与照实测写的例子来教。
 
 ## [0.10.0] - 2026-12-18
 
