@@ -18,7 +18,7 @@
   `Loommux-Reason` 与日志的 `outcome` 一起变；`reached`、`ended`、`quiet` 不变。参数叫 `done_within`，原因却叫 `timeout`，一件事两个名字；
   `timeout` 在 shellwork、systemd 里说的又是任务被停掉。数 2026-12-19 以前的日志时，`outcome` 的两个值都认。
 
-## [0.10.0] - 2026-12-18
+## [0.10.0] - 2026-12-19
 
 ### 变了
 
