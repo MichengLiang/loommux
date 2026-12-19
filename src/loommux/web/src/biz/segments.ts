@@ -4,12 +4,10 @@
  * （画的时候用它）。规则照 loommux/contract/segments.py，那边改了这里要跟着改。
  */
 
-/** 一张图：展示交来的整个 bundle（MIME 类型到内容）。 */
-interface Display {
-  data: Record<string, unknown>
-}
+// 一段字，或一张图（展示交来的整个 bundle，MIME 类型到内容）：形状由领域类生成（contract/segments.py 的 Segment）。
+import type { Display, Segment } from './objects.generated'
 
-export type Segment = string | Display
+export type { Segment }
 
 /** 位图与挑选的次序，同 contract/segments.py 的 BITMAPS：一个 bundle 带着几种时挑排在前面的那一种。 */
 const BITMAPS = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const

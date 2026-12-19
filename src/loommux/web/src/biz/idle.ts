@@ -3,17 +3,15 @@
  * （docs/explanation/recycling.rst 的“最后操作与回收”）。哪些合条件由守护者判，页面只把条件写出来。
  */
 
+import type { Filter } from './objects.generated'
+
 /** 有没有会话用过这一家（selection.Group）：没有记录是没有信号，不是人走了，所以两组看的时间不同。 */
 export type Group = 'declared' | 'undeclared'
 
-type Running = 'exclude' | 'include' | 'only'
+/** 三项都写，不按的写 null；离开多久只对有过会话的一组，对另一组写它，守护者拒收。形状由领域类生成（selection.Filter）。 */
+export type Condition = Filter
 
-/** 三项都写，不按的写 null；离开多久只对有过会话的一组，对另一组写它，守护者拒收。 */
-export interface Condition {
-  idle_minutes: number | null
-  away_minutes: number | null
-  running: Running
-}
+type Running = Condition['running']
 
 export const RUNNING: readonly (readonly [Running, string])[] = [
   ['exclude', '不收'],

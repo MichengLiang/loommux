@@ -20,5 +20,7 @@
     "src/components/ui/**": ["exports", "types"],
     "src/components/reui/**": ["exports", "types"],
     "src/components/live/**": ["exports", "types"],
+    // 从领域类写出的契约：四个类的全部类型与句柄，页面用哪几样由页面挑。
+    "src/biz/objects.generated.ts": ["exports", "types"],
   },
 }

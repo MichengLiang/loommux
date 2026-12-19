@@ -186,7 +186,7 @@ IPython，``loommux`` 的 Python 接口与 ``Kernels`` 都在手边。读的人�
 
 ### 投影在哪里做
 
-* 命令行：开发时由 ``scripts/export_terminal.py`` 把正文写进 ``help.json``，看帮助不导入观察者、不连服务
+* 命令行：开发时由 ``scripts/export_generated.py`` 把正文写进 ``help.json``，看帮助不导入观察者、不连服务
   （:ref:`命令行：每一样公共能力一条命令`）；顶层取包的 docstring 整段，``cell``、``look``、``wait`` 取同名函数的 docstring 整段，
   字段在内。终端的追加段在 ``cli.py``，接在后面；usage 行照格子头的选项表写，``KERNEL`` 在前，选项的说明照旧印在帮助末尾。
   对象命令（``daemon create``、``kernel KERNEL history``……）的帮助是 Hypermorph 的 ``terminal_help``，切走 ``:param``：那些参数

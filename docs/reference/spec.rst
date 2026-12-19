@@ -1377,7 +1377,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 ``loommux``（``loommux/cli.py``；``python -m loommux`` 是同一组命令）是一位信使：每次调用一个请求，打守护者的门，
 交回门的回答。入口模块只导入标准库、Hypermorph 的一次性运行器（``hypermorph.oneshot.runner``）、``loommux.contract.header``
 与 ``loommux.contract.names``；命令树与帮助读随包的两份生成物 ``loommux/oneshot.json``、``loommux/help.json``
-（``scripts/export_terminal.py`` 写出，``just terminal`` 重写，测试核对它们与源码一致）：
+（``scripts/export_generated.py`` 写出，``just generated`` 重写，测试核对它们与源码一致）：
 
 .. code-block:: text
 

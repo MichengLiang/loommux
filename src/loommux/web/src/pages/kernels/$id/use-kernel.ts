@@ -8,6 +8,7 @@ import { useCallback, useMemo } from 'react'
 
 import { type Live, useLive } from '@/components/live/use-live'
 import type { Cell, Watch } from '@/biz/kernel'
+import type { CellStatus } from '@/biz/objects.generated'
 import { type Segment, segmentsOf } from '@/biz/segments'
 import { fieldOf, memberOf, said } from '@/biz/view'
 
@@ -17,7 +18,7 @@ export interface Shown {
   number: number | null
   /** 一格里再执行的一格没有票。 */
   ticket: string | null
-  status: string | null
+  status: CellStatus | null
   error: string | null
   started: string | null
   finished: string | null

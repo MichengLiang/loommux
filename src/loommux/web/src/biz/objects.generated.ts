@@ -1,0 +1,94 @@
+import type { ObjectHandle, HandleContract } from "@hypermorph/node";
+// 由 hypermorph.clients.typescript_projection 从领域类生成；领域改动后重新生成，不要手改。
+export type Minutes = number;
+export type Filter = { idle_minutes: Minutes | null; away_minutes: Minutes | null; running: "exclude" | "include" | "only" };
+export type Policy = { [key: string]: Filter };
+export type KernelDescription = string;
+export type KernelStatus = "starting" | "idle" | "busy" | "restarting" | "stopping" | "dead" | "failed";
+export type CellStatus = "queued" | "running" | "ok" | "error" | "aborted" | "lost";
+export type Memory = number;
+export type Cpu = number;
+export type Row = { description: string; status: KernelStatus; pid: number | null; launch: number; cell: string | null; cell_status: CellStatus | null; watching: number; touched: string; running: boolean; attendees: number; last_seen: string | null; memory_mib: Memory | null; cpu_percent: Cpu | null; at: string | null };
+export type Machine = { available_mib: number; total_mib: number; cpu_percent: number };
+export type Pick = { kernel: string; touched: string };
+export type Seen = { attendees: number; hosts: Array<number>; last_seen: string };
+export type Expectation = { done_within: number; longest_quiet: number };
+export type Moved = string | null;
+export type Cell = { ticket: string; number: number | null; source: string; status: CellStatus; error: string | null; full_output: boolean; expectation: Expectation | null; started: string | null; finished: string | null; unread: number | null; moved: Moved };
+export type Display = { data: { [key: string]: unknown } };
+export type Output = Array<string | Display>;
+export type WatchStatus = "running" | "ok" | "error" | "cancelled" | "lost";
+export type WatchKind = "plain" | "appointment" | "service";
+export type Watch = { status: WatchStatus; output: Output; error: string | null; ticket: string | null; full_output: boolean; started: string | null; finished: string | null; kind: WatchKind; remind: string | null; belongs: string | null; delivered: boolean; reminded_by: string | null; cancelling: boolean; moved: Moved };
+export type Segment = string | Display;
+export type Entry = { number: number; ticket: string | null; status: CellStatus | null; started: string | null; finished: string | null; source: string; error: string | null; full_output: boolean | null; notices: Array<string> | null; output: Array<Segment> | null };
+export type Line = { number: number; ticket: string | null; status: CellStatus | null; started: string | null; finished: string | null; head: string };
+export type DeclaredName = "Filter" | "KernelDescription" | "Minutes" | "Policy" | "CellStatus" | "Cpu" | "KernelId" | "KernelStatus" | "Machine" | "Memory" | "Pick" | "Row" | "Seen" | "Cell" | "Display" | "Entry" | "Expectation" | "Line" | "Moved" | "Output" | "Segment" | "Watch" | "WatchKind" | "WatchName" | "WatchStatus" | "ValueTitles" | "ValueDescriptions" | "Unit" | "Language";
+export interface DaemonState {
+  python: string;
+  boundary: string;
+  startup: Array<string>;
+  recycle_when: Policy;
+  url: string | null;
+}
+export interface DaemonHandle extends ObjectHandle<DaemonState> {
+  create(values: { description: KernelDescription; cwd?: string | null; parent?: string | null }): Promise<string>;
+  set_recycle_when(values: { group: "declared" | "undeclared"; condition?: Filter | null }): Promise<void>;
+}
+export const DaemonContract: HandleContract<DaemonHandle> = {
+  "contract": "3ac1638ebd2b873945db0699aaa7ea757f56f86d68456dc5809d622f873c9d81"
+};
+export interface BoardState {
+  kernels: { [key: string]: Row };
+  machine: Machine | null;
+}
+export interface BoardHandle extends ObjectHandle<BoardState> {
+  select(values: { group: "declared" | "undeclared"; condition: Filter }): Promise<Array<Pick>>;
+}
+export const BoardContract: HandleContract<BoardHandle> = {
+  "contract": "c3e24fb7e63914ec8ec6ae6fc949804e8f1b20b2544c53ea7ebf17466c13aa8f"
+};
+export interface PresenceState {
+  kernels: { [key: string]: Seen };
+}
+export interface PresenceHandle extends ObjectHandle<PresenceState> {
+  heartbeat(values: { kernel: string }): Promise<void>;
+}
+export const PresenceContract: HandleContract<PresenceHandle> = {
+  "contract": "558effae72a561d65f0d76f9c243c864f885c53ca1f07dc5ed5f64e35cee2d22"
+};
+export interface KernelState {
+  description: KernelDescription;
+  status: KernelStatus;
+  cwd: string;
+  start_dir: string;
+  pid: number | null;
+  python: string | null;
+  ipython: string | null;
+  launch: number;
+  touched: string;
+  cell: Cell | null;
+  output: Output;
+  glance: Cell | null;
+  glance_output: Output;
+  watches: { [key: string]: Watch };
+  notices: Array<string>;
+  mailbox: Array<string>;
+  error: string | null;
+}
+export interface KernelHandle extends ObjectHandle<KernelState> {
+  submit(values: { source: string; full_output?: boolean; done_within?: number | null; longest_quiet?: number | null }): Promise<string>;
+  look(values: { source: string; full_output?: boolean }): Promise<string>;
+  history(values?: { first?: number; last?: number | null; ticket?: string | null }): Promise<Array<Entry>>;
+  contents(values?: { first?: number; last?: number | null }): Promise<Array<Line>>;
+  delivered(values: { names: Array<string>; cell?: string | null }): Promise<void>;
+  left(values: { ticket: string; heard: number }): Promise<void>;
+  interrupt(): Promise<void>;
+  post(values: { text: string }): Promise<void>;
+  set_description(values: { description: KernelDescription }): Promise<void>;
+  restart(): Promise<void>;
+  recycle(values?: { seen?: string | null }): Promise<void>;
+}
+export const KernelContract: HandleContract<KernelHandle> = {
+  "contract": "73c11fe3eee4f85514ab57694b0a601f7ea90193a77b65a327cb596a599c8999"
+};

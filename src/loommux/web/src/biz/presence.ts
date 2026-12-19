@@ -3,13 +3,10 @@
  * 在场簿），页面不另判。
  */
 import { lasting } from './ago'
+import type { Row } from './objects.generated'
 
-export interface Presence {
-  /** 这一家此刻开着的按住连接数。 */
-  attendees: number
-  /** 这一家最近一次见到人的时刻；null 是这一家没人声明过在场。 */
-  last_seen: string | null
-}
+/** 看板行上的两样：attendees 是这一家此刻开着的按住连接数；last_seen 是最近一次见到人的时刻，null 是这一家没人声明过在场。 */
+export type Presence = Pick<Row, 'attendees' | 'last_seen'>
 
 /** 已经写着“会话”的地方（表头下面）用的短说法。 */
 export function session({ attendees, last_seen }: Presence, now: number): string {

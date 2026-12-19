@@ -16,7 +16,7 @@ Bash 的 Agent：每次调用是一个新进程，什么都留不住，所以每
 守护者听在哪里，命令行照最近的 ``.loommux/`` 读（:doc:`/explanation/config` 的“谁读它”）。
 
 本模块顶层只导入标准库、运行器、格子头的解析器与配置的读法：它的导入闭包就是每次调用的启动成本。两份生成物由
-``scripts/export_terminal.py`` 从源码写出，测试核对它们与源码一致。
+``scripts/export_generated.py`` 从源码写出，测试核对它们与源码一致。
 """
 
 from __future__ import annotations

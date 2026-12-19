@@ -6,6 +6,7 @@ import { Cable, Cpu, MemoryStick, Unplug } from 'lucide-react'
 import { useState } from 'react'
 
 import { useBoard } from '@/biz/board'
+import type { Machine } from '@/biz/objects.generated'
 import { fieldOf } from '@/biz/view'
 import { useLive } from '@/components/live/use-live'
 import { useObservation } from '@/components/live/watching'
@@ -46,9 +47,9 @@ function Kernels() {
 const gib = (mib: number) => (mib / 1024).toFixed(1)
 
 function Memory() {
-  // keeper/board.py 的 Machine；第一轮还没有读到时是空的。
+  // 第一轮还没有读到时是空的。
   const machine = fieldOf(useLive('board').view, 'machine')?.value as unknown as
-    | { available_mib: number; total_mib: number }
+    | Machine
     | null
     | undefined
   return (

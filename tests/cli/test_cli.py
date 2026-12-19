@@ -150,11 +150,13 @@ def test_the_program_help_is_the_package_docstring_then_the_terminal(run: Run) -
     assert out.index(body) + len(body) < out.index("当前是终端：")
 
 
-def test_the_shipped_terminal_files_are_what_the_source_writes() -> None:
-    # 命令行看帮助、挂命令树时不导入守护者与观察者，读随包的两份生成物；改了源码忘了重写，这里拦下。
-    terminal = runpy.run_path(str(ROOT / "scripts/export_terminal.py"))
-    assert terminal["PROJECTION"].stale() == [], "oneshot.json 过时了：跑 just terminal"
-    assert (ROOT / "src/loommux/help.json").read_text(encoding="utf-8") == terminal["help_text"](), "help.json 过时了：跑 just terminal"
+def test_the_generated_files_are_what_the_source_writes() -> None:
+    # 命令行看帮助、挂命令树时不导入守护者与观察者，读随包的两份生成物；页面读的类型与浏览器测试开对象用的类的描述是页面与
+    # 守护者之间的契约。改了源码忘了重写，这里拦下：领域类变了，Python 的测试先红，不靠人记得去改页面与夹具。
+    generated = runpy.run_path(str(ROOT / "scripts/export_generated.py"))
+    stale = [path.name for path in generated["PROJECTION"].stale()]
+    assert stale == [], f"{', '.join(stale)} 过时了：跑 just generated"
+    assert (ROOT / "src/loommux/help.json").read_text(encoding="utf-8") == generated["help_text"](), "help.json 过时了：跑 just generated"
 
 
 @pytest.mark.integration

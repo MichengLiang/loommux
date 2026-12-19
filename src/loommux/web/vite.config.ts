@@ -18,8 +18,9 @@ const DAEMON = 'http://127.0.0.1:8812'
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
-// SDK 渲染组件的副本随来源整体替换，照来源的样子留着；browser/ 是构建产物。两样都不归这里的 lint 与格式管。
-const NOT_OURS = ['src/components/live/**', 'browser/**']
+// SDK 渲染组件的副本随来源整体替换，照来源的样子留着；browser/ 是构建产物；*.generated.* 由 just generated 从领域类写出，
+// 格式归生成器（Python 的测试按字节核对它们）。这几样都不归这里的 lint 与格式管。
+const NOT_OURS = ['src/components/live/**', 'browser/**', '**/*.generated.*']
 
 export default defineConfig({
   fmt: { ...fmt, ignorePatterns: [...NOT_OURS, 'test-results/**', 'playwright-report/**'] },

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BoardRows } from '@/biz/board'
 import { byGroup } from '@/biz/group'
 import { type Condition, isTimeless } from '@/biz/idle'
+import type { Pick } from '@/biz/objects.generated'
 import type { Where } from '@/biz/recycle'
 import { commandFailure } from '@/components/live/use-live'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
@@ -31,9 +32,7 @@ async function ask(condition: Condition, where: Where) {
   const answers = await Promise.all(
     questions.map((question) => invokeCommand('board', 'select', question, where)),
   )
-  return answers.flatMap(
-    ({ value }) => value as unknown as readonly { kernel: string; touched: string }[],
-  )
+  return answers.flatMap(({ value }) => value as unknown as readonly Pick[])
 }
 
 /** null：还没问到，或者没有写时间，不问。 */

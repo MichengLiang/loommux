@@ -78,9 +78,9 @@ check *args: _web-deps
     {{ python }} scripts/page_comments.py
     uv run --package loommux docparts once 页面 {{ args }} --unread docs --unread tests --unread story --unread maintenance --unread spikes --unread .github --unread CONTRIBUTING.rst --unread CHANGELOG.md -- pnpm -C {{ web_dir }} gate
 
-# 改了领域类或 cell、look、wait、serve 的 docstring 以后重写命令行随包的两份生成物（测试核对它们与源码一致）
-terminal:
-    uv run python scripts/export_terminal.py
+# 改了领域类或 cell、look、wait、serve 的 docstring 以后重写生成物：命令行随包的两份，页面的类型与浏览器测试用的类的描述（测试核对它们与源码一致）
+generated:
+    uv run python scripts/export_generated.py
 
 # 改了源码以后重算地图 docs/map.rst（check 会核对它与源码一致）
 map:
