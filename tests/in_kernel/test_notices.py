@@ -94,8 +94,8 @@ async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_
         # 闹钟先响，不等它；它在这一格之后、下一格之前结束。
         await loommux.cell(build, source, done_within=0.3)
         await loommux.wait(build, loommux.watch_finished("late"), done_within=10)
-        # 回头读上一格的那一页：信不在上面，那一格已经过去了。
-        back = await loommux.wait(build, done_within=10)
+        # 回头读上一格的那一页：信不在上面，那一格已经过去了。给立即成立的条件：不点名的 wait 会接着等，画出 late 的结局。
+        back = await loommux.wait(build, lambda state: True, done_within=10)
         assert back.reason == "reached" and back.notices == [] and "late" not in repr(back), repr(back)
         heard = await loommux.cell(build, "1 + 1", done_within=30)
         assert heard.output == "2\n" and heard.notices == ["late 说完了"], heard
