@@ -481,7 +481,7 @@ def test_inside_a_kernel_without_an_address_an_explicit_url_still_counts(
 
 
 def test_the_address_comes_from_the_nearest_config(daemon_url: str, run: Run, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    # 这棵树里敲哪一条命令，都从最近的 .loommux/ 读守护者听在哪里：在它下面的子目录里也一样（:doc:`/explanation/config` 的“谁读它”）。
+    # 这棵树里敲哪一条命令，都从最近的 .loommux/ 读守护者听在哪里：在它下面的子目录里也一样（:ref:`谁读它`）。
     monkeypatch.delenv(URL_VARIABLE, raising=False)
     monkeypatch.delenv(KERNEL_VARIABLE, raising=False)
     config_dir(tmp_path, port=int(daemon_url.rsplit(":", 1)[1]))

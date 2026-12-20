@@ -1,10 +1,10 @@
 # loommux 规格
 
 loommux 每一处的准确含义：守护者怎样托管，两种活对象的状态与命令，kernel 里的监视与旁路消息，读者怎样翻译
-Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 :doc:`../explanation/design`。
+Jupyter 消息，kernel 进程怎样启动与结束，观察者怎样等。为什么是这个样子，见 :ref:`loommux 的设计：为什么是这个形状`。
 
 碰操作系统的几处（这一生的边界、看板的读数、守夜人、kernel 进程怎样拉起与结束）照 Linux 写：Linux 是原文，边界是 systemd 的
-scope（一个 cgroup），进程退出由 pidfd 发现。macOS 的译本与 Windows 留的口与它不同在哪里，只在 :doc:`../explanation/platforms`
+scope（一个 cgroup），进程退出由 pidfd 发现。macOS 的译本与 Windows 留的口与它不同在哪里，只在 :ref:`平台：两个方向，各有原文与译本`
 写一份；讲到这几处的小节各指一次路。
 
 
@@ -150,7 +150,7 @@ kernel 里没有地址。
 
 日志的文件出口（有配置目录、``log_dir`` 不是 None 时）：``logging.handlers.TimedRotatingFileHandler``，``when="midnight"``，
 ``backupCount=log_keep_days``，UTF-8；记录照 ``JsonFormatter`` 写成 JSON 一行，级别 INFO；过零点滚成 ``daemon.jsonl.YYYY-MM-DD``。
-根 logger 的级别取终端与文件里低的那一个，kernel 里的级别随它（:doc:`/explanation/logs`）。目录不存在时建出。
+根 logger 的级别取终端与文件里低的那一个，kernel 里的级别随它（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。目录不存在时建出。
 
 ``loommux.init(directory=".")``，命令行 ``loommux init [DIR]``：在 ``directory`` 里建 ``.loommux/``（``directory`` 不存在时
 一并建出）、它下面的 ``startup/``；写 ``config.py``（``loommux.contract.config.render()``：模块说明，每一项设置一段，意思一行、
@@ -596,7 +596,7 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
   除以两轮之间的时间，多核时
   可以超过 100；这一生的第一轮还没有差，为 None）；``at``（读到的时刻：带时区的
   ``datetime``；经网络交出时写成 ISO 8601）。还没有读数时三项都是 None。
-  读数照 Linux 写；别的平台读的是什么、与它差在哪里，见 :doc:`../explanation/platforms` 的译本。
+  读数照 Linux 写；别的平台读的是什么、与它差在哪里，见 :ref:`平台：两个方向，各有原文与译本` 的译本。
 
 ``Machine`` 的字段：``available_mib``（可用内存，MiB）、``total_mib``（总内存，MiB）、``cpu_percent``（CPU，%，0 到
 100）。括号里是字段的标题与单位。
@@ -773,8 +773,7 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
 ``metadata[NOTICE_MIME]["spoke"]``，其余原样交出。
 
 以及 ``loommux.in_kernel.lifeline``（IPython 扩展）：守护者不在了，这一生自己收掉。用哪一种边界的守夜人，照环境里的 ``LOOMMUX_BOUNDARY``。
-下面写的是原文 ``systemd_scope`` 的做法；``process_tree`` 在 Linux 与 macOS 上的守夜人怎样核对、怎样等、怎样收，见 :doc:`../explanation/platforms`
-的“进程树在 Linux 上”与“macOS 的译本”。
+下面写的是原文 ``systemd_scope`` 的做法；``process_tree`` 在 Linux 与 macOS 上的守夜人怎样核对、怎样等、怎样收，见 :ref:`进程树在 Linux 上` 与 :ref:`macOS 的译本`。
 
 * 它在 ipykernel 的 ``initialize()`` 里加载，那时父进程轮询还没启动。守护者的进程号取 ``IPKernelApp.parent_handle``
   （jupyter_client 交的 ``JPY_PARENT_PID``）；为 0 时什么都不做。这一生的 cgroup 取 ``/proc/self/cgroup``；它不是一个
@@ -948,7 +947,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ## kernel 进程
 
-这一节照原文写：Linux 的设施，``systemd_scope`` 的边界；``process_tree``、macOS 的译本与 Windows 留的口不同在哪里，见 :doc:`../explanation/platforms`。
+这一节照原文写：Linux 的设施，``systemd_scope`` 的边界；``process_tree``、macOS 的译本与 Windows 留的口不同在哪里，见 :ref:`平台：两个方向，各有原文与译本`。
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <号> · 守护者 <守护者的进程号>"``（号只在一个守护者里唯一，
   几个守护者同时在跑时，进程号认出是哪一台），后接守护者的解释器运行

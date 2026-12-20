@@ -2,7 +2,7 @@
 
 守卫的拒收经 Hypermorph 交到调用方时只剩一句话（``CommandUnavailableError.reason``），所以交一格、看一眼被拒的那几句话连同
 它们的代码只写在这里：守卫照代码说话（:func:`refusal`），接住拒收的地方照同一份模板认回代码（:func:`refused`），记进日志的
-``reason``（:doc:`/explanation/logs`）。经 HTTP 到了别的进程，拿到的那句话照样认得回来。
+``reason``（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。经 HTTP 到了别的进程，拿到的那句话照样认得回来。
 """
 
 from __future__ import annotations

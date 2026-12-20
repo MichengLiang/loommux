@@ -54,7 +54,7 @@
 ## src/loommux/contract
 
 ``contract/logs.py`` [M]
-   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
+   :F: 日志的约定：一条记录的形状、事件目录与两种写法（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
    :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
    :R: → ``-``
    :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, readings.py, recycling.py, supervision.py, page.py, relay.py, waiting.py, serving.py, contract/test_logs.py, test_relay.py, logbook.py
@@ -110,7 +110,7 @@
    :S: ``-``
 
 ``config.py`` [M]
-   :F: 起守护进程的人在哪里说话：往上找最近的 ``.loommux/``（:doc:`/explanation/config`）。
+   :F: 起守护进程的人在哪里说话：往上找最近的 ``.loommux/``（:ref:`配置：往上找最近的 .loommux/`）。
    :A: DIRECTORY, LEVELS, ConfigError, Settings, SETTINGS, address, reachable, URL, find, locate, load, startup_files, log_file, render, init
    :R: → ``-``
    :R: ← cli.py, serving.py, test_cli.py, test_config.py
@@ -755,14 +755,14 @@
    :S: ``-``
 
 ``contract/test_logs.py`` [M]
-   :F: 日志的约定：事件只有目录里的一份说法，一条记录两种写法，读回来还是同一条（:doc:`/explanation/logs`）。
+   :F: 日志的约定：事件只有目录里的一份说法，一条记录两种写法，读回来还是同一条。
    :A: ``-``
    :R: → contract/logs.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_refusals.py`` [T]
-   :F: 拒收的话：守卫说的原话认得回它的代码，日志照代码记（:doc:`/explanation/logs`）。
+   :F: 拒收的话：守卫说的原话认得回它的代码，日志照代码记（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
    :A: ``-``
    :R: → refusals.py
    :R: ← ``-``
@@ -806,7 +806,7 @@
    :S: ``-``
 
 ``door/test_logs.py`` [S]
-   :F: 门写下的日志：请求经哪扇门来、门自己拒了什么，MCP 会话对面是谁（:doc:`/explanation/logs`）。
+   :F: 门写下的日志：请求经哪扇门来、门自己拒了什么，MCP 会话对面是谁（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``
@@ -885,7 +885,7 @@
    :S: ``-``
 
 ``in_kernel/test_logs.py`` [S]
-   :F: kernel 这一侧的日志：经一根管道交给守护者，管道满了、断了都不碍使用者的事（:doc:`/explanation/logs`）。
+   :F: kernel 这一侧的日志：经一根管道交给守护者，管道满了、断了都不碍使用者的事。
    :A: ``-``
    :R: → loommux/, delivery.py, in_kernel/logs.py
    :R: ← ``-``
@@ -1043,7 +1043,7 @@
    :S: ``-``
 
 ``keeper/test_logs.py`` [T]
-   :F: 守护者一侧写下的日志：kernel 对象上发生的事，一台的一生与守护者自己的收场（:doc:`/explanation/logs`）。
+   :F: 守护者一侧写下的日志：kernel 对象上发生的事，一台的一生与守护者自己的收场。
    :A: ``-``
    :R: → loommux/, events.py, attendance.py
    :R: ← ``-``
@@ -1143,7 +1143,7 @@
    :S: ``-``
 
 ``observer/test_logs.py`` [S]
-   :F: 观察者写下的日志：每次 ``cell``、``look``、``wait`` 一行，带着闹钟与结局；被拒的说为什么（:doc:`/explanation/logs`）。
+   :F: 观察者写下的日志：每次 ``cell``、``look``、``wait`` 一行，带着闹钟与结局；被拒的说为什么。
    :A: ``-``
    :R: → loommux/, contract/header.py
    :R: ← ``-``
@@ -1349,7 +1349,7 @@
    :S: ``-``
 
 ``configs.py`` [T]
-   :F: 起守护进程用的临时配置目录（:doc:`/explanation/config`）。
+   :F: 起守护进程用的临时配置目录（:ref:`配置：往上找最近的 .loommux/`）。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``

@@ -34,7 +34,7 @@ VITALS = Path("/home/t103o/workbench/.loommux/startup/00-vitals.ipy")
 
 
 def config_dir(root: Path, *startup: Path) -> Path:
-    """守护进程用的配置目录：端口由系统挑、日志不落盘，``startup/`` 里是给的开机文件（:doc:`/explanation/config`）。
+    """守护进程用的配置目录：端口由系统挑、日志不落盘，``startup/`` 里是给的开机文件（:ref:`配置：往上找最近的 .loommux/`）。
 
     ``serve`` 的值只从配置目录来；在项目里往上找，找到的是 loommux 自己那一份（开发用，听 8812），开发时常开着它。
     测试里有同样的一件（tests/support/configs.py）。

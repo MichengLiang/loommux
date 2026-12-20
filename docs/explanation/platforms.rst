@@ -11,7 +11,7 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
 
 * 改原文的人：读的是只有 Linux 与 scope 的原文，不必去想“这一句在别处会怎样”；改了向操作系统要的那几样，知道哪几份译本要跟着改。
 * 写译本、填坑的人：一样差异归哪个方向，在那个方向上照原文的接口一样样译，没有等价的写明不承诺。在这个文件夹里干活的做法见
-  :doc:`../../src/loommux/platforms/CONTRIBUTING`。
+  :ref:`在 platforms 里干活`。
 * 部署 loommux 的人：知道自己的机器该选哪一种边界、它守得住什么、守不住什么；选的那一种在这台机器上开不起来时，在哪里、怎样被告知。
 * 在 macOS 上用 loommux 的人：知道它在那里守得住什么、守不住什么。
 
@@ -54,10 +54,10 @@ loommux 照 Linux 的形状设计：一生一个 cgroup，用 pidfd 等进程退
        这样造），loommux 的测试还在真世界里（loommux#051）。
        撞上时误杀的可能是另一台 kernel，没有任何报错
      - 拿进程号或组号去认、去发信号的每一处，都补上一招：带上代数，或占住不放（:ref:`号是身份：被指着时不再发`）。主要靠写下来的规矩守
-   * - 代码按“在哪个进程里跑”分包；kernel 有开机预算，kernel 里的代码不带守护者的依赖（psutil 等）（:doc:`architecture`）
+   * - 代码按“在哪个进程里跑”分包；kernel 有开机预算，kernel 里的代码不带守护者的依赖（psutil 等）（:ref:`代码住在哪里：按进程分包，合同守着方向`）
      - 平台的代码同样按进程切开；守护者与 kernel 各问一次平台，kernel 那一次只牵出标准库。模块照用它的那一处起名（``keeper``、
        ``in_kernel``、``warden``），包方向的合同按名字管住它们
-   * - 包根与子包的 ``__init__`` 只是目录，不导入别的模块（:doc:`architecture`）
+   * - 包根与子包的 ``__init__`` 只是目录，不导入别的模块（:ref:`代码住在哪里：按进程分包，合同守着方向`）
      - 问平台的那两处是两个模块，不在 ``__init__`` 里
    * - 平台与 ``contract`` 同在最底下、互不相识（``pyproject.toml`` 的包方向合同）：平台读不到配置
      - 部署的人选了哪一种，由守护者一侧读出、作为名字交给平台；kernel 一侧经这一生的环境拿到
@@ -135,7 +135,7 @@ Windows 上只有 ``job_object``。第一种是这个操作系统的原文：配
 全项目只有 ``platforms/keeper.py`` 与 ``platforms/in_kernel.py`` 问 ``sys.platform``，各写一串 ``if``/``elif``：选出本机的设施
 （``native``）与这台操作系统容得下的几种边界（守护者一侧 ``enclosures``，kernel 一侧 ``guards``，按名字），末尾 ``here: 接口 = native``
 与带着类型的两张表声明它们各是接口的实现。两处而不是一处，因为它们在两个进程里：kernel 那一份只用标准库，守护者那一份可以用 psutil
-（:doc:`architecture` 的开机预算）。名字照用它的那一处起（``keeper``、``in_kernel``），与代码按进程分包是同一个说法。
+（:ref:`代码住在哪里：按进程分包，合同守着方向` 的开机预算）。名字照用它的那一处起（``keeper``、``in_kernel``），与代码按进程分包是同一个说法。
 
 守护者与 kernel 里的代码只经这两个模块碰操作系统：``native.interrupt(pid)``、``enclosure.boundary_of(pid)``、``native.launched_environment()``……
 它们读起来仍是原文的形状，不知道有哪些译本。
@@ -230,7 +230,7 @@ Windows 上只有 ``job_object``。第一种是这个操作系统的原文：配
 ### 用哪一种边界：部署的人说，serve 核对
 
 用哪一种边界是部署的人的事：他知道这台机器上有没有 systemd 用户实例、cgroup 写不写得进，loommux 猜不准，也不该替他猜。他在
-``.loommux/config.py`` 里写 ``boundary``（:doc:`config`）；不写是 None，取这个操作系统的原文（Linux 上是 ``systemd_scope``）。托管在 IPython 里的
+``.loommux/config.py`` 里写 ``boundary``（:ref:`配置：往上找最近的 .loommux/`）；不写是 None，取这个操作系统的原文（Linux 上是 ``systemd_scope``）。托管在 IPython 里的
 守护者不读配置，由宿主交给 ``daemon`` 的 ``boundary``，意思相同。
 
 名字从守护者一路交下去：``daemon`` 对象的 ``boundary`` 写着这一生用的是哪一种（看板与页面读它），``daemon.config`` 的日志也记着；拉起每一生时，
@@ -257,7 +257,7 @@ Windows 上只有 ``job_object``。第一种是这个操作系统的原文：配
 ### 这一生的边界
 
 守护者握着的不是 cgroup 的路径，是这一生的边界：``systemd_scope`` 是一个 scope（一个 cgroup），``process_tree`` 是进程组加上以 kernel 为根的
-进程树，``job_object`` 是一个作业对象。核心里叫它 ``boundary``（:doc:`life` 说的“拉起、边界与收尾”的那个边界），只用它的两样：收掉、读用量。
+进程树，``job_object`` 是一个作业对象。核心里叫它 ``boundary``（:ref:`kernel 的一生：拉起、边界与收尾` 说的“拉起、边界与收尾”的那个边界），只用它的两样：收掉、读用量。
 看板读的与回收收的仍是同一份（:ref:`看板：守护者去问，大家来看`）。
 
 停下与重启时，先收边界，再请 jupyter_client 收它拉起的那一个进程。jupyter_client 先杀 kernel 的话，kernel 的后代在这之间换了父进程，
@@ -391,7 +391,7 @@ Linux 的守夜人还剩两个窗口。一是核对“kernel 还是我的父进�
 工作目录）、kernel 一侧与守夜人（拉起时的环境、守护者与 kernel 两种先后、开机时守护者已经不在、不是组长不起），以及装好的 loommux 托管
 一生（``test_life.py``：交格子、工作目录、看板读数、中断只打前台、重启、回收、守护者停下与被杀）。2026-12-10 第一次全绿：18 条，CPython
 3.13.17（run 48554801690）。Linux 上按 Darwin 跑的类型检查守着它与原文的接口一致、它与它的测试只用 macOS 有的接口。它自己的测试在
-``tests/platforms/macos``，带自己的 ``pytest.ini``，只在 macOS 上点名跑；门禁不收它们（:doc:`testing` 的“门禁”）。
+``tests/platforms/macos``，带自己的 ``pytest.ini``，只在 macOS 上点名跑；门禁不收它们（:ref:`门禁`）。
 
 
 ## Windows：留好的口

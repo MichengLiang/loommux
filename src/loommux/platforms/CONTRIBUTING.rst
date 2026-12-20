@@ -1,12 +1,12 @@
 # 在 platforms 里干活
 
 这个文件夹是 loommux 向操作系统要东西的唯一地方。这一篇给要在这里动手的人：改原文、写一份译本、填 loommux#049 里记着的坑。为什么是这个
-形状，在 :doc:`/explanation/platforms`；命令、写法与提交照项目根的 :ref:`贡献指南`，这里只写这个文件夹自己的。
+形状，在 :ref:`平台：两个方向，各有原文与译本`；命令、写法与提交照项目根的 :ref:`贡献指南`，这里只写这个文件夹自己的。
 
 
 ## 先读什么
 
-动手之前整篇读 :doc:`/explanation/platforms`：两个方向、选择处、核对与“考虑过、因何不取”。改边界之前再读 :doc:`/explanation/life`，
+动手之前整篇读 :ref:`平台：两个方向，各有原文与译本`：两个方向、选择处、核对与“考虑过、因何不取”。改边界之前再读 :ref:`kernel 的一生：拉起、边界与收尾`，
 原文的一生（scope、守夜人、为什么先收边界再停进程）都在那里。
 
 
@@ -72,7 +72,7 @@
    （不收尸，或开一个 pidfd），带上代数（连同启动时刻一起认，开了 pidfd 再对一次），或者换一个不靠号的边界（cgroup、作业对象）。守护者一侧与守夜人
    各查一遍。号复用自然发生要等进程号绕完一圈；测试里要造，得写 ``/proc/sys/kernel/ns_last_pid``，它管整个 PID 命名空间怎样发号，只在测试
    自己的进程世界里写（用户命名空间里的 root 写得进）；loommux 的测试还在真世界里（loommux#051），所以这一条主要靠写的人守
-   （:ref:`号是身份：被指着时不再发`）。测这条的测试照 :doc:`/explanation/testing` 的“会收进程的代码怎样测”写：对真进程动手只对自己起的，
+   （:ref:`号是身份：被指着时不再发`）。测这条的测试照 :ref:`会收进程的代码怎样测` 写：对真进程动手只对自己起的，
    要演“号属于别人”就换掉发信号的那一层。
 #. 在 ``keeper.py`` 的 ``enclosures`` 与 ``in_kernel.py`` 的 ``guards`` 里登记，放进容得下它的那几个操作系统的分支；第一种是那个操作系统的原文，
    新的边界排在后面。
@@ -82,7 +82,7 @@
 #. 测试放 ``tests/platforms/``，照 ``test_process_tree.py`` 写：边界收得掉用新会话逃出进程组的后代，CPU 读数单调，守夜人在守护者先走、
    kernel 先走两种先后下各做对的事，开机时守护者已经不在就当场收，核对不过就不起守夜人；kernel 已经退出时，组里剩下的照样收，
    号已经换了主人的组不碰。起真守护进程的，照 ``test_process_tree_life.py``。
-#. 文档：在 :doc:`/explanation/platforms` 给它一节，写它是什么、在哪几个操作系统上、守不住什么（“不承诺的”）；规格里配置目录那一张表列出它的名字；
+#. 文档：在 :ref:`平台：两个方向，各有原文与译本` 给它一节，写它是什么、在哪几个操作系统上、守不住什么（“不承诺的”）；规格里配置目录那一张表列出它的名字；
    ``contract/config.py`` 里 ``boundary`` 那一项的说明加上它（``init`` 写出的示例照它生成），部署的人在选的那一刻就看见代价。
 
 
@@ -110,7 +110,7 @@
 ``tests/support/machines.py`` 的 ``without_systemd_user_instance`` 拿这样一份环境：``tests/platforms/test_process_tree_life.py`` 在里面以
 ``process_tree`` 起真的 ``serve``、杀掉它看守夜人收尾，``tests/cli/test_serving.py`` 在里面看 ``serve`` 拒绝开不起来的 scope。
 
-macOS 那一份只在 CI 的 macOS 机器上真跑（:doc:`/explanation/platforms` 的“macOS 的译本”）；在这里改了它，按 Darwin 跑的类型检查守着它，
+macOS 那一份只在 CI 的 macOS 机器上真跑（:ref:`macOS 的译本`）；在这里改了它，按 Darwin 跑的类型检查守着它，
 提交说明写明没在 macOS 上跑过。
 
 

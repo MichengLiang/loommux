@@ -1,4 +1,4 @@
-"""门写下的日志：请求经哪扇门来、门自己拒了什么，MCP 会话对面是谁（:doc:`/explanation/logs`）。"""
+"""门写下的日志：请求经哪扇门来、门自己拒了什么，MCP 会话对面是谁（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。"""
 
 import logging
 import re
@@ -64,7 +64,7 @@ def _initialize(**params: object) -> dict[str, object]:
 async def test_the_mcp_door_writes_who_opened_a_session_and_who_tried_another_protocol(
     daemon: DaemonFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """loommux#035：会话对面是哪家客户端，以及它有没有先以新协议问过（:doc:`/explanation/logs` 的“对面是哪家客户端”）。"""
+    """loommux#035：会话对面是哪家客户端，以及它有没有先以新协议问过（:ref:`对面是哪家客户端`）。"""
 
     caplog.set_level(logging.INFO)
     headers = {"accept": "application/json, text/event-stream", "content-type": "application/json"}

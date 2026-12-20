@@ -1,6 +1,6 @@
 # loommux 的测试：分几层、怎样判、什么时候跑什么
 
-要加一条测试，照 :doc:`../../maintenance/write-a-test` 做就够了。这一篇写它背后的理由：测试为什么这样分层、分目录、共用，凭什么算数，什么时候跑什么。要改这些规矩，
+要加一条测试，照 :ref:`write-a-test::写一条测试` 做就够了。这一篇写它背后的理由：测试为什么这样分层、分目录、共用，凭什么算数，什么时候跑什么。要改这些规矩，
 或者一条测试不知道怎样判才稳，才读它。
 
 测试纪律本身（失败条件先于修订、顺序由事件建立、等待都有超时、结论只取决于被测的树）照 Hypermorph 的
@@ -106,7 +106,7 @@
 一秒多；守卫凭 ``Popen`` 就认得出它。
 
 层只在有时刻要选它、或者守卫要分它时才存在。端到端只收建、装分发物的测试，现在是一条：``tests/journeys/test_wheel.py`` 的冒烟
-（约 7 s，:doc:`distribution`）。两样它都占：守卫把建、装分发物判为端到端（testguards 认得出 ``uv build`` 与 ``uv pip install``）；改代码中
+（约 7 s，:ref:`发出去的 wheel：运行时副本随它带走`）。两样它都占：守卫把建、装分发物判为端到端（testguards 认得出 ``uv build`` 与 ``uv pip install``）；改代码中
 不给路径的 ``just t`` 只跑单元层，要把它与集成层一起排除。
 
 起 loommux 自己程序的测试仍算集成，不分进端到端。Hypermorph 分它们，是因为它有使用它的时刻：改代码中给路径的 ``just t`` 不跑端到端
@@ -417,7 +417,7 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 根 conftest 加载，``strict_markers`` 与线程异常的过滤写在 pytest 配置里。
 
 旅程 ``story/journey.py`` 走一遍约 30 s，带断言，原先不在门禁里，坏了没人知道。它进门禁，成为一条集成测试
-（``tests/journeys/test_story.py`` 子进程跑它）：IPython 里托管（:doc:`/how-to/host`）、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
+（``tests/journeys/test_story.py`` 子进程跑它）：IPython 里托管（:ref:`托管守护者，领 kernel`）、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
 它走的就是这条路。它是一条长路，失败时指不到合同，所以原先只有它走到的几段另有自己的测试（监视出错与取消在
 ``tests/in_kernel/test_watches.py``，``Workbench`` 托管在 ``tests/keeper/test_hosting.py``）。它读项目外的开机文件 ``.loommux/startup/00-vitals.ipy``、装载体征的
 ``.aktant/toolsmith``、体征 ``.aktant/vitals``，以及体征导入的 ``.aktant/notifications`` 与 ``projects/shellwork``，这五个目录写进 ``[tool.docparts] inputs``，门禁的指纹才算上它们。旅程同样照上面的规则判：要比闹钟或观察活得久的格子停在旅程打开的门上（与测试的闸门同一个办法），远程观察者
@@ -426,7 +426,7 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 
 接守护者的浏览器测试每条起自己的守护者（``loommux serve --config <临时目录>/.loommux --announce``，配置里 ``port = 0``，``web/e2e-daemon/test.ts``），
 由测试的夹具交出地址，8 个 worker 并行。Python 的测试与旅程也一样写临时配置目录（``tests/support/configs.py``）：``serve`` 的值只从
-配置目录来，在项目里往上找，找到的是 loommux 自己那一份，开发时常开着它（听 8812；:doc:`config`）。
+配置目录来，在项目里往上找，找到的是 loommux 自己那一份，开发时常开着它（听 8812；:ref:`配置：往上找最近的 .loommux/`）。
 它们原先共用一个守护者，看板的筛选、自动回收的策略、目录里排第一的 kernel 都是全局的，一条测试的结论取决于别的测试做过
 什么（当时有一条为此写着绕开的注释）；拆开以后翻出了一个被别的测试盖住的页面缺陷（loommux#006）。不取“每个
 worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
@@ -436,8 +436,8 @@ worker 一个守护者”：同一个 worker 里的测试仍然互相影响。
 
 各平台译本自己的测试（``tests/platforms/macos``）不在门禁里：它们只在那个平台上跑，在装着 loommux 的环境里点名跑，那里没有 testguards。
 目录里有自己的 ``pytest.ini``，pytest 从参数往上找配置，先找到它就以那里为根，根 conftest 不加载；Linux 上根 conftest 的 ``collect_ignore``
-不收这个目录。门禁里替它们站岗的是按那个平台跑的类型检查（:doc:`platforms` 的“译本跟上原文”）；它们自己的结论来自那个平台上的机器：
-macOS 那一套在 CI 的 macOS 26 机器上跑（``.github/workflows/ci.yml``，:doc:`platforms` 的“macOS 的译本”）。
+不收这个目录。门禁里替它们站岗的是按那个平台跑的类型检查（:ref:`平台：两个方向，各有原文与译本` 的“译本跟上原文”）；它们自己的结论来自那个平台上的机器：
+macOS 那一套在 CI 的 macOS 26 机器上跑（``.github/workflows/ci.yml``，:ref:`macOS 的译本`）。
 
 单条时限 60 s，不变：2026-12-01 除旅程以外最慢的一条约 6 s。旅程那一条自己给 270 s（它的子进程 240 s），只防挂住：8 个
 worker 争用或只给两个核时它也要走完。
@@ -473,7 +473,7 @@ worker 争用或只给两个核时它也要走完。
 
 覆盖率只统计 ``src/loommux``，提供缺失路径的线索；门槛只防它悄悄往下掉。它只在门禁里量（``[tool.docparts] pytest`` 的
 ``--cov``），平时的 ``just t``、``just test`` 不量。别的平台的那一份（``platforms/macos``、``platforms/windows``）不算：它们在 Linux 上
-跑不到，证据在那个平台上自己的测试与按那个平台跑的类型检查（:doc:`platforms` 的“译本跟上原文”），算进来只会把这个数往下拉。
+跑不到，证据在那个平台上自己的测试与按那个平台跑的类型检查（:ref:`平台：两个方向，各有原文与译本` 的“译本跟上原文”），算进来只会把这个数往下拉。
 
 kernel 里的代码（监视、``Out``、唤醒、开机文件）在 kernel 进程里跑，测试进程看不见。coverage 的
 ``patch = ["subprocess"]`` 让子进程也量（经 site-packages 里的 ``a1_coverage.pth``），但 kernel 最后收到的是 SIGKILL，数据来不及

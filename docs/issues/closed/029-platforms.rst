@@ -190,13 +190,13 @@ Jupyter 自己的跨平台抽象（读码，jupyter_client 8.10、ipykernel 7.4�
 平台差异按平台集中，逐包的提交：
 
 * ``365a305``：守护者一侧碰操作系统的代码收进 ``platforms/keeper.py`` 与 ``platforms/linux/keeper.py``（Linux 原文），设计写进
-  :doc:`/explanation/platforms`；停下与重启改为先收边界、再请 jupyter_client 收它拉起的那一个进程。
+  :ref:`平台：两个方向，各有原文与译本`；停下与重启改为先收边界、再请 jupyter_client 收它拉起的那一个进程。
 * ``234b02d``：kernel 一侧收进 ``platforms/in_kernel.py`` 与 ``platforms/linux/in_kernel.py``，守夜人脚本成 ``platforms/linux/warden.py``。
   全项目问 ``sys.platform`` 的只剩这两个选择处。
 * ``cda2e9f``、``e5c6699``：macOS 的译本（``platforms/macos/``）：进程组加进程树的边界、kqueue 等退出、``KERN_PROCARGS2`` 取拉起时的环境、
   同一个 kqueue 守着守护者与 kernel 的守夜人；macOS 自己的测试在 ``tests/platforms/macos``。
 * ``e68db33``：Windows 留好的口（``platforms/windows/``）。与上面“修复要守住的”字面不同的一处：守护者照常起来，拉起 kernel 时说“loommux 还
-  没有 Windows 的译本”，kernel 对象以这句话结束（设计时定下，:doc:`/explanation/platforms` 的“Windows：留好的口”）。
+  没有 Windows 的译本”，kernel 对象以这句话结束（设计时定下，:ref:`Windows：留好的口`）。
 * 类型检查按 Linux（门禁的车道，``pythonPlatform = "Linux"``）、Darwin、Windows（``tests/test_platforms.py``）各跑一遍。
 * ``a7d92e2``、``b04e5ec`` 与这一个提交：CI 在 GitHub 托管的 macOS 26 arm64 机器上从仓库建页面与分发物、装进全新的环境，跑 macOS 那一套
   18 条；其中 ``test_life.py`` 逐项走过上面 macOS 那一条：拉起、交格子、中断只打前台、重启、回收以后进程组与进程树里不剩、守护者停下与

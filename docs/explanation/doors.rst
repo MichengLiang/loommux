@@ -44,7 +44,7 @@
 工程手艺从 ``projects/showhouse`` 拷来，账本记着来源的提交，渲染组件从 Hypermorph 的 registry 装进 ``components/live/``；
 页面归 loommux。工程在 ``src/loommux/web``，构建产物在 ``src/loommux/browser``，不进 Git。``@hypermorph/view``
 与 ``@hypermorph/state`` 随 hypermorph 包分发、不在 npm 上，``just web`` 建一条符号链接指向已安装的包。这几样都照台镜
-（``projects/benchglass``）：它同样是 Hypermorph 仓库以外的应用。有哪几页、各画什么，见 :doc:`pages`。
+（``projects/benchglass``）：它同样是 Hypermorph 仓库以外的应用。有哪几页、各画什么，见 :ref:`页面：一眼看完各台 kernel，走进去看一台`。
 
 检查器照它自己的逻辑走：它是 Hypermorph 给“从目录里打开任意对象”的那一页，挪到 ``/inspector``，一行不改。
 
@@ -74,18 +74,18 @@
   随包发出，测试核对它与源码一致。运行时读它挂到 argparse 树上，帮助不连服务；一条命令取一次描述核对契约，再打一次
   逐命令路由。``watch`` 一直开着看，走到它时才导入完整的客户端。``kernel`` 一组照 Hypermorph 木棉琴房的 ``room``：位置参数
   ``KERNEL`` 挑是哪个 kernel。根上的 ``--url`` 说是哪一台（默认取环境里的 ``LOOMMUX_URL``，没有时照最近的 ``.loommux/``
-  里守护者听的地址，再没有是 ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同；:doc:`config` 的“谁读它”），``--caller`` 署名
+  里守护者听的地址，再没有是 ``http://127.0.0.1:8811``，与 ``serve`` 的默认相同；:ref:`谁读它`），``--caller`` 署名
   （默认取 ``LOOMMUX_KERNEL``）：在 kernel 里
   起的命令行连的是这个 kernel 的守护者，署的是这个 kernel 的号（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。
   署名是 Hypermorph 的连接约定：一个不透明的关联标签，眼下 loommux 没有一条命令读它，留着是为了要追一段工作时有处可登记、
-  有处可取回（:doc:`logs` 的“记下调用方”）。环境里有
+  有处可取回（:ref:`日志：发生过什么，写给看守的人与复盘的人` 的“记下调用方”）。环境里有
   ``LOOMMUX_KERNEL`` 而没有 ``LOOMMUX_URL``，说的是“我在一个 kernel 里，它的守护者没有交出地址”：这时不退回配置里的
   地址或 8811，那里可能是另一个守护者，也可能没人听；没写 ``--url`` 就报错，说清缘故（实测退回时连上的是 8811 上另一个守护者，
   按下的命令落在别人的 kernel 上）。
 * 观察者那一侧的 ``cell``、``look``、``wait`` 不是对象的命令（:ref:`等待属于观察者`），手写：打门上的三条路由（上一节），
   请求体是选项解析出的字段与要交的文字，用一次性投影的 ``post`` 发出，交回的那一页原样打到 stdout。
 * 起守护进程的 ``serve`` 也手写：它是宿主，不是信使；走到它时才导入守护者、门与服务器的全部。它的值从配置目录来，
-  选项只有 ``--config`` 与 ``--announce``（:doc:`config`）；建配置目录的 ``init`` 不连服务。
+  选项只有 ``--config`` 与 ``--announce``（:ref:`配置：往上找最近的 .loommux/`）；建配置目录的 ``init`` 不连服务。
 
 .. code-block:: text
 
@@ -128,7 +128,7 @@ IPython 调的是同一个函数：
 
 * 帮助取自函数本身：手写的命令以同名函数的 docstring（``inspect.getdoc``）整段作帮助，字段在内，后面接终端的追加段，首行作
   短帮助；``loommux --help`` 是包的 docstring 整段加终端的追加段。字段不切：交进去的格子在 IPython 里，正文的 Python 写法
-  在格子里照样用（:doc:`guidance`）。docstring 与对象描述一样
+  在格子里照样用（:ref:`说明：一份正文，各扇门各自读`）。docstring 与对象描述一样
   只在源码改动时变，开发时与投影的生成物一起写成 ``loommux/help.json``，测试核对它与源码一致；看帮助时不导入
   ``loommux.observer.waiting``，也不连服务。投影的命令取自对象描述。
 * ``cell``、``look``、``wait`` 的选项就是格子头的语法：命令不声明它们，把剩下的参数原样交给 ``contract/header.py`` 的解析器，写错、

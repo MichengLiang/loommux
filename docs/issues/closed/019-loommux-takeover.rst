@@ -8,7 +8,7 @@
 ## 现在在哪里
 
 2026-12-03 起，workbench 每天的 IPython 守护者是 kernel-wait：根上的 ``just loommux`` 起 ``kernel-wait serve``，听 8811，配置在
-workbench 的 ``.loommux/config.py``（workbench ``971f0e8a``；配置目录的设计见 :doc:`/explanation/config`）。Claude Code 的 ``.mcp.json`` 与
+workbench 的 ``.loommux/config.py``（workbench ``971f0e8a``；配置目录的设计见 :ref:`配置：往上找最近的 .loommux/`）。Claude Code 的 ``.mcp.json`` 与
 DSH 的 ``patches/mcp.yml`` 都连 ``http://127.0.0.1:8811/mcp/``。老 loommux（``projects/loommux``，8801）不再由 ``just`` 起，但它的包还在
 共享的 ``.venv`` 里，工作区里还有一批东西照它的名字与控制模型说话。
 
@@ -66,9 +66,9 @@ jupyter_client 的异步 API 与 Hypermorph 的活对象重写。为了写起来
 ``test_wait_on_a_kernel_waits_for_the_cell_on_the_main_shell``。``application/vnd.workbench.notice`` 是工作区的约定，不带产品名，不动。
 起名之前照工作区的规矩读《一隅三反录》与《设位录》。
 
-设计文档里说“loommux 的……”、指老实现的地方（``docs/explanation/`` 里几十处，例如 :doc:`/explanation/mcp` 说的“loommux 的八个工具”、
-:doc:`/explanation/recycling` 说的“loommux 的租约”），改名以后会读成在说自己：改成指向归档或老实现的提交。引用老实现提交的
-（:doc:`/explanation/guidance` 的 ``941d81d``、``834a015`` 等）叠回以后就在同一段历史里，照旧有效。
+设计文档里说“loommux 的……”、指老实现的地方（``docs/explanation/`` 里几十处，例如 :ref:`MCP 那扇门：管自己的 kernel，会话记得默认` 说的“loommux 的八个工具”、
+:ref:`看板与回收：最后操作、在场与组` 说的“loommux 的租约”），改名以后会读成在说自己：改成指向归档或老实现的提交。引用老实现提交的
+（:ref:`说明：一份正文，各扇门各自读` 的 ``941d81d``、``834a015`` 等）叠回以后就在同一段历史里，照旧有效。
 
 ## 问题簿
 

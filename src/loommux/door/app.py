@@ -49,7 +49,7 @@ _ROUTE = re.compile(r"/kernels/.+/(cell|look|wait|attend|page)")
 
 
 class _Door:
-    """按路径把这次请求走的是哪扇门放进上下文：命令里、观察者里写的日志都带上它（:doc:`/explanation/logs`）。
+    """按路径把这次请求走的是哪扇门放进上下文：命令里、观察者里写的日志都带上它（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
 
     纯 ASGI，不经 Starlette 的 BaseHTTPMiddleware：那会把路由放进另一个任务，上下文传不过去。MCP 的工具在会话自己的任务里
     执行，不从这里继承，它在工具里自己设。

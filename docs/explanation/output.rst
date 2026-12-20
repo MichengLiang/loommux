@@ -37,7 +37,7 @@
      - 交付的上界只数文字（:ref:`交付 <交付：产出原样，交到读的人眼前那一次有上界>`）
    * - Hypermorph 的追加声明挂在并集的字符串那一支上也兑现：``list[Annotated[str, UpdateMode("append")] | Display]`` 的末段是字时，
        接着长推导成 ``append /output/k``，只带新长出的一截；新一段推导成 ``append /output``（实测，本地与远端客户端都解得出）。
-       ``contract`` 不认识 Hypermorph（:doc:`architecture`）
+       ``contract`` 不认识 Hypermorph（:ref:`代码住在哪里：按进程分包，合同守着方向`）
      - 分段的类型在 ``contract`` 里是朴素的 ``str | Display``；Hypermorph 的注解由 ``keeper/state.py`` 包在字符串那一支上
    * - IPython 现成的回看各缺一样：值缓存（``_oh``，IPython 原来的 ``Out`` 是它的别名）只有表达式的值；``%%capture`` 要事先写，接住的文字与展示分在两处，先后丢了（实测：
        先打印、再 ``display`` 一张图、再打印，``stdout`` 是两行字，图单独在 ``outputs`` 里）；``history_manager.outputs`` 按先后存

@@ -11,7 +11,7 @@ MCP 2026-07-28 版协议（SEP-2575）去掉了握手与会话：没有 ``initia
 2.1.341 已经原生说这一版；工作区的 postcard（``playground2/postcard``）是只说这一版的服务器与客户端。loommux 的门今天建在 FastMCP 3
 （mcp 1.x）上，Claude Code 是退回旧协议与它说话的。
 
-门借 ``Mcp-Session-Id`` 做了七件事（:doc:`/explanation/mcp` 的“会话记得默认”“按住”，:doc:`/explanation/recycling` 的“在场”）：
+门借 ``Mcp-Session-Id`` 做了七件事（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认` 的“会话记得默认”“按住”，:ref:`看板与回收：最后操作、在场与组` 的“在场”）：
 默认 kernel；``use()`` 不写参数时说出“我在哪”；看会话的 ``GET`` 流替它按住默认那台（给运维的“宿主还在”）；照 SDK 的 30 分钟忘掉
 会话；日志里凭它串起一个会话；“设为默认才算在用、看一眼不算”；``use()`` 只说这个会话自己。协议一换，这七件一起没了着落。
 

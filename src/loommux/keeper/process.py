@@ -85,7 +85,7 @@ class _OwnInterpreter(KernelSpecManager):
             *("--ext", "loommux.in_kernel.sideband"),
             # 连回守护者、管别的 kernel；号与地址在环境里。
             *("--ext", "loommux.in_kernel.kernels"),
-            # 生来就有的能力，一样一行（:doc:`/explanation/prelude`）；排在水电后面：它们站在接好的 kernel 上。
+            # 生来就有的能力，一样一行（:ref:`生来就有的能力：prelude`）；排在水电后面：它们站在接好的 kernel 上。
             *("--ext", "loommux.in_kernel.prelude.heredoc"),
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生。
             f"--HistoryManager.hist_file={self._history}",
@@ -171,7 +171,7 @@ class KernelProcess:
         environment.pop(URL_VARIABLE, None)
         if self._url is not None:
             environment[URL_VARIABLE] = self._url
-        # 每一生一根日志管道（:doc:`/explanation/logs`）：写端交给 kernel（怎样交由平台定），守护者只留读端。重启是新的一生、
+        # 每一生一根日志管道（:ref:`日志：发生过什么，写给看守的人与复盘的人`）：写端交给 kernel（怎样交由平台定），守护者只留读端。重启是新的一生、
         # 新的一根：旧的那根在旧进程收掉时读到结尾。
         reading, writing = os.pipe()
         environment[LOG_FD_VARIABLE], handing = native.hand_over(writing)

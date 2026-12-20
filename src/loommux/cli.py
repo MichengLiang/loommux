@@ -13,7 +13,7 @@ Bash 的 Agent：每次调用是一个新进程，什么都留不住，所以每
 * ``init`` 建配置目录（:func:`loommux.contract.config.init`），不连服务；
 * ``serve`` 是宿主，走到它时才导入 ``loommux.serving``。
 
-守护者听在哪里，命令行照最近的 ``.loommux/`` 读（:doc:`/explanation/config` 的“谁读它”）。
+守护者听在哪里，命令行照最近的 ``.loommux/`` 读（:ref:`谁读它`）。
 
 本模块顶层只导入标准库、运行器、格子头的解析器与配置的读法：它的导入闭包就是每次调用的启动成本。两份生成物由
 ``scripts/export_generated.py`` 从源码写出，测试核对它们与源码一致。
@@ -101,7 +101,7 @@ def _fail(message: str, code: int) -> int:
 
 
 def _address(said: argparse.Namespace) -> str | None:
-    """守护者的地址：``--url``，环境里的地址，最近的 ``.loommux/`` 说的，最后是默认（:doc:`/explanation/config` 的“谁读它”）。
+    """守护者的地址：``--url``，环境里的地址，最近的 ``.loommux/`` 说的，最后是默认（:ref:`谁读它`）。
 
     在 loommux 的 kernel 里起的命令行，环境里有守护者交给那一生的地址与号：不带 --url 就连托管它的守护者
     （:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`）。环境里有号没有地址，是“我在一个 kernel 里，它的守护者没有

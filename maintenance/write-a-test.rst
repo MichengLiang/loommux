@@ -1,11 +1,11 @@
 # 写一条测试
 
-五步，几分钟读完。为什么这样定，在 :doc:`/explanation/testing`，想推翻或改规矩时再读。
+五步，几分钟读完。为什么这样定，在 :ref:`loommux 的测试：分几层、怎样判、什么时候跑什么`，想推翻或改规矩时再读。
 
 ## 一句话说出它守的约定
 
 什么情形下，外面的人应当看到什么。这句话就是函数名：``test_a_dead_kernel_takes_no_cells_until_it_is_restarted``。说不出来时，缺的是约定，先去
-:doc:`/reference/spec` 找那一节，或把它想清楚。
+:ref:`loommux 规格` 找那一节，或把它想清楚。
 
 ## 放进坏了该去改的那一家
 

@@ -11,7 +11,7 @@
 这里还没有。不急，排在 loommux#019（叠回 loommux 的仓库与改名）之后。
 
 老 loommux 里改名多半是为了保命：没有名字的私有主 kernel 离开后不保留，体征因此提示 ``loommux.rename(loommux.self, "任务名")``。
-这里每个 kernel 在 ``create`` 时就有名字，回收看策略与在场（:doc:`/explanation/recycling`），那条理由不在了；改名只是改名。
+这里每个 kernel 在 ``create`` 时就有名字，回收看策略与在场（:ref:`看板与回收：最后操作、在场与组`），那条理由不在了；改名只是改名。
 
 ## 名字此刻钉在哪里（2026-12-07 读代码得出，没有另测）
 

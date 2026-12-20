@@ -80,7 +80,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - kernel 进程的根 logger 是使用者的：根上一旦有处理器，格子里的 ``logging.basicConfig`` 什么都不做，使用者的 ``logging.info``
        也会顺着根流出去（标准库 ``logging`` 的语义）
      - kernel 里的出口只挂在 ``loommux`` 这一支 logger 上、不往上传；根不碰
-   * - ``contract`` 只用标准库与几个纯库（:doc:`architecture`）
+   * - ``contract`` 只用标准库与几个纯库（:ref:`代码住在哪里：按进程分包，合同守着方向`）
      - 记录的形状、事件目录与两种写法放 ``contract``，标准库的 ``logging`` 就够
    * - 要落盘、滚动，按周期复盘（小亮 2026-12-02）；守护者不存状态（:ref:`各归其位`）
      - 记录流的出口由宿主配置：一个终端出口，配置给了目录时再一个文件出口，记录本身不变。kernel 里的记录汇进守护者这一条流，
@@ -347,7 +347,7 @@ MCP 的 ``initialize`` 必报名字与版本，会话号在同一个请求的回
 ### 两种进程，汇成一条流
 
 * 守护者：``serve`` 配置根 logger，一个终端出口（stderr，人读的那一行），级别由配置的 ``log_level`` 定，默认 ``info``；配置给了
-  日志目录时再一个文件出口（JSON 一行，从 INFO 记起，按天滚动，:doc:`config` 的“日志落盘”），根取两者里低的那一级。
+  日志目录时再一个文件出口（JSON 一行，从 INFO 记起，按天滚动，:ref:`日志落盘`），根取两者里低的那一级。
   MCP 库（``mcp`` 这一支 logger）每次调用说一行 INFO，会话与调用 loommux 已经在 ``mcp.session.*``、``*.request`` 里记了，所以
   这一支压到 WARNING，它的警告与错误照收；mcp 1.30.0 正常关会话时以 ERROR 报的那一条 ``ClosedResourceError``（“Error in standalone
   SSE writer”，https://github.com/modelcontextprotocol/python-sdk/issues/3833）什么都没坏，只滤掉这一条。上游不在 1.x 修（2026-12-11
@@ -385,7 +385,7 @@ MCP 的 ``initialize`` 必报名字与版本，会话号在同一个请求的回
 * ERROR：没有调用方的崩溃，带回溯。
 * DEBUG：留给以后更细的事件，默认不出。
 * 出口两个：终端，从 ``log_level`` 起；文件，``<配置目录>/<log_dir>/daemon.jsonl``，JSON 一行，从 INFO 起，过零点滚动，留
-  ``log_keep_days`` 天。存在哪里、留几天、终端从哪一级起，都写在配置目录里（:doc:`config`）。复盘直接读 JSON 行。
+  ``log_keep_days`` 天。存在哪里、留几天、终端从哪一级起，都写在配置目录里（:ref:`配置：往上找最近的 .loommux/`）。复盘直接读 JSON 行。
 
 ### 加一条日志
 

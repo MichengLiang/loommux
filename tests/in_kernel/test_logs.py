@@ -1,4 +1,7 @@
-"""kernel 这一侧的日志：经一根管道交给守护者，管道满了、断了都不碍使用者的事（:doc:`/explanation/logs`）。"""
+"""kernel 这一侧的日志：经一根管道交给守护者，管道满了、断了都不碍使用者的事。
+
+见 :ref:`日志：发生过什么，写给看守的人与复盘的人`。
+"""
 
 import contextlib
 import json

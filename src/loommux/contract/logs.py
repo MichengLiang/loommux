@@ -1,4 +1,4 @@
-"""日志的约定：一条记录的形状、事件目录与两种写法（:doc:`/explanation/logs`）。
+"""日志的约定：一条记录的形状、事件目录与两种写法（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
 
 守护者与 kernel 两种进程都照这里说话：写日志的地方只给事件名与字段，级别与那一句话从目录里取；终端上人读的一行与 JSON 一行
 是同一条记录的两种写法。复盘的查询也照这张目录写，所以事件只有这一份说法。
@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 # 哪台 kernel、第几次拉起、走哪扇门：由开始做这件事的地方放进上下文（看护任务、重新拉起、门的中间件与工具、回收器），
-# 写日志的地方不手传；Hypermorph 起任务时复制调用者的上下文，命令里写的事件也带上（:doc:`/explanation/logs`）。
+# 写日志的地方不手传；Hypermorph 起任务时复制调用者的上下文，命令里写的事件也带上（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
 KERNEL: ContextVar[str | None] = ContextVar("loommux_kernel", default=None)
 LAUNCH: ContextVar[int | None] = ContextVar("loommux_launch", default=None)
 DOOR: ContextVar[str | None] = ContextVar("loommux_door", default=None)
@@ -256,7 +256,7 @@ class JsonFormatter(logging.Formatter):
     """JSON 一行：kernel 往守护者交、以后的文件出口都用它；时间带时区，复盘按它跨天排序。
 
     ``daemon`` 是这是哪一次守护者，文件出口给它：号只在守护者的这一次里唯一，几次守护者的记录同在一个按天滚动的文件里，
-    复盘按它与号分组（:doc:`/explanation/logs`）。kernel 往守护者交的那一份不带：守护者读进来以后，由文件出口写上。
+    复盘按它与号分组（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。kernel 往守护者交的那一份不带：守护者读进来以后，由文件出口写上。
     """
 
     def __init__(self, process: str, daemon: str | None = None) -> None:

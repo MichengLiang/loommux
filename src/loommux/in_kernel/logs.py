@@ -1,6 +1,6 @@
 """kernel 里：loommux 自己的记录写成 JSON 一行，经守护者给的专用管道汇进守护者那一条流。
 
-作为第一个开机扩展加载（``--ext loommux.in_kernel.logs``），后面几个扩展说的话与崩溃都接得住（:doc:`/explanation/logs`）。
+作为第一个开机扩展加载（``--ext loommux.in_kernel.logs``），后面几个扩展说的话与崩溃都接得住（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
 
 不走 stderr：kernel 里的 ``sys.stderr`` 是 ipykernel 的 ``OutStream``，写进去的进了格子的输出；写 fd 2 又被 ipykernel 的
 fd 捕获收进格子输出。所以守护者开一根管道、写端交过来（怎样交由平台定，Linux 上经 ``pass_fds``），它的值与级别在环境里。

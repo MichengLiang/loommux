@@ -1,7 +1,7 @@
 # API 参考
 
-对象的说明写在源码的 docstring 里，这一页从那里取。设计见 :doc:`../explanation/design`，每个对象、命令与消息的准确
-含义见 :doc:`spec`。
+对象的说明写在源码的 docstring 里，这一页从那里取。设计见 :ref:`loommux 的设计：为什么是这个形状`，每个对象、命令与消息的准确
+含义见 :ref:`loommux 规格`。
 
 ## 守护者
 
@@ -116,7 +116,7 @@
 
 ## MCP 门
 
-``loommux.door.mcp``：宿主只会说 MCP 的 Agent 经它管自己的 kernel。工具与拒绝的原话见 :doc:`spec` 的“MCP 门”。
+``loommux.door.mcp``：宿主只会说 MCP 的 Agent 经它管自己的 kernel。工具与拒绝的原话见 :ref:`loommux 规格::MCP 门`。
 
 .. autoclass:: loommux.door.mcp.door.McpDoor
    :members: app, serving

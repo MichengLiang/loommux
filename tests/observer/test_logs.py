@@ -1,4 +1,7 @@
-"""观察者写下的日志：每次 ``cell``、``look``、``wait`` 一行，带着闹钟与结局；被拒的说为什么（:doc:`/explanation/logs`）。"""
+"""观察者写下的日志：每次 ``cell``、``look``、``wait`` 一行，带着闹钟与结局；被拒的说为什么。
+
+见 :ref:`日志：发生过什么，写给看守的人与复盘的人`。
+"""
 
 import logging
 from typing import Any

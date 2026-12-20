@@ -6,7 +6,7 @@
 
 证明的规格：:ref:`MCP 门 <loommux 规格::MCP 门>`（``loommux serve`` 总带着它）。
 
-守护进程的终端与日志文件也归这里：没有调用方的崩溃写成 ``crash``，依赖库的话与 loommux 的事件同一个格式、只出一遍（:doc:`/explanation/logs`）。
+守护进程的终端与日志文件也归这里：没有调用方的崩溃写成 ``crash``，依赖库的话与 loommux 的事件同一个格式、只出一遍（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
 """
 
 import asyncio
@@ -336,7 +336,7 @@ async def test_the_log_level_setting_sets_where_the_terminal_starts(tmp_path: Pa
 
 @pytest.mark.integration
 async def test_the_file_keeps_info_as_json_lines_while_the_terminal_says_less(tmp_path: Path) -> None:
-    # 文件出口从 INFO 记起，与终端的级别无关：复盘要的里程碑在这一层（:doc:`/explanation/config` 的“日志落盘”）。
+    # 文件出口从 INFO 记起，与终端的级别无关：复盘要的里程碑在这一层（:ref:`日志落盘`）。
     home = config_dir(tmp_path, log_level="warning", log_dir="logs")
     command = [sys.executable, "-m", "loommux", "serve", "--config", str(home), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
@@ -363,7 +363,7 @@ async def test_the_file_keeps_info_as_json_lines_while_the_terminal_says_less(tm
 @pytest.mark.integration
 async def test_the_mcp_library_does_not_fill_the_log(tmp_path: Path) -> None:
     # MCP 库每次调用一行 INFO，正常关会话还以 ERROR 报一段 ClosedResourceError（mcp 1.30.0，python-sdk#3833）：会话与调用
-    # loommux 自己记了，库的这些不进出口（:doc:`/explanation/logs` 的“两种进程，汇成一条流”）。
+    # loommux 自己记了，库的这些不进出口（:ref:`两种进程，汇成一条流`）。
     command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
     async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as server:
         assert server.stdout is not None and server.stderr is not None

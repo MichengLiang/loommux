@@ -1,7 +1,7 @@
 """发出去的 wheel 带着运行时副本：构建真正的 wheel 时，``vendor/`` 下的每个包放成 wheel 里顶层的同名包。
 
 可编辑安装不带：工作台的共享环境里放了副本，就盖住活的上游。hatchling 构建可编辑安装时交来的 ``version`` 是 ``editable``，
-构建真正的 wheel（直接从源码树，或从源码包重建）时是 ``standard``（loommux#030 的实测）。见 :doc:`/explanation/distribution`。
+构建真正的 wheel（直接从源码树，或从源码包重建）时是 ``standard``（loommux#030 的实测）。见 :ref:`发出去的 wheel：运行时副本随它带走`。
 """
 
 from __future__ import annotations

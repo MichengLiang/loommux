@@ -29,7 +29,7 @@ Linux 原文没碰到：``platforms/linux/keeper.py`` 的 ``usage()`` 自己接�
 uss 那条路怎样抛（读码，psutil 7.2.2 的 ``psutil/arch/osx/proc.c`` 的 ``psutil_proc_memory_uss``）：先 ``task_for_pid``，再逐段
 ``mach_vm_region``，返回值既不是 ``KERN_SUCCESS`` 也不是 ``KERN_INVALID_ADDRESS`` 时抛 ``RuntimeError``；``_psosx.py`` 的 ``wrap_exceptions``
 只把 ``ProcessLookupError``、``PermissionError`` 换成 ``NoSuchProcess``、``AccessDenied``。成员 exec（旧的 task 端口作废）或退出途中就是
-这种情形：CPU 那一条测试里，读的时候“kernel”刚拉起子进程。看板内存最后留在 rss（:doc:`/explanation/platforms` 的“考虑过、因何不取”）。
+这种情形：CPU 那一条测试里，读的时候“kernel”刚拉起子进程。看板内存最后留在 rss（:ref:`平台：两个方向，各有原文与译本::考虑过、因何不取`）。
 
 ## 修复要守住的
 

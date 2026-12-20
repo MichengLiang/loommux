@@ -1,4 +1,4 @@
-"""拒收的话：守卫说的原话认得回它的代码，日志照代码记（:doc:`/explanation/logs`）。"""
+"""拒收的话：守卫说的原话认得回它的代码，日志照代码记（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。"""
 
 from loommux.contract import refusals
 

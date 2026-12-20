@@ -5,9 +5,9 @@
 
 ## 先读什么
 
-先读 :doc:`/explanation/design`（为什么是这个形状）与 :doc:`/explanation/architecture`（每一行代码住在哪个包、包之间谁能认识谁），
-再查 :doc:`/reference/spec`（每个对象、命令与消息的准确含义）。``docs/map.rst`` 是每个文件一段的地图，从源码算出：
-职责、导出的名字、依赖的两头与读代码读不出的约束；:doc:`/reference/api` 从 docstring 取出全部公开对象。
+先读 :ref:`loommux 的设计：为什么是这个形状`（为什么是这个形状）与 :ref:`代码住在哪里：按进程分包，合同守着方向`（每一行代码住在哪个包、包之间谁能认识谁），
+再查 :ref:`loommux 规格`（每个对象、命令与消息的准确含义）。``docs/map.rst`` 是每个文件一段的地图，从源码算出：
+职责、导出的名字、依赖的两头与读代码读不出的约束；:ref:`API 参考` 从 docstring 取出全部公开对象。
 
 设计文档按话题分篇：``design.rst`` 是总纲（服务于谁、摩擦、全局的约束、各归其位），它的“推出的形状”末尾按读的顺序列出
 各篇。一个话题的理由都在它那一篇里，依次是约束、推出的形状、边界、考虑过、因何不取与借了谁的认识。改一个话题之前读完那一篇；
@@ -43,35 +43,35 @@
        :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`
    * - 每个 kernel 生来就有的写法与名字：heredoc；想再加一样，先看准入的三条
      - ``in_kernel/prelude/``，一样一个模块；登记在 ``keeper/process.py`` 的清单
-     - :doc:`/explanation/prelude`
+     - :ref:`生来就有的能力：prelude`
    * - 命令行
      - ``cli.py``、``help.json``、``oneshot.json``
      - :ref:`命令行：每一样公共能力一条命令`
    * - 向操作系统要的几样：操作系统的设施（等进程退出、信号、工作目录、kernel 里拉起时的环境与唤醒）与每一生的边界（拉起、收掉、读数、守夜人），
        各自的原文与译本；没有 systemd 用户实例的机器
-     - ``platforms/``；在这个文件夹里干活先读它自己的 :doc:`src/loommux/platforms/CONTRIBUTING`
-     - :doc:`/explanation/platforms`
+     - ``platforms/``；在这个文件夹里干活先读它自己的 :ref:`在 platforms 里干活`
+     - :ref:`平台：两个方向，各有原文与译本`
    * - 说给用的人的话：整套工具的摘要、每个操作的用法、各门追加的那几句
      - ``__init__.py`` 与 ``cell``、``look``、``wait`` 的 docstring，``cli.py`` 与 ``door/mcp/tools.py`` 的追加段
-     - :doc:`/explanation/guidance`
+     - :ref:`说明：一份正文，各扇门各自读`
    * - 日志：记录的形状、事件目录、两种进程的配置、读 kernel 的管道
      - ``contract/logs.py``、``serving.py``、``in_kernel`` 的开机扩展、``keeper`` 里读管道的那一处；事件写在各自发生的地方
-     - :doc:`/explanation/logs`
+     - :ref:`日志：发生过什么，写给看守的人与复盘的人`
    * - 配置目录：往上找 ``.loommux/``、``config.py`` 的设置、``startup/``、``init``、日志的文件出口
      - ``contract/config.py``（设置的声明只在 ``Settings`` 的字段上一处）、``serving.py``、``cli.py`` 读地址的那一处
-     - :doc:`/explanation/config`
+     - :ref:`配置：往上找最近的 .loommux/`
    * - 守护进程的入口
      - ``serving.py``
      - :ref:`守护者是一个宿主持有的应用`
    * - 发出去的 wheel：运行时副本与账本、构建钩子、第三方依赖的声明
      - ``vendor/``、``scripts/vendor.py``、``hatch_build.py``、``pyproject.toml`` 的 ``dependencies``
-     - :doc:`/explanation/distribution`
+     - :ref:`发出去的 wheel：运行时副本随它带走`
    * - 发布：版本、更新记录、建测发的流水线
      - ``pyproject.toml`` 的 ``version``、``CHANGELOG.md``、``.github/workflows/ci.yml``
      - :ref:`发布`
    * - 测试
      - ``tests/``
-     - 写一条新的：:doc:`maintenance/write-a-test`；为什么这样分、这样判：:doc:`/explanation/testing`
+     - 写一条新的：:ref:`write-a-test::写一条测试`；为什么这样分、这样判：:ref:`loommux 的测试：分几层、怎样判、什么时候跑什么`
 
 代码路径以 ``src/loommux/`` 为基准。新写的代码落在哪个包，问它在哪个进程里跑；几处都照它说话的，进 ``contract``。
 
@@ -109,10 +109,10 @@
    just serve     # 先构建页面，再起守护进程：读项目自己的 .loommux/（听 8812），http://127.0.0.1:8812/ 是页面，/inspector 是检查器
    just warm-cache  # 门禁里的冒烟离线建 wheel、离线装锁定的版本；uv 缓存缺了它们时补齐（要联网）
 
-要加一条测试，照 :doc:`maintenance/write-a-test` 的五步：放哪里、用哪个夹具、估多久、怎样知道它管用，红了怎么办。测试为什么这样分层、分目录、怎样
-判、什么时候跑什么，见 :doc:`/explanation/testing`。门禁专用的 pytest 参数（并行与覆盖率）
+要加一条测试，照 :ref:`write-a-test::写一条测试` 的五步：放哪里、用哪个夹具、估多久、怎样知道它管用，红了怎么办。测试为什么这样分层、分目录、怎样
+判、什么时候跑什么，见 :ref:`loommux 的测试：分几层、怎样判、什么时候跑什么`。门禁专用的 pytest 参数（并行与覆盖率）
 写在 ``pyproject.toml`` 的 ``[tool.docparts] pytest``，平时的 pytest 不背它们。包之间的方向由 ``pyproject.toml`` 的
-``[tool.importlinter]`` 写成合同，一条测试跑 ``lint-imports``，所以它在门禁里（:doc:`/explanation/architecture` 的“由什么守着”）。
+``[tool.importlinter]`` 写成合同，一条测试跑 ``lint-imports``，所以它在门禁里（:ref:`由什么守着`）。
 
 ## 写法
 
@@ -121,12 +121,12 @@
 
 引用一律写成 reST，检查认得它、quire 的图上连得上它：
 
-* 一节写 ``:ref:``，写它的标题全文；标题重名、检查报歧义时，照诊断往上补一级，用 ``::`` 隔开，中间的层不跳过。
-* 一篇写 ``:doc:``；一个 Python 对象写 py 角色（``:func:``、``:class:``、``:meth:``……），名字写全名或所在模块里的短名。
+* 一节写 ``:ref:``，写它的标题全文，一篇写它的一级标题；标题重名、检查报歧义时，照诊断往上补一级，用 ``::`` 隔开，中间的层不跳过。
+* 一个 Python 对象写 py 角色（``:func:``、``:class:``、``:meth:``……），名字写全名或所在模块里的短名。
 * 一份问题记录写 ``名字#编号``：``loommux#004``、``Hypermorph#112``；上游的讨论串写完整链接（工作台的订阅凭它找到引用处）。
 
-不写“design.rst 的‘在场’”这种自由文字：它不受检，标题一改就悄悄断了，图上也看不见它。写成 reST，门禁就查它：文档里的 ``:ref:`` 与
-``:doc:`` 由文章检查查，docstring 与注释里的也是，都在 quire 的图上查，要恰好对上一处。
+不写“design.rst 的‘在场’”这种自由文字：它不受检，标题一改就悄悄断了，图上也看不见它。写成 reST，门禁就查它：文档里的 ``:ref:``
+由文章检查查，docstring 与注释里的也是，都在 quire 的图上查，要恰好对上一处。
 
 页面工程的 TypeScript 不在图上，只能写文字：注释指向文档时写路径加标题，``docs/explanation/recycling.rst 的“最后操作与回收”``
 （标题写全文，或冒号前的那一段），``scripts/page_comments.py`` 核对文件在、标题对得上，``just check`` 每次都跑它；改了标题想当场知道，单独跑
@@ -134,9 +134,9 @@
 ``components/live/`` 是从 Hypermorph 的 registry 拷来的，那里的路径指 Hypermorph 的文档，不在此列。终端的帮助取自 docstring，
 原样印出，reST 本来就是给人读的标记，角色与字面量照样读得懂：对象命令（``oneshot.json``）照 Hypermorph 的“说明有结构：切一次，
 原样交出”取用，参数投成了选项，字段切走；``cell``、``look``、``wait`` 与程序的帮助（``help.json``）是 docstring 整段，字段在内，
-交进去的格子在 IPython 里，Python 的写法在格子里照样用（:doc:`/explanation/guidance`）。
+交进去的格子在 IPython 里，Python 的写法在格子里照样用（:ref:`说明：一份正文，各扇门各自读`）。
 
-公开对象（拼进 ``docs/reading.txt`` 与 :doc:`/reference/api` 的那些）的 docstring 说给用的人：用的人要知道的那一点直接写出来，不写指向
+公开对象（拼进 ``docs/reading.txt`` 与 :ref:`API 参考` 的那些）的 docstring 说给用的人：用的人要知道的那一点直接写出来，不写指向
 设计文档的引用。阅读文档上它是一个打不开的名字，拼装会拒绝它。为什么这样设计，写在实现它的那个模块的 docstring 里，或者私有函数
 的 docstring 里，维护者读源码时在那里看到，图上也连得上。
 
@@ -145,9 +145,9 @@
 写法写：行内的 ``# constraint:``（改了那一行就要重新签收），对象级的 ``:constraint:`` 配一行指向能反驳它的测试
 ``:constraint-test:``；它们出现在地图上那个文件的约束一栏里。
 
-日志照 :doc:`/explanation/logs` 写：先在 ``contract/logs.py`` 的事件目录里登记事件（名、级别、一句话、字段），再在事情发生的地方
+日志照 :ref:`日志：发生过什么，写给看守的人与复盘的人` 写：先在 ``contract/logs.py`` 的事件目录里登记事件（名、级别、一句话、字段），再在事情发生的地方
 ``logs.event(…)``，测试用 ``caplog`` 核对。不记格子的源码与输出（它们在这一生的历史里）；记录按 kernel、拉起、票号与门组织，
-不按调用方（业务里的单位是 kernel；连接的署名是留着的关联位，见 :doc:`/explanation/logs` 的“记下调用方”）。
+不按调用方（业务里的单位是 kernel；连接的署名是留着的关联位，见 :ref:`日志：发生过什么，写给看守的人与复盘的人` 的“记下调用方”）。
 笼统的 ``except Exception`` 要么交回调用方，要么写日志，不悄悄吞掉。
 
 ## 工具链的说明书
@@ -294,7 +294,7 @@ spec 的每一节是一份承诺，每一份都有测试指着它，或指着它
 一个工作包完成时确认：
 
 * 源码与说明独立解释得了行为与依据；引用都写成 reST，公开对象的 docstring 只说给用的人。
-* 回归覆盖触发条件；新写或改过的测试，结论只取决于被测的树（:doc:`/explanation/testing`）。
+* 回归覆盖触发条件；新写或改过的测试，结论只取决于被测的树（:ref:`loommux 的测试：分几层、怎样判、什么时候跑什么`）。
 * 设计文档与代码一致；补上的差距已从差距报告里删掉。
 * 改过的生成物（命令行的、页面的类型与类的描述，``just generated``）、阅读文档（``just reading``）与地图（``just map``）已经重写。
 * 进程、连接与临时服务都收了，``tmp/`` 里自己建的东西已删。
@@ -328,7 +328,7 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
 ``e2e/`` 的用例拿到 ``keeper``，在 Hypermorph 的假后端里扮守护者：``keeper.kernel('描述')`` 开一台，``.run(源码, 输出)`` 交一格并跑完，
 ``.begin``、``.write``、``.end`` 让它停在半路；页面要的、用例没有给的，用例结束时红。``e2e-daemon/`` 的用例拿到 ``daemon``，每条起自己的一个，
 停得了也重启得了。两边都接着拷来的 ``e2e/browser-test.ts``：每条结束时核对页面上没有程序错误、没有向自己的服务以外发请求。为什么这样分，
-见 :doc:`/explanation/testing` 的“页面的测试：给定状态的，与接守护者的”；门禁的通过怎样记、Vite+ 的任务缓存在这里为什么不开，见那一篇的
+见 :ref:`页面的测试：给定状态的，与接守护者的`；门禁的通过怎样记、Vite+ 的任务缓存在这里为什么不开，见那一篇的
 “通过各记各的”。
 
 改页面时用上了 Hypermorph 的 JavaScript 里新添的东西，同一个提交里把副本也跟上（``python scripts/vendor.py sync``）：CI 建页面时链接指着
@@ -348,7 +348,7 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
 
 ## 运行时副本
 
-发出去的 wheel 带着 Hypermorph、docparts 的两个模块、圈点与 shellwork 的副本（``vendor/``，:doc:`/explanation/distribution`）；工作台里用的是活的上游
+发出去的 wheel 带着 Hypermorph、docparts 的两个模块、圈点与 shellwork 的副本（``vendor/``，:ref:`发出去的 wheel：运行时副本随它带走`）；工作台里用的是活的上游
 （依赖组 ``workbench``），副本只由构建钩子 ``hatch_build.py`` 放进真正的 wheel。来源、提交、每个文件的哈希与副本要的第三方依赖记在
 ``vendor/vendored.json``：
 
@@ -387,7 +387,7 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
 loommux 是 workbench uv 工作区的成员，用共享的环境；依赖变了，在 workbench 根 ``uv sync --all-packages``。kernel 用
 守护者的解释器启动（它要有 ``os.pidfd_open``），默认经 ``systemd-run --user --scope``，要 systemd 用户实例在运行（cgroup v2）；没有用户实例的 Linux
 在 ``.loommux/config.py`` 里写 ``boundary = "process_tree"``。主场景是 Linux（WSL2）；macOS 有译本，Windows 留了口，碰操作系统的代码住在 ``platforms/``
-（:doc:`/explanation/platforms`，文件夹自己的做法在 :doc:`src/loommux/platforms/CONTRIBUTING`）。
+（:ref:`平台：两个方向，各有原文与译本`，文件夹自己的做法在 :ref:`在 platforms 里干活`）。
 macOS 的译本自己的测试在 macOS 上、装着 loommux、pytest 与 pytest-timeout 的环境里点名跑：``pytest tests/platforms/macos``。
 CI（``.github/workflows/ci.yml``）在 GitHub 托管的 macOS 26 机器上，每次推到 main 与每个拉取请求都这样跑一遍：从仓库建页面（链接指向
 副本里的 ``vendor/hypermorph/javascript``）与分发物，装进全新的环境，核对副本与账本，再跑；推 ``v<版本>`` 标签时接着发布（:ref:`发布`）。

@@ -42,7 +42,7 @@ edit_file 为回溯这一半写了补救：``.aktant/edit_ipython/edit_ipython/_
 
 ## 原因
 
-heredoc 两步换掉正文（:doc:`/explanation/prelude` 的“heredoc”）：输入转换把 ``<<NOTE`` 换成 ``__NOTE_1__``、正文留成注释，
+heredoc 两步换掉正文（:ref:`生来就有的能力：prelude` 的“heredoc”）：输入转换把 ``<<NOTE`` 换成 ``__NOTE_1__``、正文留成注释，
 AST 变换（``Fill``）再把这个名字换成常量。``In``、``_ih`` 是 ``history_manager.input_hist_parsed``，存的是第一步以后的源码；
 名字只在第二步才有值，命名空间里没有它，所以单独执行 ``In[n]`` 找不到（实测）。回溯印转换以后的源码是 IPython 的行为，
 prelude 的约束表记着，第二步正是为了让回溯里那一行短（读码与 prelude 的约束表）。
