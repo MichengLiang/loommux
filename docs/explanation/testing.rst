@@ -61,7 +61,7 @@
      - :ref:`守护者一篇的约束 <守护者与它的对象：托管、此刻、读者与监督::约束>`
      - 测试只跑 asyncio 一种后端
    * - 门禁的每一份检查按输入的指纹记下“通过”，同一个指纹不再重跑
-     - docparts 的 ``architecture.rst`` “每条车道的通过各记各的”
+     - docparts 的 ``pipeline.rst`` “每条车道的通过各记各的”
      - 同一棵树每次给出同一个结论；判据不取决于机器快慢、别的测试做过什么
    * - docparts 的测试车道固定执行 ``pytest tests --basetemp=tmp/pytest``，工具的配置由项目自己的 ``pyproject.toml`` 决定
      - docparts ``build.py`` 的车道；它的 ``build-and-check.rst``
