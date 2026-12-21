@@ -1,4 +1,4 @@
-"""运行时副本：把 Hypermorph、docparts 的两个模块、圈点与 shellwork 同步进 ``vendor/``，或核对它们与账本一致。
+"""运行时副本：把 Hypermorph、书帖的 reST 读者、圈点与 shellwork 同步进 ``vendor/``，或核对它们与账本一致。
 
 这几样都没有发布，发出去的 wheel 带着它们的副本（:ref:`发出去的 wheel：运行时副本随它带走`）。副本从各自仓库的一个提交取，
 不读工作区：账本 ``vendor/vendored.json`` 记着每个来源的仓库、提交、取哪些（``take``）与明写不取的（``leave``），每个文件的哈希，
@@ -7,7 +7,7 @@
 在项目根运行::
 
     python scripts/vendor.py sync                       # 每个来源各跟到自己仓库的 HEAD，重写 vendor/ 与账本
-    python scripts/vendor.py sync --commit docparts=…   # 某个来源跟到指定的提交
+    python scripts/vendor.py sync --commit quire=…      # 某个来源跟到指定的提交
     python scripts/vendor.py check                      # 离线：vendor/ 与账本逐一相符，副本之间的导入都落在副本里
     python scripts/vendor.py verify                     # 从账本记下的提交重新推出副本，与 vendor/ 比（要上游的仓库）
 
@@ -253,7 +253,7 @@ def _resolves(vendor: Path, module: str, name: str | None, modules: set[str], de
 def unresolved(vendor: Path, sources: Mapping[str, Any]) -> list[str]:
     """副本之间的导入：导入的是哪个来源的模块，那个模块就要在副本里。
 
-    只带了一部分的来源（docparts 只有两个模块）最容易漏：上游哪天多导入了一个模块，工作台里照样能用（那里是完整的包），离开工作台就是
+    只带了一部分的来源（quire 只带读者那一个模块）最容易漏：上游哪天多导入了一个模块，工作台里照样能用（那里是完整的包），离开工作台就是
     ``ModuleNotFoundError``。第三方的导入不在这里查：可选的 extras 本来就只在装了它们时才导入。
 
     存根（``.pyi``）登记的、账本明写不取的子模块不算缺：lazy-loader 的存根只是登记，有人访问那个属性时才导入（Hypermorph 的存根登记着

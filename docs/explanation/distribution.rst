@@ -1,6 +1,6 @@
 # 发出去的 wheel：运行时副本随它带走
 
-loommux 建在 Hypermorph 上，Hypermorph 用 docparts 的方言读者切说明，方言读者建在圈点上：这三样都没有发布。loommux 的说明处处点名的
+loommux 建在 Hypermorph 上，Hypermorph 用书帖（quire）的方言读者切说明，方言读者建在圈点上：这三样都没有发布。loommux 的说明处处点名的
 shellwork（管外部命令的作业，:ref:`loommux 的设计：为什么是这个形状` 的“围着它的一圈工具”）也没有发布。工作台里它们是 uv 工作区的成员，离开工作台，照 loommux 的
 声明装出来的不是它们。这一篇说发出去的 wheel 怎样带着它们：副本是什么、住在哪里、从哪里来、怎样核对，以及它们怎样只进发出去的 wheel，
 工作台里照旧用活的上游。
@@ -24,18 +24,18 @@ shellwork（管外部命令的作业，:ref:`loommux 的设计：为什么是这
    * - 事实
      - 对设计的约束
    * - 小亮定下的（2026-12-10）：不等 Hypermorph 开源，打一份副本随 loommux 带走；只带运行时要的，开发工具不打包；副本进公开仓库可以，
-       以后 PyPI 上的 wheel 也带着。发 0.5.0 时定下许可证：整个仓库与 wheel 用 Apache-2.0（与 0.1–0.4 相同），副本（Hypermorph、docparts
-       的三个模块、圈点）随 loommux 以 Apache-2.0 分发；上游自己的仓库没有写许可证
+       以后 PyPI 上的 wheel 也带着。发 0.5.0 时定下许可证：整个仓库与 wheel 用 Apache-2.0（与 0.1–0.4 相同），副本（Hypermorph、方言的读者、
+       圈点）随 loommux 以 Apache-2.0 分发；上游自己的仓库没有写许可证
      - 副本是 loommux 仓库的一部分，只含运行时的闭包，与 loommux 同一个许可证（``LICENSE``、pyproject 的 ``license``）
-   * - 运行时的闭包按实际导入算（读码）：loommux 只导入 ``hypermorph``；Hypermorph 切说明时才导入 ``docparts.notation``，它只用
-       ``docparts.addresses`` 与圈点；圈点不依赖别的包。docparts 其余部分、quire 与它们带来的依赖都是开发工具。Hypermorph 包里的
+   * - 运行时的闭包按实际导入算（读码）：loommux 只导入 ``hypermorph``；Hypermorph 切说明时才导入书帖的 ``quire.rest.notation``，它只导入
+       圈点（书帖《方言的读者自成一个模块》）；圈点不依赖别的包。quire 其余部分、docparts 与它们带来的依赖都是开发工具。Hypermorph 包里的
        ``examples`` 是它的演示与教程，示例以外的代码不导入它们（读码：提到它的只有一处注释与一处 docstring）
-     - 副本是三样，各按运行时取子集：hypermorph（不含示例）、docparts 的 ``__init__``、``notation`` 与 ``addresses``、圈点
+     - 副本是三样，各按运行时取子集：hypermorph（不含示例）、quire 的读者（``quire/__init__.py``、``quire/rest/__init__.py`` 与 ``quire/rest/notation.py``）、圈点
    * - Hypermorph 运行时从包目录送出构建好的页面（检查器、``/protocol`` 的状态脚本）；源码与 Node 依赖只在构建时用。它的交付件从提交导出、
        页面已经构建好，同一个提交打出逐字节相同的 wheel（实测：从同一个提交重打，哈希相同）
      - hypermorph 的副本取自交付件的 wheel，不取源码：wheel 里该装什么，由 Hypermorph 自己的打包配置定一次
    * - Hypermorph 运行时不读自己的分发元数据（读码：没有 ``importlib.metadata``）；PyPI 上有一个无关的同名包 ``hypermorph``
-     - 副本不带 dist-info，发出去的 wheel 的元数据里不写 hypermorph、docparts、圈点与 shellwork
+     - 副本不带 dist-info，发出去的 wheel 的元数据里不写 hypermorph、quire、圈点与 shellwork
    * - 小亮定下的（2026-12-15）：shellwork 随 loommux 一起发，许可证同其余副本，随 loommux 以 Apache-2.0 分发。loommux 自己不导入它
        （读码）；它的说明照 shellwork 本来的写法举例（:ref:`说明：一份正文，各扇门各自读`），在工作台之外装 loommux 的人却没有这个包。shellwork 只依赖标准库，
        ``tools`` 这组 extras（jq、pytest-reportlog）只在查报告、读 pytest 的报告时用（shellwork 的 D-031）
@@ -65,7 +65,7 @@ shellwork（管外部命令的作业，:ref:`loommux 的设计：为什么是这
 
 ### 副本住在 vendor/，从提交取
 
-``vendor/hypermorph``、``vendor/docparts``、``vendor/quandian`` 与 ``vendor/shellwork`` 在项目根，不在 ``src`` 下：可编辑安装、类型检查
+``vendor/hypermorph``、``vendor/quire``、``vendor/quandian`` 与 ``vendor/shellwork`` 在项目根，不在 ``src`` 下：可编辑安装、类型检查
 与测试的导入都看不见它们。
 
 .. list-table::
@@ -81,9 +81,10 @@ shellwork（管外部命令的作业，:ref:`loommux 的设计：为什么是这
        教程，运行时不导入。检查器的页面是运行时送出的，照带；``javascript/`` 也带，loommux 的页面工程经 ``web/hypermorph`` 链接读其中的
        ``@hypermorph/view`` 与 ``@hypermorph/state``（:ref:`页面工程`），CI 上建页面要用它。其余构建时才用的小件（``package.json``、锁文件、
        检查器页面的源码等，合计不到 1.5 MB）不另开例外
-   * - docparts
-     - docparts 的仓库
-     - ``src/docparts/`` 的 ``__init__.py``、``notation.py`` 与 ``addresses.py``
+   * - quire
+     - quire 的仓库
+     - 方言的读者：``src/quire/__init__.py``、``src/quire/rest/__init__.py`` 与 ``src/quire/rest/notation.py``。这两个 ``__init__`` 只有说明，
+       不导入别的，读者只导入圈点
    * - quandian
      - workbench 根仓库
      - ``playground/quandian/src/quandian/`` 整个包：src 布局、只有 ``.py``，与它的 wheel 是同一份
@@ -100,7 +101,7 @@ shellwork（管外部命令的作业，:ref:`loommux 的设计：为什么是这
 一项，写来自哪里与 sha256。不取什么、为什么，理由写在这一篇（上一节的表），账本只记取舍。
 
 ``requires`` 从交付件的元数据取：loommux 依赖 hypermorph 的那一条用了哪几组 extras，就取这几组与基础的依赖，去掉同样随 wheel 带走的
-docparts，照原文记。带着 extras 以外条件（平台、Python 版本）的依赖，同步停下请人来定：那种条件要原样留给装 wheel 的机器判断。
+quire，照原文记。带着 extras 以外条件（平台、Python 版本）的依赖，同步停下请人来定：那种条件要原样留给装 wheel 的机器判断。
 
 ``scripts/vendor.py`` 管账本，三个命令：
 
@@ -117,7 +118,7 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 * 账本里的每个副本都在，逐字节相同；``vendor/`` 下没有账本以外的文件。前端的账本只查列出的文件，因为那里的目录里混着本地写的文件；
   ``vendor/`` 里只有副本。
 * 副本之间的导入落在副本里：导入的是哪个来源的模块，那个模块就在副本里；``from x import y`` 的 y 不是子模块，就该是 x 顶层绑定的名字。
-  只带了一部分的 docparts 最容易漏：上游多导入一个模块，工作台里照样能用，离开工作台才 ``ModuleNotFoundError``。第三方的导入不查，
+  只带了一部分的 quire 最容易漏：上游多导入一个模块，工作台里照样能用，离开工作台才 ``ModuleNotFoundError``。第三方的导入不查，
   可选的 extras 本来就只在装了它们时才导入。存根（``.pyi``）登记的、账本明写不取的子模块不算缺：Hypermorph 的存根以 lazy-loader 登记
   ``examples``，有人访问 ``hypermorph.examples`` 时才导入；``.py`` 里导入不取的那几处照报，那是运行时真会走到的。
 
@@ -132,7 +133,7 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 构建后端是 hatchling（``pyproject.toml`` 的 ``[build-system]`` 上面写着为什么不是工作区成员常用的 uv_build）。``hatch_build.py`` 的钩子在
 构建真正的 wheel（hatchling 交来的 ``version`` 是 ``standard``）时，把 ``vendor/`` 下的每个目录放成 wheel 里顶层的同名包；账本是文件，
 不进 wheel。可编辑安装交来的是 ``editable``，钩子什么都不做：共享环境里的 loommux 是指向 ``src`` 的一个 ``.pth``，``hypermorph``、
-``docparts``、``quandian`` 与 ``shellwork`` 仍从工作区成员来。源码包以 ``only-include`` 列出 ``src``、``tests``、``docs``、``scripts``、
+``quire``、``quandian`` 与 ``shellwork`` 仍从工作区成员来。源码包以 ``only-include`` 列出 ``src``、``tests``、``docs``、``scripts``、
 ``vendor``、``hatch_build.py`` 与 ``README.md``，从它重建的 wheel 照样带着副本；构建好的页面被 ``.gitignore`` 忽略，写成 ``artifacts``。
 换后端前后，wheel 与源码包里 loommux 自己的文件逐个相同（2026-12-10 对照，只少了 uv_build 写的 ``pyproject.toml.orig`` 与它误收的一份
 ``.pytest_cache``）。
@@ -144,17 +145,17 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 守着这一节的，前两条在 ``tests/repository/test_dependencies.py``，冒烟在 ``tests/journeys/test_wheel.py``：
 
 * 元数据里不写副本的名字；副本要的每一条都声明了，extras 不少，约束原样在声明里（声明可以更紧，不能更宽）。
-* 工作台里的 ``hypermorph``、``docparts``、``quandian`` 与 ``shellwork`` 都不从 site-packages 来：钩子漏进可编辑安装时，这里报出来。
+* 工作台里的 ``hypermorph``、``quire``、``quandian`` 与 ``shellwork`` 都不从 site-packages 来：钩子漏进可编辑安装时，这里报出来。
 * 冒烟（端到端，约 7 s）：离线建 wheel，``uv venv`` 一个全新的环境，离线装进 wheel 与锁里的第三方依赖（约束由
   ``scripts/warm_cache.py`` 从 ``uv.lock`` 导出，不含工作区成员），不把工作区成员的源码交给解析器；在那里切一段说明，走到副本里的
-  ``docparts.notation`` 与圈点，用副本里的 shellwork 起一条命令；再起守护进程，kernel 照 README 的开机文件装上 shellwork，交一格。
+  ``quire.rest.notation`` 与圈点，用副本里的 shellwork 起一条命令；再起守护进程，kernel 照 README 的开机文件装上 shellwork，交一格。
   uv 缓存缺了构建后端或锁定的版本时，它说出补法：``just warm-cache``（要联网，不进门禁）。关掉钩子重跑，它在 ``import hypermorph`` 上失败。
 
 
 ## 边界
 
-* 同一个环境里另装 PyPI 上那个无关的 ``hypermorph``，或以后发布的 docparts，与副本写同样的顶层包，互相覆盖。PyPI 上眼下没有叫
-  ``shellwork``、``docparts``、``quandian`` 的包（2026-12-15 查过）。
+* 同一个环境里另装 PyPI 上那个无关的 ``hypermorph``，或以后发布的 quire，与副本写同样的顶层包，互相覆盖。PyPI 上眼下没有叫
+  ``shellwork``、``quandian`` 的包（2026-12-15 查过）；``quire`` 没有查过。
 * wheel 带着 shellwork，kernel 开机却不导入它：开机装什么由那棵树的 ``.loommux/startup/`` 定（:ref:`生来就有的能力：prelude` 的准入）。说明里写的
   “开机就在”，要那里有一个开机文件写 ``import shellwork`` 与 ``%load_ext shellwork.ipython``，与 workbench 的 ``20-shellwork.ipy`` 一样。
   说明指着的教程 ``projects/shellwork/IPYTHON.md`` 是工作区里的路径，wheel 里不带，shellwork 的 docstring 照样在。
@@ -166,7 +167,7 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 
 ## 考虑过、因何不取
 
-**提交交付件的 wheel 文件本身，构建时再解开。**一个不透明的二进制，公开仓库里读不到副本，同步时的差异也看不见；docparts 与圈点没有
+**提交交付件的 wheel 文件本身，构建时再解开。**一个不透明的二进制，公开仓库里读不到副本，同步时的差异也看不见；quire 与圈点没有
 交付件，仍要拆成源码，副本就有了两种形态、两套核对。
 
 **构建时回工作台去取。**公开仓库与源码包都不自足，CI 建不了。
@@ -182,8 +183,8 @@ docparts，照原文记。带着 extras 以外条件（平台、Python 版本）
 页面工程，真的那一份被跳过（约束表的实测），``include`` 的规则还按 gitignore 的写法在任何深度匹配（``README.md`` 收进了缓存目录里的同名
 文件）；后者连构建好的页面（被忽略、写成 ``artifacts``）也不进。
 
-**hypermorph 整包照搬，示例也带。**小亮定的是只带运行时要的，开发工具不打包；示例是 Hypermorph 的演示与教程，运行时不导入，docparts
-只取三个模块就是同一条规矩：副本按运行时取子集。示例占整包的四分之三（三个示例各带一份 13.6 MB 的构建好的页面，文件名带哈希，每次
+**hypermorph 整包照搬，示例也带。**小亮定的是只带运行时要的，开发工具不打包；示例是 Hypermorph 的演示与教程，运行时不导入，quire
+只取读者的三个文件就是同一条规矩：副本按运行时取子集。示例占整包的四分之三（三个示例各带一份 13.6 MB 的构建好的页面，文件名带哈希，每次
 同步整批换掉，公开仓库的历史跟着长）。存根仍登记着 ``examples``，那是 lazy-loader 的惰性登记，不访问就不导入。
 
 **门禁里从提交重新推出、与账本比。**要上游的仓库，CI 与公开仓库里没有。

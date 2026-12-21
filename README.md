@@ -17,8 +17,8 @@ uv tool install loommux    # 命令行与守护进程
 pip install loommux        # 或装进你的 IPython 所在的环境：要在 IPython 里托管守护者时
 ```
 
-要 Python 3.13 以上。Hypermorph、docparts、圈点与 shellwork 没有发布：wheel 带着它们的副本（顶层的 `hypermorph`、`docparts`、
-`quandian` 与 `shellwork` 四个包），元数据里只写第三方依赖
+要 Python 3.13 以上。Hypermorph、书帖（quire）、圈点与 shellwork 没有发布：wheel 带着它们的副本（顶层的 `hypermorph`、`quire`（只有
+reST 方言的读者）、`quandian` 与 `shellwork` 四个包），元数据里只写第三方依赖
 （[distribution.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/distribution.rst)）。
 PyPI 上另有一个无关的 `hypermorph` 包，别与 loommux 装进同一个环境：两者写同一个顶层包。
 

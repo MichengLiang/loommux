@@ -348,14 +348,14 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
 
 ## 运行时副本
 
-发出去的 wheel 带着 Hypermorph、docparts 的两个模块、圈点与 shellwork 的副本（``vendor/``，:ref:`发出去的 wheel：运行时副本随它带走`）；工作台里用的是活的上游
+发出去的 wheel 带着 Hypermorph、书帖的 reST 读者、圈点与 shellwork 的副本（``vendor/``，:ref:`发出去的 wheel：运行时副本随它带走`）；工作台里用的是活的上游
 （依赖组 ``workbench``），副本只由构建钩子 ``hatch_build.py`` 放进真正的 wheel。来源、提交、每个文件的哈希与副本要的第三方依赖记在
 ``vendor/vendored.json``：
 
 .. code-block:: sh
 
    python scripts/vendor.py sync                       # 每个来源各跟到自己仓库的 HEAD，重写 vendor/ 与账本
-   python scripts/vendor.py sync --commit docparts=…   # 某个来源跟到指定的提交
+   python scripts/vendor.py sync --commit quire=…      # 某个来源跟到指定的提交
    python scripts/vendor.py check                      # 离线核对副本与账本一致、副本之间的导入落在副本里（门禁与 CI 里都跑）
    python scripts/vendor.py verify                     # 从账本的提交重新推出副本，与账本比（要上游的仓库）
 

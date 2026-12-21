@@ -37,21 +37,21 @@
         "typer>=0.29.3,<1"
       ]
     },
-    "docparts": {
-      "repository": "../../docparts",
+    "quire": {
+      "repository": "../../quire",
       "commit": "785457ba6de01ad8fed3ce19fb3728c194a0abfa",
       "take": [
         {
-          "from": "src/docparts/__init__.py",
-          "to": "docparts/__init__.py"
+          "from": "src/quire/__init__.py",
+          "to": "quire/__init__.py"
         },
         {
-          "from": "src/docparts/notation.py",
-          "to": "docparts/notation.py"
+          "from": "src/quire/rest/__init__.py",
+          "to": "quire/rest/__init__.py"
         },
         {
-          "from": "src/docparts/addresses.py",
-          "to": "docparts/addresses.py"
+          "from": "src/quire/rest/notation.py",
+          "to": "quire/rest/notation.py"
         }
       ]
     },

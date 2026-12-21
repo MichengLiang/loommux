@@ -32,7 +32,7 @@ classifiers = [
 ]
 # 所有生成项目与 workbench 根工作区保持同一个 Python 版本基线。
 requires-python = ">=3.13"
-# 只写第三方：发出去的 wheel 带着 Hypermorph、docparts 的两个模块、圈点与 shellwork 的副本（vendor/，docs/explanation/distribution.rst），
+# 只写第三方：发出去的 wheel 带着 Hypermorph、书帖的 reST 读者、圈点与 shellwork 的副本（vendor/，docs/explanation/distribution.rst），
 # 元数据里写了 hypermorph，工作台之外装进来的是 PyPI 上一个无关的同名包。副本要的（vendor/vendored.json 的 requires）每一条
 # 原样在这里，loommux 自己要得更紧的写在同一条里；tests/repository/test_dependencies.py 核对。工作台里的 hypermorph 在下面的依赖组。
 # Pytest、Ruff 和 BasedPyright 等通用开发工具由根工作区的 dependency group 统一提供。
