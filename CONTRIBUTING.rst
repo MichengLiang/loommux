@@ -161,8 +161,11 @@ loommux 站在几件工作区的工具上。各自的用法只在它们自己的
    * - 要做的事
      - 读
      - 工具
-   * - 跑门禁、重算地图、拼阅读文档、写文章与 docstring 的方言
+   * - 跑门禁，刷新地图与阅读文档
      - ``/home/t103o/workbench/projects/docparts/docs/reading.txt``
+     - docparts
+   * - 写文章、docstring 与阅读文档的配方
+     - ``/home/t103o/workbench/projects/docparts/docs/reading-writing.txt``
      - docparts
    * - 开一份问题记录，或给别的项目寄一份
      - ``/home/t103o/workbench/projects/docparts/docs/reading-issues.txt``

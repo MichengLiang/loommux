@@ -102,7 +102,7 @@ packages = ["src/loommux"]
 [tool.hatch.build.targets.wheel.hooks.custom]
 
 # 源码包带上 tests/、docs/ 与 scripts/（tests/cli/test_cli.py 用 scripts 里的脚本核对随包的两份生成物与源码一致）：复现文档少不得哪些文件，
-# 由 docparts 从项目树推（docparts.checks.expected_sources），docparts check 的 sdist 一步核对它们都在包里。副本与钩子也带上：从源码包
+# 由 docparts 从项目树推（docparts.gate.artifacts.expected_sources），docparts check 的 sdist 一步核对它们都在包里。副本与钩子也带上：从源码包
 # 重建的 wheel 照样带着副本。写 only-include，只从这几处往下走：hatchling 顺着符号链接走、每个目录只进一次，从项目根走，就先经
 # node_modules/.pnpm 里 pnpm 指回 src/loommux/web 的链接走到页面工程（那一路被 .gitignore 丢掉），真的 src/loommux/web 随之被跳过（实测）。
 [tool.hatch.build.targets.sdist]
