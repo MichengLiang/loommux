@@ -4,5 +4,5 @@ name = "loommux"
 # 只读 loommux 自己写的：vendor/ 里是上游的副本，它们的 docstring 指着上游自己的文档，进了图就是一串对不上的引用
 # （docs/explanation/distribution.rst）。raw/ 是小亮留下的原始资料，不入库。写不读的，不写读的：根上新添的东西照样进图，不会悄悄漏掉。
 exclude = ["vendor/**", "raw/**"]
-reread = ["docstring 里的 reST", "字符串里的标注"]
+reread = ["docstring 里的 reST", "字符串里的标注", "问题记录"]
 front_ends = ["python", "rest"]
