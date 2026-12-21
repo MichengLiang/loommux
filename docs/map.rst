@@ -1227,27 +1227,27 @@
    :F: macOS 的测试按记号认进程、有界地等：测试起的“kernel”派生以秒数为记号的进程，收没收掉看它们还在不在。
    :A: ``-``
    :R: → ``-``
-   :R: ← ``-``
+   :R: ← test_in_kernel.py, test_keeper.py, test_life.py
    :S: ``-``
 
 ``test_in_kernel.py`` [S]
    :F: macOS 上 kernel 一侧的译本与守夜人：在 macOS 上真跑。
    :A: ``-``
-   :R: → macos/warden.py
+   :R: → processes.py, macos/warden.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_keeper.py`` [S]
    :F: macOS 上守护者一侧：设施的译本与进程树的边界，在 macOS 上真跑。
    :A: ``-``
-   :R: → macos/keeper.py, process_tree/keeper.py
+   :R: → processes.py, macos/keeper.py, process_tree/keeper.py
    :R: ← ``-``
    :S: ``-``
 
 ``test_life.py`` [S]
    :F: 装好的 loommux 托管一生：拉起、交格子、工作目录、看板、中断只打前台、重启、回收，守护者停下或被杀时这一生随之收掉。
    :A: ``-``
-   :R: → ``-``
+   :R: → processes.py
    :R: ← ``-``
    :S: ``-``
 
