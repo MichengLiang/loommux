@@ -34,7 +34,7 @@ export default function App() {
 
   return (
     <SettingsProvider>
-      {/* 命令的署名：坐在这块屏幕前的是小亮（Hypermorph 的 ui-projection-caller；署名用来区分，不用来担保）。 */}
+      {/* 命令的署名：坐在这块屏幕前的是小亮（Hypermorph 的 ui-projection-caller）。 */}
       <WatchProvider caller="小亮">
         <AppShell
           brand={BRAND}
