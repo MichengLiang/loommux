@@ -154,8 +154,9 @@ quire，照原文记。带着 extras 以外条件（平台、Python 版本）的
 
 ## 边界
 
-* 同一个环境里另装 PyPI 上那个无关的 ``hypermorph``，或以后发布的 quire，与副本写同样的顶层包，互相覆盖。PyPI 上眼下没有叫
-  ``shellwork``、``quandian`` 的包（2026-12-15 查过）；``quire`` 没有查过。
+* 同一个环境里另装 PyPI 上无关的 ``hypermorph`` 或 ``quire``，与副本写同样的顶层包，互相覆盖。``quire`` 0.2.0 是一个归档网络小说的工具，
+  它的 wheel 里就是顶层的 ``quire``，装在后面会盖掉副本的 ``quire/__init__.py``（2026-12-21 查过）。PyPI 上眼下没有叫
+  ``shellwork``、``quandian`` 的包（同一天查过）。
 * wheel 带着 shellwork，kernel 开机却不导入它：开机装什么由那棵树的 ``.loommux/startup/`` 定（:ref:`生来就有的能力：prelude` 的准入）。说明里写的
   “开机就在”，要那里有一个开机文件写 ``import shellwork`` 与 ``%load_ext shellwork.ipython``，与 workbench 的 ``20-shellwork.ipy`` 一样。
   说明指着的教程 ``projects/shellwork/IPYTHON.md`` 是工作区里的路径，wheel 里不带，shellwork 的 docstring 照样在。
