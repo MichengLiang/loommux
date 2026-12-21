@@ -1,7 +1,7 @@
 """``python -m hypermorph.store <命令> 模块:名字``：Alembic 的日常命令，接上应用模块里的那一份存储说明。
 
 命令转给 :mod:`hypermorph.store.alembic` 的同名函数；库的路径、管哪几个类、迁移在哪里都从存储说明来，不另写
-``alembic.ini``（:ref:`跨版本：库活过程序的版本` 的“迁移目录与命令”）。``backup`` 在服务没开时拷出一份，转给
+``alembic.ini``（:ref:`迁移目录与命令`）。``backup`` 在服务没开时拷出一份，转给
 :func:`~hypermorph.store.database.backup_database`（:ref:`存储对象::拷走一份`）。预期的失败（比较出差异、库被攥着、
 迁移目录或备份目标已经存在、库文件不在、版本写错）写一句话到标准错误，以 1 退出。
 """

@@ -451,7 +451,7 @@ class Workbench(_Hosted[HostState]):
         进入阶段的应用不挡别的进入与服务。宿主关闭时，还没交出值的应用被取消进入，仍在运行的
         应用按交出值的反序先退出，此时 Runtime 与观察还开着。
 
-        宿主把 ``request_stop`` 交给应用：应用调用它，只结束它自己（见 :ref:`宿主持有应用` 的“有意退场”）。
+        宿主把 ``request_stop`` 交给应用：应用调用它，只结束它自己（见 :ref:`有意退场`）。
 
         :param application: 接收 Runtime 与 ``request_stop``、返回异步上下文管理器的可调用对象，例如
             ``contextlib.asynccontextmanager`` 装饰的函数或绑定了配置的 ``partial``。

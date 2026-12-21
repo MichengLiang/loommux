@@ -1,7 +1,7 @@
 """一份存储的说明：库放在哪里、管哪几个类与哪几张应用自己的表、迁移脚本在哪里。
 
 开门（:func:`~hypermorph.store.database.open_database`）与迁移（:mod:`hypermorph.store.alembic`）都认这一份，
-它只写一处，写在应用模块里（见 :ref:`跨版本：库活过程序的版本` 的“存储说明：只写一处”）。
+它只写一处，写在应用模块里（见 :ref:`存储说明：只写一处`）。
 """
 
 from __future__ import annotations

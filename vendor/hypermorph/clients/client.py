@@ -48,7 +48,7 @@ class PythonClient:
 
     内部任务组覆盖客户端上下文正文，由进入客户端的任务在退出时结束；
     ``aclose()`` 可以从其他任务请求共享收束。调用方式见
-    :doc:`/how-to/observe-state`。
+    :ref:`观察完整状态与原始帧`。
 
     客户端也是“谁在用”的那一方：``caller`` 是这条连接的署名，一个关联用的标签，人、程序、组件或一次运行都行。
     每条命令带着它，声明了 :class:`~hypermorph.objects.fields.Caller` 参数的命令据此记下是谁按的。

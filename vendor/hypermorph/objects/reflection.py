@@ -168,7 +168,7 @@ def _require_lifecycle(where: str, annotation: object, update_mode: str, kept: K
 
     取值在这里检查而不在 ``__post_init__``：注解里的构造在 ``get_type_hints`` 求值时执行，
     那里抛出的 ``TypeError`` 会被 :func:`_safe_type_hints` 当作前向引用未解析吞掉。
-    理由见 :ref:`生命周期的声明` 的“说得不自洽时”。
+    理由见 :ref:`说得不自洽时`。
     """
 
     if kept is not None:

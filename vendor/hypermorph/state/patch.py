@@ -260,7 +260,7 @@ def apply_frame(current: Snapshot | None, frame: ObservationFrame) -> Snapshot:
     一组操作的性质：事务内部的原生状态操作经 :func:`apply_update` 应用同一版本的更新，那里
     不检查。
     同一条观察里既要帧又要状态时，消费 ``observe_frames()`` 的帧并逐帧折叠，帧与状态出自
-    同一次连接。JavaScript 的 ``applyFrame`` 是同一条规则（:doc:`/reference/javascript-state`）。
+    同一次连接。JavaScript 的 ``applyFrame`` 是同一条规则（:ref:`JavaScript 状态协议`）。
 
     :param current: 已有的完整状态，包括续接前保留的快照；没有可用快照时为 ``None``。
     :param frame: 观察流的下一帧。

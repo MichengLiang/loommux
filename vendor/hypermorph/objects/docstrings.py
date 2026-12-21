@@ -1,6 +1,6 @@
 """命令与对象说明的结构：摘要、解释与字段，由写说明的那套方言的读者切（:ref:`说明有结构：切一次，原样交出`）。
 
-说明照 docparts 的方言写，读它的是 ``docparts.notation`` 的表：圈点照表把说明读成带位置的圈，这里按圈的位置从原文切下
+说明照 docparts 的方言写，读它的是书帖的 ``quire.rest.notation`` 的表：圈点照表把说明读成带位置的圈，这里按圈的位置从原文切下
 每一段，行内的记号原样留着。认的字段只有落进描述的那几种；别的字段（``:ivar``、``:meta``……）、写给不存在参数的
 ``:param`` 与字段之后又写的正文，都留在解释里，不丢。
 """
@@ -59,8 +59,8 @@ def explain(doc: str | None, names: frozenset[str] = frozenset()) -> Explained:
 
     if not doc:
         return Explained()
-    # 方言的读者随 docparts 而来，导入要十几毫秒；只在描述一个类、要切它的说明时才用得到（导入：包根是目录）。
-    from docparts.notation import read_article
+    # 方言的读者随 quire 而来，导入要十几毫秒；只在描述一个类、要切它的说明时才用得到（导入：包根是目录）。它只导入圈点，不带投影器。
+    from quire.rest.notation import read_article
 
     spans = read_article(doc).tree.children
     fields = _Fields(doc, names)

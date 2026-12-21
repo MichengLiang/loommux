@@ -84,7 +84,7 @@ class Duties:
     """私有入口交回的待办：要动 Runtime、只能在事务外做的事。私有入口不在描述里，返回值原样交回，不经解析。
 
     每一项带着产生它的那一生：同名的对象可能已经结束又新开，监督执行前与 Runtime 此刻的那一生比一比，不同就丢下
-    （:ref:`persistence-store-object` 的“写”）。"""
+    （:ref:`存储对象::写`）。"""
 
     evict: tuple[tuple[ObjectId, ObjectLife, str, int], ...] = ()
     """(身份, 那一生, 常驻字段, 头上移出几条)：这几条已经落盘。"""
@@ -204,7 +204,7 @@ class Store(LiveObject):
         备份。目录还不在就建出来；目标上出现的文件总是完整的。
 
         存储登记了内容仓时（``open_store(contents=…)``），行里引用的字节一起拷进 ``destination.content/``，布局与
-        内容仓相同（:ref:`二进制的值：大的挪到行外` 的“拷走一份”）：两样都先写在临时的位置再挂上名字。
+        内容仓相同（:ref:`二进制的值：大的挪到行外::拷走一份`）：两样都先写在临时的位置再挂上名字。
 
         :param destination: 备份文件的绝对路径，例如 ``/home/me/backups/studio-2026-11-01.db``。
         :returns: 写下的备份文件。
@@ -239,12 +239,12 @@ class Store(LiveObject):
         if item is WatchEnd.CLOSED:
             if (life := self._lives.get(object_id)) is not None:
                 life.ended = True
-                # 对象结束只写下最终状态，不删行（:ref:`persistence-store-object` 的“死亡与进程结束”）。
+                # 对象结束只写下最终状态，不删行（:ref:`死亡与进程结束`）。
                 await self._write([object_id])
             return Duties()
         if isinstance(item, WatchEnd):
             # REMOVED：存储离开时自己移出的，_final 已经试过写下最终状态：写成了由 _end 收掉；没写成的仍记作欠着，
-            # 离开前“写完欠着的”那一步要找得到它（:ref:`persistence-store-object` 的“打开与关闭”）。
+            # 离开前“写完欠着的”那一步要找得到它（:ref:`打开与关闭`）。
             return Duties()
         life = self._life_for(object_id, life_of, cls)
         if life.see(item):
@@ -298,7 +298,7 @@ class Store(LiveObject):
         """存储离开前写完欠着的；仍写不下去，交回要交给关门的人的错误。
 
         交回而不在这里抛：私有入口抛出就是一次失败的方法，Runtime 回滚存储对象的状态；离开以后也没有下一拍了，失败只能
-        由 ``open_store`` 在清理做完以后交出（:ref:`persistence-store-object` 的“存储对象自己也是一个活对象”）。什么算没写下
+        由 ``open_store`` 在清理做完以后交出（:ref:`存储对象自己也是一个活对象`）。什么算没写下
         看欠账：``failure`` 只记最近一次失败，别的行后来写成了就清掉它。
         """
 
@@ -310,7 +310,7 @@ class Store(LiveObject):
         """``Storage.load`` 的这一半：读回一行与常驻字段最后 ``last`` 条，记下这个身份是取回的。
 
         上一生结束时写不下去、最终状态还欠着的，读库之前在这一次事务里再写一次：写下与读回之间插不进别的事。仍写不下去
-        交回 ``StoreFlushError``（理由同 ``_flush_all``），不读旧行（:ref:`persistence-store-object` 的“恢复”）。
+        交回 ``StoreFlushError``（理由同 ``_flush_all``），不读旧行（:ref:`存储对象::恢复`）。
         """
 
         if object_id in self._owing:
@@ -324,7 +324,7 @@ class Store(LiveObject):
         # 移出了的条数 = 盘上写到的条数 − 取回内存的条数（:ref:`常驻与冷` 的“序号怎样数”）。
         evicted = {name: count - len(cast(list[object], kept[name])) for name, count in on_disk.items()}
         # 基线是“盘上那一版”，只归存储自己：kept 随后被装进对象，对象原地改一个容器，同一个容器做的基线也跟着变，
-        # 存储就看不出它变过（:ref:`persistence-store-object` 的“恢复”）。
+        # 存储就看不出它变过（:ref:`存储对象::恢复`）。
         self._restored[object_id] = (copy.deepcopy(kept), on_disk, evicted)
         self._claim(object_id)
         return cls, kept
@@ -372,7 +372,7 @@ class Store(LiveObject):
         if life is not None and not life.ended:
             return life
         # 手里那一生已经结束、最终状态写不下去还欠着：同名新开的是新的一生，不接它的记账，上一生欠着的随之作废
-        # （:ref:`persistence-store-object` 的“恢复”）。
+        # （:ref:`存储对象::恢复`）。
         self._owing.pop(object_id, None)
         return self._begin(object_id, life_of, cls)
 
@@ -382,7 +382,7 @@ class Store(LiveObject):
         resident = [item.name for item in self._descriptors[cls].fields if item.resident is not None]
         restored = self._restored.pop(object_id, None)
         if restored is None:
-            # 新的一生从第 1 条数起；第一次写下时先删它在子表里的旧条目（:ref:`persistence-store-object` 的“恢复”）。
+            # 新的一生从第 1 条数起；第一次写下时先删它在子表里的旧条目（:ref:`存储对象::恢复`）。
             life = _Life(cls, life_of, on_disk=dict.fromkeys(resident, 0), evicted=dict.fromkeys(resident, 0), fresh=True)
         else:
             kept, on_disk, evicted = restored
@@ -430,7 +430,7 @@ class Store(LiveObject):
         """这一生仍是 Runtime 此刻的那一生，并且只有存储自己那一份观察、没有来源：``describe`` 与 ``statistics`` 都是同步的读数，事务里读得到。
 
         按身份读的 ``statistics`` 说的是此刻那一生：存储手里还是上一生的帧时，新一生恰好只有一位别人
-        在看，读数也是 1（:ref:`persistence-store-object` 的“写”）。"""
+        在看，读数也是 1（:ref:`存储对象::写`）。"""
 
         try:
             if self._runtime.describe(object_id).life != life:
@@ -648,7 +648,7 @@ class Storage:
     """:func:`open_store` 交给装配它的那一方的本地入口；它的方法收 Python 函数，所以不是存储对象的命令。
 
     方法在事务外调用，经 ``runtime.submit`` 进存储对象的私有入口，与写入排在同一条队上。领域方法里不调它们：领域不认识
-    存储，也不该在锁里等一次 IO（:ref:`persistence-store-object` 的“死亡与进程结束”）。
+    存储，也不该在锁里等一次 IO（:ref:`死亡与进程结束`）。
     """
 
     def __init__(self, runtime: Runtime, store: Store, supervisor: _Supervisor) -> None:
@@ -663,7 +663,7 @@ class Storage:
         填成子表里最后 ``last`` 条。对象还没打开，填回是普通的赋值。取回的对象接着它的一生：常驻记录的序号接着数。
 
         这个身份刚结束、结束还排在存储的观察里时，先等它的最终状态写下再读库：不然读回的是结束之前的某一版，新的一生
-        从旧处接着数，与随后写下的最终状态撞号（:ref:`persistence-store-object` 的“恢复”）。
+        从旧处接着数，与随后写下的最终状态撞号（:ref:`存储对象::恢复`）。
         结束时写不下去、最终状态还欠着的，读库之前再写一次。
 
         :raises TypeError: ``make`` 构造出的不是库里那一行所属的类。
@@ -876,7 +876,7 @@ async def open_store(
     """开门：开库（认领托管租约、建引擎、核对版本，空库升到最新）、打开存储对象、起监督；退出时写完欠着的，放下租约。
 
     存储在它服务的对象组之前进入、之后退出：开门时主人要从它 ``load``，对象结束时它要写下最终状态
-    （:ref:`persistence-store-object` 的“死亡与进程结束”）。退出时先不再接新的对象，再读完观察里排着的每个对象的结束、
+    （:ref:`死亡与进程结束`）。退出时先不再接新的对象，再读完观察里排着的每个对象的结束、
     写下最终状态，再写完欠着的，最后结束存储对象自己；这几步是存储拥有的收尾，应用以异常或取消（包括 asyncio 的原生
     ``Task.cancel()``）退出时同样做完，全部做完才交出（:ref:`拥有者的退出等收尾做完`）。
 
@@ -910,7 +910,7 @@ async def open_store(
                     with contents.holding(referenced) if contents is not None else nullcontext():
                         # 两个监督各在屏蔽取消的作用域里跑，只由存储自己的离开结束：外面的取消（Ctrl+C、宿主超时）同样落在这个
                         # 任务组里，看帧的监督要是被取消，它的 finally 设下 drained，离开时等的“读完了”当场成立，排在观察里的
-                        # 最终状态没读就走了（:ref:`persistence-store-object` 的“打开与关闭”）。任务组的 cancel_scope 盖不到屏蔽的
+                        # 最终状态没读就走了（:ref:`打开与关闭`）。任务组的 cancel_scope 盖不到屏蔽的
                         # 子任务：看帧的监督读完每个结束自己返回，看目录的监督由离开的最后一步取消 directory。
                         directory = anyio.CancelScope(shield=True)
 

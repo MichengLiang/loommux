@@ -76,11 +76,11 @@ if TYPE_CHECKING:
 type Application[T] = Callable[[Runtime, Callable[[], None]], AbstractAsyncContextManager[T]]
 """接收宿主的 Runtime 与 ``request_stop``、返回异步上下文管理器的可调用对象，例如
 ``contextlib.asynccontextmanager`` 装饰的函数或绑定了配置的 ``partial``；上下文交出的值留给持有它的一方。
-``request_stop`` 请持有者照自己关它的那条路关掉这个应用（见 :ref:`宿主持有应用` 的“有意退场”）。"""
+``request_stop`` 请持有者照自己关它的那条路关掉这个应用（见 :ref:`有意退场`）。"""
 
 type ClientApplication[T] = Callable[[PythonClient, Callable[[], None]], AbstractAsyncContextManager[T]]
 """客户端一侧的应用：接收宿主手里的客户端与 ``request_stop``，其余与 :data:`Application` 相同；
-由 :meth:`hypermorph.WorkbenchConnection.enter` 托管（见 :ref:`宿主持有应用` 的“客户端一侧的应用”）。"""
+由 :meth:`hypermorph.WorkbenchConnection.enter` 托管（见 :ref:`客户端一侧的应用`）。"""
 
 # 持有机制不看第一个参数是什么：宿主给它什么，它就交给应用什么（Runtime 或客户端）。
 type _Hostable[T] = Callable[[Any, Callable[[], None]], AbstractAsyncContextManager[T]]

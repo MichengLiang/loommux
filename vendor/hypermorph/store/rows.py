@@ -3,7 +3,7 @@
 写进库的是 Snapshot 交给客户端的同一种形状；读回走打开对象时检查初始状态的同一个解析器
 （:func:`~hypermorph.objects.public_values.parse`）：恢复是一次打开，不多开一个口子。dataclass、TypedDict
 还原成领域类型，日期时间与枚举还原成原来的类型，约束照常检查。写之前用 Runtime 提交时检查状态的同一个函数检查
-要写的字段，所以写下的每一行都读得回来。推导见 :ref:`表是留存字段的投影` 的“一行与状态”。
+要写的字段，所以写下的每一行都读得回来。推导见 :ref:`一行与状态`。
 """
 
 from __future__ import annotations
@@ -26,8 +26,7 @@ def encode_row(descriptor: ObjectDescriptor, object_id: ObjectId, state: Mapping
     """把一份状态里留存的字段编码成父表的一行；常驻字段不在其中，由子表逐条写。
 
     编码之前按字段注解检查这些字段，与 Runtime 提交时的检查是同一个函数、同一句话。自己坐写者位置的对象在方法里、
-    提交之前写库，没有这一步，违反约束的值会先落盘、之后读不回来（:ref:`persistence-store-object` 的“回答之前要在
-    盘上的事实”）；存储对象写的是已经提交的状态，检查照样通过。
+    提交之前写库，没有这一步，违反约束的值会先落盘、之后读不回来（:ref:`回答之前要在盘上的事实`）；存储对象写的是已经提交的状态，检查照样通过。
 
     :raises PublicValueError: 某个留存字段不满足注解或缺失，``execution`` 阶段、未提交。
     """

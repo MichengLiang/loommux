@@ -19,16 +19,16 @@ from project import ROOT
 
 WARM = runpy.run_path(str(ROOT / "scripts/warm_cache.py"))
 
-# 装好的环境里切一段说明，走到副本里的方言读者（docparts.notation 与圈点）；用副本里的 shellwork 起一条命令；报出哪些包不是从
+# 装好的环境里切一段说明，走到副本里的方言读者（quire.rest.notation 与圈点）；用副本里的 shellwork 起一条命令；报出哪些包不是从
 # 这个环境的 site-packages 来的。
 _PROBE = """
 import json, sys, sysconfig
 from pathlib import Path
-import hypermorph, docparts, quandian, shellwork, loommux
+import hypermorph, quire, quandian, shellwork, loommux
 explained = hypermorph.explain("切一段说明。\\n\\n:param doc: 一段说明。", frozenset({"doc"}))
 ran = shellwork.run([sys.executable, "-c", "print(6 * 7)"])
 site = Path(sysconfig.get_paths()["purelib"])
-modules = [hypermorph, docparts, quandian, shellwork, loommux, sys.modules["docparts.notation"]]
+modules = [hypermorph, quire, quandian, shellwork, loommux, sys.modules["quire.rest.notation"]]
 print(json.dumps({
     "elsewhere": [module.__name__ for module in modules if not Path(module.__file__).is_relative_to(site)],
     "parameters": sorted(explained.parameters),

@@ -60,7 +60,7 @@ class StoreFlushError(RuntimeError):
     """几个对象的状态欠着没写下，再写一次仍写不下去（例如磁盘满了）。
 
     存储离开时把它交给关门的人，存储对象这时已经结束，
-    它的 ``failure`` 没有人读得到（见 :ref:`persistence-store-object` 的“存储对象自己也是一个活对象”）；``Storage.load``
+    它的 ``failure`` 没有人读得到（见 :ref:`存储对象自己也是一个活对象`）；``Storage.load``
     要接着的那一生最终状态还欠着时，也以它拒绝，不交回旧行（同一篇的“恢复”）。
 
     ``__cause__`` 是那一次写入的异常。

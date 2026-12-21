@@ -1,11 +1,11 @@
 """docparts 方言：写成圈点的表，一篇文章读成圈的树，交出每一节的范围、级别与名表条目。
 
 圈只记原文里的四个位置与作者写下的话（圈点的 C1），取一节就是按位置从原文切下一段；读只凭形状与位置，不执行指令，
-结果只取决于这一篇的文字。为什么阅读文档这样读、不用 Docutils 读，见 explanation/reading-assembly 的「读：圈点与 docparts 方言」。
+结果只取决于这一篇的文字。为什么阅读文档这样读、不用 Docutils 读，见 docparts 的 explanation/reading-assembly 的「读：圈点与 docparts 方言」。
 
 表里认的是 docparts 文章实际用到的写法：井号标题、下划线与上下线标题、指令（名字、参数、开头的选项、身）、标签与外部目标、
 注释、字段、列表、定义列表、段落；行内的字面量、角色、强调与转义。行内标记照中文的写法认：汉字与全角标点本身就是边界，
-不写转义空格（explanation/one-reader 的「方言」）。方言的规矩由例子文件守（tests/examples/dialect.txt）。
+不写转义空格（docparts 的 explanation/one-reader 的「方言」）。方言的规矩由例子文件守（tests/examples/dialect.txt）。
 
 写在角色位置上的关系词，读的时候与别的不认识的角色一样，身留给没人；声明在读完以后用上：:func:`declare` 用圈点的接手请读 ``:ref:``
 的那张表接手声明过的关系词，交回的圈与 ``:ref:`` 的相同，只多一项关系（explanation/rest-front-end 的“关系的写法”）。
@@ -22,10 +22,9 @@ from functools import lru_cache
 from quandian import AttachRule, ForeignReader, Span, SpanRule, nest, read, take_over
 from quandian.rules import Notation
 
-from docparts.addresses import Heading
-
 __all__ = [
     "ATX_HEADING",
+    "Heading",
     "DIALECT",
     "FULLWIDTH_PUNCTUATION",
     "KNOWN_ROLES",
@@ -46,6 +45,29 @@ __all__ = [
     "unknown_roles",
 ]
 
+
+@dataclass(frozen=True, slots=True)
+class Heading:
+    """名表里的一节：它的身份（文档名与锚点）、名字（标题）、祖先标题（文章的根标题在最外）、定位用的行号，以及文章所在的地方（``place``：从仓库根起的各级目录名，最后是去掉扩展名的文件名）。"""
+
+    docname: str
+    anchor: str
+    title: str
+    ancestors: tuple[str, ...]
+    line: int | None
+    place: tuple[str, ...] = ()
+
+    @property
+    def path(self) -> tuple[str, ...]:
+        """完整的标题路径，从文章的根标题到这一节。"""
+        return (*self.ancestors, self.title)
+
+    @property
+    def qualified(self) -> tuple[str, ...]:
+        """完全限定名：文章所在的目录与文件，接上标题路径。它的每一个后缀都是这一节的地址。"""
+        return (*self.place, *self.ancestors, self.title)
+
+
 #: 第一列井号标题的正则：``hashes`` 是一至六个井号，``title`` 是去掉结尾井号与空白的标题；只有井号、没有标题的行不算，缩进的行也不算
 #: （指令身与代码示例里的井号不是标题）。
 ATX_HEADING = r"^(?P<hashes>#{1,6})[ \t]+(?P<title>\S[^\n]*?)(?:[ \t]+#+)?[ \t]*$"
@@ -58,9 +80,11 @@ _INDENTED = r"^(?:   |(?=\n+   ))"
 # constraint: 选项只在指令身的开头：身从指令那一行末尾的换行起，所以容一个前导换行；整段到第一个空行为止。
 #  不锚在开头的话，代码块正文里 ``:代码版本: x`` 这样的行也会被当成选项。 @44fc2979
 _OPTIONS = SpanRule(extent="paired", opener=r"\A\n?(?=:[\w-]+:)", closer=r"^$", attrs={"kind": "options"}, read_by="option_lines")
-_OPTION = SpanRule(extent="paired", opener=r"^:(?P<option>[\w-]+):[ \t]*(?P<value>[^\n]*)", closer=r"$", attrs={"kind": "option"}, read_by="nobody")
+_OPTION = SpanRule(
+    extent="paired", opener=r"^:(?P<option>[\w-]+):[ \t]*(?P<value>[^\n]*)", closer=r"$", attrs={"kind": "option"}, read_by="nobody"
+)
 
-# 行内标记照中文的写法认（explanation/one-reader 的「方言」）。reST 的标准规则（Inline markup recognition rules）要求标记两侧是空白或
+# 行内标记照中文的写法认（docparts 的 explanation/one-reader 的「方言」）。reST 的标准规则（Inline markup recognition rules）要求标记两侧是空白或
 # 某几类标点，汉字算“字”，中文行文于是处处要写转义空格。这里两种标记分开说：
 # 字面量与解释文本（角色、引用）两头都写明了定界，紧贴什么都没有歧义，按字符认，``LiveObject``（句柄）这样写就成立；
 # 强调的星号会出现在 2**53、*.rst、a*b*c 里，所以开始符前面、结束符后面不能是 ASCII 的字母数字（英文单词之间仍要有边界），
@@ -75,7 +99,9 @@ def _inline(kind: str, start: str, end: str, read_by: str | None = None, *, boun
     开始符后面要等得到结束符才算数：圈点的成对圈是开了就读到完，这一眼往后看让一个落单的星号或反引号只是一个字，不吞掉后面整段。"""
     before, after = bounds
     closer = rf"(?<=\S){end}{after}"
-    return SpanRule(extent="paired", opener=rf"{before}{start}(?=\S)(?=[\s\S]*?{closer})", closer=closer, attrs={"kind": kind}, read_by=read_by)
+    return SpanRule(
+        extent="paired", opener=rf"{before}{start}(?=\S)(?=[\s\S]*?{closer})", closer=closer, attrs={"kind": kind}, read_by=read_by
+    )
 
 
 _BLOCK: tuple[SpanRule | AttachRule, ...] = (
@@ -85,7 +111,12 @@ _BLOCK: tuple[SpanRule | AttachRule, ...] = (
         attrs={"kind": "heading"},
         read_by="block",
     ),
-    SpanRule(extent="until_next", opener=rf"^(?P<title>\S[^\n]*?)[ \t]*\n(?P<adornment>{_ADORN})(?P=adornment)+[ \t]*$", attrs={"kind": "heading"}, read_by="block"),
+    SpanRule(
+        extent="until_next",
+        opener=rf"^(?P<title>\S[^\n]*?)[ \t]*\n(?P<adornment>{_ADORN})(?P=adornment)+[ \t]*$",
+        attrs={"kind": "heading"},
+        read_by="block",
+    ),
     SpanRule(extent="until_next", opener=ATX_HEADING, attrs={"kind": "heading"}, read_by="block"),
     # 代码一类的身只有开头的选项，其余是原文；取内容的指令（auto*、include-section、include）身里只有选项；别的指令身里还是文章。
     SpanRule(
@@ -102,17 +133,44 @@ _BLOCK: tuple[SpanRule | AttachRule, ...] = (
         attrs={"kind": "directive"},
         read_by="options",
     ),
-    SpanRule(extent="per_line", opener=r"^\.\. (?P<directive>[\w:-]+)::[ \t]*(?P<argument>[^\n]*)$", continuation=_INDENTED, attrs={"kind": "directive"}, read_by="directive_body"),
+    SpanRule(
+        extent="per_line",
+        opener=r"^\.\. (?P<directive>[\w:-]+)::[ \t]*(?P<argument>[^\n]*)$",
+        continuation=_INDENTED,
+        attrs={"kind": "directive"},
+        read_by="directive_body",
+    ),
     # 标签只有名字；名字后面还写了网址的是外部目标，不是标签：把它当成标签，它就会绑到下一节上。
     SpanRule(extent="paired", opener=r"^\.\. _(?P<label>[^:\n]+):(?=[ \t]*$)", closer=r"$", attrs={"kind": "label"}, read_by="nobody"),
-    SpanRule(extent="per_line", opener=r"^\.\. _(?P<target>[^:\n]*):[ \t]+(?P<uri>\S[^\n]*)$", continuation=_INDENTED, attrs={"kind": "target"}, read_by="nobody"),
+    SpanRule(
+        extent="per_line",
+        opener=r"^\.\. _(?P<target>[^:\n]*):[ \t]+(?P<uri>\S[^\n]*)$",
+        continuation=_INDENTED,
+        attrs={"kind": "target"},
+        read_by="nobody",
+    ),
     SpanRule(extent="per_line", opener=r"^\.\.(?: |$)", continuation=_INDENTED, attrs={"kind": "comment"}, read_by="nobody"),
     # 字段体的续行缩进几格都行（Docutils 的语义）：问题记录里有缩进两格的，三格是指令身的规矩。记号最多遮三格：Docutils 按整块
     # 最浅的缩进剥，一行表做不到；遮到三格，缩进三格及更深的身与原来读得一样，更深一层的代码块、列表仍带着自己多出来的缩进。
-    SpanRule(extent="per_line", opener=r"^:(?P<field>[^:\n]+):(?:[ \t]+|$)", continuation=r"^(?:[ \t]{1,3}|(?=\n+[ \t]))", attrs={"kind": "field"}, read_by="block"),
+    SpanRule(
+        extent="per_line",
+        opener=r"^:(?P<field>[^:\n]+):(?:[ \t]+|$)",
+        continuation=r"^(?:[ \t]{1,3}|(?=\n+[ \t]))",
+        attrs={"kind": "field"},
+        read_by="block",
+    ),
     SpanRule(extent="per_line", opener=r"^[-*+] ", continuation=r"^(?:  |(?=\n+  ))", attrs={"kind": "list_item"}, read_by="block"),
-    SpanRule(extent="per_line", opener=r"^\d+\. ", continuation=_INDENTED, attrs={"kind": "list_item", "ordered": "yes"}, read_by="block"),
-    SpanRule(extent="per_line", opener=r"^(?P<term>\S[^\n]*)\n(?=   \S)", continuation=_INDENTED, attrs={"kind": "definition"}, read_by="block"),
+    SpanRule(
+        extent="per_line", opener=r"^(?:\d+|#)\. ", continuation=_INDENTED, attrs={"kind": "list_item", "ordered": "yes"}, read_by="block"
+    ),
+    # 词条留在身里，由里面的表读成第一个圈：认不出的编号（``a.``、``1)``）带续行时也落在这一条，词条不读，里面的引用就没人看见。
+    SpanRule(
+        extent="per_line",
+        opener=r"^(?=(?P<term>\S[^\n]*)\n   \S)",
+        continuation=_INDENTED,
+        attrs={"kind": "definition"},
+        read_by="definition_body",
+    ),
     SpanRule(extent="unclaimed", opener=r"^(?=.*\S)", continuation=r"^(?=.*\S)", attrs={"kind": "paragraph"}, read_by="inline"),
 )
 
@@ -123,13 +181,17 @@ DIALECT: Notation = {
     "option_lines": (_OPTION,),
     "raw_body": (_OPTIONS,),
     "directive_body": (_OPTIONS, *_BLOCK),
+    "definition_body": (
+        SpanRule(extent="per_line", opener=r"\A(?=\S)", continuation=r"(?!)", attrs={"kind": "term"}, read_by="inline"),
+        *_BLOCK,
+    ),
     "inline": (
         SpanRule(extent="paired", opener=r"\\", closer=r"(?<=\\[\s\S])", attrs={"kind": "escape"}, read_by="nobody"),
-        # 结尾连着三个反引号时，字面量到最后两个为止：``:ref:`写盘``` 里的字面量是 :ref:`写盘`。
+        # 结尾连着三个反引号时，字面量到最后两个为止：双反引号里写一处 ref 角色，角色自己收尾的那个反引号紧挨着字面量的两个，
+        #  三个里的第一个归字面量的身。
         _inline("literal", "``", "``(?!`)", read_by="nobody"),
-        # 写标题与文档的两种引用交给同名的表，读出尖括号里的目标；圈上记的 ``read_by``（``ref``、``doc``）就说明它是哪一种引用。
-        # 别的角色记在 ``role`` 上，身里没人读，原样留着。
-        AttachRule(side="before", pattern=r":(?P<read_by>ref|doc):"),
+        # 引用交给同名的表，读出尖括号里的目标，圈上记 ``read_by=ref``。别的角色记在 ``role`` 上，身里没人读，原样留着。
+        AttachRule(side="before", pattern=r":(?P<read_by>ref):"),
         AttachRule(side="before", pattern=r":(?P<role>[\w:+.-]+):"),
         # 解释文本的结尾可以带一两个下划线：那是超链接引用（`文字 <网址>`_）。
         _inline("interpreted", "`(?!`)", "`(?:__?)?", read_by="nobody"),
@@ -138,21 +200,20 @@ DIALECT: Notation = {
     ),
     # 圈点交给里面那位读者的是从身起往后的全部文字（圈点 C10），所以目标认作"紧跟着收尾反引号的那一对尖括号"，不锚在文字末尾。
     "ref": (SpanRule(extent="paired", opener=r"(?<=\s)<(?=[^<>`]*>`)", closer=r">", attrs={"kind": "target"}, read_by="nobody"),),
-    "doc": (SpanRule(extent="paired", opener=r"(?<=\s)<(?=[^<>`]*>`)", closer=r">", attrs={"kind": "target"}, read_by="nobody"),),
 }
 
 #: 指向 Python 对象的角色（不带 ``py:`` 前缀的写法；带前缀的同样认）：Sphinx 的 Python 域的全部角色（Sphinx 9.2 的
 #: ``PythonDomain.roles``）。名单以 Sphinx 为准，测试与它核对：作者照 Sphinx 的文档写角色，认的该是 Sphinx 认的那几个。
 PY_ROLES = frozenset({"attr", "class", "const", "data", "deco", "exc", "func", "meth", "mod", "obj", "type"})
-#: 方言照原样放行的排版角色：不是引用，页上原样留着。这张表连同 ``ref``、``doc`` 与 :data:`PY_ROLES`，就是方言认得的全部角色；再加上
+#: 方言照原样放行的排版角色：不是引用，页上原样留着。这张表连同 ``ref`` 与 :data:`PY_ROLES`，就是方言认得的全部角色；再加上
 #: 仓库声明过的关系词，表外的角色文章检查报出来，写错的引用由此查得到（explanation/rest-front-end 的“关系的写法”）。只列文章正文里真写着的：
 #: 2026-12-02 数过用 docparts 的 14 个项目，正文里不是引用的角色只有 ``:math:``、``:sup:``（kiteline 写 2 的 53 次方）与 ``:download:``
 #: （``:python:``、``:pyobject:``、``:file:`` 这些都写在字面量或代码块里，不是角色）。多列一个没人用的，写错成它的引用就漏报了。
 PASSED_ROLES = frozenset({"math", "sup", "download"})
 #: 一个关系词的写法：字母、数字（任何文字）与连字符。它要写在角色的位置上，也要原样成为图里的谓词。
 RELATION_WORD = re.compile(r"[\w-]+")
-#: 方言自己认得的角色：读成引用的 ``ref``、``doc``，与不读成引用、各有去处的 Python 角色和排版角色。别的角色是不是引用，看仓库的声明。
-KNOWN_ROLES = frozenset({"ref", "doc"}) | PY_ROLES | PASSED_ROLES
+#: 方言自己认得的角色：读成引用的 ``ref``，与不读成引用、各有去处的 Python 角色和排版角色。别的角色是不是引用，看仓库的声明。
+KNOWN_ROLES = frozenset({"ref"}) | PY_ROLES | PASSED_ROLES
 #: 不占正文位置的圈：标题的记号、注释、标签与外部目标。开头的字段表前面与字段之间可以夹着它们（:func:`opening_fields`）。
 QUIET = frozenset({"marker", "comment", "label", "target"})
 
@@ -161,7 +222,7 @@ QUIET = frozenset({"marker", "comment", "label", "target"})
 class Section:
     """一篇文章里的一节。
 
-    :ivar heading: 名表里的样子，交给 :func:`docparts.addresses.resolve`；``anchor`` 是标题在原文里的字符位置。
+    :ivar heading: 名表里的样子，交给 docparts 的 ``addresses.resolve``；``anchor`` 是标题在原文里的字符位置。
     :ivar span: 认亲以后的圈：从标题到最后一个下级的末尾，按位置切原文就是这一节。
     :ivar level: 深浅，最外一层是 1。
     :ivar labels: 绑在这一节上的显式标签：标题前面紧挨着的那几个，与 Docutils 的 ``PropagateTargets`` 一样。
@@ -183,7 +244,7 @@ class Article:
     tree: Span
 
     def sections(self, docname: str, place: tuple[str, ...] = ()) -> list[Section]:
-        """每一节，按文档顺序；``docname`` 与 ``place``（文章从仓库根起的目录与文件，见 :class:`docparts.addresses.Heading`）只进名表条目，不影响读。"""
+        """每一节，按文档顺序；``docname`` 与 ``place``（文章从仓库根起的目录与文件，见 :class:`Heading`）只进名表条目，不影响读。"""
         found: list[Section] = []
         pending: list[tuple[str, int]] = []
 
@@ -197,7 +258,11 @@ class Article:
                 elif kind == "heading":
                     title = shown(child.attrs["title"], read(child.attrs["title"], DIALECT, "inline"))
                     heading = Heading(docname, str(child.start), title, ancestors, self.line(child.start), place)
-                    found.append(Section(heading, child, len(ancestors) + 1, tuple(label for label, _ in pending), pending[0][1] if pending else None))
+                    found.append(
+                        Section(
+                            heading, child, len(ancestors) + 1, tuple(label for label, _ in pending), pending[0][1] if pending else None
+                        )
+                    )
                     pending.clear()
                     walk(child, (*ancestors, title))
                 elif kind not in {"comment", "marker"}:
@@ -338,7 +403,7 @@ def opening_fields(spans: Iterable[Span]) -> Iterator[Span]:
 def explicit_target(span: Span, text: str) -> tuple[int, int, int] | None:
     """一处角色写成 ``显示文字 <目标>`` 时，交回（显示文字的起点，目标的起点，目标的终点）；没写尖括号时为 None。
 
-    ``:ref:`` 与 ``:doc:`` 的目标由表读成一个圈（``target``）；别的角色身里没人读，尖括号照 Sphinx 的写法从身的末尾认。
+    ``:ref:`` 的目标由表读成一个圈（``target``）；别的角色身里没人读，尖括号照 Sphinx 的写法从身的末尾认。
     """
     target = next((child for child in span.children if child.attrs.get("kind") == "target"), None)
     if target is not None:
@@ -399,8 +464,8 @@ FULLWIDTH_PUNCTUATION = frozenset("，。、；：！？（）「」『』【】
 def keeps_space(left: str, right: str) -> bool:
     """两个字之间的一个空格该不该在：一侧是 ASCII 字母或数字、另一侧不是全角标点，才该在。
 
-    空格只照语言的规矩（explanation/one-reader 的「方言」）：中文与西文之间留间隙，汉字与汉字之间不留，全角标点自带空白、两边不留。
-    生成文字的地方（拼装换引用、地图接注释的续行与行号）照这一条去留，作者手写的照同一条写。
+    空格只照语言的规矩（docparts 的 explanation/one-reader 的「方言」）：中文与西文之间留间隙，汉字与汉字之间不留，全角标点自带空白、两边不留。
+    生成文字的地方（地图接注释的续行与行号）照这一条去留，作者手写的照同一条写。
     """
     if left in FULLWIDTH_PUNCTUATION or right in FULLWIDTH_PUNCTUATION:
         return False

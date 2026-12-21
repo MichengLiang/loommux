@@ -33,7 +33,7 @@ BOUNDARY_ERRORS = (
     RuntimeContextError,
     RuntimeReentrancyError,
 )
-# 协议自己的路由交出的错误，远端还原成同一种异常：除了 Runtime 的边界，还有内容仓的两种（见 :ref:`二进制的值：大的挪到行外` 的“字节的路”）。
+# 协议自己的路由交出的错误，远端还原成同一种异常：除了 Runtime 的边界，还有内容仓的两种（见 :ref:`字节的路`）。
 PROTOCOL_ERRORS = (*BOUNDARY_ERRORS, ContentNotFoundError, MediaTypeError)
 
 

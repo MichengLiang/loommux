@@ -107,7 +107,7 @@ _COMMAND_ERRORS = error_responses(400, 404, 409, 422, 500, 503)
 def create_app(runtime: Runtime, *, inspector: bool = False, contents: ContentStore | None = None) -> FastAPI:
     """为已经打开对象的 Runtime 创建薄 HTTP 应用。
 
-    应用同源给出 ``/protocol/state.js``（浏览器一端的状态协议，见 :doc:`/reference/javascript-state`）。
+    应用同源给出 ``/protocol/state.js``（浏览器一端的状态协议，见 :ref:`JavaScript 状态协议`）。
     ``inspector`` 为真时，``/`` 另给出检查器页面：列出 Runtime 里的对象，以描述生成的面板观察、操作它们。
 
     整个应用可以挂在宿主的任何路径下：检查器以相对路径引用旁边的资源，并从脚本所在的目录推出协议地址，
