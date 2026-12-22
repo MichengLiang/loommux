@@ -33,14 +33,15 @@ function Connection() {
 
 function Kernels() {
   const { rows } = useBoard()
-  const busy = [...(rows?.values() ?? [])].filter(({ status }) => status === 'busy').length
+  // “在跑”照看板判好的：与清理闲置里的是同一个词，监视在跑、看一眼没看完的也算。
+  const running = [...(rows?.values() ?? [])].filter((row) => row.running).length
   return (
     <StatusItem icon={Cpu} reserve="99 台，99 台在跑" href="#/kernels">
       {rows === undefined
         ? 'Kernel —'
         : rows.size === 0
           ? '没有 Kernel'
-          : `${rows.size} 台，${busy} 台在跑`}
+          : `${rows.size} 台，${running} 台在跑`}
     </StatusItem>
   )
 }

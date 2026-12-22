@@ -23,8 +23,9 @@ def test_the_wheel_installs_outside_the_workbench_and_serves_a_cell(tmp_path: Pa
     python = _installed(_built(tmp_path / "dist"), tmp_path / "environment")
     # 走法在 scripts/accept.py，CI 与发布以后验的是同一份。不写 --page：页面是另建的产物，这里的源码树不一定建过。
     # -I：门禁量覆盖率时的 PYTHONPATH 不带进那个环境。时限交给它自己：到点它停下守护进程再退出，由 pytest 收掉它的话，守护进程会留在机器上。
+    # 所以 30 秒走完，加上它停守护进程的 15 秒与前面建、装的几秒，要小于 pytest 的 60 秒。
     accepted = subprocess.run(
-        [str(python), "-I", str(ROOT / "scripts/accept.py"), "--within", "40"],
+        [str(python), "-I", str(ROOT / "scripts/accept.py"), "--within", "30"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

@@ -260,7 +260,7 @@ test('状态栏：哪一页都写着几台在跑、还有多少内存；守护�
   world,
 }) => {
   const busy = keeper.kernel('忙着')
-  keeper.kernel('闲着')
+  const idle = keeper.kernel('闲着')
   keeper.machine({ available_mib: 9_216, total_mib: 15_974, cpu_percent: 3.5 })
   await page.goto('/#/settings')
   const bar = page.getByRole('contentinfo', { name: '状态栏' })
@@ -274,6 +274,9 @@ test('状态栏：哪一页都写着几台在跑、还有多少内存；守护�
   const before = await places()
   busy.begin('import time; time.sleep(600)')
   await expect(bar).toContainText('2 台，1 台在跑')
+  // “在跑”照看板的判法，与清理闲置里的是同一个词：前台空着、监视还在跑的也算。
+  idle.watch('train', { status: 'running' })
+  await expect(bar).toContainText('2 台，2 台在跑')
   await bar.getByRole('link').click()
   await expect(page).toHaveURL(/#\/kernels$/)
   await expect(rowOf(page, busy.id)).toContainText('执行中')

@@ -46,7 +46,11 @@ print(json.dumps({
 # README 教的开机文件：wheel 带着的 shellwork 在 kernel 里开机就在。
 _STARTUP = "import shellwork\n%load_ext shellwork.ipython\n"
 
-# sleep 在新的会话里，不在 kernel 的进程组里：回收要连它一起收掉。它的秒数是记号，凭它认出这一个。
+# 守护进程收到 Ctrl+C 以后停下的上界；平时不到一秒。
+_STOP_SECONDS = 15
+
+# sleep 在新的会话里，不在 kernel 的进程组里：回收要连它一起收掉。它的秒数是记号，凭小数部分认出这一个；整数部分只要比验收长，
+# 回收真的漏了它时，它自己也很快走掉。
 _CELL = """
 import os, subprocess
 subprocess.Popen(["sleep", "{mark}"], start_new_session=True)
@@ -150,9 +154,11 @@ def _told(errors: Path) -> str:
 def _stopped(server: subprocess.Popen[str]) -> int:
     """照 Ctrl+C 停下守护进程，交回退出码；停不下来就收掉它，不留在机器上。"""
 
+    # 走到这里只剩停下它，这一段有自己的上界。总的时限若在等它的时候到，异常会越过下面的 kill，离开 Popen 时就没有上界地等它。
+    signal.alarm(0)
     server.send_signal(signal.SIGINT)
     try:
-        return server.wait(timeout=30)
+        return server.wait(timeout=_STOP_SECONDS)
     except subprocess.TimeoutExpired:
         server.kill()
         return server.wait()
@@ -180,7 +186,7 @@ def _uses_a_kernel(installed: Installed, url: str) -> None:
     kernel = json.loads(installed.ask(url, "daemon", "create", "--description", "验收"))["value"]
     ready = installed.ask(url, "wait", kernel, "--done-within", "60", "--longest-quiet", "60")
     _accept(ready == "kernel 空闲，这一生还没交过格子\n", "kernel 起得来", otherwise=ready)
-    mark = 70_000_000 + os.getpid()
+    mark = f"600.{os.getpid()}"
     page = installed.ask(url, "cell", kernel, stdin=_CELL.format(mark=mark))
     said = page.splitlines()[1:]
     _accept(len(said) == 1 and said[0].startswith("42 True "), "交得了一格，shellwork 开机就在", otherwise=page)
@@ -193,7 +199,7 @@ def _uses_a_kernel(installed: Installed, url: str) -> None:
     _accept(not _sleeps(mark), "回收把它一起收掉")
 
 
-def _sleeps(mark: int) -> bool:
+def _sleeps(mark: str) -> bool:
     """命令行是 ``sleep <记号>`` 的进程还在不在。``ps`` 在 Linux 与 macOS 上都有。"""
 
     listed = subprocess.run(["ps", "-A", "-o", "args="], capture_output=True, text=True, check=True).stdout
@@ -208,7 +214,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="装好的 loommux 真的用得了：用哪个环境的解释器跑，验的就是那个环境里的那一份")
     parser.add_argument("--boundary", help="配置里写哪一种边界；不写用这个操作系统的默认")
     parser.add_argument("--page", action="store_true", help="页面也要打得开：这一份分发物是先建了页面再打的")
-    parser.add_argument("--within", type=int, default=120, metavar="SECONDS", help="整个走完的时限，只防挂住；默认 120")
+    parser.add_argument(
+        "--within", type=int, default=120, metavar="SECONDS", help=f"走完的时限，只防挂住，停下守护进程另有 {_STOP_SECONDS} 秒；默认 120"
+    )
     given = parser.parse_args()
     # 时限在这里面：由外面收掉这个进程的话，它起的守护进程没有人停。
     signal.signal(signal.SIGALRM, _give_up)
