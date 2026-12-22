@@ -5,6 +5,7 @@
 :性质: 愿望
 :影响: 在 in_kernel 里加能力、找能力的维护者：同一类东西有两种放法；使用者碰不到
 :相关: loommux#028 同在 watches.py
+:复测: ``f9ecf5a`` 上还是两处。引用照数：``docs/`` 与 ``maintenance/`` 里 11 份文章、``keeper/process.py`` 3 行、``contract/names.py`` 1 处、测试 4 份（``tests/in_kernel/`` 的 test_watches、test_kernels、test_history，``tests/contract/test_logs.py``）；loommux#028 已经关了，不用再顾先后。从立了 ``prelude/`` 到现在，没有新的能力住进去
 
 ## 现象
 
@@ -45,3 +46,6 @@ loommux#028 也在 ``watches.py``。先修它再搬，或同一次做：它写�
 * 记录器不依赖 ``Outputs``：``Outputs`` 那个扩展没加载成，每一格的输出照样写进历史，守护者翻得到。
 * 开机仍不导入 Hypermorph（``tests/test_organization.py`` 的 kernel-boot 一条），``--ext`` 的清单与模块相等。
 * 旧路径不留转发的模块。
+* 换上的那一刻要与守护者重启对上（2026-12-22 读代码推出，没有实测）：``--ext`` 的清单在守护者启动时就进了内存，新开的 kernel 却从这棵树上现导入。模块在
+  主线上一搬走，还没重启的守护者再拉起的每一生都按旧地址找，扩展加载不成只报一句、接着加载下一个，那台 kernel 就没有 ``watches``、``Out`` 与 ``Kernels``。
+  所以在旁边的 worktree 里做、验（技能 ``rework-tools-in-use``），守护者重启时再合进主线。只挪文件的那两样也一样。
