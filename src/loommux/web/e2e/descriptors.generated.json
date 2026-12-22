@@ -686,7 +686,7 @@
         "returns": null
       }
     ],
-    "contract": "3ac1638ebd2b873945db0699aaa7ea757f56f86d68456dc5809d622f873c9d81",
+    "contract": "224dd4692a4c233aa4a781369853018082d771fd491fccf806502e4aced44634",
     "description": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。",
     "docstring": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。",
     "errors": [
@@ -742,6 +742,30 @@
         "value_schema": {
           "description": "每一生以什么为界：systemd_scope 是 systemd 用户实例的 scope（一个 cgroup），process_tree 是进程组加以 kernel 为根的进程树，job_object 是 Windows 的作业对象",
           "title": "边界",
+          "type": "string"
+        }
+      },
+      {
+        "default": "",
+        "description": "每一生从哪一份 loommux 起：守护者启动时留下的那一份。版本，盘上有 git 时再加提交，与有没有没提交的改动",
+        "kept": null,
+        "metadata": [
+          {
+            "mark": "Title",
+            "text": "代码"
+          },
+          {
+            "mark": "Description",
+            "text": "每一生从哪一份 loommux 起：守护者启动时留下的那一份。版本，盘上有 git 时再加提交，与有没有没提交的改动"
+          }
+        ],
+        "name": "code",
+        "resident": null,
+        "type": "str",
+        "update_mode": "replace",
+        "value_schema": {
+          "description": "每一生从哪一份 loommux 起：守护者启动时留下的那一份。版本，盘上有 git 时再加提交，与有没有没提交的改动",
+          "title": "代码",
           "type": "string"
         }
       },

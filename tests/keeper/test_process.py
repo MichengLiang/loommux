@@ -31,8 +31,12 @@ from jupyter_client.channels import HBChannel
 from keepers import DaemonFactory, KernelFactory, nobody_stops
 
 import loommux
-from loommux.keeper.process import KernelProcess
+from loommux.keeper.code import PACKAGE, Code
+from loommux.keeper.process import KernelProcess, Provisions
 from loommux.platforms.systemd_scope import keeper as systemd_scope
+
+# 不经守护者、直接拉起一生的两条用它：代码就用源码树，不另留一份。
+PROVISIONS = Provisions(startup=(), url=None, boundary="systemd_scope", code=Code(PACKAGE, ""))
 
 # 秒数就是记号：三个进程各睡一个不会与别人撞上的时长，测试按命令行认出它们。
 _ESCAPE = """
@@ -208,7 +212,7 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> No
     identity = f"early-{uuid.uuid4().hex[:12]}"
     # 套接字路径不能超过 108 字节：放在 /tmp 下，不放进 pytest 的长 tmp_path。
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
-    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets, boundary_kind="systemd_scope")
+    process = KernelProcess(identity=identity, cwd=str(sockets), provisions=PROVISIONS, sockets=sockets)
     try:
         # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（keeper/supervision.py 的 _tend）。
         with anyio.move_on_after(after):
@@ -247,7 +251,7 @@ async def test_stopping_a_life_whose_channels_just_started_leaves_no_spinning_th
     monkeypatch.setattr(KernelProcess, "_ready", park)
     identity = f"early-{uuid.uuid4().hex[:12]}"
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
-    process = KernelProcess(identity=identity, cwd=str(sockets), startup=(), url=None, sockets=sockets, boundary_kind="systemd_scope")
+    process = KernelProcess(identity=identity, cwd=str(sockets), provisions=PROVISIONS, sockets=sockets)
     try:
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(process.start)

@@ -107,11 +107,7 @@ def here() -> list[str]:
 
     places = _framework_places()
     frames = [
-        frame
-        for frame in traceback.extract_stack()
-        if not frame.filename.startswith("<frozen")
-        and Path(frame.filename).name != "ipykernel_launcher.py"
-        and not frame.filename.startswith(places)
+        frame for frame in traceback.extract_stack() if not frame.filename.startswith("<frozen") and not frame.filename.startswith(places)
     ]
     return [f'File "{frame.filename}", line {frame.lineno}, in {frame.name}' for frame in frames[-FRAMES:]]
 

@@ -59,7 +59,7 @@ def test_a_number_issued_in_a_transaction_that_did_not_commit_is_not_issued_agai
         if len(opened) == 1:
             raise RuntimeError("事务没有提交")
 
-    keeper = Daemon(python="", boundary="systemd_scope", startup=[], open_kernel=open_kernel, check_parent=lambda _parent: None)
+    keeper = Daemon(python="", boundary="systemd_scope", code="", startup=[], open_kernel=open_kernel, check_parent=lambda _parent: None)
     with pytest.raises(RuntimeError):
         keeper.create("a", str(tmp_path))
     assert keeper.create("b", str(tmp_path)) == "2"

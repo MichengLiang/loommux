@@ -27,6 +27,7 @@ export type DeclaredName = "Filter" | "KernelDescription" | "Minutes" | "Policy"
 export interface DaemonState {
   python: string;
   boundary: string;
+  code: string;
   startup: Array<string>;
   recycle_when: Policy;
   url: string | null;
@@ -36,7 +37,7 @@ export interface DaemonHandle extends ObjectHandle<DaemonState> {
   set_recycle_when(values: { group: "declared" | "undeclared"; condition?: Filter | null }): Promise<void>;
 }
 export const DaemonContract: HandleContract<DaemonHandle> = {
-  "contract": "3ac1638ebd2b873945db0699aaa7ea757f56f86d68456dc5809d622f873c9d81"
+  "contract": "224dd4692a4c233aa4a781369853018082d771fd491fccf806502e4aced44634"
 };
 export interface BoardState {
   kernels: { [key: string]: Row };

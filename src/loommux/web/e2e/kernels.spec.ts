@@ -245,11 +245,12 @@ test('自动回收：写上时间就存给守护者，刷新还在；清空就�
   await expect(idle).toHaveValue('')
 })
 
-test('关于：解释器、开机文件与地址照守护者说的写', async ({ page, keeper }) => {
+test('关于：解释器、代码、开机文件与地址照守护者说的写', async ({ page, keeper }) => {
   keeper.daemon.set({ url: 'http://127.0.0.1:8811' })
   await page.goto('/#/settings?section=about')
   const about = page.locator('#about')
   await expect(about).toContainText(keeper.daemon.state.python)
+  await expect(about).toContainText('0.13.1 · 2e3d90e')
   await expect(about).toContainText('没有')
   await expect(about).toContainText('http://127.0.0.1:8811')
 })

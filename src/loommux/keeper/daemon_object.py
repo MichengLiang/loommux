@@ -67,6 +67,11 @@ class Daemon(LiveObject):
             "job_object 是 Windows 的作业对象"
         ),
     ] = ""
+    code: Annotated[
+        str,
+        Title("代码"),
+        Description("每一生从哪一份 loommux 起：守护者启动时留下的那一份。版本，盘上有 git 时再加提交，与有没有没提交的改动"),
+    ] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
     # 默认关：回收撤不回来，变量与这一生的历史随之没了。
     recycle_when: Annotated[
@@ -86,6 +91,7 @@ class Daemon(LiveObject):
         *,
         python: str,
         boundary: str,
+        code: str,
         startup: list[str],
         open_kernel: Callable[[str, str, str], None],
         check_parent: Callable[[str], None],
@@ -94,6 +100,7 @@ class Daemon(LiveObject):
     ) -> None:
         self.python = python
         self.boundary = boundary
+        self.code = code
         self.startup = startup
         self.recycle_when = checked_policy(recycle_when)
         self.url = url

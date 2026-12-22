@@ -1,7 +1,7 @@
 """守护者的装配：宿主持有的应用 :func:`daemon`，打开 daemon、看板、在场簿与每个 kernel 对象，接上监督、读数与回收器。
 
 守护者的每一样各住一个文件：daemon 对象（``daemon_object.py``）、kernel 对象（``kernel.py``）、每个 kernel 的监督
-（``supervision.py``）、看板与它的读数（``board.py``、``readings.py``）、自动回收（``recycling.py``）、在场簿（``presence.py``）。
+（``supervision.py``）、kernel 用的那一份代码（``code.py``）、看板与它的读数（``board.py``、``readings.py``）、自动回收（``recycling.py``）、在场簿（``presence.py``）。
 这里只把它们接起来，并定下收尾的先后：宿主交进来的服务（MCP 门）先结束，再收 kernel。
 
 守护者是 Hypermorph 的宿主持有的应用：IPython 里交给 ``Workbench.enter``，进程里交给 ``RuntimeServer`` 的
@@ -34,9 +34,11 @@ from loommux.contract import logs
 from loommux.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
 from loommux.contract.refusals import NoParentError
 from loommux.keeper.board import Board, summary_of
+from loommux.keeper.code import keep
 from loommux.keeper.daemon_object import Daemon, checked_policy
 from loommux.keeper.kernel import Kernel
 from loommux.keeper.presence import Presence
+from loommux.keeper.process import Provisions
 from loommux.keeper.readings import BOARD_SECONDS, Lives, rounds
 from loommux.keeper.recycling import recycle_idle
 from loommux.keeper.selection import Filter, Group
@@ -94,6 +96,8 @@ async def daemon(
     # 收尾时开着几台：每台的监督停下时从 lives 里摘掉自己，收完再数就是零。
     closing = 0
     with tempfile.TemporaryDirectory(prefix="loommux-") as sockets:
+        # 先留代码，再打开对象：申请得到 kernel 时，它要从的那一份已经在了。
+        provisions = Provisions(startup=files, url=url, boundary=boundary_kind, code=await keep(Path(sockets)))
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
             board = objects.open(BOARD_ID, Board())
             runtime.attach(rounds(lives, board_seconds), into=board._record)
@@ -111,12 +115,13 @@ async def daemon(
                     runtime.views(identity, summary_of), into=partial(board._see, identity), on_complete=partial(board._gone, identity)
                 )
 
-            tasks.start_soon(spot, runtime, objects, lives, files, url, boundary_kind, Path(sockets), tasks, name="loommux directory")
+            tasks.start_soon(spot, runtime, objects, lives, provisions, Path(sockets), tasks, name="loommux directory")
             keeper = objects.open(
                 DAEMON_ID,
                 Daemon(
                     python=sys.executable,
                     boundary=boundary_kind,
+                    code=provisions.code.said,
                     startup=files,
                     open_kernel=open_kernel,
                     check_parent=partial(_check_parent, objects),

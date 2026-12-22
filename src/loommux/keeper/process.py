@@ -1,6 +1,6 @@
 """一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
 
-它在这一生的边界里用守护者的解释器启动；边界按部署的人选的名字、通信方式、等退出与工作目录向本机的平台要（``platforms.keeper``）。每一生
+它在这一生的边界里用守护者的解释器、从守护者留下的那一份代码启动；边界按部署的人选的名字、通信方式、等退出与工作目录向本机的平台要（``platforms.keeper``）。每一生
 有自己的历史库，这一生结束时删掉。
 
 见 :ref:`一生一个 cgroup`、:ref:`这一生的边界`。
@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import anyio
-from ipykernel.kernelspec import make_ipkernel_cmd
 from jupyter_client.asynchronous.client import AsyncKernelClient
 from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 from jupyter_client.manager import AsyncKernelManager
@@ -23,6 +24,7 @@ from jupyter_client.manager import AsyncKernelManager
 from loommux.contract import logs
 from loommux.contract.names import BOUNDARY_VARIABLE, KERNEL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, URL_VARIABLE
 from loommux.contract.sideband import EXPECTATION_KEY, Expectation
+from loommux.keeper.code import Code
 from loommux.platforms.keeper import Boundary, Enclosure, enclosures, native
 
 _log = logging.getLogger(__name__)
@@ -34,83 +36,63 @@ READY_SECONDS = 30
 SETTLE_SECONDS = 5
 
 
+@dataclass(frozen=True)
+class Provisions:
+    """守护者交给每一生的几样，对它的每台 kernel 都一样。"""
+
+    startup: Sequence[str]
+    """开机文件，依次执行。"""
+    url: str | None
+    """连回守护者的地址；没有时 kernel 里用不了 ``Kernels``。"""
+    boundary: str
+    """哪一种边界：名字由守护者核对过（daemon 托管时按平台的 enclosure 解析），这里只取。"""
+    code: Code
+    """从哪一份代码起；每次拉起时看它此刻指着哪一份。"""
+
+
 class _OwnInterpreter(KernelSpecManager):
-    """总是交出"在这一生的边界里运行的守护者的解释器 + 监视登记处 + 这个 kernel 的历史库 + 守夜人 + 开机文件"这一份内核规格。
+    """总是交出“在这一生的边界里运行的守护者的解释器 + 那一份代码的入口 + 这个 kernel 的历史库 + 开机文件”这一份内核规格。
 
-    按名字查 ``python3`` 会先命中用户目录里登记的同名内核，它可能指向别的环境；kernel 必须与守护者在同一个环境，
-    才有 ``loommux.in_kernel.watches`` 可加载。
+    按名字查 ``python3`` 会先命中用户目录里登记的同名内核，它可能指向别的环境；kernel 必须与守护者在同一个环境。开机加载哪些扩展由入口自己说
+    （``in_kernel/launch.py``），这里只说这一生的事。
 
-    见 :ref:`守护者不在了，这一生自己收掉`、:ref:`格子头：提交与等待写在一起`、:ref:`环境的话：信封、上界与来源`、:ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`、:ref:`这一生的历史`。
+    见 :ref:`kernel 用哪一份代码：与守护者同一份，换新的要说一声`、:ref:`这一生的历史`。
     """
 
-    def __init__(self, identity: str, startup: Sequence[str], history: Path, enclosure: Enclosure) -> None:
+    def __init__(self, identity: str, provisions: Provisions, history: Path) -> None:
         super().__init__()
         self._identity = identity
-        self._startup = list(startup)
+        self._provisions = provisions
         self._history = history
-        self._enclosure = enclosure
 
     def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
-        arguments = [
-            # 第一个加载：后面几个扩展说的话与崩溃都经它的管道汇进守护者的日志。
-            *("--ext", "loommux.in_kernel.logs"),
-            # 紧跟着改回 ipykernel 为 notebook 前端写的颜色：要早于守夜人派生进程、早于开机文件（那里有意设的照旧作数）。
-            *("--ext", "loommux.in_kernel.environment"),
-            *(
-                "--ext",
-                "loommux.in_kernel.watches",
-                "--ext",
-                "loommux.in_kernel.wakeup",
-                "--ext",
-                "loommux.in_kernel.underscore",
-                "--ext",
-                "loommux.in_kernel.quiet",
-                "--ext",
-                "loommux.in_kernel.figures",
-            ),
-            # 中断落在开头的钩子里也结束这一格。包在 figures 已经包好的 events.trigger 外面：别的事件与线程经它交给 figures。
-            *("--ext", "loommux.in_kernel.interrupt"),
-            # 每个执行请求都有回执：处理函数冲出中断或异常、回执还没发时补一份，读者才认得这一格结束了。
-            *("--ext", "loommux.in_kernel.reply"),
-            # obj? 的说明打印出来，不写成 page payload：读的一方只读 IOPub。
-            *("--ext", "loommux.in_kernel.pager"),
-            *("--ext", "loommux.in_kernel.history"),
-            # 守护者来不及收尾就消失时，这一生自己收掉。
-            *("--ext", "loommux.in_kernel.lifeline"),
-            # 格子头在输入转换时化掉，正文就是这一格本身。
-            *("--ext", "loommux.in_kernel.header"),
-            # 交来的是源码，不是粘贴的会话记录：IPython 的提示符剥离会改写 cell magic 的正文与字符串里的 doctest。
-            *("--ext", "loommux.in_kernel.verbatim"),
-            # 环境的话发出之前补上说话的地方：越过上界时凭它指出是谁。
-            *("--ext", "loommux.in_kernel.sideband"),
-            # 连回守护者、管别的 kernel；号与地址在环境里。
-            *("--ext", "loommux.in_kernel.kernels"),
-            # 生来就有的能力，一样一行（:ref:`生来就有的能力：prelude`）；排在水电后面：它们站在接好的 kernel 上。
-            *("--ext", "loommux.in_kernel.prelude.heredoc"),
+        command = [
+            sys.executable,
+            str(self._provisions.code.launcher),
+            *("-f", "{connection_file}"),
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生。
             f"--HistoryManager.hist_file={self._history}",
-            *(f"--IPKernelApp.exec_files={path}" for path in self._startup),
+            *(f"--IPKernelApp.exec_files={path}" for path in self._provisions.startup),
         ]
         # 号只在一个守护者里唯一：每天的、开发用的、测试起的守护者同时在跑时都有 1 号，标签带上守护者的进程号才认得出是哪一台。
-        argv = self._enclosure.enclose(make_ipkernel_cmd(extra_arguments=arguments), f"{self._identity} · 守护者 {os.getpid()}")
+        argv = enclosures[self._provisions.boundary].enclose(command, f"{self._identity} · 守护者 {os.getpid()}")
         return KernelSpec(argv=argv, display_name="loommux", language="python")
 
 
 class KernelProcess:
     """一个 kernel 进程、连着它的客户端，以及它这一生的边界、子壳与历史库。"""
 
-    def __init__(self, *, identity: str, cwd: str, startup: Sequence[str], url: str | None, sockets: Path, boundary_kind: str) -> None:
+    def __init__(self, *, identity: str, cwd: str, provisions: Provisions, sockets: Path) -> None:
         self._identity = identity
         self._cwd = cwd
-        self._url = url
+        self._provisions = provisions
         self._sockets = sockets
         self._history = sockets / "history.sqlite"
-        # 哪一种边界：名字由守护者核对过（daemon 托管时按平台的 enclosure 解析），这里只取。_boundary 是这一生那一个边界本身。
-        self._boundary_kind = boundary_kind
-        self._enclosure = enclosures[boundary_kind]
+        # 哪一种边界；_boundary 是这一生那一个边界本身。
+        self._enclosure = enclosures[provisions.boundary]
         # 通信的东西放进守护者的临时目录：不落进谁的当前目录，路径也短（套接字的路径有上限，见平台的 transport）。
         self._manager = AsyncKernelManager(
-            kernel_spec_manager=_OwnInterpreter(identity, startup, self._history, self._enclosure),
+            kernel_spec_manager=_OwnInterpreter(identity, provisions, self._history),
             connection_file=str(sockets / "kernel.json"),
             **native.transport(sockets),
         )
@@ -167,11 +149,11 @@ class KernelProcess:
 
     async def _spawn(self) -> None:
         # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
-        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._identity, BOUNDARY_VARIABLE: self._boundary_kind}
+        environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._identity, BOUNDARY_VARIABLE: self._provisions.boundary}
         # 守护者可能就开在另一个守护者的 kernel 里：没有地址时也去掉继承来的那一个，这一生不连到祖辈那里去。
         environment.pop(URL_VARIABLE, None)
-        if self._url is not None:
-            environment[URL_VARIABLE] = self._url
+        if self._provisions.url is not None:
+            environment[URL_VARIABLE] = self._provisions.url
         # 每一生一根日志管道（:ref:`日志：发生过什么，写给看守的人与复盘的人`）：写端交给 kernel（怎样交由平台定），守护者只留读端。重启是新的一生、
         # 新的一根：旧的那根在旧进程收掉时读到结尾。
         reading, writing = os.pipe()

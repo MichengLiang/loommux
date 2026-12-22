@@ -24,7 +24,7 @@ from typing import NoReturn
 
 
 def reap(kernel: int, home: str) -> NoReturn:
-    """收掉这一生：删掉它的目录，守护者的临时目录空了也删掉，再对 kernel 的进程树逐个、对它的进程组发 SIGKILL。
+    """收掉这一生：删掉它的目录，守护者的临时目录里没有别的一生了也删掉，再对 kernel 的进程树逐个、对它的进程组发 SIGKILL。
 
     调用它的进程可以是 kernel 自己（开机时发现守护者已经不在），对进程组的那一下最后收掉它。
 
@@ -38,9 +38,12 @@ def reap(kernel: int, home: str) -> NoReturn:
 
     # 先删目录：kernel 自己调用时，对进程组发的 SIGKILL 也收掉调用者。
     shutil.rmtree(home, ignore_errors=True)
-    # 外层是守护者的临时目录。别的一生的子目录还在时删不掉；每个守夜人都在删完自己的以后试一次，最后试的那一个删得掉。
+    # 外层是守护者的临时目录：别的一生都走了，只剩守护者给 kernel 留的代码（keeper/code.py 的 PLACE）时，连它一起删。守护者已经不在，不会再有
+    # 新的一生；每个守夜人都在删完自己的以后看一次，最后看的那一个删得掉。
+    keeper = os.path.dirname(home)
     with contextlib.suppress(OSError):
-        os.rmdir(os.path.dirname(home))
+        if set(os.listdir(keeper)) <= {"code"}:
+            shutil.rmtree(keeper, ignore_errors=True)
     me = os.getpid()
     for pid in _tree(kernel) - {me}:
         with contextlib.suppress(ProcessLookupError, PermissionError):

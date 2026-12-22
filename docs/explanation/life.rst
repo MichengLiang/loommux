@@ -46,11 +46,9 @@ kernel 的每一次拉起与重启是一生。这一篇说这一生的进程怎�
 
 ### kernel 进程
 
-kernel 用守护者自己的解释器启动（与守护者同一个环境），加载监视登记处、唤醒、开头钩子里的中断、补回执、一眼的值不记下、一眼自己的分号、历史的记录与
-``Out``、守夜人、格子头的转换、不剥提示符、环境的话的来源与连回守护者的 ``Kernels``（``--ext loommux.in_kernel.watches``、
-``loommux.in_kernel.wakeup``、``loommux.in_kernel.interrupt``、``loommux.in_kernel.reply``、``loommux.in_kernel.underscore``、``loommux.in_kernel.quiet``、``loommux.in_kernel.history``、``loommux.in_kernel.lifeline``、``loommux.in_kernel.header``、
-``loommux.in_kernel.verbatim``、``loommux.in_kernel.sideband``、``loommux.in_kernel.kernels``）、生来就有的能力（``loommux.in_kernel.prelude``
-里一样一个扩展，:ref:`生来就有的能力：prelude`）以及守护者的开机文件；环境里多两个变量，这个 kernel 的号与守护者的
+kernel 用守护者自己的解释器启动（与守护者同一个环境），从守护者启动时留下的那一份代码起（:ref:`kernel 用哪一份代码：与守护者同一份，换新的要说一声`）。它的入口
+``loommux/in_kernel/launch.py`` 照自己手上的清单加载 kernel 里的扩展：水电（记录器、守夜人、补回执、唤醒……）在前，生来就有的能力
+（:ref:`生来就有的能力：prelude`）在后；接着执行守护者的开机文件。环境里多两个变量，这个 kernel 的号与守护者的
 地址（:ref:`kernel 里的 Kernels <kernel 里的 Kernels：每一生知道自己是谁、守护者在哪>`）。进程的通信套接字、连接文件与这一生的历史库放在守护者自己的
 临时目录里，一个 kernel 一个子目录，不落进谁的当前目录。kernel 进程自己退出时，pidfd 当场让监督知道：kernel 对象变成 ``dead``，正在跑的格子与监视记为 ``lost``，
 观察它的人随之醒来。
@@ -112,7 +110,7 @@ https://github.com/ipython/ipykernel/issues/1605）。
 谁来等。kernel 进程自己会先死，它派生的进程仍在这一生里，所以等的不能是 kernel 里的一个线程（:ref:`约束 <kernel 的一生：拉起、边界与收尾::约束>`）。每个 kernel
 开机时加载 ``loommux.in_kernel.lifeline``：它核对完守护者，在这一生的 scope 里拉起一个守夜人进程，把 pidfd 交给它。守夜人
 在自己的会话里，中断与对进程组发的信号都打不到它；它只做一件事：等守护者退出，然后删掉这一生在守护者临时目录里的
-子目录（套接字、连接文件、历史库），外层临时目录空了也删掉，再对这一生的 cgroup 写 ``cgroup.kill``。守夜人自己也在
+子目录（套接字、连接文件、历史库），外层没有别的一生、只剩守护者给 kernel 留的代码时也删掉，再对这一生的 cgroup 写 ``cgroup.kill``。守夜人自己也在
 这个 cgroup 里，所以删目录在先。
 
 守夜人随这一生生灭：重启、回收、守护者正常退出时，守护者写的 ``cgroup.kill`` 连它一起收掉，新的一生再起新的；kernel

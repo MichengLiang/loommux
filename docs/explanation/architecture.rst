@@ -53,10 +53,10 @@
        __main__.py、cli.py         命令行这位信使
        serving.py                  守护进程的入口：唯一同时认识守护者与门的装配处
        contract/                   几处照同一份说话的约定
-       keeper/                     守护者：daemon 对象、kernel 对象、监督、进程、看板、筛选、回收、在场簿
+       keeper/                     守护者：daemon 对象、kernel 对象、监督、进程、kernel 用的那一份代码、看板、筛选、回收、在场簿
        observer/                   观察者的等与醒来那一页
        door/                       门：对象协议、页面、三条交回那一页的路由、按住、MCP 门
-       in_kernel/                  kernel 里的 IPython 扩展：监视、记录器、Out、环境说话、守夜人、Kernels
+       in_kernel/                  kernel 里的入口（launch.py）与 IPython 扩展：监视、记录器、Out、环境说话、守夜人、Kernels
            prelude/                使用者写格子时直接碰的、生来就有的能力，一样一个扩展：heredoc
        platforms/                  向操作系统要的几样：Linux 的原文与各平台的译本，守护者与 kernel 里的代码经它碰操作系统
        web/、browser/              页面工程与它的构建产物
@@ -135,7 +135,7 @@
 
 * 开机加载的边界：命令行、kernel 里的扩展、包根各在新进程里导入，断言 ``sys.modules`` 里没有哪些模块。静态的合同分不出模块顶层与
   函数里面的导入，这张表分得出。
-* ``--ext`` 的清单、``in_kernel`` 里定义了 ``load_ipython_extension`` 的模块，两份相等：新写一个扩展忘了登记，或登记了一个
+* ``in_kernel/launch.py`` 的清单、``in_kernel`` 里定义了 ``load_ipython_extension`` 的模块，两份相等：新写一个扩展忘了登记，或登记了一个
   不存在的，当场失败。
 * 公开名字只在存根里写一次，不与子模块撞名，每一个都取得到。
 

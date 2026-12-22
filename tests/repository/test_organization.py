@@ -18,8 +18,7 @@ from pathlib import Path
 import pytest
 from project import ROOT, SOURCE
 
-from loommux.keeper.process import _OwnInterpreter
-from loommux.platforms.keeper import enclosure
+from loommux.in_kernel.launch import EXTENSIONS
 
 
 @pytest.mark.integration
@@ -29,25 +28,20 @@ def test_import_contracts() -> None:
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def _extensions() -> list[str]:
-    """守护者交给每个 kernel 的 ``--ext`` 清单。"""
-    argv = _OwnInterpreter("probe", [], Path("history.sqlite"), enclosure(None)[1]).get_kernel_spec("python3").argv
-    return [argv[index + 1] for index, item in enumerate(argv) if item == "--ext"]
-
-
 def test_the_extensions_are_exactly_the_modules_in_the_kernel() -> None:
     # 连同 in_kernel/prelude/：那里的一样能力也是一个扩展，登记在同一份清单里。
     paths = {
         ".".join(path.relative_to(SOURCE.parent).with_suffix("").parts): path
         for path in (SOURCE / "in_kernel").rglob("*.py")
-        if path.stem != "__init__"
+        # launch 是装扩展的入口，自己不是扩展。
+        if path.stem not in ("__init__", "launch")
     }
     defined = {
         name
         for name, path in paths.items()
         if any(isinstance(node, ast.FunctionDef) and node.name == "load_ipython_extension" for node in ast.parse(path.read_text()).body)
     }
-    assert set(_extensions()) == defined == set(paths)
+    assert set(EXTENSIONS) == defined == set(paths)
 
 
 # 入口 -> (它之后不得出现的 loommux 子包, 不得出现的第三方包)
@@ -57,7 +51,7 @@ _BOUNDARIES = {
         ("serving", "observer", "keeper", "door", "in_kernel", "platforms"),
         ("anyio", "pydantic", "IPython", "jupyter_client", "fastapi"),
     ),
-    ",".join(_extensions()): (
+    ",".join(EXTENSIONS): (
         ("cli", "serving", "observer", "keeper", "door"),
         # matplotlib：figures 认 inline 后端的回调只看模块名，开机不为它导入（:ref:`看一眼：不走格子的一扇门`）。
         ("hypermorph", "fastapi", "fastmcp", "psutil", "pydantic", "matplotlib"),

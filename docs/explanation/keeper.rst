@@ -40,7 +40,7 @@
        （实测）。每一生是一个新进程，从环境里重新导入 IPython：两生之间升级了环境里的包，新一生就是新版本
      - 版本是这一生的事实，就绪时向这一生问
    * - 进程的工作目录整个进程共用：格子里的 ``%cd``、看一眼里的 ``os.chdir`` 改的是同一个，``/proc/<进程号>/cwd`` 读到的
-       跟着变；守护者记下的进程号就是 ipykernel 进程本身（systemd-run 已 exec 成它，cmdline 是 ``python -m ipykernel_launcher``）。
+       跟着变；守护者记下的进程号就是 ipykernel 进程本身（systemd-run 已 exec 成它，cmdline 是解释器与 ``in_kernel/launch.py``）。
        ``/proc/<进程号>/exe`` 交回解析过符号链接的真身（uv 装的 ``cpython-3.13.16…/python3.13``），不是拉起时写的 venv 路径
        （2026-12-02 实测）
      - 此刻在哪由守护者读 ``/proc``，不要 kernel 配合；解释器的路径取拉起时用的那一个

@@ -7,9 +7,8 @@ from plumbum import local
 
 kw = Path("/home/t103o/workbench/projects/loommux")
 project = str(kw)
-# loommux 是 workbench 工作区的成员，共享环境里 import 得到它；可在这里干活的主 kernel 不 import 它：活对象由已经
-# 加载的类组成，改过的模块重载进来就对不上（agora 的“与分身同坐一台电脑”）。试改过的代码走子 kernel 或新进程（just check、
-# just story），结论交给新进程。
+# kernel 里 import loommux 得到的是守护者启动时留下的那一份，不是正在改的，子 kernel 也一样（docs/explanation/code.rst）。试改过的代码走
+# 新进程（just t、just check、just story，或 just serve 另起一个守护进程）。
 os.chdir(kw)
 %run /home/t103o/workbench/.aktant/docutouch_ipython/api.py
 %run /home/t103o/workbench/.aktant/apply_patch.py

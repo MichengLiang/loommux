@@ -1,4 +1,4 @@
-/* 这个守护者：kernel 用哪个解释器、开机时执行什么、连回哪里。 */
+/* 这个守护者：kernel 用哪个解释器、哪一份代码、开机时执行什么、连回哪里。 */
 import { fieldOf } from '@/biz/view'
 import { useLive } from '@/components/live/use-live'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -19,6 +19,9 @@ export default function Rows() {
     <>
       <Row label="解释器" desc="每台 Kernel 都用它启动">
         <Fact>{String(value('python'))}</Fact>
+      </Row>
+      <Row label="代码" desc="每台 Kernel 启动与重启时用守护者启动时留下的这一份">
+        <Fact>{String(value('code'))}</Fact>
       </Row>
       <Row label="开机文件" desc="每台 Kernel 启动与重启时依次执行">
         {startup.length === 0 ? (

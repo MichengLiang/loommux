@@ -7,7 +7,7 @@ import logging
 import math
 import tempfile
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass
 from functools import partial
@@ -25,7 +25,7 @@ from loommux.contract.names import parent_of
 from loommux.contract.sideband import Expectation
 from loommux.contract.translator import Translator
 from loommux.keeper.kernel import Kernel
-from loommux.keeper.process import KernelProcess
+from loommux.keeper.process import KernelProcess, Provisions
 from loommux.keeper.reader import pump
 from loommux.keeper.readings import Life, Lives
 from loommux.keeper.state import CellStatus, KernelStatus
@@ -52,9 +52,7 @@ async def spot(
     runtime: Runtime,
     objects: ObjectGroup,
     lives: Lives,
-    files: Sequence[str],
-    url: str | None,
-    boundary_kind: str,
+    provisions: Provisions,
     sockets: Path,
     tasks: TaskGroup,
 ) -> None:
@@ -83,9 +81,7 @@ async def spot(
                     kernel = objects.get(identity, as_type=Kernel, life=life)
                 except ObjectNotFoundError:
                     continue
-                tasks.start_soon(
-                    _tend, runtime, objects, lives, kernel, identity, files, url, boundary_kind, sockets, name=f"kernel {identity}"
-                )
+                tasks.start_soon(_tend, runtime, objects, lives, kernel, identity, provisions, sockets, name=f"kernel {identity}")
             followed = _follow_parents(runtime, objects, present, followed, tasks)
             # 只记此刻开着的：结束了的一生离开目录，也离开这里。
             tended = present
@@ -157,9 +153,7 @@ async def _tend(
     lives: Lives,
     kernel: Kernel,
     identity: str,
-    files: Sequence[str],
-    url: str | None,
-    boundary_kind: str,
+    provisions: Provisions,
     sockets: Path,
 ) -> None:
     """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收；守护者退出时停下进程。
@@ -173,9 +167,7 @@ async def _tend(
     cwd = str((await runtime.snapshot(identity))["start_dir"])
     # 这个任务与它起的读者、退出监听里写的日志都带上是哪台 kernel（Hypermorph 起任务时复制调用者的上下文）。
     logs.KERNEL.set(identity)
-    process = KernelProcess(
-        identity=identity, cwd=cwd, startup=files, url=url, sockets=Path(tempfile.mkdtemp(dir=sockets)), boundary_kind=boundary_kind
-    )
+    process = KernelProcess(identity=identity, cwd=cwd, provisions=provisions, sockets=Path(tempfile.mkdtemp(dir=sockets)))
     tending = _Tending(runtime, lives, kernel, identity, process)
     try:
         async with anyio.create_task_group() as tasks, aclosing(runtime.views(identity, _plan)) as plans:

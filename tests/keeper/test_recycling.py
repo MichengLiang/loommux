@@ -55,6 +55,7 @@ async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tupl
             Daemon(
                 python="python",
                 boundary="systemd_scope",
+                code="",
                 startup=[],
                 open_kernel=lambda identity, cwd, description: None,
                 check_parent=lambda parent: None,
@@ -158,6 +159,7 @@ async def test_a_policy_without_time_is_refused() -> None:
         Daemon(
             python="python",
             boundary="systemd_scope",
+            code="",
             startup=[],
             open_kernel=lambda identity, cwd, description: None,
             check_parent=lambda parent: None,
@@ -198,6 +200,7 @@ async def test_minutes_below_one_are_refused_on_every_path() -> None:
         Daemon(
             python="python",
             boundary="systemd_scope",
+            code="",
             startup=[],
             open_kernel=lambda identity, cwd, description: None,
             check_parent=lambda parent: None,

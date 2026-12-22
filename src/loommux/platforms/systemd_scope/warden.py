@@ -16,15 +16,18 @@ from typing import NoReturn
 
 
 def reap(life: str, home: str) -> NoReturn:
-    """收掉这一生：删掉它的目录，守护者的临时目录空了也删掉，再写 ``cgroup.kill``。调用它的进程也在这一生里。"""
+    """收掉这一生：删掉它的目录，守护者的临时目录里没有别的一生了也删掉，再写 ``cgroup.kill``。调用它的进程也在这一生里。"""
 
     import shutil
 
     # 先删目录：写下 cgroup.kill，自己也随之收到 SIGKILL。
     shutil.rmtree(home, ignore_errors=True)
-    # 外层是守护者的临时目录。别的一生的子目录还在时删不掉；每个守夜人都在删完自己的以后试一次，最后试的那一个删得掉。
+    # 外层是守护者的临时目录：别的一生都走了，只剩守护者给 kernel 留的代码（keeper/code.py 的 PLACE）时，连它一起删。守护者已经不在，不会再有
+    # 新的一生；每个守夜人都在删完自己的以后看一次，最后看的那一个删得掉。
+    keeper = os.path.dirname(home)
     with contextlib.suppress(OSError):
-        os.rmdir(os.path.dirname(home))
+        if set(os.listdir(keeper)) <= {"code"}:
+            shutil.rmtree(keeper, ignore_errors=True)
     with open(os.path.join(life, "cgroup.kill"), "w") as kill:
         kill.write("1")
     os._exit(1)

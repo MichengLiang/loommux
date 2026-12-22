@@ -276,15 +276,19 @@ filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
 source = ["src/loommux"]
 # 别的操作系统的设施、Linux 容不下的边界在 Linux 上跑不到：它们的证据是那个平台上自己的测试（tests/platforms/）与按那个平台跑的类型检查
 # （tests/repository/test_platforms.py），算进来只会把 Linux 的覆盖率往下拉。与 basedpyright 的 exclude 是同一份清单。kernel 与守护进程的
-# 工作目录不在项目里，所以前面写通配。
+# 工作目录不在项目里，kernel 跑的又是守护者留下的那一份，路径里没有 src，所以前面写通配。
 omit = [
-    "*/src/loommux/platforms/macos/*",
-    "*/src/loommux/platforms/windows/*",
-    "*/src/loommux/platforms/job_object/*",
-    "*/src/loommux/platforms/process_tree/macos/*",
+    "*/loommux/platforms/macos/*",
+    "*/loommux/platforms/windows/*",
+    "*/loommux/platforms/job_object/*",
+    "*/loommux/platforms/process_tree/macos/*",
 ]
 # 子进程也量：kernel、守护进程、命令行、旅程。kernel 最后收到的是 SIGKILL，还要 tests/support/kernel_coverage 的钩子趁它活着写下。
 patch = ["subprocess"]
+
+[tool.coverage.paths]
+# kernel 里跑的是守护者留下的那一份（keeper/code.py），合并时归回源码。
+loommux = ["src/loommux", "*/code/*/loommux"]
 
 [tool.complexipy]
 paths = ["src"]

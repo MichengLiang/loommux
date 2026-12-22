@@ -278,7 +278,13 @@ export class Keeper {
   constructor(world: World) {
     this.world = world
     this.daemon = world.open<DaemonState>('daemon', DESCRIPTORS.Daemon, {
-      state: { python: '/usr/bin/python3.13', startup: [], recycle_when: {}, url: null },
+      state: {
+        python: '/usr/bin/python3.13',
+        code: '0.13.1 · 2e3d90e',
+        startup: [],
+        recycle_when: {},
+        url: null,
+      },
     })
     this.board = world.open<BoardState>('board', DESCRIPTORS.Board, { state: { kernels: {} } })
     world.open<PresenceState>('presence', DESCRIPTORS.Presence, { state: { kernels: {} } })

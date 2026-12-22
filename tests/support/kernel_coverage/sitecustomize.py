@@ -5,9 +5,11 @@
 已经拿得到那一份 Coverage。
 """
 
+import os
 import sys
 import threading
 import time
+from pathlib import Path
 
 import coverage
 
@@ -23,8 +25,30 @@ def _flush(measuring: coverage.Coverage) -> None:
         measuring.get_data()
 
 
+def _launcher() -> Path | None:
+    """这个进程是守护者拉起的 kernel 时，它的入口（``in_kernel/launch.py``）；它从守护者留下的那一份代码起，不从 ``src/loommux``。"""
+
+    for argument in sys.orig_argv:
+        if argument.endswith("/loommux/in_kernel/launch.py"):
+            return Path(argument)
+    return None
+
+
+def _of_the_copy(package: Path, instead_of: coverage.Coverage) -> coverage.Coverage:
+    """换成只量那一份的：量哪里在开始之前就定下，.pth 启动的那一份改不了。合并时照 ``[tool.coverage.paths]`` 归回 ``src/loommux``。"""
+
+    instead_of.stop()
+    measuring = coverage.Coverage(config_file=f":data:{os.environ['COVERAGE_PROCESS_CONFIG']}")
+    measuring.set_option("run:source", [str(package)])
+    measuring.start()
+    return measuring
+
+
 # 只认 .pth 启动的那一份，只在 kernel 里：pytest 的 worker、守护进程、命令行都正常退出、自己写下数据；worker 里还有
-# pytest-cov 自己的那一份，别的线程去碰它会出错。
+# pytest-cov 自己的那一份，别的线程去碰它会出错。测试自己以 ipykernel_launcher 起的 kernel 读的是 src/loommux，照原样量。
 _measuring = getattr(coverage.process_startup, "coverage", None)
-if _measuring is not None and "ipykernel_launcher" in sys.orig_argv:
+_entry = _launcher()
+if _measuring is not None and (_entry is not None or "ipykernel_launcher" in sys.orig_argv):
+    if _entry is not None:
+        _measuring = _of_the_copy(_entry.parents[1], _measuring)
     threading.Thread(target=_flush, args=(_measuring,), name="loommux test coverage", daemon=True).start()

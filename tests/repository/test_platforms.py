@@ -60,5 +60,5 @@ def test_what_linux_does_not_type_check_it_does_not_measure_either() -> None:
     # （2026-12-17 搬家以后就是这样掉到 93%）；多排一处，Linux 上的代码就不受检。两份要说的是同一件事。
     settings = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]
     unchecked = {path.removeprefix("src/") for path in settings["basedpyright"]["exclude"] if path.startswith("src/loommux/platforms/")}
-    unmeasured = {path.removeprefix("*/src/").removesuffix("/*") for path in settings["coverage"]["run"]["omit"]}
+    unmeasured = {path.removeprefix("*/").removesuffix("/*") for path in settings["coverage"]["run"]["omit"]}
     assert unchecked and unchecked == unmeasured, (unchecked, unmeasured)

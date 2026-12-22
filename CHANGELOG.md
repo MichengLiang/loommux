@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 变了
+
+- kernel 用的 loommux 固定在守护者启动的那一刻：守护者启动时留一份自己的代码，此后拉起与重启的 kernel 都从它起，跑着时改源码、升级 loommux 都到不了
+  kernel。kernel 派生的进程照旧用它们自己环境里的。`daemon` 的 `code` 与页面设置的“关于”写着是哪一份
+  （[loommux#061](https://github.com/MichengLiang/loommux/blob/main/docs/issues/061-kernel-code-drifts-from-keeper.rst)）。
+
 ### 修了
 
 - 页面：状态栏的“几台在跑”把监视在跑的也数进去，与清理闲置里的“在跑”是同一个意思；原来只数前台正在执行的，训练在监视里跑着也写 0 台。

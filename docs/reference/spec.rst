@@ -183,6 +183,10 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
    * - ``boundary``
      - ``str``
      - 每一生的边界：``systemd_scope``、``process_tree`` 或 ``job_object``，托管时给的 ``boundary``，没给时这个操作系统的第一种。标题“边界”
+   * - ``code``
+     - ``str``
+     - 每一生从哪一份 ``loommux`` 起，给人看的一句：版本；盘上的包有 git 跟踪时再加最近一次动到它的提交，与有没有没提交的改动，例如
+       ``0.13.1 · 2e3d90e，有没提交的改动``。标题“代码”
    * - ``startup``
      - ``list[str]``
      - 开机文件的绝对路径，按执行顺序
@@ -779,11 +783,11 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
   （jupyter_client 交的 ``JPY_PARENT_PID``）；为 0 时什么都不做。这一生的 cgroup 取 ``/proc/self/cgroup``；它不是一个
   scope，或与守护者的 cgroup 相同时，什么都不做。这一生的目录是连接文件所在的目录（套接字、连接文件、历史库）。
 * ``os.pidfd_open`` 守护者，再核对 ``os.getppid()`` 仍是守护者。打不开（进程已经不在）或核对不成立：删掉这一生的目录，
-  守护者的临时目录空了也删掉，再对 cgroup 写 ``cgroup.kill``。
+  守护者的临时目录里没有别的一生、只剩 ``code/`` 时也删掉，再对 cgroup 写 ``cgroup.kill``。
 * 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``loommux/platforms/systemd_scope/warden.py`` 这个文件，参数是 pidfd、
   cgroup 目录与这一生的目录；pidfd 经 ``pass_fds`` 交给它，标准输入输出接 ``/dev/null``。kernel 随即关掉自己那份 pidfd。
   拉起以后才把 ``app.poller`` 设为 None：ipykernel 自己的父进程轮询不再启动。没拉起来时什么都不改。
-* 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录、空了的守护者临时目录，最后对 cgroup 写 ``cgroup.kill``
+* 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录，守护者的临时目录里只剩 ``code/`` 时连它一起删，最后对 cgroup 写 ``cgroup.kill``
   （它自己也在里面）。
 
 以及 ``loommux.in_kernel.kernels``（IPython 扩展）：连回守护者，管别的 kernel。它把 ``Kernels`` 放进用户命名空间（``%who``
@@ -950,15 +954,14 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 这一节照原文写：Linux 的设施，``systemd_scope`` 的边界；``process_tree``、macOS 的译本与 Windows 留的口不同在哪里，见 :ref:`平台：两个方向，各有原文与译本`。
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <号> · 守护者 <守护者的进程号>"``（号只在一个守护者里唯一，
-  几个守护者同时在跑时，进程号认出是哪一台），后接守护者的解释器运行
-  ``ipykernel_launcher``，参数 ``--ext loommux.in_kernel.logs``、``--ext loommux.in_kernel.environment``、
-  ``--ext loommux.in_kernel.watches``、``--ext loommux.in_kernel.wakeup``、``--ext loommux.in_kernel.underscore``、``--ext loommux.in_kernel.quiet``、
-  ``--ext loommux.in_kernel.figures``、``--ext loommux.in_kernel.interrupt``、``--ext loommux.in_kernel.reply``、``--ext loommux.in_kernel.pager``、
-  ``--ext loommux.in_kernel.history``、``--ext loommux.in_kernel.lifeline``、``--ext loommux.in_kernel.header``、
-  ``--ext loommux.in_kernel.verbatim``、``--ext loommux.in_kernel.sideband``、
-  ``--ext loommux.in_kernel.kernels``、``--ext loommux.in_kernel.prelude.heredoc``、
-  ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
+  几个守护者同时在跑时，进程号认出是哪一台），后接守护者的解释器运行 ``<守护者的临时目录>/code/1/loommux/in_kernel/launch.py``，参数
+  ``-f <连接文件>``、``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
+* 守护者托管时把盘上的 ``loommux`` 包拷进自己的临时目录，``code/1/loommux``，此后每一生（拉起与重启）从它起：不拷 ``web/``，``browser/`` 是指回原处的符号链接，
+  ``.pyc`` 与修改时刻一起拷。源码树或 site-packages 后来怎样变都到不了 kernel。
+* 入口 ``launch.py`` 先把自己所在的目录从 ``sys.path`` 上拿掉，从那一份导入包根 ``loommux``，不把那一份留在 ``sys.path`` 与环境变量里：kernel 里的 ``loommux``
+  与它晚导入的子模块都出自那一份，kernel 派生的进程读它们自己环境里的。再以 ipykernel 的入口启动，给每个扩展添一个 ``--ext``，照 ``launch.py`` 的 ``EXTENSIONS``
+  的先后；一个扩展加载出错，IPython 报出来，接着加载下一个。
 * 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。
 * 重启是两步：停下旧的一生（写 ``cgroup.kill``、停进程、关掉连着它的客户端、删掉历史库及其日志文件），再用同一份连接信息起新的一生，
   另建一个客户端：上一生剩在通道里的消息，不论几条，都不算新一生的回答。
@@ -1290,8 +1293,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
   没登记的写“没有登记的说话者”、上界后写“（默认）”，没有“登记的地方”一段；``spoke`` 为空时“说话的地方”写“不知道”。
 * 说话的地方取自 ``loommux.in_kernel.sideband`` 补上的调用栈：去掉文件在 IPython、ipykernel、traitlets、zmq、tornado、
-  jupyter_client、asyncio、threading 与 loommux 包里的帧，以及 ``<frozen …>`` 与 ``ipykernel_launcher.py`` 的帧，留
-  最里面的至多 6 帧。``speaker()`` 记登记的地方用同一条规则。
+  jupyter_client、asyncio、threading 与 loommux 包里的帧，以及 ``<frozen …>`` 的帧，留最里面的至多 6 帧。``speaker()`` 记登记的地方用同一条规则。
 * 数 token 的规则同醒来那一页：看得见的字、``o200k_base``。
 
 
