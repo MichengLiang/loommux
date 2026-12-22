@@ -963,10 +963,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_wheel.py`` [S]
+``test_wheel.py`` [T]
    :F: 发出去的 wheel：装进工作台外一个全新的环境，起得来守护进程，交得了一格；带着的 shellwork 照 README 的开机文件开机就在。
    :A: ``-``
-   :R: → configs.py, project.py
+   :R: → project.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1387,7 +1387,7 @@
    :F: 起守护进程用的临时配置目录（:ref:`配置：往上找最近的 .loommux/`）。
    :A: ``-``
    :R: → ``-``
-   :R: ← test_cli.py, test_serving.py, test_wheel.py, test_readings.py, test_lifeline.py, test_process_tree_life.py
+   :R: ← test_cli.py, test_serving.py, test_readings.py, test_lifeline.py, test_process_tree_life.py
    :S: ``-``
 
 ``procfs.py`` [T]
