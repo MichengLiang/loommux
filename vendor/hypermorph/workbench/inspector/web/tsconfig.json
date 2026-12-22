@@ -8,5 +8,9 @@
       "@hypermorph/node": ["../../../javascript/node/index.d.ts"]
     }
   },
-  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.tests.json" }
+  ]
 }

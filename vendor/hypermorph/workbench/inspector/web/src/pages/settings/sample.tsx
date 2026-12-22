@@ -1,9 +1,9 @@
 import { SectionHeading } from '@/shell/section-heading'
 
-export function Sample() {
+export function Sample({ id, title }: { id: string; title: string }) {
   return (
-    <section>
-      <SectionHeading>示例</SectionHeading>
+    <section id={id}>
+      <SectionHeading>{title}</SectionHeading>
       {/* 框跟着文字一起窄。框比内容宽一倍时，眼睛要先跨过空白才知道从哪读。 */}
       <div className="mt-4 max-w-[var(--app-measure)] rounded-xl border p-6">
         <p className="text-sm leading-relaxed">

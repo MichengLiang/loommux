@@ -66,14 +66,16 @@ class Tracked:
     """存储管着的一个对象写到了哪里。
 
     :ivar kind: 属于哪个类（描述里的名字）。
-    :ivar written: 这一次打开里写到了第几版；还没写过为 ``None``。
+    :ivar on_disk: 第几版已在盘上：存储看到的、留存字段与盘上那一行相同的最新一版。取回以后没改过的那一版算，只改了不留存
+        字段的也算（最多晚一拍）；欠着没写时停在写下的那一版。还没看到第一帧，或已请出内存时为 ``None``。等第几版落盘的人
+        等它不小于那一版（:ref:`存储对象自己也是一个活对象`）。
     :ivar owing_since: 欠着没写的从什么时候起（墙上时间，给人看）；不欠为 ``None``。
     :ivar resident: 常驻字段 → (盘上写到第几条, 内存头上移出了几条)。
     :ivar away: 冷了、被请出内存，行在盘上，等主人 ``load`` 回来。
     """
 
     kind: str
-    written: int | None = None
+    on_disk: int | None = None
     owing_since: float | None = None
     resident: dict[str, tuple[int, int]] = field(default_factory=dict)
     away: bool = False
@@ -173,6 +175,8 @@ class Store(LiveObject):
         self._database = anyio.CapacityLimiter(1)
         self._lives: dict[ObjectId, _Life] = {}
         self._owing: dict[ObjectId, float] = {}
+        # 这一拍里来过帧、要留的一样没变的对象：盘上那一行就是它们此刻的样子，下一拍一起说出来（_settle_unchanged）。
+        self._unchanged: set[ObjectId] = set()
         # 最近一次写入失败的异常：离开时还写不下去，它是交给关门的人的 StoreFlushError 的 cause。
         self._last_error: Exception | None = None
         self._restored: dict[ObjectId, tuple[Mapping[str, object], dict[str, int], dict[str, int]]] = {}
@@ -247,6 +251,7 @@ class Store(LiveObject):
             # 离开前“写完欠着的”那一步要找得到它（:ref:`打开与关闭`）。
             return Duties()
         life = self._life_for(object_id, life_of, cls)
+        first = life.latest is None
         if life.see(item):
             self._track(object_id)
         current = cast(Snapshot, life.latest)
@@ -256,6 +261,12 @@ class Store(LiveObject):
             duties = await self._write([object_id])
         elif window is not None:
             self._owe(object_id, anyio.current_time() + window)
+        elif first:
+            # 取回以后的第一帧与盘上相同：那一版本来就在盘上。
+            self._track(object_id, on_disk=current.version)
+        else:
+            # 这里不读 self.objects：读过就算碰过，提交时要把整张表比一遍，每一帧的成本就跟着管着几个对象走。
+            self._unchanged.add(object_id)
         return duties + self._cold_duties(object_id, life)
 
     async def _evicted(self, object_id: ObjectId, life_of: ObjectLife, name: str, count: int) -> None:
@@ -269,6 +280,7 @@ class Store(LiveObject):
     async def _tick(self) -> Duties:
         """写下期限落在下一拍之前的行，成批进同一个 SQLite 事务；``backup`` 留下的待办一并交回。
 
+        这一拍里只改了不留存字段的对象，说出它们此刻的那一版已在盘上。
         再对还开着、快照里冷了的对象重读一次 Runtime 的事实：别人离开、来源结束都不是提交，没有帧，冷了以后最后一位别人
         离开时只有拍子看得见（:ref:`常驻与冷` 的“请出内存”）。
         """
@@ -277,10 +289,27 @@ class Store(LiveObject):
         horizon = anyio.current_time() + TICK
         due = [object_id for object_id, deadline in self._owing.items() if deadline < horizon]
         duties = deferred + (await self._write(due) if due else Duties())
+        self._settle_unchanged()
         for object_id, life in tuple(self._lives.items()):
             if not life.ended:
                 duties = duties + self._cold_duties(object_id, life)
         return duties
+
+    def _settle_unchanged(self) -> None:
+        """这一拍里来过帧、要留的一样没变的对象，它们此刻的那一版已在盘上；合成一次改动，不逐个提交。
+
+        不逐帧说：流来的文字一轮几百次提交，存储自己与观察它的人会跟着多出几百版（:ref:`存储对象自己也是一个活对象`）。
+        还欠着的不算：没写下的不说成在盘上。
+        """
+
+        unchanged, self._unchanged = self._unchanged, set()
+        settled = {
+            object_id: replace(self.objects[object_id], on_disk=life.latest.version)
+            for object_id in unchanged
+            if object_id not in self._owing and (life := self._lives.get(object_id)) is not None and not life.ended and life.latest is not None
+        }
+        if settled:
+            self.objects = {**self.objects, **settled}
 
     async def _final(self, object_id: ObjectId, life_of: ObjectLife, cls: type[LiveObject], snapshot: Snapshot) -> None:
         """存储离开时对象还开着：写下它此刻的状态，这一生到此结束。交回的移出不再执行，存储正在离开。
@@ -392,7 +421,8 @@ class Store(LiveObject):
         self._lives[object_id] = life
         self._putting_away.discard(object_id)
         self._claim(object_id)
-        self._track(object_id)
+        # 新的一生不沿用上一生说过的：上一生的最终状态没写成、同名又新开时，它的记录还在。
+        self._track(object_id, on_disk=None, owing_since=None)
         return life
 
     def _window(self, life: _Life, current: Snapshot) -> float | None:
@@ -501,7 +531,7 @@ class Store(LiveObject):
         if life.ended:
             self._end(object_id)
         else:
-            self._track(object_id, written=life.latest.version, owing_since=None)
+            self._track(object_id, on_disk=life.latest.version, owing_since=None)
         return Duties(evict=tuple(evict))
 
     def _end(self, object_id: ObjectId) -> None:
@@ -510,7 +540,7 @@ class Store(LiveObject):
         life = self._lives.pop(object_id)
         if object_id in self._putting_away:
             self._putting_away.discard(object_id)
-            self._track(object_id, life=life, written=None, owing_since=None, away=True)
+            self._track(object_id, life=life, on_disk=None, owing_since=None, away=True)
         else:
             self.objects = {name: tracked for name, tracked in self.objects.items() if name != object_id}
 

@@ -297,8 +297,10 @@ class StateAccess:
         只读事务里拒绝：它陈述过自己什么都不提交，而操作会直接写共享实例。
         只处理路径的第一段那个字段，不复制它：一条操作要么整条成立、要么在改动之前失败
         （见 :func:`~hypermorph.state.patch.apply_operation`），所以失败时实例原样不动。字符串
-        追加等会得到新对象，结果写回实例字典。路径不是公开字段时，操作在一份空状态上试过、
-        照旧记下，实例不动，与物化只看公开字段一致。对象没有打开时不记：本地的操作没有读者。
+        追加等会得到新对象，结果写回实例字典。对象没有打开时不记：本地的操作没有读者。
+
+        路径的第一段不是公开字段时拒绝，对象有没有打开都一样：物化只看公开字段，收下它就没有落处，
+        命令照报成功（:ref:`路径定位与字段表达`）。
         """
 
         records = _records(self._owner, f"self.state.{operation.kind}({'/'.join(operation.path)!r})")
@@ -310,26 +312,33 @@ class StateAccess:
                 committed=False,
             )
         name = operation.path[0]
-        public = name in {described.name for described in describe_type(type(self._owner)).fields}
+        fields = [described.name for described in describe_type(type(self._owner)).fields]
+        if name not in fields:
+            given = name if len(operation.path) == 1 else operation.path
+            raise PublicValueError(
+                f"self.state.{operation.kind}({given!r}) names no public field of {type(self._owner).__name__} "
+                f"(public fields: {', '.join(map(repr, fields)) or 'none'}); "
+                "a path starts with a public field, and a nested one is written 'field.key' or ('field', 'key')",
+                phase="execution",
+                committed=False,
+            )
         working: dict[str, object] = {}
-        if public:
-            try:
-                working[name] = read_field(self._owner, name)
-            except AttributeError:
-                pass
+        try:
+            working[name] = read_field(self._owner, name)
+        except AttributeError:
+            pass
         apply_operation(working, operation)
-        if public:
-            restore_fields(self._owner, working, (name,), copy_values=False)
+        restore_fields(self._owner, working, (name,), copy_values=False)
         if records is not None:
-            if public:
-                records.native.add(name)
+            records.native.add(name)
             records.operations.append(operation)
 
     def replace(self, path: str | tuple[str, ...], value: object) -> None:
         """写入状态路径；缺失或为 None 的中间位置创建字典，数组位置按 JSON Pointer 定位。
 
-        :param path: 字段名或由字段名组成的路径。
+        :param path: 公开字段的名字；嵌套路径写成 ``"jobs.a"`` 或 ``("jobs", "a")``，键里有点号时用元组。
         :param value: 替换后的值。
+        :raises PublicValueError: 路径的第一段不是公开字段时抛出。
         :raises TypeError: 路径中间节点不是 mapping 时抛出。
         """
 
@@ -338,8 +347,9 @@ class StateAccess:
     def append(self, path: str | tuple[str, ...], value: object) -> None:
         """向字符串字段追加片段，或向列表字段追加一个元素。
 
-        :param path: 字段名或由字段名组成的路径。
+        :param path: 公开字段的名字或嵌套路径，写法同 :meth:`replace`。
         :param value: 字符串片段或列表元素。
+        :raises PublicValueError: 路径的第一段不是公开字段时抛出。
         :raises KeyError: 状态路径不存在时抛出。
         :raises TypeError: 当前值与追加值不符合字符串或列表语义时抛出。
         """
@@ -349,8 +359,9 @@ class StateAccess:
     def set(self, path: str | tuple[str, ...], value: object) -> None:
         """设置状态路径，创建缺失或为 None 的中间字典；数组位置使用字符串段。
 
-        :param path: mapping 字段路径及其子键。
+        :param path: 公开字段的名字或嵌套路径，写法同 :meth:`replace`。
         :param value: 写入该条目的值。
+        :raises PublicValueError: 路径的第一段不是公开字段时抛出。
         :raises TypeError: 路径中间节点不是 mapping 时抛出。
         """
 
@@ -359,7 +370,8 @@ class StateAccess:
     def remove(self, path: str | tuple[str, ...]) -> None:
         """删除状态路径定位的字段、mapping 条目或数组位置。
 
-        :param path: 要删除的字段路径。
+        :param path: 公开字段的名字或嵌套路径，写法同 :meth:`replace`。
+        :raises PublicValueError: 路径的第一段不是公开字段时抛出。
         :raises KeyError: 路径不存在时抛出。
         """
 

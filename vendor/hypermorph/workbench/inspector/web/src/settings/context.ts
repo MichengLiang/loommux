@@ -1,6 +1,7 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useSyncExternalStore } from 'react'
 
 import type { Settings } from './schema'
+import { prefersDark, watchSystem } from './store'
 
 export type SettingsApi = {
   settings: Settings
@@ -19,4 +20,11 @@ export function useSettings(): SettingsApi {
   const api = useContext(SettingsContext)
   if (!api) throw new Error('useSettings 必须在 SettingsProvider 内使用')
   return api
+}
+
+/** 此刻画的是不是深色。“跟随系统”时，系统切换了也跟着变。 */
+export function useDark(): boolean {
+  const { theme } = useSettings().settings
+  const system = useSyncExternalStore(watchSystem, prefersDark)
+  return theme === 'dark' || (theme === 'system' && system)
 }

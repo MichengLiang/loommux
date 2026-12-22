@@ -52,6 +52,7 @@ from anyio.from_thread import BlockingPortal, start_blocking_portal
 
 from hypermorph.applications import Application, ClientApplication, HostedApplication
 from hypermorph.clients import PythonClient
+from hypermorph.clients.local import LocalTransport
 from hypermorph.objects.live import LiveObject
 from hypermorph.runtime import Runtime
 
@@ -63,6 +64,8 @@ from .transport import WorkbenchTransport
 if TYPE_CHECKING:
     import httpx
     from starlette.types import ASGIApp
+
+    from hypermorph.clients.transport import ClientTransport
 
     from .service import WorkbenchService
 
@@ -91,6 +94,8 @@ class _HostBase:
     """宿主任务持有的客户端、任务组、托管的应用与关闭信号；关闭请求只唤醒宿主任务。"""
 
     client: PythonClient
+    # client 用的那份传输：单元格一侧的命令经桥接直接交给它，不经 client 再署一次名。关它的仍是 client。
+    transport: ClientTransport
     tasks: anyio.abc.TaskGroup
     stop: anyio.Event = field(default_factory=anyio.Event)
     closing: bool = False
@@ -215,9 +220,9 @@ class HostState(_HostBase):
 
 
 async def _host(*, task_status: anyio.abc.TaskStatus[HostState]) -> None:
-    async with Runtime() as runtime, PythonClient.local(runtime) as client:
+    async with Runtime() as runtime, PythonClient(transport := LocalTransport(runtime)) as client:
         async with anyio.create_task_group() as tasks:
-            state = HostState(client=client, runtime=runtime, tasks=tasks)
+            state = HostState(client=client, transport=transport, runtime=runtime, tasks=tasks)
             task_status.started(state)
             await state.stop.wait()
             # Runtime 终态必须先于网络排空；否则活动 SSE 连接会一直等待
@@ -244,15 +249,18 @@ async def _connection_host(
     *,
     task_status: anyio.abc.TaskStatus[_HostBase],
 ) -> None:
+    # 网络依赖到连接时才导入：只在本地开工作台的人不为它付钱。
+    from hypermorph.http.client import HttpTransport
+
     async with AsyncExitStack() as owned:
         # 宿主建立的连接池归宿主：以注入的方式交给客户端，客户端收束以后由这里关闭。
         pool = None if http is None else await owned.enter_async_context(http())
         # 署名是这条连接的事实：托管的应用拿到的就是这个客户端，它按的命令也要带上。单元格一侧的命令由
         # WorkbenchClient 带着同一个署名建好，经桥接直接交给这个客户端的传输，不经它再署一次名。
-        async with PythonClient.remote(base_url, client=pool, caller=caller) as client:
+        async with PythonClient(transport := HttpTransport(base_url, client=pool), caller=caller) as client:
             errors: list[BaseException] = []
             async with anyio.create_task_group() as tasks:
-                state = _HostBase(client=client, tasks=tasks)
+                state = _HostBase(client=client, transport=transport, tasks=tasks)
                 task_status.started(state)
                 await state.stop.wait()
                 # 托管的应用先于客户端退出：它们退出时最后的命令（例如说一声离开）照样送得出去。
@@ -302,7 +310,7 @@ class _Hosted[S: _HostBase]:
         self._host_result = host_result
         self._bridge = Bridge(portal)
         # 调用者属于单元格这一侧的客户端：命令在这里带上它，再经桥接原样交给宿主的传输。
-        self.client = WorkbenchClient(WorkbenchTransport(self._bridge, state.client), caller=caller)
+        self.client = WorkbenchClient(WorkbenchTransport(self._bridge, state.client, state.transport), caller=caller)
         self._close_result: Future[None] | None = None
         global _registered_at_exit
         _open_hosts[next(_opened)] = self

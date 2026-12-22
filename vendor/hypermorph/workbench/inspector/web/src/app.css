@@ -1,4 +1,8 @@
-@import 'tailwindcss';
+/*
+ * 类名只从这份样式表所在的目录里找（showhouse 的 02 号书《类名只从应用的源码里找》）。不写范围时 Tailwind 扫整个仓库，
+ * 文档与书里举例写到的类名也会进产物。类名写在这个目录以外的，由用到它们的那一方在自己的样式表里用 @source 补上。
+ */
+@import 'tailwindcss' source('.');
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
@@ -228,6 +232,7 @@
     --app-font-size: 16px; /* 根字号：rem 跟着它缩放 */
     --app-measure: 33em; /* 行宽，单位是「字」；不限时写 100% */
     --app-line-height: 1.7;
+    --page-outline: 0rem; /* 页内大纲占的宽：没有时是 0 */
     /*
       通用动效：一条曲线，起步干脆、收尾很长，像纸片落定，不回弹；两档时长，
       状态（颜色、阴影、透明度）120ms，移动（位置、尺寸）240ms。
@@ -248,6 +253,13 @@
   html {
     @apply font-sans;
     font-size: var(--app-font-size);
+  }
+  /* 不用斜体：汉字没有斜体，浏览器硬把它推歪。强调靠字重。 */
+  :is(em, i, cite, dfn, address, var) {
+    font-style: normal;
+  }
+  em {
+    font-weight: 600;
   }
   /*
     动效减弱的两个来源（设置页的「动效强度」、系统偏好）都在这里把两档时长置 0。
@@ -283,6 +295,10 @@
 .measure-text :is(p, dd) {
   max-width: var(--app-measure);
   line-height: var(--app-line-height);
+}
+/* 大纲一列与它旁边的空（page-chrome.tsx 的 10rem + 2rem）。页头与正文都要算上它，所以写在两者共同的祖先上。 */
+.app-scroll:has([data-slot='page-outline']) {
+  --page-outline: 12rem;
 }
 /*
   侧栏改成可拖拽之后的三处接线。同样放在所有 @layer 之外：这三条必须
@@ -379,6 +395,30 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   background-color: var(--ring);
 }
 /*
+  左右分栏放不下时（shell/split.tsx）摊平成普通的上下排，各照内容的高度，由整页滚。库把尺寸写成行内样式，所以用
+  important；树不变，第二栏不重新挂载。
+*/
+[data-slot='split-group'][data-flat] {
+  display: block !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+[data-slot='split-group'][data-flat] > [data-slot='split-handle'] {
+  display: none;
+}
+
+/* 库在每一栏里另包一层自己滚的：留着的话，里面的 position: sticky 粘的是它，不是整页。 */
+[data-slot='split-group'][data-flat] > [data-panel] > div {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+[data-slot='split-group'][data-flat] > [data-panel] ~ [data-panel] {
+  margin-top: 1.5rem !important;
+}
+
+/*
   侧栏菜单项的几何：照 ChatGPT 量出来的（35px 行高、6px 10px 内边距）。
 
   shadcn 默认是 p-2 + text-sm = 32px 高、左右各 8px。差 3px 和 2px 听起来
@@ -448,6 +488,11 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   outline: none;
 }
 
+/* 输出占满卡片的整个宽，卡片的边会裁掉画在外面的描边：画在里面。 */
+[data-slot='log']:focus-visible {
+  outline-offset: -2px;
+}
+
 :is(
     [data-slot='input'],
     [data-slot='textarea'],
@@ -455,6 +500,10 @@ html[data-resizing] [data-slot='resizable-handle']::after {
     [data-slot='checkbox']
   ):focus-visible:not([aria-invalid='true']) {
   border-color: var(--input);
+}
+
+[data-slot='switch']:focus-visible {
+  border-color: transparent;
 }
 
 /*
@@ -543,6 +592,27 @@ html[data-resizing] [data-slot='resizable-handle']::after {
   border-color: var(--primary);
 }
 
+/*
+  勾了一部分（表头的全选）：实心的底上一道横线。base-nova 的勾选框这时画的是空底上的一个勾，看着像已经全选。
+*/
+[data-slot='checkbox'][data-indeterminate] {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+[data-slot='checkbox'][data-indeterminate] svg {
+  display: none;
+}
+
+[data-slot='checkbox'][data-indeterminate] [data-slot='checkbox-indicator']::after {
+  content: '';
+  width: 0.5rem;
+  height: 2px;
+  border-radius: 1px;
+  background-color: currentColor;
+}
+
 :is(
     [data-slot='button'],
     [data-variant][data-size]:not([data-sidebar], [data-slot^='toggle'])
@@ -618,10 +688,37 @@ html[data-resizing] [data-slot='resizable-handle']::after {
 */
 [data-slot='code-block'] {
   --code-block-font-size: var(--text-sm);
+  /* --code-background 由 src/biz/code-theme.ts 写在框上，随配色走。 */
+  --code-block-bg: var(--code-background, var(--card));
+  background-color: var(--code-block-bg);
 }
 
 [data-slot='code-block-language'] {
   font-size: var(--text-xs);
+}
+
+/*
+  程序输出的颜色（ANSI）接到状态色的字：错误是红、成功是绿、警告是黄，与别处一个意思，明暗两套都过对比度。进货的
+  缺省值在浅色下有几个不到 4.5:1。没有对应状态的洋红当作普通的字。
+*/
+[data-slot='log'],
+[data-slot='code-block'] {
+  --code-ansi-red: var(--destructive-foreground);
+  --code-ansi-bright-red: var(--destructive-foreground);
+  --code-ansi-green: var(--success-foreground);
+  --code-ansi-bright-green: var(--success-foreground);
+  --code-ansi-yellow: var(--warning-foreground);
+  --code-ansi-bright-yellow: var(--warning-foreground);
+  --code-ansi-blue: var(--info-foreground);
+  --code-ansi-bright-blue: var(--info-foreground);
+  --code-ansi-cyan: var(--info-foreground);
+  --code-ansi-bright-cyan: var(--info-foreground);
+  --code-ansi-magenta: var(--foreground);
+  --code-ansi-bright-magenta: var(--foreground);
+  --code-ansi-black: var(--foreground);
+  --code-ansi-white: var(--foreground);
+  --code-ansi-bright-white: var(--foreground);
+  --code-ansi-bright-black: var(--muted-foreground);
 }
 
 /* 中西文之间自动留出约 1/8em 的空隙，文案里不必手敲空格；不支持的浏览器忽略这条。 */

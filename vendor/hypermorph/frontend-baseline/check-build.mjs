@@ -11,7 +11,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from 'vite'
+import { build } from 'vite-plus'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const committed = resolve(root, '../browser')

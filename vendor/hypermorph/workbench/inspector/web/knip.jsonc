@@ -11,18 +11,19 @@
     "workbench/inspector/web/src/components/live/**",
     "workbench/inspector/browser/**",
     "workbench/inspector/web/src/pages/_template/**",
-    // 壳的副本整批带来它；检查器的地址还带着打开的面板，组合根用自己的 src/route.ts（壳的副本不改，也不挑着拷）。
-    "workbench/inspector/web/src/shell/use-hash-route.ts",
-    // 壳的副本整批带来它：给应用往侧栏底部加操作用的，这一页没有要加的。
-    "workbench/inspector/web/src/shell/shell-action.tsx",
+    // 壳与设置页整套拷来，随来源整体替换，用哪些由页面挑：没用到的文件与导出不是问题。
+    "workbench/inspector/web/src/shell/**",
+    "workbench/inspector/web/src/settings/**",
+    "workbench/inspector/web/src/pages/settings/**",
   ],
   "ignoreIssues": {
+    // 拷自前端基线的工具链配置：用哪几样由 vite.config.ts 挑，这里不引用它的 run（见那里的注释）。
+    "workbench/inspector/web/toolchain.ts": ["exports"],
+    // 检查器的地址归自己的 src/route.ts，路由清单用不上。
+    "workbench/inspector/web/src/pages/registry.ts": ["exports"],
     "workbench/inspector/web/src/components/ui/**": ["exports", "types"],
     // 进货的 ReUI 组件把整套 API 拷进来，用哪些由我们挑（同 showhouse 的 knip 配置）；整个文件没人用照样报。
     "workbench/inspector/web/src/components/reui/**": ["exports", "types"],
     "workbench/inspector/web/src/components/live/**": ["exports", "types"],
-    // 壳认得详情页，这一页没有：详情页的参数与路由清单用不上。
-    "workbench/inspector/web/src/shell/page-context.tsx": ["exports"],
-    "workbench/inspector/web/src/pages/registry.ts": ["exports"],
   },
 }

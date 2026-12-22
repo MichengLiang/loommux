@@ -41,6 +41,7 @@ from .commands import Command as Command
 from .commands import CommandResult as CommandResult
 from .content import Content as Content
 from .objects.contracts import ContractMismatchError as ContractMismatchError
+from .objects.contracts import contract_gaps as contract_gaps
 from .objects.descriptors import CommandDescriptor as CommandDescriptor
 from .objects.descriptors import FieldDescriptor as FieldDescriptor
 from .objects.descriptors import ObjectDescriptor as ObjectDescriptor

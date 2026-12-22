@@ -22,7 +22,10 @@ type ChoiceControl<Value extends string | number = string | number> = ControlBas
   kind: 'choice'
   options: readonly { value: Value; label: string }[]
   fallback: Value
-  /** 把值写到根元素。运行时调用它，首帧生成器也把它序列化进首帧脚本，所以只能引用参数、函数内常量和浏览器全局。 */
+  /**
+   * 把值写到根元素。运行时调用它，首帧生成器也把它序列化进首帧脚本，所以只能引用参数、函数内常量和浏览器全局。
+   * 值由组件用 useSettings 读、根元素上没有要写的，函数体留空。
+   */
   apply: (root: SettingsRoot, value: Value) => void
 }
 

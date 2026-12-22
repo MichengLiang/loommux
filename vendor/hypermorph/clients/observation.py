@@ -187,7 +187,10 @@ class ObservationSession[T, R = ObservationFrame](AsyncIterator[T]):
             await self.aclose()
 
     async def _close_after_error(self, primary: BaseException) -> None:
-        """进入、读取与正文同样保留原错；共享清理已包含原错时不重复归组。"""
+        """进入、读取与正文同样保留原错；共享清理已包含原错时不重复归组。
+
+        工作台的会话（``workbench/observation.py``）继承这个类，不调用它的构造器，只用这一个方法；所以这里除了 ``aclose`` 不碰别的成员。
+        """
 
         try:
             # 取消在等待者栈中传播；共享读取与流清理由客户端所有者完成。

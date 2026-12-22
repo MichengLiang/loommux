@@ -32,6 +32,7 @@ from __future__ import annotations
 import inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from types import TracebackType
 from typing import TYPE_CHECKING, Protocol, cast
 
 import anyio
@@ -245,6 +246,23 @@ class OpenedObject:
         return after, changed, update, value, opens, attaches, cancels, deliveries
 
 
+def domain_traceback(traceback: TracebackType | None) -> TracebackType | None:
+    """调用栈里从领域方法的第一帧起的那一段；没有走进领域方法时为 ``None``。
+
+    领域从 ``_run`` 调用方法的那一处开始：它直接调出的、不在 SDK 里的那一帧。只看“第一帧不在 SDK 里”认不准：SDK 自己调
+    标准库与第三方时也会失败（物化一个复制不了的值），那一帧同样不在 SDK 里。示例是使用者的样子，算领域。
+    """
+
+    called_by_run = False
+    while traceback is not None:
+        module = traceback.tb_frame.f_globals.get("__name__", "")
+        if called_by_run and (module.partition(".")[0] != "hypermorph" or module.startswith("hypermorph.examples.")):
+            return traceback
+        called_by_run = traceback.tb_frame.f_code is OpenedObject._run.__code__
+        traceback = traceback.tb_next
+    return None
+
+
 type Delivery = Callable[[], None]
 
 
@@ -401,8 +419,7 @@ def _settle(instance: LiveObject, before: Snapshot, operations: tuple[StateOpera
     native = native_fields(instance)
     by_field: dict[str, list[StateOperation]] = {}
     for operation in operations:
-        if operation.path[0] in native:
-            by_field.setdefault(operation.path[0], []).append(operation)
+        by_field.setdefault(operation.path[0], []).append(operation)
     touched = touched_fields(instance)
     for name in touched:
         _settle_touched(instance, name, committed, tuple(by_field.get(name, ())), settled, appends=appends.get(name))

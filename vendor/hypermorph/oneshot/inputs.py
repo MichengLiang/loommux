@@ -1,4 +1,6 @@
-"""终端的词法模式：一种参数形状从一条 shell 参数怎样输入，以及 JSON 输入的解码（docs/reference/typer.rst 的“词法输入模式”）。
+"""终端的词法模式：一种参数形状从一条 shell 参数怎样输入，以及 JSON 输入的解码。
+
+规则本身写在 docs/reference/typer.rst 的“词法输入模式”。
 
 Typer 投影、一次性投影的生成器与运行器都从这里取规则，规则只有一份。只导入标准库：一次性的运行器每次调用都导入它
 （docs/explanation/one-shot-terminal.rst）。规则只认 schema 字典，不认描述类型：运行器手里是线上描述的 JSON。

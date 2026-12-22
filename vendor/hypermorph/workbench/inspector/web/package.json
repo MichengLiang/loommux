@@ -3,14 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vp build",
     "typecheck": "tsc -b",
-    "check": "pnpm typecheck && node check-build.mjs && pnpm lint && pnpm format:check && pnpm check:clones && pnpm check:unused",
-    "lint": "oxlint src e2e playwright.config.ts --max-warnings 0",
-    "format": "oxfmt --write",
-    "format:check": "oxfmt --check",
-    "check:clones": "jscpd src e2e playwright.config.ts --exit-code 1",
+    "check": "pnpm typecheck && node check-build.mjs && pnpm lint && pnpm format && pnpm check:clones && pnpm check:unused && pnpm test",
+    "lint": "vp lint src e2e e2e-server playwright.config.ts --max-warnings 0",
+    "format": "vp fmt --check",
+    "check:clones": "jscpd src e2e e2e-server playwright.config.ts --exit-code 1",
     "check:unused": "knip --directory ../../.. --config workbench/inspector/web/knip.jsonc --workspace workbench/inspector/web --no-progress",
+    "test": "vp test",
     "e2e": "env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy playwright test",
     "gate": "pnpm check && pnpm e2e"
   },
@@ -48,12 +48,11 @@
     "eslint-plugin-sonarjs": "catalog:",
     "jscpd": "catalog:",
     "knip": "catalog:",
-    "oxfmt": "catalog:",
-    "oxlint": "catalog:",
     "shadcn": "catalog:",
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

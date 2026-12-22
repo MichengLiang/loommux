@@ -2,7 +2,7 @@
   "sources": {
     "hypermorph": {
       "repository": "../../../playground/Hypermorph",
-      "commit": "0dd767a2430637bd06070cd1524fc55cf9080eb4",
+      "commit": "2a84f711f85b073ad41378287bd6ce76c4a25585",
       "delivery": "scripts/delivery/deliver.py",
       "take": [
         {
@@ -14,8 +14,8 @@
         "hypermorph/examples/"
       ],
       "wheel": {
-        "file": "hypermorph-0.1.0+g0dd767a2-py3-none-any.whl",
-        "sha256": "39ae57776f8a70fa4ed7d0ea07aef5f982efac0496662dd21f6332657e6cbf6c"
+        "file": "hypermorph-0.1.0+g2a84f711-py3-none-any.whl",
+        "sha256": "6fa98dab23c5c425084a8e0cff90cfd642c8562bb709be12790fdfade39beba4"
       },
       "requires": [
         "anyio>=4.16.0,<5",
@@ -29,7 +29,7 @@
         "httpx-sse>=0.4.3,<1",
         "fastapi>=0.165.2,<1",
         "starlette>=1.10,<2",
-        "anycorn>=0.20.1,<1",
+        "anycorn>=0.20.2,<1",
         "asgi-lifespan>=2.1,<3",
         "trio>=0.35,<1",
         "psutil>=7.2.2,<8",
@@ -39,7 +39,7 @@
     },
     "quire": {
       "repository": "../../quire",
-      "commit": "233709e9ad3857f471487a173932aaf6b391a671",
+      "commit": "447d78a240e52ff56f4f7339fdd207d6d1063d5c",
       "take": [
         {
           "from": "src/quire/__init__.py",
@@ -57,7 +57,7 @@
     },
     "quandian": {
       "repository": "../../..",
-      "commit": "251017477ffbb6a4a623ad3be3be24b4f4573bad",
+      "commit": "8ccca41b12696796c7788e31f3c23c58bde1a272",
       "take": [
         {
           "from": "playground/quandian/src/quandian/",
@@ -67,7 +67,7 @@
     },
     "shellwork": {
       "repository": "../../..",
-      "commit": "251017477ffbb6a4a623ad3be3be24b4f4573bad",
+      "commit": "8ccca41b12696796c7788e31f3c23c58bde1a272",
       "take": [
         {
           "from": "projects/shellwork/src/shellwork/",
@@ -85,7 +85,7 @@
     {
       "file": "hypermorph/__init__.pyi",
       "from": "hypermorph/hypermorph/__init__.pyi",
-      "sha256": "d27a3e3e70cd5c7fc1025303f94a80b5952f8a4abbd30eaafb72d5c02cdc7fe2"
+      "sha256": "5534512c32a2ab46fe11a40e5b81b4557bd9076ca759fe36df9e16209851f9ad"
     },
     {
       "file": "hypermorph/_references.py",
@@ -115,7 +115,7 @@
     {
       "file": "hypermorph/clients/client.py",
       "from": "hypermorph/hypermorph/clients/client.py",
-      "sha256": "7bdea80c91d3b9cc0a3f6a1af63b2a8a4d3f01365e3037891c23221fc2148ead"
+      "sha256": "280d1044254a25d7cabf79a3e9f83669a96a67133d893875492fbd18ad045412"
     },
     {
       "file": "hypermorph/clients/errors.py",
@@ -125,7 +125,7 @@
     {
       "file": "hypermorph/clients/handle.py",
       "from": "hypermorph/hypermorph/clients/handle.py",
-      "sha256": "1b534ae350fa34798178bdad00192c664f98d6b78da9853761681bc7920d3574"
+      "sha256": "6f14d7334295e1bf4e21215a8e7a308bf5eaabb7655cf0b0bfa4535cf6abd2a7"
     },
     {
       "file": "hypermorph/clients/local.py",
@@ -135,7 +135,7 @@
     {
       "file": "hypermorph/clients/observation.py",
       "from": "hypermorph/hypermorph/clients/observation.py",
-      "sha256": "81178319e7416d98b7eac0f826150e3164ee77e60d4978972a7955a8f01ebb0a"
+      "sha256": "7b2570f475157a7cf018b76890514b184bf23002ffc1319770502061b902acf4"
     },
     {
       "file": "hypermorph/clients/projection/__init__.py",
@@ -165,7 +165,7 @@
     {
       "file": "hypermorph/clients/projection/python.py",
       "from": "hypermorph/hypermorph/clients/projection/python.py",
-      "sha256": "f30515b2cbaf2dfe388ebce0e88ddc7686131258b2aca9960ded81d380cb3b9e"
+      "sha256": "904ff7df480ccdd3a6ee8d25465bd7b4efdb1902fb7c870a2301c5667c90fa00"
     },
     {
       "file": "hypermorph/clients/projection/spec.py",
@@ -283,16 +283,6 @@
       "sha256": "011635a02ebd3f7bcd213ace9f638e018518ac26af611b4ff282e523f800eff1"
     },
     {
-      "file": "hypermorph/frontend-baseline/.oxfmtrc.json",
-      "from": "hypermorph/hypermorph/frontend-baseline/.oxfmtrc.json",
-      "sha256": "63bb4e4bdb4fd024c9d53bc8ba5822586efa2257791907cf91caf3da7a07b7af"
-    },
-    {
-      "file": "hypermorph/frontend-baseline/.oxlintrc.json",
-      "from": "hypermorph/hypermorph/frontend-baseline/.oxlintrc.json",
-      "sha256": "0cd97a89b01b6f44592e28bfe93ddd40d8959a7df5a6c3cd15ff9bd7752397b5"
-    },
-    {
       "file": "hypermorph/frontend-baseline/.prettierignore",
       "from": "hypermorph/hypermorph/frontend-baseline/.prettierignore",
       "sha256": "018e289b09a5fe0f22ca99d06fcc71ec2651699eec11e2b93c22248c4b92f575"
@@ -300,7 +290,7 @@
     {
       "file": "hypermorph/frontend-baseline/check-build.mjs",
       "from": "hypermorph/hypermorph/frontend-baseline/check-build.mjs",
-      "sha256": "87e6043b2ec0b052dec3fdf46b642cd1148df3bf69bedf542c2d12e393194c14"
+      "sha256": "94b30fa1cbaefdcf3fa530511a1e248fcbe4828668431d146bb9ce8bc838d4ed"
     },
     {
       "file": "hypermorph/frontend-baseline/components.json",
@@ -308,14 +298,19 @@
       "sha256": "594194dad4804f500d3e4081698993c686f43414350fee7ac076eb6d3dc19cd4"
     },
     {
-      "file": "hypermorph/frontend-baseline/e2e/test.ts",
-      "from": "hypermorph/hypermorph/frontend-baseline/e2e/test.ts",
-      "sha256": "28b3fe9b1f57b2206f9265863e07c3933c95012613c19a8e993cce009c1bc418"
+      "file": "hypermorph/frontend-baseline/e2e/browser-test.ts",
+      "from": "hypermorph/hypermorph/frontend-baseline/e2e/browser-test.ts",
+      "sha256": "db1298e0e29aa5027bfc5276b9aa6184b8dab08b289e024b25907b3a6476dc54"
     },
     {
       "file": "hypermorph/frontend-baseline/scripts/vendor.mjs",
       "from": "hypermorph/hypermorph/frontend-baseline/scripts/vendor.mjs",
       "sha256": "7db1de47daf1ecb97bb55e6d0ed7831560ddad8228683ab2777e57dde1ef2cb7"
+    },
+    {
+      "file": "hypermorph/frontend-baseline/toolchain.ts",
+      "from": "hypermorph/hypermorph/frontend-baseline/toolchain.ts",
+      "sha256": "45701fb4e47cbbd5dee15668c7100391c026794f44841909b57bf323a56bdef0"
     },
     {
       "file": "hypermorph/frontend-baseline/tsconfig.app.json",
@@ -325,17 +320,22 @@
     {
       "file": "hypermorph/frontend-baseline/tsconfig.json",
       "from": "hypermorph/hypermorph/frontend-baseline/tsconfig.json",
-      "sha256": "034a899a1522e3ea746edcb187afdf9f5c082d05b91868b83e80b5d95f4ecf7a"
+      "sha256": "d2f9a158a320fa7aa75888441b6705c648acc0bad4be56987e5177f3cbbb9a3f"
     },
     {
       "file": "hypermorph/frontend-baseline/tsconfig.node.json",
       "from": "hypermorph/hypermorph/frontend-baseline/tsconfig.node.json",
-      "sha256": "ffbe0ab13a3f0dc556c2b23d7579fb95d15110ecce3565cb47feadc5b5a47578"
+      "sha256": "84627f78c5daef147e7780ef096c58c142e641997f2e29a5e2391e29c8b589eb"
+    },
+    {
+      "file": "hypermorph/frontend-baseline/tsconfig.tests.json",
+      "from": "hypermorph/hypermorph/frontend-baseline/tsconfig.tests.json",
+      "sha256": "68b617e5918bafe971b382b0f4e1c0157cb71b36d0a2a9c16be98958e416c309"
     },
     {
       "file": "hypermorph/frontend-baseline/vendored.json",
       "from": "hypermorph/hypermorph/frontend-baseline/vendored.json",
-      "sha256": "88e9394d648f23f67410aceb8edbe788559bc3afeb0b964fcd1e017691684725"
+      "sha256": "7fced39722f7ee43ae641542167a0fccf2d5558e64aee7d2295bebac99afb02a"
     },
     {
       "file": "hypermorph/hosting/__init__.py",
@@ -365,7 +365,7 @@
     {
       "file": "hypermorph/hosting/contract.py",
       "from": "hypermorph/hypermorph/hosting/contract.py",
-      "sha256": "0066af3218970f8a9abc203b81a31b36528f1d783348bacbd89fdc6238d66f18"
+      "sha256": "d99301a86f430a5e4aa58dd869eed1e4684ac65dfe9b0642bd28a24f95ba6bec"
     },
     {
       "file": "hypermorph/hosting/hosting.py",
@@ -375,7 +375,7 @@
     {
       "file": "hypermorph/hosting/migrations/env.py",
       "from": "hypermorph/hypermorph/hosting/migrations/env.py",
-      "sha256": "f264a0dbbea9b890f161e182d0f1120837c59f26bc3a7e892b94f672a4ab59b7"
+      "sha256": "6e45258984591ae23fdaae3be04e1d4fa3d14c1f3164dd2a5ff30ddca5086c04"
     },
     {
       "file": "hypermorph/hosting/migrations/script.py.mako",
@@ -385,7 +385,7 @@
     {
       "file": "hypermorph/hosting/migrations/versions/0001_archive.py",
       "from": "hypermorph/hypermorph/hosting/migrations/versions/0001_archive.py",
-      "sha256": "6a93dd080b5765c85ae8f58226e9dfbb90df4ab38fd3d1cdd5fd005c63b07f11"
+      "sha256": "26be752cbba898dbdc37190a5b16fad11bffdf6d8d00181b67281d7e36f45e3f"
     },
     {
       "file": "hypermorph/http/__init__.py",
@@ -395,7 +395,7 @@
     {
       "file": "hypermorph/http/application.py",
       "from": "hypermorph/hypermorph/http/application.py",
-      "sha256": "e897590a65cf8f4abbf8654a6668e66ef369e0270a985dc63ef2dda3e3790a07"
+      "sha256": "1fa5c469861a932cc72db8a1b89e379f0c53f97d1344a933425bc9366e9721ae"
     },
     {
       "file": "hypermorph/http/client.py",
@@ -405,7 +405,7 @@
     {
       "file": "hypermorph/http/content.py",
       "from": "hypermorph/hypermorph/http/content.py",
-      "sha256": "24b7680bcc060771bc1526aefa6e5a024dc2fc66caceb797eed4aea2f38a44b2"
+      "sha256": "ffaf336a29c654a5849263ead8ac18fbb7df7384786757c7d41b184796df9fce"
     },
     {
       "file": "hypermorph/http/gateway.py",
@@ -420,7 +420,7 @@
     {
       "file": "hypermorph/http/listeners.py",
       "from": "hypermorph/hypermorph/http/listeners.py",
-      "sha256": "ca2c1b570ae63cc9998ab83ba4fa9b4f165f5a04f5e2ec4b76ad76932f4d71f6"
+      "sha256": "090140d669f5aec2761021970e052299e152fdf3e893806e3395bbdfb1c0ba9f"
     },
     {
       "file": "hypermorph/http/openapi.py",
@@ -870,7 +870,7 @@
     {
       "file": "hypermorph/mcp.py",
       "from": "hypermorph/hypermorph/mcp.py",
-      "sha256": "2ecf60d71570fbd452327df9ba13927ffde3d41bad59fa94e8dfafb169bab8b8"
+      "sha256": "a69b157b1b14217476d7f51e648af22b27d06599c1259584179561a0b18864d2"
     },
     {
       "file": "hypermorph/objects/__init__.py",
@@ -880,7 +880,7 @@
     {
       "file": "hypermorph/objects/contracts.py",
       "from": "hypermorph/hypermorph/objects/contracts.py",
-      "sha256": "bef536058e13577f3a4d5c3b24e2dca0b8f4e3956dd6874b09740a48e4f5b938"
+      "sha256": "7936ad27d956a0b5052bdc5a552d11fc42a93d278a72d32c1ecdca5bb9b09d2e"
     },
     {
       "file": "hypermorph/objects/descriptors.py",
@@ -900,7 +900,7 @@
     {
       "file": "hypermorph/objects/fields.py",
       "from": "hypermorph/hypermorph/objects/fields.py",
-      "sha256": "78c0a693669bf00ec57add3eeea908233803a2660928077dc306075781012496"
+      "sha256": "5fa5649c7ab0a4a9aca01a8ca94fe965829965eca9a48e1a8ac49f4e3de555b0"
     },
     {
       "file": "hypermorph/objects/help.py",
@@ -910,12 +910,12 @@
     {
       "file": "hypermorph/objects/live.py",
       "from": "hypermorph/hypermorph/objects/live.py",
-      "sha256": "b6f6ba5c031205414e600e4074ca458918d84b9e07f1ee1ae3f0d071af4920ae"
+      "sha256": "dd239c8be634679bea89dec8447fb49749a964fac766ccc88b027cb29300e16e"
     },
     {
       "file": "hypermorph/objects/public_values.py",
       "from": "hypermorph/hypermorph/objects/public_values.py",
-      "sha256": "48be60dbe32ad68df928e2f452134240fe42ecf46b9b3befa1d9c8e821acba30"
+      "sha256": "1a8b3852dd9eac06fc66be23c55803ca95af286ee7e7630cd22aea6dc62f77ee"
     },
     {
       "file": "hypermorph/objects/reflection.py",
@@ -940,7 +940,7 @@
     {
       "file": "hypermorph/oneshot/inputs.py",
       "from": "hypermorph/hypermorph/oneshot/inputs.py",
-      "sha256": "5c6b1f3e24e121b5a21845baa7282ba66c76312d762d4bc032a9d991aa6211ad"
+      "sha256": "e985cfb5599328cb2333465ba7ee6e2cea6b2f63e92bccb045773c7c43e1c5a3"
     },
     {
       "file": "hypermorph/oneshot/names.py",
@@ -965,12 +965,12 @@
     {
       "file": "hypermorph/pnpm-lock.yaml",
       "from": "hypermorph/hypermorph/pnpm-lock.yaml",
-      "sha256": "e33e001d225f568283817317dbf203cbe276a4cd2739b42e0a84b3c56e952fe1"
+      "sha256": "959799fff74caa4df237ce424fd6b5f951c264b45056732d61a172a29956f0e5"
     },
     {
       "file": "hypermorph/pnpm-workspace.yaml",
       "from": "hypermorph/hypermorph/pnpm-workspace.yaml",
-      "sha256": "b8e43d963d1bd710e2cad53e016f130c8228e9edb7004a209a63c1a26dbf8ba7"
+      "sha256": "91e1c3e7954ed2202db323fe3d56b8bd29f3a52981d34fd2769ad470daf271d4"
     },
     {
       "file": "hypermorph/protocol/__init__.py",
@@ -1050,7 +1050,7 @@
     {
       "file": "hypermorph/runtime/object.py",
       "from": "hypermorph/hypermorph/runtime/object.py",
-      "sha256": "cc2b09c8166014baf23675f4be4208b55a07672348c02d38be0ce0db8c7ffcce"
+      "sha256": "f8c75bc308c9812bbc0034fad4d376f539a07e142cc27d7ee81da4f7c8302ce8"
     },
     {
       "file": "hypermorph/runtime/object_lock.py",
@@ -1105,7 +1105,7 @@
     {
       "file": "hypermorph/state/update.py",
       "from": "hypermorph/hypermorph/state/update.py",
-      "sha256": "552cdf355bc8e2ae12d2c97f6810c7fbe4f4cde03fcf7062b3d997a3c137a9ba"
+      "sha256": "ed2463d435add9e85ca09ec75f36fc1804ffae23d6394394cf07e810b2e91f16"
     },
     {
       "file": "hypermorph/state/values.py",
@@ -1130,7 +1130,7 @@
     {
       "file": "hypermorph/store/alembic.py",
       "from": "hypermorph/hypermorph/store/alembic.py",
-      "sha256": "a689de89cced5eb9ed2f38c79d4544acfa0b48449fb0a3933985535462030242"
+      "sha256": "5cec059d90243f0722c88dc8bf86ef87eaa279f41e40289400e46ce598b37d21"
     },
     {
       "file": "hypermorph/store/contents.py",
@@ -1175,7 +1175,7 @@
     {
       "file": "hypermorph/store/store.py",
       "from": "hypermorph/hypermorph/store/store.py",
-      "sha256": "a6af02b64dc9aafd09c89e067bb76232a852e059bcf45ec0ee9ca78c7102ff85"
+      "sha256": "2cefe406ef35f4e0ea581ff1b88287b95a1e56ac4b397dcf67149a49ebbb265f"
     },
     {
       "file": "hypermorph/typer/__init__.py",
@@ -1260,7 +1260,7 @@
     {
       "file": "hypermorph/workbench/host.py",
       "from": "hypermorph/hypermorph/workbench/host.py",
-      "sha256": "927416d503b67fbabe5fe9fb0557f50be4fed5e9580dea0cf901dd45d38f8c4c"
+      "sha256": "322e3dc766f7eb639bd5e5f646338c2102b8982c0221ed15839a5bef3f18cf17"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/abap-CLvhMVsD.js",
@@ -1293,14 +1293,14 @@
       "sha256": "3c9bee15e77022214126ab98d479597cf7fde36c1c14bde931aae32ccea3aa08"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/angular-html-DL9EFlZX.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/angular-html-DL9EFlZX.js",
-      "sha256": "e3e8752eadd3787d8deb364438d2c04e798c37767c09049eedc53e898ee600b5"
+      "file": "hypermorph/workbench/inspector/browser/angular-html-Cb66nx_E.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/angular-html-Cb66nx_E.js",
+      "sha256": "233ada8942c179207597284785d9156e6814e691517dcf6f8c1079b6a1580ded"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/angular-ts-BupysjyS.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/angular-ts-BupysjyS.js",
-      "sha256": "43c04c037c034b39275e52b794a4883f01ceae7e156d262b903a7042930b5737"
+      "file": "hypermorph/workbench/inspector/browser/angular-ts-DWdlw7U7.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/angular-ts-DWdlw7U7.js",
+      "sha256": "cfe74c180167d200d4d4bc53eb046b665a1edd69ec4af88148a50c2306ca3273"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/apache-U0d_L8uA.js",
@@ -1313,9 +1313,9 @@
       "sha256": "6bec75912109aac62084dd6c0ed6b13206922cf8dd103e05d325c561ebdf31ad"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/apl-D7U8ELH4.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/apl-D7U8ELH4.js",
-      "sha256": "063ae294527d0e79181abdf33c93fb85eca17fac27086328e72ebc8686f607a4"
+      "file": "hypermorph/workbench/inspector/browser/apl-akkAlWkb.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/apl-akkAlWkb.js",
+      "sha256": "8814cdcd17304ea1738967a6c2f4ebde2c8dd713843b5a8453b6e350ac0484ec"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/apl-gfMMiTNf.js",
@@ -1358,9 +1358,9 @@
       "sha256": "2a2f286533f7527943a00fba13a31187ca2ddfdd1d8dac717175eb734f0dd14e"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/astro-CPdNGCjq.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/astro-CPdNGCjq.js",
-      "sha256": "1e8c115656dd66a329ea1fd131015c74e2008b45ed04d36ff536e4dc5b3389fd"
+      "file": "hypermorph/workbench/inspector/browser/astro-BT9rgyf5.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/astro-BT9rgyf5.js",
+      "sha256": "9c38c3ac98bc1833c6fe1d9032eb9c61729ae84378462b89642e62f05889bf64"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/aurora-x-CDeNXAV0.js",
@@ -1423,9 +1423,9 @@
       "sha256": "234357176673af52aac74f4d44eb3f82f3dd2b671edf2a6f1d9fb61a9163898c"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/blade-DItw48k9.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/blade-DItw48k9.js",
-      "sha256": "2230af7319e064f3b272262870ab9b8aecc504f3420c381c3501fe664f7270eb"
+      "file": "hypermorph/workbench/inspector/browser/blade-C8AashDf.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/blade-C8AashDf.js",
+      "sha256": "ca50026f1910c6d7950b24b5567240478cc3c6163fa1d95510c72a2690a1c88f"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/brainfuck-D5EjA2JK.js",
@@ -1438,9 +1438,9 @@
       "sha256": "908a07b96d4b6f8fd25a0267731ababa48e4be4fad426362c6aeec67a6b7a470"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/c-CSO2e7rg.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/c-CSO2e7rg.js",
-      "sha256": "04ce9bfbbf20e5a3c00a87629f18b567a0cda28136620b5b954da770276b96d4"
+      "file": "hypermorph/workbench/inspector/browser/c-5laHkJQx.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/c-5laHkJQx.js",
+      "sha256": "82d29099b5c13367ccde195d3f519f48c110d622dad51b21330397bb289aac5f"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/c3-D0apG41V.js",
@@ -1478,9 +1478,9 @@
       "sha256": "22f96e68ba3b1e18000ea9a47cbe5574e57c2ed0d1d65bbf10c1b6acd9f66f0a"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/chapel-DKnZ3YnS.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/chapel-DKnZ3YnS.js",
-      "sha256": "d6ecfe7744003bcb06e093fdbd98f0645d5f70452650337424cc27b1082f6c83"
+      "file": "hypermorph/workbench/inspector/browser/chapel-Pm_gTtQ2.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/chapel-Pm_gTtQ2.js",
+      "sha256": "c8cb15e4c53a004394d15476e54531a8691bb4d7836a1ccf276379120f0f01a7"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/clarity-CtfBBspg.js",
@@ -1513,14 +1513,14 @@
       "sha256": "297bcccb380fd8394d99100d51e7cb1090648f9f1bceda5a58fa357439c592c7"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/cobol-BZW2xSFd.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/cobol-BZW2xSFd.js",
-      "sha256": "c7b2107b4dd9a8c66c603c246b0cc00943c92f9d8c4669eee784323d5554ed43"
+      "file": "hypermorph/workbench/inspector/browser/cobol-D1bURywK.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/cobol-D1bURywK.js",
+      "sha256": "765202e43fb365a4f6ba142c22e1762b8b1b079fe0e40a4a78b59d019a52cd26"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/cobol-DHLQUbN7.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/cobol-DHLQUbN7.js",
-      "sha256": "dbabfa9a971f5684d1ec67be806185042bec8f381ddc8d72f29671d403741e3d"
+      "file": "hypermorph/workbench/inspector/browser/cobol-bnG83MfR.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/cobol-bnG83MfR.js",
+      "sha256": "c85312da54104669753387e7cb390a3d411228f23dfa66751a4f5c9fc572a7b3"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/codeowners-C8r90Shi.js",
@@ -1533,9 +1533,9 @@
       "sha256": "003ce25218e3c611a0960a6d9dd26632c88c5cb000936d180f5dcd5cf5b83190"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/coffee-CEF4Vsos.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/coffee-CEF4Vsos.js",
-      "sha256": "9cef2e883212dd6f26120784e7f71f077b7d50e75980f5b7887198e039a0a08e"
+      "file": "hypermorph/workbench/inspector/browser/coffee-Cc-AFan9.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/coffee-Cc-AFan9.js",
+      "sha256": "52cf67f03dfe3ffe356e598eea5646f42f15e08b24d382fb778227924fd261d4"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/coffeescript-De_zI4J0.js",
@@ -1558,9 +1558,9 @@
       "sha256": "c0a49bbf66f97e5bc4e09461c3ececb80c65b7a1895af13138cc4864198ea8dc"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/cpp-CKEDmzSX.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/cpp-CKEDmzSX.js",
-      "sha256": "50ffaeb30d11a651f671608b06efd7548089ce7a8afc44982b9cb8461fabfd50"
+      "file": "hypermorph/workbench/inspector/browser/cpp-Bm-pujtB.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/cpp-Bm-pujtB.js",
+      "sha256": "970961ac56ff8cb7908522bb3431e548b0a796e1ee1283bdfb79f52c00a0dc0b"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/crystal-Bl6YKCG_.js",
@@ -1568,9 +1568,9 @@
       "sha256": "bdf8b7992a956195c017fa0ff93bcb83f9b4c08a2fa68fe63bc5934776eb8d4c"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/crystal-Ce9j3pwN.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/crystal-Ce9j3pwN.js",
-      "sha256": "f222c1c8dca559ea8292f369539efc29d661030d2d7eb2f601894c82e3902230"
+      "file": "hypermorph/workbench/inspector/browser/crystal-Bx4fKk-L.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/crystal-Bx4fKk-L.js",
+      "sha256": "44f313375dc23f03de0871d61e5db9517a2b8b88eaf06551c63da1c87812d59d"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/csharp-dmMxLVLW.js",
@@ -1578,14 +1578,14 @@
       "sha256": "2cd5a57aed8396c44a57372c0fd84e2f8306a4a19d95b291b3eddab1030c0b2c"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/css-C6gkiuma.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/css-C6gkiuma.js",
-      "sha256": "ba9995d599b26407ea33cf5f8c91d520bbc18cef4df08e112accf27f42f81f4f"
-    },
-    {
       "file": "hypermorph/workbench/inspector/browser/css-CnaYoQib.js",
       "from": "hypermorph/hypermorph/workbench/inspector/browser/css-CnaYoQib.js",
       "sha256": "196216d43c6f0da651aed4b274a684b1ccb5b693a057e26e01ac66002f5434f6"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/browser/css-DMw6cBrv.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/css-DMw6cBrv.js",
+      "sha256": "9bd3017f6a3d81c407ceae4f09fa2d3a7ee5dfe5afb04e18a4a852866156c05b"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/csv-Dx-8-gkx.js",
@@ -1648,119 +1648,119 @@
       "sha256": "80befa61827dedd8e1a37e5521dd2ef55fad173bbbd9f36db966fc0b088079e6"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-1pcDBrkF.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-1pcDBrkF.js",
-      "sha256": "0aaa6b914ec49ef04f22ea584e5fb99e240ae0221db636c29a74e42f57d6416e"
+      "file": "hypermorph/workbench/inspector/browser/dist--iMEYKpp.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist--iMEYKpp.js",
+      "sha256": "4f7942afd0e123c8e015c3d8831e867209581e93ed00e89666d2ae0fc517112a"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-BAdFU6kx.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BAdFU6kx.js",
-      "sha256": "b1aa8731adfe4769456402549dc49ad9871a6141911ee974058074f234ca00b8"
+      "file": "hypermorph/workbench/inspector/browser/dist-3n-QsLYT.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-3n-QsLYT.js",
+      "sha256": "9a4b7fd1b3de09ef1c38bc1f4ce899924d2d3b79af12f95f99c52099c9928d56"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-BDakv8Aq.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BDakv8Aq.js",
-      "sha256": "15934470b39e1cdc8e6ab0f45d449ccf86708787e3deba3bee2921247b9aff4e"
+      "file": "hypermorph/workbench/inspector/browser/dist-5EokOwIb.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-5EokOwIb.js",
+      "sha256": "3118c0b1a45ad109caa7fdad3d618053c2e7c6670815f377186deb7d35e167f4"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-BjZw737k.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BjZw737k.js",
-      "sha256": "d3be16ab9ecf8647c3991601bf97406cc8ff4e52e1713bdef5b733957c28ec7f"
+      "file": "hypermorph/workbench/inspector/browser/dist-BJy109br.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BJy109br.js",
+      "sha256": "746c20c089ece50bce73e16cee9d88658514a0edf9c1e17be7dd702c97c861f2"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-BxD-Xdxh.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BxD-Xdxh.js",
-      "sha256": "24c2a6c2966107ef44867a0f7f7fa5b738deeecb5521da841c728b3c3744d1b8"
+      "file": "hypermorph/workbench/inspector/browser/dist-BMz4SdjT.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BMz4SdjT.js",
+      "sha256": "47ce7f8873d7b5e655735ecd80ad63c6820744d69312b0d86667e97b6c9933da"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-C9qcKhlz.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-C9qcKhlz.js",
-      "sha256": "97a5f111b48d8a03e5c2f28804850875ea50bbb9219957c57dc2f77abd459e70"
+      "file": "hypermorph/workbench/inspector/browser/dist-BQOnwqWK.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BQOnwqWK.js",
+      "sha256": "e9f7f24b430586959e9339929991744ff4319d0d582026b2ca2badb07a978179"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-CF_EiwVL.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-CF_EiwVL.js",
-      "sha256": "ae11b0e546c43ebd4e786b29e2675f15bd88d520e293250be3db78e9145aabfa"
+      "file": "hypermorph/workbench/inspector/browser/dist-BdmPaJAD.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BdmPaJAD.js",
+      "sha256": "2873be4ab024956149e39c5414e573672ba3ef902894939273ce26b7315d9736"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-CRNGjIgx.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-CRNGjIgx.js",
-      "sha256": "43db97f09d17f56430b5de862865af8e5483e4ed49a41acdd7bb601fa1ae2322"
+      "file": "hypermorph/workbench/inspector/browser/dist-BelVGDBY.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BelVGDBY.js",
+      "sha256": "f0321649f82b1ecc7ef6a27b1cb62e3bef469b0b4a5ce918291b891db47f6de0"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-CTBXezVH.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-CTBXezVH.js",
-      "sha256": "a577dbf42b40dece07fbdf7f39cf44d137fc74eaeb960b4aee47e6f7b82cc67b"
+      "file": "hypermorph/workbench/inspector/browser/dist-BoHP5eX-.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-BoHP5eX-.js",
+      "sha256": "26ac6759b0897e3e91862c56ce580e77116febd14f2f2645a61dbc8a93724742"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-CgMTneka.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-CgMTneka.js",
-      "sha256": "1c354dd256946f532d63aefcb40dd3e367011640e1c500eb88b612ac378394cd"
+      "file": "hypermorph/workbench/inspector/browser/dist-Br54Wfi0.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-Br54Wfi0.js",
+      "sha256": "541b38e2ba5051922fe13ff977318d13e748ed1c804ac7de4486e7dcef0152c1"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-CkKdvGuo.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-CkKdvGuo.js",
-      "sha256": "7f537b34057b6f7a702fd4f9b37508dff6be1ac4ef73768d80d75d3d1bf31d72"
+      "file": "hypermorph/workbench/inspector/browser/dist-CKIa1WYa.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-CKIa1WYa.js",
+      "sha256": "9da7e3afdf60e91ef146668285c3cff983e7c271133ceb2bc173c3e99e9adf8a"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-CrtlbeVx.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-CrtlbeVx.js",
-      "sha256": "d144e111b231ab6bb95b85a448851e5f96237d4fdc6fd9c40c6a7e7eacca1e47"
+      "file": "hypermorph/workbench/inspector/browser/dist-C_5M6pw7.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-C_5M6pw7.js",
+      "sha256": "426ce011e0adcb5e76071c8cd477217b456f8df734bbcf196fc410f7493754a0"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-DEtuGO3P.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-DEtuGO3P.js",
-      "sha256": "c9a7181ea08849dbeaa53b205be99575347244af0119780a0d3a26bbfc321b45"
+      "file": "hypermorph/workbench/inspector/browser/dist-C_gR1eZC.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-C_gR1eZC.js",
+      "sha256": "5724aa3bcedce53d29c2f46022a9a0fa44b7364c287be5a292c30aff49f7fcfd"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-DGWCD0wA.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-DGWCD0wA.js",
-      "sha256": "e790a4f178ef70c7d19b3a2113958ad9ee0b715318e547eda1dc4842525198e4"
+      "file": "hypermorph/workbench/inspector/browser/dist-Cc7oP8Q-.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-Cc7oP8Q-.js",
+      "sha256": "070ec5d8f06e6e6a9fa9383ed5e33a1b2b96c3b507410f7e79a12c31077b0fb5"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-DapaNtAq.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-DapaNtAq.js",
-      "sha256": "c5c1b76de9aecef07ef03ea9d998ab15b505d172ad21371339851527a39fcb37"
+      "file": "hypermorph/workbench/inspector/browser/dist-CgFoHQtH.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-CgFoHQtH.js",
+      "sha256": "26f524b5f081421515faf9c0005c3e403047347f676756c99b7256b1776febbd"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-DiGDPdIe.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-DiGDPdIe.js",
-      "sha256": "df8db76b4d262947666bb77cf1c6535002ebde9860c9b94fea7e1ce0b964dfa0"
+      "file": "hypermorph/workbench/inspector/browser/dist-D0wjtcLc.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-D0wjtcLc.js",
+      "sha256": "b0617ca9e221f5f87023b65be176a9d208a271bf73c1f5a99442237dd6fe99ca"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-Dn79GQMP.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-Dn79GQMP.js",
-      "sha256": "9fb309147040c9aa76268da808204ebdcf2349f737001e38d50d4f73c5e050ec"
+      "file": "hypermorph/workbench/inspector/browser/dist-DILiCTLJ.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-DILiCTLJ.js",
+      "sha256": "2d3c61abccfdee507ba072b2d1a4c412380a744dc3b548861f5354d70525e1df"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-Dt82pml-.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-Dt82pml-.js",
-      "sha256": "b4c4f9787fd01ac6862e41b1b760f739075ec9f87eabf557f75cb9286e124e15"
+      "file": "hypermorph/workbench/inspector/browser/dist-DNTdFleI.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-DNTdFleI.js",
+      "sha256": "6bdda5a5bc96443cf4aed2b2094aec8841bb93b0d2d8db600de868434631bb52"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-YhWoAZsj.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-YhWoAZsj.js",
-      "sha256": "7171cf2f557911943cd390d31821ed302640ae77b9444fa826995853d60d5ebe"
+      "file": "hypermorph/workbench/inspector/browser/dist-DYDIgcmv.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-DYDIgcmv.js",
+      "sha256": "02a37597d1d3cf5f8909340d30f59521311086fc4d2a480baa50cbf863c500a9"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-dYv16Tmx.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-dYv16Tmx.js",
-      "sha256": "47bc8bc96c1e33c5824c02a074901bf2aa93349860f85d10248919a729b915c8"
+      "file": "hypermorph/workbench/inspector/browser/dist-F7GVlw6_.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-F7GVlw6_.js",
+      "sha256": "fb73c1231eead3550cec5ea322ed1f03aea6edb60d77a5e45fcd43d6f60fe2d2"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-rC4xSzNV.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-rC4xSzNV.js",
-      "sha256": "69b2000e216d57ddb16b7743d9a60913003d01f40dab66a7abd328dba5aa695c"
+      "file": "hypermorph/workbench/inspector/browser/dist-dpHVgWj6.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-dpHVgWj6.js",
+      "sha256": "d10823c4d4b39b7476631b6477c11f6432f2d3c928b2ea720bb4449f0ef5cecd"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-rxiypnS2.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-rxiypnS2.js",
-      "sha256": "4e0806503f198f98b456ea91958b0aebd11280ee915338f692cbf8f49e6e1d7c"
+      "file": "hypermorph/workbench/inspector/browser/dist-gYXD_4xa.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-gYXD_4xa.js",
+      "sha256": "6aa30eb5e2d6974c4d1211d5bd06b20599116d74c3958c75047624432fc7e5e8"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dist-vbKUQeBt.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-vbKUQeBt.js",
-      "sha256": "077aa6bf56ce4690f5b0366796a59e1e37d1b8f4eed3925df9246ed7f96ab606"
+      "file": "hypermorph/workbench/inspector/browser/dist-n6eKUCuA.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dist-n6eKUCuA.js",
+      "sha256": "8116f4b12d3792b754330e15e37f16fa2b582a35a95381024857ea36d4a486f4"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/docker-IyjqRm3v.js",
@@ -1768,9 +1768,9 @@
       "sha256": "fd5a25a8e77b37e179bd8356b2b64e71c02393e2a7a0e68349d2b9d91b1535b8"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/dockerfile-DJkHQgkl.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/dockerfile-DJkHQgkl.js",
-      "sha256": "c86168d3e36da3ebce319561f0be8af50366b8c9889ea2822b18aba45febe8fb"
+      "file": "hypermorph/workbench/inspector/browser/dockerfile-BBTf49U5.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/dockerfile-BBTf49U5.js",
+      "sha256": "3138c2d7ff151c19705ca3d0e32e7d0ec827e2c8a7159f6a516117a87e45caf6"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/dotenv-CuH5my32.js",
@@ -1813,9 +1813,9 @@
       "sha256": "fa4f1534359480b3174b2ca9ff915972f9475bdaa74aab645bfda1eca46074e9"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/edge-C0xgR3K6.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/edge-C0xgR3K6.js",
-      "sha256": "d0078a60e03b488a1ae45e7fe37d2b35e368fc9b35f4b97d10f9bfff4c6a77a1"
+      "file": "hypermorph/workbench/inspector/browser/edge-Cs8lXFEH.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/edge-Cs8lXFEH.js",
+      "sha256": "3e60c349ef67f25f9cf97729590e55eda36121323f685e2e96c53d5d644035b3"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/eiffel-BEjRio4Q.js",
@@ -1823,9 +1823,9 @@
       "sha256": "df2f416a891d40045c83ff1900af1cb87f72695ad4d87c50682738624c38a266"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/elixir-Cun75xPh.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/elixir-Cun75xPh.js",
-      "sha256": "cde3248f482f361d70ed12f5697aca68b3b6a7795b461e989a8004a1fee75005"
+      "file": "hypermorph/workbench/inspector/browser/elixir-DSFFPhtv.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/elixir-DSFFPhtv.js",
+      "sha256": "f547bb8550feed704ac25b95b448efb2da731a06f812f90df73299a5a5088eb4"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/elm-Cshzl8qu.js",
@@ -1833,9 +1833,9 @@
       "sha256": "7dc9b8c8a1289df3800c9ca773519840019d47deefb03dca7f7302b9882f12e9"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/elm-CsyfKO67.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/elm-CsyfKO67.js",
-      "sha256": "e51a0b3fcb129a79b413fbea6e6b1e21e8e7fc39f841ec1aa2cac2dc18a7840d"
+      "file": "hypermorph/workbench/inspector/browser/elm-gGUFZ0YY.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/elm-gGUFZ0YY.js",
+      "sha256": "858f358232ab73b36ee54c09771b5377301616cf80c9579e53957c6acfd4cd8b"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/emacs-lisp-DR2vtWaj.js",
@@ -1843,19 +1843,19 @@
       "sha256": "da56ce2c8aa6ff7008303d1f1efd5479df70cf9a2c33f7d67759b4bedad40dba"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/erb-Bhy44Guy.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/erb-Bhy44Guy.js",
-      "sha256": "be1e98f70353b38fc109a2660b0e3f3a28fcb8b311300267bbb0a9bb8193f71c"
-    },
-    {
-      "file": "hypermorph/workbench/inspector/browser/erlang-BV0c4Hdn.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/erlang-BV0c4Hdn.js",
-      "sha256": "17d201413a70fc04906b3d0265bc6b80e7d8f176c38f46979c366ecbea144e77"
+      "file": "hypermorph/workbench/inspector/browser/erb-DCEl0Vmk.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/erb-DCEl0Vmk.js",
+      "sha256": "96d4e357b4c11e9029f2ad51d49e6f9128248c08600ec9083a719db2ca08adb2"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/erlang-Cphh6RMH.js",
       "from": "hypermorph/hypermorph/workbench/inspector/browser/erlang-Cphh6RMH.js",
       "sha256": "b9a11533ab2ebdc7e81775d80ed997b1a5349c24bfa458dd9dafd4bb9b4f4352"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/browser/erlang-DSpMhKmD.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/erlang-DSpMhKmD.js",
+      "sha256": "6e5ba55adae088911d40c2a6acb26fa3a8d9c2c6e44f77e6bd63ad8d1af87dbc"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/everforest-dark-sB-x3p7T.js",
@@ -1868,9 +1868,9 @@
       "sha256": "1ae7fa1b418c345f8cf1dbb76cb7a8bac4504a322484a0708ac63b77ca1fd324"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/factor-LKH5gN8L.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/factor-LKH5gN8L.js",
-      "sha256": "985d490b848506f5c777d7a0584fc9343798e03d2a69c2a556a486d43db1237a"
+      "file": "hypermorph/workbench/inspector/browser/factor-BUvVcdpO.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/factor-BUvVcdpO.js",
+      "sha256": "2a0195933748375e39fa921bb0323fee0c74f00edf3eacac0d713acc01a9e346"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/fcl-ClOhbFR7.js",
@@ -1893,9 +1893,9 @@
       "sha256": "d3c0683b30dee7a80238c89415f2e88b0f28ab25fc67322e3ea9b0a613258547"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/forth-D6RzAl64.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/forth-D6RzAl64.js",
-      "sha256": "89cdf42385551ba2c763602802e59a86ec8587db8f43527160095244e48552cd"
+      "file": "hypermorph/workbench/inspector/browser/forth-DYhwdIv7.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/forth-DYhwdIv7.js",
+      "sha256": "beda9f5b0fcc0c6f87c3305edb209d596a7f7257e31c157f7d776505c3f934e9"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/fortran-Bt6PBEDR.js",
@@ -1918,9 +1918,9 @@
       "sha256": "ba08f4aa9f2593aa6993f6d131476774ac36264fdd88ff9f88144ed16d71bbdf"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/gas-BHEdbvp9.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/gas-BHEdbvp9.js",
-      "sha256": "72ce032bf8e2f97291cb8070c844d7a36255c89a0b32f65d8f2865b9344ef472"
+      "file": "hypermorph/workbench/inspector/browser/gas-C0pj2fs4.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/gas-C0pj2fs4.js",
+      "sha256": "08d87b7f63a2be0d54c83d20361d712b8427d91e2550292ee6f9633eb6cdd9be"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/gdresource-xMC7jr7x.js",
@@ -1983,9 +1983,9 @@
       "sha256": "4483562e8a3cc86278de809f0765efd7f1b822fe8b000f388a1dc9d22c4ac93e"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/git-rebase-X0B6Giuk.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/git-rebase-X0B6Giuk.js",
-      "sha256": "aa801bf9d04d56994a99f26255d588c690c34b7356c8af268fbe16a3a4ef4472"
+      "file": "hypermorph/workbench/inspector/browser/git-rebase-DYBBkA_X.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/git-rebase-DYBBkA_X.js",
+      "sha256": "79d8402b6fa426c7c6934d5f14a2abb6f6b91808c6d243fe8ff9c1caa212602e"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/github-dark-C-LZuMrd.js",
@@ -2028,19 +2028,19 @@
       "sha256": "4af1abcb3776e8cf1ea9c4ae99f9ab171b060202ff7aa7a315367e57b1ff4e9e"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/glimmer-js-DuD_taTG.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/glimmer-js-DuD_taTG.js",
-      "sha256": "887a650c640e1a831bde9ca1bb357af62206e6365ac097ce43f277e7e181b5bd"
+      "file": "hypermorph/workbench/inspector/browser/glimmer-js-DH2S3w5K.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/glimmer-js-DH2S3w5K.js",
+      "sha256": "90f4f69f38e2ad5d89454f23974d134ccba808840f489ecfba43db902c225fb1"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/glimmer-ts-5Cg14cqn.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/glimmer-ts-5Cg14cqn.js",
-      "sha256": "f7ae6dbaf25728542393fe10af99ff2eb4fe1ad0cf0ba7a7506cb019c8c2c173"
+      "file": "hypermorph/workbench/inspector/browser/glimmer-ts-QpAAnDHi.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/glimmer-ts-QpAAnDHi.js",
+      "sha256": "b69dc4d4df3c9b67dbdc4f5343a1756e61f0461ea2616df07f1474d9ba715fb4"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/glsl-B5GFzFd0.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/glsl-B5GFzFd0.js",
-      "sha256": "d2f741a4b38382aff41586694914ad7e94fddb32eecb3ea039ed562f97efe0ce"
+      "file": "hypermorph/workbench/inspector/browser/glsl-Bk4ckoyj.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/glsl-Bk4ckoyj.js",
+      "sha256": "6d66edaa548a5c27d33340b2af96e69a7531e3d9ca478c43133a2f92d268cf05"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/gn-CAXYAgV-.js",
@@ -2058,9 +2058,9 @@
       "sha256": "ee035f34de70dac3319923bcfa0415cc576769462e60f09183c352f305de335e"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/graphql-DYYYn5Kl.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/graphql-DYYYn5Kl.js",
-      "sha256": "73566a0b3c0dadb48c5404d77b2d91f484ca8d181d976f04d24d3a2956746b11"
+      "file": "hypermorph/workbench/inspector/browser/graphql-CZQFQEXl.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/graphql-CZQFQEXl.js",
+      "sha256": "58c869e2988fdf8b5f0093f58958ea20dc2f468f0e429102daf930daa8f51082"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/groovy-CUrWKPia.js",
@@ -2103,19 +2103,19 @@
       "sha256": "80acaaa892817ff01d8d076c975df8af5839f3c59f5a6b015399f8a4024f6934"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/hack-41n_ndsp.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/hack-41n_ndsp.js",
-      "sha256": "7986c021f69c2164118e2167d4e791b6bd05f353362f2d7ee9b675ecfa7e3665"
+      "file": "hypermorph/workbench/inspector/browser/hack-C5KMXgRt.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/hack-C5KMXgRt.js",
+      "sha256": "094c48ab49701c77d4f2f4935447ae149ee759aec0e5095278848437a8e811fc"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/haml-mxn4bglO.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/haml-mxn4bglO.js",
-      "sha256": "6c1bbc5f669f4a85a56118ab43e02c2d5e116f1db5b0e18e500af6d20fbe3770"
+      "file": "hypermorph/workbench/inspector/browser/haml-CUdCRHwZ.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/haml-CUdCRHwZ.js",
+      "sha256": "e1e6a87279c6fed0f50d820310654b18f92b9c645e14734cfa8a44d1ed18fb44"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/handlebars-BAJlgPnW.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/handlebars-BAJlgPnW.js",
-      "sha256": "a011b8d3fa2ea86825c8db8dbabe0f59987bea196119b6a7e178e6e78603d9ec"
+      "file": "hypermorph/workbench/inspector/browser/handlebars-DZG0_L1A.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/handlebars-DZG0_L1A.js",
+      "sha256": "a0c32d9d4b198e3a4c57a02386a40e89c3384f1ac83f848bf357dab966a303e2"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/haskell-BRsoo5mP.js",
@@ -2143,9 +2143,9 @@
       "sha256": "3f660ee9007a12bf5f80931e1bc3dfc1816d9fe5431dd29dfbb91c8fcecafa40"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/highlighted-body-JLMTFACH-0MyWTbmy.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/highlighted-body-JLMTFACH-0MyWTbmy.js",
-      "sha256": "885434a64922c0dd351b670361eddfeee60fa5e29ff5999501e7ef23b999609f"
+      "file": "hypermorph/workbench/inspector/browser/highlighted-body-JLMTFACH-B_RKSmH4.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/highlighted-body-JLMTFACH-B_RKSmH4.js",
+      "sha256": "938555213536fe81b568d1d604160fff7215154cd2c3d239436bb6b08669a432"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/hjson-CxZEssPk.js",
@@ -2173,14 +2173,14 @@
       "sha256": "389b00eae82056993071e5bf084b2dcfadce7c814312d5e2281d57eb7f7109e9"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/html-dafQ6kHA.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/html-dafQ6kHA.js",
-      "sha256": "9b6d3a16888f6692db6546e3e1cc816478ddfae145ec409ffca56dca978efa11"
+      "file": "hypermorph/workbench/inspector/browser/html-DZA2fit1.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/html-DZA2fit1.js",
+      "sha256": "51bdaa49ad4b6f31e397b06f5ad459d9f111e9b10617b718a772f09317f325ce"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/html-derivative-HZU4cLCA.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/html-derivative-HZU4cLCA.js",
-      "sha256": "106bc57cf8ff61c4f337fc50e484c97bd8dd55db8450b13aa1c9802e15e58768"
+      "file": "hypermorph/workbench/inspector/browser/html-derivative-qQ9n3-4n.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/html-derivative-qQ9n3-4n.js",
+      "sha256": "52621e773b7b7d90b26e66b83c21b0578c95dadb857b7658df8cec7733f08383"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/http-CLVgA2GD.js",
@@ -2188,14 +2188,14 @@
       "sha256": "94a0d68f2fa36fd78ed3f3c9483b33062fee90c694f4e70797d9cc5a6715b914"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/http-Duo_kpNd.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/http-Duo_kpNd.js",
-      "sha256": "dfb07728afff42cebce7538b1cd29f132a358f3413b633012fab2ca7bda3e678"
+      "file": "hypermorph/workbench/inspector/browser/http-CiFGMbXd.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/http-CiFGMbXd.js",
+      "sha256": "916c694cd4f6bb6c70097b8e770b0db63aa97f9ecb28be42e30e6937e2457820"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/hurl-BpVkDQwM.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/hurl-BpVkDQwM.js",
-      "sha256": "8526c577f2d1c2d51bb24cb469744aa64f9989c7dec5fc2695aa6e386fa9c82e"
+      "file": "hypermorph/workbench/inspector/browser/hurl-CpjxYPeR.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/hurl-CpjxYPeR.js",
+      "sha256": "579689f766e78df1bd83e979f52c2169422d829ab525f930184a808afe26d30b"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/hxml-Dcm88srW.js",
@@ -2218,19 +2218,19 @@
       "sha256": "c2ffaa93676ed6e0f6c92f532048008e62071186d0092ebcf983922c11973c4d"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/index-DXkSdQRQ.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/index-DXkSdQRQ.js",
-      "sha256": "5417eba252ebce6c84594388282846e5abc846ecb299d0d5ea66ea63b4b52e79"
+      "file": "hypermorph/workbench/inspector/browser/index-CZ25cm84.css",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/index-CZ25cm84.css",
+      "sha256": "49ee3dde3db0f8b2d5e4ba1b990e62ec40e8137c7c636d4f173bdf01281bc00d"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/index-MfWctxF3.css",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/index-MfWctxF3.css",
-      "sha256": "eaab200f92087a710f431c1cf5ec85fdb8d9c8a9c698c9734d0ee108fb382592"
+      "file": "hypermorph/workbench/inspector/browser/index-CtVHjEm8.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/index-CtVHjEm8.js",
+      "sha256": "a86cf56077e10432739ed24f66f7d410dc4699455027b15290ff2ddde5852f38"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/index.html",
       "from": "hypermorph/hypermorph/workbench/inspector/browser/index.html",
-      "sha256": "368651bbd5fee128f2d74906d6ed0f94ed08a46865e0df59001b14a524b8ac4d"
+      "sha256": "91cacec7365fcab79db30b898bb80cd73af0f2f51684158739cee8ec4e44017e"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/ini-B5eOa1yu.js",
@@ -2238,14 +2238,14 @@
       "sha256": "e192d3a30c17886e1366926606314b37568768ff6c7790d71b58c8cd2ae68f4d"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/java-CvQ1OPQx.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/java-CvQ1OPQx.js",
-      "sha256": "dc03f3746ebe5407e93b178113be9cedc05902ad851a249cffd1eb5a28b45353"
+      "file": "hypermorph/workbench/inspector/browser/java-CKQHRk20.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/java-CKQHRk20.js",
+      "sha256": "aa66896a0f42b81fde1913e1b0132be7daaafd2853ac12b57f53d508dcb70ed8"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/javascript-CZnQo4vM.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/javascript-CZnQo4vM.js",
-      "sha256": "f46dad48f81e56a193e986d7888d61951c62de926e9ef19b654b1619d0125b7e"
+      "file": "hypermorph/workbench/inspector/browser/javascript-DUjatSb_.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/javascript-DUjatSb_.js",
+      "sha256": "c297b343a84922ce39aaa85bd442b29af7fe04f6cb47787587b2dd62ae51fa8c"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/javascript-lS2r2ifg.js",
@@ -2253,19 +2253,19 @@
       "sha256": "3e2eb2585ac62100e9562dd996f9c4f77ef6014a0287ef300c47cfa1a32c6603"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/jinja-4a03gZem.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/jinja-4a03gZem.js",
-      "sha256": "88ca515a0ff0d842a00dcc983e07035ef8d09cedd1278c6542f11c60bf4d1f05"
+      "file": "hypermorph/workbench/inspector/browser/jinja-DJcCypFv.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/jinja-DJcCypFv.js",
+      "sha256": "002ceae8134da5e6bdb406ee3ea76c58076904dd12f186971a1c18f7d679007b"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/jison-C_Pu0u06.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/jison-C_Pu0u06.js",
-      "sha256": "da1af9d6b9677f5a56697cbc87e98f3e3189f978e6a4da4496823ca719fbf9a7"
+      "file": "hypermorph/workbench/inspector/browser/jison-BCRQvgMd.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/jison-BCRQvgMd.js",
+      "sha256": "8053cbb9f9905a7ace30521ded5d4ffaea9c58413db08661381067549fe78f19"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/json-CHKDIk6E.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/json-CHKDIk6E.js",
-      "sha256": "504855ca3330020d878e1a974b8f0522654dc145dc20392518b391f5c20f1844"
+      "file": "hypermorph/workbench/inspector/browser/json-J2qoPJpq.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/json-J2qoPJpq.js",
+      "sha256": "ec2dd970f4218e403d964f4affad8f64fc9bb7aa08ce3b840572532be31858c1"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/json5-BR5RXkoi.js",
@@ -2293,14 +2293,14 @@
       "sha256": "48ba558162359258087f2d4d44af9cbe7501ace1e2de0774d226f8ed345c157d"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/jsx-CtJneFjy.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/jsx-CtJneFjy.js",
-      "sha256": "eead66c85e7f576a95718b475f971b85feb6e202d090e0cd6957d450fcd96ad3"
+      "file": "hypermorph/workbench/inspector/browser/jsx-l5YQ0etE.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/jsx-l5YQ0etE.js",
+      "sha256": "9e742b8979ec8a29ccb9752c7124eeb4637935a3691c48bdaabfef5f6340399a"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/julia-BiXGcWM0.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/julia-BiXGcWM0.js",
-      "sha256": "7a7e6c40baf6aa74067e46fcb31365be14c548eb27fe52fad84ae1996531d936"
+      "file": "hypermorph/workbench/inspector/browser/julia-BPc4ov13.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/julia-BPc4ov13.js",
+      "sha256": "245cc1bd58dc717100eb5884e87fc49cf15301f23b5c999561c2e188f9005ed1"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/julia-CQfgDRfP.js",
@@ -2308,9 +2308,9 @@
       "sha256": "0c2cf72d1ac90213c3b42a91c800c587f75ee81e2bcde2712dddfd386d8967eb"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/just-mXIKAvQZ.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/just-mXIKAvQZ.js",
-      "sha256": "6ee268ae6176018f438637f35de9296f7661ac88519902791464d24b453a4ad9"
+      "file": "hypermorph/workbench/inspector/browser/just-CHE3G_4M.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/just-CHE3G_4M.js",
+      "sha256": "fd62a5f16eaf70f149effded2fb36fca824af25061ec9f79bd81130f2a8db198"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/kanagawa-dragon-Bozd7klA.js",
@@ -2348,9 +2348,9 @@
       "sha256": "350be295abb13f1012323e60233b265475b4376b348ecdecde1db049e02a321c"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/latex-E8frhXR2.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/latex-E8frhXR2.js",
-      "sha256": "7a01bb9002871db78bca47f5bcb87a8078785eef779f279b4aea24497f157c8a"
+      "file": "hypermorph/workbench/inspector/browser/latex-DGLzvYzs.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/latex-DGLzvYzs.js",
+      "sha256": "39a1d12be932032349d219b6777c6a81f28c399d7e8d6e01c8ea95683e6e501b"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/lean-CewbzKMR.js",
@@ -2368,9 +2368,9 @@
       "sha256": "eef0f99ec8c77ecfca82655ffcd3ab32162798867bee11584b9c521071880b64"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/liquid-DX3a3nSO.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/liquid-DX3a3nSO.js",
-      "sha256": "1f7d88dc9af4a0ff9ac7fc8d56e5fe2da5256755eb156115a3ecd0d98f101ca9"
+      "file": "hypermorph/workbench/inspector/browser/liquid-Cd3QHojQ.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/liquid-Cd3QHojQ.js",
+      "sha256": "01e046241ac6841f3f34fe828fc1b050612d808b26ce143c74ccb35e5ff3a42f"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/livescript-BXxG0Yva.js",
@@ -2393,9 +2393,9 @@
       "sha256": "91cb9cb7510dd9dd7715f1cfd30721b3e13402b28b58d99d286fd64ee39ad72c"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/lua-B6930MPI.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/lua-B6930MPI.js",
-      "sha256": "93fc9f397b227cc75de07ff24a354f4a0feeeaef10c65d6ec09dde36c391cbfc"
+      "file": "hypermorph/workbench/inspector/browser/lua-CycYFYAu.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/lua-CycYFYAu.js",
+      "sha256": "828ef8a421b8e0e0020a0d3e27577856c97c63fc28a5f2850fee85a6a4072fba"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/lua-DPCEkfD_.js",
@@ -2418,9 +2418,9 @@
       "sha256": "024bf1ea6f860d9477d5ef72a2553f1ae4b0ff3d07f5d24d2e270e4f4f5a9b95"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/marko-UBWrvY7S.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/marko-UBWrvY7S.js",
-      "sha256": "1703f8bfd26776118a7bba282adda9e3dae8571819395fbc8e8da5e4a2d76622"
+      "file": "hypermorph/workbench/inspector/browser/marko-o-QD_Ih1.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/marko-o-QD_Ih1.js",
+      "sha256": "86c73bb507051533aa20897210585e76aaf0dba151dbfdc9e969dda9df324d2e"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/material-theme-Bm3Qr25_.js",
@@ -2463,9 +2463,9 @@
       "sha256": "44dc8f20f0534aa78d31245211628291e31351f36bee1ac1d7aeb8a59a11d254"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/mdc-C29oQb1O.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/mdc-C29oQb1O.js",
-      "sha256": "3693e640f3f5be24a986351786a7402019962abe4d240ef4de1d4dbf59a8bab4"
+      "file": "hypermorph/workbench/inspector/browser/mdc-DMETzBZy.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/mdc-DMETzBZy.js",
+      "sha256": "c32983c54be169aa219014a33a3707aa983ba22c6b91644c838d8c63c3cd0444"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/mdx-DQZ5AkYe.js",
@@ -2478,9 +2478,9 @@
       "sha256": "12ca028368ef947fdc74d6957b99820b1575ea367502c9092a2381414badf6be"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/mermaid-WFAXDIZX-DYoJPkPJ.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/mermaid-WFAXDIZX-DYoJPkPJ.js",
-      "sha256": "adb290e59c8affcbd151212c481da82345f39c147df0d902cb37615d733b0411"
+      "file": "hypermorph/workbench/inspector/browser/mermaid-WFAXDIZX-CId-330z.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/mermaid-WFAXDIZX-CId-330z.js",
+      "sha256": "20d69481507926db73adb15ae33f1580995888a739e7d75417c4b0fcc9e34ec9"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/min-dark-BSWPekZh.js",
@@ -2563,9 +2563,9 @@
       "sha256": "55818a361adedcb7d6c45456f0476c8f08d332d13179837c9969448420885b16"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/nginx-ntNrlu-O.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/nginx-ntNrlu-O.js",
-      "sha256": "f4e982e2c52e91fa69f2be68f9a20309794d9b2d0888bc3558eb3724839437c8"
+      "file": "hypermorph/workbench/inspector/browser/nginx-ksKJf96O.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/nginx-ksKJf96O.js",
+      "sha256": "8c3673f68177b3251f3b016f9c4c461bc3731b67ce7c5b37cbccdd5b592d15ad"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/night-owl-DhmEMT88.js",
@@ -2578,9 +2578,9 @@
       "sha256": "11dba6ca8e67e32ba42229187991522090b8fc14a92459aba6dec1e1129639d8"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/nim-CDxmShRC.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/nim-CDxmShRC.js",
-      "sha256": "afe0e96e2590a6abe7d1cfb5a8f58360d702d8bdc82023e9a9b08e7fee26071b"
+      "file": "hypermorph/workbench/inspector/browser/nim-R_uMqPeK.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/nim-R_uMqPeK.js",
+      "sha256": "0ea105d25a92af4e1bdf2006f6cecacd2f8207714d5ac718704d55771db03d89"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/nix-IvuFDN5E.js",
@@ -2593,14 +2593,14 @@
       "sha256": "c0d75c860a3de92b856d94f1f5d1e313edec8376121fb188a419b093ec840725"
     },
     {
+      "file": "hypermorph/workbench/inspector/browser/nsis-BCeocq1i.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/nsis-BCeocq1i.js",
+      "sha256": "141f65d6814557a56fd9c6fcd9039440c3f55a428ec02f792851659d21331988"
+    },
+    {
       "file": "hypermorph/workbench/inspector/browser/nsis-CjNLYCLg.js",
       "from": "hypermorph/hypermorph/workbench/inspector/browser/nsis-CjNLYCLg.js",
       "sha256": "2c4737d60cce1839c72fdd5e887b155e019a0402a2b67734affea9f7471379d9"
-    },
-    {
-      "file": "hypermorph/workbench/inspector/browser/nsis-viPvXFiq.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/nsis-viPvXFiq.js",
-      "sha256": "650cc541455f7d197edf02bba71ab1fcf7303a805d017b0b00c562bf4b2abfa9"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/ntriples-CzMBulkp.js",
@@ -2653,9 +2653,9 @@
       "sha256": "24aee281e32463bea136083cf73ba42df77b7cda1523890ea6a1c22d1d826732"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/org-wY6SS0Bh.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/org-wY6SS0Bh.js",
-      "sha256": "ce78ebbc212f46ec0dbe7a19d30688ef4397764619202c01fed7df85d0bdaecd"
+      "file": "hypermorph/workbench/inspector/browser/org-DEatozoG.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/org-DEatozoG.js",
+      "sha256": "5fed3cd36147c47ced39a7c5210df07ad0bd60d12e48fb4781149e8b731dc505"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/oz-BwTct_5T.js",
@@ -2673,19 +2673,19 @@
       "sha256": "2d5e3c493596b6ffcc688ab63c6501d11be92ccb669d92b5c2a36cc876b7acdd"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/perl-BVotycGX.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/perl-BVotycGX.js",
-      "sha256": "aa46c07b970405d3814031e1345bad5c2137f9caf33742687f5464ec4b311841"
+      "file": "hypermorph/workbench/inspector/browser/perl-COxJ_1mC.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/perl-COxJ_1mC.js",
+      "sha256": "d02558349cb1f214dac91c2f196febf1f08efa56e73c90951e965b91bd779b7b"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/perl-BkSkiI9m.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/perl-BkSkiI9m.js",
-      "sha256": "efd47f9ae8043b2e00b8ac2ecf12d5b3916d049fd230d4e2de748e79c633d125"
+      "file": "hypermorph/workbench/inspector/browser/perl-DFPVdeNH.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/perl-DFPVdeNH.js",
+      "sha256": "8c965004d6046e022aa05aad5b508e408757f32b9cc2be3e5b716c862abb5b84"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/php-zgtXiGA2.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/php-zgtXiGA2.js",
-      "sha256": "4e3801d77528756d63a23391f244704ec7d977672341cd870edba4191d3b063d"
+      "file": "hypermorph/workbench/inspector/browser/php-CJxoe54b.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/php-CJxoe54b.js",
+      "sha256": "420a4ca908cfa1d79c296d816a719bf1037743fd11a8fb5fa67d61ba66739281"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/pig-AF4Hwhju.js",
@@ -2768,14 +2768,14 @@
       "sha256": "7c936836371bd94a649f756e6c07bb3f3139555c4a2c18c0ac6060ca26332d77"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/pug-BKHwpp4W.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/pug-BKHwpp4W.js",
-      "sha256": "0b58b2d28e8a2809c428c44ff7d69778c5cfd14d9958ba14dd353f36f6ae9668"
-    },
-    {
       "file": "hypermorph/workbench/inspector/browser/pug-BqCHZ5xT.js",
       "from": "hypermorph/hypermorph/workbench/inspector/browser/pug-BqCHZ5xT.js",
       "sha256": "9f979f4dacff2010ae46b0ba7d92c33ba3ed28b78c820c00c34d0650050f1f6e"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/browser/pug-DevKbC8j.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/pug-DevKbC8j.js",
+      "sha256": "a788a944488ca5400593794b85eaef043212eebce3c348acf45c564185d993ac"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/puppet-BZyAS7I4.js",
@@ -2808,9 +2808,9 @@
       "sha256": "b1aacfc6dada3beff2530353c44dbd3b7c9fa39f6c315e27de6b44825fcd7cb4"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/qml-ByEKOEEB.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/qml-ByEKOEEB.js",
-      "sha256": "7f8012bbbc1b15806f431a7a71b979b9de7790005fab68fbabb9995cdadbe8af"
+      "file": "hypermorph/workbench/inspector/browser/qml-8m0lAIvj.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/qml-8m0lAIvj.js",
+      "sha256": "8c80938705af2dd174c807f6e8b1e7b24d4b20c7eff56649090d5efee2be1384"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/qmldir-DCQb3MpD.js",
@@ -2823,14 +2823,14 @@
       "sha256": "de7e41d590511e4d01846146d6303126d6d085249a5fd5d5b01966ac73492016"
     },
     {
+      "file": "hypermorph/workbench/inspector/browser/r-BBlGtQT3.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/r-BBlGtQT3.js",
+      "sha256": "0470c8a8df3aa903a4bd0184a476bd6b7ab3d42ffa2cfbe4ac27f005a03dd568"
+    },
+    {
       "file": "hypermorph/workbench/inspector/browser/r-CxDmU1I4.js",
       "from": "hypermorph/hypermorph/workbench/inspector/browser/r-CxDmU1I4.js",
       "sha256": "ce1385db9dc69828b103ea845015e5ebdad1b624eef79f4c9f5dc56d5d23a7ad"
-    },
-    {
-      "file": "hypermorph/workbench/inspector/browser/r-DPuIX4ui.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/r-DPuIX4ui.js",
-      "sha256": "fda79014d639dfa47f68a60aa2b75aa2345e599b8f2b6e4459fd41d51baf74fb"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/racket-DcIDlBhZ.js",
@@ -2843,9 +2843,9 @@
       "sha256": "e4bcd77d2cd77023d9e1ac8d8b1bb033f079ce8037fb2ce3b4c53e97a171fe5f"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/razor-CoA1zNYz.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/razor-CoA1zNYz.js",
-      "sha256": "0d9cf0e68273795d45736da67d1b2aeb21ec199ad62e9cd7e02dba21b63bb37b"
+      "file": "hypermorph/workbench/inspector/browser/razor-DtM8H9Ox.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/razor-DtM8H9Ox.js",
+      "sha256": "9de6312e96dce822cb1630ff1be48eac03bcd363d868a4b74bee7237567db050"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/rbs-C0MpOrj4.js",
@@ -2863,9 +2863,9 @@
       "sha256": "e2685cb713e737a09e15f8d89c876e439812e41388090deb54692cb7d17f8831"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/regexp-BI-yHixj.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/regexp-BI-yHixj.js",
-      "sha256": "b870f75130f6326c5697db4b35dad5e755cc0dc0d5eb806f092c0ea6099ab786"
+      "file": "hypermorph/workbench/inspector/browser/regexp-DKJoDaqf.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/regexp-DKJoDaqf.js",
+      "sha256": "2d228c8594e4e12b57939f4a09533e77bf107fc4b03c59d0790802aa00e10fda"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/rel-BtDbiS_P.js",
@@ -2878,9 +2878,9 @@
       "sha256": "34abdc66afc3a0606396b164df7603d705daa566d6d92548fbf66a6100134853"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/rolldown-runtime-BWaJ3C7D.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/rolldown-runtime-BWaJ3C7D.js",
-      "sha256": "d0e9044430006c5bb48f477501a5af465f0a6377d2fcd7495aa215b8b75aaee3"
+      "file": "hypermorph/workbench/inspector/browser/rolldown-runtime-DoHqwKmD.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/rolldown-runtime-DoHqwKmD.js",
+      "sha256": "41f7d67d3a6837560a02be89f68059e528c7bcdefbc35559fc26b4faf8e4f3b3"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/ron-VUp2lXgN.js",
@@ -2913,9 +2913,9 @@
       "sha256": "5ad9e795d1d7fe0390cc015a03d54aef739a2244340e2deaf5df4f6ed013a8df"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/rst-DuXlot3P.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/rst-DuXlot3P.js",
-      "sha256": "a8ab2e7ca19df969ea12cc52e01f8ec82e2ed019ca913af5d0acb41281209e93"
+      "file": "hypermorph/workbench/inspector/browser/rst-CDHbnqjn.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/rst-CDHbnqjn.js",
+      "sha256": "94f91a0c608ca513365ddb35536e90bea56dd8d57321e4eaccf11f706c23e9f7"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/ruby-ChfNwlCY.js",
@@ -2923,9 +2923,9 @@
       "sha256": "bf7640300ec2fcda90331b55594a232b76d5a3542be898d4b6565b6cb3a61ce7"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/ruby-HTYDRFx2.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/ruby-HTYDRFx2.js",
-      "sha256": "6725a2f58c54ee067aff2a3fa93eff24bbe2a9e6ec74ba4861f8d698056d2e2f"
+      "file": "hypermorph/workbench/inspector/browser/ruby-_Dj9ILTt.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/ruby-_Dj9ILTt.js",
+      "sha256": "236131d4f39e1c7e43d1099fa64948df76a08a1e2bf5e016784b56083f088783"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/rust-DpiIf5JO.js",
@@ -2938,9 +2938,9 @@
       "sha256": "9c51535bc98848d00a7a16101ad2ff162cb44106468b7a7d595f04719e082cab"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/sas-dvDBNLG_.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/sas-dvDBNLG_.js",
-      "sha256": "068faaa658a96d61d894d75aab3620e7ddcd46310f2b46e25653f1ac356f5055"
+      "file": "hypermorph/workbench/inspector/browser/sas-DLnTXeqs.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/sas-DLnTXeqs.js",
+      "sha256": "8233f4119caf30b02bda6b0b1284b0e9cd18d41855c42929f23c6cea031189d6"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/sass-DXrisJhu.js",
@@ -2963,9 +2963,9 @@
       "sha256": "b5597bb148c624c104ad90440cac9364c81924b47ba667c29d6499ad11a04dcf"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/scss-CwTAuAkg.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/scss-CwTAuAkg.js",
-      "sha256": "5ae39636859fc9f858e7ff5beda94acba0dad3f4601ee164e3c684c77ff117e7"
+      "file": "hypermorph/workbench/inspector/browser/scss-Z2ivd4T_.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/scss-Z2ivd4T_.js",
+      "sha256": "9be0ead10052e60d467fd51214c14cc256f07f270f8230076e1ee8276c2a1099"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/sdbl-bTVj8UrX.js",
@@ -2983,14 +2983,14 @@
       "sha256": "eada594fb1134cc2dfb8874e055a8db889b2685fa6aa6342841343be30038937"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/shellscript-r4xrWwNY.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/shellscript-r4xrWwNY.js",
-      "sha256": "887de558f3791622f276f2382ba976d71afd5588cfd356f04bd7b48325ac8cde"
+      "file": "hypermorph/workbench/inspector/browser/shellscript-ByYAWt0L.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/shellscript-ByYAWt0L.js",
+      "sha256": "65ec906211ef609f4c65a8e7d17e28bd87122f825f7c00357032ab14d86b798d"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/shellsession-DzVLHYSC.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/shellsession-DzVLHYSC.js",
-      "sha256": "89ff7d773db5df5f979e19a05ea33f0390fd5bb566705c95b5b1482eb9138ebb"
+      "file": "hypermorph/workbench/inspector/browser/shellsession-Dkg3XE6V.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/shellsession-Dkg3XE6V.js",
+      "sha256": "2402857fb3eb9d10872aaef0dede81f82029665df69e342d7a90ebdb3f19f593"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/sieve-tLWDfEkZ.js",
@@ -2998,9 +2998,9 @@
       "sha256": "9e46e1396212c04e17b36ef6995ccff254c31c158ee297a17dce13a027cc968f"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/simple-mode-DXiLM1-G.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/simple-mode-DXiLM1-G.js",
-      "sha256": "1da2ff3f952ded0f8e8080499e58b44d3b22bc7c5e2ae8db2f99a3a6105310b2"
+      "file": "hypermorph/workbench/inspector/browser/simple-mode-p_XYfdpN.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/simple-mode-p_XYfdpN.js",
+      "sha256": "4d40b0fd1823b19f2d921ab9e710459ae6fe34268c8b5491b02bd150d9bc157f"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/slack-dark-DnToyrRv.js",
@@ -3053,9 +3053,9 @@
       "sha256": "b3d8aa05e7f39b5b77c41817b02ff8f0e8ec11e6b8f3a91a8ae260f91dd3b01a"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/soy-9h93cruJ.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/soy-9h93cruJ.js",
-      "sha256": "7ba63556b6c37ac0ca2756105ac846fa15b353dc24307fd1b1e90fcee3dea074"
+      "file": "hypermorph/workbench/inspector/browser/soy-C1MUl5Hx.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/soy-C1MUl5Hx.js",
+      "sha256": "81fd3e07aff5847bcb12d6973a47cf5ca0af457248c2c28128837d92e8e1ca17"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/sparql-D_iOobhT.js",
@@ -3078,9 +3078,9 @@
       "sha256": "d3af197570b0a504e7c45dcd619b58422c5cb2f54b9028e556768e2213b070f6"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/sql-DIJqMc8n.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/sql-DIJqMc8n.js",
-      "sha256": "2fa6ae977d39272ff83fd54247b7a367c80acb3203fcd0ea7a0f48cad5fd53f6"
+      "file": "hypermorph/workbench/inspector/browser/sql-BvzTLumy.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/sql-BvzTLumy.js",
+      "sha256": "cb14c2f2d8fc4fb41636ca6586cf32847b8f36f9c325fd178f673d168f9a9bc3"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/sql-DuQMFDvy.js",
@@ -3093,14 +3093,14 @@
       "sha256": "3ad7f987b2afd35d7768c4936628baf4cd18def4997ab02cd831f502709e4898"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/stata-7fHTekij.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/stata-7fHTekij.js",
-      "sha256": "c3e94d30173358b4b8c3b0e7030f4320f4d5189edc17db911114a28d39fe167a"
+      "file": "hypermorph/workbench/inspector/browser/stata-B2QM6L51.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/stata-B2QM6L51.js",
+      "sha256": "e711322ea60edab743d5ac8df8cfbb713a674a0ea175df26dee7e01976a8bd53"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/stex-DNzd62Q_.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/stex-DNzd62Q_.js",
-      "sha256": "f12ad11c2bff04c45c80f79d02250c76f0b1d01b254d04da7b195f4ad15b556f"
+      "file": "hypermorph/workbench/inspector/browser/stex-BdStKSUc.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/stex-BdStKSUc.js",
+      "sha256": "2cc21645e332439b7d1fe559e087237231139d3fbee340f792bb1f5fc09f5c21"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/stylus-B6D30XZt.js",
@@ -3113,14 +3113,14 @@
       "sha256": "8522dc37629aa3153da10fac7505ac8f289219c3eb79246bc6d9e05f1a5ed148"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/surrealql-BjhIYBUv.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/surrealql-BjhIYBUv.js",
-      "sha256": "d453f996d7b08b8b75ff081e6e25d44500b47bf487955cb9c07b7ffacb5c8cb9"
+      "file": "hypermorph/workbench/inspector/browser/surrealql-DpK8HLiz.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/surrealql-DpK8HLiz.js",
+      "sha256": "0353454929d39173bd87e6d668ff79f87a935f0eb1a4d7e2b0b97b32ff8ea2ef"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/svelte-CNGU8ozi.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/svelte-CNGU8ozi.js",
-      "sha256": "bc5011353d7703bce1cd84cac9c3fe584706a019c6ab95a7bac8d624b0fd9de7"
+      "file": "hypermorph/workbench/inspector/browser/svelte-DMaInmdU.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/svelte-DMaInmdU.js",
+      "sha256": "7ac41475b48cd60b9ca885a09a3d917d01b5fb0a2861820a95aca287810e8740"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/swift-CyEgAFGc.js",
@@ -3168,9 +3168,9 @@
       "sha256": "5bcf53701b0265f38a144ac1cdf53d85df5a7dd5236742e0a6ab5b7cf141877c"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/templ-BPvIg4ZI.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/templ-BPvIg4ZI.js",
-      "sha256": "f620be642e1efa5e14f33b1bd7b7ee76949782f23cf0ce940e2876c0bbd4de83"
+      "file": "hypermorph/workbench/inspector/browser/templ-Bay4RrnB.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/templ-Bay4RrnB.js",
+      "sha256": "4ae9337d0d8a8f56b908d4608779e2a7c2b54358c792090ca04755664d269810"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/terraform-DswuEJGm.js",
@@ -3178,9 +3178,9 @@
       "sha256": "b5dbd4de842d1417c9afd047fdf34d27909b6779b4ffae042fe5b9b898d25891"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/tex-ChKMZywK.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/tex-ChKMZywK.js",
-      "sha256": "b4c556cceb39ed2c9864fdd40ec0d835e7344b80692621e916cb5cefc96e44b9"
+      "file": "hypermorph/workbench/inspector/browser/tex-DZ7aRuUG.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/tex-DZ7aRuUG.js",
+      "sha256": "4888decbb937709dc8264c383ff5d92cee10795d280751fed692949b58879f1f"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/textile-C4jVoHG1.js",
@@ -3218,9 +3218,9 @@
       "sha256": "46bba1f3f4223fd204bf913bbeebdbc0256db1e69bd9a2e804175c5841ec8fe5"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/ts-tags-BkdKAtiT.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/ts-tags-BkdKAtiT.js",
-      "sha256": "0f11d3ee21a2364d1357cf49fcead906d9525fa29a37b4c7a09bef92d6f10b7a"
+      "file": "hypermorph/workbench/inspector/browser/ts-tags-BT82AZ2-.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/ts-tags-BT82AZ2-.js",
+      "sha256": "de32734377abe6534231c71a132b07c432b5d13b937cf28ef72cdfc6519b7428"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/tsv-sltzmVWM.js",
@@ -3228,9 +3228,9 @@
       "sha256": "275ae4e77985cc4ac5218a3d46bc92a3ba9c632010c25b41e153042b0d7be371"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/tsx-Bxt_wh-D.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/tsx-Bxt_wh-D.js",
-      "sha256": "1e7cb215d3eae681f87265f0fd5bad93ff2462a4c98c75137e264bb6336ff5ff"
+      "file": "hypermorph/workbench/inspector/browser/tsx-BX9Xo3Ow.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/tsx-BX9Xo3Ow.js",
+      "sha256": "f1969d396f56084746c5861d2f5d160fac5c2a2a9e57453d96e317ebfaa7443a"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/ttcn-PPSTk1ow.js",
@@ -3253,14 +3253,14 @@
       "sha256": "ceb6ee2aef9f2a911bd3d33a4913af35ce960f77ce309d0e3173e5f257c50afc"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/twig-CRgywBGC.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/twig-CRgywBGC.js",
-      "sha256": "6d41bca82a209d857122b2c5724be2eb591d63f97121f9fdccc7bc3c55eb52c7"
+      "file": "hypermorph/workbench/inspector/browser/twig-SNwUz3pA.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/twig-SNwUz3pA.js",
+      "sha256": "8721ff4bd7bbd13fd33cd8483653a6d5b30e0ade249a8303878f7630da01b837"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/typescript-ZVcvOO8A.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/typescript-ZVcvOO8A.js",
-      "sha256": "97c9c5caacab4fbbf26d00e4b08a14fc7829c9ebd671ef9e5277b60577ad6213"
+      "file": "hypermorph/workbench/inspector/browser/typescript-CNWVHfCk.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/typescript-CNWVHfCk.js",
+      "sha256": "e9f81fadc6506b00adf41924f684488f5baeca6ef85d8407e0fe486653671727"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/typespec-BGhR2SqG.js",
@@ -3268,9 +3268,9 @@
       "sha256": "451f7feb7123b7ec3a2dec7ee3ac396c647024082a3f47f0da6ded243e406cdc"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/typst-jIbWDs2Z.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/typst-jIbWDs2Z.js",
-      "sha256": "1b36316e26d295529015aae6224bc5bf897469cebaa26ab3450bc45759df42f3"
+      "file": "hypermorph/workbench/inspector/browser/typst-CzKzbPQz.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/typst-CzKzbPQz.js",
+      "sha256": "baa3509ac5629fd9c7c1636691e44165f5ab9c8015ce315c4ca681f38460b434"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/v-DBj4K9d_.js",
@@ -3303,9 +3303,9 @@
       "sha256": "73fe5a94c56d83b21ad4bca500a377e32d2ecaab55df875ecae446a65a680cbe"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/vendor-Bl3jHGkc.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/vendor-Bl3jHGkc.js",
-      "sha256": "b92ccbb85fa66086cbdaee01ac3fb41f68a5c92a3e09c51165c3b396ce2ba68d"
+      "file": "hypermorph/workbench/inspector/browser/vendor-NCdBQK-7.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/vendor-NCdBQK-7.js",
+      "sha256": "65e3a12a10995e975de8fe2fa94d13d47c6ec54592d843f1760ad406679970ff"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/verilog-B2gwz-sJ.js",
@@ -3313,9 +3313,9 @@
       "sha256": "e49ebd94dbab4e45fd04165f7bdacd08d34b0fbd80809748cb63fb9345b2c9e6"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/verilog-CjI9Y6RI.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/verilog-CjI9Y6RI.js",
-      "sha256": "1b2591bfbefcfda9f59a0657cec762e2eae0fe3adb897dce65a68e119be58b9d"
+      "file": "hypermorph/workbench/inspector/browser/verilog-BdtOf-4D.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/verilog-BdtOf-4D.js",
+      "sha256": "a97faf693725d834b0176c46a6297ed3c5c616026a4a283bc15729d65c91c838"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/vesper-DdrHHSXu.js",
@@ -3353,19 +3353,19 @@
       "sha256": "c1073327168ffd0410a82c859588572d8a3904c8a7094ac6af065df764599a77"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/vue-B0xD_gVQ.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/vue-B0xD_gVQ.js",
-      "sha256": "b9c7ae6b3eecc050921ce8e142485525d9d87f76c1753d5587e342805e93f1ba"
+      "file": "hypermorph/workbench/inspector/browser/vue-JloMFp7N.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/vue-JloMFp7N.js",
+      "sha256": "4a2d42bb9a902dacf91977580d3629842420a783b9299f6dd609b6c929d53861"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/vue-html-CEbggLYN.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/vue-html-CEbggLYN.js",
-      "sha256": "5587c9f916a5fe6af8ee960a8b94026d619fa741d3da850684084b86fe4b8bea"
+      "file": "hypermorph/workbench/inspector/browser/vue-html-BulXFCYh.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/vue-html-BulXFCYh.js",
+      "sha256": "fc2daa1aaaff90c3d8c7f30eff9359cdcc4e1b078ca54584447ab5cca5e41153"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/vue-vine-D8EGCvwj.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/vue-vine-D8EGCvwj.js",
-      "sha256": "b009a64b53f0be2528d873e58cc7659926191f36b14963ccafaf103954fb038f"
+      "file": "hypermorph/workbench/inspector/browser/vue-vine-BXJaZ9Se.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/vue-vine-BXJaZ9Se.js",
+      "sha256": "04c044298e4c1a393fefa958812d8bcf5440e2316e30075cd51550e84affbb0e"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/vyper-CgoNMtux.js",
@@ -3413,9 +3413,9 @@
       "sha256": "cfc3b4c979c18bf8bd45cd17f0b937e15bcb935334b60692f52d2c82c6d27495"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/xml-BO5T7KLh.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/xml-BO5T7KLh.js",
-      "sha256": "d6f98569c4baeadc8e220ace991c22682af65f842418ab6a301ba147411893b6"
+      "file": "hypermorph/workbench/inspector/browser/xml-BlXB5zlV.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/xml-BlXB5zlV.js",
+      "sha256": "55e9286ae288d4677571962f8a4e2b8f41f337226e7c871446e886549fd32dd5"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/xquery-BKJx4mf9.js",
@@ -3423,9 +3423,9 @@
       "sha256": "852b1dc43c633b82ad40b05b4175872080ca8df85e84b39a6005a55dbdb23c49"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/xsl-BnrjzPZp.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/xsl-BnrjzPZp.js",
-      "sha256": "b79ff65afa63fd3c49fc7fc417bed85f66a40c95156b8c8fdfcd4772a9e8c04a"
+      "file": "hypermorph/workbench/inspector/browser/xsl-OzdoDZez.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/xsl-OzdoDZez.js",
+      "sha256": "bc5b44c5bd7e33d0d64a6b03eb92f2b3a17624dee708c39c96ca8f7596f3c9d1"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/yacas-CXXgtw0p.js",
@@ -3433,9 +3433,9 @@
       "sha256": "717ca22d8f94a5a221635a01bc506c11f0fe36088ed98f3a08532a7da9297831"
     },
     {
-      "file": "hypermorph/workbench/inspector/browser/yaml-CD6jb_LB.js",
-      "from": "hypermorph/hypermorph/workbench/inspector/browser/yaml-CD6jb_LB.js",
-      "sha256": "3b2912e3eebed59c45e7d062df845975177eec26a8e53b8b5c3a24d9f53da56c"
+      "file": "hypermorph/workbench/inspector/browser/yaml-gpue0ooL.js",
+      "from": "hypermorph/hypermorph/workbench/inspector/browser/yaml-gpue0ooL.js",
+      "sha256": "5a1d3073c9de2231d75b1e3527be812c1524c83f3a6978de1fd4b01a1e977e5a"
     },
     {
       "file": "hypermorph/workbench/inspector/browser/z80-Co3PbHdE.js",
@@ -3458,16 +3458,6 @@
       "sha256": "011635a02ebd3f7bcd213ace9f638e018518ac26af611b4ff282e523f800eff1"
     },
     {
-      "file": "hypermorph/workbench/inspector/web/.oxfmtrc.json",
-      "from": "hypermorph/hypermorph/workbench/inspector/web/.oxfmtrc.json",
-      "sha256": "63bb4e4bdb4fd024c9d53bc8ba5822586efa2257791907cf91caf3da7a07b7af"
-    },
-    {
-      "file": "hypermorph/workbench/inspector/web/.oxlintrc.json",
-      "from": "hypermorph/hypermorph/workbench/inspector/web/.oxlintrc.json",
-      "sha256": "0cd97a89b01b6f44592e28bfe93ddd40d8959a7df5a6c3cd15ff9bd7752397b5"
-    },
-    {
       "file": "hypermorph/workbench/inspector/web/.prettierignore",
       "from": "hypermorph/hypermorph/workbench/inspector/web/.prettierignore",
       "sha256": "018e289b09a5fe0f22ca99d06fcc71ec2651699eec11e2b93c22248c4b92f575"
@@ -3475,7 +3465,7 @@
     {
       "file": "hypermorph/workbench/inspector/web/check-build.mjs",
       "from": "hypermorph/hypermorph/workbench/inspector/web/check-build.mjs",
-      "sha256": "87e6043b2ec0b052dec3fdf46b642cd1148df3bf69bedf542c2d12e393194c14"
+      "sha256": "94b30fa1cbaefdcf3fa530511a1e248fcbe4828668431d146bb9ce8bc838d4ed"
     },
     {
       "file": "hypermorph/workbench/inspector/web/components.json",
@@ -3483,24 +3473,24 @@
       "sha256": "594194dad4804f500d3e4081698993c686f43414350fee7ac076eb6d3dc19cd4"
     },
     {
-      "file": "hypermorph/workbench/inspector/web/e2e/fixture.ts",
-      "from": "hypermorph/hypermorph/workbench/inspector/web/e2e/fixture.ts",
-      "sha256": "22142ab7c699b7a2afe9644734969fed273e7a3a43637bb1f533be063b780221"
+      "file": "hypermorph/workbench/inspector/web/e2e-server/fixture.ts",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/e2e-server/fixture.ts",
+      "sha256": "5c73246ae78c70f8469b6821233fcecaa122adf8f6f904a3d5a9b816717b3e97"
     },
     {
-      "file": "hypermorph/workbench/inspector/web/e2e/forms.spec.ts",
-      "from": "hypermorph/hypermorph/workbench/inspector/web/e2e/forms.spec.ts",
+      "file": "hypermorph/workbench/inspector/web/e2e-server/forms.spec.ts",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/e2e-server/forms.spec.ts",
       "sha256": "4445605e94e5caa409e0d3f7ccf7a4e5679d0e95f8cc3f1b891a391b13241f26"
     },
     {
-      "file": "hypermorph/workbench/inspector/web/e2e/smoke.spec.ts",
-      "from": "hypermorph/hypermorph/workbench/inspector/web/e2e/smoke.spec.ts",
-      "sha256": "6b79afe9e7825d5fe9c7e12415a67ff27e076597df70710750e78e3f13aba185"
+      "file": "hypermorph/workbench/inspector/web/e2e-server/smoke.spec.ts",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/e2e-server/smoke.spec.ts",
+      "sha256": "feb584ff6b4bf80f57f37291b19472326e2979341e1eacbe143633557a5edd8b"
     },
     {
-      "file": "hypermorph/workbench/inspector/web/e2e/test.ts",
-      "from": "hypermorph/hypermorph/workbench/inspector/web/e2e/test.ts",
-      "sha256": "28b3fe9b1f57b2206f9265863e07c3933c95012613c19a8e993cce009c1bc418"
+      "file": "hypermorph/workbench/inspector/web/e2e/browser-test.ts",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/e2e/browser-test.ts",
+      "sha256": "db1298e0e29aa5027bfc5276b9aa6184b8dab08b289e024b25907b3a6476dc54"
     },
     {
       "file": "hypermorph/workbench/inspector/web/index.html",
@@ -3510,17 +3500,17 @@
     {
       "file": "hypermorph/workbench/inspector/web/knip.jsonc",
       "from": "hypermorph/hypermorph/workbench/inspector/web/knip.jsonc",
-      "sha256": "2c3eb4cee13075ed268b79ff43bf379c472a32a4249f92eabeb896ba74feb55c"
+      "sha256": "262284ec41cdded05de245f22284b9d7889cd048358bc87eed9549e5f27d35e7"
     },
     {
       "file": "hypermorph/workbench/inspector/web/package.json",
       "from": "hypermorph/hypermorph/workbench/inspector/web/package.json",
-      "sha256": "79b0e45926b569e254d6206ddf89fe3de77e5d8a3c589524f8365287415d2656"
+      "sha256": "69c8bd688cb98b738862bbae4fb9afcfac827c06ad9e423da0ce8032af7a64f9"
     },
     {
       "file": "hypermorph/workbench/inspector/web/playwright.config.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/playwright.config.ts",
-      "sha256": "19653728632701e6f845c0a50a94ce133804905f02894cd7af3fce618d22b741"
+      "sha256": "b1b33bcaf43eda3bc26724aa74ef9da7948d2995726e858069d52ac9d21f9882"
     },
     {
       "file": "hypermorph/workbench/inspector/web/scripts/vendor.mjs",
@@ -3530,12 +3520,12 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/App.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/App.tsx",
-      "sha256": "c961d043e0302a7de3b7c77cad634964f09a46d13397fc4a50e2b911a8b8a99c"
+      "sha256": "a9217d3083e61d1bdb9ece358dc8b7b886032b8667b417d7356281ef8f6e4631"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/app.css",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/app.css",
-      "sha256": "3d7dd6836f5c049e8f7f3bfb450aa12ec69a4b2b7f6a8f147ecc35f870c1e942"
+      "sha256": "7b805e993d5b008259830a6fd50073445bc2c07e0d4b9f7a9535cc2a8fae7de9"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/components/live/ansi.tsx",
@@ -3636,6 +3626,11 @@
       "file": "hypermorph/workbench/inspector/web/src/components/ui/alert-dialog.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/components/ui/alert-dialog.tsx",
       "sha256": "d39348ea094dea9b83ecf1baac1cd0ef98b73944bcca1e592da04fd30f452787"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/web/src/components/ui/breadcrumb.tsx",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/src/components/ui/breadcrumb.tsx",
+      "sha256": "cbd2b85e7a0097438855ff1bba8ac0cc3d1229e4c94bda3d52176fd22ea2ac62"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/components/ui/button.tsx",
@@ -3800,12 +3795,27 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/registry.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/registry.ts",
-      "sha256": "d816a385cfb180543a793be81140f44514a0448adbba2a2d362edb55b971ed9d"
+      "sha256": "8fee2988c4ca0ca41afb0d45d513857c8a315c1889e81fc5f87523eb8254ab25"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/web/src/pages/settings/commit-on-enter.ts",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/commit-on-enter.ts",
+      "sha256": "1050c41f1a3ac638f95561b1c8d3aa8145025f0fdddab3ea89824abba5891b95"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/web/src/pages/settings/control-groups.ts",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/control-groups.ts",
+      "sha256": "0e5e6abb065ca6891fdbdec1458928ec3b0d43fc529a598398df9bd6b8719a22"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/controls.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/controls.tsx",
-      "sha256": "fc7d6223df46fa450886fb8d803f973393a7f8355dbcfecd6e95fe4aba98b2a4"
+      "sha256": "e7cd5fa053f67d6d73f2020575df9eb54db35e3486f869dbf058641a5bcfa84a"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/web/src/pages/settings/group.ts",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/group.ts",
+      "sha256": "5d0d13460231b57e5073b68eb923bbba91a5290f7a39a822d3adcb3660a3173b"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/list-input.tsx",
@@ -3815,57 +3825,52 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/meta.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/meta.ts",
-      "sha256": "ccfe2a7ef84410fa186cdeda4b99abb4e4fa43b077ff0f8f8706281141582acb"
+      "sha256": "9307424db87124f25a15c85b8f7f5d4ab56fc40f2549f35485949a2416c686b0"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/page.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/page.tsx",
-      "sha256": "d6f17c674cecdfa5c3a44b30fc761232a8ffe37bb4f940614d5d619b01ecd814"
+      "sha256": "89389beb36ae86087c82b9b02818cc4e29f95d3e217d5a7a3840ad35553cc582"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/range-input.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/range-input.tsx",
-      "sha256": "7256ef147d09bfa0179d0d10ffcc984281bacbc98491adb1c636d7da8fe61b4a"
+      "sha256": "dbacb368fec6f206f14c8c706763445b1e57407a113fa273fcd4857deff3d51f"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/reset.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/reset.tsx",
-      "sha256": "22ad61ed96f3432ece499abf383e92599caddf8311c04c3d4831c6f23040e22e"
+      "sha256": "f402e9b0c7c10fdaae5d5fb4d328e40578124ee91386a63dee0d5fd68b18c86d"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/row.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/row.tsx",
-      "sha256": "94691dbca9f0aa7d96aa3ebd1a6c6ebad2c145ec7a8d912bcc319579da4c2345"
+      "sha256": "655de01fdb97a1a2568f90aeaa394eede10713cec76bc020d7df231e89aeb240"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/sample.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/sample.tsx",
-      "sha256": "270f6a174fb04ef14f57d5a0b525e603fac6ea4c1da8a1de46a058d5d759703c"
+      "sha256": "52a81889e7b2b0579d238c6d1cd7c3f039935c795f007d04de6e31fd0c4a7775"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/pages/settings/section.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/section.tsx",
-      "sha256": "c61c39f11f3b10abbfac1d85fc339cd0d4c5e551ce19e0b7c2f9b01a1bce52c5"
-    },
-    {
-      "file": "hypermorph/workbench/inspector/web/src/pages/settings/segmented.tsx",
-      "from": "hypermorph/hypermorph/workbench/inspector/web/src/pages/settings/segmented.tsx",
-      "sha256": "ee7881b688a941c51d75f1c111787535039dc9a28083372d26237654d10140cc"
+      "sha256": "1262a28979a9ce618516a2cced92b992d435a363dbf82e025c413c4528438fae"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/route.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/route.ts",
-      "sha256": "aeb4ca4abf5c259db219c13b0169ed21263c7e315714e46d6345c95cc9a3dd3d"
+      "sha256": "6e495dab11169871bdd05315974b74604aa4c05363c2a5c61ae39ed6ba273e87"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/settings/context.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/settings/context.ts",
-      "sha256": "8fe9b2aafb5d365ee82ab6d9f81881b789f690dbcb36569f2e1a042e43d95190"
+      "sha256": "3f53897e1e1cf62c3596c07bcb7d9bb336b04e23007053ce8f1714af55c3568e"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/settings/control.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/settings/control.ts",
-      "sha256": "f176b246e696fd17e401abc452cd573e923fdd259fbc6c7a5db5cb7c76bf15b0"
+      "sha256": "4c88c411fa8debad474482bdd511fd1333ce130589d64d197ddb086a0831a06a"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/settings/controls/fontSize.ts",
@@ -3895,27 +3900,27 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/settings/provider.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/settings/provider.tsx",
-      "sha256": "1b94b02395f527bc941906cf20591b1dcf98b2eee3651b2f072cf0e9e8b03227"
+      "sha256": "c425307b214b6e08c2672056b6dbbd066eccc9a4500be959b1a7f997f72731dd"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/settings/schema.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/settings/schema.ts",
-      "sha256": "018c7bd292e8e1b62f55096e054831fc1cab621268993dffb3704531d6c02bd1"
+      "sha256": "49d48a5c52baefd47523b17b85f7bc3beaf4a67b70c15ef1f46ee02aa178c2bc"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/settings/storage-key.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/settings/storage-key.ts",
-      "sha256": "2489c5a504af165980bc4dddf06df67ccecb755228da015b144638fd0e4ed3bb"
+      "sha256": "fb799ae64c8f531e016f38c7ce51aa52f0513b81184419429b9e18e65678e51f"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/settings/store.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/settings/store.ts",
-      "sha256": "898caafb6ffe3910332e855352e26e530d9aa0338e19d0e970a85722babdcfc6"
+      "sha256": "a7c078e86973d70eebdd9c39a13d68942f7e1569c98961a437d780c5eb0146e3"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/app-shell.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/app-shell.tsx",
-      "sha256": "e56f9f3536238c9655505a73dd5d76668505db9f12b1ae52be779439817801b8"
+      "sha256": "8883f0afdb09f470527ec23db55a78146e9bfe8524bafeb26a6890343c3cfb1d"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/app-sidebar.tsx",
@@ -3925,7 +3930,7 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/contribution.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/contribution.ts",
-      "sha256": "0bda58ae30f0c044c51a902fb5199d799669c5f4c451afb4168ac2bdce41c376"
+      "sha256": "4d8fca66f3c78cee02d4a76a62e102c18daae849f370c0aa3bde36ede529f52e"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/footer-row.tsx",
@@ -3940,7 +3945,7 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/nav-indicator.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/nav-indicator.tsx",
-      "sha256": "74a3e85d9486e58409196bd8c5b623095e57338941285a21e9a6014377f3bbc4"
+      "sha256": "dd080b2a4e137cea48a56065f543d2a05dcfb82c35e0b361d0b3ec0361d39a84"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/nav-item.tsx",
@@ -3950,12 +3955,12 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/page-chrome.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/page-chrome.tsx",
-      "sha256": "8404cc986baee8b537353852d1038019b73e7a053a244356decd8bee3173fdf6"
+      "sha256": "360d97f527f216baa9d25264c477b6b2652447fc5b7c3abea55890a2b98a31dc"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/page-context.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/page-context.tsx",
-      "sha256": "d16e45338bd7ff456fc76bbb260aa201b928f56cfddc69ce2c2af4b562f39312"
+      "sha256": "8aa828002fa9881d517b39b9a0c78a1423485d38ffe182614e3276e4d5a061eb"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/page-error.tsx",
@@ -3963,9 +3968,19 @@
       "sha256": "ac8fdbfd44a7a4bd46f4bd414eb9e21ebe7e1cb75eb13089fe8ebfa1c0754a5a"
     },
     {
+      "file": "hypermorph/workbench/inspector/web/src/shell/page-outline.tsx",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/page-outline.tsx",
+      "sha256": "c0ef7bba9e4e2bece464a41d5271862f83d57971378e234a5f25bb761325c295"
+    },
+    {
       "file": "hypermorph/workbench/inspector/web/src/shell/section-heading.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/section-heading.tsx",
       "sha256": "d34c2c8cea270d10c0bf839b8969ffe0fc80e7f0567bcf6d7ed2d4ae3ef842ed"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/web/src/shell/segmented.tsx",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/segmented.tsx",
+      "sha256": "bd37004d202a3cdc5a2c75d47884779041bd1e35c6e9e0f71a0a53d8e02fcad4"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/shell-action.tsx",
@@ -3983,9 +3998,19 @@
       "sha256": "971a356c00aa3a84ae805aa8da552cc553f232b6139f406f622f4adf92a2eedc"
     },
     {
+      "file": "hypermorph/workbench/inspector/web/src/shell/split.tsx",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/split.tsx",
+      "sha256": "6093c566d2ef9a569761da5a97efba86d9405cb221cb2cd2b576f70a26e7f7d3"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/web/src/shell/status-bar.tsx",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/status-bar.tsx",
+      "sha256": "967509c6b7ed832c260fd3c104e5462070da8d666a679512b50dda6cd32f7b14"
+    },
+    {
       "file": "hypermorph/workbench/inspector/web/src/shell/theme-toggle.tsx",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/theme-toggle.tsx",
-      "sha256": "3a38b7d8fca76ba163f3a8b8fdd050647717fb0bd70869cd951edbf8085e9c76"
+      "sha256": "848d926bc3158bfb153efc7dd50aacb537cbedafc62b5701a5ba5535571675e6"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/use-drag-flag.ts",
@@ -3995,22 +4020,27 @@
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/use-hash-route.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/use-hash-route.ts",
-      "sha256": "af79529176ca1024ae26a802f428cdcb39a24b838bd1d172c52cfcff9309a389"
+      "sha256": "87a35d296193b7d6adb813a823ac209494d384dfc4f77c923488a34cee61dbf9"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/use-panel-motion.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/use-panel-motion.ts",
-      "sha256": "fff1dc6a00720df78c01c72ad09ebe3827777930b6a6c8a3092d9bee542e8688"
+      "sha256": "8755235632905e95e4658d1532d87d460cb1bd49a0015615f6f9669152d5902a"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/shell/use-shell-geometry.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/shell/use-shell-geometry.ts",
-      "sha256": "ecbb7606a24f207f2c87c9d064c21237996acbf5a5e951e5168f5dc73fc88ee9"
+      "sha256": "47e7d4ae6a1b9f648b6240a877d991ee57d9c5ca9ee693841ed19b8f709e4a8b"
     },
     {
       "file": "hypermorph/workbench/inspector/web/src/styles.css",
       "from": "hypermorph/hypermorph/workbench/inspector/web/src/styles.css",
       "sha256": "9fc6df5d181426af1456313aa535b259849566ed6b50f68d9d8da45517832e5e"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/web/toolchain.ts",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/toolchain.ts",
+      "sha256": "45701fb4e47cbbd5dee15668c7100391c026794f44841909b57bf323a56bdef0"
     },
     {
       "file": "hypermorph/workbench/inspector/web/tsconfig.app.json",
@@ -4020,27 +4050,32 @@
     {
       "file": "hypermorph/workbench/inspector/web/tsconfig.json",
       "from": "hypermorph/hypermorph/workbench/inspector/web/tsconfig.json",
-      "sha256": "034a899a1522e3ea746edcb187afdf9f5c082d05b91868b83e80b5d95f4ecf7a"
+      "sha256": "d2f9a158a320fa7aa75888441b6705c648acc0bad4be56987e5177f3cbbb9a3f"
     },
     {
       "file": "hypermorph/workbench/inspector/web/tsconfig.node.json",
       "from": "hypermorph/hypermorph/workbench/inspector/web/tsconfig.node.json",
-      "sha256": "ffbe0ab13a3f0dc556c2b23d7579fb95d15110ecce3565cb47feadc5b5a47578"
+      "sha256": "84627f78c5daef147e7780ef096c58c142e641997f2e29a5e2391e29c8b589eb"
+    },
+    {
+      "file": "hypermorph/workbench/inspector/web/tsconfig.tests.json",
+      "from": "hypermorph/hypermorph/workbench/inspector/web/tsconfig.tests.json",
+      "sha256": "68b617e5918bafe971b382b0f4e1c0157cb71b36d0a2a9c16be98958e416c309"
     },
     {
       "file": "hypermorph/workbench/inspector/web/vendored.json",
       "from": "hypermorph/hypermorph/workbench/inspector/web/vendored.json",
-      "sha256": "73b52604422cc25529075519e6e711293bdd12f6c8499cd1bf5488eafc7366b9"
+      "sha256": "f6442821dbc0ce9d3b46ef5aa50c5f9dfce2114214459b633d7a4fa751bf5918"
     },
     {
       "file": "hypermorph/workbench/inspector/web/vite-plugins/first-paint.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/vite-plugins/first-paint.ts",
-      "sha256": "5d819742dc55550cbcb98c2b1886bcd2ff08ad47571cd1849dddfda020786322"
+      "sha256": "337252ffe66e31b118596869ac628acca83375b9e5e30600f8c2c5f0d6160ea6"
     },
     {
       "file": "hypermorph/workbench/inspector/web/vite.config.ts",
       "from": "hypermorph/hypermorph/workbench/inspector/web/vite.config.ts",
-      "sha256": "f818ef429e91d125c8d6b507b76979699a0b2fc3b13d1357901f69ef740240b2"
+      "sha256": "c236241d659b326bba25e010314269fbcb5fee6c9ed21f9e489f388c297ac450"
     },
     {
       "file": "hypermorph/workbench/observation.py",
@@ -4055,7 +4090,7 @@
     {
       "file": "hypermorph/workbench/transport.py",
       "from": "hypermorph/hypermorph/workbench/transport.py",
-      "sha256": "ff97a108c75b45e5007493e4733391976f5134e88f89274969e51da4dd7c9005"
+      "sha256": "933ce57cbaa369f5506c4f74f5eb237726d483654a62d06fbf1a2c8ae5486038"
     },
     {
       "file": "quandian/__init__.py",
@@ -4140,7 +4175,7 @@
     {
       "file": "quire/__init__.py",
       "from": "quire/src/quire/__init__.py",
-      "sha256": "1f9b48d61783b7f7010d4c2ed982b1a095ff083b18e2b84afdca0148532b758d"
+      "sha256": "074f9f5f3f06f4a3574f1ac3b44786dd71f1be57f4ba19a55a83d365ba504c36"
     },
     {
       "file": "quire/rest/__init__.py",
@@ -4150,7 +4185,7 @@
     {
       "file": "quire/rest/notation.py",
       "from": "quire/src/quire/rest/notation.py",
-      "sha256": "1d491153e67541c4c365ba19b7fe8f4d207c36a8d1cd420c7ea81198793f6e78"
+      "sha256": "63bb3a1bc86eb03c09e1fc164cd9a6e95c0a5cd27db4f4d150e9288cbe70bba0"
     },
     {
       "file": "shellwork/__init__.py",

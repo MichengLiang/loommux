@@ -51,6 +51,8 @@ const listeners = new Set<() => void>()
 function read() {
   current = parse(window.location.hash, slugs, fallback)
   if (current.slug === OBJECTS) remembered = current.open
+  // 别的页问号后面那一段归那一页自己（设置页的 ?section=，壳的页内大纲读写它），认得出的页就不动它。
+  if (current.slug !== OBJECTS && window.location.hash.startsWith(`#/${current.slug}?`)) return
   // 认不出的页回落到第一页时，地址也改过来：页面说一套、地址栏说另一套，复制出去就是一条会骗人的链接。
   const canonical = hashOf(current.slug, current.open)
   if (window.location.hash !== canonical && !sameHash(window.location.hash, canonical)) {

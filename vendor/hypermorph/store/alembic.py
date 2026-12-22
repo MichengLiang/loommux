@@ -32,7 +32,7 @@ from .locks import store_lease
 from .projection import survives_power
 from .spec import StoreSpec
 
-ENV = "from hypermorph.store.alembic import run_env\n\nrun_env()\n"
+ENV = '"""Alembic 执行迁移的入口：连接与表结构由 Hypermorph 从存储说明取。"""\n\nfrom hypermorph.store.alembic import run_env\n\nrun_env()\n'
 """迁移目录里 ``env.py`` 的全部内容。"""
 
 

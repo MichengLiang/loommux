@@ -36,6 +36,7 @@ from hypermorph.objects.descriptors import (
 from hypermorph.objects.fields import UNSET, UpdateMode
 from hypermorph.objects.help import Shown, command_help, dynamic_handle_help, returned_annotation
 from hypermorph.objects.live import LiveObject
+from hypermorph.objects.public_values import PublicValueError
 from hypermorph.state import ObservationFrame, Snapshot, apply_frame
 
 from .errors import RemoteCommandError, restore_error
@@ -189,6 +190,7 @@ class ObjectHandle[State: Mapping[str, object] = dict[str, object]]:
 
         从服务端回答里恢复出来的错误（远端信封本身，或 ``__cause__`` 是远端信封的）在这里带着新的调用栈抛出：失败发生在
         服务端，传输那一串帧说的是回答怎样送回来，诊断已经在信封上（:ref:`错误与取消：执行、等待和结果各有归属`）。
+        同进程时没有信封：领域抛出的从领域的第一帧重新起头，预料之中的拒绝从这里起，其余（传输失败、缺陷）一帧不动。
         句柄这几帧标着 ``__tracebackhide__``，IPython 与 pytest 跳过它们；IPython 照印抛出的那一帧（最后一帧）。
         """
 
@@ -206,7 +208,16 @@ class ObjectHandle[State: Mapping[str, object] = dict[str, object]]:
             raise restored from error
         except Exception as error:
             if not isinstance(envelope := error.__cause__, RemoteCommandError):
-                raise
+                # 写在这里：只用远程对象的人导入客户端时，不为 Runtime 付导入（tests/imports/test_entries.py）。
+                from hypermorph.runtime.lifecycle import RuntimeBoundaryError
+                from hypermorph.runtime.object import domain_traceback
+
+                domain = domain_traceback(error.__traceback__)
+                refused = isinstance(error, (RuntimeBoundaryError, PublicValueError)) and not error.defect
+                if domain is None and not refused:
+                    raise
+                # 抛的是同一个异常，不是处理途中的新错；写 from 会盖住领域自己的异常链。
+                raise error.with_traceback(domain)  # noqa: B904
             # SDK 自己的公开错误（参数不对、对象不在……）在传输里就从回答恢复好了，信封挂在 __cause__ 上。
             envelope.__traceback__ = None
             raise error.with_traceback(None) from envelope

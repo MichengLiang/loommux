@@ -5,5 +5,6 @@ export const meta = {
   order: 50,
   title: '设置',
   icon: SlidersHorizontal,
-  header: 'plain',
+  header: 'sticky',
+  maxWidth: '68rem',
 } satisfies PageMeta

@@ -73,7 +73,10 @@ class PythonClient:
         self._owner_id: int | None = None
 
     def _ensure_open(self) -> None:
-        """句柄和客户端入口共同检查客户端生命周期。"""
+        """句柄和客户端入口共同检查客户端生命周期。
+
+        工作台的客户端（``workbench/client.py``）覆写它：那里还要看桥接与宿主的客户端关了没有。它也直接写 ``_closed``。
+        """
 
         if self._closed:
             raise ClientClosedError("PythonClient is closed")
@@ -90,7 +93,7 @@ class PythonClient:
         object_id: str,
         convert: Callable[[ObservationFrame], T],
     ) -> ObservationSession[T]:
-        """建立默认观察会话；其他客户端投影可替换自己的资源桥接。"""
+        """建立默认观察会话；工作台的客户端覆写它，把会话接到宿主线程（``workbench/client.py``）。"""
 
         return ObservationSession(self, partial(self._transport.watch, object_id), convert)
 

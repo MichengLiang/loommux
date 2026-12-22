@@ -11,12 +11,14 @@ import { useState } from 'react'
  * 它要放在菜单按钮的旁边而不是里面：按钮带 overflow-hidden（收起成图标时靠它裁掉文字），
  * 放进去的话，条一离开新按钮的边界就会被裁掉。拉伸只在布局动画开始时播放，
  * 打开页面时条直接出现。
+ *
+ * 一个 id 是一根条：侧栏与页内大纲各有自己的，条不会从一列滑到另一列。
  */
-export function NavIndicator() {
+export function NavIndicator({ id = 'nav-indicator' }: { id?: string }) {
   const [moving, setMoving] = useState(false)
   return (
     <motion.span
-      layoutId="nav-indicator"
+      layoutId={id}
       aria-hidden="true"
       onLayoutAnimationStart={() => setMoving(true)}
       onLayoutAnimationComplete={() => setMoving(false)}

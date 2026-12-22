@@ -16,7 +16,7 @@ from __future__ import annotations
 import bisect
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
 from quandian import AttachRule, ForeignReader, Span, SpanRule, nest, read, take_over
@@ -77,9 +77,11 @@ _ADORN = r"""[=\-~^"'`#*+_.:]"""
 # 指令、字段与定义的身缩进三格；空行后面还跟着缩进的行时，空行也算在里面。
 _INDENTED = r"^(?:   |(?=\n+   ))"
 
+# 一行选项的记号：名字后面有空白，或者到了行尾。``:ref:`` 后面紧接着反引号，是一处引用，不是选项。
+_OPTION_MARK = r":[\w-]+:(?:[ \t]|$)"
 # constraint: 选项只在指令身的开头：身从指令那一行末尾的换行起，所以容一个前导换行；整段到第一个空行为止。
-#  不锚在开头的话，代码块正文里 ``:代码版本: x`` 这样的行也会被当成选项。 @44fc2979
-_OPTIONS = SpanRule(extent="paired", opener=r"\A\n?(?=:[\w-]+:)", closer=r"^$", attrs={"kind": "options"}, read_by="option_lines")
+#  不锚在开头的话，代码块正文里 ``:代码版本: x`` 这样的行也会被当成选项。 @0feba9d3
+_OPTIONS = SpanRule(extent="paired", opener=rf"\A\n?(?={_OPTION_MARK})", closer=r"^$", attrs={"kind": "options"}, read_by="option_lines")
 _OPTION = SpanRule(
     extent="paired", opener=r"^:(?P<option>[\w-]+):[ \t]*(?P<value>[^\n]*)", closer=r"$", attrs={"kind": "option"}, read_by="nobody"
 )
@@ -104,6 +106,59 @@ def _inline(kind: str, start: str, end: str, read_by: str | None = None, *, boun
     )
 
 
+#: 身是原文的指令：参数是语言名或路径，身只有开头的选项，其余照原样。
+RAW_DIRECTIVES = (
+    "code-block",
+    "code",
+    "sourcecode",
+    "literalinclude",
+    "testcode",
+    "testoutput",
+    "testsetup",
+    "testcleanup",
+    "doctest",
+    "math",
+    "raw",
+    "csv-table",
+)
+#: 身是正文的指令：名字后面同一行里写的不是参数，是身的头一段的开头，接着写到下一行。Docutils 里不收参数、身是文章的几个与 Sphinx 的
+#: ``seealso``；版本说明（``versionadded`` 这些）的版本号后面也是这样一段话。名单以 Docutils 与 Sphinx 为准，测试与它们核对。
+PROSE_DIRECTIVES = frozenset(
+    {
+        "attention",
+        "caution",
+        "compound",
+        "danger",
+        "deprecated",
+        "epigraph",
+        "error",
+        "footer",
+        "header",
+        "highlights",
+        "hint",
+        "important",
+        "note",
+        "pull-quote",
+        "seealso",
+        "tip",
+        "versionadded",
+        "versionchanged",
+        "versionremoved",
+        "warning",
+    }
+)
+#: 取内容的指令：参数是名字或路径，身里只有选项。
+TAKING_DIRECTIVES = r"auto\w+|include-section|include"
+
+
+def prose_argument(directive: str) -> bool:
+    """指令那一行的参数是不是一段正文：标题（``admonition``），或自成一段的正文（``note`` 那一行，下一行不接着写）。
+
+    代码一类与取内容的不是；带域的（``py:function``）是签名，也不是。图片这些写路径的照正文读，路径里没有行内标记，读不出什么。
+    """
+    return directive not in RAW_DIRECTIVES and ":" not in directive and re.fullmatch(TAKING_DIRECTIVES, directive) is None
+
+
 _BLOCK: tuple[SpanRule | AttachRule, ...] = (
     SpanRule(
         extent="until_next",
@@ -121,17 +176,26 @@ _BLOCK: tuple[SpanRule | AttachRule, ...] = (
     # 代码一类的身只有开头的选项，其余是原文；取内容的指令（auto*、include-section、include）身里只有选项；别的指令身里还是文章。
     SpanRule(
         extent="per_line",
-        opener=r"^\.\. (?P<directive>code-block|code|sourcecode|literalinclude|testcode|testoutput|testsetup|testcleanup|doctest|math|raw|csv-table)::[ \t]*(?P<argument>[^\n]*)$",
+        opener=rf"^\.\. (?P<directive>{'|'.join(RAW_DIRECTIVES)})::[ \t]*(?P<argument>[^\n]*)$",
         continuation=_INDENTED,
         attrs={"kind": "directive"},
         read_by="raw_body",
     ),
     SpanRule(
         extent="per_line",
-        opener=r"^\.\. (?P<directive>auto\w+|include-section|include)::[ \t]*(?P<argument>[^\n]*)$",
+        opener=rf"^\.\. (?P<directive>{TAKING_DIRECTIVES})::[ \t]*(?P<argument>[^\n]*)$",
         continuation=_INDENTED,
         attrs={"kind": "directive"},
         read_by="options",
+    ),
+    # 正文一类的指令，那一行的字接着写到下一行时，两行是同一段：身从那一行的字起，跨过换行的引用与字面量才凑得成对。只有那一行、后面是空行的
+    # 归下一条；紧跟着选项的也是，选项只在身的开头。
+    SpanRule(
+        extent="per_line",
+        opener=rf"^\.\. (?P<directive>{'|'.join(sorted(PROSE_DIRECTIVES))})::[ \t]*(?=\S[^\n]*\n {{3,}}(?!{_OPTION_MARK})\S)",
+        continuation=_INDENTED,
+        attrs={"kind": "directive"},
+        read_by="prose_body",
     ),
     SpanRule(
         extent="per_line",
@@ -171,8 +235,47 @@ _BLOCK: tuple[SpanRule | AttachRule, ...] = (
         attrs={"kind": "definition"},
         read_by="definition_body",
     ),
+    # 写在缩进里的指令：标准 reST 读成引文块里的指令，方言没有引文块。另成一种圈，由用的一方报出来，不当段落悄悄放过。里面照头一行的
+    # 缩进遮去记号接着读：不是每一处都有人报（问题记录与注释不拼页），不读，写在里面的引用烂了就没人知道。
+    SpanRule(
+        extent="per_line",
+        opener=r"^(?P<indent>[ \t]+)(?=\.\. [\w:-]+::)",
+        continuation=r"^(?:(?P=indent)|(?=\n+(?P=indent)))",
+        attrs={"kind": "indented_directive"},
+        read_by="block",
+    ),
     SpanRule(extent="unclaimed", opener=r"^(?=.*\S)", continuation=r"^(?=.*\S)", attrs={"kind": "paragraph"}, read_by="inline"),
 )
+
+# 从指令那一行写起的身：头一行总是正文，不当词条、列表或标题读，别的行照旧。续行与首行的字对齐时缩进比三格深，照原来的表读，头一行就成了词条，
+# 段落在那里断开。
+_PROSE_BODY = tuple(
+    replace(rule, opener=rf"(?!\A){rule.opener}") if isinstance(rule, SpanRule) and rule.extent != "unclaimed" else rule for rule in _BLOCK
+)
+
+# 角色的身里照抄着带代码的标题时，哪个反引号收尾（docs/explanation/rest-front-end 的“目标里照抄着行内代码”）。开与合是同一个字，看它
+# 左边那个字分得开：左边是身的开头、空白或话还没说完的标点，它开一段代码；否则它合。代码里不再套代码，只有一层，正则够用。
+_UNFINISHED = r"[\s：、，；（(]"
+
+
+def _code(ticks: str) -> str:
+    # 一段代码：两头不是空白，不跨行；几个反引号开就几个合。名字以下划线开头的组圈点不记成属性。
+    return rf"(?P<{ticks}>`+)(?=\S)[^`\n]+(?<=\S)(?P={ticks})"
+
+
+# 从一段代码之后看到底：余下的代码都凑得成对，最后还剩一个收尾。看不成的不当代码，照没有代码的读，落单的反引号吞不掉后面的话。
+_CLOSES = rf"(?:[^`]|(?<={_UNFINISHED}){_code('_more')})*(?<=\S)`"
+_CODE = SpanRule(
+    extent="paired",
+    opener=rf"(?:\A|(?<={_UNFINISHED}))(?={_code('_seen')}{_CLOSES})(?P<_ticks>`+)",
+    closer=r"(?P=_ticks)",
+    attrs={"kind": "code"},
+    read_by="nobody",
+)
+_QUOTING = rf"(?=(?:[^`]*(?<={_UNFINISHED})|){_code('_first')}{_CLOSES})"
+# constraint: 收尾的条件要与开代码的正好互补：圈点在同一处两样都成立时停在先（圈点的 earliest），有一处能开又能收，标题就在那里截断。
+#  身的开头左边是角色自己的反引号，也归“能开”，所以照头上写的角色名排除它。 @2ed24d51
+_ROLE_END = rf"(?<!{_UNFINISHED})(?<!:(?P=read_by)(?P=role):`)`(?:__?)?"
 
 #: docparts 方言：表的名字到表，从 ``block`` 读起。表是圈点的数据，写法见圈点的 ``docs/explanation/path.rst``。
 DIALECT: Notation = {
@@ -181,12 +284,22 @@ DIALECT: Notation = {
     "option_lines": (_OPTION,),
     "raw_body": (_OPTIONS,),
     "directive_body": (_OPTIONS, *_BLOCK),
+    "prose_body": _PROSE_BODY,
     "definition_body": (
         SpanRule(extent="per_line", opener=r"\A(?=\S)", continuation=r"(?!)", attrs={"kind": "term"}, read_by="inline"),
         *_BLOCK,
     ),
     "inline": (
         SpanRule(extent="paired", opener=r"\\", closer=r"(?<=\\[\s\S])", attrs={"kind": "escape"}, read_by="nobody"),
+        # 前面挂着角色、身里照抄着带代码的标题；没挂角色的，两个反引号仍是字面量。
+        SpanRule(
+            extent="paired",
+            opener=rf"(?(read_by)|(?(role)|(?!)))`{_QUOTING}",
+            closer=_ROLE_END,
+            attrs={"kind": "interpreted"},
+            read_by="nobody",
+            measure_by="quoted",
+        ),
         # 结尾连着三个反引号时，字面量到最后两个为止：双反引号里写一处 ref 角色，角色自己收尾的那个反引号紧挨着字面量的两个，
         #  三个里的第一个归字面量的身。
         _inline("literal", "``", "``(?!`)", read_by="nobody"),
@@ -199,7 +312,17 @@ DIALECT: Notation = {
         _inline("emphasis", r"\*(?!\*)", r"\*", bounds=_WORD_BOUNDS),
     ),
     # 圈点交给里面那位读者的是从身起往后的全部文字（圈点 C10），所以目标认作"紧跟着收尾反引号的那一对尖括号"，不锚在文字末尾。
-    "ref": (SpanRule(extent="paired", opener=r"(?<=\s)<(?=[^<>`]*>`)", closer=r">", attrs={"kind": "target"}, read_by="nobody"),),
+    "ref": (
+        SpanRule(
+            extent="paired",
+            opener=rf"(?<=\s)<(?=(?:[^<>`]|(?:(?<=<)|(?<={_UNFINISHED})){_code('_quoted')})*>`)",
+            closer=r">(?=`)",
+            attrs={"kind": "target"},
+            read_by="nobody",
+        ),
+        _CODE,
+    ),
+    "quoted": (_CODE,),
 }
 
 #: 指向 Python 对象的角色（不带 ``py:`` 前缀的写法；带前缀的同样认）：Sphinx 的 Python 域的全部角色（Sphinx 9.2 的
@@ -238,10 +361,32 @@ class Section:
 
 @dataclass(frozen=True)
 class Article:
-    """读好的一篇：原文与认亲以后的树。"""
+    """读好的一篇：原文与认亲以后的树；``words`` 是接手过的关系词（:func:`declare`）。"""
 
     text: str
     tree: Span
+    words: frozenset[str] = field(default=frozenset(), kw_only=True)
+
+    def heads(self) -> list[tuple[Span, Span]]:
+        """写在圈头上的正文：每个标题，与参数是一段正文的指令，连同那段话照行内的表读出的圈。
+
+        圈点把头上的话原样记成属性，不读它们；标题与 ``.. note::`` 后面同一行里也写得出引用，所以由同一张行内的表再读一遍，
+        位置换回原文，关系词照样接手。交回的圈种类是 ``head``，起止就是那段话，不在 ``tree`` 里：树上的孩子都在身里。
+        ``.. note::`` 那一行接着写到下一行的，两行是身里的一段（:data:`PROSE_DIRECTIVES`），圈上没有 ``argument``，不在这里。
+        """
+        found = []
+        for owner in _spans(self.tree):
+            kind = owner.attrs.get("kind")
+            # 从记号之后找起：参数的字与指令名相同时（``.. note:: note``），从头找会落在名字上。
+            if kind == "heading":
+                written, after = owner.attrs["title"], owner.start
+            elif kind == "directive" and "argument" in owner.attrs and prose_argument(name := owner.attrs["directive"]):
+                written, after = owner.attrs["argument"].strip(), owner.start + len(f".. {name}::")
+            else:
+                continue
+            if written:
+                found.append((owner, _head(self.text.index(written, after), written, self.words)))
+        return found
 
     def sections(self, docname: str, place: tuple[str, ...] = ()) -> list[Section]:
         """每一节，按文档顺序；``docname`` 与 ``place``（文章从仓库根起的目录与文件，见 :class:`Heading`）只进名表条目，不影响读。"""
@@ -273,7 +418,8 @@ class Article:
 
     def line(self, position: int) -> int:
         """原文里一个字符位置在第几行，从 1 数。"""
-        return self.text.count("\n", 0, position) + 1
+        before = self.text[:position]
+        return before.count("\n") + before.count("\r") - before.count("\r\n") + 1
 
 
 @lru_cache(maxsize=512)
@@ -282,13 +428,35 @@ def read_article(text: str) -> Article:
 
     井号标题的深浅就是井号的个数：写在行首，读一行就知道。下划线与上下线标题说不出个数，在它们自己之间按样式在这一篇里第一次出现的
     先后推，先出现的浅（Docutils 的规矩）；它们是旧写法，照样认，不与井号标题比先后。结果只取决于文字，同一份输入只读一次。
+
+    换行写成 LF、CRLF 还是 CR，读出的都一样；``Article.text`` 是交来的原文，圈的位置指着它。
     """
-    raw = read(text, DIALECT, "block")
+    if "\r" in text:
+        plain, original = _with_lf(text)
+        raw = _placed(read(plain, DIALECT, "block"), original)
+    else:
+        raw = read(text, DIALECT, "block")  # 差不多每一篇都走这里：不换位置，树不必重建一遍
     order: dict[tuple[str, str], int] = {}
     for span in _spans(raw):
         if span.attrs.get("kind") == "heading" and "hashes" not in span.attrs:
             order.setdefault(_style(span), len(order) + 1)
     return Article(text, nest(raw, lambda span: _depth(span, order)))
+
+
+# 表里的规则只认 LF：空行、行首与行尾都照它写。读的是换行换成 LF 的一份，圈的位置再换回原文，规则不必各自记得另两种。换成等长的写法
+# （CRLF 换成空格加 LF）省得下换算，却读不对：空行里多出一个空格，指令的身就在那里断开。
+def _with_lf(text: str) -> tuple[str, Callable[[int], int]]:
+    """换行都写成 LF 的 ``text``，与把其中的位置换回原文里的位置的函数。"""
+    plain = text.replace("\r\n", "\n").replace("\r", "\n")
+    # 每个 CRLF 之后的位置都往后多一个字；CR 与 LF 一样长。
+    shifts = [match.end() - count for count, match in enumerate(re.finditer("\r\n", text), start=1)]
+    return plain, lambda position: position + bisect.bisect_right(shifts, position)
+
+
+def _placed(span: Span, place: Callable[[int], int]) -> Span:
+    children = [_placed(child, place) for child in span.children]
+    start, body_start, body_end, end = map(place, (span.start, span.body_start, span.body_end, span.end))
+    return replace(span, start=start, body_start=body_start, body_end=body_end, end=end, children=children)
 
 
 def declare(article: Article, words: Collection[str]) -> Article:
@@ -298,7 +466,7 @@ def declare(article: Article, words: Collection[str]) -> Article:
     用上（《容器模型》的《声明在读完以后用上》）：这里是圈点的接手，交回一棵新树，原来那棵不动。接过的圈与 ``:ref:`` 的圈相同，只多一项
     ``relation``，下游照 ``:ref:`` 处理。只取这一篇里真写着的词，同一份输入只接一次。
     """
-    present = frozenset(words) & _roles(article.tree)
+    present = frozenset(words) & _all_roles(article)
     if not present:
         return article
     return _declared(article.text, present)
@@ -306,14 +474,25 @@ def declare(article: Article, words: Collection[str]) -> Article:
 
 def unknown_roles(article: Article) -> frozenset[str]:
     """这一篇里写着、方言自己不认得的角色（不论带不带 ``py:``）：它们是不是引用，看仓库的声明（:data:`KNOWN_ROLES`）。"""
-    return frozenset(role for role in _roles(article.tree) if role.removeprefix("py:") not in KNOWN_ROLES)
+    return frozenset(role for role in _all_roles(article) if role.removeprefix("py:") not in KNOWN_ROLES)
 
 
 @lru_cache(maxsize=512)
 def _declared(text: str, words: frozenset[str]) -> Article:
-    article = read_article(text)
+    return Article(text, _taken(text, read_article(text).tree, words), words=words)
+
+
+def _taken(text: str, tree: Span, words: frozenset[str]) -> Span:
+    if not words:
+        return tree
     readers = [ForeignReader({"kind": "interpreted", "role": word, "left_for": "nobody"}, _read_target) for word in sorted(words)]
-    return Article(text, _as_ref(take_over(text, article.tree, readers), words))
+    return _as_ref(take_over(text, tree, readers), words)
+
+
+def _head(start: int, written: str, words: frozenset[str]) -> Span:
+    inline = _taken(written, read(written, DIALECT, "inline"), words)
+    head = replace(inline, start=0, body_start=0, body_end=len(written), end=len(written), attrs={"kind": "head"})
+    return _placed(head, lambda position: position + start)
 
 
 def _read_target(visible: str) -> list[Span]:
@@ -329,6 +508,10 @@ def _as_ref(span: Span, words: frozenset[str]) -> Span:
     if attrs.get("kind") == "interpreted" and attrs.get("role") in words and "read_by" in attrs:
         return replace(span, attrs={"kind": "interpreted", "read_by": "ref", "relation": attrs["role"]}, children=children)
     return replace(span, children=children)
+
+
+def _all_roles(article: Article) -> frozenset[str]:
+    return _roles(article.tree).union(*(_roles(head) for _, head in article.heads()))
 
 
 def _roles(span: Span) -> frozenset[str]:

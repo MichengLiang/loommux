@@ -16,7 +16,7 @@ const fits = function fits(shape, value) {
 	if (shape.kind === "list") return Array.isArray(value) && value.every((item) => typeof item === "string");
 	if (shape.kind === "range") {
 		if (value === null) return shape.none !== void 0;
-		return typeof value === "number" && value >= (shape.min ?? -Infinity) && value <= (shape.max ?? Infinity);
+		return typeof value === "number" && value >= (shape.min ?? -1e400) && value <= (shape.max ?? 1e400);
 	}
 	return typeof value === "string" || typeof value === "number";
 };
@@ -43,10 +43,10 @@ const fits = function fits(shape, value) {
   root.setAttribute('data-motion', value)
 })(root, fits({"kind":"choice"}, saved["motion"]) ? saved["motion"] : "full");
 })();</script>
-    <script type="module" crossorigin src="./index-DXkSdQRQ.js"></script>
-    <link rel="modulepreload" crossorigin href="./rolldown-runtime-BWaJ3C7D.js">
-    <link rel="modulepreload" crossorigin href="./vendor-Bl3jHGkc.js">
-    <link rel="stylesheet" crossorigin href="./index-MfWctxF3.css">
+    <script type="module" crossorigin src="./index-CtVHjEm8.js"></script>
+    <link rel="modulepreload" crossorigin href="./rolldown-runtime-DoHqwKmD.js">
+    <link rel="modulepreload" crossorigin href="./vendor-NCdBQK-7.js">
+    <link rel="stylesheet" crossorigin href="./index-CZ25cm84.css">
   </head>
   <body>
     <div id="root"></div>

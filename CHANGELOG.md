@@ -11,6 +11,14 @@
 - `wait` 的说明从什么时候用讲起：手上的事都做完了，要的东西只有等它跑完才有，才用它，单独交。它停住的是你，同一条消息里排在它前面的那几页也要等它
   醒来才读得到；还有事就先去做，后台的先结束了，结局以 📬 到下一页。原来第一段讲等哪一格，“主壳空着，等的时候还能回来交别的格子”会读成可以一边等
   一边做。想知道它走到哪，说明教看一眼，不再教写一个短的 `wait`。总说明与 `cell` 的说明跟上；`docs/how-to/mcp.rst` 添了一节“测试在跑，手上还有活”。
+- **可能不兼容**：wheel 里随包的顶层包 `docparts` 换成了 `quire`（reST 的读者搬了家）。PyPI 上另有一个无关的 `quire`，装进同一个环境会互相覆盖，
+  不要一起装。
+- 随包的 Hypermorph 与 quire 跟到各自的最新提交；`anycorn` 从 0.20.2 起。
+
+### 修了
+
+- 说明（docstring）写成 CRLF 的，与 LF 的读得一样；`.. note::` 那一行接着写到下一行的，读成同一段，里面的引用不再断开
+  （[loommux#058](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/058-vendored-rest-reader-behind.rst)）。
 
 ## [0.12.1] - 2026-12-19
 

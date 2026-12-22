@@ -66,7 +66,7 @@ class StateOperation:
     def replace(cls, path: str | Sequence[str], value: object) -> StateOperation:
         """写入状态路径；缺失或为 None 的中间位置创建字典，数组位置按 JSON Pointer 定位。
 
-        :param path: 字段名或嵌套字段路径。
+        :param path: 字段名；嵌套路径写成点分的字符串或元组，键里有点号时用元组。
         :param value: 替换后的值。
         :returns: 对应的结构化操作。
         :raises ValueError: 路径为空或包含非字符串段时抛出。
@@ -78,7 +78,7 @@ class StateOperation:
     def append(cls, path: str | Sequence[str], value: object) -> StateOperation:
         """向字符串追加片段，或向列表追加一个元素。
 
-        :param path: 字段名或嵌套字段路径。
+        :param path: 字段名；嵌套路径写成点分的字符串或元组，键里有点号时用元组。
         :param value: 字符串片段或列表元素。
         :returns: 对应的结构化操作。
         :raises ValueError: 路径为空或包含非字符串段时抛出。
@@ -90,7 +90,7 @@ class StateOperation:
     def set(cls, path: str | Sequence[str], value: object) -> StateOperation:
         """设置 mapping 条目，应用时创建缺失或为 None 的中间字典。
 
-        :param path: mapping 字段及其子键路径。
+        :param path: 字段名；嵌套路径写成点分的字符串或元组，键里有点号时用元组。
         :param value: 写入条目的值。
         :returns: 对应的结构化操作。
         :raises ValueError: 路径为空或包含非字符串段时抛出。
@@ -102,7 +102,7 @@ class StateOperation:
     def remove(cls, path: str | Sequence[str]) -> StateOperation:
         """删除状态路径定位的字段、mapping 条目或数组位置。
 
-        :param path: 要删除的字段路径。
+        :param path: 字段名；嵌套路径写成点分的字符串或元组，键里有点号时用元组。
         :returns: 对应的结构化操作。
         :raises ValueError: 路径为空或包含非字符串段时抛出。
         """

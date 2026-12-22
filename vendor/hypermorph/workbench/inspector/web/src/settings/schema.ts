@@ -1,6 +1,10 @@
 import type { SettingControl, SettingValue } from './control'
 
-const modules = import.meta.glob<{ control: SettingControl }>('./controls/*.ts', { eager: true })
+/** 壳的旋钮，与应用自己的（src/setting-controls/，没有这个目录也行）。首帧脚本收集同样的两处。 */
+const modules = import.meta.glob<{ control: SettingControl }>(
+  ['./controls/*.ts', '../setting-controls/*.ts'],
+  { eager: true },
+)
 
 export const CONTROLS = Object.values(modules)
   .map((module) => module.control)

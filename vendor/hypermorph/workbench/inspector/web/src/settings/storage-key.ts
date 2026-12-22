@@ -7,3 +7,5 @@ const NAMESPACE = 'hypermorph-inspector'
 
 export const STORAGE_KEY = `${NAMESPACE}:settings`
 export const SHELL_KEY = `${NAMESPACE}:shell`
+/** 一处分栏的宽度（shell/split.tsx），name 是那一处自己的名字。 */
+export const splitKey = (name: string) => `${NAMESPACE}:split:${name}`

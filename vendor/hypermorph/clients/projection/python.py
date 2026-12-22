@@ -28,9 +28,10 @@ from hypermorph.objects.reflection import describe_type
 from ..handle import ObjectHandle
 from .domains import handle_commands, projected_domains
 
-_BANNER = "# 由 hypermorph.clients.python_projection 从领域类生成；领域改动后重新生成，不要手改。"
 # 生成物的格式归生成器：同一份文本在哪个项目里都一样，使用方的 lint 与格式化器不去改它、不去拦它（:ref:`生成物写在哪里、怎样核对`）。
+# 写在模块说明之前：格式化器在说明后面留一个空行，豁免写在后面，那一处仍会被改。
 _EXEMPTIONS = ("# ruff: noqa", "# fmt: off")
+_BANNER = '"""领域类的具体句柄与状态类型；由 hypermorph.clients.python_projection 生成，领域改动后重新生成，不要手改。"""'
 # 生成代码可能用到的导入头名字与所在模块；领域类型不能与它们同名。
 _HEADER = {
     **dict.fromkeys(("Annotated", "Any", "Literal", "TypedDict", "cast"), "typing"),
@@ -213,4 +214,4 @@ def python_projection(*domains: type[LiveObject]) -> str:
     sections = [_python_domain(domain, names) for domain in projected]
     body = [line for section in sections for line in (*section, "", "")][:-2]
     imports = [f"from {module} import {', '.join(sorted(imported))}" for module, imported in names.imports.items()]
-    return "\n".join([_BANNER, *_EXEMPTIONS, "", *imports, "", "", *body, ""])
+    return "\n".join([*_EXEMPTIONS, _BANNER, "", *imports, "", "", *body, ""])

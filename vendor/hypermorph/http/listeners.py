@@ -5,14 +5,10 @@ fd:// 把裸描述符交给 Anycorn，若网络入口在接管前失败，描述
 本模块持有实际 socket 对象，结束时关闭这些对象，不根据可能已复用的
 描述符整数猜测所有权。调用方仍持有并收束原始监听器。
 
-没有交来监听器时（``RuntimeServer(port=…)``），端口也由这里绑定，再走同一条路：复制给 Anycorn，结束时关掉副本与
-原件。不交给 Anycorn 的 ``create_sockets`` 去绑：它（与它分叉自的 Hypercorn 一样）先建 socket、再 bind，bind 抛出时不关
-刚建的那个；那个 socket 被异常的 traceback 握着，成了一个引用环，只能等循环垃圾回收收掉，回收碰巧落在哪一帧，资源守卫
-就在哪里报一次没关的 socket（Hypermorph#054；已报上游 https://github.com/davidbrochart/anycorn/issues/94 与
-https://github.com/pgjones/hypercorn/issues/392）。半建好的 socket 在它的函数里，外面够不着，所以绑定不交给它。
-Anycorn 的修复是 https://github.com/davidbrochart/anycorn/pull/96（已合进 main），0.20.1 不含；含它的版本发布、升级以后，
-绑定交回 Anycorn 的 ``create_sockets``，``_bind`` 删掉。交来监听器时的复制与收束是所有权的事（描述符归调用方），与
-#94 无关，升级时留着。
+没有交来监听器时（``RuntimeServer(port=…)``），绑定交给 Anycorn 自己的 ``create_sockets``，这里记下它建的 socket，结束时同样关掉：
+网络入口在接管之前失败（例如 TLS 证书读不出）时，没有别人关它们。中途绑不上时它自己把已经建的全部关掉再抛出，这是 0.20.2 起才有的
+（https://github.com/davidbrochart/anycorn/issues/94），所以依赖从那一版起；漏掉的一个会被异常的 traceback 握成引用环，由垃圾回收
+碰巧在哪一帧收掉，资源守卫就在哪里报一次没关的 socket（Hypermorph#054）。
 
 宿主的就绪不在这里：Anycorn 在 lifespan 启动、调用这个接点并把监听 socket listen 好以后，才经 ``task_status`` 报告
 （:meth:`hypermorph.http.server.RuntimeServer.serve`）。
@@ -35,44 +31,26 @@ class ListenerConfig(Config):
         # （docs/explanation/runtime-lifecycle.rst“命令不自动重试”之后的几段）。
         self.keep_alive_timeout = 30.0
         self.listeners: list[socket.socket] | None = None
-        # 端口由这里绑定时的原件，与交给 Anycorn 的副本一样由这里关。
-        self._bound: list[socket.socket] = []
-        self._copies: list[socket.socket] = []
+        # 交给网络组件的 socket：调用方监听器的副本，或 Anycorn 按 bind 建的。
+        self._handed: list[socket.socket] = []
 
     def create_sockets(self) -> Sockets:
         if self.listeners is None:
-            self._bound = _bind(self.bind)
-        for listener in self._bound if self.listeners is None else self.listeners:
-            self._copies.append(listener.dup())
+            sockets = super().create_sockets()
+            self._handed = [*sockets.secure_sockets, *sockets.insecure_sockets, *sockets.quic_sockets]
+            for listener in self._handed:
+                # Anycorn 让它们可继承，为的是起多个工作进程；这里只有一个进程，应用用 os.system 起的子进程却会带走端口。
+                listener.set_inheritable(False)
+            return sockets
+        self._handed = [listener.dup() for listener in self.listeners]
         return Sockets(
-            self._copies if self.ssl_enabled else [],
-            [] if self.ssl_enabled else self._copies,
+            self._handed if self.ssl_enabled else [],
+            [] if self.ssl_enabled else self._handed,
             [],
         )
 
     def close_sockets(self) -> None:
-        """关掉交给 Anycorn 的副本与这里绑定的原件；调用方交来的监听器由调用方关。"""
+        """关掉交给网络组件的那些；调用方交来的监听器由调用方关。"""
 
-        for listener in (*self._copies, *self._bound):
+        for listener in self._handed:
             listener.close()
-
-
-def _bind(binds: list[str]) -> list[socket.socket]:
-    """按 ``host:port`` 绑定流式监听 socket；任何一个绑不上，已经建的全部关掉再抛出。
-
-    ``socket.create_server`` 在 bind 失败时关掉它刚建的 socket，并照 Anycorn 一样设 ``SO_REUSEADDR``。不设 ``TCP_NODELAY``：
-    Anycorn 用 AnyIO 的 TCP 监听器接受连接，它在 ``accept`` 时给每条连接设这个选项（两种后端都是），小响应不会被 Nagle
-    与延迟 ACK 叠成约 40 ms。``RuntimeServer`` 只写 ``host:port`` 形式的 bind，Anycorn 认的 ``unix:``、``fd://`` 用不着。
-    """
-
-    bound: list[socket.socket] = []
-    try:
-        for bind in binds:
-            host, _, port = bind.replace("[", "").replace("]", "").rpartition(":")
-            listener = socket.create_server((host, int(port)), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
-            bound.append(listener)
-    except BaseException:
-        for listener in bound:
-            listener.close()
-        raise
-    return bound

@@ -10,7 +10,9 @@ catalog:
   react-dom: ^19.3.1
   react-error-boundary: ^6.1.7
   typescript: ^7.0.2
-  vite: ^8.3.5
+  # vite 这个名字指向 Vite+ 带的那一份：插件引用 vite 时，拿到的与 vp 用的是同一份。升级时 vite-plus、这一处与 overrides 一起动。
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4000
+  vite-plus: 1.11.0
   '@vitejs/plugin-react': ^6.1.2
   tailwindcss: ^4.3.4
   '@tailwindcss/vite': ^4.3.4
@@ -47,11 +49,12 @@ catalog:
   '@codemirror/language': ^6.13.1
   '@codemirror/language-data': ^6.5.2
   '@lezer/highlight': ^1.2.5
-  oxlint: ^1.90.0
-  oxfmt: ^0.75.0
   knip: ^6.44.1
   jscpd: ^5.4.2
   eslint-plugin-sonarjs: ^4.2.3
+
+overrides:
+  vite@*: 'catalog:'
 
 # esbuild 的安装步骤准备所选平台二进制；浏览器资源构建使用该组件。
 allowBuilds:

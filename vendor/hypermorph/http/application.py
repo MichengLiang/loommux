@@ -136,11 +136,9 @@ def create_app(runtime: Runtime, *, inspector: bool = False, contents: ContentSt
 
     @app.exception_handler(PublicValueError)
     async def value_error(request: Request, error: PublicValueError) -> JSONResponse:
-        # 输入不合注解是调用方的错；别的阶段是领域交出的值不合它自己的声明。
-        defect = error.phase != "input"
-        _note_defect(defect, error, _where(request))
+        _note_defect(error.defect, error, _where(request))
         return JSONResponse(
-            status_code=500 if defect else 400,
+            status_code=500 if error.defect else 400,
             content=error_payload(error, phase=error.phase, committed=error.committed),
         )
 

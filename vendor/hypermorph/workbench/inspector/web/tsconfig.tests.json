@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tests.tsbuildinfo",
+    "target": "es2023",
+    /* 测试跑在 Node 里，那里有 ES2024 的 Promise.withResolvers；DOM 是 page.evaluate 里那些在浏览器里执行的函数要的。 */
+    "lib": ["ES2024", "DOM"],
+    "module": "esnext",
+    "types": ["node"],
+    "skipLibCheck": true,
+    /* 同步工具是 .mjs，它的测试要引用它：类型从源码推。 */
+    "allowJs": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  /* e2e/fixtures 是打进测试产物、跑在浏览器里的页面，归 tsconfig.app.json。 */
+  "include": ["tests", "e2e", "e2e-*/**/*", "playwright*.config.ts"],
+  "exclude": ["e2e/fixtures"]
+}

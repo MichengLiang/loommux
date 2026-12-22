@@ -7,8 +7,7 @@ const BASE_URL = `http://[::1]:${PORT}`
 // WSL 的未监听 IPv4 端口会丢 SYN；::1 会立即拒绝，Playwright 才能先探活再启动。
 // 探活也会读代理变量，所以 e2e 脚本在进入 Playwright 前摘掉代理（不只清子服务环境）。
 export default defineConfig({
-  testDir: './e2e',
-  testMatch: '*.spec.ts',
+  testDir: './e2e-server',
   outputDir: './test-results',
   fullyParallel: false,
   workers: 1,

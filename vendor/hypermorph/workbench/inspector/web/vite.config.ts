@@ -5,15 +5,21 @@
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, lazyPlugins } from 'vite-plus'
 
+// lint 与格式的规则、逻辑的测试在哪里找，拷自前端基线。不引用它的 run：那一项让 Vite+ 记着每一步的通过，而它只看得见这个 pnpm
+// 工作区以内的文件，浏览器测试读的 Python 源码不在里面；页面的通过只由仓库的门禁记（maintenance/testing.rst 的“缓存”）。
+import { fmt, lint, test } from './toolchain.ts'
 // 首帧脚本（拷自 showhouse）：在 React 挂载之前把记住的主题与排版设置写到根元素上，深色页面打开时不先闪白。
 import firstPaint from './vite-plugins/first-paint.ts'
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 export default defineConfig({
-  plugins: [firstPaint(), react(), tailwindcss()],
+  fmt,
+  lint,
+  test,
+  plugins: lazyPlugins(() => [firstPaint(), react(), tailwindcss()]),
   // 相对路径：页面挂在哪里，资源就在它旁边找。嵌进别人宿主时检查器可以挂在 /console 这样的
   // 子路径下，根路径留给宿主（见 hypermorph.http.application.create_app 的 inspector）。
   base: './',

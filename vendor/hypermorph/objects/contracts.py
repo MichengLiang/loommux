@@ -98,7 +98,11 @@ def _default(value: object) -> object:
     return ("absent",) if value is UNSET else display_value(value)
 
 
-def contract_shape(descriptor: ObjectDescriptor) -> tuple[object, ...]:
+type _Shape = tuple[str, str, tuple[str, ...], tuple[tuple[str, str, str], ...], tuple[tuple[str, str, tuple[object, ...]], ...]]
+"""契约的形状：模块、限定名、公开错误，逐个字段（名字、类型、更新方式），逐个命令（名字、返回类型、参数）。"""
+
+
+def contract_shape(descriptor: ObjectDescriptor) -> _Shape:
     """提取调用方依赖的公共事实，身份由应用定位，说明由内省读取。"""
 
     return (
@@ -145,5 +149,33 @@ def contract_id(descriptor: ObjectDescriptor) -> str:
     需要读它的内容；不匹配时要知道差在哪里，在 Python 里比较 ``contract_shape``。
     """
 
-    canonical = json.dumps(contract_shape(descriptor), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return hashlib.sha256(_canonical(contract_shape(descriptor)).encode("utf-8")).hexdigest()
+
+
+def contract_gaps(required: ObjectDescriptor, actual: ObjectDescriptor) -> tuple[tuple[str, str], ...]:
+    """``actual`` 缺了、或形状与 ``required`` 对不上的那些；空的就是覆盖：``required`` 的每一样 ``actual`` 都有，形状相同。
+
+    继承一个零件再装配时用它：子类多出来的不算，类的名字也不比（:ref:`具体句柄就是契约`）。要问“是不是同一个类”，
+    比较 :func:`contract_id`。逐样的比较与它用同一份形状、同一种序列化，领域描述与线上描述结论相同。
+
+    :returns: ``(种类, 名字)``，照 ``required`` 声明的先后；种类是 ``"field"``、``"command"``、``"error"``，
+        公开错误的名字是它的标识 ``模块.类名``。
+    """
+
+    there = _parts(actual)
+    return tuple(part for part, form in _parts(required).items() if there.get(part) != form)
+
+
+def _parts(descriptor: ObjectDescriptor) -> dict[tuple[str, str], str]:
+    """契约里逐样的事实：(种类, 名字) → 规范形式。"""
+
+    _, _, errors, fields, commands = contract_shape(descriptor)
+    return {
+        **{("field", form[0]): _canonical(form) for form in fields},
+        **{("command", form[0]): _canonical(form) for form in commands},
+        **{("error", identifier): identifier for identifier in errors},
+    }
+
+
+def _canonical(form: object) -> str:
+    return json.dumps(form, sort_keys=True, ensure_ascii=False, separators=(",", ":"))

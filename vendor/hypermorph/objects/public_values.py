@@ -124,6 +124,15 @@ class PublicValueError(ValueError):
         self.committed = committed
         self.violations = tuple(violations)
 
+    @property
+    def defect(self) -> bool:
+        """是不是缺陷：输入不合注解是调用方的错，预料之中的拒绝；别的阶段是领域交出的值不合它自己的声明。
+
+        与 ``RuntimeBoundaryError.defect`` 同一个意思，同样不随实例过线。
+        """
+
+        return self.phase != "input"
+
 
 def public_annotation(annotation: object, metadata: tuple[object, ...] = ()) -> object:
     """把去壳后的类型与元数据重新组合，缺失注解视为任意 JSON 值。"""

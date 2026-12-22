@@ -158,7 +158,7 @@ def _refusal(error: Exception, descriptor: ObjectDescriptor, where: str) -> Tool
     elif isinstance(error, RuntimeBoundaryError):
         payload, defect = error_payload(error, phase="admission"), error.defect
     elif isinstance(error, PublicValueError):
-        payload, defect = error_payload(error, phase=error.phase, committed=error.committed), error.phase != "input"
+        payload, defect = error_payload(error, phase=error.phase, committed=error.committed), error.defect
     else:
         payload, defect = error_payload(error, phase="execution"), error_identifier(type(error)) not in descriptor.errors
     if defect:
