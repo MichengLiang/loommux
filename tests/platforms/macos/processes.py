@@ -66,8 +66,11 @@ def exited_pid() -> int:
 
 
 def home_in(tmp_path: Path) -> Path:
-    """这一生的目录，放在一个替身的守护者临时目录里。"""
+    """这一生的目录，放在一个替身的守护者临时目录里；旁边是守护者给 kernel 留的代码，守护者不在以后要连它一起没有。"""
 
     home = tmp_path / "daemon" / "life"
     home.mkdir(parents=True)
+    kept = tmp_path / "daemon" / "code" / "1"
+    kept.mkdir(parents=True)
+    (kept / "kept.py").touch()
     return home

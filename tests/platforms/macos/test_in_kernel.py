@@ -65,7 +65,7 @@ def test_when_the_keeper_goes_first_the_warden_reaps_the_life(tmp_path: Path) ->
         keeper.kill()
         keeper.wait()
         until(lambda: not marked(marks) and not psutil.pid_exists(kernel) and not _wardens(home))
-        # 守护者的临时目录空了，守夜人连它一起删掉。
+        # 守护者的临时目录里只剩它留的代码了，守夜人连它一起删掉。
         assert not home.parent.exists()
     finally:
         leave_nothing(marks, keeper, extra=_wardens(home))
