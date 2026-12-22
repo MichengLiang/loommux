@@ -86,11 +86,11 @@ check *args: _web-deps
 generated:
     uv run python scripts/export_generated.py
 
-# 改了源码以后重算地图 docs/map.rst（check 会核对它与源码一致）
+# 只重拼地图 docs/map.rst，不跑检查：平时不用，check 开跑时自己重拼
 map:
     cd {{justfile_directory()}}/../.. && uv run --package loommux docparts map {{justfile_directory()}}
 
-# 改了操作指南或 docstring 以后重写阅读文档 docs/reading.txt（check 会核对它与文档源一致）
+# 只重拼阅读文档 docs/reading.txt，不跑检查：平时不用，check 开跑时自己重拼
 reading:
     cd {{justfile_directory()}}/../.. && uv run --package loommux docparts reading {{justfile_directory()}}
 
