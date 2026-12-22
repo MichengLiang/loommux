@@ -22,6 +22,7 @@ import sys
 import sysconfig
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -121,7 +122,11 @@ class Installed:
                 _accept(url, "守护进程起来，报出地址")
                 yield url
             except RejectedError as error:
-                raise RejectedError(f"{error}\n守护进程的 stderr：\n{errors.read_text(encoding='utf-8')}".rstrip()) from None
+                raise RejectedError(f"{error}\n{_told(errors)}") from None
+            except Exception as error:
+                # 没料到的照样往外抛，栈照印；守护进程说的话跟在栈后面。
+                error.add_note(_told(errors))
+                raise
             finally:
                 code = _stopped(server)
         _accept(code == 0, "守护进程停得下来", otherwise=f"退出码 {code}\n{errors.read_text(encoding='utf-8')}")
@@ -138,6 +143,10 @@ class Installed:
         return subprocess.run(command, input=stdin, capture_output=True, text=True, check=False, cwd=self.place, env=self.environment)
 
 
+def _told(errors: Path) -> str:
+    return f"守护进程的 stderr：\n{errors.read_text(encoding='utf-8')}".rstrip()
+
+
 def _stopped(server: subprocess.Popen[str]) -> int:
     """照 Ctrl+C 停下守护进程，交回退出码；停不下来就收掉它，不留在机器上。"""
 
@@ -150,10 +159,19 @@ def _stopped(server: subprocess.Popen[str]) -> int:
 
 
 def _opens_page(url: str) -> None:
-    # 回环地址直连，不读环境里的代理。
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=10) as answer:
-        body = answer.read()
-    _accept(b"<html" in body, "页面打得开", otherwise=repr(body[:500]))
+    step = "页面打得开"
+    try:
+        # 回环地址直连，不读环境里的代理。
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=10) as answer:
+            body = answer.read()
+    except urllib.error.HTTPError as error:
+        unbuilt = "：这一份分发物多半没有先建页面" if error.code == 404 else ""
+        _accept(False, step, otherwise=f"{url} 回 {error.code}{unbuilt}")
+    except OSError as error:
+        # 连不上是 URLError，读到一半超时是 TimeoutError。
+        _accept(False, step, otherwise=f"{url}：{error}")
+    else:
+        _accept(b"<html" in body, step, otherwise=repr(body[:500]))
 
 
 def _uses_a_kernel(installed: Installed, url: str) -> None:
