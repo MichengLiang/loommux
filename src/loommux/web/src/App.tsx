@@ -5,8 +5,10 @@
  * WatchProvider 包在壳外面：页面之间切换时整页仍是同一条观察流，每一页持有自己看的对象（看板、各个 kernel）；
  * kernel 名单（目录）也由要它的页面自己持有。
  */
+import type { ComponentProps } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 
+import { useBoard } from '@/biz/board'
 import { WatchProvider } from '@/components/live/watching'
 import { DaemonStatus } from '@/daemon-status'
 import { FALLBACK_SLUG, PAGES, ROUTES, viewOf } from '@/pages/registry'
@@ -27,6 +29,19 @@ const BRAND = {
   ),
 }
 
+/**
+ * 壳，连同标签页上的名字：一台 kernel 的页面写号与描述，与列表里同一个写法；描述还没到时先写号。描述在看板上，看板每轮都变，所以
+ * 只有这一层跟着重画：页面与导航由 App 建好交进来，它们没有变。
+ */
+function Shell({
+  kernel,
+  pageTitle,
+  ...shell
+}: ComponentProps<typeof AppShell> & { kernel: string | undefined }) {
+  const description = useBoard().rows?.get(kernel ?? '')?.description
+  return <AppShell pageTitle={[pageTitle, description].filter(Boolean).join(' ')} {...shell} />
+}
+
 export default function App() {
   const route = useHashRoute(ROUTES, FALLBACK_SLUG)
   const view = viewOf(route, addressOf)
@@ -36,7 +51,8 @@ export default function App() {
     <SettingsProvider>
       {/* 命令的署名：坐在这块屏幕前的是小亮（Hypermorph 的 ui-projection-caller）。 */}
       <WatchProvider caller="小亮">
-        <AppShell
+        <Shell
+          kernel={view.owner === 'kernels' ? route.params.id : undefined}
           brand={BRAND}
           pageTitle={view.tabTitle}
           statusBar={<DaemonStatus />}
@@ -58,7 +74,7 @@ export default function App() {
               </ErrorBoundary>
             </ParamsContext.Provider>
           </PageContext.Provider>
-        </AppShell>
+        </Shell>
       </WatchProvider>
     </SettingsProvider>
   )

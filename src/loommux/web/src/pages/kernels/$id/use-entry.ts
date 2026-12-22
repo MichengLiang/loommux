@@ -7,9 +7,10 @@
 import { invokeCommand } from '@hypermorph/state'
 import { useEffect, useRef, useState } from 'react'
 
-import { commandFailure } from '@/components/live/use-live'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
 import type { Entry } from '@/biz/kernel'
+
+import { readFailure } from './read-failure'
 
 const TRIES = 20
 const PAUSE = 100
@@ -71,7 +72,7 @@ export function useEntry(
       if (alive) return ask(left - 1)
     }
     ask(TRIES).catch((error: unknown) => {
-      if (alive) put({ kind: 'failed', message: commandFailure(error).message })
+      if (alive) put({ kind: 'failed', message: readFailure(error) })
     })
     return () => {
       alive = false

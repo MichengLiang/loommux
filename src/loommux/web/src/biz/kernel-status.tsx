@@ -10,7 +10,9 @@ export function KernelStatus({ status, children }: { status: string | null; chil
     <span
       className={`inline-flex items-center gap-1.5 ${TONES[status ?? ''] ?? 'text-muted-foreground'}`}
     >
-      {status === 'busy' && <span aria-hidden="true" className="bg-info size-1.5 rounded-full" />}
+      {status === 'busy' && (
+        <span aria-hidden="true" data-slot="dot" className="bg-info size-1.5 rounded-full" />
+      )}
       {children}
     </span>
   )

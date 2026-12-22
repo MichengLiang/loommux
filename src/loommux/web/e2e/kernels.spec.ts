@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test'
 import type { World } from '../hypermorph/world/index.js'
 
 import { ago } from './keeper.ts'
+import { on } from './kernel-page.ts'
 import { lineOf, openTidy, rowOf } from './locate.ts'
 import { expect, test } from './test.ts'
 
@@ -172,7 +173,10 @@ test('收掉的是最后一台：表空了，收了哪一台还写在那里', as
   await expect(lineOf(page, last)).toContainText('已回收')
 })
 
-test('新建：描述必须写；放进一组，建好就到它那一页', async ({ page, keeper }) => {
+test('新建：描述必须写；放进一组，建好就到它那一页，接着就能写；刷新以后焦点不抢', async ({
+  page,
+  keeper,
+}) => {
   const team = keeper.kernel('主刀').id
   await page.goto('/#/kernels')
   await page.getByRole('button', { name: '新建' }).click()
@@ -195,6 +199,11 @@ test('新建：描述必须写；放进一组，建好就到它那一页', async
   await expect(page).toHaveURL(/#\/kernels\/1%2F1$/)
   await expect(page.locator('[data-header]')).toContainText('跑测试')
   await expect(dialog).toHaveCount(0)
+  const { editor } = on(page)
+  await expect(editor).toBeFocused()
+  await page.reload()
+  await expect(editor).toBeVisible()
+  await expect(editor).not.toBeFocused()
 })
 
 test('自动回收：写上时间就存给守护者，刷新还在；清空就是关；没有存下时翻回来，说出为什么', async ({
@@ -245,7 +254,7 @@ test('关于：解释器、开机文件与地址照守护者说的写', async ({
   await expect(about).toContainText('http://127.0.0.1:8811')
 })
 
-test('状态栏：哪一页都写着几台在执行、还有多少内存；守护者停了就说连接断了', async ({
+test('状态栏：哪一页都写着几台在跑、还有多少内存；守护者停了就说断了', async ({
   page,
   keeper,
   world,
@@ -256,7 +265,7 @@ test('状态栏：哪一页都写着几台在执行、还有多少内存；守�
   await page.goto('/#/settings')
   const bar = page.getByRole('contentinfo', { name: '状态栏' })
   await expect(bar).toContainText('已连接')
-  await expect(bar).toContainText('2 台里 0 台在执行')
+  await expect(bar).toContainText('2 台，0 台在跑')
   await expect(bar).toContainText('内存还有 9.0 GiB，共 15.6 GiB')
   const places = () =>
     bar
@@ -264,12 +273,12 @@ test('状态栏：哪一页都写着几台在执行、还有多少内存；守�
       .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().x))
   const before = await places()
   busy.begin('import time; time.sleep(600)')
-  await expect(bar).toContainText('2 台里 1 台在执行')
+  await expect(bar).toContainText('2 台，1 台在跑')
   await bar.getByRole('link').click()
   await expect(page).toHaveURL(/#\/kernels$/)
   await expect(rowOf(page, busy.id)).toContainText('执行中')
 
   world.end()
-  await expect(bar).toContainText('连接断了，正在重连')
+  await expect(bar).toContainText('断了，正在重连')
   expect(await places()).toEqual(before)
 })

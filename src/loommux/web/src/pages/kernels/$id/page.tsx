@@ -135,8 +135,7 @@ function Present({ id }: { id: string }) {
           <Narrow kernel={kernel} contents={contents} place={place} agent={agent} />
           <Pane kernel={kernel} contents={contents} place={place} agent={agent} />
           <Compose
-            id={id}
-            live={kernel.live}
+            kernel={kernel}
             onSent={(kind) => go(kind === 'submit' ? LATEST : { face: 'look' })}
           />
         </div>

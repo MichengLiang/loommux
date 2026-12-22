@@ -4,7 +4,7 @@
  * 一屏里的三栏”）。kernel 此刻的样子由每条用例的世界给（e2e/test.ts 的 keeper）；中断、重启、回收与 Agent 读到的那一页怎样写要真
  * 守护者才证明得了，在 e2e-daemon/kernel.spec.ts。
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { addressOf, on } from './kernel-page.ts'
 import { expect, test } from './test.ts'
@@ -24,6 +24,17 @@ const frames = (page: Page) =>
     }),
   )
 
+/** 各种状态在页头上的说法，取自声明处（keeper/state.py）。 */
+const SAID = {
+  idle: '空闲',
+  busy: '执行中',
+  starting: '启动中',
+  restarting: '重启中',
+  stopping: '回收中',
+  failed: '没能启动',
+  dead: '进程已退出',
+}
+
 /** 0 到 count-1 各打一行，像 for i in range(count): print(prefix, i)。 */
 const printed = (count: number, line: (i: number) => string = String) =>
   Array.from({ length: count }, (_, i) => `${line(i)}\n`).join('')
@@ -38,12 +49,96 @@ test('从列表点进来看一台；子 kernel 的号里有斜杠，地址与面
   await expect(page).toHaveURL(new RegExp(`#/kernels/${encodeURIComponent(child.id)}$`))
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(child.id)
   await expect(page.locator('[data-header]')).toContainText('跑测试')
+  // 标签页与列表里同一个写法：开着几台时靠描述认。
+  await expect(page).toHaveTitle(`${child.id} 跑测试 · loommux`)
   await expect(on(page).original).toContainText('孩子')
   await on(page).rows.first().click()
   await expect(page).toHaveURL(new RegExp(`${encodeURIComponent(child.id)}\\?cell=1$`))
 
   await page.getByRole('navigation', { name: '所在位置' }).getByRole('link').click()
   await expect(page).toHaveURL(/#\/kernels$/)
+  await expect(page).toHaveTitle('Kernel · loommux')
+})
+
+test('手机宽度、最大的字号：每一种状态下号都看得全，下一步与状态栏的两格也看得全', async ({
+  page,
+  keeper,
+  world,
+}) => {
+  // 号照守护者发：第 21 台的第十二个孩子，21/12。
+  const team = Array.from({ length: 21 }, (_, n) => keeper.kernel(`第 ${n} 台`)).at(-1)!.id
+  const kernel = Array.from({ length: 12 }, (_, n) => keeper.kernel(`分身 ${n}`, {}, team)).at(-1)!
+  for (let n = keeper.kernels.size; n < 99; n += 1) keeper.kernel(`第 ${n} 台`).begin('等着')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'loommux:settings',
+      '{"theme":"system","fontSize":20,"measure":33,"lineHeight":1.7,"motion":"full"}',
+    )
+  })
+  await page.goto(addressOf(kernel.id))
+  const { run, said } = on(page)
+  await expect(run).not.toHaveAttribute('aria-disabled')
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(
+    '20px',
+  )
+  await expect(page.getByRole('button', { name: '中断' })).toBeInViewport({ ratio: 1 })
+  const heading = page.getByRole('heading', { level: 1 })
+  /** 字被截掉多少像素。 */
+  const cut = (at: Locator) => at.evaluate((node) => node.scrollWidth - node.clientWidth)
+  const gone = 'kernel 的进程已经退出：restart 或 recycle'
+  for (const status of [
+    'idle',
+    'busy',
+    'starting',
+    'restarting',
+    'stopping',
+    'failed',
+    'dead',
+  ] as const) {
+    const refuses = status === 'dead' || status === 'failed'
+    kernel.stage.set({ status }, { unavailable: refuses ? { submit: gone, look: gone } : {} })
+    await expect(page.locator('[data-header]')).toContainText(SAID[status])
+    await expect(heading).toHaveText(kernel.id)
+    expect(await cut(heading), status).toBe(0)
+    await expect(page.getByRole('button', { name: '更多' })).toBeInViewport({ ratio: 1 })
+  }
+  await expect(said).toHaveText('先在“更多”里重启')
+  expect(await cut(said)).toBe(0)
+
+  const bar = page.getByRole('contentinfo', { name: '状态栏' })
+  const count = bar.getByRole('link')
+  await expect(count).toContainText('99 台，')
+  world.end()
+  await expect(bar).toContainText('断了，正在重连')
+  for (const item of [bar.getByText('断了，正在重连'), count])
+    await expect(item).toBeInViewport({ ratio: 1 })
+})
+
+test('不能运行时说的是页面上的下一步，不是 Agent 手里的工具名；看一眼没看完照守护者的原话', async ({
+  page,
+  keeper,
+}) => {
+  const kernel = keeper.kernel('退出了')
+  kernel.begin('import time; time.sleep(600)')
+  await page.goto(addressOf(kernel.id))
+  const { editor, glance, said } = on(page)
+  await expect(said).toHaveText('跑完这一格才能运行下一格')
+  await editor.fill('1 + 1')
+  const looking = '正在看 look-1，等它看完再看'
+  kernel.stage.set({}, { unavailable: { submit: '这一格还没跑完', look: looking } })
+  await expect(glance).toHaveAttribute('aria-disabled', 'true')
+  // 按不了的用 aria-disabled，按下去说得出为什么；Playwright 要 force 才肯按。
+  await glance.click({ force: true })
+  await expect(said).toHaveText(looking)
+
+  const gone = 'kernel 的进程已经退出：restart 或 recycle'
+  kernel.stage.set({ status: 'dead' }, { unavailable: { submit: gone, look: gone } })
+  await expect(said).toHaveText('先在“更多”里重启')
+  await editor.press('Control+Enter')
+  await expect(said).toHaveClass(/text-destructive-foreground/)
+  await expect(said).toHaveText('先在“更多”里重启')
+  await expect(editor).toContainText('1 + 1')
 })
 
 test('长短不同的格子之间换：框一像素不动，整页不滚，每一格都从头读', async ({ page, keeper }) => {

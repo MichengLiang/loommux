@@ -6,8 +6,16 @@
 
 ## [Unreleased]
 
+### 变了
+
+- 页面：浏览器的标签页写号与描述（`21 跑测试 · loommux`），开着几台时分得出；新建一台以后，焦点直接落在写一格的地方
+  （[loommux#038](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/038-page-rough-edges.rst)）。
+- 页面：不能运行时，按钮旁边说的是页面上的下一步（`先在“更多”里重启`、`跑完这一格才能运行下一格`），不再是给 Agent 的工具名。交给 Agent 的那几句不变。
+
 ### 修了
 
+- 页面：手机宽度配最大的字号时，页头的号、进程退出以后的下一步与状态栏的两格不再被截掉。
+- 页面：列格子、取旧的一格断在路上时说“没有收到回答”，不再说“不知道它执行了没有”。
 - 守护者读一台 kernel 的消息出错、结束了它的这一生以后，`restart` 不再偶尔停在“正在重启”、约 30 秒后失败：上一生没读走的回答，不再被当成新的
   一生已经就绪（[loommux#060](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/060-restart-reads-stale-ready.rst)）。
 

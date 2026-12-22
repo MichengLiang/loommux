@@ -1,5 +1,6 @@
 /*
- * 状态栏：这一页与守护者连上没有、几台在执行、这台机器还有多少内存（docs/explanation/pages.rst 的“Kernel 列表”）。
+ * 状态栏：这一页与守护者连上没有、几台在跑、这台机器还有多少内存（docs/explanation/pages.rst 的“Kernel 列表”）。
+ * 前两格的话写得短：390 宽配最大的字号时，两格最长的话也要放得下，状态栏放不下的部分是裁掉的。
  * 它在每一页都在，看板因此一直有人看着，别的页面读同一份。
  */
 import { Cable, Cpu, MemoryStick, Unplug } from 'lucide-react'
@@ -23,9 +24,9 @@ function Connection() {
     <StatusItem
       icon={broken ? Unplug : Cable}
       tone={broken ? 'warning' : undefined}
-      reserve="连接断了，正在重连"
+      reserve="断了，正在重连"
     >
-      {broken ? '连接断了，正在重连' : isOpen ? '已连接' : '正在连接'}
+      {broken ? '断了，正在重连' : isOpen ? '已连接' : '正在连接'}
     </StatusItem>
   )
 }
@@ -34,12 +35,12 @@ function Kernels() {
   const { rows } = useBoard()
   const busy = [...(rows?.values() ?? [])].filter(({ status }) => status === 'busy').length
   return (
-    <StatusItem icon={Cpu} reserve="99 台里 99 台在执行" href="#/kernels">
+    <StatusItem icon={Cpu} reserve="99 台，99 台在跑" href="#/kernels">
       {rows === undefined
         ? 'Kernel —'
         : rows.size === 0
           ? '没有 Kernel'
-          : `${rows.size} 台里 ${busy} 台在执行`}
+          : `${rows.size} 台，${busy} 台在跑`}
     </StatusItem>
   )
 }

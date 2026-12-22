@@ -7,10 +7,10 @@
 import { invokeCommand } from '@hypermorph/state'
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
 
-import { commandFailure } from '@/components/live/use-live'
 import { useBaseUrl, useCaller } from '@/components/live/watching'
 import { firstLine, type Line } from '@/biz/kernel'
 
+import { readFailure } from './read-failure'
 import { commandOf, type Kernel, type Shown } from './use-kernel'
 
 /** era 是哪一生的：格子号每一生从头数，换了一生，手上的都不作数。 */
@@ -103,7 +103,7 @@ function useFetching(
           failure: null,
         }))
       },
-      (error: unknown) => update((base) => ({ ...base, failure: commandFailure(error).message })),
+      (error: unknown) => update((base) => ({ ...base, failure: readFailure(error) })),
     )
     return () => {
       alive = false

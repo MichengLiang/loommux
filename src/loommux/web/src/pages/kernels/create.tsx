@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
-import { addressOf, LATEST } from './$id/place'
+import { enterCreated } from './$id/place'
 
 type CommandForm = ReturnType<typeof useCommandForm>
 
@@ -147,7 +147,7 @@ function Form({ live, command, rows }: { live: Live; command: CommandView; rows?
         event.preventDefault()
         // 新建是为了用它：直接到它那一页，那里写着启动到哪一步了。
         void form.submit().then((outcome) => {
-          if (outcome.ok) window.location.hash = addressOf(String(outcome.value), LATEST, false)
+          if (outcome.ok) enterCreated(String(outcome.value))
         })
       }}
     >

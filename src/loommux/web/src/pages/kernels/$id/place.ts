@@ -27,6 +27,22 @@ export function addressOf(id: string, place: Place, agent: boolean): string {
   return `#/kernels/${encodeURIComponent(id)}${text && `?${text}`}`
 }
 
+/** 刚在这个页面上新建、还没走进去的那一台。只活在内存里：刷新就没有了，走进去时用掉。 */
+let created: string | null = null
+
+/** 走进刚新建的一台；到了那里，焦点落在写一格的地方。 */
+export function enterCreated(id: string) {
+  created = id
+  window.location.hash = addressOf(id, LATEST, false)
+}
+
+/** 走进来的是不是刚新建的那一台；问过就用掉，之后再来不算。 */
+export function takeCreated(id: string): boolean {
+  const isFirst = created === id
+  created = null
+  return isFirst
+}
+
 /** 地址是人能手改的：不是格子号的当作没有写；15 位以内的整数 Number 才存得准。 */
 const numberOf = (text: string | null) =>
   text !== null && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : null

@@ -27,12 +27,15 @@ import {
 
 import { commandOf, type Kernel } from './use-kernel'
 
-/** 状态、内存、CPU 各占定宽：数字在跳，旁边的按钮不动。窄的时候先收起读数。 */
+/** 状态、内存、CPU 各占定宽：数字在跳，旁边的按钮不动。窄的时候让地方给号：收起读数，状态只占它的字，不留宽也不画点。 */
 function Facts({ kernel: { id, status, sayStatus, error } }: { kernel: Kernel }) {
   const row = useBoard().rows?.get(id)
   return (
     <div className="text-muted-foreground flex shrink-0 items-center gap-3 text-sm tabular-nums">
-      <span title={error ?? undefined} className="flex min-w-16 justify-end">
+      <span
+        title={error ?? undefined}
+        className="flex justify-end md:min-w-16 max-md:**:data-[slot=dot]:hidden"
+      >
         <KernelStatus status={status}>{sayStatus}</KernelStatus>
       </span>
       <span className="hidden min-w-18 text-right lg:inline" title="内存">
@@ -193,18 +196,22 @@ export function Actions({ kernel, onRestarted }: { kernel: Kernel; onRestarted: 
   const { live } = kernel
   const interrupt = commandOf(live, 'interrupt')
   const available = interrupt?.available ?? false
+  // 进程不在了，没有什么可中断的：窄的时候连图标也让出来，“进程已退出”与号才都放得下。
+  const isGone = kernel.status === 'dead' || kernel.status === 'failed'
   return (
     <>
       <Facts kernel={kernel} />
       <Button
         variant="outline"
         size="sm"
+        className={`max-md:w-7 max-md:has-data-[icon=inline-start]:px-0 ${isGone ? 'max-md:hidden' : ''}`}
         title={interrupt?.unavailable ?? '像 Ctrl+C，只停前台这一格'}
         aria-disabled={available ? undefined : true}
         onClick={() => interrupt !== undefined && available && void live.invoke(interrupt)}
       >
         <Square data-icon="inline-start" />
-        中断
+        {/* 窄的时候让出地方给左边的号，名字留给读屏。 */}
+        <span className="max-md:sr-only">中断</span>
       </Button>
       <More kernel={kernel} onRestarted={onRestarted} />
     </>

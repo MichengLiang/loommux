@@ -39,12 +39,28 @@ test('补取格子没有成：已经列出的各行还在，说出原因，重�
     return name === 'contents' ? route.abort() : route.fallback()
   })
   kernel.run('x = 2')
-  await expect(page.getByRole('alert')).toContainText('格子没有列全')
+  // 只读的命令，断在路上就是没有取到；不说“不知道它执行了没有”，读的人会以为说的是那一格。
+  await expect(page.getByRole('alert')).toContainText('格子没有列全：没有收到回答')
   await expect(rows.first()).toContainText('x = 1')
   await page.unroute('**/commands')
   await page.getByRole('button', { name: '重试' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(rows).toHaveCount(2)
+})
+
+test('取旧的一格时断在路上：说没有取到，重试就画出来', async ({ page, keeper }) => {
+  const kernel = keeper.kernel('旧格子')
+  kernel.run("print('甲')", '甲\n')
+  kernel.run('x = 2')
+  await page.route('**/commands', (route) => {
+    const { name } = route.request().postDataJSON() as { name?: string }
+    return name === 'history' ? route.abort() : route.fallback()
+  })
+  await page.goto(addressOf(kernel.id, '?cell=1'))
+  await expect(page.getByRole('alert')).toContainText('第 1 格没有取到：没有收到回答')
+  await page.unroute('**/commands')
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(on(page).cell(1)).toContainText('甲')
 })
 
 test('守护进程还是旧的一版：列不出格子照实说，最近一格与写一格照常', async ({
