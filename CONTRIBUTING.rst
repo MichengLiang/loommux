@@ -369,21 +369,33 @@ pnpm 用工作台里 PATH 上的那一个，``package.json`` 不写版本：升�
 
 ## 发布
 
-发到 PyPI 的是 CI 建、在 macOS 上测过的那一份：推 ``v<版本>`` 标签时，``.github/workflows/ci.yml`` 在同一次 run 里建页面与分发物、
-核对副本、跑 macOS 的测试，再把这一份 ``dist/`` 上传到 PyPI（仓库 secret ``PYPI_API_TOKEN``，环境 ``pypi``），最后从 ``CHANGELOG.md``
+发到 PyPI 的是 CI 建、在 macOS 与 Linux 上测过的那一份：推 ``v<版本>`` 标签时，``.github/workflows/ci.yml`` 在同一次 run 里建页面与分发物、
+核对副本、跑 macOS 的测试，再把同一份装到 Linux 上走一遍（:ref:`验收：装好的那一份真的用得了`），两边都绿才把这一份 ``dist/`` 上传到 PyPI（仓库 secret ``PYPI_API_TOKEN``，环境 ``pypi``），最后从 ``CHANGELOG.md``
 摘这一版的说明建 GitHub Release。页面在那里对着副本里的 JavaScript 建，与 wheel 里的 Hypermorph 是同一个提交；工作台里 ``just web``
 对着活的上游建，两边可能不是同一份，所以不从工作台发。PyPI 上的版本撤不回：同一个版本号只能上传一次，有错只能发下一个。
 
 #. ``pyproject.toml`` 的 ``version`` 改成要发的版本；``CHANGELOG.md`` 加 ``## [<版本>] - <日期>`` 一节，写对用的人的变化，末尾的比较链接
    跟上。没有这一节，建 GitHub Release 的那一步停下。
 #. workbench 根 ``uv lock``：版本变了，锁跟着变；在根仓库单独提交 ``uv.lock``（``git commit --only -- uv.lock``）。
-#. 提交，``just check`` 全绿以后推 main，等这次 run 绿。
-#. CI 上没有 Linux（GitHub 的 ubuntu 机器不一定有 systemd 用户实例）：把这次 run 的 ``dist`` 取下来（``gh run download <run> -n dist``），
-   在工作台之外的全新环境里装（``uv venv``、``uv pip install --python <那个环境> dist/*.whl``），``loommux serve``、``loommux daemon create``、
-   ``loommux cell`` 交一格。在 loommux 的 kernel 里起这些命令时，环境里去掉 ``LOOMMUX_*``：kernel 继承的 ``LOOMMUX_URL`` 指着工作台的守护者，
-   命令行先认它，不看工作目录里的 ``.loommux/``，冒烟的 kernel 就建到了工作台上（发 0.9.1 时撞上过）。
+#. 提交，``just check`` 全绿以后推 main，等这次 run 的 ``macos`` 与 ``linux`` 两个 job 绿。
 #. 打标签、推送（``git tag -a v<版本> -m …``、``git push origin v<版本>``），看这次 run 的 ``publish`` 与 ``release`` 两个 job 绿。
-#. 从 PyPI 装进全新的环境再走一遍上面的一格（``uv pip install loommux==<版本>``）。
+#. 从 PyPI 装进工作台之外的全新环境，验收一遍：
+
+   .. code-block:: sh
+
+      uv venv --no-project --python 3.13 /tmp/loommux-accept
+      uv pip install --refresh-package loommux --python /tmp/loommux-accept/bin/python loommux==<版本>
+      /tmp/loommux-accept/bin/python scripts/accept.py --page
+
+   ``publish`` 绿了以后，uv 还可能有几十秒说没有这一版：它读的是 JSON 那份索引，比网页晚。隔一会儿再装。
+
+### 验收：装好的那一份真的用得了
+
+``scripts/accept.py`` 用哪个环境的解释器跑，验的就是那个环境里装着的 loommux，不论它从 wheel 还是 PyPI 来：随包的副本都出自这个环境，守护进程起得来，
+领一台 kernel，交一格，回收时连逃出进程组的后代一起收掉，守护进程停得下来；写 ``--page`` 时页面也要打得开，写 ``--boundary`` 时用那一种边界。它只用标准库，
+环境里的 ``LOOMMUX_*`` 自己去掉：kernel 继承的 ``LOOMMUX_URL`` 指着工作台的守护者，命令行先认它，验收的 kernel 就建到了工作台上（发 0.9.1 时撞上过）。
+
+走法只有这一份，三处用它：门禁的冒烟（``tests/journeys/test_wheel.py``，离线建、离线装）、CI 的 ``linux``（两种边界各一遍）、发布的最后一步。
 
 ## 环境
 
@@ -393,7 +405,8 @@ loommux 是 workbench uv 工作区的成员，用共享的环境；依赖变了�
 （:ref:`平台：两个方向，各有原文与译本`，文件夹自己的做法在 :ref:`在 platforms 里干活`）。
 macOS 的译本自己的测试在 macOS 上、装着 loommux、pytest 与 pytest-timeout 的环境里点名跑：``pytest tests/platforms/macos``。
 CI（``.github/workflows/ci.yml``）在 GitHub 托管的 macOS 26 机器上，每次推到 main 与每个拉取请求都这样跑一遍：从仓库建页面（链接指向
-副本里的 ``vendor/hypermorph/javascript``）与分发物，装进全新的环境，核对副本与账本，再跑；推 ``v<版本>`` 标签时接着发布（:ref:`发布`）。
+副本里的 ``vendor/hypermorph/javascript``）与分发物，装进全新的环境，核对副本与账本，再跑；同一份分发物接着在 Ubuntu 26.04 的机器上验收；推 ``v<版本>`` 标签时
+接着发布（:ref:`发布`）。
 
 ## 仓库
 

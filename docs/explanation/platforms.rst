@@ -363,6 +363,10 @@ Linux 的守夜人还剩两个窗口。一是核对“kernel 还是我的父进�
 环境里（``XDG_RUNTIME_DIR`` 指到空目录，``tests/support/machines.py``）起真的 ``serve``、``kill -9`` 它，看守夜人收尾；``tests/cli/test_serving.py``
 在同样的环境里看 ``serve`` 拒绝开不起来的 scope，也拒绝没有 ``os.pidfd_open`` 的解释器、调不通它的机器，与调不通 ``signal.pidfd_send_signal`` 的机器。
 
+工作台以外的 Linux，由 CI 的 ``linux`` 看着：GitHub 托管的 Ubuntu 26.04 上，把要发出去的那一份装进全新的环境，systemd 的 scope 与进程树各验收一遍
+（贡献指南的 :ref:`验收：装好的那一份真的用得了`）。2026-12-22 实测，Ubuntu 26.04 与 24.04 的托管机器都有 systemd 用户实例（``XDG_RUNTIME_DIR`` 已经设好，
+``systemd-run --user --scope`` 开得了），两种边界都走得通；非特权的用户命名空间开不了，所以 ``own_world`` 的测试不在那里跑（:ref:`会收进程的代码怎样测`）。
+
 
 ## macOS 的译本
 
@@ -418,11 +422,11 @@ kernel 一侧一项都走不到，全说还没有译本。以后照下面这些�
 
 ## 边界
 
-* 整套测试只在 Linux 上跑：它离不开只在工作台里的 testguards。macOS 上跑的是译本自己的测试与装 wheel 的冒烟。
+* 整套测试只在工作台的 Linux 上跑：它离不开只在工作台里的 testguards。CI 上，macOS 跑的是译本自己的测试与装 wheel 的冒烟，Linux 跑的是装好那一份的验收。
 * ``process_tree`` 守得住的弱一档：进程组加进程树，不是 cgroup（见 :ref:`进程树在 Linux 上`）。
 * pidfd 要调得通：uv 装的 CPython 3.13.6 没有 ``os.pidfd_open``，3.13.18 有；内核要 5.3 以上，沙箱要放行 ``pidfd_open`` 与 ``pidfd_send_signal``。
   调不通时 ``serve`` 不启动。
-* Docker 与 Kubernetes 默认的容器、系统容器、PID 命名空间与 CI 的 Linux 车道还没有人走过（loommux#049）。
+* Docker 与 Kubernetes 默认的容器、系统容器与 PID 命名空间还没有人走过（loommux#049）。
 * Windows 起不了 kernel。
 
 

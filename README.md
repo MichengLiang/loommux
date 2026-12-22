@@ -24,8 +24,9 @@ PyPI 上另有无关的 `hypermorph` 与 `quire` 两个包，别与 loommux 装�
 
 ## 平台
 
-主场景是 Linux：kernel 的每一生放进 systemd 用户实例的一个 scope（cgroup v2），要 systemd 用户实例在运行。macOS 有完整的
-译本（边界是进程组加以 kernel 为根的进程树），在 GitHub 托管的 macOS 26 机器上跑（CI）。Windows 留了口：接口都在，拉起 kernel
+主场景是 Linux：kernel 的每一生放进 systemd 用户实例的一个 scope（cgroup v2），要 systemd 用户实例在运行；没有的机器（多数容器）在
+`.loommux/config.py` 里写 `boundary = "process_tree"`。macOS 有完整的译本（边界是进程组加以 kernel 为根的进程树）。每次推送，CI 在
+GitHub 托管的 macOS 26 与 Ubuntu 26.04 机器上把装好的 loommux 真的用一遍。Windows 留了口：接口都在，拉起 kernel
 时说还没有 Windows 的译本；眼下 `loommux serve` 在 Windows 上起来就停，卡在上游 Hypermorph 的信号处理。各平台怎样做、不承诺
 什么，以及 Windows 卡在哪里，见 [platforms.rst](https://github.com/MichengLiang/loommux/blob/main/docs/explanation/platforms.rst)。
 

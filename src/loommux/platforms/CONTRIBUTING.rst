@@ -116,6 +116,6 @@ macOS 那一份只在 CI 的 macOS 机器上真跑（:ref:`macOS 的译本`）�
 
 ## 坑在哪
 
-* loommux#049：还没有人走过的环境，Docker 与 Kubernetes 默认的容器、系统容器、PID 命名空间、给进程树收紧一档的 subreaper、CI 的 Linux 车道。
+* loommux#049：还没有人走过的环境，Docker 与 Kubernetes 默认的容器、系统容器、PID 命名空间、给进程树收紧一档的 subreaper。
   遇到其中一种，从那份记录接着做。
 * loommux#029：Windows 的译本该怎样写，实测都在那里。

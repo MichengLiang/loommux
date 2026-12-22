@@ -46,6 +46,10 @@ kernel 名下的僵尸，ipykernel 不收，一直留到这一生结束（推断
 ``CONTRIBUTING.rst`` 的“发布”写着 CI 上没有 Linux：GitHub 的 ubuntu 机器不一定有 systemd 用户实例。现在可以在那里写
 ``boundary = "process_tree"`` 跑一条 Linux 车道（推断）。要验：托管机器上 ``process_tree`` 的测试与装 wheel 的冒烟。
 
+2026-12-22 做了：``ci.yml`` 的 ``linux``。上面那句顾虑不成立，Ubuntu 26.04 与 24.04 的托管机器都有 systemd 用户实例，所以两种边界都跑，跑的是装好那一份的
+验收（``scripts/accept.py``）；进程树自己的测试离不开 testguards，又要非特权用户命名空间，那里开不了，仍只在工作台的门禁里。其余几种还没有人走过，这份记录
+为它们开着。
+
 ## 做的时候要守住的
 
 * 用哪一种边界是部署的人说的，loommux 不探测、不悄悄换；所选那一种的前提在 ``serve`` 绑端口之前核对，不成立就不启动，说出原话与

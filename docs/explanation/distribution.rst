@@ -8,7 +8,7 @@ shellwork（管外部命令的作业，:ref:`loommux 的设计：为什么是这
 
 ## 服务于谁
 
-* 在工作台之外装 loommux 的：CI 上的 macOS 机器（loommux#029），以后 PyPI 上的使用者。一次安装就装得上、起得来。
+* 在工作台之外装 loommux 的：PyPI 上的使用者，CI 上的 macOS 与 Linux 机器。一次安装就装得上、起得来。
 * 在工作台里一起改 loommux 与 Hypermorph 的人：用的是活的上游，改了就生效，副本不挡在中间。
 * 读公开仓库的人：看得出每一份副本从哪个仓库的哪个提交来、是不是原样。
 
@@ -147,8 +147,9 @@ quire，照原文记。带着 extras 以外条件（平台、Python 版本）的
 * 元数据里不写副本的名字；副本要的每一条都声明了，extras 不少，约束原样在声明里（声明可以更紧，不能更宽）。
 * 工作台里的 ``hypermorph``、``quire``、``quandian`` 与 ``shellwork`` 都不从 site-packages 来：钩子漏进可编辑安装时，这里报出来。
 * 冒烟（端到端，约 7 s）：离线建 wheel，``uv venv`` 一个全新的环境，离线装进 wheel 与锁里的第三方依赖（约束由
-  ``scripts/warm_cache.py`` 从 ``uv.lock`` 导出，不含工作区成员），不把工作区成员的源码交给解析器；在那里切一段说明，走到副本里的
-  ``quire.rest.notation`` 与圈点，用副本里的 shellwork 起一条命令；再起守护进程，kernel 照 README 的开机文件装上 shellwork，交一格。
+  ``scripts/warm_cache.py`` 从 ``uv.lock`` 导出，不含工作区成员），不把工作区成员的源码交给解析器；再用那个环境跑验收的脚本 ``scripts/accept.py``
+  （贡献指南的 :ref:`验收：装好的那一份真的用得了`）：切一段说明，走到副本里的 ``quire.rest.notation`` 与圈点；起守护进程，kernel 照 README 的开机文件装上
+  shellwork，交一格，回收。CI 与发布以后的验收走的是同一份脚本，只是装进来的不同：那里是 CI 建的、PyPI 上的，依赖照当天能取到的最新版解析。
   uv 缓存缺了构建后端或锁定的版本时，它说出补法：``just warm-cache``（要联网，不进门禁）。关掉钩子重跑，它在 ``import hypermorph`` 上失败。
 
 
