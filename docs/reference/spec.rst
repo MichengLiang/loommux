@@ -977,7 +977,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 入口 ``launch.py`` 先把自己所在的目录从 ``sys.path`` 上拿掉，从那一份导入包根 ``loommux``，不把那一份留在 ``sys.path`` 与环境变量里：kernel 里的 ``loommux``
   与它晚导入的子模块都出自那一份，kernel 派生的进程读它们自己环境里的。再以 ipykernel 的入口启动，给每个扩展添一个 ``--ext``，照 ``launch.py`` 的 ``EXTENSIONS``
   的先后；一个扩展加载出错，IPython 报出来，接着加载下一个。
-* 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。
+* 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它同余下的一起收到 SIGTERM，随之退出。
 * 收一生以前先道别：给 kernel 发 SIGINT，在 control 通道上发 ``shutdown_request``（重启时 ``restart`` 为真），等它的进程退出，至多 3 秒
   （``LEAVE_SECONDS``）；再给边界里还在的每个进程发 SIGTERM，等到一个不剩，至多 1 秒（``FOLLOW_SECONDS``）。然后不论成没成都收边界。进程已经自己
   退出的从 SIGTERM 起；还没就绪的不道别。收完记 ``kernel.ended``：``left``（kernel 自己走了没有；本来就不在的为 None）、``killed``（强收时还剩几个）、
