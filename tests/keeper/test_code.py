@@ -251,7 +251,7 @@ async def test_a_changed_agreement_is_refused_and_names_the_file(daemon: DaemonF
 
 @pytest.fixture
 def hanging(source: Path, monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """盘上的 in_kernel 改过了，试开的那一台起来以后一直说不出就绪；交回它们的进程号。"""
+    """试开的那一台起来以后一直说不出就绪；交回它们的进程号。"""
 
     pids: list[int] = []
     real = KernelProcess._ready
@@ -263,14 +263,20 @@ def hanging(source: Path, monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
     monkeypatch.setattr(KernelProcess, "_ready", never)
     monkeypatch.setattr(process, "TRIAL_SECONDS", 2)
+    # 守护者启动时留下的与盘上的是同一份：不当作没有变化，去试开。
     monkeypatch.setattr(code, "_same", lambda *_: False)
+    # 标准错误里另有一句不相干的：它不是没起来的原因。
+    launcher = source / "in_kernel" / "launch.py"
+    launcher.write_text(
+        launcher.read_text().replace("def main() -> None:\n", "def main() -> None:\n    print('不相干的警告', file=sys.stderr)\n")
+    )
     return pids
 
 
 async def test_a_trial_that_never_gets_ready_is_given_up_within_its_bound(daemon: DaemonFactory, hanging: list[int]) -> None:
     async with daemon() as hosted:
         handle = await hosted.client.get("daemon")
-        with pytest.raises(BrokenCodeError, match="2 秒里没有就绪"):
+        with pytest.raises(BrokenCodeError, match="没有换：2 秒里没有就绪；它在标准错误里的最后一行：不相干的警告$"):
             await handle.refresh_code()
         assert len(hanging) == 1 and not await anyio.Path(f"/proc/{hanging[0]}").exists()
 

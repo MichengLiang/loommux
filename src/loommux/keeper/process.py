@@ -348,8 +348,13 @@ async def try_out(provisions: Provisions, sockets: Path, package: Path) -> None:
             await process.start()
     except (RuntimeError, TimeoutError) as error:
         said = errors.read_text(encoding="utf-8", errors="replace").strip().splitlines() if errors.exists() else []
-        late = f"{TRIAL_SECONDS} 秒里没有就绪" if isinstance(error, TimeoutError) else str(error)
-        raise BrokenCodeError(f"用盘上此刻的 in_kernel 试开一台，没有起来，没有换：{said[-1] if said else late}") from error
+        last = said[-1] if said else ""
+        if isinstance(error, TimeoutError):
+            # 这时它还活着，最后一行不一定是缘故：两样都说。
+            why = f"{TRIAL_SECONDS} 秒里没有就绪{f'；它在标准错误里的最后一行：{last}' if last else ''}"
+        else:
+            why = last or str(error)
+        raise BrokenCodeError(f"用盘上此刻的 in_kernel 试开一台，没有起来，没有换：{why}") from error
     finally:
         with anyio.CancelScope(shield=True):
             await process.stop()

@@ -46,6 +46,6 @@ loommux#028 也在 ``watches.py``。先修它再搬，或同一次做：它写�
 * 记录器不依赖 ``Outputs``：``Outputs`` 那个扩展没加载成，每一格的输出照样写进历史，守护者翻得到。
 * 开机仍不导入 Hypermorph（``tests/test_organization.py`` 的 kernel-boot 一条），``--ext`` 的清单与模块相等。
 * 旧路径不留转发的模块。
-* 换上的那一刻要与守护者重启对上（2026-12-22 读代码推出，没有实测）：``--ext`` 的清单在守护者启动时就进了内存，新开的 kernel 却从这棵树上现导入。模块在
-  主线上一搬走，还没重启的守护者再拉起的每一生都按旧地址找，扩展加载不成只报一句、接着加载下一个，那台 kernel 就没有 ``watches``、``Out`` 与 ``Kernels``。
-  所以在旁边的 worktree 里做、验（技能 ``rework-tools-in-use``），守护者重启时再合进主线。只挪文件的那两样也一样。
+* 合进主线，要等每天用的守护者起自 ``c1b296f`` 或更新的代码（守护者日志里 ``daemon.listening`` 的时刻晚于它，``daemon`` 上有 ``code``）。更早的那一台手上拿着旧的 ``--ext`` 清单，
+  新开的 kernel 却从源码树现导入，模块一搬走，那台 kernel 就没有 ``watches``、``Out`` 与 ``Kernels``。之后的守护者留着自己启动时的那一份，清单也在那一份里
+  （``docs/explanation/code.rst``，loommux#061），随时可以合；想让它不重启就用上，``loommux daemon refresh-code``。
