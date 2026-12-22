@@ -4,10 +4,12 @@
 设计见 :ref:`一台出错，只淹这一台`。
 """
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 from becoming import becomes
+from jupyter_client.asynchronous.client import AsyncKernelClient
 from keepers import DaemonFactory
 from logbook import written
 
@@ -20,6 +22,25 @@ from loommux.keeper.process import KernelProcess
 MALFORMED = (
     'k = get_ipython().kernel\nk.session.send(k.iopub_socket, "stream", {"name": "stdout"}, parent=k.get_parent("shell"))\nprint("sent")'
 )
+
+
+# ipykernel 7.4 的 Kernel.start 先让 control 通道收消息（在它自己的线程里），下一步主线程才第一次取 manager：中间到的子壳申请撞上断言，没有
+# 回答。平时这一刻短得多半碰不上，开机文件在 start 之前执行，在这里把它撑到 0.3 秒，申请早没早发就看得出来。
+SLOW_TO_BE_READY = """
+import threading, time
+from ipykernel.shellchannel import ShellChannelThread
+
+_manager = ShellChannelThread.manager
+
+
+def _slow(self):
+    if self._manager is None and threading.current_thread() is self.parent_thread:
+        time.sleep(0.3)
+    return _manager.fget(self)
+
+
+ShellChannelThread.manager = property(_slow)
+"""
 
 
 async def _works(handle: Any) -> None:
@@ -65,6 +86,31 @@ async def test_a_reader_that_breaks_ends_only_its_own_life(
     assert [(fields["kernel"], fields["launch"], fields["where"]) for _, fields in crashed] == [
         (a.descriptor.object_id, 1, "读这一生的消息")
     ]
+
+
+# 估两秒：拉起两次，各半秒，另有撑宽的那两次 0.3 秒。
+async def test_what_the_old_life_left_unread_does_not_make_the_new_one_ready(
+    daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    startup = tmp_path / "slow_to_be_ready.py"
+    startup.write_text(SLOW_TO_BE_READY, encoding="utf-8")
+    real = supervision.pump
+
+    async def broken(client: AsyncKernelClient, *_args: object) -> None:
+        # 起得慢的一生里，就绪探测问了不止一次 kernel_info：多出来的回答到了，还没有人读，读者就坏了。
+        client.kernel_info()
+        for channel in (client.shell_channel, client.iopub_channel):
+            assert await channel.socket.poll(10_000), "多问的那一次没有回答"
+        raise RuntimeError("读者坏了")
+
+    async with daemon(startup=[startup]) as hosted:
+        monkeypatch.setattr(supervision, "pump", broken)
+        a = await hosted.client.get(await hosted.create("a"))
+        await becomes(a, lambda state: state["status"] == "dead")
+        monkeypatch.setattr(supervision, "pump", real)
+        await a.restart()
+        await becomes(a, loommux.is_idle)
+        await _works(a)
 
 
 async def test_a_tending_that_breaks_ends_only_its_own_life(

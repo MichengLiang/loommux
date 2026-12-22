@@ -156,6 +156,7 @@ class KernelProcess:
         return native.cwd(self.pid)
 
     async def start(self) -> None:
+        """拉起一生：起进程，建一个连着它的客户端，等它就绪。"""
         await self._spawn()
         self._client = self._manager.client()
         # 不起心跳通道：客户端由 manager 建，jupyter_client 问死活问的是 manager 的进程，loommux 没有一处读心跳。心跳线程
@@ -230,7 +231,7 @@ class KernelProcess:
         return message["header"]["msg_id"]
 
     async def restart(self) -> None:
-        """收掉旧的一生，杀掉旧进程，用同一份连接信息起一个新的；客户端的通道重新连上，开机文件再执行一遍。
+        """收掉旧的一生，杀掉旧进程，用同一份连接信息起一个新的，另建客户端；开机文件再执行一遍。
 
         不用 ``restart_kernel``：它在一次调用里杀旧起新，中间没有空档，启动参数又不变，新一生会打开旧一生的历史库
         接着写。这里是它的两半（``shutdown_kernel(restart=True)`` 留着连接信息，再 ``start_kernel``），中间收掉旧的一生。
@@ -238,8 +239,7 @@ class KernelProcess:
         self._reap()
         await self._manager.shutdown_kernel(now=True, restart=True)
         self._end_life()
-        await self._spawn()
-        await self._ready()
+        await self.start()
 
     async def _ready(self) -> None:
         """等 kernel 就绪，记下这一生的边界与子壳。没等到，而原因是边界开不起来时，换成开边界的那个工具自己的话。
@@ -292,9 +292,6 @@ class KernelProcess:
         先收边界，再请 jupyter_client 收它拉起的那一个进程：它先杀 kernel 的话，kernel 的后代在这之间换了父进程，有的平台就
         认不出它们（:ref:`这一生的边界`）。
         """
-        if self._client is not None:
-            self._client.stop_channels()
-            self._client = None
         # 拉起到一半就收（开机文件超时、拉起被取消）时还没记下这一生：进程还在的话，等它的边界立起来，一起收。
         if self._boundary is None and self._manager.has_kernel:
             self._boundary = await _settled(self.pid, self._enclosure)
@@ -309,7 +306,14 @@ class KernelProcess:
             self._boundary.reap()
 
     def _end_life(self) -> None:
-        """这一生结束：忘掉它的边界与子壳，删掉它的历史库。进程自己退出时不调它：那一生留到重启或回收。"""
+        """这一生结束：关掉连着它的客户端，忘掉它的边界与子壳，删掉它的历史库。进程自己退出时不调它：那一生留到重启或回收。
+
+        客户端不留给下一生：它的通道里可能还有上一生没人读走的回答，就绪探测只看种类，会当成新一生的
+        （:ref:`kernel 进程 <kernel 的一生：拉起、边界与收尾::推出的形状::kernel 进程>`）。
+        """
+        if self._client is not None:
+            self._client.stop_channels()
+            self._client = None
         self._boundary = None
         self._subshell = None
         # 连同 SQLite 留在旁边的日志文件（-journal，或换成 WAL 时的 -wal 与 -shm）。

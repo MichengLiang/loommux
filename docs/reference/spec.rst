@@ -960,7 +960,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   ``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
 * 每一生的 scope 里除了 kernel 还有一个守夜人进程（见“kernel 里”）；这一生结束时它随 ``cgroup.kill`` 一起收掉。
-* 重启是两步：停下旧的一生（写 ``cgroup.kill``、停进程、删掉历史库及其日志文件），再用同一份连接信息起新的一生。
+* 重启是两步：停下旧的一生（写 ``cgroup.kill``、停进程、关掉连着它的客户端、删掉历史库及其日志文件），再用同一份连接信息起新的一生，
+  另建一个客户端：上一生剩在通道里的消息，不论几条，都不算新一生的回答。
   回收与守护者退出时同样删掉历史库。进程自己退出时不删。
 * 每一生（拉起或重启一次）一个 scope，守护者在 kernel 就绪以后从 ``/proc/<进程号>/cgroup`` 读出它的路径。就绪之前不读：
   systemd-run 刚被 exec 起来时还在守护者自己的 cgroup 里，那时读到的路径若当成这一生，收它就收掉了守护者。读到的

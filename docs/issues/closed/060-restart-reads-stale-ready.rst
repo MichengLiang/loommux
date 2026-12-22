@@ -51,3 +51,13 @@
 * 上面“有旧回答，撑宽”那一格写成测试，修好以前红、修好以后绿。
 
 可以走的方向，没有验过：``restart`` 收掉旧进程以后换一个新的客户端，旧通道连同剩下的一起关掉。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/060-restart-reads-stale-ready.rst``）
+
+客户端与这一生同寿命：``KernelProcess._end_life`` 关掉它，``restart`` 收掉旧的一生以后走与 ``start`` 相同的一段，另建一个。上一生在 shell 与 iopub 上
+剩下的，不论几条，随旧通道一起没了。没有去旧通道里一条条清：清完到新进程起来之间还会不会再到，要另证。
+
+新增测试 ``tests/keeper/test_isolation.py::test_what_the_old_life_left_unread_does_not_make_the_new_one_ready``：坏掉的读者抛出之前多问一次
+``kernel_info``、等回答到了不读走，再用一个开机文件把 ipykernel 的那一刻撑到 0.3 秒。修以前红在同一条断言上，修好以后绿。

@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### 修了
+
+- 守护者读一台 kernel 的消息出错、结束了它的这一生以后，`restart` 不再偶尔停在“正在重启”、约 30 秒后失败：上一生没读走的回答，不再被当成新的
+  一生已经就绪（[loommux#060](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/060-restart-reads-stale-ready.rst)）。
+
 ## [0.13.0] - 2026-12-22
 
 ### 变了
