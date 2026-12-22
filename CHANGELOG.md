@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-22
+
 ### 变了
 
 - 页面：浏览器的标签页写号与描述（`21 跑测试 · loommux`），开着几台时分得出；新建一台以后，焦点直接落在写一格的地方
@@ -315,7 +317,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/MichengLiang/loommux/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/MichengLiang/loommux/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/MichengLiang/loommux/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/MichengLiang/loommux/compare/v0.11.0...v0.12.0
