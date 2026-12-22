@@ -32,6 +32,39 @@ Claude Code 这类宿主只会说 MCP 时，它里面的 Agent 经守护者门�
 闹钟先响时那一格照常在跑，第一行写着 ``还在跑 · 等满 10 s · 接着等用 wait``（静默先响时是 ``10 s 没有新输出``；写了预估的是 ``过了预计的 31 s``、``安静过了预计的 8 s``）。查状态、读旧输出、在输出里找一个词，都是 ``look``
 一段 Python；kernel 里的 ``Kernels`` 能问守护者别的事。
 
+## 测试在跑，手上还有活
+
+测试要跑一阵，这边还有一份 diff 没读。放下它，先做手上的，读完再定下一步。
+
+.. code-block:: text
+
+   cell(source='tests = shellwork.run("just t", cwd=project, background=True, done_within=20)')
+
+   Out[8] · 32 ms:
+   %6 在后台，约在 20s 以后
+
+.. code-block:: text
+
+   cell(source='print(shellwork.run("git diff", cwd=project, capture_output=True, text=True).stdout)')
+
+读到了 diff，才知道接下来有没有事：要改一处，就去改；测试已经白跑了，就 ``tests.cancel()``，改完再起。都做完了，它还没好，要的东西
+只有时间到了才有，这时才等，单独交：
+
+.. code-block:: text
+
+   wait(done_within=15, longest_quiet=15)
+
+把 ``git diff`` 与 ``wait`` 写进同一条消息，两页要等测试跑完才一起到手，那段时间就白等了。
+
+也可能手上一直有事，它先跑完了。那就不用等：结局在你下一页的末尾。
+
+.. code-block:: text
+
+   <notice>
+   📬 watch %6 · 13.4 s:
+   %6 · 退出码 0 · 耗时 13s · 最长安静 1s
+   </notice>
+
 ## 看图
 
 一格 ``display`` 出来的图（``plt.plot`` 画的图、PIL 图、``IPython.display.Image``）作为图片块交回，与前后的字按先后排着：
