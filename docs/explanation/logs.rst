@@ -237,6 +237,11 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - INFO
      - 监督的 ``_follow_parent``（门设成 ``auto``）
      - kernel、parent：父 kernel 那一生不在了，子 kernel 各一行，紧跟着它的 ``kernel.recycled``
+   * - ``code.refreshed``、``code.refresh_refused``
+     - INFO
+     - daemon 对象的 ``refresh_code``
+     - code（此后的那一句）；没换的记 reason（``keeper_outdated``：约定变了，要重启守护者；``broken``：不成语法，或试开没起来）与 said（说给调用方的那一句）。
+       没有东西要换的不记
    * - ``recycle.policy``、``recycle.auto``、``recycle.skipped``
      - INFO
      - daemon 对象的 ``set_recycle_when`` 与守护者开机时的初值；``keeper/recycling.py``

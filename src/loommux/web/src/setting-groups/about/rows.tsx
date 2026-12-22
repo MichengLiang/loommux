@@ -20,7 +20,10 @@ export default function Rows() {
       <Row label="解释器" desc="每台 Kernel 都用它启动">
         <Fact>{String(value('python'))}</Fact>
       </Row>
-      <Row label="代码" desc="每台 Kernel 启动与重启时用守护者启动时留下的这一份">
+      <Row
+        label="代码"
+        desc="每台 Kernel 启动与重启时用这一份：守护者启动时留下的，换过就写着什么时候换的"
+      >
         <Fact>{String(value('code'))}</Fact>
       </Row>
       <Row label="开机文件" desc="每台 Kernel 启动与重启时依次执行">

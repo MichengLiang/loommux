@@ -76,9 +76,9 @@
 
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
-   :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, NotAKernelError, LetterTooLongError, OperatedSinceError
+   :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, KeeperOutdatedError, BrokenCodeError, NotAKernelError, LetterTooLongError, OperatedSinceError
    :R: → ``-``
-   :R: ← kernels.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, waiting.py, test_refusals.py, test_commands.py, test_groups.py, test_letters.py, test_recycling.py, test_selection.py
+   :R: ← kernels.py, application.py, board.py, code.py, daemon_object.py, kernel.py, presence.py, process.py, recycling.py, selection.py, waiting.py, test_refusals.py, test_code.py, test_commands.py, test_groups.py, test_letters.py, test_recycling.py, test_selection.py
    :S: ``-``
 
 ``segments.py`` [S]
@@ -378,11 +378,18 @@
    :R: ← application.py, board.py, daemon_object.py, recycling.py, serving.py, test_recycling.py, test_selection.py
    :S: ``-``
 
-``daemon_object.py`` [S]
+``daemon_object.py`` [M]
    :F: ``daemon`` 对象：申请 kernel、发号的地方，与自动回收存下的策略。
    :A: checked_policy, Daemon
    :R: → contract/logs.py, names.py, refusals.py, selection.py, state.py
    :R: ← application.py, serving.py, test_groups.py, test_recycling.py, keepers.py
+   :S: ``-``
+
+``process.py`` [M]
+   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
+   :A: READY_SECONDS, SETTLE_SECONDS, TRIAL_SECONDS, Provisions, KernelProcess
+   :R: → contract/logs.py, names.py, refusals.py, contract/sideband.py, code.py, platforms/keeper.py
+   :R: ← application.py, supervision.py, test_code.py, test_isolation.py, test_process.py
    :S: ``-``
 
 ``application.py`` [S]
@@ -399,18 +406,11 @@
    :R: ← application.py, readings.py, test_board.py, test_recycling.py
    :S: ``-``
 
-``code.py`` [T]
-   :F: kernel 用哪一份代码：守护者启动时把 ``loommux`` 留一份在自己的临时目录里，每一生都从它起。
+``code.py`` [S]
+   :F: kernel 用哪一份代码：守护者启动时把 ``loommux`` 留一份在自己的临时目录里，每一生都从它起；要换新的，说一声。
    :A: PACKAGE, PLACE, Code
-   :R: → ``-``
+   :R: → refusals.py
    :R: ← application.py, process.py, test_code.py, test_process.py
-   :S: ``-``
-
-``process.py`` [M]
-   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
-   :A: READY_SECONDS, SETTLE_SECONDS, Provisions, KernelProcess
-   :R: → contract/logs.py, names.py, contract/sideband.py, code.py, platforms/keeper.py
-   :R: ← application.py, supervision.py, test_isolation.py, test_process.py
    :S: ``-``
 
 ``supervision.py`` [M]
@@ -1000,10 +1000,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_code.py`` [S]
-   :F: kernel 用哪一份代码：守护者启动时留下的那一份；源码树后来怎样变都不影响它，kernel 派生的进程照旧读源码树。
+``test_code.py`` [M]
+   :F: kernel 用哪一份代码：守护者启动时留下的那一份；源码树后来怎样变都不影响它，说一声才换；kernel 派生的进程照旧读源码树。
    :A: ``-``
-   :R: → becoming.py, cells.py, keepers.py, project.py, loommux/, code.py
+   :R: → procfs.py, becoming.py, cells.py, keepers.py, logbook.py, project.py, loommux/, refusals.py, code.py, process.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1101,7 +1101,7 @@
 ``test_recycling.py`` [M]
    :F: 自动回收：回收器怎样照看板与存下来的筛选收，看板的 select 怎样挑（:ref:`最后操作与回收`）。
    :A: ``-``
-   :R: → becoming.py, logbook.py, puppets.py, events.py, names.py, refusals.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, state.py, supervision.py
+   :R: → becoming.py, keepers.py, logbook.py, puppets.py, events.py, names.py, refusals.py, application.py, board.py, daemon_object.py, kernel.py, presence.py, recycling.py, selection.py, state.py, supervision.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1366,7 +1366,7 @@
    :F: 在测试进程里托管守护者：Runtime、守护者与本地客户端，要时连同它前面的门；以及领一台空闲的 kernel。
    :A: ``-``
    :R: → doors.py, becoming.py, loommux/, daemon_object.py
-   :R: ← test_history_page.py, door/test_logs.py, test_mcp.py, test_routes.py, test_expectation.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_code.py, test_environment.py, test_groups.py, keeper/test_history.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_process_tree_life.py
+   :R: ← test_history_page.py, door/test_logs.py, test_mcp.py, test_routes.py, test_expectation.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_verbatim.py, test_watches.py, test_code.py, test_environment.py, test_groups.py, keeper/test_history.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_recycling.py, test_supervision.py, test_cell_watches.py, observer/test_logs.py, test_omitted.py, test_relay.py, test_lifeline.py, test_process_tree_life.py
    :S: ``-``
 
 ``cells.py`` [T]
@@ -1387,7 +1387,7 @@
    :F: 日志的记录：``caplog`` 里 loommux 自己的事件（``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状），或当场造一条。
    :A: ``-``
    :R: → contract/logs.py
-   :R: ← test_serving.py, contract/test_logs.py, test_history_page.py, door/test_logs.py, in_kernel/test_history.py, in_kernel/test_logs.py, test_reply.py, test_isolation.py, keeper/test_logs.py, test_readings.py, test_recycling.py, observer/test_logs.py
+   :R: ← test_serving.py, contract/test_logs.py, test_history_page.py, door/test_logs.py, in_kernel/test_history.py, in_kernel/test_logs.py, test_reply.py, test_code.py, test_isolation.py, keeper/test_logs.py, test_readings.py, test_recycling.py, observer/test_logs.py
    :S: ``-``
 
 ``gates.py`` [T]
@@ -1404,18 +1404,18 @@
    :R: ← test_cli.py, contract/test_logs.py, test_story.py, test_wheel.py, test_code.py, test_dependencies.py, test_homes.py, test_organization.py, test_platforms.py, test_vendor.py
    :S: ``-``
 
+``procfs.py`` [T]
+   :F: 从 /proc、cgroup 与 systemd 用户实例看测试起的进程与 scope：回收、守夜人这些测试要看的外部状态。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← test_code.py, test_hosting.py, test_process.py, test_lifeline.py, test_process_tree.py, test_process_tree_life.py
+   :S: ``-``
+
 ``configs.py`` [T]
    :F: 起守护进程用的临时配置目录（:ref:`配置：往上找最近的 .loommux/`）。
    :A: ``-``
    :R: → ``-``
    :R: ← test_cli.py, test_serving.py, test_readings.py, test_lifeline.py, test_process_tree_life.py
-   :S: ``-``
-
-``procfs.py`` [T]
-   :F: 从 /proc、cgroup 与 systemd 用户实例看测试起的进程与 scope：回收、守夜人这些测试要看的外部状态。
-   :A: ``-``
-   :R: → ``-``
-   :R: ← test_hosting.py, test_process.py, test_lifeline.py, test_process_tree.py, test_process_tree_life.py
    :S: ``-``
 
 ``histories.py`` [T]

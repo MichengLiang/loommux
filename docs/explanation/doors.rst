@@ -67,7 +67,7 @@
 命令行的控制模型照它的寿命来：一次调用一个请求，用 Hypermorph 的一次性终端投影（Hypermorph 的
 ``docs/explanation/one-shot-terminal.rst``）。入口模块只导入标准库与它的运行器，包根本来就按需导入。来路三种：
 
-* 对象的命令由 Hypermorph 的 ``hypermorph.oneshot`` 从描述投影：``daemon`` 的 ``create``、``set_recycle_when``，看板的
+* 对象的命令由 Hypermorph 的 ``hypermorph.oneshot`` 从描述投影：``daemon`` 的 ``create``、``refresh_code``、``set_recycle_when``，看板的
   ``select``，每个 kernel 的 ``submit``、``look``、``history``、``contents``、``set_description``、``interrupt``、``restart``、``recycle``，外加 SDK 给每个对象的
   ``snapshot`` 与 ``watch``。子命令名、参数名、说明与输入写法取自描述，也就是 :ref:`在声明处说话` 写下的注解与 docstring；
   它们只在源码改动时变，所以开发时把 ``Daemon``、``Board``、``Kernel``、``Presence`` 四个类的描述写成生成物 ``loommux/oneshot.json``，

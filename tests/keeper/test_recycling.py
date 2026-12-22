@@ -22,6 +22,7 @@ import anyio
 import pytest
 from becoming import becomes, kernels_become
 from hypermorph import ObjectHandle, PublicValueError, PythonClient, Runtime
+from keepers import unasked
 from logbook import written
 from puppets import Puppet, place
 
@@ -56,6 +57,7 @@ async def keeper(recycle_when: dict[Group, Filter] | None) -> AsyncIterator[tupl
                 python="python",
                 boundary="systemd_scope",
                 code="",
+                refresh=unasked,
                 startup=[],
                 open_kernel=lambda identity, cwd, description: None,
                 check_parent=lambda parent: None,
@@ -160,6 +162,7 @@ async def test_a_policy_without_time_is_refused() -> None:
             python="python",
             boundary="systemd_scope",
             code="",
+            refresh=unasked,
             startup=[],
             open_kernel=lambda identity, cwd, description: None,
             check_parent=lambda parent: None,
@@ -201,6 +204,7 @@ async def test_minutes_below_one_are_refused_on_every_path() -> None:
             python="python",
             boundary="systemd_scope",
             code="",
+            refresh=unasked,
             startup=[],
             open_kernel=lambda identity, cwd, description: None,
             check_parent=lambda parent: None,

@@ -8,7 +8,7 @@ from __future__ import annotations
 import functools
 import logging
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Annotated
 
@@ -17,7 +17,14 @@ from pydantic import TypeAdapter
 
 from loommux.contract import logs
 from loommux.contract.names import child_of, kernel_id_problem
-from loommux.contract.refusals import AwayUndeclaredError, NoDirectoryError, NoParentError, TimelessPolicyError
+from loommux.contract.refusals import (
+    AwayUndeclaredError,
+    BrokenCodeError,
+    KeeperOutdatedError,
+    NoDirectoryError,
+    NoParentError,
+    TimelessPolicyError,
+)
 from loommux.keeper.selection import Filter, Group, check
 from loommux.keeper.state import KernelDescription
 
@@ -56,7 +63,7 @@ def _filter() -> TypeAdapter[Filter]:
 class Daemon(LiveObject):
     """守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。"""
 
-    public_errors = (NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError)
+    public_errors = (NoParentError, NoDirectoryError, KeeperOutdatedError, BrokenCodeError, TimelessPolicyError, AwayUndeclaredError)
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
     boundary: Annotated[
@@ -70,7 +77,9 @@ class Daemon(LiveObject):
     code: Annotated[
         str,
         Title("代码"),
-        Description("每一生从哪一份 loommux 起：守护者启动时留下的那一份。版本，盘上有 git 时再加提交，与有没有没提交的改动"),
+        Description(
+            "拉起与重启的每一生从哪一份 loommux 起：守护者启动时留下的那一份，refresh_code 换上的另说。版本，盘上有 git 时再加提交，与有没有没提交的改动"
+        ),
     ] = ""
     startup: Annotated[list[str], Title("开机文件"), Description("每个 kernel 开机与重启时依次执行")] = state_field(default_factory=list)
     # 默认关：回收撤不回来，变量与这一生的历史随之没了。
@@ -92,6 +101,7 @@ class Daemon(LiveObject):
         python: str,
         boundary: str,
         code: str,
+        refresh: Callable[[], Awaitable[str]],
         startup: list[str],
         open_kernel: Callable[[str, str, str], None],
         check_parent: Callable[[str], None],
@@ -101,6 +111,7 @@ class Daemon(LiveObject):
         self.python = python
         self.boundary = boundary
         self.code = code
+        self._refresh = refresh
         self.startup = startup
         self.recycle_when = checked_policy(recycle_when)
         self.url = url
@@ -149,6 +160,29 @@ class Daemon(LiveObject):
         self._open_kernel(identity, str(directory), description)
         logs.event(_log, "kernel.created", kernel=identity, description=description, parent=parent, cwd=str(directory))
         return identity
+
+    @modifies("code")
+    async def refresh_code(self) -> str:
+        """以后拉起与重启的 kernel，用盘上此刻的代码。
+
+        改了 loommux 里只在 kernel 里跑的那一半（``in_kernel/``），不必重启守护者：说这一声，此后拉起的与重启的就用新的，正在跑的不动。
+        换上之前先核对、再试开一台，要一两秒；这期间别人申请 kernel 会等着。没有东西要换时什么都不做。
+
+        :returns: 此后用的是哪一份，就是 ``code``：版本与提交，换过的再说什么时候换的、换成哪个提交。
+        :raises KeeperOutdatedError: 守护者与 kernel 照同一份说话的约定也变了：只换一边对不上，要重启守护者。只改说明不算。
+        :raises BrokenCodeError: 盘上此刻的不成语法，或试开一台没有起来。没有换，原来的照常用。
+        """
+
+        try:
+            code = await self._refresh()
+        except (KeeperOutdatedError, BrokenCodeError) as refused:
+            reason = "keeper_outdated" if isinstance(refused, KeeperOutdatedError) else "broken"
+            logs.event(_log, "code.refresh_refused", reason=reason, said=str(refused))
+            raise
+        if code != self.code:
+            self.code = code
+            logs.event(_log, "code.refreshed", code=self.code)
+        return self.code
 
     @modifies("recycle_when")
     def set_recycle_when(

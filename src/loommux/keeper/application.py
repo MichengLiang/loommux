@@ -38,7 +38,7 @@ from loommux.keeper.code import keep
 from loommux.keeper.daemon_object import Daemon, checked_policy
 from loommux.keeper.kernel import Kernel
 from loommux.keeper.presence import Presence
-from loommux.keeper.process import Provisions
+from loommux.keeper.process import Provisions, try_out
 from loommux.keeper.readings import BOARD_SECONDS, Lives, rounds
 from loommux.keeper.recycling import recycle_idle
 from loommux.keeper.selection import Filter, Group
@@ -122,6 +122,7 @@ async def daemon(
                     python=sys.executable,
                     boundary=boundary_kind,
                     code=provisions.code.said,
+                    refresh=partial(provisions.code.refresh, partial(try_out, provisions, Path(sockets))),
                     startup=files,
                     open_kernel=open_kernel,
                     check_parent=partial(_check_parent, objects),

@@ -54,6 +54,14 @@ class AwayUndeclaredError(ValueError):
     """筛选对没声明的一组写了离开多久：那一组从没有人声明过在场，没有离开的时刻。"""
 
 
+class KeeperOutdatedError(ValueError):
+    """要换上此刻盘上的 kernel 代码，可它与守护者照同一份说话的约定已经变了：两边得一起换，要重启守护者。"""
+
+
+class BrokenCodeError(ValueError):
+    """要换上的 kernel 代码不成语法，或试开一台没有起来；没有换，原来的那一份照常用。"""
+
+
 class NotAKernelError(ValueError):
     """要声明在场的不是此刻开着的 kernel：没有这个号，它是守护者、看板或在场簿，或它正在回收。"""
 

@@ -23,3 +23,12 @@
 * 改了 kernel 里的代码，不重启守护者也换得上；守护者与 kernel 照同一份说话的约定变了，当场拒绝，说要重启。
 * 换上的那一份起不来时不换，原来的照常用。
 * 守护者被 SIGKILL 以后，那一份代码不留在临时目录里。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/061-kernel-code-drifts-from-keeper.rst``）
+
+守护者启动时把 ``loommux`` 留一份在自己的临时目录里，拉起与重启的每一生都从它起（``keeper/code.py``、``in_kernel/launch.py``，前一半在 ``c1b296f``）；``daemon`` 的
+``refresh_code`` 换上盘上此刻的 ``in_kernel``：约定变了就拒绝，说要重启；试开一台，起来了才换。设计在 ``docs/explanation/code.rst``。
+
+“修复要守住的”五条各有测试：前四条在 ``tests/keeper/test_code.py``，守护者被 SIGKILL 以后不留那一份的，由 ``tests/platforms`` 里杀守护进程的两条看着。

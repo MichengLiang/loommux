@@ -26,6 +26,12 @@ def nobody_stops() -> None:
     """守护者的停机回调：测试里没有人从守护者这一侧请求停下。"""
 
 
+async def unasked() -> str:
+    """没有托管守护者、只打开 daemon 对象的测试交给它的 ``refresh``：没有人要它换代码。"""
+
+    raise AssertionError("没有人要换代码")
+
+
 @dataclass(frozen=True)
 class Hosted:
     """托管着的守护者：它的 Runtime、守护者对象与一个本地客户端；``cwd`` 是领 kernel 时默认的工作目录，``url`` 是开了的门的地址。"""

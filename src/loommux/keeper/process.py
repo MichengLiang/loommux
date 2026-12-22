@@ -8,12 +8,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
+import shutil
 import sys
+import tempfile
 import threading
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import anyio
@@ -23,6 +26,7 @@ from jupyter_client.manager import AsyncKernelManager
 
 from loommux.contract import logs
 from loommux.contract.names import BOUNDARY_VARIABLE, KERNEL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, URL_VARIABLE
+from loommux.contract.refusals import BrokenCodeError
 from loommux.contract.sideband import EXPECTATION_KEY, Expectation
 from loommux.keeper.code import Code
 from loommux.platforms.keeper import Boundary, Enclosure, enclosures, native
@@ -34,6 +38,9 @@ READY_SECONDS = 30
 
 # 拉起到一半就要收时，等这一生的边界立起来的上界。立起来只要毫秒；上界只防卡住时停不下来。
 SETTLE_SECONDS = 5
+
+# 试开一台新代码的上界：这期间 daemon 对象的锁占着，别人申请不了 kernel。不执行开机文件，平时半秒。
+TRIAL_SECONDS = 10
 
 
 @dataclass(frozen=True)
@@ -59,11 +66,12 @@ class _OwnInterpreter(KernelSpecManager):
     见 :ref:`kernel 用哪一份代码：与守护者同一份，换新的要说一声`、:ref:`这一生的历史`。
     """
 
-    def __init__(self, identity: str, provisions: Provisions, history: Path) -> None:
+    def __init__(self, identity: str, provisions: Provisions, history: Path, *, strict: bool) -> None:
         super().__init__()
         self._identity = identity
         self._provisions = provisions
         self._history = history
+        self._strict = strict
 
     def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
         command = [
@@ -73,6 +81,8 @@ class _OwnInterpreter(KernelSpecManager):
             # 不指定时 IPython 写 IPYTHONDIR 下所有 IPython 共用的历史库，每一格的输入永远留在那里；历史属于这一生。
             f"--HistoryManager.hist_file={self._history}",
             *(f"--IPKernelApp.exec_files={path}" for path in self._provisions.startup),
+            # 平时一个扩展加载出错，IPython 报出来、接着加载下一个；试开时有一样不成就算不成。
+            *(("--IPKernelApp.reraise_ipython_extension_failures=True",) if self._strict else ()),
         ]
         # 号只在一个守护者里唯一：每天的、开发用的、测试起的守护者同时在跑时都有 1 号，标签带上守护者的进程号才认得出是哪一台。
         argv = enclosures[self._provisions.boundary].enclose(command, f"{self._identity} · 守护者 {os.getpid()}")
@@ -82,7 +92,10 @@ class _OwnInterpreter(KernelSpecManager):
 class KernelProcess:
     """一个 kernel 进程、连着它的客户端，以及它这一生的边界、子壳与历史库。"""
 
-    def __init__(self, *, identity: str, cwd: str, provisions: Provisions, sockets: Path) -> None:
+    def __init__(self, *, identity: str, cwd: str, provisions: Provisions, sockets: Path, errors: Path | None = None) -> None:
+        """``errors`` 给了，就是试开（:func:`try_out`）：标准错误写进这个文件，扩展有一样加载不成就起不来。"""
+
+        self._errors = errors
         self._identity = identity
         self._cwd = cwd
         self._provisions = provisions
@@ -91,11 +104,7 @@ class KernelProcess:
         # 哪一种边界；_boundary 是这一生那一个边界本身。
         self._enclosure = enclosures[provisions.boundary]
         # 通信的东西放进守护者的临时目录：不落进谁的当前目录，路径也短（套接字的路径有上限，见平台的 transport）。
-        self._manager = AsyncKernelManager(
-            kernel_spec_manager=_OwnInterpreter(identity, provisions, self._history),
-            connection_file=str(sockets / "kernel.json"),
-            **native.transport(sockets),
-        )
+        self._manager = AsyncKernelManager(connection_file=str(sockets / "kernel.json"), **native.transport(sockets))
         self._client: AsyncKernelClient | None = None
         self._boundary: Boundary | None = None
         self._subshell: str | None = None
@@ -159,8 +168,15 @@ class KernelProcess:
         reading, writing = os.pipe()
         environment[LOG_FD_VARIABLE], handing = native.hand_over(writing)
         environment[LOG_LEVEL_VARIABLE] = logging.getLevelName(logging.getLogger().getEffectiveLevel())
+        # manager 把第一次取到的规格缓存着，换一个 spec manager 它才重新取：重启也要从 Code 此刻指着的那一份起。
+        self._manager.kernel_spec_manager = _OwnInterpreter(
+            self._identity, self._provisions, self._history, strict=self._errors is not None
+        )
         try:
-            await self._manager.start_kernel(cwd=self._cwd, env=environment, **handing)
+            with contextlib.nullcontext() if self._errors is None else self._errors.open("wb") as errors:
+                if errors is not None:
+                    handing["stderr"] = errors
+                await self._manager.start_kernel(cwd=self._cwd, env=environment, **handing)
         except BaseException:
             os.close(reading)
             raise
@@ -314,6 +330,30 @@ class KernelProcess:
         finally:
             os.close(descriptor)
         return native.exit_code(self.pid)
+
+
+async def try_out(provisions: Provisions, sockets: Path, package: Path) -> None:
+    """从 ``package`` 那一份 ``loommux`` 试开一台，起得来就收掉：不执行开机文件，扩展有一样加载不成就算不成。
+
+    :raises BrokenCodeError: 没有起来；原因是它在标准错误里说的最后一句。
+    """
+
+    home = Path(tempfile.mkdtemp(dir=sockets))
+    errors = home / "stderr"
+    process = KernelProcess(
+        identity="试开", cwd=str(home), provisions=replace(provisions, startup=(), code=Code(package, "")), sockets=home, errors=errors
+    )
+    try:
+        with anyio.fail_after(TRIAL_SECONDS):
+            await process.start()
+    except (RuntimeError, TimeoutError) as error:
+        said = errors.read_text(encoding="utf-8", errors="replace").strip().splitlines() if errors.exists() else []
+        late = f"{TRIAL_SECONDS} 秒里没有就绪" if isinstance(error, TimeoutError) else str(error)
+        raise BrokenCodeError(f"用盘上此刻的 in_kernel 试开一台，没有起来，没有换：{said[-1] if said else late}") from error
+    finally:
+        with anyio.CancelScope(shield=True):
+            await process.stop()
+        shutil.rmtree(home, ignore_errors=True)
 
 
 def _relay(reading: int, identity: str) -> None:

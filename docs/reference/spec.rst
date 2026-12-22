@@ -186,7 +186,8 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
    * - ``code``
      - ``str``
      - 每一生从哪一份 ``loommux`` 起，给人看的一句：版本；盘上的包有 git 跟踪时再加最近一次动到它的提交，与有没有没提交的改动，例如
-       ``0.13.1 · 2e3d90e，有没提交的改动``。标题“代码”
+       ``0.13.1 · 2e3d90e，有没提交的改动``。``refresh_code`` 换过以后，接着说最近一次换的时刻与 ``in_kernel`` 的提交：
+       ``0.13.1 · 2e3d90e；in_kernel 换于 12-23 01:20:05 · ab12cd3``。标题“代码”
    * - ``startup``
      - ``list[str]``
      - 开机文件的绝对路径，按执行顺序
@@ -218,6 +219,19 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
    * 描述不合（空的、全是空白、有换行）时 Runtime 照声明拒收（``PublicValueError``），也不占号。
    * 进程起不来（工作目录进不去、解释器缺依赖……）不在这里报错：kernel 对象变成 ``failed``，原因写在它的
      ``error`` 里。
+
+``refresh_code() -> str``
+   以后拉起与重启的 kernel 用盘上此刻的 ``in_kernel``，交回此后的 ``code``；正在跑的不动。盘上指守护者自己导入的那个 ``loommux`` 包所在的目录。它是协程，做完才交回，
+   这期间 ``daemon`` 的别的命令等着。
+
+   * ``contract`` 与 ``platforms`` 里 ``keeper.py`` 以外的 ``.py``，去掉文档字符串与注释，与守护者启动时的不同（多了、少了也算），或
+     ``__init__.pyi`` 里取自 ``in_kernel`` 的名字不同：抛 ``KeeperOutdatedError``，例如
+     ``contract/names.py 与守护者启动时的不同：这是守护者与 kernel 照同一份说话的约定，只换 kernel 这一边就对不上，要重启守护者``。
+   * ``in_kernel`` 的 ``.py`` 与正用着的一字不差：不换，交回原来的 ``code``。
+   * 拼好新的一份（``<守护者的临时目录>/code/<递增的号>/loommux``：``in_kernel`` 是此刻的，其余是守护者启动时的），试开一台，不执行开机文件。扩展有一样加载不成、
+     或 10 秒（``TRIAL_SECONDS``）里没有就绪：抛 ``BrokenCodeError``，带上它在标准错误里说的最后一行，例如
+     ``用盘上此刻的 in_kernel 试开一台，没有起来，没有换：ImportError: …``；新的那一份删掉，原来的照常用。核对时遇上不成语法的文件也抛它，说是哪个文件第几行。
+   * 换过的几份都留到守护者退出：正在跑的还会从自己那一份晚导入。
 
 ### 一组 kernel
 
@@ -954,11 +968,11 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 这一节照原文写：Linux 的设施，``systemd_scope`` 的边界；``process_tree``、macOS 的译本与 Windows 留的口不同在哪里，见 :ref:`平台：两个方向，各有原文与译本`。
 
 * 命令行：``systemd-run --user --scope --quiet --collect --description="loommux <号> · 守护者 <守护者的进程号>"``（号只在一个守护者里唯一，
-  几个守护者同时在跑时，进程号认出是哪一台），后接守护者的解释器运行 ``<守护者的临时目录>/code/1/loommux/in_kernel/launch.py``，参数
+  几个守护者同时在跑时，进程号认出是哪一台），后接守护者的解释器运行 ``<守护者的临时目录>/code/<第几份>/loommux/in_kernel/launch.py``，参数
   ``-f <连接文件>``、``--HistoryManager.hist_file=<这个 kernel 的子目录>/history.sqlite``，每个开机文件一个
   ``--IPKernelApp.exec_files=<路径>``。systemd-run 把自己放进一个新的 scope 以后 exec 成 kernel，进程号不变。
-* 守护者托管时把盘上的 ``loommux`` 包拷进自己的临时目录，``code/1/loommux``，此后每一生（拉起与重启）从它起：不拷 ``web/``，``browser/`` 是指回原处的符号链接，
-  ``.pyc`` 与修改时刻一起拷。源码树或 site-packages 后来怎样变都到不了 kernel。
+* 守护者托管时把盘上的 ``loommux`` 包拷进自己的临时目录，``code/1/loommux``，此后每一生（拉起与重启）从它起，直到 ``refresh_code`` 换上另一份：不拷 ``web/``，``browser/`` 是指回原处的符号链接，
+  ``.pyc`` 与修改时刻一起拷。源码树或 site-packages 后来怎样变，不说那一声都到不了 kernel。
 * 入口 ``launch.py`` 先把自己所在的目录从 ``sys.path`` 上拿掉，从那一份导入包根 ``loommux``，不把那一份留在 ``sys.path`` 与环境变量里：kernel 里的 ``loommux``
   与它晚导入的子模块都出自那一份，kernel 派生的进程读它们自己环境里的。再以 ipykernel 的入口启动，给每个扩展添一个 ``--ext``，照 ``launch.py`` 的 ``EXTENSIONS``
   的先后；一个扩展加载出错，IPython 报出来，接着加载下一个。
@@ -1389,7 +1403,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
    loommux serve [--config DIR] [--announce]
    loommux init [DIR]
-   loommux [--url URL] [--caller NAME] daemon {create,set-recycle-when,snapshot,watch} ...
+   loommux [--url URL] [--caller NAME] daemon {create,refresh-code,set-recycle-when,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] board {select,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] presence {heartbeat,snapshot,watch} ...
    loommux [--url URL] [--caller NAME] kernel KERNEL {submit,look,history,interrupt,set-description,restart,recycle,snapshot,watch} ...

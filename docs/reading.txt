@@ -146,6 +146,15 @@ kernel 在做什么，一行，写在它的 ``description`` 上，不参与寻�
 回收：进程停下，对象离开目录，等它的人以 ``ended`` 醒来。``await bench.aclose()`` 关掉守护者，收掉它拉起的全部 kernel。
 守护者来不及收尾就消失时（被强杀，或宿主不经 ``aclose`` 退出），每一生自己收掉自己。
 
+守护者跑着时改了 loommux 的源码、或升级了它，此后拉起的 kernel 仍用守护者启动时的那一份。只在 kernel 里跑的那一半（``in_kernel/``）变了，不必重启守护者，说一声：
+
+.. code-block:: sh
+
+   loommux daemon refresh-code
+
+在 kernel 里是 ``await (await Kernels.get("daemon")).refresh_code()``。此后拉起与重启的用新的，正在跑的不动。守护者与 kernel 照同一份说话的约定也变了时它拒绝，那就重启守护者；
+新的一份起不来时也拒绝，原来的照常用。此刻用的是哪一份，看 ``daemon`` 的 ``code`` 或页面设置的“关于”。
+
 #### 隔着网络用同一个守护者
 
 守护进程是 ``loommux serve``（或 ``python -m loommux serve``）。它的值写在配置目录里：从工作目录往上找最近的
@@ -1002,6 +1011,18 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。
       :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
 
+   .. py:method:: refresh_code() -> str
+      :async:
+
+      以后拉起与重启的 kernel，用盘上此刻的代码。
+
+      改了 loommux 里只在 kernel 里跑的那一半（``in_kernel/``），不必重启守护者：说这一声，此后拉起的与重启的就用新的，正在跑的不动。
+      换上之前先核对、再试开一台，要一两秒；这期间别人申请 kernel 会等着。没有东西要换时什么都不做。
+
+      :returns: 此后用的是哪一份，就是 ``code``：版本与提交，换过的再说什么时候换的、换成哪个提交。
+      :raises KeeperOutdatedError: 守护者与 kernel 照同一份说话的约定也变了：只换一边对不上，要重启守护者。只改说明不算。
+      :raises BrokenCodeError: 盘上此刻的不成语法，或试开一台没有起来。没有换，原来的照常用。
+
    .. py:method:: set_recycle_when(group: Annotated[Group, Title('哪一组'), Description('declared 是有人声明过在场的一家，undeclared 是没有的')], condition: Annotated[Filter | None, Title('筛选')] = None) -> None
 
       设定自动回收。
@@ -1025,6 +1046,18 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    Bases: ``ValueError``
 
    申请时写的工作目录不存在，或不是目录。
+
+.. py:exception:: loommux.contract.refusals.KeeperOutdatedError
+
+   Bases: ``ValueError``
+
+   要换上此刻盘上的 kernel 代码，可它与守护者照同一份说话的约定已经变了：两边得一起换，要重启守护者。
+
+.. py:exception:: loommux.contract.refusals.BrokenCodeError
+
+   Bases: ``ValueError``
+
+   要换上的 kernel 代码不成语法，或试开一台没有起来；没有换，原来的那一份照常用。
 
 .. py:exception:: loommux.contract.refusals.TimelessPolicyError
 

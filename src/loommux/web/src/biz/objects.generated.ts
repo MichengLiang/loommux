@@ -34,10 +34,11 @@ export interface DaemonState {
 }
 export interface DaemonHandle extends ObjectHandle<DaemonState> {
   create(values: { description: KernelDescription; cwd?: string | null; parent?: string | null }): Promise<string>;
+  refresh_code(): Promise<string>;
   set_recycle_when(values: { group: "declared" | "undeclared"; condition?: Filter | null }): Promise<void>;
 }
 export const DaemonContract: HandleContract<DaemonHandle> = {
-  "contract": "224dd4692a4c233aa4a781369853018082d771fd491fccf806502e4aced44634"
+  "contract": "30f1f907f6b95bf3e7cf4e098b7c3759b9df530726b2f652d1cb01816340b705"
 };
 export interface BoardState {
   kernels: { [key: string]: Row };

@@ -10,7 +10,12 @@
 
 - kernel 用的 loommux 固定在守护者启动的那一刻：守护者启动时留一份自己的代码，此后拉起与重启的 kernel 都从它起，跑着时改源码、升级 loommux 都到不了
   kernel。kernel 派生的进程照旧用它们自己环境里的。`daemon` 的 `code` 与页面设置的“关于”写着是哪一份
-  （[loommux#061](https://github.com/MichengLiang/loommux/blob/main/docs/issues/061-kernel-code-drifts-from-keeper.rst)）。
+  （[loommux#061](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/061-kernel-code-drifts-from-keeper.rst)）。
+
+### 加了
+
+- `loommux daemon refresh-code`（`daemon` 的 `refresh_code()`）：只在 kernel 里跑的那一半代码变了时，不重启守护者就换上，此后拉起与重启的 kernel 用新的，正在跑的不动。
+  守护者与 kernel 之间的约定也变了，或新的一份试开一台起不来，就拒绝，说出为什么，原来的照常用。
 
 ### 修了
 

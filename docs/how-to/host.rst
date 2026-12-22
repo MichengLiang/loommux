@@ -66,6 +66,15 @@ kernel 在做什么，一行，写在它的 ``description`` 上，不参与寻�
 回收：进程停下，对象离开目录，等它的人以 ``ended`` 醒来。``await bench.aclose()`` 关掉守护者，收掉它拉起的全部 kernel。
 守护者来不及收尾就消失时（被强杀，或宿主不经 ``aclose`` 退出），每一生自己收掉自己。
 
+守护者跑着时改了 loommux 的源码、或升级了它，此后拉起的 kernel 仍用守护者启动时的那一份。只在 kernel 里跑的那一半（``in_kernel/``）变了，不必重启守护者，说一声：
+
+.. code-block:: sh
+
+   loommux daemon refresh-code
+
+在 kernel 里是 ``await (await Kernels.get("daemon")).refresh_code()``。此后拉起与重启的用新的，正在跑的不动。守护者与 kernel 照同一份说话的约定也变了时它拒绝，那就重启守护者；
+新的一份起不来时也拒绝，原来的照常用。此刻用的是哪一份，看 ``daemon`` 的 ``code`` 或页面设置的“关于”。
+
 ## 隔着网络用同一个守护者
 
 守护进程是 ``loommux serve``（或 ``python -m loommux serve``）。它的值写在配置目录里：从工作目录往上找最近的

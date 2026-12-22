@@ -75,13 +75,19 @@
 .. autofunction:: loommux.keeper.application.daemon
 
 .. autoclass:: loommux.keeper.daemon_object.Daemon()
-   :members: create, set_recycle_when
+   :members: create, refresh_code, set_recycle_when
    :member-order: bysource
 
 .. autoexception:: loommux.contract.refusals.NoParentError
    :show-inheritance:
 
 .. autoexception:: loommux.contract.refusals.NoDirectoryError
+   :show-inheritance:
+
+.. autoexception:: loommux.contract.refusals.KeeperOutdatedError
+   :show-inheritance:
+
+.. autoexception:: loommux.contract.refusals.BrokenCodeError
    :show-inheritance:
 
 .. autoexception:: loommux.contract.refusals.TimelessPolicyError

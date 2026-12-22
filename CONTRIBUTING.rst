@@ -90,6 +90,8 @@
 kernel 里的 ``loommux`` 是守护者启动时留下的那一份，不是正在改的（:ref:`kernel 用哪一份代码：与守护者同一份，换新的要说一声`），子 kernel 也一样。试改过的代码走新进程
 （``just t``、``just check``、``just story``，或 ``just serve`` 另起一个守护进程）。
 
+改好了，要让正跑着的守护者用上：只动了 ``in_kernel/``，``loommux daemon refresh-code``，之后拉起与重启的 kernel 就是新的；动了守护者、门或约定，重启守护者。
+
 ## 命令
 
 .. code-block:: sh
