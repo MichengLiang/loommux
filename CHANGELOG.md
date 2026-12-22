@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
 ### 变了
 
 - `wait` 的说明从什么时候用讲起：手上的事都做完了，要的东西只有等它跑完才有，才用它，单独交。它停住的是你，同一条消息里排在它前面的那几页也要等它
@@ -300,7 +302,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/MichengLiang/loommux/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/MichengLiang/loommux/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/MichengLiang/loommux/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/MichengLiang/loommux/compare/v0.10.0...v0.11.0
