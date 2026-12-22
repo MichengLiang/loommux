@@ -7,7 +7,7 @@
 import type { Locator, Page } from '@playwright/test'
 
 import { addressOf, on } from './kernel-page.ts'
-import { expect, test } from './test.ts'
+import { expect, hold, test } from './test.ts'
 
 /** 几个框此刻的位置与大小；框动没动，看它们一不一样。 */
 const frames = (page: Page) =>
@@ -76,16 +76,28 @@ test('手机宽度、最大的字号：每一种状态下号都看得全，下�
       '{"theme":"system","fontSize":20,"measure":33,"lineHeight":1.7,"motion":"full"}',
     )
   })
+  // 按住这一台的描述：放开以前它还没有状态，页头写着“正在连接”。
+  const gate = hold()
+  await page.route('**/object/descriptor?*', async (route) => {
+    const asked = [...new URL(route.request().url()).searchParams.values()]
+    if (asked.includes(kernel.id)) await gate.opened
+    await route.fallback()
+  })
   await page.goto(addressOf(kernel.id))
   const { run, said } = on(page)
-  await expect(run).not.toHaveAttribute('aria-disabled')
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(
-    '20px',
-  )
-  await expect(page.getByRole('button', { name: '中断' })).toBeInViewport({ ratio: 1 })
+  const header = page.locator('[data-header]')
   const heading = page.getByRole('heading', { level: 1 })
   /** 字被截掉多少像素。 */
   const cut = (at: Locator) => at.evaluate((node) => node.scrollWidth - node.clientWidth)
+  await expect(header).toContainText('正在连接')
+  await expect(heading).toHaveText(kernel.id)
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(
+    '20px',
+  )
+  expect(await cut(heading), '正在连接').toBe(0)
+  gate.release()
+  await expect(run).not.toHaveAttribute('aria-disabled')
+  await expect(page.getByRole('button', { name: '中断' })).toBeInViewport({ ratio: 1 })
   const gone = 'kernel 的进程已经退出：restart 或 recycle'
   for (const status of [
     'idle',
@@ -98,7 +110,7 @@ test('手机宽度、最大的字号：每一种状态下号都看得全，下�
   ] as const) {
     const refuses = status === 'dead' || status === 'failed'
     kernel.stage.set({ status }, { unavailable: refuses ? { submit: gone, look: gone } : {} })
-    await expect(page.locator('[data-header]')).toContainText(SAID[status])
+    await expect(header).toContainText(SAID[status])
     await expect(heading).toHaveText(kernel.id)
     expect(await cut(heading), status).toBe(0)
     await expect(page.getByRole('button', { name: '更多' })).toBeInViewport({ ratio: 1 })

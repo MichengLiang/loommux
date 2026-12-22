@@ -196,15 +196,16 @@ export function Actions({ kernel, onRestarted }: { kernel: Kernel; onRestarted: 
   const { live } = kernel
   const interrupt = commandOf(live, 'interrupt')
   const available = interrupt?.available ?? false
-  // 进程不在了，没有什么可中断的：窄的时候连图标也让出来，“进程已退出”与号才都放得下。
-  const isGone = kernel.status === 'dead' || kernel.status === 'failed'
+  // 还没连上（status 是 null）、进程不在了，都没有什么可中断的：窄的时候连图标也让出来，状态与号才都放得下。
+  const isReachable =
+    kernel.status !== null && kernel.status !== 'dead' && kernel.status !== 'failed'
   return (
     <>
       <Facts kernel={kernel} />
       <Button
         variant="outline"
         size="sm"
-        className={`max-md:w-7 max-md:has-data-[icon=inline-start]:px-0 ${isGone ? 'max-md:hidden' : ''}`}
+        className={`max-md:w-7 max-md:has-data-[icon=inline-start]:px-0 ${isReachable ? '' : 'max-md:hidden'}`}
         title={interrupt?.unavailable ?? '像 Ctrl+C，只停前台这一格'}
         aria-disabled={available ? undefined : true}
         onClick={() => interrupt !== undefined && available && void live.invoke(interrupt)}
