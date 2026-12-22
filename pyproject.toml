@@ -283,7 +283,7 @@ omit = [
     "*/loommux/platforms/job_object/*",
     "*/loommux/platforms/process_tree/macos/*",
 ]
-# 子进程也量：kernel、守护进程、命令行、旅程。kernel 最后收到的是 SIGKILL，还要 tests/support/kernel_coverage 的钩子趁它活着写下。
+# 子进程也量：kernel、守护进程、命令行、旅程。kernel 不一定走得到退出那一步，还要 tests/support/kernel_coverage 的钩子趁它活着写下。
 patch = ["subprocess"]
 
 [tool.coverage.paths]

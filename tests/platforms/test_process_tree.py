@@ -94,6 +94,48 @@ def test_the_boundary_takes_the_group_and_the_tree_escaped_by_new_sessions() -> 
         _leave_nothing(marks, kernel)
 
 
+def test_the_roll_called_before_the_kernel_leaves_still_finds_what_it_left_behind() -> None:
+    marks = (7615, 7616, 7617, 7618)
+    kernel = subprocess.Popen([sys.executable, "-c", _KERNEL, *map(str, marks)], start_new_session=True)
+    try:
+        procfs.block_until(lambda: len(procfs.marked(marks)) == len(marks))
+        boundary = process_tree.boundary_of(kernel.pid)
+        boundary.muster()
+        # 只等它退出、不收尸，与守护者一样：后代过继走了，从它往下再也找不到它们。
+        kernel.kill()
+        os.waitid(os.P_PID, kernel.pid, os.WEXITED | os.WNOWAIT)
+        assert boundary.remaining() == len(marks)
+        boundary.ask()
+        procfs.block_until(lambda: boundary.remaining() == 0)
+        assert not procfs.marked(marks)
+    finally:
+        _leave_nothing(marks, kernel)
+
+
+def test_what_was_on_the_roll_keeps_its_own_descendants() -> None:
+    """点名以后、kernel 走了以后，点到过的那一个又派生了一个：它也是这一生的。"""
+
+    marks = (7681,)
+    script = (
+        "import subprocess, time; subprocess.Popen(['sh', '-c', 'read go; sleep 7681 & wait'], start_new_session=True); time.sleep(120)"
+    )
+    kernel = subprocess.Popen([sys.executable, "-c", script], start_new_session=True, stdin=subprocess.PIPE)
+    assert kernel.stdin is not None
+    try:
+        boundary = process_tree.boundary_of(kernel.pid)
+        procfs.block_until(lambda: boundary.remaining() == 2)
+        boundary.muster()
+        kernel.kill()
+        os.waitid(os.P_PID, kernel.pid, os.WEXITED | os.WNOWAIT)
+        kernel.stdin.write(b"\n")
+        kernel.stdin.flush()
+        procfs.block_until(lambda: procfs.marked(marks))
+        boundary.reap()
+        procfs.block_until(lambda: not procfs.marked(marks))
+    finally:
+        _leave_nothing(marks, kernel)
+
+
 def test_a_process_that_does_not_lead_its_own_group_is_not_a_boundary() -> None:
     child = subprocess.Popen(["sleep", "30"])
     try:

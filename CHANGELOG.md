@@ -12,6 +12,10 @@
   kernel。kernel 派生的进程照旧用它们自己环境里的。`daemon` 的 `code` 与页面设置的“关于”写着是哪一份
   （[loommux#061](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/061-kernel-code-drifts-from-keeper.rst)）。
 
+- 重启、回收 kernel 与停守护者，先请 kernel 自己收尾，再强收：`atexit` 跑到，没 `close` 的文件写完，shellwork、kiteline、Puppeteer 收掉自己起的，
+  没人管的子进程先收到 SIGTERM。平时多花 0.1 到 0.6 秒；不听劝的（吞掉中断的死循环、卡住的一眼、不结束的普通线程）至多多等 4 秒，照旧一个不剩
+  （[loommux#063](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/063-end-a-life-without-a-farewell.rst)）。
+
 ### 加了
 
 - `loommux daemon refresh-code`（`daemon` 的 `refresh_code()`）：只在 kernel 里跑的那一半代码变了时，不重启守护者就换上，此后拉起与重启的 kernel 用新的，正在跑的不动。

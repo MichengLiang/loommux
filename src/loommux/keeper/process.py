@@ -3,7 +3,7 @@
 它在这一生的边界里用守护者的解释器、从守护者留下的那一份代码启动；边界按部署的人选的名字、通信方式、等退出与工作目录向本机的平台要（``platforms.keeper``）。每一生
 有自己的历史库，这一生结束时删掉。
 
-见 :ref:`一生一个 cgroup`、:ref:`这一生的边界`。
+见 :ref:`一生一个 cgroup`、:ref:`收掉以前先道别`、:ref:`这一生的边界`。
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -38,6 +39,12 @@ READY_SECONDS = 30
 
 # 拉起到一半就要收时，等这一生的边界立起来的上界。立起来只要毫秒；上界只防卡住时停不下来。
 SETTLE_SECONDS = 5
+
+# 请 kernel 退出以后等它多久。里面最久的收场是 kiteline 的：几根被同步代码占住的线共用约 2 秒（:ref:`收掉以前先道别`）。
+LEAVE_SECONDS = 3
+
+# kernel 走了以后，等余下的多久：没有主人替它们收的那几个。
+FOLLOW_SECONDS = 1
 
 # 试开一台新代码的上界：这期间 daemon 对象的锁占着，别人申请不了 kernel。不执行开机文件，平时半秒。
 TRIAL_SECONDS = 10
@@ -234,7 +241,7 @@ class KernelProcess:
         不用 ``restart_kernel``：它在一次调用里杀旧起新，中间没有空档，启动参数又不变，新一生会打开旧一生的历史库
         接着写。这里是它的两半（``shutdown_kernel(restart=True)`` 留着连接信息，再 ``start_kernel``），中间收掉旧的一生。
         """
-        self._reap()
+        await self._take_down(restart=True)
         await self._manager.shutdown_kernel(now=True, restart=True)
         self._end_life()
         await self.start()
@@ -285,7 +292,7 @@ class KernelProcess:
         return reply["content"]["language_info"]["version"], reply["content"]["implementation_version"]
 
     async def stop(self) -> None:
-        """收掉这一生派生的全部进程，停下进程，删掉它的连接文件、套接字与历史库。重复调用无事。
+        """先道别，再收掉这一生派生的全部进程，停下进程，删掉它的连接文件、套接字与历史库。重复调用无事。
 
         先收边界，再请 jupyter_client 收它拉起的那一个进程：它先杀 kernel 的话，kernel 的后代在这之间换了父进程，有的平台就
         认不出它们（:ref:`这一生的边界`）。
@@ -293,15 +300,53 @@ class KernelProcess:
         # 拉起到一半就收（开机文件超时、拉起被取消）时还没记下这一生：进程还在的话，等它的边界立起来，一起收。
         if self._boundary is None and self._manager.has_kernel:
             self._boundary = await _settled(self.pid, self._enclosure)
-        self._reap()
+        await self._take_down(restart=False)
         if self._manager.has_kernel:
             await self._manager.shutdown_kernel(now=True)
         self._end_life()
 
-    def _reap(self) -> None:
-        """收掉这一生：边界里的进程全部收到 SIGKILL。还没记下边界时什么都不做。"""
-        if self._boundary is not None:
-            self._boundary.reap()
+    async def _take_down(self, *, restart: bool) -> None:
+        """收掉这一生：就绪过的先道别，然后边界里还在的全部收到 SIGKILL。还没记下边界时什么都不做。
+
+        道别是礼数，一个不剩是承诺：道别里出了错、中途被取消，边界都照收。
+        """
+        boundary = self._boundary
+        if boundary is None:
+            return
+        started = time.monotonic()
+        left = killed = None
+        try:
+            # 子壳是就绪的最后几步里开的：没有它，就是拉起到一半，里面还没有谁有东西要收。
+            if self._subshell is not None:
+                left = await self._farewell(boundary, restart=restart)
+            killed = boundary.remaining()
+        except Exception as error:  # noqa: BLE001 - 收边界不能因为道别出错而不做；回溯写进日志
+            logs.event(_log, "crash", where="跟这一生道别", error=error)
+        finally:
+            boundary.reap()
+        logs.event(_log, "kernel.ended", left=left, killed=killed, seconds=round(time.monotonic() - started, 3))
+
+    async def _farewell(self, boundary: Boundary, *, restart: bool) -> bool | None:
+        """请 kernel 退出，它走了再请余下的停下，各等一段有上界的时间；交回 kernel 自己走了没有，本来就不在的为 None。
+
+        次序不能换，也不能一起说：里面的东西按谁起了谁一环一环地收，这个次序只有 kernel 知道；它收到 SIGTERM 会当场就死，``atexit`` 与没落盘的字
+        都没了（:ref:`收掉以前先道别`）。
+        """
+        left = None
+        if not native.gone(self.pid):
+            boundary.muster()
+            # 前台那一格占着主线程时，请它退出的那一句要等它跑完；空闲的 kernel 不理会中断，所以不问忙不忙。
+            native.interrupt(self.pid)
+            self.client.control_channel.send(self.client.session.msg("shutdown_request", {"restart": restart}))
+            with anyio.move_on_after(LEAVE_SECONDS) as patience:
+                await self.exited()
+            left = not patience.cancelled_caught
+        boundary.ask()
+        with anyio.move_on_after(FOLLOW_SECONDS):
+            # 等的是操作系统里的外部状态，没有一处能等“整个边界空了”的事件，只能隔一会儿问一次平台。
+            while boundary.remaining():  # noqa: ASYNC110
+                await anyio.sleep(0.02)
+        return left
 
     def _end_life(self) -> None:
         """这一生结束：关掉连着它的客户端，忘掉它的边界与子壳，删掉它的历史库。进程自己退出时不调它：那一生留到重启或回收。

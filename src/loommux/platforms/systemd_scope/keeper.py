@@ -1,7 +1,7 @@
 """systemd 的 scope：守护者那一侧，边界的原文。
 
-kernel 的每一生放进 systemd 用户实例的一个新 scope：派生的进程换得掉进程组与会话，换不掉 cgroup，这一生结束时对它写
-``cgroup.kill`` 就一个不剩。接口与每一项的意思在 ``platforms/keeper.py`` 的 ``Enclosure`` 与 ``Boundary``。
+kernel 的每一生放进 systemd 用户实例的一个新 scope：派生的进程换进程组、会话、父进程，都还在这个 cgroup 里，这一生结束时对它写
+``cgroup.kill``，里面一个不剩。接口与每一项的意思在 ``platforms/keeper.py`` 的 ``Enclosure`` 与 ``Boundary``。
 
 见 :ref:`一生一个 cgroup`、:ref:`接口照 Linux 写，平台只认操作系统`。
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import os
+import signal
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -25,9 +26,45 @@ _ASKING_SECONDS = 30
 
 @dataclass(frozen=True)
 class Scope:
-    """这一生的 systemd scope：一个 cgroup 目录，这一生派生的进程都在里面，没有特权出不去。"""
+    """这一生的 systemd scope：一个 cgroup 目录，这一生派生的进程缺省都在里面。
+
+    它记着谁属于这一生，不拦人搬走：同一个使用者的进程请 systemd 用户实例开一个新 scope，就能把自己放进去（新版 Chrome 这样做，
+    loommux#064）。搬走的收不到，看板也不算（:ref:`边界 <kernel 的一生：拉起、边界与收尾::边界>`）。
+    """
 
     directory: Path
+
+    def muster(self) -> None:
+        """不用点名：cgroup 不随父子关系变，kernel 走了，名单照旧。"""
+
+    def ask(self) -> None:
+        """名单上的每一个收到 SIGTERM，守夜人也在内。
+
+        名单上是进程号：先用 pidfd 抓住此刻占着这个号的进程，再核对它在不在这个 scope 里。读名单以后退出的、搬走的、把号让给了别人的，都不发
+        （:ref:`号是身份：被指着时不再发`）。
+        """
+
+        for pid in self._inside():
+            with contextlib.suppress(ProcessLookupError, FileNotFoundError):
+                descriptor = os.pidfd_open(pid)
+                try:
+                    if _cgroup_of(pid) == self.directory:
+                        signal.pidfd_send_signal(descriptor, signal.SIGTERM)
+                finally:
+                    os.close(descriptor)
+
+    def remaining(self) -> int:
+        """名单上有几个：``cgroup.procs`` 不列僵尸。"""
+
+        return len(self._inside())
+
+    def _inside(self) -> list[int]:
+        try:
+            return [int(pid) for pid in (self.directory / "cgroup.procs").read_text().split()]
+        except OSError as error:
+            if not _collected(error):
+                raise
+            return []
 
     def reap(self) -> None:
         """里面的进程全部收到 SIGKILL。scope 空了已经被 systemd 收走（目录不在）时什么都不做。"""

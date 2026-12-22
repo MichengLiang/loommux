@@ -3,13 +3,16 @@
 守护者在重启、回收与自己退出时收掉每一生；它被 SIGKILL，或托管它的宿主不经收束就退出时，来不及做。这时由这一生自己收：
 扩展在 kernel 开机时请平台起一个守夜人，守护者一退出，守夜人删掉这一生的目录、收掉这一生（:ref:`守护者不在了，这一生自己收掉`）。
 怎样核对、怎样等、怎样收是这一生那一种边界的事（原文是 pidfd 与 ``cgroup.kill``，:ref:`守夜人与唤醒：职责留在 kernel 里，做法交给平台`）；
-这里留着 IPython 那一侧：守护者是谁、这一生的目录在哪、用的哪一种边界（守护者写在环境里），守夜人起来以后关掉 ipykernel 自己的父进程轮询。
+这里留着 IPython 那一侧：守护者是谁、这一生的目录在哪、用的哪一种边界（守护者写在环境里），守夜人起来以后关掉 ipykernel 自己的两样：父进程轮询，
+与退出时收后代（:ref:`收掉以前先道别`）。
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,9 +21,22 @@ from loommux.contract.names import BOUNDARY_VARIABLE
 from loommux.platforms.in_kernel import guards
 
 if TYPE_CHECKING:
+    from ipykernel.kernelbase import Kernel
     from IPython.core.interactiveshell import InteractiveShell
 
 _log = logging.getLogger(__name__)
+
+
+async def _before_leaving(kernel: Kernel) -> None:
+    """ipykernel 答应 ``shutdown_request`` 以后、停下各条线程以前，在控制线程上等它；顶替的是它自己收后代的那一段，后代由守护者照边界收。
+
+    这里只等前台那一格收完尾：道别时它刚被打断，回执还没发出，送回执的线程先停了，就往守护者的标准错误里打上百行回溯。不听打断的等不完，由守护者的
+    期限管（:ref:`收掉以前先道别`）。
+    """
+
+    # 锁归主线程的事件循环，这里在另一个线程上：等不了它，只能隔一会儿看一眼。
+    while kernel._main_asyncio_lock.locked():  # noqa: ASYNC110
+        await asyncio.sleep(0.01)
 
 
 def load_ipython_extension(_shell: InteractiveShell) -> None:
@@ -41,3 +57,6 @@ def load_ipython_extension(_shell: InteractiveShell) -> None:
     # 守夜人起来了才关：ipykernel 的父进程轮询有启动竞态（https://github.com/ipython/ipykernel/issues/1605），察觉了也只让
     # kernel 自己退出。同一件事只有一个管的人；上面任何一步没成，它照旧。
     app.poller = None
+    # constraint: 收后代也只有一个管的人。ipykernel 7.4 答应 shutdown_request 以后，先给自己进程组里的后代反复发 SIGTERM，等到一个不剩才退出；
+    #  被杀掉却没人收尸的（kernel 里一个普通的 Popen）一直算在内，一轮信号要等 14 秒，``atexit`` 轮不到，道别的期限先到了。 @b2c65f83
+    app.kernel._progressively_terminate_all_children = partial(_before_leaving, app.kernel)

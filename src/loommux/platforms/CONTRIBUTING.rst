@@ -63,7 +63,7 @@
 
 #. 新开一个包，名字就是部署的人在配置里写的那个（``boundary = "<名字>"``），也是选择处两张表的键。
 #. ``<名字>/keeper.py`` 实现 ``Enclosure`` 的四项（``enclose``、``boundary_of``、``settled``、``unstarted_reason``）与它交出的 ``Boundary``
-   （``reap``、``usage``）。开不起来的前提写进 ``unstarted_reason``，交回那个工具的原话：``serve`` 在入口靠它拒绝，拉起没等到就绪时 kernel
+   （道别用的 ``muster``、``ask``、``remaining``，与 ``reap``、``usage``；kernel 先走，靠父子关系认成员的要在 ``muster`` 里先记下）。开不起来的前提写进 ``unstarted_reason``，交回那个工具的原话：``serve`` 在入口靠它拒绝，拉起没等到就绪时 kernel
    对象的 ``error`` 也是它。
 #. kernel 一侧实现 ``Guard`` 的 ``guard_life``：核对这一生确实在这种边界里，核对守护者还在，拉起守夜人。守夜人是一个独立的脚本，只用标准库，
    不导入 loommux。在各个操作系统上做法不同的那一半，分进 ``<名字>/linux/``、``<名字>/macos/``，像 ``process_tree`` 那样；Linux 上列进程读

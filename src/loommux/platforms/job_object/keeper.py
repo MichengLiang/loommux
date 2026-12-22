@@ -16,6 +16,21 @@ from loommux.platforms.windows import UNTRANSLATED
 class Job:
     """这一生的边界：一个作业对象（``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE``），守护者持有它唯一的句柄；守护者消失时系统收掉整组。"""
 
+    def muster(self) -> None:
+        """不用点名：作业不随父子关系变。"""
+
+        raise NotImplementedError(UNTRANSLATED)
+
+    def ask(self) -> None:
+        """Windows 没有 SIGTERM，发得到一个进程的是控制台的 ``CTRL_BREAK_EVENT``，只到同一个控制台里、自己成组的进程（没有实测）。"""
+
+        raise NotImplementedError(UNTRANSLATED)
+
+    def remaining(self) -> int:
+        """作业里的进程清单读得到（``QueryInformationJobObject``）。"""
+
+        raise NotImplementedError(UNTRANSLATED)
+
     def reap(self) -> None:
         """关掉作业的句柄，系统收掉作业里的全部进程（实测：启动器、真解释器与全部后代，含 ``DETACHED_PROCESS`` 与请求 breakaway 的）。"""
 

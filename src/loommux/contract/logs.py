@@ -116,6 +116,8 @@ CATALOG: dict[str, Event] = {
         # 信的正文不记，同格子的源码；sender 是寄信那条连接的署名：一台 kernel 的号，或一个人的名字。
         Event("letter.posted", INFO, "寄信", ("kernel", "sender", "door")),
         Event("kernel.recycled", INFO, "回收", ("kernel", "door")),
+        # 重启、回收、守护者退出各一条，在进程都收掉以后。left：请它退出以后，kernel 自己走了没有，本来就不在的为空；killed：强收时里面还剩几个。
+        Event("kernel.ended", INFO, "收完这一生", ("kernel", "launch", "left", "killed", "seconds")),
         # code 是 daemon 对象上的那一句：版本、提交与换上的时刻。与正用着的一字不差、没有换的不记。
         Event("code.refreshed", INFO, "此后的 kernel 换用盘上此刻的代码", ("code", "door")),
         # keeper_outdated：约定变了，要重启守护者；broken：不成语法，或试开没起来。said 是说给调用方的那一句。

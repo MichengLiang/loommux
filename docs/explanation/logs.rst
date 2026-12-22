@@ -233,6 +233,11 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - INFO
      - kernel 对象的 ``interrupt``、``recycle``
      - kernel、door。回收命令不知道是谁、为什么按的：为什么收在它前面的那一条（``recycle.auto``、``recycle.parent_gone``）
+   * - ``kernel.ended``
+     - INFO
+     - ``keeper/process.py`` 的 ``_take_down``：重启、回收、守护者退出，收完各一条
+     - kernel、launch；left：请 kernel 退出以后它自己走了没有，本来就不在的为空；killed：强收时里面还剩几个；seconds：道别到收完。总是等满期限的
+       kernel，复盘时看得出来（:ref:`收掉以前先道别`）
    * - ``recycle.parent_gone``
      - INFO
      - 监督的 ``_follow_parent``（门设成 ``auto``）

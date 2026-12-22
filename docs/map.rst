@@ -302,7 +302,7 @@
    :A: load_ipython_extension
    :R: → contract/logs.py, names.py, platforms/in_kernel.py
    :R: ← ``-``
-   :S: ``-``
+   :S: 收后代也只有一个管的人。ipykernel 7.4 答应 shutdown_request 以后，先给自己进程组里的后代反复发 SIGTERM，等到一个不剩才退出；被杀掉却没人收尸的（kernel 里一个普通的 Popen）一直算在内，一轮信号要等 14 秒，``atexit`` 轮不到，道别的期限先到了。(60)
 
 ``pager.py`` [T]
    :F: kernel 里：``obj?``、``obj??`` 的说明直接打印出来，作为 IPython 扩展加载（``--ext loommux.in_kernel.pager``）。
@@ -385,9 +385,9 @@
    :R: ← application.py, serving.py, test_groups.py, test_recycling.py, keepers.py
    :S: ``-``
 
-``process.py`` [M]
+``process.py`` [L]
    :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
-   :A: READY_SECONDS, SETTLE_SECONDS, TRIAL_SECONDS, Provisions, KernelProcess
+   :A: READY_SECONDS, SETTLE_SECONDS, LEAVE_SECONDS, FOLLOW_SECONDS, TRIAL_SECONDS, Provisions, KernelProcess
    :R: → contract/logs.py, names.py, refusals.py, contract/sideband.py, code.py, platforms/keeper.py
    :R: ← application.py, supervision.py, test_code.py, test_isolation.py, test_process.py
    :S: ``-``
@@ -1084,10 +1084,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_process.py`` [M]
+``test_process.py`` [L]
    :F: 一生一个 cgroup：kernel 派生的进程，逃出进程组的也在这一生结束时收掉。
    :A: ``-``
-   :R: → procfs.py, becoming.py, cells.py, keepers.py, loommux/, code.py, process.py, systemd_scope/keeper.py
+   :R: → procfs.py, becoming.py, cells.py, keepers.py, logbook.py, loommux/, process.py, code.py, systemd_scope/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1376,18 +1376,18 @@
    :R: ← test_history_page.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_pager.py, test_reply.py, test_watches.py, test_code.py, test_environment.py, keeper/test_history.py, test_process.py, test_readings.py, test_omitted.py, test_lifeline.py, test_process_tree_life.py
    :S: ``-``
 
+``logbook.py`` [T]
+   :F: 日志的记录：``caplog`` 里 loommux 自己的事件（``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状），或当场造一条。
+   :A: ``-``
+   :R: → contract/logs.py
+   :R: ← test_serving.py, contract/test_logs.py, test_history_page.py, door/test_logs.py, in_kernel/test_history.py, in_kernel/test_logs.py, test_reply.py, test_code.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_recycling.py, observer/test_logs.py
+   :S: ``-``
+
 ``puppets.py`` [T]
    :F: 没有进程的 kernel 对象，由测试推着走：在本地 Runtime 里打开，没有监督。
    :A: ``-``
    :R: → events.py, kernel.py
    :R: ← test_history_page.py, test_board.py, test_commands.py, keeper/test_history.py, test_letters.py, test_lives.py, keeper/test_logs.py, keeper/test_notices.py, test_recycling.py, test_slots.py, test_watch_slots.py, test_delivered.py, test_recalled.py, seams/test_waiting.py
-   :S: ``-``
-
-``logbook.py`` [T]
-   :F: 日志的记录：``caplog`` 里 loommux 自己的事件（``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状），或当场造一条。
-   :A: ``-``
-   :R: → contract/logs.py
-   :R: ← test_serving.py, contract/test_logs.py, test_history_page.py, door/test_logs.py, in_kernel/test_history.py, in_kernel/test_logs.py, test_reply.py, test_code.py, test_isolation.py, keeper/test_logs.py, test_readings.py, test_recycling.py, observer/test_logs.py
    :S: ``-``
 
 ``gates.py`` [T]
@@ -1456,7 +1456,7 @@
 ## tests/support/kernel_coverage
 
 ``sitecustomize.py`` [T]
-   :F: 测试起的 kernel 趁活着把覆盖数据写下：守护者停 kernel 时它最后收到的是 SIGKILL，退出时来不及写。
+   :F: 测试起的 kernel 趁活着把覆盖数据写下：kernel 不一定走得到退出那一步，自己崩溃的、道别的期限到了被 SIGKILL 的，来不及写。
    :A: ``-``
    :R: → ``-``
    :R: ← ``-``

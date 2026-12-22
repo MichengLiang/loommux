@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
+from collections import defaultdict
 from collections.abc import Sequence
 
 import psutil
@@ -39,6 +40,8 @@ class ProcessTree:
         # 这里照样记住它们，累计才是单调的，看板两轮之差不会是负数。
         self._seen: dict[tuple[int, float], float] = {}
         self._left = 0.0
+        # 点名时认出的成员：kernel 走了以后，它们各自还是一棵子树的根。
+        self._mustered: list[psutil.Process] = []
 
     def _members(self) -> list[psutil.Process]:
         found: dict[int, psutil.Process] = {}
@@ -49,15 +52,42 @@ class ProcessTree:
                 found[root.pid] = root
                 for child in root.children(recursive=True):
                     found[child.pid] = child
-        for process in psutil.process_iter():
+        everyone = list(psutil.process_iter())
+        for process in everyone:
             if process.pid in found:
                 continue
             # 问不了进程组号的进程（macOS 上别的会话里的，EPERM）本来就不在这个组里。
             with contextlib.suppress(OSError, *_UNREADABLE):
                 if os.getpgid(process.pid) == self._root and process.create_time() >= self._started:
                     found[process.pid] = process
+        # is_running 核对创建时刻：号换了主人的不算。
+        found |= {process.pid: process for process in self._mustered if process.pid not in found and process.is_running()}
+        if self._mustered:
+            _add_descendants(found, everyone)
         found.pop(os.getpid(), None)
         return list(found.values())
+
+    def muster(self) -> None:
+        """记下此刻的全部成员。kernel 一走，用新会话起的后代就过继给了别人，从它往下找不到；记下的连同它们之后派生的，仍算这一生的。"""
+
+        self._mustered = self._members()
+
+    def ask(self) -> None:
+        """成员逐个收到 SIGTERM；已经不在的不管。"""
+
+        for process in self._members():
+            # psutil 发信号之前核对进程号没有换主人。
+            with contextlib.suppress(*_UNREADABLE):
+                process.terminate()
+
+    def remaining(self) -> int:
+        """还活着的成员有几个。kernel 的僵尸一直是成员（它占着组号，这一生结束时才收尸），不算。"""
+
+        alive = 0
+        for process in self._members():
+            with contextlib.suppress(*_UNREADABLE):
+                alive += process.status() != psutil.STATUS_ZOMBIE
+        return alive
 
     def reap(self) -> None:
         """先认出全部成员，逐个 SIGKILL，再对进程组发一次；已经不在的不管。"""
@@ -92,6 +122,21 @@ class ProcessTree:
         if not current:
             return None
         return resident, round((self._left + sum(current.values())) * 1e6)
+
+
+def _add_descendants(found: dict[int, psutil.Process], everyone: Sequence[psutil.Process]) -> None:
+    """往 ``found`` 里添上它们各自的后代。只走一遍全机的进程，不逐个调 ``children``：那一个每次都重读整张进程表，等余下的走时要反复问。"""
+
+    children: defaultdict[int, list[psutil.Process]] = defaultdict(list)
+    for process in everyone:
+        with contextlib.suppress(*_UNREADABLE):
+            children[process.ppid()].append(process)
+    pending = list(found)
+    while pending:
+        for child in children[pending.pop()]:
+            if child.pid not in found:
+                found[child.pid] = child
+                pending.append(child.pid)
 
 
 def enclose(argv: Sequence[str], label: str) -> list[str]:

@@ -184,8 +184,8 @@ Windows 上只有 ``job_object``。第一种是这个操作系统的原文：配
    * - 就绪以后认出这一生的边界；拉起到一半就收时，问边界立起来没有
      - 读 ``/proc/<pid>/cgroup``，必须是一个 scope 且不是守护者的
      - 拉起、停下
-   * - 边界：收掉这一生，读它此刻的用量
-     - 写 ``cgroup.kill``；读 ``memory.current``、``memory.stat``、``cpu.stat``
+   * - 边界：道别时请里面的停下、问还剩几个，收掉这一生，读它此刻的用量
+     - 照 ``cgroup.procs`` 经 pidfd 发 SIGTERM；写 ``cgroup.kill``；读 ``memory.current``、``memory.stat``、``cpu.stat``
      - 停下与重启、看板
    * - 开不起来时那个边界工具自己的话
      - 用同样的参数再开一次 scope，接住 systemd-run 的原话
@@ -257,11 +257,17 @@ Windows 上只有 ``job_object``。第一种是这个操作系统的原文：配
 ### 这一生的边界
 
 守护者握着的不是 cgroup 的路径，是这一生的边界：``systemd_scope`` 是一个 scope（一个 cgroup），``process_tree`` 是进程组加上以 kernel 为根的
-进程树，``job_object`` 是一个作业对象。核心里叫它 ``boundary``（:ref:`kernel 的一生：拉起、边界与收尾` 说的“拉起、边界与收尾”的那个边界），只用它的两样：收掉、读用量。
+进程树，``job_object`` 是一个作业对象。核心里叫它 ``boundary``（:ref:`kernel 的一生：拉起、边界与收尾` 说的“拉起、边界与收尾”的那个边界），只用它的几样：道别时点一次名、请里面的停下、问还剩几个，收掉，读用量。
 看板读的与回收收的仍是同一份（:ref:`看板：守护者去问，大家来看`）。
 
-停下与重启时，先收边界，再请 jupyter_client 收它拉起的那一个进程。jupyter_client 先杀 kernel 的话，kernel 的后代在这之间换了父进程，
-进程树就认不出它们；scope 上两种先后的结果一样：cgroup 不随父子关系变。
+停下与重启时，先道别（:ref:`收掉以前先道别`），再收边界，最后请 jupyter_client 收它拉起的那一个进程。jupyter_client 先杀 kernel 的话，kernel 的后代
+在这之间换了父进程，进程树就认不出它们；scope 上两种先后的结果一样：cgroup 不随父子关系变。
+
+道别里 kernel 先走，进程树因此要在它走以前点一次名（``muster``）：以 kernel 为根的后代此刻是哪几个，连同创建时刻记下来，之后请它们停下、问还剩几个、
+收掉，都在“点到过的，加上此刻认得出的”里做。认过一次就一直认：父子关系断了，它也还是这一生的，它之后派生的也是。scope 不靠父子关系，点名时什么都不做。
+
+请停下（``ask``）是给里面每一个进程发 SIGTERM，拿进程号发，照 :ref:`号是身份：被指着时不再发`：scope 先开 pidfd，再核对它还在这个 cgroup 里，经 pidfd
+发；进程树经 psutil，发之前核对创建时刻。
 
 kernel 进程自己退出时，守护者只读它的退出码，不收尸（``waitid`` 带 ``WNOWAIT``）：它的僵尸一直占着这个进程号，直到这一生由重启或回收结束、
 jupyter_client 停进程时才收。进程树按进程组号与以 kernel 为根认成员；收早了，这个号可能被别的进程用上（例如同一个守护者拉起的另一台 kernel，

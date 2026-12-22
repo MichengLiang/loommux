@@ -108,6 +108,13 @@ class _Answers:
 
     said: list[tuple[int, int] | Exception | None]
 
+    def muster(self) -> None: ...
+
+    def ask(self) -> None: ...
+
+    def remaining(self) -> int:
+        return 0
+
     def reap(self) -> None: ...
 
     def usage(self) -> tuple[int, int] | None:

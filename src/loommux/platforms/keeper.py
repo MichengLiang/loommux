@@ -17,10 +17,24 @@ from typing import Protocol
 
 
 class Boundary(Protocol):
-    """这一生的边界：这一生派生的全部进程都在里面。原文是 systemd 的 scope，一个 cgroup。
+    """这一生的边界：这一生派生的进程都在里面，自己请 systemd 搬走的除外。原文是 systemd 的 scope，一个 cgroup。
+
+    收掉以前先道别（:ref:`收掉以前先道别`）：``muster``、``ask``、``remaining`` 是道别用的，道别成不成都 ``reap``。
 
     见 :ref:`这一生的边界`。
     """
+
+    def muster(self) -> None:
+        """在请 kernel 退出以前点一次名：靠父子关系认成员的，kernel 走了就认不出它的后代。scope 不靠它，什么都不做。"""
+        ...
+
+    def ask(self) -> None:
+        """里面还在的每个进程都收到 SIGTERM，不等它们走。边界已经没了时什么都不做。"""
+        ...
+
+    def remaining(self) -> int:
+        """里面还有几个活着的进程，退出了、等着收尸的不算；边界已经没了时为 0。"""
+        ...
 
     def reap(self) -> None:
         """里面的进程全部收到 SIGKILL。边界已经没了（scope 空了被 systemd 收走）时什么都不做。"""

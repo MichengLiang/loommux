@@ -66,9 +66,9 @@
    * - docparts 的测试车道固定执行 ``pytest tests --basetemp=tmp/pytest``，工具的配置由项目自己的 ``pyproject.toml`` 决定
      - docparts ``build.py`` 的车道；它的 ``build-and-check.rst``
      - 门禁专用的参数要有一个只有门禁读的地方（下文“门禁”）
-   * - 守护者停 kernel 用 ``shutdown_kernel(now=True)``，最后收到的是 SIGKILL
-     - ``keeper/process.py`` 的 ``stop``；2026-12-01 实测
-     - kernel 里的覆盖率要趁它活着取出（下文“覆盖率”）
+   * - 守护者停 kernel 先请它退出，期限到了还在的收到 SIGKILL
+     - ``keeper/process.py`` 的 ``stop``；:ref:`收掉以前先道别`
+     - kernel 不一定走得到退出那一步：里面的覆盖率要趁它活着取出（下文“覆盖率”）
    * - 回收收走这一生派生的全部进程；守护者被杀时由守夜人收
      - :ref:`一生一个 cgroup`、:ref:`守护者不在了，这一生自己收掉`
      - 测试跑完，机器上不留这次运行起的进程，这件事每次运行都核对（下文“守卫”的残留守卫）
@@ -481,8 +481,8 @@ worker 争用或只给两个核时它也要走完。
 跑不到，证据在那个平台上自己的测试与按那个平台跑的类型检查（:ref:`平台：两个方向，各有原文与译本` 的“译本跟上原文”），算进来只会把这个数往下拉。
 
 kernel 里的代码（监视、``Out``、唤醒、开机文件）在 kernel 进程里跑，测试进程看不见。coverage 的
-``patch = ["subprocess"]`` 让子进程也量（经 site-packages 里的 ``a1_coverage.pth``），但 kernel 最后收到的是 SIGKILL，数据来不及
-写下；所以测试给 kernel 装一个只给测试用的钩子：``tests/support/kernel_coverage/sitecustomize.py``。量覆盖率时根 conftest 把那个
+``patch = ["subprocess"]`` 让子进程也量（经 site-packages 里的 ``a1_coverage.pth``），但 kernel 不一定走得到退出那一步，自己崩溃的、期限到了被
+SIGKILL 的，数据来不及写下；所以测试给 kernel 装一个只给测试用的钩子：``tests/support/kernel_coverage/sitecustomize.py``。量覆盖率时根 conftest 把那个
 目录放上 ``PYTHONPATH``，site 处理完 ``.pth`` 再导入它，它在 kernel 里开一个线程，每 0.1 秒把采集器手上的数据写进数据库。
 它只在 kernel 进程里起：pytest 的 worker、守护进程、命令行都正常退出、自己写下数据，worker 里
 还有 pytest-cov 自己的那一份，别的线程去碰它会出错（第一版原型碰了，打出一串“No data was collected”）。不装钩子时，监视、历史、
@@ -530,7 +530,7 @@ coverage 开始之前就定下，所以钩子停下 ``.pth`` 启动的那一份�
 * **pytest-socket**：只管 socket、按标记开关；不按夹具推出层级，不防异常被吞，不分子进程。
 * **门禁的参数写进 addopts，或由 just check 设 PYTEST_ADDOPTS**：前者见“门禁”；后者不进 docparts 的指纹，直接跑
   docparts check 留下的“通过”不含门槛，下一次 just check 命中它就不再检查。
-* **为了覆盖率在停 kernel 前先优雅关闭**：那是改产品的回收合同。**把 kernel 里的模块排除出覆盖率**：会把实际测过的代码从
+* **为了覆盖率改 kernel 的停法**：怎样停是产品的合同（:ref:`收掉以前先道别`），不为量一个数去改。**把 kernel 里的模块排除出覆盖率**：会把实际测过的代码从
   数字里抹掉。
 * **调大时限、加重试**：只会让 loommux#005 这样的真缺陷更难翻出来。
 * **把 60 秒的时限收紧来发现变慢**：时限到点就打断，机器忙时误伤的是没有变慢的；它也说不出超了多少。

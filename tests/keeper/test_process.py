@@ -5,9 +5,12 @@
 起真实的守护者与 kernel。每条测试让 kernel 用三种方式派生进程：新会话里的进程、开发服务器式（新会话里的进程再派生）、
 setsid 双重 fork 以后过继给 init。它们都逃出了 kernel 的进程组，从前回收以后都还活着。
 
+收掉以前先道别（:ref:`收掉以前先道别`）：kernel 里铺开几样各有收场的东西，看它们的收场有没有跑到。
+
 证明的规格：:ref:`进程状态 <kernel 对象::进程状态>`、:ref:`kernel 进程 <loommux 规格::kernel 进程>`、:ref:`收束与所有权`。
 """
 
+import logging
 import os
 import shutil
 import signal
@@ -29,8 +32,10 @@ from cells import ran
 from hypermorph import ObjectHandle, PythonClient, Runtime
 from jupyter_client.channels import HBChannel
 from keepers import DaemonFactory, KernelFactory, nobody_stops
+from logbook import written
 
 import loommux
+from loommux.keeper import process as lives
 from loommux.keeper.code import PACKAGE, Code
 from loommux.keeper.process import KernelProcess, Provisions
 from loommux.platforms.systemd_scope import keeper as systemd_scope
@@ -54,6 +59,184 @@ def _sleepers(marks: Sequence[int]) -> set[int]:
 async def _escape(build: ObjectHandle[Any], marks: Sequence[int]) -> None:
     await ran(build, _ESCAPE.format(*marks))
     await procfs.until(lambda: _sleepers(marks) == set(marks))
+
+
+# 自己开会话的子进程，没有主人替它收：接到 SIGTERM 会留下一句再走。
+_POLITE = """
+import pathlib, signal, sys
+def leave(*_):
+    pathlib.Path(sys.argv[1]).write_text('bye')
+    sys.exit()
+signal.signal(signal.SIGTERM, leave)
+print('ready', flush=True)
+while True:
+    signal.pause()
+"""
+
+# 三样收场，各在自己的那一份文件里留下话：atexit，写了没落盘的一行，上面那个子进程。另有两个 kernel 进程组里的 Popen，没有人收尸：一个已经退出，一个
+# 收到 SIGTERM 才死；ipykernel 自己收后代时会一直等它们（in_kernel/lifeline.py）。
+_LAY = f"""
+import atexit, pathlib, subprocess, sys
+home = pathlib.Path({{0!r}})
+home.mkdir()
+atexit.register((home / 'atexit').write_text, 'bye')
+unsaved = open(home / 'unsaved', 'w')
+unsaved.write('bye')
+child = subprocess.Popen([sys.executable, '-c', {_POLITE!r}, str(home / 'child')], start_new_session=True, stdout=subprocess.PIPE)
+child.stdout.readline()
+unwaited = subprocess.Popen(['true']), subprocess.Popen(['sleep', '60'])
+"""
+
+_ALL_LEFT_A_WORD = {"atexit": "bye", "unsaved": "bye", "child": "bye"}
+
+# 不理中断的死循环：打断不了，也就理不到请它退出的那一句。先装聋、留下记号，再转：记号在，中断就落不进它还听得见的那一刻。
+_DEAF = """
+import pathlib, signal
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+pathlib.Path({0!r}).touch()
+while True:
+    pass
+"""
+
+
+def _words(home: Path) -> dict[str, str]:
+    return {file.name: file.read_text() for file in home.iterdir()}
+
+
+def _endings(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
+    return [fields for _, fields in written(caplog, "kernel.ended")]
+
+
+async def _goes_deaf(build: ObjectHandle[Any], sign: Path) -> None:
+    await build.submit(_DEAF.format(str(sign)))
+    await procfs.until(sign.exists)
+
+
+# 进程树按进程号与进程组收，在自己的进程世界里跑；scope 要真实的 systemd 用户实例，进不去。
+@pytest.mark.parametrize("boundary", ["systemd_scope", pytest.param("process_tree", marks=pytest.mark.own_world)])
+async def test_recycling_lets_everything_in_the_life_finish_first(
+    tmp_path: Path, daemon: DaemonFactory, boundary: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    async with daemon(boundary=boundary) as hosted:
+        build = await hosted.kernel()
+        await ran(build, _LAY.format(str(home := tmp_path / "home")))
+        await build.recycle()
+        await ended(build)
+    assert _words(home) == _ALL_LEFT_A_WORD
+    assert [(told["left"], told["killed"]) for told in _endings(caplog)] == [(True, 0)]
+
+
+async def test_a_restart_lets_the_old_life_finish_and_the_new_one_takes_cells(tmp_path: Path, idle_kernel: KernelFactory) -> None:
+    async with idle_kernel() as build:
+        await ran(build, _LAY.format(str(home := tmp_path / "home")))
+        await build.restart()
+        await becomes(build, lambda state: state["launch"] == 2 and state["status"] == "idle")
+        assert _words(home) == _ALL_LEFT_A_WORD
+        assert (await ran(build, "print('home' in globals())")).output == "False\n"
+
+
+async def test_a_cell_in_the_way_is_interrupted_so_the_kernel_can_leave(
+    tmp_path: Path, idle_kernel: KernelFactory, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
+) -> None:
+    caplog.set_level(logging.INFO)
+    async with idle_kernel() as build:
+        await ran(build, _LAY.format(str(home := tmp_path / "home")))
+        # 一小觉一小觉地睡：信号恰好落在进 sleep 的那一刻，长睡的一次叫不醒，短的下一圈就看见了。
+        await build.submit("import time\nwhile True: time.sleep(0.05)")
+        await becomes(build, lambda state: state["cell"]["status"] == "running")
+        await build.recycle()
+        await ended(build)
+    assert _words(home) == _ALL_LEFT_A_WORD
+    assert [told["left"] for told in _endings(caplog)] == [True]
+    # kernel 的标准错误就是守护者的：它走以前等这一格发完回执，不往终端上打回溯。
+    assert "Traceback" not in capfd.readouterr().err
+
+
+async def test_who_will_not_leave_is_killed_when_the_time_is_up(
+    tmp_path: Path, idle_kernel: KernelFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """kernel 不听打断，起的进程不听 SIGTERM（``trap '' TERM`` 过得了 exec）：期限一到照旧一个不剩。"""
+
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(lives, "LEAVE_SECONDS", 0.2)
+    monkeypatch.setattr(lives, "FOLLOW_SECONDS", 0.2)
+    marks = (7331,)
+    try:
+        async with idle_kernel() as build:
+            await ran(build, "import subprocess; subprocess.Popen(['sh', '-c', 'trap \"\" TERM; exec sleep 7331'], start_new_session=True)")
+            await procfs.until(lambda: _sleepers(marks))
+            life = procfs.cgroup((await build.snapshot()).to_dict()["pid"])
+            await _goes_deaf(build, tmp_path / "deaf")
+            await build.recycle()
+            await ended(build)
+            await procfs.until(lambda: not _sleepers(marks) and not life.exists())
+        assert [(told["left"], told["killed"]) for told in _endings(caplog)] == [(False, 1)]
+    finally:
+        _kill_leftovers(marks)
+
+
+async def test_what_a_dead_kernel_left_behind_is_asked_to_leave(
+    tmp_path: Path, idle_kernel: KernelFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    async with idle_kernel() as build:
+        await ran(build, _LAY.format(str(home := tmp_path / "home")))
+        await build.submit("import os; os._exit(3)")
+        await becomes(build, lambda state: state["status"] == "dead")
+        await build.recycle()
+        await ended(build)
+    assert _words(home)["child"] == "bye"
+    # 它早就不在了：没有人可问，也没有等它。
+    assert [told["left"] for told in _endings(caplog)] == [None]
+
+
+async def test_kernels_leave_side_by_side_when_the_daemon_leaves(
+    tmp_path: Path, daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(lives, "LEAVE_SECONDS", 1)
+    async with daemon() as hosted:
+        for number in range(3):
+            await _goes_deaf(await hosted.kernel(), tmp_path / f"deaf-{number}")
+        leaving = time.monotonic()
+    took = time.monotonic() - leaving
+    each = [told["seconds"] for told in _endings(caplog)]
+    assert len(each) == 3 and min(each) >= 1
+    # 各等各的：合起来比排着队等短。
+    assert took < sum(each)
+
+
+async def test_a_farewell_that_fails_still_reaps_the_life(
+    idle_kernel: KernelFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(_scope: systemd_scope.Scope) -> None:
+        raise OSError("问不了")
+
+    monkeypatch.setattr(systemd_scope.Scope, "ask", broken)
+    marks = (7341,)
+    try:
+        async with idle_kernel() as build:
+            await ran(build, "import subprocess; subprocess.Popen(['sleep', '7341'], start_new_session=True)")
+            await build.recycle()
+            await ended(build)
+            await procfs.until(lambda: not _sleepers(marks))
+        assert [fields["where"] for _, fields in written(caplog, "crash")] == ["跟这一生道别"]
+    finally:
+        _kill_leftovers(marks)
+
+
+@pytest.mark.parametrize("still_inside", [True, False], ids=["a-member", "moved-away-or-someone-else"])
+def test_a_scope_asks_only_those_still_inside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, still_inside: bool) -> None:
+    """名单读出来以后，那个号可能已经搬走，或发给了别人：都在别的 cgroup 里，不发。发信号的那一层换成只记录。"""
+
+    asked: list[int] = []
+    monkeypatch.setattr(signal, "pidfd_send_signal", lambda _descriptor, number: asked.append(number))
+    monkeypatch.setattr(systemd_scope, "_cgroup_of", lambda _pid: tmp_path if still_inside else tmp_path / "elsewhere")
+    # 名单上还有一个读完就退出了的：大过 pid_max 上限（2²²）的号，没有进程会占着它。
+    (tmp_path / "cgroup.procs").write_text(f"{(1 << 22) + 1}\n{os.getpid()}\n")
+    systemd_scope.Scope(tmp_path).ask()
+    assert asked == ([signal.SIGTERM] if still_inside else [])
 
 
 async def test_recycling_a_kernel_reaps_every_process_it_spawned(idle_kernel: KernelFactory) -> None:
@@ -208,7 +391,8 @@ def test_misreading_the_kernel_never_lets_the_guard_hand_over_the_tests_own_scop
 # （loommux#004 的复现：窗口里被杀、没有立刻回收的 systemd-run，留下一个永远不收的空 scope）。
 @pytest.mark.integration
 @pytest.mark.parametrize("after", [step * 0.004 for step in range(16)], ids=lambda after: f"{after * 1000:.0f}ms")
-async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> None:
+async def test_a_life_stopped_while_starting_leaves_no_scope(after: float, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
     identity = f"early-{uuid.uuid4().hex[:12]}"
     # 套接字路径不能超过 108 字节：放在 /tmp 下，不放进 pytest 的长 tmp_path。
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
@@ -220,6 +404,8 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float) -> No
         with anyio.CancelScope(shield=True):
             await process.stop()
         await procfs.until(lambda: not procfs.scopes([procfs.label(identity, os.getpid())]), within=5)
+        # 里面还没有谁有东西要收：不请它退出，也就不白等。停得太早、连进程都还没有的，没有这一条。
+        assert [told["left"] for told in _endings(caplog)] in ([], [None])
     finally:
         _leave_no_scope(identity, sockets)
 

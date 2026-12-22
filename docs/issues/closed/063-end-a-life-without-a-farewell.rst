@@ -73,3 +73,19 @@
 * 已经自己退出的（``dead``）、拉起到一半的，不必请 kernel 退出，不能因此多等。
 * 进程树那种边界靠父子关系认成员：kernel 先走，用新会话起的后代就过继走了，认不出。道别不能让它收得比现在少。
 * 拿进程号发信号的每一处，照“号是身份：被指着时不再发”。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/063-end-a-life-without-a-farewell.rst``）
+
+重启、回收与守护者退出，收边界以前先道别：打断前台那一格，请 kernel 退出（至多 3 秒），再请余下的停下（SIGTERM，至多 1 秒），然后照旧收边界。次序与来由在
+``docs/explanation/life.rst`` 的“收掉以前先道别”；收完记一条 ``kernel.ended``。
+
+做的时候又撞见两件，都在 ``in_kernel/lifeline.py`` 里接应：ipykernel 答应 ``shutdown_request`` 以后先等自己进程组里的后代一个不剩，一个没人收尸的
+``Popen`` 就让它等过期限，``atexit`` 轮不到，所以关掉它这一段，后代由守护者收；它停下线程时前台那一格还没发完回执，会往终端打上百行回溯，所以先等那一格收完尾。
+
+2026-12-23 照记录里的那几样再铺一遍（另加一个同进程组里的普通 ``Popen``），真的收掉：四种收场都跑到，Chrome 一个不漏，Puppeteer 的 profile 也删了，
+0.55 秒；空的 kernel 0.11 秒。协程监视里的 ``finally`` 仍不跑，写在那一篇的“边界”里。
+
+新增的测试在 ``tests/keeper/test_process.py``（两种边界下的回收、重启、前台占着、不听劝的、已经退出的、几台同时、道别出错照样收）与
+``tests/platforms/test_process_tree.py``（kernel 先走以后仍认得出它的后代）。

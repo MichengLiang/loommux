@@ -296,13 +296,13 @@
       },
       {
         "cli": "restart",
-        "help": "重启 kernel。\n\n想要一台干净的，就重启：命名空间乱了，改过源码而手上还是旧的，看一眼卡住了，进程退出了。换掉的只是进程，号、描述、起始目录\n与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。\n\n还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。\n\n这条命令只改动 status、launch、touched、cell、glance、watches。\n\n这条命令撤不回来：执行以前先确认。",
+        "help": "重启 kernel。\n\n想要一台干净的，就重启：命名空间乱了，改过源码而手上还是旧的，看一眼卡住了，进程退出了。换掉的只是进程，号、描述、起始目录\n与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。旧的一生先收尾再走：``atexit`` 跑到，没 ``close`` 的文件写完，\n起的进程先收到 SIGTERM；不听劝的，至多多等 4 秒。\n\n还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。\n\n这条命令只改动 status、launch、touched、cell、glance、watches。\n\n这条命令撤不回来：执行以前先确认。",
         "name": "restart",
         "parameters": []
       },
       {
         "cli": "recycle",
-        "help": "回收 kernel。\n\n停下进程，这个对象随之结束；它组里的子 kernel 一起回收。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。\n\n这条命令只改动 status、touched、cell、glance、watches。\n\n这条命令撤不回来：执行以前先确认。",
+        "help": "回收 kernel。\n\n停下进程，这个对象随之结束；它组里的子 kernel 一起回收。走以前先收尾，同 ``restart``。\n\n会抛出（被拒时退出码为 1，stderr 那一行诊断的 identifier 与 message 说出是哪一种、为什么）：\n    OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。\n\n这条命令只改动 status、touched、cell、glance、watches。\n\n这条命令撤不回来：执行以前先确认。",
         "name": "recycle",
         "parameters": [
           {
