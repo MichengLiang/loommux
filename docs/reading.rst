@@ -22,23 +22,18 @@
 
 ## 操作指南
 
-.. include-section:: how-to/host.rst
-   :target: 托管守护者，领 kernel
+.. include-section:: 托管守护者，领 kernel
 
-.. include-section:: how-to/cells.rst
-   :target: 交一格并等它
+.. include-section:: 交一格并等它
    :placement: sibling
 
-.. include-section:: how-to/look-and-history.rst
-   :target: 看一眼、翻历史、读输出
+.. include-section:: 看一眼、翻历史、读输出
    :placement: sibling
 
-.. include-section:: how-to/kernel-side.rst
-   :target: kernel 里：监视、环境的话与别的 kernel
+.. include-section:: kernel 里：监视、环境的话与别的 kernel
    :placement: sibling
 
-.. include-section:: how-to/letters.rst
-   :target: 和别的 kernel 前面的人说话
+.. include-section:: 和别的 kernel 前面的人说话
    :placement: sibling
 
 ## API

@@ -9,27 +9,21 @@
 
 ## 操作指南
 
-.. include-section:: how-to/command-line.rst
-   :target: 只有一个 Bash 时：命令行
+.. include-section:: 只有一个 Bash 时：命令行
 
-.. include-section:: how-to/cells.rst
-   :target: 读醒来那一页
+.. include-section:: 读醒来那一页
    :placement: sibling
 
-.. include-section:: how-to/cells.rst
-   :target: 格子头：在格子里说怎样交付、怎样等
+.. include-section:: 格子头：在格子里说怎样交付、怎样等
    :placement: sibling
 
-.. include-section:: how-to/look-and-history.rst
-   :target: 在 kernel 里读输出
+.. include-section:: 在 kernel 里读输出
    :placement: sibling
 
-.. include-section:: how-to/kernel-side.rst
-   :target: 把一段文字原样当作一个值：heredoc
+.. include-section:: 把一段文字原样当作一个值：heredoc
    :placement: sibling
 
-.. include-section:: how-to/kernel-side.rst
-   :target: 登记监视
+.. include-section:: 登记监视
    :placement: sibling
 
 ## API
