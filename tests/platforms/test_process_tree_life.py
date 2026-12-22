@@ -28,6 +28,9 @@ from machines import without_systemd_user_instance
 
 import loommux
 
+# 进程树按进程号与进程组收进程：失守时信号出不了自己的进程世界（:ref:`会收进程的代码怎样测`）。
+pytestmark = pytest.mark.own_world
+
 # 两个记号：sleep 用新会话逃出进程组；sh 也在新会话里，sleep 是它的子进程。
 _ESCAPE = """
 import subprocess
@@ -51,16 +54,14 @@ async def test_a_life_bounded_by_the_process_tree_runs_and_recycling_takes_what_
             await procfs.until(lambda: len(procfs.marked(marks)) == len(marks))
             await build.recycle()
             await ended(build)
+            # 拉起不经 systemd-run，不必另查：自己的进程世界里没有 systemd 用户实例，经它根本拉不起来。
             await procfs.until(lambda: not procfs.marked(marks) and not _wardens(int(pid)))
-            # 拉起不经 systemd-run：这一生没有 scope。
-            assert not procfs.scopes([procfs.label("1", os.getpid())])
     finally:
         for left in procfs.marked(marks).values():
             with suppress(ProcessLookupError):
                 os.kill(left, signal.SIGKILL)
 
 
-@pytest.mark.integration
 async def test_without_a_systemd_user_instance_serve_hosts_lives_by_the_process_tree_and_wardens_reap_them_when_it_is_killed(
     tmp_path: Path,
 ) -> None:

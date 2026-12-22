@@ -10,10 +10,11 @@ from pathlib import Path
 
 import pytest
 
-# 三道守卫来自工作区共用的 testguards（项目自己的事实写在 pyproject 的 pytest 配置里）。keepers 是托管守护者的夹具：
+# 四道守卫来自工作区共用的 testguards（项目自己的事实写在 pyproject 的 pytest 配置里）；world 给标了 own_world 的测试一个自己的进程世界
+# （docs/explanation/testing.rst 的“会收进程的代码怎样测”）。keepers 是托管守护者的夹具：
 # 它要从 testguards.tiers 取 tier 声明层级，所以排在守卫后面，由 pytest 按这个顺序导入。
 # gates 是闸门：一格在 kernel 里等测试放行。homes 核对每条测试放对了地方，它要看 testguards 补上的层级。
-pytest_plugins = ["testguards.tiers", "testguards.leaks", "testguards.residue", "keepers", "gates", "homes"]
+pytest_plugins = ["testguards.tiers", "testguards.leaks", "testguards.residue", "testguards.world", "keepers", "gates", "homes"]
 
 # 各平台译本自己的测试只在那个平台上点名跑，带着自己的 pytest 配置（tests/platforms/macos/pytest.ini）；Linux 的门禁不收它们。
 collect_ignore = ["platforms/macos"]

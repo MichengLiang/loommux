@@ -277,7 +277,8 @@ def _kill_leftovers(marks: Sequence[int]) -> None:
             os.kill(pid, signal.SIGKILL)
 
 
-@pytest.mark.parametrize("boundary", ["systemd_scope", "process_tree"])
+# 进程树按进程号与进程组收，在自己的进程世界里跑；scope 要真实的 systemd 用户实例，进不去。
+@pytest.mark.parametrize("boundary", ["systemd_scope", pytest.param("process_tree", marks=pytest.mark.own_world)])
 async def test_a_kernel_that_exits_by_itself_keeps_its_process_number_until_the_life_ends(daemon: DaemonFactory, boundary: str) -> None:
     # 只读退出码、不收尸：僵尸占着进程号，号就不会被别的进程用上；进程树按进程组号认成员，收早了会把别人的进程组当成这一生（:ref:`这一生的边界`）。
     async with daemon(boundary=boundary) as hosted:

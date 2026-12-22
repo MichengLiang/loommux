@@ -20,6 +20,9 @@ import pytest
 from loommux.platforms.process_tree import keeper as process_tree
 from loommux.platforms.process_tree.linux import warden
 
+# 这里的代码按进程号与进程组收进程：失守时信号出不了自己的进程世界（:ref:`会收进程的代码怎样测`）。
+pytestmark = pytest.mark.own_world
+
 # argv 里从 first 起的四个记号。逃出去的那一个先用新会话派生一个 sleep，再 exec 成 sleep：两个都在 kernel 的树里，都不在它的进程组里。
 _SPAWN = """
 quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -75,7 +78,6 @@ sys.stdin.read()
 """
 
 
-@pytest.mark.integration
 def test_the_boundary_takes_the_group_and_the_tree_escaped_by_new_sessions() -> None:
     marks = (7611, 7612, 7613, 7614)
     kernel = subprocess.Popen([sys.executable, "-c", _KERNEL, *map(str, marks)], start_new_session=True)
@@ -92,7 +94,6 @@ def test_the_boundary_takes_the_group_and_the_tree_escaped_by_new_sessions() -> 
         _leave_nothing(marks, kernel)
 
 
-@pytest.mark.integration
 def test_a_process_that_does_not_lead_its_own_group_is_not_a_boundary() -> None:
     child = subprocess.Popen(["sleep", "30"])
     try:
@@ -104,7 +105,6 @@ def test_a_process_that_does_not_lead_its_own_group_is_not_a_boundary() -> None:
         child.wait()
 
 
-@pytest.mark.integration
 def test_the_cpu_of_members_that_have_exited_stays_in_the_usage() -> None:
     kernel = subprocess.Popen(
         [sys.executable, "-c", _HOLD, _BURN], start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
@@ -134,7 +134,6 @@ def test_the_cpu_of_members_that_have_exited_stays_in_the_usage() -> None:
         _leave_nothing((), kernel)
 
 
-@pytest.mark.integration
 def test_when_the_keeper_goes_first_the_warden_reaps_the_life(tmp_path: Path) -> None:
     marks = (7621, 7622, 7623, 7624)
     home = _home_in(tmp_path)
@@ -153,7 +152,6 @@ def test_when_the_keeper_goes_first_the_warden_reaps_the_life(tmp_path: Path) ->
         _leave_nothing(marks, keeper)
 
 
-@pytest.mark.integration
 def test_when_the_kernel_goes_first_the_warden_leaves_and_the_rest_is_the_keepers(tmp_path: Path) -> None:
     marks = (7631, 7632, 7633, 7634)
     home = _home_in(tmp_path)
@@ -170,7 +168,6 @@ def test_when_the_kernel_goes_first_the_warden_leaves_and_the_rest_is_the_keeper
         _leave_nothing(marks, keeper)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("keeper", ["exited", "not the parent"])
 def test_a_kernel_whose_keeper_is_already_gone_reaps_its_life_at_once(tmp_path: Path, keeper: str) -> None:
     """守护者死在 kernel 启动期间：pidfd 打不开（进程不在），或父进程已经不是 ``JPY_PARENT_PID`` 说的那个进程。"""
@@ -188,7 +185,6 @@ def test_a_kernel_whose_keeper_is_already_gone_reaps_its_life_at_once(tmp_path: 
         _leave_nothing(marks, kernel, *([stand_in] if stand_in else []))
 
 
-@pytest.mark.integration
 def test_a_kernel_that_does_not_lead_its_own_group_starts_no_warden(tmp_path: Path) -> None:
     marks = (7651, 7652, 7653, 7654)
     home = _home_in(tmp_path)
@@ -206,7 +202,6 @@ def test_a_kernel_that_does_not_lead_its_own_group_starts_no_warden(tmp_path: Pa
         _leave_nothing(marks, kernel)
 
 
-@pytest.mark.integration
 def test_once_the_kernel_is_gone_the_warden_spares_the_group_its_number_now_leads(tmp_path: Path) -> None:
     """kernel 与守护者一起退出、kernel 的进程号已经发给了别的组长：守夜人不能按这个号收。"""
 
@@ -226,7 +221,6 @@ def test_once_the_kernel_is_gone_the_warden_spares_the_group_its_number_now_lead
         _leave_nothing(marks, stranger)
 
 
-@pytest.mark.integration
 def test_once_the_kernel_is_gone_the_warden_still_reaps_what_is_left_of_its_group(tmp_path: Path) -> None:
     marks = (7671,)
     home = _home_in(tmp_path)
@@ -248,7 +242,6 @@ def test_once_the_kernel_is_gone_the_warden_still_reaps_what_is_left_of_its_grou
         _leave_nothing(marks, kernel)
 
 
-@pytest.mark.integration
 def test_the_warden_kills_a_member_only_while_its_number_has_the_same_owner() -> None:
     kill = warden._kill  # pyright: ignore[reportPrivateUsage]
     member = subprocess.Popen(["sleep", "30"])
@@ -260,7 +253,7 @@ def test_the_warden_kills_a_member_only_while_its_number_has_the_same_owner() ->
             member.wait(timeout=0.3)
         kill(member.pid, born)
         assert member.wait(timeout=10) == -signal.SIGKILL
-        # 收过尸以后不再拿这个号去调 _kill：号在真世界里可能已经是别人的（loommux#051），挡在中间的只剩被测的核对。
+        # 收过尸以后不再拿这个号去调 _kill：号可能已经是别人的，挡在中间的只剩被测的核对。
     finally:
         _leave_nothing((), member)
 
