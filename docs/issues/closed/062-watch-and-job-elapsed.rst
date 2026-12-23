@@ -41,7 +41,7 @@
 所以不删它，也不改写成“交出去 4.6 s”，让它说对：``watches.start(…, elapsed=秒)`` 说登记以前这件事已经跑了几秒，``Watch.started`` 照它往前推，醒来那一页、页面与日志三处
 一起变对；约好的时刻仍从登记算。数过一遍：2026-12-09 至 23 日画着作业结局的 1068 段，348 段少了 2 秒以上，136 段不到实际的一半。
 
-shellwork 那一半（登记时交 ``job.elapsed``，跟随的那一行只写最近一行输出）做好、验过了，在 workbench 的分支 ``shellwork-elapsed``（``0c72c8c78``）上，要等日用的守护者重启、
-带上这里的代码才能合：现在的守护者不认 ``elapsed``，先合进去，新开的 kernel 一交监视就是 ``TypeError``。步骤在 workbench 的 ``maintenance/pending.md``。
+shellwork 那一半（登记时交 ``job.elapsed``，跟随的那一行只写最近一行输出）是 workbench 的 ``0c72c8c78``。它等日用的守护者带上这里的代码才能合：旧守护者不认 ``elapsed``，
+先合进去，新开的 kernel 一交监视就是 ``TypeError``。2026-12-23 守护者重启到 ``fd5dfe1``，当天合进主线（``3f034ba0b``）。
 
 设计在 ``docs/explanation/waiting.rst`` 的“醒来那一页：一行元信息，下面原样”与“考虑过、因何不取”。
