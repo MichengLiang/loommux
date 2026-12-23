@@ -189,9 +189,12 @@ loommux 站在几件工作区的工具上。各自的用法只在它们自己的
    * - 活对象、Runtime、客户端、门与 MCP 投影：loommux 站在它上面
      - ``/home/t103o/workbench/playground/Hypermorph/docs/reading.txt``
      - Hypermorph
-   * - 一次工作的桌子、提交并勾选、分身与伙伴
-     - ``/home/t103o/workbench/.aktant/agora/docs/reading.txt``
-     - agora
+   * - 一次工作的桌子，怎样把一件交给分身或内置 Agent
+     - ``/home/t103o/workbench/playground2/blackboard/docs/reading-hora.txt``
+     - blackboard 的 Hora
+   * - 提交：``git_commit``
+     - ``/home/t103o/workbench/.aktant/commit_ipython/reading.md``
+     - commit_ipython
 
 ## 用图查交叉信息
 
@@ -292,7 +295,7 @@ spec 的每一节是一份承诺，每一份都有测试指着它，或指着它
 
 一个工作包一个提交。提交是给这份改动一个号，别人才指得着它；它站不站得住，是交付前 ``just check`` 回答的事（:ref:`谁在什么时候要测试的回答`）。所以提交不等
 门禁：改了什么、可能碰坏什么，动手的人最清楚，跑答得出它的那几条。收桌、推送、发布之前，整个验收一遍。提交只含可以明确归属这一包的路径（``git commit --only -- <路径>``，
-新文件先跟踪）。标题概括动作与对象；正文写触发它的使用过程或失败、采用的设计与它依赖的条件、同步了哪些调用方与文档、实际跑了
+新文件先跟踪；工作区的 kernel 里用 ``git_commit(路径, 说明)``）。标题概括动作与对象；正文写触发它的使用过程或失败、采用的设计与它依赖的条件、同步了哪些调用方与文档、实际跑了
 哪些验证与结果，没跑的也写明。
 
 一个工作包完成时确认：

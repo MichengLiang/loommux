@@ -1,6 +1,6 @@
 # loommux 的工作台配方：在 IPython kernel 里重建在这个项目上干活要用的名字。
 # kernel 新开或重启以后 %run /home/t103o/workbench/projects/loommux/maintenance/workbench.ipy。
-# 这里只写怎样重建，不存状态：桌子用 await agora.desk(project, 名字) 取回。交接时句柄改了名、多订阅了一个上游，就顺手写进来。
+# 这里只写怎样重建，不存状态：桌子用 blackboard.take(号) 取回。交接时句柄改了名、多订阅了一个上游，就顺手写进来。
 import os
 from pathlib import Path
 from plumbum import local
@@ -12,12 +12,12 @@ project = str(kw)
 os.chdir(kw)
 %run /home/t103o/workbench/.aktant/docutouch_ipython/api.py
 %run /home/t103o/workbench/.aktant/apply_patch.py
-import agora
 
 git = local["git"].with_cwd(kw)
 just = local["just"].with_cwd(kw)
 
-# 提交用桌子的 await 桌.commit(路径, 说明, done=编号)。它不跑检查：先自己挑相关的几条跑过再按，交付前跑 just check。
+# 提交用开机就有的 git_commit(路径, 说明)，交回的那句话就是桌上那一件的结论。它不跑检查：先自己挑相关的几条跑过再交，交付前跑 just check。
+# 老 kernel 里没有它时，先 %run /home/t103o/workbench/.loommux/startup/50-git-commit.ipy。
 
 # 上游订阅：只收还在等、修好以后这里有东西要删或要改的（.aktant/notifications/docs/upstream.md）。有动静时单元格末尾说
 # 一行，并指到这个项目里引用这个链接的地方，所以文档与代码里引用上游写完整链接。对外的事用小亮的 GitHub 账号，他授权过。
