@@ -6,16 +6,24 @@
 证明的规格：:ref:`一组 kernel <对象 daemon::一组 kernel>`、:ref:`对象 daemon`。
 """
 
+import logging
+import time
+from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
+import anyio
 import pytest
 from becoming import becomes, ended
+from hypermorph import ObjectHandle
 from keepers import DaemonFactory, unasked
+from logbook import written
 
 import loommux
 from loommux.contract import names
 from loommux.contract.refusals import NoDirectoryError, NoParentError
+from loommux.keeper import process
 from loommux.keeper.daemon_object import Daemon
 from loommux.keeper.supervision import _orphans
 
@@ -90,10 +98,45 @@ async def test_the_number_is_the_group_and_recycling_takes_the_subtree(daemon: D
         assert (await b.snapshot())["status"] == "idle" and (await c.snapshot())["status"] == "idle"
 
         # 回收 1：整棵子树随之回收，顶层的 2 不受影响。
-        await a.recycle()
-        await ended(b)
-        await ended(c)
+        await _recycled_with_the_rest([a, b, c])
         assert (await solo.snapshot())["status"] == "idle"
+
+
+async def _recycled_with_the_rest(family: Sequence[ObjectHandle[Any]]) -> None:
+    """回收第一台，等一家都结束。先都等上再按：几台一起走，谁先走完说不准，走完了的再去等就找不到了。"""
+
+    async with anyio.create_task_group() as waiting:
+        for kernel in family:
+            waiting.start_soon(ended, kernel)
+        await anyio.wait_all_tasks_blocked()
+        await family[0].recycle()
+
+
+async def test_a_group_leaves_side_by_side(
+    daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """父亲一开始回收，孩子就跟着开始：三层都等满期限时，一共只等一层的。"""
+
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(process, "LEAVE_SECONDS", 1)
+    # 不理中断的死循环：打断不了，也就理不到请它退出的那一句。
+    deaf = "import signal\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\nprint('deaf', flush=True)\nwhile True:\n    pass"
+    async with daemon() as hosted:
+        family = [await hosted.kernel("a"), await hosted.kernel("b", parent="1"), await hosted.kernel("c", parent="1/1")]
+        for kernel in family:
+            await kernel.submit(deaf)
+            await becomes(kernel, lambda state: state["output"] == ["deaf\n"])
+        started = time.monotonic()
+        await _recycled_with_the_rest(family)
+        took = time.monotonic() - started
+        each = [fields["seconds"] for _, fields in written(caplog, "kernel.ended")]
+        assert len(each) == 3 and min(each) >= 1
+        assert took < sum(each)
+        # 每个孩子跟着谁走，各说一次。
+        assert [(fields["kernel"], fields["parent"]) for _, fields in written(caplog, "recycle.parent_gone")] == [
+            ("1/1", "1"),
+            ("1/1/1", "1/1"),
+        ]
 
 
 async def test_a_group_must_be_an_open_kernel(daemon: DaemonFactory) -> None:

@@ -8,7 +8,7 @@ Windows 上要怎样（loommux#029 的实测），函数体说还没有译本。
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from loommux.platforms.windows import UNTRANSLATED
 
@@ -19,14 +19,12 @@ class Job:
     def muster(self) -> None:
         """不用点名：作业不随父子关系变。"""
 
-        raise NotImplementedError(UNTRANSLATED)
-
-    def ask(self) -> None:
+    def ask(self, spared: Collection[int]) -> None:
         """Windows 没有 SIGTERM，发得到一个进程的是控制台的 ``CTRL_BREAK_EVENT``，只到同一个控制台里、自己成组的进程（没有实测）。"""
 
         raise NotImplementedError(UNTRANSLATED)
 
-    def remaining(self) -> int:
+    def remaining(self, spared: Collection[int]) -> int:
         """作业里的进程清单读得到（``QueryInformationJobObject``）。"""
 
         raise NotImplementedError(UNTRANSLATED)

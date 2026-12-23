@@ -513,7 +513,7 @@
       {
         "caller": null,
         "description": "申请一个 kernel，交回守护者发给它的号。",
-        "docstring": "申请一个 kernel，交回守护者发给它的号。\n\n守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。\n当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n:param description: 这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。\n:param cwd: kernel 的工作目录，开头的 ``~`` 是家目录；省略时取守护者此刻的工作目录，相对路径按它解析。\n:param parent: 放进哪个 kernel 的组，写它的号：孩子的号在它名下另起，那个 kernel 被回收时孩子随之回收。\n:returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。\n:raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。\n:raises NoDirectoryError: ``cwd`` 不存在，或不是目录。",
+        "docstring": "申请一个 kernel，交回守护者发给它的号。\n\n守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。\n当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。\n\n:param description: 这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。\n:param cwd: kernel 的工作目录，开头的 ``~`` 是家目录；省略时取守护者此刻的工作目录，相对路径按它解析。\n:param parent: 放进哪个 kernel 的组，写它的号：孩子的号在它名下另起，那个 kernel 被回收时孩子随之回收。\n:returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。\n:raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。\n:raises NoDirectoryError: ``cwd`` 不存在，或不是目录。\n:raises KeeperLeavingError: 守护者正在退出。",
         "explanation": "守护者按申请的先后发号：顶层的是 1、2、3……，组里的在父 kernel 名下另起，7 的孩子是 7/1、7/2……；回收了的号不再发。\n当场打开这个号的 kernel 对象（启动中），由监督拉起进程；进程起不来时它变成\"没能启动\"，原因写在它的 error 里。",
         "irreversible": false,
         "modifies": null,
@@ -595,6 +595,10 @@
           {
             "description": "``cwd`` 不存在，或不是目录。",
             "type": "NoDirectoryError"
+          },
+          {
+            "description": "守护者正在退出。",
+            "type": "KeeperLeavingError"
           }
         ],
         "return_schema": {
@@ -713,12 +717,13 @@
         "returns": null
       }
     ],
-    "contract": "30f1f907f6b95bf3e7cf4e098b7c3759b9df530726b2f652d1cb01816340b705",
+    "contract": "4e15164e3c4e95c593d4e282fbf87a4c0697a19226fdcaa936b0c427b858ccba",
     "description": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。",
     "docstring": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。",
     "errors": [
       "loommux.contract.refusals.NoParentError",
       "loommux.contract.refusals.NoDirectoryError",
+      "loommux.contract.refusals.KeeperLeavingError",
       "loommux.contract.refusals.KeeperOutdatedError",
       "loommux.contract.refusals.BrokenCodeError",
       "loommux.contract.refusals.TimelessPolicyError",
@@ -1485,8 +1490,8 @@
       {
         "caller": null,
         "description": "中断正在执行的格子。",
-        "docstring": "中断正在执行的格子。\n\n像终端里的 Ctrl+C，只到前台：信号只发给 kernel 进程，不发给它的进程组。这一格以 ``KeyboardInterrupt`` 结束（异步的格子是\n一次取消，``CancelledError``）；监视、看一眼与子进程都收不到这个信号。子进程停不停，看起它的一方：\n\n* ``subprocess.run`` 接到中断时 kill 掉子进程（SIGKILL，不给它收尾），``!cmd`` 也自己收；\n* ``subprocess.Popen`` 起、留在变量里的照常跑，停它用 ``p.terminate()``；\n* ``%%bash`` 退出时，它起的进程留下接着跑；``await anyio.run_process(...)`` 要等子进程自己结束。\n\n外部命令交给 shellwork（开机就在，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的\n进程组里，这个信号碰不到它。作业号写在它的结局行里，``shellwork.jobs`` 一行一个作业，``shellwork.jobs[-1]`` 是最近起的那个。\n\n* 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``shellwork.jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，\n  三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。\n* 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。\n  ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs[\"%3\"]`` 找回。想中断以后名字还在，先放到后台再等：\n  ``test = shellwork.run(\"uv run pytest -q\", background=True, done_within=97)``（上次 88 秒，加一成），下一格 ``test.wait(还要几秒)``。\n* 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs[\"%3\"].cancel()``。\n\nPython 里的协程登记成监视，停它是 ``watches[\"名字\"].cancel()``，前台正忙时在看一眼里写。\n\n这一生起的一切，``Popen`` 起的服务、shellwork 的作业、留下的孤儿进程，都在这一生里：``restart``、``recycle`` 时一起收掉。\n\n看一眼在子壳里跑，中断打不断它；卡住的一眼只能 ``restart``。",
-        "explanation": "像终端里的 Ctrl+C，只到前台：信号只发给 kernel 进程，不发给它的进程组。这一格以 ``KeyboardInterrupt`` 结束（异步的格子是\n一次取消，``CancelledError``）；监视、看一眼与子进程都收不到这个信号。子进程停不停，看起它的一方：\n\n* ``subprocess.run`` 接到中断时 kill 掉子进程（SIGKILL，不给它收尾），``!cmd`` 也自己收；\n* ``subprocess.Popen`` 起、留在变量里的照常跑，停它用 ``p.terminate()``；\n* ``%%bash`` 退出时，它起的进程留下接着跑；``await anyio.run_process(...)`` 要等子进程自己结束。\n\n外部命令交给 shellwork（开机就在，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的\n进程组里，这个信号碰不到它。作业号写在它的结局行里，``shellwork.jobs`` 一行一个作业，``shellwork.jobs[-1]`` 是最近起的那个。\n\n* 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``shellwork.jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，\n  三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。\n* 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。\n  ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs[\"%3\"]`` 找回。想中断以后名字还在，先放到后台再等：\n  ``test = shellwork.run(\"uv run pytest -q\", background=True, done_within=97)``（上次 88 秒，加一成），下一格 ``test.wait(还要几秒)``。\n* 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs[\"%3\"].cancel()``。\n\nPython 里的协程登记成监视，停它是 ``watches[\"名字\"].cancel()``，前台正忙时在看一眼里写。\n\n这一生起的一切，``Popen`` 起的服务、shellwork 的作业、留下的孤儿进程，都在这一生里：``restart``、``recycle`` 时一起收掉。\n\n看一眼在子壳里跑，中断打不断它；卡住的一眼只能 ``restart``。",
+        "docstring": "中断正在执行的格子。\n\n像终端里的 Ctrl+C，只到前台：信号只发给 kernel 进程，不发给它的进程组。这一格以 ``KeyboardInterrupt`` 结束（异步的格子是\n一次取消，``CancelledError``）；监视、看一眼与子进程都收不到这个信号。子进程停不停，看起它的一方：\n\n* ``subprocess.run`` 接到中断时 kill 掉子进程（SIGKILL，不给它收尾），``!cmd`` 也自己收；\n* ``subprocess.Popen`` 起、留在变量里的照常跑，停它用 ``p.terminate()``；\n* ``%%bash`` 退出时，它起的进程留下接着跑；``await anyio.run_process(...)`` 要等子进程自己结束。\n\n外部命令交给 shellwork（开机就在，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的\n进程组里，这个信号碰不到它。作业号写在它的结局行里，``shellwork.jobs`` 一行一个作业，``shellwork.jobs[-1]`` 是最近起的那个。\n\n* 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``shellwork.jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，\n  三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。\n* 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。\n  ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs[\"%3\"]`` 找回。想中断以后名字还在，先放到后台再等：\n  ``test = shellwork.run(\"uv run pytest -q\", background=True, done_within=97)``（上次 88 秒，加一成），下一格 ``test.wait(还要几秒)``。\n* 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs[\"%3\"].cancel()``。\n\nPython 里的协程登记成监视，停它是 ``watches[\"名字\"].cancel()``，前台正忙时在看一眼里写。\n\n这一生起的一切，``Popen`` 起的服务、shellwork 的作业、留下的孤儿进程，都在这一生里：``restart``、``recycle`` 时先请它们停下，余下的一起收掉。\n只有自己请 systemd 搬走的（例如新版 Chrome）不在，要起它的一方收。\n\n看一眼在子壳里跑，中断打不断它；卡住的一眼只能 ``restart``。",
+        "explanation": "像终端里的 Ctrl+C，只到前台：信号只发给 kernel 进程，不发给它的进程组。这一格以 ``KeyboardInterrupt`` 结束（异步的格子是\n一次取消，``CancelledError``）；监视、看一眼与子进程都收不到这个信号。子进程停不停，看起它的一方：\n\n* ``subprocess.run`` 接到中断时 kill 掉子进程（SIGKILL，不给它收尾），``!cmd`` 也自己收；\n* ``subprocess.Popen`` 起、留在变量里的照常跑，停它用 ``p.terminate()``；\n* ``%%bash`` 退出时，它起的进程留下接着跑；``await anyio.run_process(...)`` 要等子进程自己结束。\n\n外部命令交给 shellwork（开机就在，教程在 ``projects/shellwork/IPYTHON.md``）：每个作业在自己的\n进程组里，这个信号碰不到它。作业号写在它的结局行里，``shellwork.jobs`` 一行一个作业，``shellwork.jobs[-1]`` 是最近起的那个。\n\n* 这一格在 ``run()`` 里等一个作业，作业卡住了：不按中断，在看一眼里 ``shellwork.jobs[-1].cancel()``。作业整组收掉（先 SIGTERM，\n  三秒后 SIGKILL），``run()`` 看到它结束就返回，名字照常赋上。\n* 只想不等了：按中断。``run()`` 的等待结束，作业照常跑，转为待处理：名叫 ``%3`` 的监视跟着它，每一页亮 ⏰。\n  ``test = run(...)`` 这样的赋值没有完成，从 ``shellwork.jobs[\"%3\"]`` 找回。想中断以后名字还在，先放到后台再等：\n  ``test = shellwork.run(\"uv run pytest -q\", background=True, done_within=97)``（上次 88 秒，加一成），下一格 ``test.wait(还要几秒)``。\n* 监视 ``%3`` 只是跟着作业 ``%3``：取消它只是不跟了，作业照常跑；停作业是 ``shellwork.jobs[\"%3\"].cancel()``。\n\nPython 里的协程登记成监视，停它是 ``watches[\"名字\"].cancel()``，前台正忙时在看一眼里写。\n\n这一生起的一切，``Popen`` 起的服务、shellwork 的作业、留下的孤儿进程，都在这一生里：``restart``、``recycle`` 时先请它们停下，余下的一起收掉。\n只有自己请 systemd 搬走的（例如新版 Chrome）不在，要起它的一方收。\n\n看一眼在子壳里跑，中断打不断它；卡住的一眼只能 ``restart``。",
         "irreversible": false,
         "modifies": [
           "touched"
@@ -1609,8 +1614,8 @@
       {
         "caller": null,
         "description": "重启 kernel。",
-        "docstring": "重启 kernel。\n\n想要一台干净的，就重启：命名空间乱了，改过源码而手上还是旧的，看一眼卡住了，进程退出了。换掉的只是进程，号、描述、起始目录\n与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。旧的一生先收尾再走：``atexit`` 跑到，没 ``close`` 的文件写完，\n起的进程先收到 SIGTERM；不听劝的，至多多等 4 秒。\n\n还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。",
-        "explanation": "想要一台干净的，就重启：命名空间乱了，改过源码而手上还是旧的，看一眼卡住了，进程退出了。换掉的只是进程，号、描述、起始目录\n与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。旧的一生先收尾再走：``atexit`` 跑到，没 ``close`` 的文件写完，\n起的进程先收到 SIGTERM；不听劝的，至多多等 4 秒。\n\n还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。",
+        "docstring": "重启 kernel。\n\n想要一台干净的，就重启：命名空间乱了，改过源码而手上还是旧的，看一眼卡住了，进程退出了。换掉的只是进程，号、描述、起始目录\n与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。旧的一生先收尾再走：正在跑的那一格被中断，还在跑的监视被取消、\n``finally`` 跑完，``atexit`` 跑到，没 ``close`` 的文件写完，留在后台的进程先收到 SIGTERM；不听劝的，至多多等 4 秒。\n\n还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。",
+        "explanation": "想要一台干净的，就重启：命名空间乱了，改过源码而手上还是旧的，看一眼卡住了，进程退出了。换掉的只是进程，号、描述、起始目录\n与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。旧的一生先收尾再走：正在跑的那一格被中断，还在跑的监视被取消、\n``finally`` 跑完，``atexit`` 跑到，没 ``close`` 的文件写完，留在后台的进程先收到 SIGTERM；不听劝的，至多多等 4 秒。\n\n还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。",
         "irreversible": true,
         "modifies": [
           "status",
@@ -1632,8 +1637,8 @@
       {
         "caller": null,
         "description": "回收 kernel。",
-        "docstring": "回收 kernel。\n\n停下进程，这个对象随之结束；它组里的子 kernel 一起回收。走以前先收尾，同 ``restart``。\n\n:param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：页面上的回收\n    与自动回收看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。\n:raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。",
-        "explanation": "停下进程，这个对象随之结束；它组里的子 kernel 一起回收。走以前先收尾，同 ``restart``。",
+        "docstring": "回收 kernel。\n\n停下进程，这个对象随之结束；它组里的子 kernel 一起回收。走以前先收尾，同 ``restart``；还没启动好的不等它，直接收。\n\n:param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：页面上的回收\n    与自动回收看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。\n:raises OperatedSinceError: ``seen`` 已经不是最后操作；什么都不改。",
+        "explanation": "停下进程，这个对象随之结束；它组里的子 kernel 一起回收。走以前先收尾，同 ``restart``；还没启动好的不等它，直接收。",
         "irreversible": true,
         "modifies": [
           "status",

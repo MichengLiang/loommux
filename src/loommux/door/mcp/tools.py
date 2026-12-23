@@ -339,7 +339,7 @@ async def _recycle(sessions: Sessions, runtime: Runtime, kernel: str | None) -> 
     async with PythonClient.local(runtime) as client:
         handle = await _target(sessions, client, kernel)
         name = cast("str", handle.descriptor.object_id)
-        # 孩子在按下以前取好句柄：父亲结束以后守护者连带收它们，那时再取就找不到了。
+        # 孩子在按下以前取好句柄：守护者连带收它们，与父亲一起走，按下以后再取可能就找不到了。
         opened = [described.object_id for described in await client.objects()]
         group = [
             (child, await client.get(child))

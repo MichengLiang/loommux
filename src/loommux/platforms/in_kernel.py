@@ -47,8 +47,9 @@ class Guard(Protocol):
     def guard_life(self, parent: int, home: str) -> str | None:
         """起这一生的守夜人：守护者一退出，它删掉这一生的目录 ``home``，收掉这一生。
 
-        ``parent`` 是 jupyter_client 交的 ``JPY_PARENT_PID``（Linux 上是守护者的进程号）。守夜人起来了交回 None，调用方可以关掉
-        ipykernel 自己的父进程轮询；没起来交回原因，轮询照旧。守护者此刻已经不在时，当场收掉这一生，不返回。
+        ``parent`` 是 jupyter_client 交的 ``JPY_PARENT_PID``（Linux 上是守护者的进程号）。守夜人起来了，它的进程号写进 ``home``
+        （``platforms`` 的 ``WARDEN_FILE``），交回 None，调用方可以关掉 ipykernel 自己的父进程轮询；没起来交回原因，轮询照旧。
+        守护者此刻已经不在时，当场收掉这一生，不返回。
         """
         ...
 

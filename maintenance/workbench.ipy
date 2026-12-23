@@ -35,6 +35,9 @@ from notifications import upstream
     # 设计文档约束表与“守护者不在了，这一生自己收掉”：启动中的 kernel 不随父进程退出。修好以后改写那一行与那一段的
     # 引用；守夜人照样留着，它还管 kernel 已经死掉的那一生与派生的进程。
     "https://github.com/ipython/ipykernel/issues/1605",
+    # ipykernel 退出时收后代，会一直等被杀掉却没人收尸的（ipykernel#1601）。合并、发版以后，改 life.rst 约束表里“答应 shutdown_request 以后先收自己
+    # 进程组里的后代”那一行；in_kernel/lifeline.py 换掉的那一段照样留着，监视与前台那一格要在它里面等，只把它的约束注释改成这一条理由。
+    "https://github.com/ipython/ipykernel/pull/1607",
     # 以小亮的账号提的修复（ipykernel#1602 的 display 记号），等评审。改动在 workbench/external/ipykernel 的
     # fix-display-history-count 分支，推到 MichengLiang/ipykernel。合并以后订阅等到含它的发行，挂上时才说“已发版，还在
     # 名单上”，那时删掉 external/ipykernel、从名单里拿掉；没合并就关了，挂上时照定局说，同样收掉。

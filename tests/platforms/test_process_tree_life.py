@@ -62,6 +62,40 @@ async def test_a_life_bounded_by_the_process_tree_runs_and_recycling_takes_what_
                 os.kill(left, signal.SIGKILL)
 
 
+# 道别途中才用新会话起的：接到中断收拾现场时，与 atexit 里。起了以后都还有一会儿才走，守护者隔一会儿点一次名，赶得上认出它们。
+_LATE = {
+    "when-interrupted": """
+import subprocess, time
+print('ready', flush=True)
+try:
+    while True:
+        time.sleep(0.05)
+except KeyboardInterrupt:
+    subprocess.Popen(['sh', '-c', 'trap "" TERM; exec sleep 7905'], start_new_session=True)
+    time.sleep(0.5)
+""",
+    "in-atexit": """
+import atexit, subprocess, time
+def leave():
+    subprocess.Popen(['sh', '-c', 'trap "" TERM; exec sleep 7905'], start_new_session=True)
+    time.sleep(0.5)
+atexit.register(leave)
+print('ready', flush=True)
+""",
+}
+
+
+@pytest.mark.parametrize("late", _LATE.values(), ids=_LATE)
+async def test_what_a_kernel_starts_while_it_is_leaving_is_taken_too(daemon: DaemonFactory, late: str) -> None:
+    async with daemon(boundary="process_tree") as hosted:
+        build = await hosted.kernel()
+        await build.submit(late)
+        await becomes(build, lambda state: state["output"] == ["ready\n"])
+        await build.recycle()
+        await ended(build)
+        assert not procfs.marked((7905,))
+
+
 async def test_without_a_systemd_user_instance_serve_hosts_lives_by_the_process_tree_and_wardens_reap_them_when_it_is_killed(
     tmp_path: Path,
 ) -> None:

@@ -6,16 +6,20 @@
 """
 
 import importlib.util
+import logging
+from pathlib import Path
 
 import anyio
 import pytest
-from becoming import becomes
+from becoming import becomes, ended
 from cells import ran
 from gates import GateFactory
 from keepers import KernelFactory
+from logbook import written
 
 import loommux
 from loommux.in_kernel import watches as watches_module
+from loommux.keeper import process
 
 # 监视模块的源文件：回溯里不该有它的帧。按模块找，不写字面的路径：文件挪了位置，写死的路径会让断言永远成立。
 _SPEC = importlib.util.find_spec("loommux.in_kernel.watches")
@@ -290,6 +294,54 @@ async def test_a_bare_wait_after_a_watch_ended_between_two_calls_tells_its_endin
         assert repr(woke).startswith("watch w · "), woke
         # 结局只送一次：这一页画了它，下一格的页不再送。
         assert "📬" not in repr(await ran(build, "1 + 1"))
+
+
+async def test_a_watch_still_running_gets_to_its_finally_when_the_kernel_is_taken_away(tmp_path: Path, idle_kernel: KernelFactory) -> None:
+    """收场写在 ``finally`` 里，按文档教的：重启、回收时跑得到，前台正忙时也是。使用者另用了 ``watches`` 这个名字，登记过的照旧收场。"""
+
+    source = f"""
+import anyio, pathlib, time
+async def train():
+    try:
+        await anyio.sleep_forever()
+    finally:
+        # 收场要等一会儿的，照 anyio 的写法屏蔽取消。
+        with anyio.CancelScope(shield=True):
+            await anyio.sleep(0.5)
+        pathlib.Path({str(tmp_path / "saved")!r}).write_text('epoch 7')
+watches.start('train', train(), background=True, done_within=600)
+watches = None
+"""
+    async with idle_kernel() as build:
+        await ran(build, source)
+        await build.submit("while True: time.sleep(0.05)")
+        await becomes(build, lambda state: state["cell"]["status"] == "running")
+        await build.recycle()
+        await ended(build)
+    assert (tmp_path / "saved").read_text() == "epoch 7"
+
+
+async def test_a_watch_that_swallows_its_cancellation_is_not_waited_for_past_the_bound(
+    idle_kernel: KernelFactory, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(process, "LEAVE_SECONDS", 0.5)
+    monkeypatch.setattr(process, "FOLLOW_SECONDS", 0.2)
+    source = """
+import asyncio
+async def stubborn():
+    while True:
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            pass
+watches.start('stubborn', stubborn(), background=True, done_within=600);
+"""
+    async with idle_kernel() as build:
+        await ran(build, source)
+        await build.recycle()
+        await ended(build, within=10)
+    assert [(fields["left"], fields["killed"]) for _, fields in written(caplog, "kernel.ended")] == [(False, 1)]
 
 
 def test_a_service_given_done_within_is_told_it_is_a_service() -> None:

@@ -13,7 +13,7 @@ import errno
 import os
 import signal
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,34 +37,39 @@ class Scope:
     def muster(self) -> None:
         """不用点名：cgroup 不随父子关系变，kernel 走了，名单照旧。"""
 
-    def ask(self) -> None:
-        """名单上的每一个收到 SIGTERM，守夜人也在内。
+    def ask(self, spared: Collection[int]) -> None:
+        """名单上除 ``spared`` 以外的每一个收到 SIGTERM。
 
         名单上是进程号：先用 pidfd 抓住此刻占着这个号的进程，再核对它在不在这个 scope 里。读名单以后退出的、搬走的、把号让给了别人的，都不发
         （:ref:`号是身份：被指着时不再发`）。
         """
 
-        for pid in self._inside():
-            with contextlib.suppress(ProcessLookupError, FileNotFoundError):
+        for pid in self._inside() - set(spared):
+            # PermissionError：以 root 跑着的（``sudo`` 起的）收不到我们的信号，``cgroup.kill`` 管得到它。
+            with contextlib.suppress(ProcessLookupError, FileNotFoundError, PermissionError):
                 descriptor = os.pidfd_open(pid)
                 try:
-                    if _cgroup_of(pid) == self.directory:
+                    if _cgroup_of(pid).is_relative_to(self.directory):
                         signal.pidfd_send_signal(descriptor, signal.SIGTERM)
                 finally:
                     os.close(descriptor)
 
-    def remaining(self) -> int:
-        """名单上有几个：``cgroup.procs`` 不列僵尸。"""
+    def remaining(self, spared: Collection[int]) -> int:
+        """名单上除 ``spared`` 以外有几个：``cgroup.procs`` 不列僵尸。"""
 
-        return len(self._inside())
+        return len(self._inside() - set(spared))
 
-    def _inside(self) -> list[int]:
-        try:
-            return [int(pid) for pid in (self.directory / "cgroup.procs").read_text().split()]
-        except OSError as error:
-            if not _collected(error):
-                raise
-            return []
+    def _inside(self) -> set[int]:
+        """整棵的名单：``cgroup.procs`` 只列直接在这一个 cgroup 里的，里面的进程自己在底下再开的子 cgroup 各有一份。"""
+
+        found: set[int] = set()
+        for directory, _, _ in os.walk(self.directory):
+            try:
+                found.update(int(pid) for pid in Path(directory, "cgroup.procs").read_text().split())
+            except OSError as error:
+                if not _collected(error):
+                    raise
+        return found
 
     def reap(self) -> None:
         """里面的进程全部收到 SIGKILL。scope 空了已经被 systemd 收走（目录不在）时什么都不做。"""

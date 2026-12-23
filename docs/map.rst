@@ -76,7 +76,7 @@
 
 ``refusals.py`` [T]
    :F: 守护者各对象的公开拒绝。任何一端的客户端按类型接住它们，不为此导入守护者。
-   :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, KeeperOutdatedError, BrokenCodeError, NotAKernelError, LetterTooLongError, OperatedSinceError
+   :A: refusal, refused, NoParentError, NoDirectoryError, TimelessPolicyError, AwayUndeclaredError, KeeperLeavingError, KeeperOutdatedError, BrokenCodeError, NotAKernelError, LetterTooLongError, OperatedSinceError
    :R: → ``-``
    :R: ← kernels.py, application.py, board.py, code.py, daemon_object.py, kernel.py, presence.py, process.py, recycling.py, selection.py, waiting.py, test_refusals.py, test_code.py, test_commands.py, test_groups.py, test_letters.py, test_recycling.py, test_selection.py
    :S: ``-``
@@ -227,6 +227,13 @@
    :R: ← reply.py, test_reply.py
    :S: ``-``
 
+``watches.py`` [M]
+   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
+   :A: Watch, Watches, registry, load_ipython_extension
+   :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
+   :R: ← lifeline.py, test_watches.py
+   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(312)
+
 ``kernels.py`` [M]
    :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
    :A: Kernels, load_ipython_extension
@@ -262,13 +269,6 @@
    :R: ← test_underscore.py
    :S: ``-``
 
-``watches.py`` [M]
-   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
-   :A: Watch, Watches, load_ipython_extension
-   :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
-   :R: ← test_watches.py
-   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(293)
-
 ``in_kernel/`` [T]
    :F: kernel 里：入口 launch.py、它以 --ext 装进每个 kernel 的 IPython 扩展，以及守夜人。
    :A: ``-``
@@ -300,9 +300,10 @@
 ``lifeline.py`` [T]
    :F: kernel 里：守护者不在了，这一生自己收掉，作为 IPython 扩展加载（``--ext loommux.in_kernel.lifeline``）。
    :A: load_ipython_extension
-   :R: → contract/logs.py, names.py, platforms/in_kernel.py
+   :R: → contract/logs.py, names.py, watches.py, platforms/in_kernel.py
    :R: ← ``-``
-   :S: 收后代也只有一个管的人。ipykernel 7.4 答应 shutdown_request 以后，先给自己进程组里的后代反复发 SIGTERM，等到一个不剩才退出；被杀掉却没人收尸的（kernel 里一个普通的 Popen）一直算在内，一轮信号要等 14 秒，``atexit`` 轮不到，道别的期限先到了。(60)
+   :S: 收后代也只有一个管的人。ipykernel 7.4 答应 shutdown_request 以后，先给自己进程组里的后代反复发 SIGTERM，等到一个不剩才退出；被杀掉却没人收尸的（kernel 里一个普通的 Popen）一直算在内，一轮信号要等 14 秒，``atexit`` 轮不到，道别的期限先到了。(76)
+   :S: ipykernel 7.4 一答应 shutdown_request 就设 exit_now，0.1 秒以后停下主循环，不等别的：监视的 finally、收到打断还要收拾一会儿的异步格子，超过这 0.1 秒就被截断。(79)
 
 ``pager.py`` [T]
    :F: kernel 里：``obj?``、``obj??`` 的说明直接打印出来，作为 IPython 扩展加载（``--ext loommux.in_kernel.pager``）。
@@ -364,6 +365,13 @@
    :R: ← board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
    :S: ``-``
 
+``process.py`` [L]
+   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
+   :A: READY_SECONDS, SETTLE_SECONDS, LEAVE_SECONDS, FOLLOW_SECONDS, MUSTER_SECONDS, TRIAL_SECONDS, Provisions, KernelProcess
+   :R: → contract/logs.py, names.py, refusals.py, contract/sideband.py, code.py, platforms/, platforms/keeper.py
+   :R: ← application.py, supervision.py, test_serving.py, test_watches.py, test_code.py, test_groups.py, test_isolation.py, test_process.py
+   :S: ``-``
+
 ``presence.py`` [S]
    :F: 在场簿：使用者对守护者说“我还在，别收”的地方（:ref:`在场：有人一直踩，就别收`）。
    :A: Seen, Arrived, Left, Presence
@@ -383,13 +391,6 @@
    :A: checked_policy, Daemon
    :R: → contract/logs.py, names.py, refusals.py, selection.py, state.py
    :R: ← application.py, serving.py, test_groups.py, test_recycling.py, keepers.py
-   :S: ``-``
-
-``process.py`` [L]
-   :F: 一个 kernel 进程：启动、执行、看一眼、重启、停下并收掉这一生、等它退出。
-   :A: READY_SECONDS, SETTLE_SECONDS, LEAVE_SECONDS, FOLLOW_SECONDS, TRIAL_SECONDS, Provisions, KernelProcess
-   :R: → contract/logs.py, names.py, refusals.py, contract/sideband.py, code.py, platforms/keeper.py
-   :R: ← application.py, supervision.py, test_code.py, test_isolation.py, test_process.py
    :S: ``-``
 
 ``application.py`` [S]
@@ -413,7 +414,7 @@
    :R: ← application.py, process.py, test_code.py, test_process.py
    :S: ``-``
 
-``supervision.py`` [M]
+``supervision.py`` [L]
    :F: 监督看已经提交的状态：看目录、为每个 kernel 对象起监督、在事务外拉起与收掉进程、让没有父亲的子 kernel 随之回收。
    :A: ``-``
    :R: → contract/logs.py, events.py, names.py, contract/sideband.py, translator.py, kernel.py, process.py, reader.py, readings.py, state.py, platforms/keeper.py
@@ -517,9 +518,9 @@
 
 ``platforms/`` [T]
    :F: 向操作系统要的几样：Linux 的原文与各平台的译本；守护者与 kernel 里的代码经它碰操作系统。
-   :A: ``-``
+   :A: WARDEN_FILE
    :R: → ``-``
-   :R: ← ``-``
+   :R: ← process.py, platforms/linux/in_kernel.py
    :S: ``-``
 
 ## src/loommux/platforms/job_object
@@ -549,9 +550,9 @@
 
 ``platforms/linux/in_kernel.py`` [S]
    :F: Linux 上 kernel 进程向操作系统要的设施：原文。接口与每一项的意思在 ``platforms/in_kernel.py`` 的 ``InKernel``。
-   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal, watch_keeper, start_warden
-   :R: → ``-``
-   :R: ← platforms/in_kernel.py, platforms/macos/in_kernel.py, process_tree/linux/in_kernel.py, systemd_scope/in_kernel.py
+   :A: launched_environment, before_fork, log_descriptor, wait_writable, wake_on_signal, watch_keeper, start_warden, note_warden
+   :R: → platforms/
+   :R: ← platforms/in_kernel.py, platforms/macos/in_kernel.py, process_tree/linux/in_kernel.py, process_tree/macos/in_kernel.py, systemd_scope/in_kernel.py
    :S: ``-``
 
 ``linux/keeper.py`` [S]
@@ -642,7 +643,7 @@
 ``process_tree/macos/in_kernel.py`` [T]
    :F: 进程树在 macOS 上：kernel 那一侧，起这一生的守夜人。接口与意思在 ``platforms/in_kernel.py`` 的 ``Guard``。
    :A: guard_life
-   :R: → macos/warden.py
+   :R: → platforms/linux/in_kernel.py, macos/warden.py
    :R: ← platforms/in_kernel.py
    :S: ``-``
 
@@ -734,7 +735,7 @@
 ``test_serving.py`` [L]
    :F: 守护进程的入口：``serve --port 0 --announce`` 由系统挑端口，开始听以后报一行实际地址（:ref:`托管`）。
    :A: ``-``
-   :R: → configs.py, logbook.py, machines.py, loommux/, serving.py
+   :R: → procfs.py, configs.py, logbook.py, machines.py, loommux/, serving.py, process.py
    :R: ← ``-``
    :S: ``-``
 
@@ -957,7 +958,7 @@
 ``test_watches.py`` [M]
    :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值、同名再登记与约错时间。起真守护者与 kernel。
    :A: ``-``
-   :R: → becoming.py, cells.py, gates.py, keepers.py, loommux/, watches.py
+   :R: → becoming.py, cells.py, gates.py, keepers.py, logbook.py, loommux/, watches.py, process.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1024,7 +1025,7 @@
 ``test_groups.py`` [S]
    :F: 一组 kernel（:ref:`一组 kernel：号就是组，回收带走子树`）：号就是组，回收带走子树；号按申请的先后发，只用一次。
    :A: ``-``
-   :R: → becoming.py, keepers.py, loommux/, names.py, refusals.py, daemon_object.py, supervision.py
+   :R: → becoming.py, keepers.py, logbook.py, loommux/, names.py, refusals.py, process.py, daemon_object.py, supervision.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1214,7 +1215,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_lifeline.py`` [S]
+``test_lifeline.py`` [M]
    :F: 守护者不在了，这一生自己收掉：守夜人等守护者退出，删掉这一生的目录，写 ``cgroup.kill``。
    :A: ``-``
    :R: → procfs.py, becoming.py, cells.py, configs.py, keepers.py, loommux/, names.py, systemd_scope/keeper.py
@@ -1380,7 +1381,7 @@
    :F: 日志的记录：``caplog`` 里 loommux 自己的事件（``event`` 与 ``fields`` 是 ``contract/logs.py`` 定的形状），或当场造一条。
    :A: ``-``
    :R: → contract/logs.py
-   :R: ← test_serving.py, contract/test_logs.py, test_history_page.py, door/test_logs.py, in_kernel/test_history.py, in_kernel/test_logs.py, test_reply.py, test_code.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_recycling.py, observer/test_logs.py
+   :R: ← test_serving.py, contract/test_logs.py, test_history_page.py, door/test_logs.py, in_kernel/test_history.py, in_kernel/test_logs.py, test_reply.py, test_watches.py, test_code.py, test_groups.py, test_isolation.py, keeper/test_logs.py, test_process.py, test_readings.py, test_recycling.py, observer/test_logs.py
    :S: ``-``
 
 ``puppets.py`` [T]
@@ -1408,7 +1409,7 @@
    :F: 从 /proc、cgroup 与 systemd 用户实例看测试起的进程与 scope：回收、守夜人这些测试要看的外部状态。
    :A: ``-``
    :R: → ``-``
-   :R: ← test_code.py, test_hosting.py, test_process.py, test_lifeline.py, test_process_tree.py, test_process_tree_life.py
+   :R: ← test_serving.py, test_code.py, test_hosting.py, test_process.py, test_lifeline.py, test_process_tree.py, test_process_tree_life.py
    :S: ``-``
 
 ``configs.py`` [T]

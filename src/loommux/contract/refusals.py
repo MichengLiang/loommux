@@ -54,6 +54,10 @@ class AwayUndeclaredError(ValueError):
     """筛选对没声明的一组写了离开多久：那一组从没有人声明过在场，没有离开的时刻。"""
 
 
+class KeeperLeavingError(ValueError):
+    """申请时守护者正在退出：申请到的 kernel 不会有人拉起。等新的守护者起来再申请。"""
+
+
 class KeeperOutdatedError(ValueError):
     """要换上此刻盘上的 kernel 代码，可它与守护者照同一份说话的约定已经变了：两边得一起换，要重启守护者。"""
 

@@ -98,6 +98,51 @@ async def test_killing_the_daemon_leaves_no_life_behind(tmp_path: Path) -> None:
         _leave_nothing(busy + dead, names)
 
 
+# 听见 SIGTERM 只留个记号、不走的一个：记号在，就是请余下的停下已经说过，正等着它们。
+_ASKED = """
+import pathlib, signal, sys, time
+signal.signal(signal.SIGTERM, lambda *_: pathlib.Path(sys.argv[1]).touch())
+print('ready', flush=True)
+while True:
+    time.sleep(0.05)
+"""
+
+
+@pytest.mark.integration
+async def test_a_daemon_killed_while_it_waits_for_the_rest_leaves_no_life_behind(tmp_path: Path) -> None:
+    """kernel 已经走了，余下的还在，守护者这时被杀：收这一生的只剩守夜人，道别不能先把它请走。"""
+
+    names: list[str] = []
+    asked = tmp_path / "asked"
+    command = [sys.executable, "-m", "loommux", "serve", "--config", str(config_dir(tmp_path)), "--announce"]
+    stays = f"import subprocess, sys\nchild = subprocess.Popen([sys.executable, '-c', {_ASKED!r}, {str(asked)!r}], start_new_session=True, stdout=subprocess.PIPE)\nchild.stdout.readline(); print(child.pid)"
+    try:
+        async with await anyio.open_process(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as server:
+            assert server.stdout is not None
+            with anyio.fail_after(30):
+                address = (await BufferedByteReceiveStream(server.stdout).receive_until(b"\n", 200)).decode()
+            # 回环地址直连：不读环境里的代理设置。
+            async with httpx.AsyncClient(trust_env=False) as http, PythonClient.remote(address, client=http) as client:
+                identity = await (await client.get("daemon")).create("build", str(tmp_path))
+                names.append(procfs.label(identity, server.pid))
+                build = await client.get(identity)
+                await becomes(build, loommux.is_idle)
+                child = int((await ran(build, stays)).output)
+                await build.recycle()
+                with anyio.fail_after(10):
+                    while not asked.exists():  # noqa: ASYNC110 - 等的是另一个进程写下的文件；要赶在期限的那 1 秒里，比 procfs.until 看得勤
+                        await anyio.sleep(0.005)
+                server.kill()
+            await server.wait()
+        await procfs.until(lambda: not Path(f"/proc/{child}").exists() and not procfs.scopes(names))
+    finally:
+        # 它不听 SIGTERM，留着它，下面停 scope 要干等一分半。
+        for pid, argv in procfs.commands():
+            if str(asked) in argv:
+                os.kill(pid, signal.SIGKILL)
+        _leave_nothing((), names)
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("daemon", ["exited", "not the parent"])
 async def test_a_kernel_whose_daemon_is_already_gone_reaps_its_life_at_once(tmp_path: Path, daemon: str) -> None:

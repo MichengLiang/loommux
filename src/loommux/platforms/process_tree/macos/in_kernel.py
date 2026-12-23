@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 
+from loommux.platforms.linux.in_kernel import note_warden
 from loommux.platforms.process_tree.macos import warden
 
 # 一个 kernel 进程只起一个守夜人：它的 Popen 随这个进程活着。被回收时，Python 会把还在跑的子进程当作忘了等的报 ResourceWarning。
@@ -33,13 +34,13 @@ def guard_life(parent: int, home: str) -> str | None:
     if os.getppid() != parent:
         warden.reap(kernel, home)
     # 守夜人不能是 kernel 里的线程：kernel 自己先死时，线程随它没了。新会话：中断与对进程组发的信号都打不到它。
-    _KEPT.append(
-        subprocess.Popen(
-            [sys.executable, "-I", "-S", warden.__file__, str(parent), str(kernel), home],
-            start_new_session=True,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+    started = subprocess.Popen(
+        [sys.executable, "-I", "-S", warden.__file__, str(parent), str(kernel), home],
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
+    _KEPT.append(started)
+    note_warden(home, started.pid)
     return None

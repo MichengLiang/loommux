@@ -12,9 +12,13 @@
   kernel。kernel 派生的进程照旧用它们自己环境里的。`daemon` 的 `code` 与页面设置的“关于”写着是哪一份
   （[loommux#061](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/061-kernel-code-drifts-from-keeper.rst)）。
 
-- 重启、回收 kernel 与停守护者，先请 kernel 自己收尾，再强收：`atexit` 跑到，没 `close` 的文件写完，shellwork、kiteline、Puppeteer 收掉自己起的，
-  没人管的子进程先收到 SIGTERM。平时多花 0.1 到 0.6 秒；不听劝的（吞掉中断的死循环、卡住的一眼、不结束的普通线程）至多多等 4 秒，照旧一个不剩
-  （[loommux#063](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/063-end-a-life-without-a-farewell.rst)）。
+- 重启、回收 kernel 与停守护者，先请 kernel 自己收尾，再强收：正在跑的那一格被中断，还在跑的监视被取消、`finally` 跑完，`atexit` 跑到，没 `close` 的文件
+  写完，shellwork、kiteline、Puppeteer 收掉自己起的，没人管的子进程先收到 SIGTERM。平时多花 0.1 到 0.6 秒；不听劝的（吞掉中断的死循环、卡住的一眼、
+  不结束的普通线程）至多多等 4 秒，照旧一个不剩（[loommux#063](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/063-end-a-life-without-a-farewell.rst)）。
+- 停守护者就是把每一台都回收：正收尾到一半的那一台照样收完；这几秒里再申请 kernel 当场被拒（`KeeperLeavingError`），不交回一个没人拉起的号。再按一次
+  Ctrl+C 才是催它快走：不等了，直接收掉。
+- 回收一台，它组里的子 kernel 同时开始收，不再一层等一层。
+- 还在启动的 kernel 可以当场回收，不必等它的开机文件跑完。
 
 ### 加了
 

@@ -669,10 +669,9 @@ async def act_13_kernels_inside(bench: Workbench, train: ObjectHandle[Any]) -> N
 
     woke = await loommux.cell(train, NESTED)
     assert woke.state["cell"]["status"] == "ok", woke
-    probe = await bench.client.get("2/1/1")
+    assert "2/1/1" in await directory(bench.client)
     await loommux.cell(train, "await helper.recycle()")
-    # 回收 helper 带走它整组：probe 随之回收，不必一台台去收。
-    assert (await loommux.wait(probe, lambda _state: False, done_within=30, longest_quiet=30)).reason == "ended"
+    # 回收 helper 带走它整组：probe 与它同时开始收，不必一台台去收。
     gone = await loommux.wait(
         await bench.client.get("board"), lambda state: not any(name.startswith("2/") for name in state["kernels"]), done_within=10
     )

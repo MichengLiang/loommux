@@ -20,6 +20,7 @@ from loommux.contract.names import child_of, kernel_id_problem
 from loommux.contract.refusals import (
     AwayUndeclaredError,
     BrokenCodeError,
+    KeeperLeavingError,
     KeeperOutdatedError,
     NoDirectoryError,
     NoParentError,
@@ -63,7 +64,15 @@ def _filter() -> TypeAdapter[Filter]:
 class Daemon(LiveObject):
     """守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。"""
 
-    public_errors = (NoParentError, NoDirectoryError, KeeperOutdatedError, BrokenCodeError, TimelessPolicyError, AwayUndeclaredError)
+    public_errors = (
+        NoParentError,
+        NoDirectoryError,
+        KeeperLeavingError,
+        KeeperOutdatedError,
+        BrokenCodeError,
+        TimelessPolicyError,
+        AwayUndeclaredError,
+    )
 
     python: Annotated[str, Title("解释器"), Description("启动 kernel 的解释器，就是守护者自己的")] = ""
     boundary: Annotated[
@@ -120,6 +129,13 @@ class Daemon(LiveObject):
         # 每一组发到第几号，顶层的钥匙是 None。只增不减：回收的号不再发，发了号而那次事务没有提交也不收回，所以号唯一、
         # 不保证连续。父 kernel 的号不再发给别人，按它记的那一份就只属于它这一生。不进状态：它是发号的账，不是谁要看的此刻。
         self._issued: dict[str | None, int] = {}
+        # 守护者开始退出了。不写成守卫：守卫的答案随提交发布，而 refresh_code 试开时占着这个对象的锁，要一两秒，退出不等它。
+        self._leaving = False
+
+    def _refuse_from_now_on(self) -> None:
+        """守护者开始退出：此后的申请都拒绝，申请到的也不会有人拉起。"""
+
+        self._leaving = True
 
     def create(
         self,
@@ -138,8 +154,12 @@ class Daemon(LiveObject):
         :returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。
         :raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。
         :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
+        :raises KeeperLeavingError: 守护者正在退出。
         """
 
+        if self._leaving:
+            logs.event(_log, "kernel.create_refused", parent=parent, cwd=cwd, reason="leaving")
+            raise KeeperLeavingError("守护者正在退出，不再开新的 kernel")
         directory = Path(cwd or os.getcwd()).expanduser().resolve()
         # 工作目录改不了，等进程起不来再说，这台就废了；所以同样在发号之前判。
         if not directory.is_dir():

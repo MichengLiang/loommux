@@ -13,13 +13,18 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
+import threading
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 import psutil
 
 # 成员读不到时的几种情形：已经退出、成了僵尸、或不是这个用户的。
 _UNREADABLE = (psutil.NoSuchProcess, psutil.AccessDenied)
+
+# 一次只让一个线程扫全机的进程：每读一个文件都要放开、再抢一次 GIL，几个线程一起扫就互相等。八台一起收时，问一次从 3 毫秒慢到约半秒（实测），
+# 等 kernel 走的时候就点不上几次名。
+_SCANNING = threading.Lock()
 
 
 class ProcessTree:
@@ -40,10 +45,14 @@ class ProcessTree:
         # 这里照样记住它们，累计才是单调的，看板两轮之差不会是负数。
         self._seen: dict[tuple[int, float], float] = {}
         self._left = 0.0
-        # 点名时认出的成员：kernel 走了以后，它们各自还是一棵子树的根。
-        self._mustered: list[psutil.Process] = []
+        # 点名时认出的成员，点过第一次以后每问一次都跟着添；还没点过名为 None。kernel 走了以后，它们各自还是一棵子树的根。
+        self._roll: dict[int, psutil.Process] | None = None
 
     def _members(self) -> list[psutil.Process]:
+        with _SCANNING:
+            return self._scan()
+
+    def _scan(self) -> list[psutil.Process]:
         found: dict[int, psutil.Process] = {}
         with contextlib.suppress(*_UNREADABLE):
             root = psutil.Process(self._root)
@@ -60,33 +69,39 @@ class ProcessTree:
             with contextlib.suppress(OSError, *_UNREADABLE):
                 if os.getpgid(process.pid) == self._root and process.create_time() >= self._started:
                     found[process.pid] = process
-        # is_running 核对创建时刻：号换了主人的不算。
-        found |= {process.pid: process for process in self._mustered if process.pid not in found and process.is_running()}
-        if self._mustered:
+        if self._roll is not None:
+            # is_running 核对创建时刻：号换了主人的不算。
+            found |= {pid: process for pid, process in self._roll.items() if pid not in found and process.is_running()}
             _add_descendants(found, everyone)
         found.pop(os.getpid(), None)
+        if self._roll is not None:
+            self._roll = found
         return list(found.values())
 
     def muster(self) -> None:
-        """记下此刻的全部成员。kernel 一走，用新会话起的后代就过继给了别人，从它往下找不到；记下的连同它们之后派生的，仍算这一生的。"""
+        """记下此刻的全部成员，并从此累加。kernel 一走，用新会话起的后代就过继给了别人，从它往下找不到；记下的连同它们之后派生的，仍算这一生的。"""
 
-        self._mustered = self._members()
+        if self._roll is None:
+            self._roll = {}
+        self._members()
 
-    def ask(self) -> None:
-        """成员逐个收到 SIGTERM；已经不在的不管。"""
+    def ask(self, spared: Collection[int]) -> None:
+        """成员逐个收到 SIGTERM，``spared`` 里的除外；已经不在的、发不动的不管。"""
 
         for process in self._members():
-            # psutil 发信号之前核对进程号没有换主人。
-            with contextlib.suppress(*_UNREADABLE):
-                process.terminate()
+            if process.pid not in spared:
+                # psutil 发信号之前核对进程号没有换主人。
+                with contextlib.suppress(*_UNREADABLE):
+                    process.terminate()
 
-    def remaining(self) -> int:
-        """还活着的成员有几个。kernel 的僵尸一直是成员（它占着组号，这一生结束时才收尸），不算。"""
+    def remaining(self, spared: Collection[int]) -> int:
+        """除 ``spared`` 以外还活着的成员有几个。kernel 的僵尸一直是成员（它占着组号，这一生结束时才收尸），不算。"""
 
         alive = 0
         for process in self._members():
-            with contextlib.suppress(*_UNREADABLE):
-                alive += process.status() != psutil.STATUS_ZOMBIE
+            if process.pid not in spared:
+                with contextlib.suppress(*_UNREADABLE):
+                    alive += process.status() != psutil.STATUS_ZOMBIE
         return alive
 
     def reap(self) -> None:

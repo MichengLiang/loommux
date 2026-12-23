@@ -38,7 +38,7 @@ export interface DaemonHandle extends ObjectHandle<DaemonState> {
   set_recycle_when(values: { group: "declared" | "undeclared"; condition?: Filter | null }): Promise<void>;
 }
 export const DaemonContract: HandleContract<DaemonHandle> = {
-  "contract": "30f1f907f6b95bf3e7cf4e098b7c3759b9df530726b2f652d1cb01816340b705"
+  "contract": "4e15164e3c4e95c593d4e282fbf87a4c0697a19226fdcaa936b0c427b858ccba"
 };
 export interface BoardState {
   kernels: { [key: string]: Row };

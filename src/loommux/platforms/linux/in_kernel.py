@@ -17,6 +17,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from loommux.platforms import WARDEN_FILE
+
 if TYPE_CHECKING:
     from asyncio import AbstractEventLoop
 
@@ -88,23 +90,29 @@ def watch_keeper(parent: int) -> int | None:
     return watched
 
 
-def start_warden(script: str, watched: int, *arguments: str) -> None:
-    """在新会话里以 ``python -I -S`` 运行守夜人的脚本，参数是守护者的 pidfd 与 ``arguments``；pidfd 经 ``pass_fds`` 交过去，这一份随即关掉。
+def start_warden(script: str, watched: int, life: str, home: str) -> None:
+    """在新会话里以 ``python -I -S`` 运行守夜人的脚本，参数是守护者的 pidfd、它守的是哪一生（``life``）与这一生的目录 ``home``，再留下它的号。
 
-    守夜人不能是 kernel 里的线程：kernel 自己先死时，线程随它没了，它派生的进程没人收。新会话：中断与对进程组发的信号都打不到它；
-    subprocess 默认关掉其余的描述符。
+    pidfd 经 ``pass_fds`` 交过去，这一份随即关掉；subprocess 默认关掉其余的描述符。守夜人不能是 kernel 里的线程：kernel 自己先死时，线程随它
+    没了，它派生的进程没人收。新会话：中断与对进程组发的信号都打不到它。
     """
 
     try:
-        _KEPT.append(
-            subprocess.Popen(
-                [sys.executable, "-I", "-S", script, str(watched), *arguments],
-                pass_fds=(watched,),
-                start_new_session=True,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+        warden = subprocess.Popen(
+            [sys.executable, "-I", "-S", script, str(watched), life, home],
+            pass_fds=(watched,),
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
     finally:
         os.close(watched)
+    _KEPT.append(warden)
+    note_warden(home, warden.pid)
+
+
+def note_warden(home: str, pid: int) -> None:
+    """把守夜人的进程号写进这一生的目录：守护者道别时照它放过守夜人（:ref:`收掉以前先道别`）。"""
+
+    Path(home, WARDEN_FILE).write_text(str(pid))

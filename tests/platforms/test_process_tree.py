@@ -104,9 +104,13 @@ def test_the_roll_called_before_the_kernel_leaves_still_finds_what_it_left_behin
         # 只等它退出、不收尸，与守护者一样：后代过继走了，从它往下再也找不到它们。
         kernel.kill()
         os.waitid(os.P_PID, kernel.pid, os.WEXITED | os.WNOWAIT)
-        assert boundary.remaining() == len(marks)
-        boundary.ask()
-        procfs.block_until(lambda: boundary.remaining() == 0)
+        assert boundary.remaining(set()) == len(marks)
+        spared = procfs.marked(marks)[marks[0]]
+        boundary.ask({spared})
+        procfs.block_until(lambda: boundary.remaining(set()) == 1)
+        assert set(procfs.marked(marks)) == {marks[0]} and boundary.remaining({spared}) == 0
+        boundary.ask(set())
+        procfs.block_until(lambda: boundary.remaining(set()) == 0)
         assert not procfs.marked(marks)
     finally:
         _leave_nothing(marks, kernel)
@@ -123,7 +127,7 @@ def test_what_was_on_the_roll_keeps_its_own_descendants() -> None:
     assert kernel.stdin is not None
     try:
         boundary = process_tree.boundary_of(kernel.pid)
-        procfs.block_until(lambda: boundary.remaining() == 2)
+        procfs.block_until(lambda: boundary.remaining(set()) == 2)
         boundary.muster()
         kernel.kill()
         os.waitid(os.P_PID, kernel.pid, os.WEXITED | os.WNOWAIT)

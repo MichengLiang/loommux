@@ -389,6 +389,9 @@ kernel 的命名空间里有 ``watches``：
                if not job.done:
                    job.cancel()
 
+   收场就写在 ``finally`` 里：取消它、重启、回收与守护者退出时都跑得到。里面还要 ``await`` 的放进 ``anyio.CancelScope(shield=True)``，
+   重启与回收至多等 3 秒。
+
    .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, background: bool = False, done_within: float | None = None, service: bool = False, **unknown: object) -> Watch
 
       登记并启动一个监视，立即返回。在主壳的格子里调用。

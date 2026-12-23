@@ -2,7 +2,7 @@
 
 守护者的每一样各住一个文件：daemon 对象（``daemon_object.py``）、kernel 对象（``kernel.py``）、每个 kernel 的监督
 （``supervision.py``）、kernel 用的那一份代码（``code.py``）、看板与它的读数（``board.py``、``readings.py``）、自动回收（``recycling.py``）、在场簿（``presence.py``）。
-这里只把它们接起来，并定下收尾的先后：宿主交进来的服务（MCP 门）先结束，再收 kernel。
+这里只把它们接起来，并定下收尾的先后：宿主交进来的服务（MCP 门）先结束，不再受理申请，再收 kernel。
 
 守护者是 Hypermorph 的宿主持有的应用：IPython 里交给 ``Workbench.enter``，进程里交给 ``RuntimeServer`` 的
 ``application``（``__main__``）。它按号拉起与收掉 kernel，每个 kernel 是 Runtime 里的一个对象；没有任何东西落盘，
@@ -11,7 +11,7 @@
 模块不叫 ``daemon``：Python 导入子模块时把它设成父包的同名属性，公开的应用 ``loommux.daemon`` 会被换成模块
 （:ref:`守护者是一个宿主持有的应用`）。
 
-见 :ref:`MCP 那扇门：管自己的 kernel，会话记得默认`、:ref:`判据只取决于被测的树`、:ref:`监督看已经提交的状态`。
+见 :ref:`MCP 那扇门：管自己的 kernel，会话记得默认`、:ref:`判据只取决于被测的树`、:ref:`监督看已经提交的状态`、:ref:`收掉以前先道别`。
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from loommux.keeper.process import Provisions, try_out
 from loommux.keeper.readings import BOARD_SECONDS, Lives, rounds
 from loommux.keeper.recycling import recycle_idle
 from loommux.keeper.selection import Filter, Group
-from loommux.keeper.supervision import spot
+from loommux.keeper.supervision import let_everyone_leave, spot
 from loommux.platforms.keeper import enclosure
 
 _log = logging.getLogger(__name__)
@@ -66,7 +66,9 @@ async def daemon(
     board_seconds: float = BOARD_SECONDS,
     boundary: str | None = None,
 ) -> AsyncIterator[Daemon]:
-    """守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
+    """守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时回收它拉起的全部 kernel，等它们收完尾，不听劝的至多约 4 秒。
+
+    退出途中被取消，就是催它快走：不再等，直接收掉。
 
     :param runtime: 宿主的 Runtime。
     :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
@@ -138,7 +140,12 @@ async def daemon(
             finally:
                 closing = len(lives)
                 logs.event(_log, "daemon.stopping")
-                tasks.cancel_scope.cancel()
+                keeper._refuse_from_now_on()
+                try:
+                    # 第二次停下的请求，宿主照它取消这里：还在道别的监督随下一句取消，各自直接收掉手上那一生。
+                    await let_everyone_leave(runtime, objects)
+                finally:
+                    tasks.cancel_scope.cancel()
         # 对象组与任务组都退出了：每一台 kernel 的监督已经停下它的进程。
         logs.event(_log, "daemon.stopped", kernels=closing)
 

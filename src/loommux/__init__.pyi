@@ -11,6 +11,7 @@ from . import serving as serving
 from .contract.config import init as init
 from .contract.refusals import AwayUndeclaredError as AwayUndeclaredError
 from .contract.refusals import BrokenCodeError as BrokenCodeError
+from .contract.refusals import KeeperLeavingError as KeeperLeavingError
 from .contract.refusals import KeeperOutdatedError as KeeperOutdatedError
 from .contract.refusals import LetterTooLongError as LetterTooLongError
 from .contract.refusals import NoDirectoryError as NoDirectoryError

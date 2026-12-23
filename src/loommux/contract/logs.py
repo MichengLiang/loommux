@@ -101,7 +101,8 @@ CATALOG: dict[str, Event] = {
             INFO,
             "申请被拒",
             ("parent", "cwd", "reason", "door"),
-            {"reason": ("no_parent", "no_directory")},
+            # leaving：守护者正在退出，不再受理。
+            {"reason": ("no_parent", "no_directory", "leaving")},
         ),
         # 每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生；按下重启的那一刻另记 kernel.restarted，它带着门。
         Event("kernel.launched", INFO, "拉起", ("kernel", "launch", "pid", "python", "ipython", "seconds")),
@@ -116,7 +117,8 @@ CATALOG: dict[str, Event] = {
         # 信的正文不记，同格子的源码；sender 是寄信那条连接的署名：一台 kernel 的号，或一个人的名字。
         Event("letter.posted", INFO, "寄信", ("kernel", "sender", "door")),
         Event("kernel.recycled", INFO, "回收", ("kernel", "door")),
-        # 重启、回收、守护者退出各一条，在进程都收掉以后。left：请它退出以后，kernel 自己走了没有，本来就不在的为空；killed：强收时里面还剩几个。
+        # 重启、回收、守护者退出各一条，在进程都收掉以后；launch 是收掉的那一生。left：请它退出以后，kernel 自己走了没有，没有请过的为空（本来就不在、
+        # 还没就绪、有人催守护者快走）；killed：强收时里面还剩几个，不算守夜人，数不出时为空。
         Event("kernel.ended", INFO, "收完这一生", ("kernel", "launch", "left", "killed", "seconds")),
         # code 是 daemon 对象上的那一句：版本、提交与换上的时刻。与正用着的一字不差、没有换的不记。
         Event("code.refreshed", INFO, "此后的 kernel 换用盘上此刻的代码", ("code", "door")),
@@ -127,7 +129,7 @@ CATALOG: dict[str, Event] = {
         # operated_since：回收器看到以后有人用过它；recycling：已经在回收；gone：已经不在。
         Event("recycle.skipped", INFO, "自动回收没收", ("kernel", "reason"), {"reason": ("operated_since", "recycling", "gone")}),
         # 为什么收在前（recycle.auto、recycle.parent_gone），收了什么在后（kernel.recycled，门是 auto）。
-        Event("recycle.parent_gone", INFO, "父 kernel 不在了，子 kernel 跟着回收", ("kernel", "parent")),
+        Event("recycle.parent_gone", INFO, "父 kernel 在回收或不在了，子 kernel 跟着回收", ("kernel", "parent")),
         Event("presence.held", INFO, "按住在场", ("kernel", "door")),
         Event("presence.released", INFO, "松开在场", ("kernel", "door")),
         Event("notice.over_budget", INFO, "环境的话超了上界", ("kernel", "speaker", "over")),

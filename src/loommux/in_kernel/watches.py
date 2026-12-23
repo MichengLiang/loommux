@@ -199,6 +199,9 @@ class Watches:
             finally:
                 if not job.done:
                     job.cancel()
+
+    收场就写在 ``finally`` 里：取消它、重启、回收与守护者退出时都跑得到。里面还要 ``await`` 的放进 ``anyio.CancelScope(shield=True)``，
+    重启与回收至多等 3 秒。
     """
 
     def __init__(self, shell: ZMQInteractiveShell) -> None:
@@ -271,6 +274,22 @@ class Watches:
             self._root.add_done_callback(_root_ended)
         self._send.send_nowait(watch)
         return watch
+
+    async def wind_down(self) -> None:
+        """这一生要结束了：取消还在跑的监视，等它们的 ``finally`` 跑完（:ref:`收掉以前先道别`）。没有登记过时当场返回。
+
+        在别的线程的事件循环上等（ipykernel 的控制线程）；监视在主壳的循环上，取消与等它们都送到那里做。吞掉取消的等不完，期限由守护者管。
+        """
+
+        root = self._root
+        if root is None or root.done():
+            return
+
+        async def ended() -> None:
+            root.cancel()
+            await asyncio.wait([root])
+
+        await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(ended(), root.get_loop()))
 
     async def _serve(self) -> None:
         async with anyio.create_task_group() as tasks, self._receive:
@@ -362,8 +381,19 @@ def _root_ended(root: asyncio.Task[None]) -> None:
         logs.event(_log, "crash", where=f"任务 {root.get_name()}", error=root.exception())
 
 
+# 这台 kernel 的登记处。收场时从这里取（in_kernel/lifeline.py），不从命名空间取：``watches`` 这个名字使用者可能另用了。
+_registry: Watches | None = None
+
+
+def registry() -> Watches | None:
+    """这台 kernel 的登记处；这个扩展没有加载成时为 None。"""
+
+    return _registry
+
+
 def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
-    watches = Watches(shell)
+    global _registry
+    watches = _registry = Watches(shell)
     shell.events.register("pre_run_cell", watches._cell_starts)
     shell.events.register("post_run_cell", watches._cell_ends)
     shell.push({"watches": watches})

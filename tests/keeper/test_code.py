@@ -196,6 +196,8 @@ async def test_refreshing_gives_the_new_kernel_side_to_new_and_restarted_kernels
         told = await ran(running, "import importlib.util as u\nprint('added' in globals(), u.find_spec('loommux.in_kernel.hush'))")
         assert told.output == "False None\n"
         assert [fields for event, fields in written(caplog) if event == "code.refreshed"] == [{"code": said}]
+    # 试开的那一生不是谁的 kernel，收掉它不记：每一条都说得出是哪台。
+    assert sorted(fields.get("kernel", "没有号") for event, fields in written(caplog) if event == "kernel.ended") == ["1", "2", "2", "3"]
 
 
 async def test_refreshing_with_nothing_changed_does_nothing(daemon: DaemonFactory, source: Path, monkeypatch: pytest.MonkeyPatch) -> None:

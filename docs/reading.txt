@@ -143,7 +143,8 @@ kernel 在做什么，一行，写在它的 ``description`` 上，不参与寻�
 #### 重启、回收与关掉守护者
 
 ``await build.restart()`` 重启：变量与监视随旧进程消失，这一生派生的进程一起收掉，这一生的历史随之删掉。``await build.recycle()``
-回收：进程停下，对象离开目录，等它的人以 ``ended`` 醒来。``await bench.aclose()`` 关掉守护者，收掉它拉起的全部 kernel。
+回收：进程停下，对象离开目录，等它的人以 ``ended`` 醒来。``await bench.aclose()`` 关掉守护者，收掉它拉起的全部 kernel。三样都让里面的先收尾：监视的
+``finally``、``atexit`` 跑得到，没写完的文件写完；平时不到一秒，不听劝的至多约 4 秒，照旧一个不剩。
 守护者来不及收尾就消失时（被强杀，或宿主不经 ``aclose`` 退出），每一生自己收掉自己。
 
 守护者跑着时改了 loommux 的源码、或升级了它，此后拉起的 kernel 仍用守护者启动时的那一份。只在 kernel 里跑的那一半（``in_kernel/``）变了，不必重启守护者，说一声：
@@ -923,7 +924,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       Python 里的协程登记成监视，停它是 ``watches["名字"].cancel()``，前台正忙时在看一眼里写。
 
-      这一生起的一切，``Popen`` 起的服务、shellwork 的作业、留下的孤儿进程，都在这一生里：``restart``、``recycle`` 时一起收掉。
+      这一生起的一切，``Popen`` 起的服务、shellwork 的作业、留下的孤儿进程，都在这一生里：``restart``、``recycle`` 时先请它们停下，余下的一起收掉。
+      只有自己请 systemd 搬走的（例如新版 Chrome）不在，要起它的一方收。
 
       看一眼在子壳里跑，中断打不断它；卡住的一眼只能 ``restart``。
 
@@ -932,8 +934,8 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       重启 kernel。
 
       想要一台干净的，就重启：命名空间乱了，改过源码而手上还是旧的，看一眼卡住了，进程退出了。换掉的只是进程，号、描述、起始目录
-      与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。旧的一生先收尾再走：``atexit`` 跑到，没 ``close`` 的文件写完，
-      起的进程先收到 SIGTERM；不听劝的，至多多等 4 秒。
+      与子 kernel 都留着。变量、``Out``、监视与作业会没有，重建不了的先写进文件。旧的一生先收尾再走：正在跑的那一格被中断，还在跑的监视被取消、
+      ``finally`` 跑完，``atexit`` 跑到，没 ``close`` 的文件写完，留在后台的进程先收到 SIGTERM；不听劝的，至多多等 4 秒。
 
       还没跑完的格子、一眼与监视当场记为丢了，等它们的人随即醒来。之后接着 ``wait``，等到新一生启动好，醒来就能交格子。
 
@@ -941,7 +943,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       回收 kernel。
 
-      停下进程，这个对象随之结束；它组里的子 kernel 一起回收。走以前先收尾，同 ``restart``。
+      停下进程，这个对象随之结束；它组里的子 kernel 一起回收。走以前先收尾，同 ``restart``；还没启动好的不等它，直接收。
 
       :param seen: 调用的一方看到的最后操作。给了它而这个 kernel 在那以后又被操作过时，不回收：页面上的回收
           与自动回收看到的是片刻之前的样子，这期间有人用过它，就不该收。不给就是无条件回收。
@@ -974,7 +976,9 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 .. py:function:: loommux.keeper.application.daemon(runtime: Runtime, request_stop: Callable[[], None], *, startup: Sequence[str | PathLike[str]] = (), recycle_when: Mapping[Group, Filter] | None = None, url: str | None = None, mcp: Serving | None = None, board_seconds: float = BOARD_SECONDS, boundary: str | None = None) -> AsyncIterator[Daemon]
    :async:
 
-   守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时收掉它拉起的全部 kernel。
+   守护者：在宿主的 Runtime 里打开 daemon 对象并交出它；退出时回收它拉起的全部 kernel，等它们收完尾，不听劝的至多约 4 秒。
+
+   退出途中被取消，就是催它快走：不再等，直接收掉。
 
    :param runtime: 宿主的 Runtime。
    :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
@@ -1011,6 +1015,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :returns: 发给它的号；寻址、``--kernel``、``Kernels.get`` 都写它。
       :raises NoParentError: ``parent`` 写的不是号（拒收的话说出号怎样写），没有这个号的 kernel，或它正在回收。
       :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
+      :raises KeeperLeavingError: 守护者正在退出。
 
    .. py:method:: refresh_code() -> str
       :async:
@@ -1047,6 +1052,12 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    Bases: ``ValueError``
 
    申请时写的工作目录不存在，或不是目录。
+
+.. py:exception:: loommux.contract.refusals.KeeperLeavingError
+
+   Bases: ``ValueError``
+
+   申请时守护者正在退出：申请到的 kernel 不会有人拉起。等新的守护者起来再申请。
 
 .. py:exception:: loommux.contract.refusals.KeeperOutdatedError
 
@@ -1164,6 +1175,9 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
                if not job.done:
                    job.cancel()
 
+   收场就写在 ``finally`` 里：取消它、重启、回收与守护者退出时都跑得到。里面还要 ``await`` 的放进 ``anyio.CancelScope(shield=True)``，
+   重启与回收至多等 3 秒。
+
    .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, background: bool = False, done_within: float | None = None, service: bool = False, **unknown: object) -> Watch
 
       登记并启动一个监视，立即返回。在主壳的格子里调用。
@@ -1266,6 +1280,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
           kernel 被回收时它随之回收。不给就是顶层的，不随这个 kernel 回收。
       :raises NoParentError: 没有这个号的 kernel，或它正在回收。
       :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
+      :raises KeeperLeavingError: 守护者正在退出。
       :raises RuntimeError: 守护者没有交出地址。
 
 .. py:function:: loommux.in_kernel.sideband.notify(text: str) -> None

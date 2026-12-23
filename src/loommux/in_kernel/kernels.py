@@ -19,7 +19,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, cast
 
 from loommux.contract.names import DAEMON_ID, KERNEL_VARIABLE, URL_VARIABLE
-from loommux.contract.refusals import LetterTooLongError, NoDirectoryError, NoParentError
+from loommux.contract.refusals import KeeperLeavingError, LetterTooLongError, NoDirectoryError, NoParentError
 
 if TYPE_CHECKING:
     from hypermorph import ObjectHandle
@@ -93,6 +93,7 @@ class Kernels:
             kernel 被回收时它随之回收。不给就是顶层的，不随这个 kernel 回收。
         :raises NoParentError: 没有这个号的 kernel，或它正在回收。
         :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
+        :raises KeeperLeavingError: 守护者正在退出。
         :raises RuntimeError: 守护者没有交出地址。
         """
 
@@ -100,7 +101,7 @@ class Kernels:
 
         directory = str(await (await anyio.Path(os.getcwd() if cwd is None else cwd).expanduser()).resolve())
         daemon = await self.get(DAEMON_ID)
-        with _restoring(NoParentError, NoDirectoryError):
+        with _restoring(NoParentError, NoDirectoryError, KeeperLeavingError):
             identity = cast("str", await daemon.create(description, cwd=directory, parent=parent))
         return await self.get(identity)
 

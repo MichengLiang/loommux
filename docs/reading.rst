@@ -84,6 +84,9 @@
 .. autoexception:: loommux.contract.refusals.NoDirectoryError
    :show-inheritance:
 
+.. autoexception:: loommux.contract.refusals.KeeperLeavingError
+   :show-inheritance:
+
 .. autoexception:: loommux.contract.refusals.KeeperOutdatedError
    :show-inheritance:
 

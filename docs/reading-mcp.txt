@@ -468,6 +468,9 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
                if not job.done:
                    job.cancel()
 
+   收场就写在 ``finally`` 里：取消它、重启、回收与守护者退出时都跑得到。里面还要 ``await`` 的放进 ``anyio.CancelScope(shield=True)``，
+   重启与回收至多等 3 秒。
+
    .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, background: bool = False, done_within: float | None = None, service: bool = False, **unknown: object) -> Watch
 
       登记并启动一个监视，立即返回。在主壳的格子里调用。
@@ -554,4 +557,5 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
           kernel 被回收时它随之回收。不给就是顶层的，不随这个 kernel 回收。
       :raises NoParentError: 没有这个号的 kernel，或它正在回收。
       :raises NoDirectoryError: ``cwd`` 不存在，或不是目录。
+      :raises KeeperLeavingError: 守护者正在退出。
       :raises RuntimeError: 守护者没有交出地址。

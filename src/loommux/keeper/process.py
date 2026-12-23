@@ -30,6 +30,7 @@ from loommux.contract.names import BOUNDARY_VARIABLE, KERNEL_VARIABLE, LOG_FD_VA
 from loommux.contract.refusals import BrokenCodeError
 from loommux.contract.sideband import EXPECTATION_KEY, Expectation
 from loommux.keeper.code import Code
+from loommux.platforms import WARDEN_FILE
 from loommux.platforms.keeper import Boundary, Enclosure, enclosures, native
 
 _log = logging.getLogger(__name__)
@@ -45,6 +46,9 @@ LEAVE_SECONDS = 3
 
 # kernel 走了以后，等余下的多久：没有主人替它们收的那几个。
 FOLLOW_SECONDS = 1
+
+# 等 kernel 走的时候隔多久再点一次名（:ref:`这一生的边界`）。
+MUSTER_SECONDS = 0.1
 
 # 试开一台新代码的上界：这期间 daemon 对象的锁占着，别人申请不了 kernel。不执行开机文件，平时半秒。
 TRIAL_SECONDS = 10
@@ -114,6 +118,10 @@ class KernelProcess:
         self._manager = AsyncKernelManager(connection_file=str(sockets / "kernel.json"), **native.transport(sockets))
         self._client: AsyncKernelClient | None = None
         self._boundary: Boundary | None = None
+        # 这一生的边界收过了：收到一半被取消以后再收一次时，不再道别、也不再记一条。
+        self._reaped = False
+        # 这一生的守夜人的进程号，道别时放过它；守夜人没起来时是空的。
+        self._warden: frozenset[int] = frozenset()
         self._subshell: str | None = None
         self._versions: tuple[str, str] | None = None
 
@@ -235,17 +243,6 @@ class KernelProcess:
         self.client.shell_channel.send(message)
         return message["header"]["msg_id"]
 
-    async def restart(self) -> None:
-        """收掉旧的一生，杀掉旧进程，用同一份连接信息起一个新的，另建客户端；开机文件再执行一遍。
-
-        不用 ``restart_kernel``：它在一次调用里杀旧起新，中间没有空档，启动参数又不变，新一生会打开旧一生的历史库
-        接着写。这里是它的两半（``shutdown_kernel(restart=True)`` 留着连接信息，再 ``start_kernel``），中间收掉旧的一生。
-        """
-        await self._take_down(restart=True)
-        await self._manager.shutdown_kernel(now=True, restart=True)
-        self._end_life()
-        await self.start()
-
     async def _ready(self) -> None:
         """等 kernel 就绪，记下这一生的边界与子壳。没等到，而原因是边界开不起来时，换成开边界的那个工具自己的话。
 
@@ -261,6 +258,7 @@ class KernelProcess:
                 raise RuntimeError(reason) from error
             raise
         self._boundary = self._enclosure.boundary_of(self.pid)
+        self._warden = _warden_in(self._sockets)
         self._subshell = await self._open_subshell()
         self._versions = await self._kernel_info()
 
@@ -291,62 +289,82 @@ class KernelProcess:
             raise RuntimeError(f"kernel 没答 kernel_info：{reply['content']}")
         return reply["content"]["language_info"]["version"], reply["content"]["implementation_version"]
 
-    async def stop(self) -> None:
+    async def stop(self, *, farewell: bool = True, restart: bool = False) -> None:
         """先道别，再收掉这一生派生的全部进程，停下进程，删掉它的连接文件、套接字与历史库。重复调用无事。
 
         先收边界，再请 jupyter_client 收它拉起的那一个进程：它先杀 kernel 的话，kernel 的后代在这之间换了父进程，有的平台就
         认不出它们（:ref:`这一生的边界`）。
+
+        重启是 ``stop(restart=True)`` 再 :meth:`start`：连接信息留着，下一生接着用。不用 jupyter_client 的 ``restart_kernel``：它在一次调用里
+        杀旧起新，中间没有空档，启动参数又不变，新一生会打开旧一生的历史库接着写。
+
+        ``farewell`` 为假时不道别，直接收。道别途中被取消，是有人催它快走：边界在取消交出去以前收掉，之后再调一次，做完余下的。
         """
         # 拉起到一半就收（开机文件超时、拉起被取消）时还没记下这一生：进程还在的话，等它的边界立起来，一起收。
         if self._boundary is None and self._manager.has_kernel:
             self._boundary = await _settled(self.pid, self._enclosure)
-        await self._take_down(restart=False)
+        await self._take_down(farewell=farewell, restart=restart)
         if self._manager.has_kernel:
-            await self._manager.shutdown_kernel(now=True)
+            await self._manager.shutdown_kernel(now=True, restart=restart)
         self._end_life()
 
-    async def _take_down(self, *, restart: bool) -> None:
-        """收掉这一生：就绪过的先道别，然后边界里还在的全部收到 SIGKILL。还没记下边界时什么都不做。
+    async def _take_down(self, *, farewell: bool, restart: bool) -> None:
+        """收掉这一生：就绪过的先道别，然后边界里还在的全部收到 SIGKILL。还没记下边界、已经收过时什么都不做。
 
         道别是礼数，一个不剩是承诺：道别里出了错、中途被取消，边界都照收。
         """
         boundary = self._boundary
-        if boundary is None:
+        if boundary is None or self._reaped:
             return
         started = time.monotonic()
-        left = killed = None
+        # 子壳是就绪的最后几步里开的：没有它，就是拉起到一半，里面还没有谁有东西要收。
+        farewell = farewell and self._subshell is not None
+        asked = farewell and not native.gone(self.pid)
         try:
-            # 子壳是就绪的最后几步里开的：没有它，就是拉起到一半，里面还没有谁有东西要收。
-            if self._subshell is not None:
-                left = await self._farewell(boundary, restart=restart)
-            killed = boundary.remaining()
+            if asked:
+                await self._ask_kernel(boundary, restart=restart)
+            if farewell:
+                await self._ask_the_rest(boundary)
         except Exception as error:  # noqa: BLE001 - 收边界不能因为道别出错而不做；回溯写进日志
             logs.event(_log, "crash", where="跟这一生道别", error=error)
         finally:
-            boundary.reap()
-        logs.event(_log, "kernel.ended", left=left, killed=killed, seconds=round(time.monotonic() - started, 3))
+            left = native.gone(self.pid) if asked else None
+            # 屏蔽：取消说的是“别客气了”，不是“别收了”。
+            with anyio.CancelScope(shield=True):
+                killed = await anyio.to_thread.run_sync(_reap, boundary, self._warden)
+                self._reaped = True
+                # 试开的那一生不是谁的 kernel，不记。
+                if self._errors is None:
+                    logs.event(_log, "kernel.ended", left=left, killed=killed, seconds=round(time.monotonic() - started, 3))
 
-    async def _farewell(self, boundary: Boundary, *, restart: bool) -> bool | None:
-        """请 kernel 退出，它走了再请余下的停下，各等一段有上界的时间；交回 kernel 自己走了没有，本来就不在的为 None。
+    async def _ask_kernel(self, boundary: Boundary, *, restart: bool) -> None:
+        """请 kernel 自己退出，等它走，至多 ``LEAVE_SECONDS``。
 
-        次序不能换，也不能一起说：里面的东西按谁起了谁一环一环地收，这个次序只有 kernel 知道；它收到 SIGTERM 会当场就死，``atexit`` 与没落盘的字
-        都没了（:ref:`收掉以前先道别`）。
+        先对它说，再对余下的说，也不能一起说：里面的东西按谁起了谁一环一环地收，这个次序只有 kernel 知道；它收到 SIGTERM 会当场就死，``atexit`` 与
+        没落盘的字都没了（:ref:`收掉以前先道别`）。
         """
-        left = None
-        if not native.gone(self.pid):
-            boundary.muster()
-            # 前台那一格占着主线程时，请它退出的那一句要等它跑完；空闲的 kernel 不理会中断，所以不问忙不忙。
-            native.interrupt(self.pid)
-            self.client.control_channel.send(self.client.session.msg("shutdown_request", {"restart": restart}))
-            with anyio.move_on_after(LEAVE_SECONDS) as patience:
+        await anyio.to_thread.run_sync(boundary.muster)
+        # 前台那一格占着主线程时，请它退出的那一句要等它跑完；空闲的 kernel 不理会中断，所以不问忙不忙。
+        native.interrupt(self.pid)
+        self.client.control_channel.send(self.client.session.msg("shutdown_request", {"restart": restart}))
+        with anyio.move_on_after(LEAVE_SECONDS):
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(_keep_mustering, boundary)
                 await self.exited()
-            left = not patience.cancelled_caught
-        boundary.ask()
+                tasks.cancel_scope.cancel()
+
+    async def _ask_the_rest(self, boundary: Boundary) -> None:
+        """请余下的停下，等它们走，至多 ``FOLLOW_SECONDS``。
+
+        不对 kernel 说，却等它：等满了期限还没走的，多半正等着某个后代，后代一走，它还来得及跑 ``atexit``。守夜人既不请、也不等：它守到边界收掉
+        的那一刻，这中间守护者若被杀，收这一生的只有它。
+        """
+        await anyio.to_thread.run_sync(boundary.ask, {self.pid, *self._warden})
         with anyio.move_on_after(FOLLOW_SECONDS):
-            # 等的是操作系统里的外部状态，没有一处能等“整个边界空了”的事件，只能隔一会儿问一次平台。
-            while boundary.remaining():  # noqa: ASYNC110
+            # 等的是操作系统里的外部状态，没有一处能等“整个边界空了”的事件，只能隔一会儿问一次平台。kernel 另问一句：退出的进程先离开 cgroup，
+            # 过一小会儿才看得到它退出了，只看名单会在这中间把走了的记成没走。
+            while await anyio.to_thread.run_sync(boundary.remaining, self._warden) or not native.gone(self.pid):  # noqa: ASYNC110
                 await anyio.sleep(0.02)
-        return left
 
     def _end_life(self) -> None:
         """这一生结束：关掉连着它的客户端，忘掉它的边界与子壳，删掉它的历史库。进程自己退出时不调它：那一生留到重启或回收。
@@ -358,7 +376,11 @@ class KernelProcess:
             self._client.stop_channels()
             self._client = None
         self._boundary = None
+        self._reaped = False
         self._subshell = None
+        # 下一生的守夜人没起来时，不能认成这一生的那个号。
+        self._warden = frozenset()
+        (self._sockets / WARDEN_FILE).unlink(missing_ok=True)
         # 连同 SQLite 留在旁边的日志文件（-journal，或换成 WAL 时的 -wal 与 -shm）。
         for path in self._sockets.glob(f"{self._history.name}*"):
             path.unlink(missing_ok=True)
@@ -402,7 +424,8 @@ async def try_out(provisions: Provisions, sockets: Path, package: Path) -> None:
         raise BrokenCodeError(f"用盘上此刻的 in_kernel 试开一台，没有起来，没有换：{why}") from error
     finally:
         with anyio.CancelScope(shield=True):
-            await process.stop()
+            # 没有执行开机文件，也没有交过格子：里面没有谁有东西要收。
+            await process.stop(farewell=False)
         shutil.rmtree(home, ignore_errors=True)
 
 
@@ -419,6 +442,35 @@ def _relay(reading: int, identity: str) -> None:
                 logs.event(_log, "log.dropped", kernel=identity, count=dropped)
             # 照记录上的 logger 名交出去：级别在 kernel 那一侧已经筛过，这里只经过滤器与处理器。
             logging.getLogger(record.name).handle(record)
+
+
+def _warden_in(home: Path) -> frozenset[int]:
+    """这一生的守夜人的进程号，它起来时写在这一生的目录里；没起来（``lifeline.absent``）时是空的。"""
+
+    try:
+        return frozenset({int((home / WARDEN_FILE).read_text())})
+    except FileNotFoundError:
+        return frozenset()
+
+
+async def _keep_mustering(boundary: Boundary) -> None:
+    """等 kernel 走的那几秒里它还在起新的（接到中断收拾现场时、``atexit`` 里），隔一会儿再点一次名。"""
+
+    while True:
+        await anyio.sleep(MUSTER_SECONDS)
+        await anyio.to_thread.run_sync(boundary.muster)
+
+
+def _reap(boundary: Boundary, warden: frozenset[int]) -> int | None:
+    """数一数还剩几个，再收掉；交回数到的，数不出时为 None。在线程里跑。"""
+
+    try:
+        return boundary.remaining(warden)
+    except Exception as error:  # noqa: BLE001 - 收边界不能因为数不出而不做；回溯写进日志
+        logs.event(_log, "crash", where="跟这一生道别", error=error)
+        return None
+    finally:
+        boundary.reap()
 
 
 async def _settled(pid: int, enclosure: Enclosure) -> Boundary | None:

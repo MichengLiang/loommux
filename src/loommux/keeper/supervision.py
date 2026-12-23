@@ -7,7 +7,7 @@ import logging
 import math
 import tempfile
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass
 from functools import partial
@@ -17,7 +17,7 @@ from typing import Any
 import anyio
 from anyio.abc import TaskGroup
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
-from hypermorph import CommandUnavailableError, ObjectGroup, ObjectLife, ObjectNotFoundError, Runtime, SourceTask
+from hypermorph import CommandUnavailableError, ObjectDescriptor, ObjectGroup, ObjectLife, ObjectNotFoundError, Runtime, SourceTask
 
 from loommux.contract import logs
 from loommux.contract.events import Event
@@ -70,12 +70,7 @@ async def spot(
     followed: set[tuple[str, ObjectLife]] = set()
     async with aclosing(runtime.directory()) as directories:
         async for current in directories:
-            present = {
-                (item.object_id, item.life)
-                for item in current
-                if item.module == Kernel.__module__ and item.qualname == Kernel.__qualname__
-                if item.object_id is not None and item.life is not None
-            }
+            present = _kernels(current)
             for identity, life in present - tended:
                 try:
                     kernel = objects.get(identity, as_type=Kernel, life=life)
@@ -87,6 +82,48 @@ async def spot(
             tended = present
 
 
+def _kernels(items: Iterable[ObjectDescriptor]) -> set[tuple[str, ObjectLife]]:
+    """一份目录里的各台 kernel：号，与它是哪一生。"""
+
+    return {
+        (item.object_id, item.life)
+        for item in items
+        if item.module == Kernel.__module__ and item.qualname == Kernel.__qualname__
+        if item.object_id is not None and item.life is not None
+    }
+
+
+async def let_everyone_leave(runtime: Runtime, objects: ObjectGroup) -> None:
+    """守护者退出：把每一台都回收，等它们各自道别、收完、离开目录（:ref:`收掉以前先道别`）。
+
+    走的就是回收那条路，不靠取消来收：取消分不出“该收尾了”与“别收尾了”，正道别到一半的那一台会被当场掐断。所以这里被取消只有一个意思，
+    有人催守护者快走。看的是每一份目录：这一刻正在提交的申请，下一份里照样看得见。
+    """
+
+    asked: set[tuple[str, ObjectLife]] = set()
+    async with aclosing(runtime.directory()) as directories:
+        async for current in directories:
+            present = _kernels(current)
+            if not present:
+                return
+            for identity, life in present - asked:
+                # 已经在回收，或已经不在：就是已经办了。
+                with contextlib.suppress(CommandUnavailableError, ObjectNotFoundError):
+                    await runtime.submit(objects.get(identity, as_type=Kernel, life=life).recycle)
+            asked = present
+
+
+def _take_children_along(runtime: Runtime, objects: ObjectGroup, identity: str, tasks: TaskGroup) -> None:
+    """这一台开始回收，它的孩子随即开始，不等它走完：每一层都等满期限时，排着队就是几倍的时间。孩子的孩子由孩子的监督照样带走。"""
+
+    for child, life in _kernels(runtime.objects()):
+        if parent_of(child) == identity:
+            with contextlib.suppress(ObjectNotFoundError):
+                kernel = objects.get(child, as_type=Kernel, life=life)
+                if kernel.status != "stopping":
+                    tasks.start_soon(_follow_parent, runtime, kernel, child, name=f"kernel {child} follows its parent")
+
+
 def _follow_parents(
     runtime: Runtime,
     objects: ObjectGroup,
@@ -94,10 +131,13 @@ def _follow_parents(
     followed: set[tuple[str, ObjectLife]],
     tasks: TaskGroup,
 ) -> set[tuple[str, ObjectLife]]:
-    """让此刻父 kernel 已经不在的子 kernel 随之回收；交回已经交过连带回收、仍在目录里的那些。"""
+    """让此刻父 kernel 已经不在的子 kernel 随之回收；交回已经交过连带回收、仍在目录里的那些。
+
+    平时孩子在父亲开始回收时就跟着走了（``_take_children_along``），这里接住的是那一刻还没开出来的。
+    """
 
     for identity, life, kernel in _orphans(objects, present):
-        if (identity, life) not in followed:
+        if (identity, life) not in followed and kernel.status != "stopping":
             followed.add((identity, life))
             tasks.start_soon(_follow_parent, runtime, kernel, identity, name=f"kernel {identity} follows its parent")
     return followed & present
@@ -123,8 +163,11 @@ def _orphans(objects: ObjectGroup, present: set[tuple[str, ObjectLife]]) -> list
 
 
 async def _follow_parent(runtime: Runtime, kernel: Kernel, identity: str) -> None:
-    """父 kernel 不在了：这个子 kernel 随之回收，不带 ``seen``。守卫拒收（已经在回收）或它已经不在，就是已经办了。"""
+    """父 kernel 在回收或不在了：这个子 kernel 随之回收，不带 ``seen``。守卫拒收（已经在回收）或它已经不在，就是已经办了。"""
 
+    # 起这个任务的可能是父亲的监督：上下文里还是父亲的号与第几次拉起。
+    logs.KERNEL.set(identity)
+    logs.LAUNCH.set(None)
     # 为什么收在这一条，收了什么在回收命令里那一条（门是 auto）。
     logs.DOOR.set("auto")
     logs.event(_log, "recycle.parent_gone", kernel=identity, parent=parent_of(identity))
@@ -156,7 +199,7 @@ async def _tend(
     provisions: Provisions,
     sockets: Path,
 ) -> None:
-    """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收；守护者退出时停下进程。
+    """一个 kernel 的监督：串行地看它已经提交的状态，在事务外拉起、执行、重启与回收。
 
     交回以后读到的版本不早于这次交回（Hypermorph 的“提交返回以后读到的版本”），所以只记“办到第几次拉起”“发出过
     哪张票”，不另记表。格子发进主壳，一眼发进这一生的子壳（:ref:`看一眼：不走格子的一扇门`）。它在 lives 里记下此刻
@@ -173,6 +216,7 @@ async def _tend(
         async with anyio.create_task_group() as tasks, aclosing(runtime.views(identity, _plan)) as plans:
             async for plan in plans:
                 if plan.status == "stopping":
+                    _take_children_along(runtime, objects, identity, tasks)
                     await tending.retire()
                     await objects.close(identity)
                     return
@@ -182,8 +226,9 @@ async def _tend(
                     await tending.broken(error)
     finally:
         tending.forget()
+        # 平时到这里进程已经收完。没收完，就是这个任务被取消了：有人催守护者快走，或守护者自己出了错。不再道别，直接收。
         with anyio.CancelScope(shield=True):
-            await process.stop()
+            await process.stop(farewell=False)
 
 
 class _Tending:
@@ -240,14 +285,16 @@ class _Tending:
 
     async def _relaunch(self, launch: int, tasks: TaskGroup) -> None:
         self._launched = launch
-        # 在这之后起的读者与退出监听带上这一次拉起：同一台 kernel 重启以后，旧一生迟到的话与新一生的分得开。
-        logs.LAUNCH.set(launch)
         self.forget()
         if self._listening is not None:
             await self._listening.stop()
+            self._listening = None
         process = self._process
-        start = process.restart if process.started else process.start
-        self._listening = await _launch(self._runtime, self._kernel, self._identity, launch, process, tasks, start)
+        if process.started:
+            await process.stop(restart=True)
+        # 收完旧的一生才换，那一条 kernel.ended 说的是旧的。在这之后起的读者与退出监听带上这一次拉起：旧一生迟到的话与新一生的分得开。
+        logs.LAUNCH.set(launch)
+        self._listening = await _launch(self._runtime, self._kernel, self._identity, launch, process, tasks)
         if self._listening is not None and process.boundary is not None:
             self._life = self._lives[self._identity] = Life(launch, process.boundary)
             # 先记下这一生、再说就绪：看板读到“空闲”时，下一轮就有它的读数。
@@ -261,19 +308,29 @@ async def _launch(
     launch: int,
     process: KernelProcess,
     tasks: TaskGroup,
-    start: Callable[[], Awaitable[None]],
 ) -> _Listening | None:
-    """启动或重启进程，作为第 launch 次拉起；成功时开始听它（就绪由监督记下这一生以后再交）。起不来时停下残余，把原因提交给它。"""
+    """起进程，作为第 launch 次拉起；成功时开始听它（就绪由监督记下这一生以后再交）。起不来时停下残余，把原因提交给它。
+
+    等它起来的期间按了回收，就不等了：里面还没有谁有东西要收，开机文件却可能要跑很久。交回 None，看护接着看到的就是“回收中”，由它收掉。
+    """
 
     started = time.monotonic()
+    ready = False
     try:
-        await start()
-    except Exception as error:  # noqa: BLE001 - 原因交给 kernel 对象（此刻的样子），回溯只在这里，写进日志
+        async with anyio.create_task_group() as starting:
+            starting.start_soon(_give_up_when_recycled, runtime, identity, starting.cancel_scope)
+            await process.start()
+            ready = True
+            starting.cancel_scope.cancel()
+    except Exception as group:  # noqa: BLE001 - 原因交给 kernel 对象（此刻的样子），回溯只在这里，写进日志
+        error = _innermost(group)
         # 过时的一次：等它起来的期间又按了重启，对象已经在等下一次拉起，这一次的原因不会写进对象。
         logs.event(_log, "kernel.launch_failed", kernel=identity, launch=launch, stale=await _stale(runtime, identity, launch), error=error)
         with anyio.CancelScope(shield=True):
-            await process.stop()
+            await process.stop(farewell=False)
         await runtime.submit(kernel._failed, launch, f"{type(error).__name__}: {error}")
+        return None
+    if not ready:
         return None
     python, ipython = process.versions
     logs.event(
@@ -287,6 +344,13 @@ async def _launch(
         seconds=round(time.monotonic() - started, 3),
     )
     return _Listening(runtime, kernel, launch, process, tasks)
+
+
+async def _give_up_when_recycled(runtime: Runtime, identity: str, starting: anyio.CancelScope) -> None:
+    async with aclosing(runtime.views(identity, lambda state: state["status"])) as statuses:
+        async for status in statuses:
+            if status == "stopping":
+                starting.cancel()
 
 
 async def _stale(runtime: Runtime, identity: str, launch: int) -> bool:
@@ -346,14 +410,15 @@ async def _end(runtime: Runtime, kernel: Kernel, launch: int, process: KernelPro
     if process.started:
         with contextlib.suppress(ProcessLookupError):
             native.kill(process.pid)
-    await runtime.submit(kernel._died, launch, f"守护者{doing}时出错（{_innermost(error)}），结束了这一生：restart 或 recycle")
+    cause = _innermost(error)
+    await runtime.submit(kernel._died, launch, f"守护者{doing}时出错（{type(cause).__name__}: {cause}），结束了这一生：restart 或 recycle")
 
 
-def _innermost(error: BaseException) -> str:
+def _innermost(error: BaseException) -> BaseException:
     # 任务组把异常包成 ExceptionGroup；读那一页的人要的是里面那一个。
     while isinstance(error, BaseExceptionGroup) and error.exceptions:
         error = error.exceptions[0]
-    return f"{type(error).__name__}: {error}"
+    return error
 
 
 async def _drain(delivered: MemoryObjectReceiveStream[Event]) -> AsyncIterator[Event]:

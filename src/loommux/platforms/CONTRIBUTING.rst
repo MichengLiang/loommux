@@ -24,6 +24,9 @@
      - 接口与选择：:class:`loommux.platforms.keeper.Keeper`、:class:`loommux.platforms.keeper.Enclosure`、:class:`loommux.platforms.keeper.Boundary`
        与 ``native``、``enclosures``、:func:`loommux.platforms.keeper.enclosure`；kernel 一侧 :class:`loommux.platforms.in_kernel.InKernel`、
        :class:`loommux.platforms.in_kernel.Guard` 与 ``native``、``guards``。全项目只有这两处问 ``sys.platform``
+   * - ``__init__.py``
+     - 两侧共用
+     - ``WARDEN_FILE``：守夜人留号的文件，kernel 那一侧写，守护者那一侧读
    * - ``linux/``、``macos/``、``windows/``
      - 设施
      - 等进程退出、中断与杀、工作目录、通信、交日志管道、要栈、下限；kernel 里的拉起时的环境、fork 钩子、日志写端、唤醒。``linux/`` 是原文
@@ -63,10 +66,11 @@
 
 #. 新开一个包，名字就是部署的人在配置里写的那个（``boundary = "<名字>"``），也是选择处两张表的键。
 #. ``<名字>/keeper.py`` 实现 ``Enclosure`` 的四项（``enclose``、``boundary_of``、``settled``、``unstarted_reason``）与它交出的 ``Boundary``
-   （道别用的 ``muster``、``ask``、``remaining``，与 ``reap``、``usage``；kernel 先走，靠父子关系认成员的要在 ``muster`` 里先记下）。开不起来的前提写进 ``unstarted_reason``，交回那个工具的原话：``serve`` 在入口靠它拒绝，拉起没等到就绪时 kernel
+   （道别用的 ``muster``、``ask``、``remaining``，与 ``reap``、``usage``；kernel 先走，靠父子关系认成员的要在 ``muster`` 里先记下，隔一会儿还会
+   再点）。这几样调用方都放进线程；有一个成员发不动信号，不能碍着别的。开不起来的前提写进 ``unstarted_reason``，交回那个工具的原话：``serve`` 在入口靠它拒绝，拉起没等到就绪时 kernel
    对象的 ``error`` 也是它。
-#. kernel 一侧实现 ``Guard`` 的 ``guard_life``：核对这一生确实在这种边界里，核对守护者还在，拉起守夜人。守夜人是一个独立的脚本，只用标准库，
-   不导入 loommux。在各个操作系统上做法不同的那一半，分进 ``<名字>/linux/``、``<名字>/macos/``，像 ``process_tree`` 那样；Linux 上列进程读
+#. kernel 一侧实现 ``Guard`` 的 ``guard_life``：核对这一生确实在这种边界里，核对守护者还在，拉起守夜人，把它的进程号写进这一生的目录
+   （``note_warden``）：道别时守护者照它放过守夜人。守夜人是一个独立的脚本，只用标准库，不导入 loommux。在各个操作系统上做法不同的那一半，分进 ``<名字>/linux/``、``<名字>/macos/``，像 ``process_tree`` 那样；Linux 上列进程读
    ``/proc``，不调 ``ps``。
 #. 认进程、发信号不拿裸进程号或组号：进程被收尸以后，号就可能发给别人。每一处都问一句“我用这个号的那一刻，它被谁占着”，补上一招：占住不放
    （不收尸，或开一个 pidfd），带上代数（连同启动时刻一起认，开了 pidfd 再对一次），或者换一个不靠号的边界（cgroup、作业对象）。守护者一侧与守夜人
