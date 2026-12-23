@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
 ### 变了
 
 - kernel 用的 loommux 固定在守护者启动的那一刻：守护者启动时留一份自己的代码，此后拉起与重启的 kernel 都从它起，跑着时改源码、升级 loommux 都到不了
@@ -19,15 +21,19 @@
   Ctrl+C 才是催它快走：不等了，直接收掉。
 - 回收一台，它组里的子 kernel 同时开始收，不再一层等一层。
 - 还在启动的 kernel 可以当场回收，不必等它的开机文件跑完。
+- 随包的 shellwork 跟到最新提交。`cancel()` 与 `timeout` 的期限归整组：不理 SIGTERM 的后代，到点一样强制结束，要它活过任务，就让任务自己结束，或让它
+  `setsid`。没跑完就交还的那一行先说是哪个预估到了。
 
 ### 加了
 
+- 随包的 shellwork：`shellwork.run(…, service=True, ready="Local:")`，启动日志里那一行一出现就交还，不必等满写下的秒数；起好以前就退出的，当场交还结局。
 - `loommux daemon refresh-code`（`daemon` 的 `refresh_code()`）：只在 kernel 里跑的那一半代码变了时，不重启守护者就换上，此后拉起与重启的 kernel 用新的，正在跑的不动。
   守护者与 kernel 之间的约定也变了，或新的一份试开一台起不来，就拒绝，说出为什么，原来的照常用。
 
 ### 修了
 
 - 页面：状态栏的“几台在跑”把监视在跑的也数进去，与清理闲置里的“在跑”是同一个意思；原来只数前台正在执行的，训练在监视里跑着也写 0 台。
+- 随包的 shellwork：解释器退出时，碰到收不动的一组不再漏掉排在后面的；叫停以后输出还被逃出去的后代握着时，不再空转吃满一个核。
 
 ## [0.13.1] - 2026-12-22
 
@@ -340,7 +346,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/MichengLiang/loommux/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/MichengLiang/loommux/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/MichengLiang/loommux/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/MichengLiang/loommux/compare/v0.12.0...v0.12.1
