@@ -172,6 +172,8 @@ class KernelProcess:
         await self._ready()
 
     async def _spawn(self) -> None:
+        # 在这里建、不在构造时：建不出来（盘满）就是这一台没能启动，原因写在它身上；构造在监督的舱壁之外，会带倒守护者（loommux#065）。
+        self._sockets.mkdir(exist_ok=True)
         # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
         environment = {**os.environ, "PYTHONUNBUFFERED": "1", KERNEL_VARIABLE: self._identity, BOUNDARY_VARIABLE: self._provisions.boundary}
         # 守护者可能就开在另一个守护者的 kernel 里：没有地址时也去掉继承来的那一个，这一生不连到祖辈那里去。

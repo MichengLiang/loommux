@@ -11,6 +11,11 @@
 - `watches.start(…, elapsed=秒)`：跟着一件登记以前就在跑的事时，说它已经跑了几秒；页上、页面里与日志里的耗时从它开始那一刻算
   （[loommux#062](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/062-watch-and-job-elapsed.rst)）。
 
+### 修了
+
+- 一台 kernel 出错不再带倒守护者的两处：盘满时申请一台，是它没能启动，原因写在它身上；回收一台时出了错，它照样离开，别的 kernel 照常
+  （[loommux#065](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/065-one-kernel-takes-the-keeper-down.rst)）。
+
 ## [0.14.0] - 2026-12-23
 
 ### 变了

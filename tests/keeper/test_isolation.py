@@ -4,19 +4,26 @@
 设计见 :ref:`一台出错，只淹这一台`。
 """
 
+import contextlib
+import errno
+import logging
+import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import procfs
 import pytest
-from becoming import becomes
+from becoming import becomes, ended
 from jupyter_client.asynchronous.client import AsyncKernelClient
 from keepers import DaemonFactory
 from logbook import written
 
 import loommux
 from loommux.contract.sideband import Expectation
-from loommux.keeper import supervision
+from loommux.keeper import process, supervision
 from loommux.keeper.process import KernelProcess
+from loommux.platforms.keeper import native
 
 # 使用者代码能往 IOPub 发任何形状的消息：一条没有 text 的 stream，翻译器在 content["text"] 上抛 KeyError。
 MALFORMED = (
@@ -137,3 +144,59 @@ async def test_a_tending_that_breaks_ends_only_its_own_life(
         await becomes(a, loommux.is_idle)
         await _works(a)
     assert [(fields["kernel"], fields["where"]) for _, fields in written(caplog, "crash")] == [(a.descriptor.object_id, "看护它")]
+
+
+@pytest.mark.parametrize("times", [1, 2], ids=["once", "every time"])
+async def test_a_recycling_that_breaks_takes_nobody_along(
+    daemon: DaemonFactory, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch, times: int
+) -> None:
+    """收一台时出错（进程树那种边界靠 psutil 扫全机，它抛过 ``RuntimeError``，loommux#031）：兄弟照常，这一台照样离开目录，再收一遍；还是收不掉，至少不留着
+    那个 kernel（loommux#065）。"""
+
+    caplog.set_level(logging.INFO)
+    real = process._reap
+    broke: list[int] = []
+
+    def reap(*args: Any) -> int | None:
+        if len(broke) < times:
+            broke.append(1)
+            raise RuntimeError("收不掉")
+        return real(*args)
+
+    async with daemon() as hosted:
+        a, b = await hosted.kernel("a"), await hosted.kernel("b")
+        pid = (await a.snapshot()).to_dict()["pid"]
+        life = procfs.cgroup(pid)
+        monkeypatch.setattr(process, "_reap", reap)
+        await a.recycle()
+        await ended(a)
+        await procfs.until(lambda: len(broke) == times and native.gone(pid))
+        await _works(b)
+    # 一直收不掉的那一种，守夜人还守着：守护者（这个测试进程）退出时由它收，这里替它收。
+    with contextlib.suppress(OSError):
+        (life / "cgroup.kill").write_text("1")
+    crashed = [(fields["kernel"], fields["where"]) for _, fields in written(caplog, "crash")]
+    assert crashed == [("1", "回收它"), ("1", "收掉它")][:times]
+
+
+async def test_a_kernel_that_gets_no_directory_fails_to_start_and_takes_nobody_along(
+    daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """盘满的时候申请一台：没能启动的是它，原因写在它身上；腾出地方以后重启就好（loommux#065）。"""
+
+    async with daemon() as hosted:
+        b = await hosted.kernel("b")
+        real: Callable[..., None] = os.mkdir
+
+        def full(path: str, *_args: Any, **_kwargs: Any) -> None:
+            raise OSError(errno.ENOSPC, "No space left on device", path)
+
+        monkeypatch.setattr(os, "mkdir", full)
+        a = await hosted.client.get(await hosted.create("a"))
+        state = await becomes(a, lambda state: state["status"] == "failed")
+        assert "No space left on device" in state["error"]
+        await _works(b)
+        monkeypatch.setattr(os, "mkdir", real)
+        await a.restart()
+        await becomes(a, loommux.is_idle)
+        await _works(a)

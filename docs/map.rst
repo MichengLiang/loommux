@@ -220,18 +220,18 @@
    :R: ← in_kernel/test_header.py, test_heredoc.py
    :S: ``-``
 
+``history.py`` [M]
+   :F: kernel 里：把每一格的完整输出写进这一生的历史库，再交出一个只读的入口。
+   :A: READ_SECONDS, Reader, reader, load_ipython_extension
+   :R: → contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py, platforms/in_kernel.py
+   :R: ← outputs.py, test_outputs.py
+   :S: ``-``
+
 ``interrupt.py`` [T]
    :F: kernel 里：中断落在开头的钩子里也结束这一格，作为 IPython 扩展加载（``--ext loommux.in_kernel.interrupt``）。
    :A: BEFORE_BODY, load_ipython_extension
    :R: → callbacks.py
    :R: ← reply.py, test_reply.py
-   :S: ``-``
-
-``history.py`` [M]
-   :F: kernel 里：把每一格的完整输出写进这一生的历史库，再交出一个只读的入口。
-   :A: READ_SECONDS, Reader, reader, load_ipython_extension
-   :R: → contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py, platforms/in_kernel.py
-   :R: ← outputs.py
    :S: ``-``
 
 ``launch.py`` [T]
@@ -513,7 +513,7 @@
    :F: 守护者进程向操作系统要的几样：两个方向的接口，与选出本机的那几份。
    :A: Boundary, Keeper, Enclosure, here, enclosure
    :R: → linux/keeper.py, process_tree/keeper.py, systemd_scope/keeper.py, macos/keeper.py, job_object/keeper.py, windows/keeper.py
-   :R: ← application.py, hosts.py, kernel.py, process.py, readings.py, supervision.py, serving.py
+   :R: ← application.py, hosts.py, kernel.py, process.py, readings.py, supervision.py, serving.py, test_isolation.py
    :S: ``-``
 
 ``platforms/in_kernel.py`` [T]
@@ -930,7 +930,7 @@
 ``test_outputs.py`` [S]
    :F: ``Out``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
    :A: ``-``
-   :R: → becoming.py, cells.py, gates.py, keepers.py, loommux/, outputs.py
+   :R: → becoming.py, cells.py, gates.py, keepers.py, loommux/, history.py, outputs.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1050,10 +1050,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_isolation.py`` [S]
+``test_isolation.py`` [M]
    :F: 一台出错，只淹这一台：kernel 发来的消息逐条防着，读者与看护里没想到的错只结束那一台的这一生。
    :A: ``-``
-   :R: → becoming.py, keepers.py, logbook.py, loommux/, contract/sideband.py, supervision.py, process.py
+   :R: → procfs.py, becoming.py, keepers.py, logbook.py, loommux/, contract/sideband.py, process.py, supervision.py, platforms/keeper.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1416,7 +1416,7 @@
    :F: 从 /proc、cgroup 与 systemd 用户实例看测试起的进程与 scope：回收、守夜人这些测试要看的外部状态。
    :A: ``-``
    :R: → ``-``
-   :R: ← test_serving.py, test_code.py, test_hosting.py, test_process.py, test_lifeline.py, test_process_tree.py, test_process_tree_life.py
+   :R: ← test_serving.py, test_code.py, test_hosting.py, test_isolation.py, test_process.py, test_lifeline.py, test_process_tree.py, test_process_tree_life.py
    :S: ``-``
 
 ``configs.py`` [T]

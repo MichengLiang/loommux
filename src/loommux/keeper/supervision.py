@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import math
-import tempfile
 import time
 from collections.abc import AsyncIterator, Iterable, Mapping
 from contextlib import aclosing
@@ -210,7 +209,8 @@ async def _tend(
     cwd = str((await runtime.snapshot(identity))["start_dir"])
     # 这个任务与它起的读者、退出监听里写的日志都带上是哪台 kernel（Hypermorph 起任务时复制调用者的上下文）。
     logs.KERNEL.set(identity)
-    process = KernelProcess(identity=identity, cwd=cwd, provisions=provisions, sockets=Path(tempfile.mkdtemp(dir=sockets)))
+    # 目录名就是号：号不再发给别人，套接字的路径也短。
+    process = KernelProcess(identity=identity, cwd=cwd, provisions=provisions, sockets=sockets / identity.replace("/", "-"))
     tending = _Tending(runtime, lives, kernel, identity, process)
     try:
         async with anyio.create_task_group() as tasks, aclosing(runtime.views(identity, _plan)) as plans:
@@ -226,9 +226,9 @@ async def _tend(
                     await tending.broken(error)
     finally:
         tending.forget()
-        # 平时到这里进程已经收完。没收完，就是这个任务被取消了：有人催守护者快走，或守护者自己出了错。不再道别，直接收。
+        # 平时到这里进程已经收完。没收完，就是回收时出了错，或这个任务被取消了：有人催守护者快走，或守护者自己出了错。不再道别，直接收。
         with anyio.CancelScope(shield=True):
-            await process.stop(farewell=False)
+            await tending.sweep()
 
 
 class _Tending:
@@ -253,11 +253,29 @@ class _Tending:
             del self._lives[self._identity]
 
     async def retire(self) -> None:
-        """回收：不再听，停下进程，收掉这一生。"""
+        """回收：不再听，停下进程，收掉这一生。
+
+        收的时候出了没想到的错，也照样往下走（:ref:`一台出错，只淹这一台`）：对象离开目录，看护结束时再收一遍（:meth:`sweep`）。不离开，守护者退出时
+        就一直等它。
+        """
         self.forget()
-        if self._listening is not None:
-            await self._listening.stop()
-        await self._process.stop()
+        try:
+            if self._listening is not None:
+                await self._listening.stop()
+            await self._process.stop()
+        except Exception as error:  # noqa: BLE001 - 舱壁：回溯写进日志
+            logs.event(_log, "crash", where="回收它", error=error)
+
+    async def sweep(self) -> None:
+        """看护结束前最后收一遍；收完了的什么都不做。
+
+        还是收不掉，就只杀 kernel 那一个进程、不收尸，同 :func:`_end`：边界认成员要靠它占着的号。它派生的谁来收，见 :ref:`一台出错，只淹这一台`。
+        """
+        try:
+            await self._process.stop(farewell=False)
+        except Exception as error:  # noqa: BLE001 - 舱壁：回溯写进日志
+            logs.event(_log, "crash", where="收掉它", error=error)
+            _kill(self._process)
 
     async def broken(self, error: Exception) -> None:
         """看护这一台时出了没想到的错：只结束它此刻的这一生；看护接着看计划，restart 与 recycle 照常可用。"""
@@ -407,11 +425,17 @@ async def _end(runtime: Runtime, kernel: Kernel, launch: int, process: KernelPro
     """
 
     logs.event(_log, "crash", where=doing, error=error)
+    _kill(process)
+    cause = _innermost(error)
+    await runtime.submit(kernel._died, launch, f"守护者{doing}时出错（{type(cause).__name__}: {cause}），结束了这一生：restart 或 recycle")
+
+
+def _kill(process: KernelProcess) -> None:
+    """杀掉 kernel 那一个进程，不收尸；没有进程、已经不在时什么都不做。"""
+
     if process.started:
         with contextlib.suppress(ProcessLookupError):
             native.kill(process.pid)
-    cause = _innermost(error)
-    await runtime.submit(kernel._died, launch, f"守护者{doing}时出错（{type(cause).__name__}: {cause}），结束了这一生：restart 或 recycle")
 
 
 def _innermost(error: BaseException) -> BaseException:

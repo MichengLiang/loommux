@@ -12,11 +12,13 @@ from gates import GateFactory
 from keepers import KernelFactory
 
 import loommux
+from loommux.in_kernel import history as recorder
 from loommux.in_kernel.prelude import outputs
 
 
-def test_without_a_recorder_the_name_is_left_alone_and_the_reason_is_told() -> None:
-    # 测试进程里没有加载过记录器。名字没换，它就仍是 IPython 给值缓存起的别名；换上一个什么都读不到的，用的人才摸不着头脑。
+def test_without_a_recorder_the_name_is_left_alone_and_the_reason_is_told(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 名字没换，它就仍是 IPython 给值缓存起的别名；换上一个什么都读不到的，用的人才摸不着头脑。
+    monkeypatch.setattr(recorder, "_reader", None)
     pushed: list[object] = []
     shell = cast("Any", SimpleNamespace(push=lambda *names, **_: pushed.append(names)))
     with pytest.raises(RuntimeError, match="没有加载成"):
