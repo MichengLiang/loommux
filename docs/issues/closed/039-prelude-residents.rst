@@ -49,3 +49,17 @@ loommux#028 也在 ``watches.py``。先修它再搬，或同一次做：它写�
 * 合进主线，要等每天用的守护者起自 ``c1b296f`` 或更新的代码（守护者日志里 ``daemon.listening`` 的时刻晚于它，``daemon`` 上有 ``code``）。更早的那一台手上拿着旧的 ``--ext`` 清单，
   新开的 kernel 却从源码树现导入，模块一搬走，那台 kernel 就没有 ``watches``、``Out`` 与 ``Kernels``。之后的守护者留着自己启动时的那一份，清单也在那一份里
   （``docs/explanation/code.rst``，loommux#061），随时可以合；想让它不重启就用上，``loommux daemon refresh-code``。
+
+## 解决
+
+:提交: ``47f87be``
+
+``watches``、``Out``、``Kernels`` 与 heredoc 一起住进 ``in_kernel/prelude/``，一样一个扩展，清单里排在水电后面，旧地址不留转发。``Out`` 先从记录器里拆出来（``7cd7fd1``）：
+收件箱与“问一句、等回音”留在 ``history.py``，交出只读的 ``history.reader()``，显示与切片住在 ``prelude/outputs.py``。
+
+写下以后多出来的一处：loommux#063 让 ``lifeline`` 导入了 ``watches``，照“要动的”只挪文件，水电就反过来认识能力了。现在 ``lifeline`` 开一个登记口
+``before_leaving``，``watches`` 自己来登记收场；方向由 import-linter 的一条合同守着，“每一层里没有环”只在恰好成环时才响，守不住它。
+
+“修复要守住的”里有一句说错了：``%who`` 从来不列 ``watches``，新旧实测都是，扩展加载时放进去的名字 IPython 都当作开机就有的。
+
+设计在 ``docs/explanation/prelude.rst`` 的“住着哪几样”与“能力认识水电，水电不认识能力”。
