@@ -40,6 +40,7 @@ EXTENSIONS = (
     # 连回守护者、管别的 kernel；号与地址在环境里。
     "loommux.in_kernel.kernels",
     # 生来就有的能力，一样一行（:ref:`生来就有的能力：prelude`）；排在水电后面：它们站在接好的 kernel 上。
+    "loommux.in_kernel.prelude.outputs",
     "loommux.in_kernel.prelude.heredoc",
 )
 

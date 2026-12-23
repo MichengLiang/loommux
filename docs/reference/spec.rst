@@ -757,6 +757,13 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
   规则接上（``contract/segments.py`` 的 ``joined``），再整行写回（``ON CONFLICT DO UPDATE SET output = excluded.output``）。这张表只有
   记录线程一个写者。正在跑的格子不写。
 * 记录线程自己的连接 ``synchronous=OFF``：这个库只需要挺过 kernel 进程的死亡。
+* ``history.reader()`` 交出只读的入口 ``Reader``：``numbers()`` 是这一生进了历史的格子号，从小到大；``parts(n)`` 是第 ``n`` 格的一串分段。这一格已经结束：
+  它在历史库里的输出，加上结束以后迟到、还没拼上的；正在跑：记录器此刻攒下的。读之前往记录线程的收件箱放一个路标，等记录线程处理到它（至多 5 秒，
+  过了 ``TimeoutError``）：读这一下开始之前发出的消息，都已经翻译、该写的都已经写下。``n`` 不是这一生进了历史的格子（一眼、还没开始执行、属于上一生）时
+  ``KeyError``。交出的 bundle 是拷贝，不与记录线程共享。主壳与子壳里都能读。记录器没有加载成时，``reader()`` 抛 ``RuntimeError``。
+
+以及 ``loommux.in_kernel.prelude.outputs``（IPython 扩展）：读这一生每一格的输出（:ref:`在 kernel 里读这一生的输出`）。
+
 * 它把 ``Out`` 放进用户命名空间（``%who`` 不列它），换下 IPython 给值缓存 ``_oh`` 起的同名别名；值缓存照旧在 ``_oh``、``_n``
   与 ``_``，displayhook、``%history -o`` 与 ``%reset -f out`` 照常：
 
@@ -767,12 +774,10 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
 
   ``Out[3]`` 交回 ``str`` 的子类：作为一格或一眼的最后一个表达式时照原文显示（不带引号，不把换行写成 ``\n``，末尾的一个换行
   不再多显示一行），``repr()`` 仍是标准的字面量。``Out.raw`` 的图会显示自己：作为一格或一眼的最后一个表达式，那张图再展示一次；整格照先后重放写
-  ``for p in Out.raw(3): print(p, end="") if isinstance(p, str) else p.display()``。交出的 bundle 是拷贝，不与记录线程共享。
-
-  这一格已经结束：它在历史库里的输出，加上结束以后迟到、还没拼上的；正在跑：记录器此刻攒下的。读之前往记录线程的
-  收件箱放一个路标，等记录线程处理到它（至多 5 秒，过了 ``TimeoutError``）：读这一下开始之前发出的消息，都已经翻译、
-  该写的都已经写下。``n`` 不是这一生进了历史的格子（一眼、还没开始执行、属于上一生）时 ``KeyError``。主壳与子壳里
-  都能读。
+  ``for p in Out.raw(3): print(p, end="") if isinstance(p, str) else p.display()``。
+* 它是一个映射，格子号到那一格的输出，列的是 ``Reader.numbers()``；读一格经 ``Reader.parts(n)``，``KeyError`` 与 ``TimeoutError`` 原样抛出。``n`` 不是 ``int``
+  （``True`` 也不算）时 ``TypeError``。
+* 记录器没有加载成时，这个扩展加载出错，IPython 报出 ``RuntimeError``，``Out`` 仍是值缓存的别名。
 
 以及 ``loommux.in_kernel.header``（IPython 扩展）：在 IPython 的输入转换（``input_transformers_cleanup``）里化掉第一行的
 格子头（见“格子头”）。

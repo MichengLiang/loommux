@@ -11,7 +11,6 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-import shutil
 import subprocess
 from importlib.metadata import version
 from pathlib import Path
@@ -25,7 +24,7 @@ from cells import ran
 from hypermorph import ObjectHandle
 from keepers import DaemonFactory
 from logbook import written
-from project import SOURCE
+from project import SOURCE, copied
 
 import loommux
 from loommux.contract.refusals import BrokenCodeError, KeeperOutdatedError
@@ -52,14 +51,6 @@ print(json.dumps({
 """
 
 
-def _package(directory: Path) -> Path:
-    """一份改得动的 ``loommux`` 包。"""
-
-    package = directory / "loommux"
-    shutil.copytree(SOURCE, package, ignore=shutil.ignore_patterns("web", "browser", "__pycache__"))
-    return package
-
-
 def _stamp(package: Path, word: str) -> None:
     for name in (_EARLY, _LATE):
         original = (SOURCE / name).read_text(encoding="utf-8")
@@ -70,7 +61,7 @@ def _stamp(package: Path, word: str) -> None:
 async def test_a_change_in_the_source_reaches_neither_a_new_kernel_nor_a_restarted_one(
     daemon: DaemonFactory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    package = _package(tmp_path / "src")
+    package = copied(tmp_path / "src")
     _stamp(package, "old")
     monkeypatch.setattr(code, "PACKAGE", package)
     async with daemon() as hosted:
@@ -145,7 +136,7 @@ async def test_the_copy_keeps_the_bytecode_valid_links_the_page_and_leaves_its_s
 def source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """守护者以为自己导入的那一份：改得动的一份拷贝。"""
 
-    package = _package(tmp_path / "src")
+    package = copied(tmp_path / "src")
     monkeypatch.setattr(code, "PACKAGE", package)
     return package
 

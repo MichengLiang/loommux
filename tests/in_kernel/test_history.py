@@ -21,8 +21,10 @@ from hypermorph import ObjectHandle
 from IPython.core.history import HistoryAccessor
 from keepers import KernelFactory
 from logbook import records
+from project import copied
 
 import loommux
+from loommux.keeper import code
 
 
 @asynccontextmanager
@@ -114,6 +116,20 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
     unrecorded = records(caplog, "history.unrecorded")
     assert [(record.levelno, record.origin, record.fields["kernel"]) for record in unrecorded] == [(logging.WARNING, "kernel 1", "1")]  # pyright: ignore[reportAttributeAccessIssue]
     assert "RuntimeError: disk said no" in str(unrecorded[0].exc_text)
+
+
+async def test_the_history_is_kept_when_out_does_not_load(
+    idle_kernel: KernelFactory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """记录器不靠 ``Out``（:ref:`能力认识水电，水电不认识能力`）：那个扩展坏了，``Out`` 仍是值缓存的别名，每一格的输出照样进历史。"""
+
+    package = copied(tmp_path / "src")
+    (package / "in_kernel" / "prelude" / "outputs.py").write_text("raise RuntimeError('broken')\n")
+    monkeypatch.setattr(code, "PACKAGE", package)
+    async with _build(idle_kernel) as (build, path):
+        woke = await ran(build, "print(Out is _oh)")
+        assert woke.output == "True\n", woke
+        assert await _stored(path, "Out is _oh", until="True") == ["True\n"]
 
 
 async def test_looks_watches_and_the_environment_stay_out_of_the_history(idle_kernel: KernelFactory) -> None:

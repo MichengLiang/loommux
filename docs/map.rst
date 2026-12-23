@@ -85,14 +85,14 @@
    :F: 一格的输出是什么、怎样取：一串分段，字与图按先后排着（:ref:`存：一串分段`、:ref:`取：各扇门各取所需`）。
    :A: BITMAPS, Display, Picture, has_bitmap, append, joined, picture, placeholder, terminal, blocks, pictures
    :R: → ``-``
-   :R: ← events.py, translator.py, history.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_segments.py, test_translator.py, test_history_page.py, test_slots.py, test_conditions.py, test_pictures.py
+   :R: ← events.py, translator.py, history.py, outputs.py, watches.py, kernel.py, state.py, conditions.py, page.py, waiting.py, test_segments.py, test_translator.py, test_history_page.py, test_slots.py, test_conditions.py, test_pictures.py
    :S: ``-``
 
 ``delivery.py`` [S]
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
    :R: → ``-``
-   :R: ← history.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, in_kernel/test_logs.py, test_letters.py, keeper/test_notices.py, test_lamps.py, test_page.py
+   :R: ← outputs.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, in_kernel/test_logs.py, test_letters.py, keeper/test_notices.py, test_lamps.py, test_page.py
    :S: ``-``
 
 ``contract/header.py`` [M]
@@ -234,6 +234,13 @@
    :R: ← lifeline.py, test_watches.py
    :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(312)
 
+``history.py`` [M]
+   :F: kernel 里：把每一格的完整输出写进这一生的历史库，再交出一个只读的入口。
+   :A: READ_SECONDS, Reader, reader, load_ipython_extension
+   :R: → contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py, platforms/in_kernel.py
+   :R: ← outputs.py
+   :S: ``-``
+
 ``kernels.py`` [M]
    :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
    :A: Kernels, load_ipython_extension
@@ -290,13 +297,6 @@
    :R: ← ``-``
    :S: ``-``
 
-``history.py`` [M]
-   :F: kernel 里：把每一格的完整输出写进这一生的历史库，``Out`` 读它。
-   :A: READ_SECONDS, Shown, Outputs, load_ipython_extension
-   :R: → delivery.py, contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py, platforms/in_kernel.py
-   :R: ← ``-``
-   :S: ``-``
-
 ``lifeline.py`` [T]
    :F: kernel 里：守护者不在了，这一生自己收掉，作为 IPython 扩展加载（``--ext loommux.in_kernel.lifeline``）。
    :A: load_ipython_extension
@@ -340,6 +340,13 @@
    :A: Bodies, Transform, Fill, load_ipython_extension
    :R: → contract/header.py, in_kernel/sideband.py
    :R: ← test_heredoc.py
+   :S: ``-``
+
+``outputs.py`` [S]
+   :F: kernel 里生来就有的 ``Out``：读这一生每一格的输出。
+   :A: Shown, Outputs, load_ipython_extension
+   :R: → delivery.py, segments.py, history.py
+   :R: ← test_outputs.py
    :S: ``-``
 
 ``prelude/`` [T]
@@ -386,6 +393,13 @@
    :R: ← application.py, board.py, daemon_object.py, recycling.py, serving.py, test_recycling.py, test_selection.py
    :S: ``-``
 
+``code.py`` [S]
+   :F: kernel 用哪一份代码：守护者启动时把 ``loommux`` 留一份在自己的临时目录里，每一生都从它起；要换新的，说一声。
+   :A: PACKAGE, PLACE, Code
+   :R: → refusals.py
+   :R: ← application.py, process.py, in_kernel/test_history.py, test_code.py, test_process.py
+   :S: ``-``
+
 ``daemon_object.py`` [M]
    :F: ``daemon`` 对象：申请 kernel、发号的地方，与自动回收存下的策略。
    :A: checked_policy, Daemon
@@ -405,13 +419,6 @@
    :A: Usage, Summary, Row, Machine, Round, Board, summary_of
    :R: → refusals.py, presence.py, selection.py, state.py
    :R: ← application.py, readings.py, test_board.py, test_recycling.py
-   :S: ``-``
-
-``code.py`` [S]
-   :F: kernel 用哪一份代码：守护者启动时把 ``loommux`` 留一份在自己的临时目录里，每一生都从它起；要换新的，说一声。
-   :A: PACKAGE, PLACE, Code
-   :R: → refusals.py
-   :R: ← application.py, process.py, test_code.py, test_process.py
    :S: ``-``
 
 ``supervision.py`` [L]
@@ -871,10 +878,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``in_kernel/test_history.py`` [S]
+``in_kernel/test_history.py`` [M]
    :F: kernel 里的记录器（``loommux.in_kernel.history``）：每一格的完整输出写进这一生的历史库，一串分段的 JSON。
    :A: ``-``
-   :R: → becoming.py, cells.py, gates.py, keepers.py, logbook.py, loommux/
+   :R: → becoming.py, cells.py, gates.py, keepers.py, logbook.py, project.py, loommux/, code.py
    :R: ← ``-``
    :S: ``-``
 
@@ -923,7 +930,7 @@
 ``test_outputs.py`` [S]
    :F: ``Out``：kernel 里读这一生每一格的输出。起真实的守护者与 kernel。
    :A: ``-``
-   :R: → becoming.py, cells.py, gates.py, keepers.py, loommux/
+   :R: → becoming.py, cells.py, gates.py, keepers.py, loommux/, outputs.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1399,10 +1406,10 @@
    :S: ``-``
 
 ``project.py`` [T]
-   :F: 项目根与源码在哪里。
+   :F: 项目根与源码在哪里，以及一份改得动的源码。
    :A: ``-``
    :R: → ``-``
-   :R: ← test_cli.py, contract/test_logs.py, test_story.py, test_wheel.py, test_code.py, test_dependencies.py, test_homes.py, test_organization.py, test_platforms.py, test_vendor.py
+   :R: ← test_cli.py, contract/test_logs.py, in_kernel/test_history.py, test_story.py, test_wheel.py, test_code.py, test_dependencies.py, test_homes.py, test_organization.py, test_platforms.py, test_vendor.py
    :S: ``-``
 
 ``procfs.py`` [T]

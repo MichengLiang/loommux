@@ -2,12 +2,26 @@
 
 设计见 :ref:`在 kernel 里读这一生的输出`、:ref:`回看：Out`。"""
 
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
 from becoming import becomes
 from cells import ran
 from gates import GateFactory
 from keepers import KernelFactory
 
 import loommux
+from loommux.in_kernel.prelude import outputs
+
+
+def test_without_a_recorder_the_name_is_left_alone_and_the_reason_is_told() -> None:
+    # 测试进程里没有加载过记录器。名字没换，它就仍是 IPython 给值缓存起的别名；换上一个什么都读不到的，用的人才摸不着头脑。
+    pushed: list[object] = []
+    shell = cast("Any", SimpleNamespace(push=lambda *names, **_: pushed.append(names)))
+    with pytest.raises(RuntimeError, match="没有加载成"):
+        outputs.load_ipython_extension(shell)
+    assert not pushed
 
 
 async def test_the_previous_cell_is_there_right_after_cell_wakes(idle_kernel: KernelFactory) -> None:

@@ -37,13 +37,12 @@
    * - 对象协议、交回那一页的路由、按住、MCP 门、页面
      - ``door/``、``web/``
      - :ref:`Agent 那扇门与自己的页面`、:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`
-   * - kernel 里：监视、记录器与 ``Out``、看一眼不改 ``_``、守夜人、``Kernels``
+   * - kernel 里使用者看不见的水电：记录器、看一眼不改 ``_``、守夜人、中断与回执、环境说话
      - ``in_kernel/``
-     - :ref:`这一生的历史`、:ref:`看一眼：不走格子的一扇门`、:ref:`守护者不在了，这一生自己收掉`、
-       :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`
-   * - 每个 kernel 生来就有的写法与名字：heredoc；想再加一样，先看准入的三条
-     - ``in_kernel/prelude/``，一样一个模块；登记在 ``keeper/process.py`` 的清单
-     - :ref:`生来就有的能力：prelude`
+     - :ref:`这一生的历史`、:ref:`看一眼：不走格子的一扇门`、:ref:`守护者不在了，这一生自己收掉`、:ref:`回执一定发出`
+   * - 每个 kernel 生来就有的写法与名字：``watches``、``Out``、``Kernels``、heredoc；想再加一样，先看准入的三条
+     - ``in_kernel/prelude/``，一样一个模块；登记在 ``in_kernel/launch.py`` 的清单
+     - :ref:`生来就有的能力：prelude`，每一样的理由从那里的“住着哪几样”指过去
    * - 命令行
      - ``cli.py``、``help.json``、``oneshot.json``
      - :ref:`命令行：每一样公共能力一条命令`

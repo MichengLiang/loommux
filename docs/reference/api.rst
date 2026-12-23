@@ -133,7 +133,7 @@
 .. autoclass:: loommux.in_kernel.watches.Watch()
    :members: cancel
 
-.. autoclass:: loommux.in_kernel.history.Outputs()
+.. autoclass:: loommux.in_kernel.prelude.outputs.Outputs()
    :members: raw, numbers
    :member-order: bysource
 

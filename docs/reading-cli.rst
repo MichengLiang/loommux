@@ -31,4 +31,4 @@
 .. autoclass:: loommux.in_kernel.watches.Watches()
    :members: start
 
-.. autoclass:: loommux.in_kernel.history.Outputs()
+.. autoclass:: loommux.in_kernel.prelude.outputs.Outputs()

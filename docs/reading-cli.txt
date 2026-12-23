@@ -410,7 +410,7 @@ kernel 的命名空间里有 ``watches``：
           或只写了 ``done_within`` 没写 ``background``；``done_within`` 不是零或正的有限秒数。
       :raises TypeError: ``background`` 写成了秒数，消息说出该怎样写；或写了不认的参数。
 
-.. py:class:: loommux.in_kernel.history.Outputs
+.. py:class:: loommux.in_kernel.prelude.outputs.Outputs
 
    这一生每一格的输出，命名空间里叫 ``Out``：``Out[3]`` 是第 3 格看得见的全部输出（打印的、展示的、表达式的结果、回溯），一个字符串；``Out.raw(3)`` 是原样的一串分段，图在里面。值在 ``_3``。
 

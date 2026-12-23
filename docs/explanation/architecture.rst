@@ -56,8 +56,8 @@
        keeper/                     守护者：daemon 对象、kernel 对象、监督、进程、kernel 用的那一份代码、看板、筛选、回收、在场簿
        observer/                   观察者的等与醒来那一页
        door/                       门：对象协议、页面、三条交回那一页的路由、按住、MCP 门
-       in_kernel/                  kernel 里的入口（launch.py）与 IPython 扩展：监视、记录器、Out、环境说话、守夜人、Kernels
-           prelude/                使用者写格子时直接碰的、生来就有的能力，一样一个扩展：heredoc
+       in_kernel/                  kernel 里的入口（launch.py）与使用者看不见的水电，各是一个 IPython 扩展：记录器、守夜人、补回执、环境说话
+           prelude/                使用者写格子时直接碰的、生来就有的能力，一样一个扩展：watches、Out、Kernels、heredoc
        platforms/                  向操作系统要的几样：Linux 的原文与各平台的译本，守护者与 kernel 里的代码经它碰操作系统
        web/、browser/              页面工程与它的构建产物
 
@@ -128,7 +128,8 @@
   ``in_kernel``（kernel 里的代码只经 ``--ext`` 与公开名字用到）；``contract`` 不碰 anyio、Hypermorph、jupyter_client、ipykernel、
   门的那几个库与 psutil；``observer`` 不碰 jupyter_client、ipykernel 与门的库；``keeper`` 不直接用门的库；``in_kernel`` 不碰门的库与 psutil。
   ``platforms`` 不碰 anyio、Hypermorph、Jupyter 的库、门的库与 ``contract``；它 kernel 那一侧（``platforms.in_kernel`` 与各平台的
-  ``in_kernel``）只用标准库；``in_kernel`` 不认识它守护者那一侧；观察者、门与命令行不认识它。
+  ``in_kernel``）只用标准库；``in_kernel`` 不认识它守护者那一侧；观察者、门与命令行不认识它。``in_kernel`` 里平铺的不认识 ``prelude``
+  （:ref:`能力认识水电，水电不认识能力`）。
 * 兄弟之间不成环（``acyclic_siblings``）。
 
 一条测试跑 ``lint-imports``，于是它在门禁里。另有几条只有运行起来才看得见的：
