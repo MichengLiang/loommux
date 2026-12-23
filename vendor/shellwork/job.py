@@ -561,12 +561,6 @@ class Job:
         else:
             self._watch = hand_off(self, remind=seconds, service=False)
 
-    def _progress(self, latest: str) -> str:
-        # The line is refreshed only when output arrives, so "last output N s ago"
-        # would always read zero; the elapsed time and the latest line are what move.
-        record = self._record
-        return f"%{record.number} · {_duration(record.elapsed)} · {latest}"
-
     def __await__(self) -> Generator[object, None, Job]:
         """Wait on the running asyncio loop until the Job is done; return the Job.
 

@@ -6,10 +6,16 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-23
+
+### 变了
+
+- 跟着作业的监视（`%3`），页上第一行的耗时从作业开始那一刻算，与下面结局行的 `耗时` 是同一个数；原来从交给监视算起，照它估下一次会估短。⏰ 下面只写最近一行
+  输出，不再另写一个停在最近一次输出时的秒数（[loommux#062](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/062-watch-and-job-elapsed.rst)）。
+
 ### 加了
 
-- `watches.start(…, elapsed=秒)`：跟着一件登记以前就在跑的事时，说它已经跑了几秒；页上、页面里与日志里的耗时从它开始那一刻算
-  （[loommux#062](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/062-watch-and-job-elapsed.rst)）。
+- `watches.start(…, elapsed=秒)`：跟着一件登记以前就在跑的事时，说它已经跑了几秒；页上、页面里与日志里的耗时从它开始那一刻算。
 
 ### 修了
 
@@ -356,7 +362,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/MichengLiang/loommux/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/MichengLiang/loommux/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/MichengLiang/loommux/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/MichengLiang/loommux/compare/v0.12.1...v0.13.0

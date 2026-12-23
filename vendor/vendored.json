@@ -67,7 +67,7 @@
     },
     "shellwork": {
       "repository": "../../..",
-      "commit": "3f7ed6c321b90000c1cda89b8c66cbf2d561d387",
+      "commit": "0c72c8c780e649a55bef452b5a313887c68039fd",
       "take": [
         {
           "from": "projects/shellwork/src/shellwork/",
@@ -4315,12 +4315,12 @@
     {
       "file": "shellwork/ipython.py",
       "from": "shellwork/projects/shellwork/src/shellwork/ipython.py",
-      "sha256": "21c1a1e298479b0cde291f6d87b21ac00f4805833624093b244861551fc8c6da"
+      "sha256": "9fbfbf32b0140f656f76bee0198724de9b8dbe27c5ea28af3eadcb355c5eb41a"
     },
     {
       "file": "shellwork/job.py",
       "from": "shellwork/projects/shellwork/src/shellwork/job.py",
-      "sha256": "884bcfb773e9dfd32d6ee54c40c86e746f45bc719f1cd4a330375e2a56b9a640"
+      "sha256": "448f340ed49c5d774a6cc2de693c66dd843ffd0f4eaf02e6af42995ebff8e931"
     },
     {
       "file": "shellwork/popen.py",

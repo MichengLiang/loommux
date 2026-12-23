@@ -94,6 +94,8 @@ def load_ipython_extension(ip: Any) -> None:  # noqa: ANN401 - IPython's shell, 
             background=remind is not None,
             done_within=remind,
             service=service,
+            # 交出来以前它已经跑了一阵：页上那一段第一行的耗时要从任务开始算，读的人照它估下一次（loommux#062）。
+            elapsed=job.elapsed,
         )
 
     def mark_cell(info: object) -> None:
@@ -183,9 +185,10 @@ async def follow(
 ) -> Job | None:
     """Follow ``job`` from a watch until it is done, then return it.
 
-    While it runs, one line refreshed in place says how far it has got, at most
-    once a second: it is what a page shows of a running watch, and it keeps the
-    watch's silence alarm from ringing.  At the end that line is wiped and the Job's
+    While it runs, its latest line of output, refreshed in place at most once a second,
+    says how far it has got: it is what a page shows of a running watch, and it keeps the
+    watch's silence alarm from ringing.  Which task it is and how long it has run stand on
+    the head line loommux draws above it.  At the end that line is wiped and the Job's
     ending is written, with the last lines of a failure or ``show(job)`` under it;
     an ending already in front of the reader (the foreground saw it, or the cell
     showed the Job) is not written again, and nothing is returned.
@@ -196,7 +199,7 @@ async def follow(
 
     record = job._record
     line = _Line()
-    pace = activity.Pace(lambda: line.write(job._progress(latest_line(record.recent_output()[0]))))
+    pace = activity.Pace(lambda: line.write(latest_line(record.recent_output()[0])))
     seen = 0
     loop = asyncio.get_running_loop()
     changed = asyncio.Event()
