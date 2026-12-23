@@ -19,6 +19,7 @@ from threading import Event, Lock, Thread
 from typing import Protocol, cast
 
 from shellwork._runtime.output import CHANNELS, Channel
+from shellwork._runtime.stragglers import Stragglers
 from shellwork._runtime.task import TaskRecord
 
 _READ_SIZE = 64 * 1024
@@ -41,6 +42,7 @@ class Supervisor:
         "_readers",
         "_resources_closed",
         "_stop_requested",
+        "_stragglers",
         "_task_finished",
         "_tasks",
         "_thread",
@@ -60,6 +62,7 @@ class Supervisor:
         self._readers: dict[tuple[TaskRecord, Channel], Thread] = {}
         self._writers: dict[TaskRecord, Thread] = {}
         self._task_finished = task_finished
+        self._stragglers = Stragglers(self._let_go)
         self._failed = failed
         self._stop_requested = False
         self._resources_closed = Event()
@@ -193,8 +196,8 @@ class Supervisor:
 
         The blocking write cannot be interrupted from another thread, so DONE
         does not wait for this thread: a descendant that holds stdin unread
-        keeps it in the write until that descendant exits or the Job Object
-        is terminated (design decision D-027).
+        keeps it in the write until that descendant exits or is ended with the
+        tree (design decision D-027).
         """
 
         stdin = record.process.stdin
@@ -220,12 +223,13 @@ class Supervisor:
                 record.mark_process_exit(returncode)
             if record.done:
                 self._tasks.discard(record)
-                record.process.close()
-                self._task_finished(record)
+                self._stragglers.take(record)
 
     def _select_timeout(self) -> float:
         deadlines = [
-            deadline for record in self._tasks if (deadline := record.cancel_deadline) is not None
+            deadline
+            for record in (*self._tasks, *self._stragglers)
+            if (deadline := record.cancel_deadline) is not None
         ]
         if not deadlines:
             return _PROCESS_OBSERVATION_INTERVAL
@@ -241,18 +245,25 @@ class Supervisor:
         now = time.monotonic()
         for record in list(self._tasks):
             record.stop_if_overdue(now)
-            if record.claim_kill_if_due(now):
-                record.process.force_termination()
+            record.kill_if_due(now)
+        self._stragglers.advance(now)
+
+    def _let_go(self, record: TaskRecord) -> None:
+        record.process.close()
+        self._task_finished(record)
 
     def _close_resources(self) -> None:
         records = list(self._tasks)
         for record in records:
+            # Whatever is still here never finished: nobody will be left to stop it.
+            record.process.force_termination()
             try:
                 record.process.close_pipes()
             except OSError:
                 pass
             record.process.close()
         self._tasks.clear()
+        self._stragglers.clear()
         for reader in list(self._readers.values()):
             if reader is not self._thread:
                 reader.join(0.25)

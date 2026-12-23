@@ -123,11 +123,20 @@ class OutputLog:
         incremental read is priced by new text instead of history.
         """
 
+        self._check_cursor(offset)
+        return self._read(offset, None)
+
+    def pieces_since(self, offset: int) -> tuple[list[tuple[Channel, str]], int]:
+        """Like :meth:`read_since`, each piece with the pipe it came from."""
+
+        self._check_cursor(offset)
+        return self._pieces(offset, None)
+
+    def _check_cursor(self, offset: int) -> None:
         if isinstance(offset, bool) or not isinstance(offset, int):
             raise TypeError("offset must be a cursor returned by read_since")
         if offset < 0 or offset > self._count:
             raise ValueError("offset must be zero or a cursor returned by read_since")
-        return self._read(offset, None)
 
     def end(self) -> int:
         """Return the cursor of the text published so far, without reading it."""
@@ -135,6 +144,12 @@ class OutputLog:
         return self._count
 
     def _read(self, offset: int, channel: Channel | None) -> tuple[OutputSnapshot, int]:
+        pieces, end = self._pieces(offset, channel)
+        return OutputSnapshot("".join(text for _, text in pieces)), end
+
+    def _pieces(
+        self, offset: int, channel: Channel | None
+    ) -> tuple[list[tuple[Channel, str]], int]:
         if os.getpid() != self._owner:
             raise RuntimeError(
                 "这个任务是 fork 以前的解释器起的，输出在它的库里，fork 出来的进程读不到；"
@@ -145,17 +160,17 @@ class OutputLog:
             end = self._count
             saved = end - len(self._unsaved)
             unsaved = self._unsaved[max(0, offset - saved) :]
-        pieces: list[str] = []
+        pieces: list[tuple[Channel, str]] = []
         for first in range(offset, saved, _TURN):
             with self._store._lock:
                 rows = self._store._connected().execute(
-                    "SELECT text FROM piece WHERE log = ?1 AND seq >= ?2 AND seq < ?3"
+                    "SELECT channel, text FROM piece WHERE log = ?1 AND seq >= ?2 AND seq < ?3"
                     " AND (?4 IS NULL OR channel = ?4) ORDER BY seq",
                     (self._key, first, min(first + _TURN, saved), channel),
                 )
-                pieces += [text for (text,) in rows]
-        pieces += [text for source, text in unsaved if channel is None or source == channel]
-        return OutputSnapshot("".join(pieces)), end
+                pieces += rows
+        pieces += [piece for piece in unsaved if channel is None or piece[0] == channel]
+        return pieces, end
 
 
 # One per interpreter, like the default Session.

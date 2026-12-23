@@ -20,11 +20,22 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class Cell:
-    """One cell as the foreground wait sees it; moments are ``time.monotonic()``."""
+    """One cell as the foreground wait sees it; moments are ``time.monotonic()``.
+
+    ``done_within`` counts from ``sent``, when its host submitted it; waiting for the
+    kernel's event loop may already have used part of it by ``started``.
+    """
 
     started: float
-    deadline: float | None = None
+    sent: float | None = None
+    done_within: float | None = None
     longest_quiet: float | None = None
+
+    @property
+    def deadline(self) -> float | None:
+        if self.done_within is None:
+            return None
+        return (self.started if self.sent is None else self.sent) + self.done_within
 
 
 _current: Cell | None = None

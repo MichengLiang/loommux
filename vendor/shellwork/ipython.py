@@ -124,12 +124,10 @@ def _cell_from(parent: object) -> cell_clock.Cell:
     said = _expectation(parent)
     if said is None:
         return cell_clock.Cell(now)
-    done_within = _positive_seconds(said.get("done_within"))
-    # 秒数从宿主发出请求时算起；这一格等 kernel 的事件循环时已经用掉了一段。
-    sent = now - _seconds_since_sent(parent)
     return cell_clock.Cell(
         now,
-        deadline=None if done_within is None else sent + done_within,
+        sent=now - _seconds_since_sent(parent),
+        done_within=_positive_seconds(said.get("done_within")),
         longest_quiet=_positive_seconds(said.get("longest_quiet")),
     )
 

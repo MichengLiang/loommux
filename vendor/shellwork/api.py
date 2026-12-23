@@ -4,20 +4,21 @@ from __future__ import annotations
 
 import functools
 import os
+import re
+import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from shellwork._runtime.engine import ExecutionEngine
 from shellwork._runtime.foreground import (
     DEFAULT_DONE_WITHIN,
-    resolve_done_within,
-    resolve_longest_quiet,
-    validate_alarms,
+    set_alarms,
     validate_plan,
     validate_show,
 )
+from shellwork._runtime.ready import ready_line
 from shellwork._runtime.session import get_default_session
 from shellwork._runtime.task import _validate_timeout
+from shellwork.engine import ExecutionEngine
 from shellwork.job import Job, Show, raise_unless_succeeded
 from shellwork.report import Reader
 
@@ -144,6 +145,7 @@ def run(
     show: Show | None = None,
     background: bool = False,
     service: bool = False,
+    ready: str | re.Pattern[str] | None = None,
     capture_output: bool = False,
     text: bool | None = None,
     universal_newlines: bool | None = None,
@@ -214,7 +216,11 @@ def run(
     it must be written, and it is not combined with ``service`` or ``longest_quiet``.
     ``service=True`` marks something that never ends by itself, such as a
     development server: ``done_within`` is how long it is expected to take to come
-    up, and its startup log is collected until then, whose last lines are written.
+    up, and its startup log is written as it arrives until then.
+    ``ready`` says which line of that log means it is up: words as they stand in it,
+    or a compiled pattern to take the address from.  The call then returns as soon as
+    that line is there, with ``done_within`` still the limit; ``job.ready`` is its match,
+    ``None`` when it has not come.
     In a kernel with the ``shellwork.ipython`` extension, a task still running after
     its wait, a background task and a service are handed to loommux watches named
     after the job number, which remind you on later pages; ``done_within=0`` hands
@@ -244,14 +250,13 @@ def run(
         universal_newlines=universal_newlines,
         shell=shell,
     )
-    total, quiet = validate_alarms(
-        resolve_done_within(done_within, service=service), resolve_longest_quiet(longest_quiet)
-    )
+    alarms = set_alarms(done_within, longest_quiet, service=service)
     later = validate_plan(done_within, longest_quiet, background=background, service=service)
     # 写下的 0 是“由启动它的代码照看”；格子的期限过了解析出的 0 不是，那只是不再等（D-036）。
     kept = done_within == 0
     _check_plan(check, kept_by_caller=kept, background=later, service=service)
     looked = validate_show(show)
+    up = ready_line(ready, service=service)
     limit = None if timeout is None else _validate_timeout(timeout, name="timeout")
     fixed_cwd = _snapshot_cwd(cwd)
     fixed_env = _snapshot_env(env)
@@ -279,17 +284,18 @@ def run(
         job._cmd = looked.command
     else:
         job._cmd = source if isinstance(source, str) else list(source)
+    began = time.monotonic()
     job._start(
-        total,
-        quiet,
+        alarms,
         show=looked,
         appointment=later,
         service=service,
+        ready=up,
         kept_by_caller=kept,
         capture=capture_output,
     )
     if check:
-        raise_unless_succeeded(job, waited=total)
+        raise_unless_succeeded(job, waited=time.monotonic() - began)
     return job
 
 

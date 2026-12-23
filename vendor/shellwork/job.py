@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import os
+import re
 import subprocess
 import threading
 import time
@@ -14,13 +15,13 @@ from typing import cast, final
 from shellwork._runtime import activity, cell_clock, page
 from shellwork._runtime.foreground import (
     DEFAULT_DONE_WITHIN,
-    resolve_done_within,
-    resolve_longest_quiet,
-    validate_alarms,
+    Alarms,
+    set_alarms,
     wait_in_foreground,
 )
 from shellwork._runtime.handoff import Watch, hand_off
 from shellwork._runtime.output import _PrettyPrinter
+from shellwork._runtime.ready import ReadyLine
 from shellwork._runtime.task import TaskRecord, _validate_timeout
 from shellwork.report import Reader, Report
 
@@ -118,6 +119,7 @@ class Job:
         "_ending_seen",
         "_kept_by_caller",
         "_line_open",
+        "_ready",
         "_record",
         "_returned",
         "_said",
@@ -137,6 +139,7 @@ class Job:
         self._show: Show | None = None
         self._kept_by_caller = False
         self._service = False
+        self._ready: ReadyLine | None = None
         self._watch: Watch | None = None
         self._said: tuple[object, ...] | None = None
         self._shown_whole = False
@@ -157,6 +160,8 @@ class Job:
         # is never handed to a watch on its own.
         job._kept_by_caller = False
         job._service = False
+        # The line that says a service is up, when its starter knew one (D-041).
+        job._ready = None
         job._watch = None
         # Where a line about this Job was last written, and whether there is nothing
         # more of it to show there (design decisions D-026, D-033).
@@ -278,6 +283,22 @@ class Job:
         return show.read(self)
 
     @property
+    def ready(self) -> re.Match[str] | None:
+        """Return the match of the line ``ready=`` described at start, or ``None`` before it is there.
+
+        ``job.ready.string`` is that whole line as a terminal leaves it standing; with a
+        pattern that has groups, ``job.ready[1]`` is the port or the address.  It stays
+        after the service has ended.  A Job started without ``ready=`` raises
+        ``AttributeError``: nobody said which line would mean it.
+        """
+
+        if self._ready is None:
+            raise AttributeError(
+                '启动时没有说哪一行算起好：写 run(..., service=True, ready="Local:")；日志在 job.output'
+            )
+        return self._ready.look(self._record)
+
+    @property
     def elapsed(self) -> float:
         """Return seconds since the task was accepted; once done, the total.
 
@@ -327,6 +348,8 @@ class Job:
         ``capture_output=True`` and a ``show`` given at start apply here too.
         ``quiet=True`` writes nothing, for code that looks after its own task.
         ``done_within=0`` returns at once and writes nothing.
+        A service started with ``ready=`` is waited for until it is up, and a wait returns
+        at once when it already is; after a cancel, an interrupt or another signal, until it ends.
         The alarms and a ``KeyboardInterrupt`` end only the wait; the task keeps
         running.  In a kernel with the ``shellwork.ipython`` extension, a task still
         running afterwards is handed to a watch that reminds you on every page, and
@@ -335,13 +358,10 @@ class Job:
 
         if not isinstance(quiet, bool):
             raise TypeError("quiet must be bool")
-        total, quiet_stretch = validate_alarms(
-            resolve_done_within(done_within, service=self._service),
-            resolve_longest_quiet(longest_quiet),
-        )
+        alarms = set_alarms(done_within, longest_quiet, service=self._service)
         if done_within == 0:
             return self
-        return self._round(total, quiet_stretch, quiet=quiet)
+        return self._round(alarms, quiet=quiet)
 
     @_tells(_BACKGROUND_WORDS)
     def background(self, done_within: float) -> Job:
@@ -367,24 +387,25 @@ class Job:
 
     def _start(
         self,
-        total: float,
-        longest_quiet: float | None,
+        alarms: Alarms,
         *,
         show: Show | None,
         appointment: float | None,
         service: bool,
+        ready: ReadyLine | None,
         kept_by_caller: bool,
         capture: bool = False,
     ) -> Job:
         """Carry out the choice made at start: wait now, look later, or keep it as a service.
 
-        ``kept_by_caller`` is a written ``done_within=0``.  A ``total`` of 0 resolved
+        ``kept_by_caller`` is a written ``done_within=0``.  An alarm of 0 seconds taken
         from a cell whose deadline has gone by is not that: the Job is looked at once
         and handed over like any other still running (D-036).
         """
 
         self._show = show
         self._service = service
+        self._ready = ready
         self._capture = capture
         if appointment is not None:
             self._appoint(appointment)
@@ -399,11 +420,9 @@ class Job:
             else:
                 self._keep_as_service()
             return self
-        return self._round(total, longest_quiet, quiet=False, starting=True)
+        return self._round(alarms, quiet=False, starting=True)
 
-    def _round(
-        self, total: float, longest_quiet: float | None, *, quiet: bool, starting: bool = False
-    ) -> Job:
+    def _round(self, alarms: Alarms, *, quiet: bool, starting: bool = False) -> Job:
         """One foreground wait, then decide who looks after the Job (design decision D-021).
 
         Output is written as it arrives unless it is captured, ``show`` says what to
@@ -413,24 +432,23 @@ class Job:
         """
 
         writes = not (quiet or self._capture or self._show is not None)
+        # A service that was asked to end is waited for to its end, up or not (D-041).
+        ready = None if self._record.may_be_ending else self._ready
         began = time.monotonic()
         try:
             if writes:
                 if not starting:
                     self._skip_unwatched()
-                wait_in_foreground(
-                    self._record,
-                    total=total,
-                    longest_quiet=longest_quiet,
-                    write=self._echo,
-                    cursor=self._written,
+                rang = wait_in_foreground(
+                    self._record, alarms, ready=ready, write=self._echo, cursor=self._written
                 )
             else:
-                wait_in_foreground(self._record, total=total, longest_quiet=longest_quiet)
+                rang = wait_in_foreground(self._record, alarms, ready=ready)
         except KeyboardInterrupt:
-            self._round_over(quiet=quiet, waited=time.monotonic() - began)
+            # No alarm rang, and whoever sent the interrupt knows why the wait is over.
+            self._round_over(quiet=quiet, waited=time.monotonic() - began, rang=None)
             raise
-        self._round_over(quiet=quiet, waited=time.monotonic() - began)
+        self._round_over(quiet=quiet, waited=time.monotonic() - began, rang=rang)
         return self
 
     def _echo(self, text: str, cursor: int) -> None:
@@ -453,10 +471,10 @@ class Job:
                 flush=True,
             )
 
-    def _round_over(self, *, quiet: bool, waited: float) -> None:
+    def _round_over(self, *, quiet: bool, waited: float, rang: str | None) -> None:
         if not quiet:
             self._write_ending()
-        self._after_round(quiet=quiet, waited=waited)
+        self._after_round(quiet=quiet, waited=waited, rang=rang)
 
     def _write_ending(self) -> None:
         """Write the line that ends a foreground wait, after the output it wrote (D-026, D-033).
@@ -478,7 +496,7 @@ class Job:
             not (self._capture and self._show is None and self.done) or self._record.output_end == 0
         )
 
-    def _after_round(self, *, quiet: bool, waited: float) -> None:
+    def _after_round(self, *, quiet: bool, waited: float, rang: str | None) -> None:
         if self.done:
             self._ending_shown()
             return
@@ -486,14 +504,17 @@ class Job:
             return
         if self._service:
             self._keep_as_service()
+            if self._ready is not None and not quiet and not self._record.may_be_ending:
+                self._say_whether_ready(self._ready, rang)
             return
         self._appoint(0)
         if self._watch is not None and not quiet:
             # 这一行只在交给了监视时写，宿主就是有 watches 的那一家：接着等的默认是它的 wait，主壳空着；
             # 在格子里等才用 .wait()，它占着主壳（D-037、loommux#053）。卡住的任务平常按 cancel：先请它停，
-            # 宽限期到了补一刀；现成的动作给温和的那一个。
+            # 宽限期到了补一刀；现成的动作给温和的那一个。为什么回来写在前面：下一次要改的就是那个数（shellwork#006）。
+            why = "" if rang is None else f"{rang}，"
             lines = [
-                f"→ %{self._record.number} 待处理：接着等用 wait · .wait(还要几秒) 在格子里等"
+                f"→ %{self._record.number} {why}待处理：接着等用 wait · .wait(还要几秒) 在格子里等"
                 " · .background(还要几秒) 放后台 · .cancel() 停掉"
             ]
             if (limit := self._record.timeout) is not None:
@@ -503,6 +524,18 @@ class Job:
                     f"（这一次等了 {_duration(waited)}）"
                 )
             self._say("\n".join(lines))
+
+    def _say_whether_ready(self, ready: ReadyLine, rang: str | None) -> None:
+        found = ready.look(self._record)
+        if found is not None:
+            self._say(f"→ %{self.number} 起好了：{page.one_line(found.string)}")
+            return
+        # 到了还没等到，多半是写错了那几个字，或者真的慢：两样都要看日志才知道（D-041）。
+        why = "" if rang is None else f"{rang}，"
+        self._say(
+            f"→ %{self.number} {why}还没等到 {ready!r}：对一下日志里写的是什么（job.output）"
+            " · .wait(还要几秒) 接着等它起好 · .cancel() 停掉"
+        )
 
     def _keep_as_service(self) -> None:
         if self._watch is None:
@@ -579,9 +612,11 @@ class Job:
     def cancel(self, grace: float = 3.0) -> None:
         """Request TERM followed by a Supervisor-owned KILL deadline.
 
-        The call returns after recording the plan. A task still active after the
-        non-negative finite ``grace`` receives SIGKILL. Repeated calls can
-        shorten the established deadline and never postpone it.
+        The call returns after recording the plan. Whoever of the task's group is still
+        there after the non-negative finite ``grace`` receives SIGKILL: the Job is done
+        as soon as its leader and its output are, and the deadline stands for the rest
+        (design decision D-040). Repeated calls can shorten the established deadline,
+        also then, and never postpone it.
         """
 
         self._record.request_cancel(grace)
@@ -625,7 +660,7 @@ class Job:
 
         POSIX sends SIGTERM to the Job's own process group; what the task does
         with it is up to the task, and nothing follows.  :meth:`cancel` is the
-        same request with a promise that it ends.  On Windows the whole Job Object
+        same request with a promise that it ends.  On Windows the whole process tree
         is ended, as ``shellwork.Popen.terminate`` does there.  The Job then counts
         as stopped by the caller, not as a failure.
         """
@@ -658,7 +693,8 @@ class Job:
         this is the operator deciding not to wait any longer. No graceful request
         goes out first, so a task already unwinding from a TERM has that cleanup
         cut short by design; that is what the button means rather than a cost of
-        its implementation. A finished Job and a repeated call both do nothing.
+        its implementation. On a finished Job it ends whoever a cancel or a timeout still
+        has to end by its deadline; otherwise it, like a repeated call, does nothing.
         """
 
         self._record.force_kill()

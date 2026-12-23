@@ -8,6 +8,7 @@ import shlex
 import signal
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from enum import Enum, auto
 from numbers import Real
 from threading import Condition
@@ -44,6 +45,17 @@ def _validate_timeout(
     return normalized
 
 
+def not_ours_to_end() -> suppress:
+    """Absorb the refusal to signal a group in which only another user's processes are left.
+
+    For what Shellwork sends by itself: when a deadline comes, and at exit.  An exception
+    there reaches nobody who asked, and stops everything that was still to be ended: on the
+    Supervisor thread the supervision of every task, at exit the groups after this one.
+    """
+
+    return suppress(PermissionError)
+
+
 class TaskRecord:
     """Own all mutable facts for one accepted process task."""
 
@@ -55,6 +67,8 @@ class TaskRecord:
         "_cancel_deadline",
         "_decoders",
         "_finished",
+        "_interrupted",
+        "_kill_done",
         "_kill_sent",
         "_last_output",
         "_listeners",
@@ -117,9 +131,17 @@ class TaskRecord:
         self._supervision_error: BaseException | None = None
         self._term_sent = False
         self._kill_sent = False
+        # Sent is said before it is done, so that nobody sends it twice; only once done has it
+        # reached everybody, and only then may what it works with be let go.
+        self._kill_done = False
         # terminate() asked it to end without a cancel plan: it counts as stopped by the
         # caller, but its own timeout still applies, since nothing else will stop it.
         self._asked_to_stop = False
+        # An interrupt or a signal of the caller's that got there: it may end the task, and does
+        # not count as a stop.
+        self._interrupted = False
+        # Set by a cancel or a timeout for the whole group.  It outlives the task: once done, a
+        # deadline that still stands says somebody of the group is left to be ended by it (D-040).
         self._cancel_deadline: float | None = None
         self._listeners: list[Callable[[], None]] = []
         # Three monotonic moments behind ``elapsed`` and ``since_output``.  The
@@ -194,6 +216,11 @@ class TaskRecord:
 
         return self._log.read_since(offset)
 
+    def pieces_since(self, offset: int) -> tuple[list[tuple[Channel, str]], int]:
+        """Like :meth:`read_since`, each piece with the pipe it came from."""
+
+        return self._log.pieces_since(offset)
+
     @property
     def output_end(self) -> int:
         """Return the cursor of the output published so far, without reading it."""
@@ -234,8 +261,19 @@ class TaskRecord:
 
     @property
     def cancel_deadline(self) -> float | None:
+        """Return the moment the kill is due, or ``None`` when none is still to come."""
+
         with self._condition:
-            return self._cancel_deadline
+            # Once sent, its moment is past.  A Supervisor that still slept until then would not
+            # sleep at all while somebody out of reach holds the output and the task goes on.
+            return None if self._kill_sent else self._cancel_deadline
+
+    @property
+    def may_be_ending(self) -> bool:
+        """Return whether anything was sent that asks it to end, whoever sent it and however firmly."""
+
+        with self._condition:
+            return self._term_sent or self._kill_sent or self._asked_to_stop or self._interrupted
 
     @property
     def stopped_by_caller(self) -> bool:
@@ -334,7 +372,7 @@ class TaskRecord:
         now = time.monotonic()
 
         with self._condition:
-            if self._phase is _TaskPhase.DONE:
+            if self._nobody_left_to_stop():
                 return
 
             send_term = not self._term_sent
@@ -357,7 +395,7 @@ class TaskRecord:
         caller, as after a cancel, and its own ``timeout`` still applies: nothing
         else will stop a task that ignores the request.  Repeating the call repeats the request.  On
         Windows, as with ``shellwork.Popen``, the standard meaning is to end the
-        process outright, so the whole Job Object is ended.
+        process outright, so the whole process tree is ended.
         """
 
         if os.name == "nt":
@@ -379,14 +417,18 @@ class TaskRecord:
         with self._condition:
             if self._phase is _TaskPhase.DONE:
                 return
-        if os.name != "nt":
-            self.process.signal(signal_number)
-        elif signal_number == signal.SIGTERM:
+        if os.name == "nt" and signal_number == signal.SIGTERM:
             # The standard Popen.send_signal turns SIGTERM into terminate(); shellwork.Popen
-            # overrides that to end the whole Job Object, and so does a Job.
+            # overrides that to end the whole tree, and so does a Job.
             self.request_termination()
-        else:
-            self.process.popen.send_signal(signal_number)
+            return
+        # Signal 0 only asks whether anybody is there.
+        if self.process.signal(signal_number) and signal_number:
+            self._was_interrupted()
+
+    def _was_interrupted(self) -> None:
+        with self._condition:
+            self._interrupted = True
 
     def stop_if_overdue(self, now: float) -> None:
         """Stop the task once it has run past its own ``timeout``.
@@ -405,7 +447,8 @@ class TaskRecord:
             ):
                 return
             self._timed_out = True
-        self.request_cancel()
+        with not_ours_to_end():
+            self.request_cancel()
 
     def request_interrupt(self) -> None:
         """Submit one interrupt request without establishing any deadline.
@@ -422,30 +465,56 @@ class TaskRecord:
             if self._phase is _TaskPhase.DONE:
                 return
 
-        self.process.request_interruption()
+        if self.process.request_interruption():
+            self._was_interrupted()
 
-    def claim_kill_if_due(self, now: float) -> bool:
+    def kill_if_due(self, now: float) -> None:
+        """End the whole group once its deadline has come, whether or not the task is done."""
+
         with self._condition:
             deadline = self._cancel_deadline
-            if (
-                self._phase is _TaskPhase.DONE
-                or deadline is None
-                or now < deadline
-                or self._kill_sent
-            ):
-                return False
-
+            if deadline is None or now < deadline or self._kill_sent:
+                return
             self._kill_sent = True
+        with not_ours_to_end():
+            self._kill_everybody()
+
+    def rest_is_owed(self) -> bool:
+        """Return whether a done task's deadline still stands for others of its group.
+
+        Drops the deadline once it does not: nobody is left, or the kill has been through
+        and nobody could refuse it.  A later cancel or kill then does nothing.
+        """
+
+        with self._condition:
+            if self._cancel_deadline is None:
+                return False
+            sent, done = self._kill_sent, self._kill_done
+        # Sent and not yet done: another thread is at it, on what letting go would close.
+        if not done and (sent or self.process.alive()):
             return True
+        with self._condition:
+            self._cancel_deadline = None
+        return False
+
+    def _kill_everybody(self) -> None:
+        try:
+            self.process.force_termination()
+        finally:
+            with self._condition:
+                self._kill_done = True
+
+    def _nobody_left_to_stop(self) -> bool:
+        return self._phase is _TaskPhase.DONE and self._cancel_deadline is None
 
     def force_kill(self) -> None:
         with self._condition:
-            if self._phase is _TaskPhase.DONE or self._kill_sent:
+            if self._nobody_left_to_stop() or self._kill_sent:
                 return
             self._kill_sent = True
             wakeup = self._control_wakeup
 
-        self.process.force_termination()
+        self._kill_everybody()
         if wakeup is not None:
             wakeup()
 
@@ -471,7 +540,6 @@ class TaskRecord:
     def _advance_phase(self) -> None:
         if self._private_returncode is not None and not self._open_channels:
             self._phase = _TaskPhase.DONE
-            self._cancel_deadline = None
             if self._finished is None:
                 self._finished = time.monotonic()
         elif self._private_returncode is not None:

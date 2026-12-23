@@ -57,7 +57,7 @@
     },
     "quandian": {
       "repository": "../../..",
-      "commit": "8ccca41b12696796c7788e31f3c23c58bde1a272",
+      "commit": "3f7ed6c321b90000c1cda89b8c66cbf2d561d387",
       "take": [
         {
           "from": "playground/quandian/src/quandian/",
@@ -67,7 +67,7 @@
     },
     "shellwork": {
       "repository": "../../..",
-      "commit": "8ccca41b12696796c7788e31f3c23c58bde1a272",
+      "commit": "3f7ed6c321b90000c1cda89b8c66cbf2d561d387",
       "take": [
         {
           "from": "projects/shellwork/src/shellwork/",
@@ -4205,27 +4205,27 @@
     {
       "file": "shellwork/_runtime/cell_clock.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/cell_clock.py",
-      "sha256": "3a628efa8888c9d3b221c21634ca7beb80dcbe5849e4ddbc65d9b3af47d112cb"
+      "sha256": "fbf6e2edce34155a391351d65558298fa5940ddb6f7cd2e897ed0c3aa8480fe6"
     },
     {
       "file": "shellwork/_runtime/engine.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/engine.py",
-      "sha256": "6640af36500631e312ed45298bae8e092c917d5fa55804f44aec083b015bf2a1"
+      "sha256": "1afccce0c766a4f7bc9e5326e2497e2bffbe019126151d2d79101911a37a15a8"
     },
     {
       "file": "shellwork/_runtime/engine_posix.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/engine_posix.py",
-      "sha256": "c5881837a8edc536471b90aef5b049d7fbcacbd51e0511455bd17d45db978f97"
+      "sha256": "73283ee4e162105bd5eeb9b5442be43cfc9f87c19ec781a93d536950c298f82e"
     },
     {
       "file": "shellwork/_runtime/engine_windows.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/engine_windows.py",
-      "sha256": "2cd46daad23b29df6667523a8f94db72a392ee1d2683a18c3df2288badd66b1f"
+      "sha256": "ec59158c2fb8cc766b9c636be8a1ef88940f759538e9ea066d61a176f973b906"
     },
     {
       "file": "shellwork/_runtime/foreground.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/foreground.py",
-      "sha256": "6567f5c5f9d6b492d69963d377cf4c799193d3602031fb1f3c530de55daf24e6"
+      "sha256": "8592e91752de23c57f33b00eac27c24a7108728bcda7257c89083d2c874e7482"
     },
     {
       "file": "shellwork/_runtime/handoff.py",
@@ -4245,32 +4245,42 @@
     {
       "file": "shellwork/_runtime/page.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/page.py",
-      "sha256": "504ef7b8a6f45b4f9fa7deaea68658152faceb28c035e7e665abc4ee70ce10ab"
+      "sha256": "7d7b0db190e0c7416ca1dfad14e33e0ed0873a77070ec53675ee67cb0be3f85e"
     },
     {
       "file": "shellwork/_runtime/process.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/process.py",
-      "sha256": "0948c7da40e6a7a9b6fb13b55599cc6e5e4548dec9c6c4065d12cc3173bea462"
+      "sha256": "9ba51298db1cae27abc854ccab18579e1dbf2271f348b65dd49119f878b8e9e1"
     },
     {
       "file": "shellwork/_runtime/process_posix.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/process_posix.py",
-      "sha256": "dda56fb2b07fe9ad071f2c6199d1e1618e058d21eb270b31ab48c09ecc399e2d"
+      "sha256": "d52c8b614d55287bb9cdd1c6c2adb805e6106c97eeda05dad151e4d1bf4ebc8f"
     },
     {
       "file": "shellwork/_runtime/process_windows.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/process_windows.py",
-      "sha256": "4dcb63fb086afe9645227ba94b227107d91a7a8935d9c969bee2060889e7fd54"
+      "sha256": "f0e762a41d4fa139c841f29fb35498b5590075c8c3005ac07908e5120684cadc"
+    },
+    {
+      "file": "shellwork/_runtime/ready.py",
+      "from": "shellwork/projects/shellwork/src/shellwork/_runtime/ready.py",
+      "sha256": "25fb34c446721b111faadca15f921d257b55f8a4e1c4724b5f389d7b5beab301"
     },
     {
       "file": "shellwork/_runtime/session.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/session.py",
-      "sha256": "d651b6c6549aba816cf7be6a7e6355a01471529311ac2f387bcea94d06eeaf12"
+      "sha256": "9b049a8d30ed2ef820f98c59548cfee73484cf25a301db3da33fd7853b98c574"
     },
     {
       "file": "shellwork/_runtime/store.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/store.py",
-      "sha256": "0c31bfad9a1a9a89b499f1c282730d1cfae288a46704286047ddb1ca6f9615be"
+      "sha256": "da179501c30d836e546c137ab327f746ce4026f9f288b8111de0457465e2925c"
+    },
+    {
+      "file": "shellwork/_runtime/stragglers.py",
+      "from": "shellwork/projects/shellwork/src/shellwork/_runtime/stragglers.py",
+      "sha256": "a0162a98c047b5c0159a0ffc0b5088fedc1b18105bd822b82bfa6952045ba887"
     },
     {
       "file": "shellwork/_runtime/supervisor.py",
@@ -4280,22 +4290,22 @@
     {
       "file": "shellwork/_runtime/supervisor_posix.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/supervisor_posix.py",
-      "sha256": "555d4d2bb252d54495dc25ace1e8bc625bd7176ed0f7b01c87d311b21fe4a3da"
+      "sha256": "e528ce34c5198776a1a75e9f316148d32069ae1a2dcceb45ac1ff769d473967a"
     },
     {
       "file": "shellwork/_runtime/supervisor_windows.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/supervisor_windows.py",
-      "sha256": "06f2416e7ce90961fec0de9eb49c4f655d0ed0d3d878f6130a91a4a6ce624498"
+      "sha256": "d7992824a843c67130f6baf55429fb1d3ac56e6de3a1f646c841d485008750ad"
     },
     {
       "file": "shellwork/_runtime/task.py",
       "from": "shellwork/projects/shellwork/src/shellwork/_runtime/task.py",
-      "sha256": "2530358350feacda830e16cccbaebdc683031cc37a1d34a06fa2d068976de0f5"
+      "sha256": "73bb9f02b0d8105955a955c03ed1e8df20f8e9dfc2b228512f8a21520f66b428"
     },
     {
       "file": "shellwork/api.py",
       "from": "shellwork/projects/shellwork/src/shellwork/api.py",
-      "sha256": "c0223a1e7daa406c7358831470721d38ffeedf9e8307445919df551d81d0a30e"
+      "sha256": "ffce6353b2f86c3d53a047515e2aacfe9a350ce31fbdc671b597213e1d0d5862"
     },
     {
       "file": "shellwork/engine.py",
@@ -4305,17 +4315,17 @@
     {
       "file": "shellwork/ipython.py",
       "from": "shellwork/projects/shellwork/src/shellwork/ipython.py",
-      "sha256": "9fbfaf9844bd52539e9439b5ea84b5649c6a29adfad49be2cf510980d7c0ab12"
+      "sha256": "21c1a1e298479b0cde291f6d87b21ac00f4805833624093b244861551fc8c6da"
     },
     {
       "file": "shellwork/job.py",
       "from": "shellwork/projects/shellwork/src/shellwork/job.py",
-      "sha256": "f599c8c499a5f988251a75744f4b48ddb5451013a8739017ab88b29351bd5c97"
+      "sha256": "884bcfb773e9dfd32d6ee54c40c86e746f45bc719f1cd4a330375e2a56b9a640"
     },
     {
       "file": "shellwork/popen.py",
       "from": "shellwork/projects/shellwork/src/shellwork/popen.py",
-      "sha256": "47c68ee353d23c8a2a63644d355b8500f71ca06c08b91af9d4b7150205d57ba4"
+      "sha256": "2b2f3b7661ea94b12b0e7fe6da41da678772c27a7df10cf9ddc786af163c6498"
     },
     {
       "file": "shellwork/registry.py",

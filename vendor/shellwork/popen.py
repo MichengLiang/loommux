@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import os
 import shlex
+import signal
 import subprocess
 import time
 from threading import Timer
@@ -12,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from shellwork._runtime.process import ProcessTree, own_tree
 from shellwork._runtime.session import get_default_session
-from shellwork._runtime.task import _validate_timeout
+from shellwork._runtime.task import _validate_timeout, not_ours_to_end
 from shellwork.job import _duration
 
 
@@ -29,7 +30,7 @@ class Popen[AnyStr: (str, bytes)](subprocess.Popen[AnyStr]):
 
     * it leads its own process group, and ``terminate()``, ``kill()`` and
       ``send_signal()`` reach the whole group, including descendants that
-      outlived it (on Windows ``terminate()`` and ``kill()`` end the Job Object,
+      outlived it (on Windows ``terminate()`` and ``kill()`` end the whole tree,
       while ``send_signal()`` is the standard library's);
     * ``cancel(grace)`` asks it to end and kills what is left ``grace`` seconds later;
     * it is listed in ``jobs`` under a job number, and whatever is left of the
@@ -83,21 +84,33 @@ class Popen[AnyStr: (str, bytes)](subprocess.Popen[AnyStr]):
         # Checked before anything is sent: in the timer's thread nobody would hear of it.
         seconds = _validate_timeout(grace, name="grace")
         self._tree.request_termination()
-        timer = Timer(seconds, self._tree.force_termination)
+        timer = Timer(seconds, self._end_the_rest)
         timer.daemon = True
         timer.start()
+
+    def _end_the_rest(self) -> None:
+        with not_ours_to_end():
+            self._tree.force_termination()
 
     if os.name == "nt":
 
         def terminate(self) -> None:
-            """End the whole Job Object; Windows has no gentler standard meaning."""
+            """End the whole process tree; Windows has no gentler standard meaning."""
 
             self._tree.force_termination()
 
         def kill(self) -> None:
-            """End the whole Job Object, the same as :meth:`terminate` on Windows."""
+            """End the whole process tree, the same as :meth:`terminate` on Windows."""
 
             self._tree.force_termination()
+
+        def send_signal(self, sig: int) -> None:
+            """Send ``sig`` as the standard library does, to the leader; SIGTERM ends the whole tree."""
+
+            if sig == signal.SIGTERM:
+                self._tree.force_termination()
+            else:
+                self._tree.signal(sig)
 
     else:
 

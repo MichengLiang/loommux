@@ -11,6 +11,7 @@ from collections.abc import Callable
 from threading import Event, Lock, Thread
 
 from shellwork._runtime.output import CHANNELS, Channel
+from shellwork._runtime.stragglers import Stragglers
 from shellwork._runtime.task import TaskRecord
 
 _READ_SIZE = 64 * 1024
@@ -40,6 +41,7 @@ class Supervisor:
         "_resources_closed",
         "_selector",
         "_stop_requested",
+        "_stragglers",
         "_task_finished",
         "_tasks",
         "_tasks_by_fd",
@@ -71,6 +73,7 @@ class Supervisor:
         # task is done, none of which publishes anything into the TaskRecord.
         self._writers: dict[TaskRecord, _InputWriter] = {}
         self._task_finished = task_finished
+        self._stragglers = Stragglers(self._let_go)
         self._failed = failed
         self._stop_requested = False
         self._resources_closed = Event()
@@ -234,12 +237,13 @@ class Supervisor:
                 writer = self._writers.get(record)
                 if writer is not None:
                     self._close_input(writer)
-                record.process.close()
-                self._task_finished(record)
+                self._stragglers.take(record)
 
     def _select_timeout(self) -> float:
         deadlines = [
-            deadline for record in self._tasks if (deadline := record.cancel_deadline) is not None
+            deadline
+            for record in (*self._tasks, *self._stragglers)
+            if (deadline := record.cancel_deadline) is not None
         ]
         if not deadlines:
             return _PROCESS_OBSERVATION_INTERVAL
@@ -255,8 +259,12 @@ class Supervisor:
         now = time.monotonic()
         for record in list(self._tasks):
             record.stop_if_overdue(now)
-            if record.claim_kill_if_due(now):
-                record.process.force_termination()
+            record.kill_if_due(now)
+        self._stragglers.advance(now)
+
+    def _let_go(self, record: TaskRecord) -> None:
+        record.process.close()
+        self._task_finished(record)
 
     def _close_resources(self) -> None:
         errors: list[Exception] = []
@@ -277,6 +285,7 @@ class Supervisor:
             record.process.close()
         self._tasks_by_fd.clear()
         self._tasks.clear()
+        self._stragglers.clear()
         for close in (
             self._selector.close,
             self._wakeup_reader.close,

@@ -10,6 +10,9 @@ from typing import IO, Any
 from shellwork._runtime.leader import Leader
 from shellwork._runtime.output import CHANNELS, Channel
 
+# What ``Popen`` is given.  Never a str: here that would be the name of a program.
+type Launch = tuple[str, ...]
+
 
 class ProcessTree[L: Leader]:
     """The whole process group of one leader: what a Job and a ``Popen`` are stopped by.
@@ -169,7 +172,7 @@ def own_tree(options: dict[str, Any]) -> None:
 
 
 def create_process(
-    args: tuple[str, ...],
+    launch: Launch,
     *,
     cwd: str,
     env: dict[str, str],
@@ -183,7 +186,7 @@ def create_process(
     """
 
     popen = subprocess.Popen(
-        args,
+        launch,
         cwd=cwd,
         env=env,
         stdin=subprocess.PIPE if feeds_input else subprocess.DEVNULL,
@@ -210,4 +213,4 @@ def create_process(
     return ProcessHandle(popen, stdout, stderr, stdin)
 
 
-__all__ = ["ProcessHandle", "ProcessTree", "create_process", "own_tree"]
+__all__ = ["Launch", "ProcessHandle", "ProcessTree", "create_process", "own_tree"]

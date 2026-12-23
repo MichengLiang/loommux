@@ -17,7 +17,7 @@ def tail(text: str, *, more: bool, whole: str) -> tuple[str, bool]:
     ``more`` says output came before ``text``; ``whole`` is where to read everything.
     """
 
-    lines = [_visible(line) for line in text.rstrip("\n").split("\n")] if text.strip() else []
+    lines = [visible(line) for line in text.rstrip("\n").split("\n")] if text.strip() else []
     kept = [f"{line[:_WIDTH]}……" if len(line) > _WIDTH else line for line in lines[-_TAIL_LINES:]]
     everything = not more and kept == lines
     if not everything:
@@ -29,10 +29,8 @@ def latest_line(text: str) -> str:
     """Return the last line with something on it, its end when it is long."""
 
     for line in reversed(text.split("\n")):
-        if visible := _visible(line).strip():
-            return (
-                "…" + visible[-(_LATEST_WIDTH - 1) :] if len(visible) > _LATEST_WIDTH else visible
-            )
+        if shown := visible(line).strip():
+            return "…" + shown[-(_LATEST_WIDTH - 1) :] if len(shown) > _LATEST_WIDTH else shown
     return ""
 
 
@@ -49,6 +47,14 @@ def shown(show: Callable[[], str]) -> str:
         return f"show 出错：{type(error).__name__}: {error}"
 
 
-def _visible(line: str) -> str:
-    # A progress bar rewrites its line after each CR; only the last writing is seen.
+def one_line(text: str) -> str:
+    """Return one line to stand inside a line of our own, cut when it carries a whole document."""
+
+    line = text.strip()
+    return f"{line[:_WIDTH]}……" if len(line) > _WIDTH else line
+
+
+def visible(line: str) -> str:
+    """Return what a terminal leaves standing of a line: a progress bar rewrites it after each CR."""
+
     return next((piece for piece in reversed(line.split("\r")) if piece.strip()), "")

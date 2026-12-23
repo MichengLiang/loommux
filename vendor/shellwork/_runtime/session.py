@@ -12,12 +12,13 @@ from threading import Condition, Lock
 from typing import TYPE_CHECKING, Any
 
 from shellwork._runtime import activity, cell_clock, handoff
-from shellwork._runtime.engine import ExecutionEngine, native_engine
+from shellwork._runtime.engine import native_command
 from shellwork._runtime.leader import Leader
-from shellwork._runtime.process import ProcessTree, create_process
+from shellwork._runtime.process import Launch, ProcessTree, create_process
 from shellwork._runtime.store import output_store
 from shellwork._runtime.supervisor import Supervisor
-from shellwork._runtime.task import TaskRecord
+from shellwork._runtime.task import TaskRecord, not_ours_to_end
+from shellwork.engine import ExecutionEngine
 from shellwork.job import Job
 from shellwork.registry import Jobs, jobs
 
@@ -97,6 +98,7 @@ class Session:
 
             return self._accept_locked(
                 args,
+                launch=args,
                 command=shlex.join(args) if command is None else command,
                 cwd=cwd,
                 env=env,
@@ -123,9 +125,15 @@ class Session:
 
         with self._admission_lock:
             self._require_accepting()
-            selected = engine if engine is not None else self._default_engine or native_engine()
+            selected = engine if engine is not None else self._default_engine
+            launch: Launch
+            if selected is None:
+                args, launch = native_command(script)
+            else:
+                args = launch = selected.argv(script)
             return self._accept_locked(
-                selected.argv(script),
+                args,
+                launch=launch,
                 command=script,
                 cwd=cwd,
                 env=env,
@@ -192,18 +200,22 @@ class Session:
         trees = [opened._tree for opened in self._opened if opened._tree.alive()]
         grace_deadline = time.monotonic() + grace
         for tree in trees:
-            tree.request_termination()
+            with not_ours_to_end():
+                tree.request_termination()
         for record in self.active_snapshot():
             remaining = max(0.0, grace_deadline - time.monotonic())
-            record.request_cancel(remaining)
+            with not_ours_to_end():
+                record.request_cancel(remaining)
         self._wait_for_no_active(grace_deadline)
         _wait_for_trees(trees, grace_deadline)
 
         for record in self.active_snapshot():
-            record.force_kill()
+            with not_ours_to_end():
+                record.force_kill()
         for tree in trees:
             if tree.alive():
-                tree.force_termination()
+                with not_ours_to_end():
+                    tree.force_termination()
 
         reap_deadline = time.monotonic() + reap
         self._wait_for_no_active(reap_deadline)
@@ -241,6 +253,7 @@ class Session:
         self,
         args: tuple[str, ...],
         *,
+        launch: Launch,
         command: str,
         cwd: str,
         env: dict[str, str],
@@ -249,7 +262,7 @@ class Session:
     ) -> Job:
         """Create and register a process while the admission lock is held."""
 
-        process = create_process(args, cwd=cwd, env=env, feeds_input=input_data is not None)
+        process = create_process(launch, cwd=cwd, env=env, feeds_input=input_data is not None)
         try:
             supervisor = self._ensure_supervisor()
         except BaseException:
@@ -288,7 +301,9 @@ class Session:
 
         records = self.active_snapshot()
         for record in records:
-            record.mark_supervision_failed(error)
+            # A done task keeps its facts; it is still here only for the rest of its group.
+            if not record.done:
+                record.mark_supervision_failed(error)
         for record in records:
             try:
                 record.force_kill()

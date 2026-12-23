@@ -1,14 +1,12 @@
-"""Runtime selection of the host-platform default execution engine."""
+"""Runtime selection of what runs shell source when no engine is configured."""
 
 from __future__ import annotations
 
 import os
 
-from shellwork.engine import ExecutionEngine
-
 if os.name == "nt":
-    from shellwork._runtime.engine_windows import native_engine
+    from shellwork._runtime.engine_windows import native_command
 else:
-    from shellwork._runtime.engine_posix import native_engine
+    from shellwork._runtime.engine_posix import native_command
 
-__all__ = ["ExecutionEngine", "native_engine"]
+__all__ = ["native_command"]
