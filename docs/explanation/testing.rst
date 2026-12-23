@@ -488,7 +488,7 @@ SIGKILL 的，数据来不及写下；所以测试给 kernel 装一个只给测�
 还有 pytest-cov 自己的那一份，别的线程去碰它会出错（第一版原型碰了，打出一串“No data was collected”）。不装钩子时，监视、历史、
 唤醒三个模块是 0%，合计 85%。
 
-2026-12-01 门禁条件下（8 个 worker、``--cov``）连跑三次：合计 95.54%～95.79%，最多差 7 行，差在 ``in_kernel/history.py`` 与 ``in_kernel/kernels.py``
+2026-12-01 门禁条件下（8 个 worker、``--cov``）连跑三次：合计 95.54%～95.79%，最多差 7 行，差在 ``in_kernel/history.py`` 与 ``in_kernel/prelude/kernels.py``
 （SIGKILL 前最后一段写不下）；只给两个核时 96.16%（kernel 活得久，写下的多）。
 
 kernel 从守护者留下的那一份代码起（:ref:`kernel 用哪一份代码：与守护者同一份，换新的要说一声`），路径不在 ``src/loommux`` 下，照原样量，``in_kernel`` 就是 0%。量哪里在

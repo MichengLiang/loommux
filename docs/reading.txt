@@ -1126,7 +1126,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    要声明在场的不是此刻开着的 kernel：没有这个号，它是守护者、看板或在场簿，或它正在回收。
 
-.. py:class:: loommux.in_kernel.watches.Watches
+.. py:class:: loommux.in_kernel.prelude.watches.Watches
 
    kernel 里的监视：登记在后台跑的活，格子登记完就结束，主壳空出来接着用。
 
@@ -1231,7 +1231,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
       这一生进了历史、此刻读得到的格子号，从小到大。
 
-.. py:class:: loommux.in_kernel.kernels.Kernels
+.. py:class:: loommux.in_kernel.prelude.kernels.Kernels
 
    这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄、给别的 kernel 前面的人写信。
 

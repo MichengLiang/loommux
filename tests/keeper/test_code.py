@@ -72,7 +72,7 @@ async def test_a_change_in_the_source_reaches_neither_a_new_kernel_nor_a_restart
         await becomes(first, lambda state: state["launch"] == 2 and loommux.is_idle(state))
         assert (await ran(first, _STAMPS)).output == "old old\n"
         # 一个扩展的源码没了，也不影响后来拉起的。
-        (package / "in_kernel" / "watches.py").unlink()
+        (package / "in_kernel" / "prelude" / "watches.py").unlink()
         second = await hosted.kernel("b")
         assert (await ran(second, "print(type(watches).__name__)")).output == "Watches\n"
 
@@ -205,8 +205,8 @@ async def test_refreshing_with_nothing_changed_does_nothing(daemon: DaemonFactor
     ("name", "text", "said"),
     [
         # 扩展抛了异常：平时 IPython 报一句就接着加载下一个，那一样能力悄悄没有了。
-        ("watches.py", "def load_ipython_extension(shell):\n    raise LookupError('坏了')", "LookupError: 坏了"),
-        ("watches.py", "def (", "SyntaxError: invalid syntax"),
+        ("prelude/watches.py", "def load_ipython_extension(shell):\n    raise LookupError('坏了')", "LookupError: 坏了"),
+        ("prelude/watches.py", "def (", "SyntaxError: invalid syntax"),
         ("launch.py", "raise SystemExit('入口坏了')", "入口坏了"),
     ],
 )
@@ -237,7 +237,7 @@ async def test_a_changed_agreement_is_refused_and_names_the_file(daemon: DaemonF
         with pytest.raises(KeeperOutdatedError, match=r"^contract/names\.py 与守护者启动时的不同.*要重启守护者$"):
             await handle.refresh_code()
         # 只有约定变了、in_kernel 没变时同样说出来：交回原来那一句，读的人会以为换好了。
-        _append(source / "in_kernel" / "watches.py", "CHANGED = True")
+        _append(source / "in_kernel" / "prelude" / "watches.py", "CHANGED = True")
         with pytest.raises(KeeperOutdatedError):
             await handle.refresh_code()
 
@@ -301,7 +301,7 @@ async def _ignoring_refusal(handle: ObjectHandle[Any]) -> None:
         ("platforms/linux/keeper.py", False),
         ("keeper/process.py", False),
         ("observer/page.py", False),
-        ("in_kernel/watches.py", False),
+        ("in_kernel/prelude/watches.py", False),
     ],
 )
 def test_only_what_the_kernel_side_stands_on_counts_as_the_agreement(source: Path, name: str, changed: bool) -> None:

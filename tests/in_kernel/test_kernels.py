@@ -20,13 +20,13 @@ from gates import GateFactory
 from keepers import DaemonFactory
 
 import loommux
-from loommux.in_kernel import kernels
+from loommux.in_kernel.prelude import kernels
 
 
 @pytest.mark.integration
 def test_the_extension_does_not_bring_the_client_into_every_boot() -> None:
     # 子进程：要看的是一个从未导入过 Hypermorph 的解释器。
-    check = "import sys, loommux.in_kernel.kernels; assert not {'hypermorph', 'httpx'} & set(sys.modules), sorted(sys.modules)"
+    check = "import sys, loommux.in_kernel.prelude.kernels; assert not {'hypermorph', 'httpx'} & set(sys.modules), sorted(sys.modules)"
     subprocess.run([sys.executable, "-c", check], check=True)
 
 

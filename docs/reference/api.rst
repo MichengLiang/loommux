@@ -126,18 +126,18 @@
 
 开机时装进每个 kernel 的东西：命名空间里的 ``watches``、``Out`` 与 ``Kernels``，环境说话用的 ``notify`` 与 ``speaker``。
 
-.. autoclass:: loommux.in_kernel.watches.Watches()
+.. autoclass:: loommux.in_kernel.prelude.watches.Watches()
    :members: start
    :member-order: bysource
 
-.. autoclass:: loommux.in_kernel.watches.Watch()
+.. autoclass:: loommux.in_kernel.prelude.watches.Watch()
    :members: cancel
 
 .. autoclass:: loommux.in_kernel.prelude.outputs.Outputs()
    :members: raw, numbers
    :member-order: bysource
 
-.. autoclass:: loommux.in_kernel.kernels.Kernels()
+.. autoclass:: loommux.in_kernel.prelude.kernels.Kernels()
    :members: get, create, post, set_description
    :member-order: bysource
 

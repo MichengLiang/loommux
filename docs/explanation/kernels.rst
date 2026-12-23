@@ -57,7 +57,7 @@ kernel 缺的是两样它自己不知道的事实：守护者在哪，自己是�
   守护者自己的环境里继承来的 ``LOOMMUX_URL`` 也要去掉：守护者可能就开在另一个守护者的 kernel 里，留着它，孙辈就连到
   祖辈那里去了（loommux 0.4 的 ``launch.py`` 同样先删掉继承来的身份）。环境变量随这一生派生的进程继承下去，kernel 里起的
   命令行读的是同一份，没有地址时它同样不猜（:ref:`命令行 <命令行：每一样公共能力一条命令>`）。
-* kernel 里的入口是扩展 ``loommux.in_kernel.kernels``，命名空间里多一个 ``Kernels``：``await Kernels.get("7/1")`` 取守护者
+* kernel 里的入口是扩展 ``loommux.in_kernel.prelude.kernels``，命名空间里多一个 ``Kernels``：``await Kernels.get("7/1")`` 取守护者
   目录里任何对象的句柄（kernel、``daemon``、``board``），``await Kernels.create("跑测试")`` 申请一个 kernel、交回它的
   句柄（号在句柄上），``Kernels.id`` 是自己的号，``await Kernels.set_description("…")`` 改自己的描述。句柄与观察者的函数
   还是原来那一套：``await loommux.cell(build, …)``、``await build.interrupt()``、``await build.set_description("…")``。

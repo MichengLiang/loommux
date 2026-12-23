@@ -28,7 +28,7 @@
 
 ## API
 
-.. autoclass:: loommux.in_kernel.watches.Watches()
+.. autoclass:: loommux.in_kernel.prelude.watches.Watches()
    :members: start
 
 .. autoclass:: loommux.in_kernel.prelude.outputs.Outputs()

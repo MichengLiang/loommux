@@ -57,14 +57,14 @@
    :F: 日志的约定：一条记录的形状、事件目录与两种写法（:ref:`日志：发生过什么，写给看守的人与复盘的人`）。
    :A: KERNEL, LAUNCH, DOOR, DOORS, Event, OUTCOMES, REASONS, CATALOG, event, Context, TerminalFormatter, JsonFormatter, record_from_json
    :R: → ``-``
-   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, reply.py, watches.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, readings.py, recycling.py, supervision.py, page.py, relay.py, waiting.py, serving.py, contract/test_logs.py, test_relay.py, logbook.py
+   :R: ← app.py, attendance.py, sessions.py, tools.py, history.py, lifeline.py, in_kernel/logs.py, watches.py, reply.py, application.py, daemon_object.py, kernel.py, process.py, reader.py, readings.py, recycling.py, supervision.py, page.py, relay.py, waiting.py, serving.py, contract/test_logs.py, test_relay.py, logbook.py
    :S: ``-``
 
 ``names.py`` [T]
    :F: 守护者、kernel 与命令行共用的几个名字：五个环境变量、三个固定的对象身份，kernel 的号与一格的坐标的写法。
    :A: KERNEL_VARIABLE, URL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, BOUNDARY_VARIABLE, DAEMON_ID, BOARD_ID, PRESENCE_ID, kernel_id_problem, child_of, output_label, input_label, output_coordinate, input_coordinate, parent_of, root_of, within
    :R: → ``-``
-   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, kernels.py, lifeline.py, in_kernel/logs.py, application.py, daemon_object.py, kernel.py, process.py, selection.py, supervision.py, page.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py, test_lifeline.py
+   :R: ← cli.py, contract/header.py, attendance.py, lookup.py, tools.py, lifeline.py, in_kernel/logs.py, kernels.py, application.py, daemon_object.py, kernel.py, process.py, selection.py, supervision.py, page.py, relay.py, test_cli.py, test_attendance.py, test_mcp.py, test_groups.py, test_presence.py, test_recycling.py, test_relay.py, test_lifeline.py
    :S: ``-``
 
 ``events.py`` [S]
@@ -92,7 +92,7 @@
    :F: 交付：一格的输出交到读的人眼前的那一下，看得见的字在 8,192 个 token 以内就整段给，超了换成一段提示语。
    :A: ENCODING, LIMIT, visible, tokens, deliver, omitted_cell, omitted_glance, omitted_watch
    :R: → ``-``
-   :R: ← outputs.py, in_kernel/sideband.py, watches.py, notices.py, page.py, test_delivery.py, in_kernel/test_logs.py, test_letters.py, keeper/test_notices.py, test_lamps.py, test_page.py
+   :R: ← outputs.py, watches.py, in_kernel/sideband.py, notices.py, page.py, test_delivery.py, in_kernel/test_logs.py, test_letters.py, keeper/test_notices.py, test_lamps.py, test_page.py
    :S: ``-``
 
 ``contract/header.py`` [M]
@@ -227,25 +227,11 @@
    :R: ← reply.py, test_reply.py
    :S: ``-``
 
-``watches.py`` [M]
-   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
-   :A: Watch, Watches, registry, load_ipython_extension
-   :R: → delivery.py, contract/logs.py, segments.py, in_kernel/sideband.py
-   :R: ← lifeline.py, test_watches.py
-   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(312)
-
 ``history.py`` [M]
    :F: kernel 里：把每一格的完整输出写进这一生的历史库，再交出一个只读的入口。
    :A: READ_SECONDS, Reader, reader, load_ipython_extension
    :R: → contract/logs.py, segments.py, events.py, translator.py, in_kernel/sideband.py, platforms/in_kernel.py
    :R: ← outputs.py
-   :S: ``-``
-
-``kernels.py`` [M]
-   :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
-   :A: Kernels, load_ipython_extension
-   :R: → names.py, refusals.py
-   :R: ← test_kernels.py
    :S: ``-``
 
 ``launch.py`` [T]
@@ -254,6 +240,14 @@
    :R: → loommux/
    :R: ← test_organization.py
    :S: ``-``
+
+``lifeline.py`` [T]
+   :F: kernel 里：守护者不在了，这一生自己收掉，作为 IPython 扩展加载（``--ext loommux.in_kernel.lifeline``）。
+   :A: before_leaving, load_ipython_extension
+   :R: → contract/logs.py, names.py, platforms/in_kernel.py
+   :R: ← watches.py
+   :S: 收后代也只有一个管的人。ipykernel 7.4 答应 shutdown_request 以后，先给自己进程组里的后代反复发 SIGTERM，等到一个不剩才退出；被杀掉却没人收尸的（kernel 里一个普通的 Popen）一直算在内，一轮信号要等 14 秒，``atexit`` 轮不到，道别的期限先到了。(90)
+   :S: ipykernel 7.4 一答应 shutdown_request 就设 exit_now，0.1 秒以后停下主循环，不等别的：监视的 finally、收到打断还要收拾一会儿的异步格子，超过这 0.1 秒就被截断。(93)
 
 ``in_kernel/logs.py`` [S]
    :F: kernel 里：loommux 自己的记录写成 JSON 一行，经守护者给的专用管道汇进守护者那一条流。
@@ -297,14 +291,6 @@
    :R: ← ``-``
    :S: ``-``
 
-``lifeline.py`` [T]
-   :F: kernel 里：守护者不在了，这一生自己收掉，作为 IPython 扩展加载（``--ext loommux.in_kernel.lifeline``）。
-   :A: load_ipython_extension
-   :R: → contract/logs.py, names.py, watches.py, platforms/in_kernel.py
-   :R: ← ``-``
-   :S: 收后代也只有一个管的人。ipykernel 7.4 答应 shutdown_request 以后，先给自己进程组里的后代反复发 SIGTERM，等到一个不剩才退出；被杀掉却没人收尸的（kernel 里一个普通的 Popen）一直算在内，一轮信号要等 14 秒，``atexit`` 轮不到，道别的期限先到了。(76)
-   :S: ipykernel 7.4 一答应 shutdown_request 就设 exit_now，0.1 秒以后停下主循环，不等别的：监视的 finally、收到打断还要收拾一会儿的异步格子，超过这 0.1 秒就被截断。(79)
-
 ``pager.py`` [T]
    :F: kernel 里：``obj?``、``obj??`` 的说明直接打印出来，作为 IPython 扩展加载（``--ext loommux.in_kernel.pager``）。
    :A: load_ipython_extension
@@ -342,12 +328,26 @@
    :R: ← test_heredoc.py
    :S: ``-``
 
+``kernels.py`` [M]
+   :F: kernel 里：``Kernels`` 连回守护者，管别的 kernel。
+   :A: Kernels, load_ipython_extension
+   :R: → names.py, refusals.py
+   :R: ← test_kernels.py
+   :S: ``-``
+
 ``outputs.py`` [S]
    :F: kernel 里生来就有的 ``Out``：读这一生每一格的输出。
    :A: Shown, Outputs, load_ipython_extension
    :R: → delivery.py, segments.py, history.py
    :R: ← test_outputs.py
    :S: ``-``
+
+``watches.py`` [M]
+   :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.prelude.watches``）。
+   :A: Watch, Watches, load_ipython_extension
+   :R: → delivery.py, contract/logs.py, segments.py, lifeline.py, in_kernel/sideband.py
+   :R: ← test_watches.py
+   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(312)
 
 ``prelude/`` [T]
    :F: kernel 里生来就有的能力：不用导入、开机就在的写法与名字，一样一个模块，各是一个 IPython 扩展。

@@ -18,11 +18,11 @@ from keepers import KernelFactory
 from logbook import written
 
 import loommux
-from loommux.in_kernel import watches as watches_module
+from loommux.in_kernel.prelude import watches as watches_module
 from loommux.keeper import process
 
 # 监视模块的源文件：回溯里不该有它的帧。按模块找，不写字面的路径：文件挪了位置，写死的路径会让断言永远成立。
-_SPEC = importlib.util.find_spec("loommux.in_kernel.watches")
+_SPEC = importlib.util.find_spec("loommux.in_kernel.prelude.watches")
 assert _SPEC is not None and _SPEC.origin is not None
 WATCHES = _SPEC.origin
 

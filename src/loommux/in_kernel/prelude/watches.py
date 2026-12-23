@@ -1,4 +1,4 @@
-"""kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.watches``）。
+"""kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.prelude.watches``）。
 
 监视是一个有名字的 awaitable：格子登记它，它作为 kernel 事件循环上的任务运行，格子登记完就结束。加载后用户命名空间
 里有登记处 ``watches``::
@@ -31,7 +31,7 @@ import anyio
 from IPython.display import display
 
 from loommux.contract import delivery, logs, segments
-from loommux.in_kernel import sideband
+from loommux.in_kernel import lifeline, sideband
 
 if TYPE_CHECKING:
     from ipykernel.zmqshell import ZMQInteractiveShell
@@ -381,19 +381,10 @@ def _root_ended(root: asyncio.Task[None]) -> None:
         logs.event(_log, "crash", where=f"任务 {root.get_name()}", error=root.exception())
 
 
-# 这台 kernel 的登记处。收场时从这里取（in_kernel/lifeline.py），不从命名空间取：``watches`` 这个名字使用者可能另用了。
-_registry: Watches | None = None
-
-
-def registry() -> Watches | None:
-    """这台 kernel 的登记处；这个扩展没有加载成时为 None。"""
-
-    return _registry
-
-
 def load_ipython_extension(shell: ZMQInteractiveShell) -> None:
-    global _registry
-    watches = _registry = Watches(shell)
+    watches = Watches(shell)
     shell.events.register("pre_run_cell", watches._cell_starts)
     shell.events.register("post_run_cell", watches._cell_ends)
+    # 登记的是这个对象自己的方法，不经命名空间：``watches`` 这个名字使用者可能另用了，登记过的监视照旧要收场。
+    lifeline.before_leaving(watches.wind_down)
     shell.push({"watches": watches})

@@ -34,11 +34,11 @@
 
 ## API
 
-.. autoclass:: loommux.in_kernel.watches.Watches()
+.. autoclass:: loommux.in_kernel.prelude.watches.Watches()
    :members: start
 
 .. autoclass:: loommux.in_kernel.prelude.outputs.Outputs()
 
-.. autoclass:: loommux.in_kernel.kernels.Kernels()
+.. autoclass:: loommux.in_kernel.prelude.kernels.Kernels()
    :members: get, create
    :member-order: bysource

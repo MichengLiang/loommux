@@ -673,7 +673,7 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
 
 ## kernel 里
 
-每个 kernel 开机时加载监视登记处（IPython 扩展 ``loommux.in_kernel.watches``），用户命名空间里有 ``watches``：
+每个 kernel 开机时加载监视登记处（IPython 扩展 ``loommux.in_kernel.prelude.watches``），用户命名空间里有 ``watches``：
 
 .. code-block:: python
 
@@ -808,12 +808,14 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
 * 否则在自己的会话里拉起守夜人：守护者的解释器 ``-I -S`` 运行 ``loommux/platforms/systemd_scope/warden.py`` 这个文件，参数是 pidfd、
   cgroup 目录与这一生的目录；pidfd 经 ``pass_fds`` 交给它，标准输入输出接 ``/dev/null``。kernel 随即关掉自己那份 pidfd。
   守夜人的进程号写进这一生的目录（``warden``）。拉起以后才把 ``app.poller`` 设为 None：ipykernel 自己的父进程轮询不再启动；它答应 ``shutdown_request``
-  时设的 ``exit_now``（0.1 秒以后停主循环）押后，收自己进程组里后代的那一段换掉，换成依次等前台那一格收完尾、取消还在跑的监视并等它们结束、设 ``exit_now``、
-  给自己进程组里的后代发一次 SIGTERM（:ref:`收掉以前先道别`）。没拉起来时什么都不改。
+  时设的 ``exit_now``（0.1 秒以后停主循环）押后，收自己进程组里后代的那一段换掉，换成依次等前台那一格收完尾、照登记的先后等登记过的收场、设 ``exit_now``、
+  给自己进程组里的后代发一次 SIGTERM（:ref:`收掉以前先道别`）。没拉起来时什么都不改，登记过的也不会被等。
+* ``lifeline.before_leaving(farewell)``：登记一样收场，``farewell`` 是不带参数、交回 awaitable 的函数，在控制线程的事件循环上调用。``watches`` 开机时登记
+  的那一样取消还在跑的监视，等它们结束。
 * 守夜人等 pidfd 变得可读（守护者退出），然后删掉这一生的目录，守护者的临时目录里只剩 ``code/`` 时连它一起删，最后对 cgroup 写 ``cgroup.kill``
   （它自己也在里面）。
 
-以及 ``loommux.in_kernel.kernels``（IPython 扩展）：连回守护者，管别的 kernel。它把 ``Kernels`` 放进用户命名空间（``%who``
+以及 ``loommux.in_kernel.prelude.kernels``（IPython 扩展）：连回守护者，管别的 kernel。它把 ``Kernels`` 放进用户命名空间（``%who``
 不列它）：
 
 .. code-block:: python

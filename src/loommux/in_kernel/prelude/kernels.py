@@ -1,6 +1,6 @@
 """kernel 里：``Kernels`` 连回守护者，管别的 kernel。
 
-作为 IPython 扩展加载（``--ext loommux.in_kernel.kernels``）。守护者拉起每一生时，把这个 kernel 的号与自己的地址写进它的
+作为 IPython 扩展加载（``--ext loommux.in_kernel.prelude.kernels``）。守护者拉起每一生时，把这个 kernel 的号与自己的地址写进它的
 环境；``Kernels`` 读这两样，第一次用时连回守护者。能力本来就在：kernel 用守护者的解释器启动，句柄与观察者的函数还是
 那一套。为什么是这个样子，见 :ref:`kernel 里的 Kernels：每一生知道自己是谁、守护者在哪`。
 

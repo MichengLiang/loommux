@@ -17,7 +17,6 @@ EXTENSIONS = (
     "loommux.in_kernel.logs",
     # 紧跟着改回 ipykernel 为 notebook 前端写的颜色：要早于守夜人派生进程、早于开机文件（那里有意设的照旧作数）。
     "loommux.in_kernel.environment",
-    "loommux.in_kernel.watches",
     "loommux.in_kernel.wakeup",
     "loommux.in_kernel.underscore",
     "loommux.in_kernel.quiet",
@@ -37,10 +36,11 @@ EXTENSIONS = (
     "loommux.in_kernel.verbatim",
     # 环境的话发出之前补上说话的地方：越过上界时凭它指出是谁。
     "loommux.in_kernel.sideband",
-    # 连回守护者、管别的 kernel；号与地址在环境里。
-    "loommux.in_kernel.kernels",
     # 生来就有的能力，一样一行（:ref:`生来就有的能力：prelude`）；排在水电后面：它们站在接好的 kernel 上。
+    "loommux.in_kernel.prelude.watches",
     "loommux.in_kernel.prelude.outputs",
+    # 连回守护者、管别的 kernel；号与地址在环境里。
+    "loommux.in_kernel.prelude.kernels",
     "loommux.in_kernel.prelude.heredoc",
 )
 

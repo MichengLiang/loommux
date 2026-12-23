@@ -111,14 +111,14 @@
 .. autoexception:: loommux.contract.refusals.NotAKernelError
    :show-inheritance:
 
-.. autoclass:: loommux.in_kernel.watches.Watches()
+.. autoclass:: loommux.in_kernel.prelude.watches.Watches()
    :members: start
 
 .. autoclass:: loommux.in_kernel.prelude.outputs.Outputs()
    :members: raw, numbers
    :member-order: bysource
 
-.. autoclass:: loommux.in_kernel.kernels.Kernels()
+.. autoclass:: loommux.in_kernel.prelude.kernels.Kernels()
    :members: get, create
    :member-order: bysource
 

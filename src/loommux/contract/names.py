@@ -6,7 +6,7 @@
 这一生用哪一种边界也写进环境，kernel 里的守夜人扩展照它起守夜人（:ref:`用哪一种边界：部署的人说，serve 核对`）。
 kernel 的号写成十进制的数用 ``/`` 连起来（:ref:`号与描述：号不变，描述可改`）：格子头、MCP 的工具、命令行与门的路由都照
 :func:`kernel_id_problem` 核对，三个固定的对象永远撞不上它。
-它们单住一个只有常量的模块：命令行是一次调用一个进程的信使，导入闭包就是每次调用的启动成本，``in_kernel/kernels.py`` 带着
+它们单住一个只有常量的模块：命令行是一次调用一个进程的信使，导入闭包就是每次调用的启动成本，``in_kernel/prelude/kernels.py`` 带着
 ``asyncio``，``keeper/application.py`` 带着 Hypermorph 与 jupyter_client。
 """
 

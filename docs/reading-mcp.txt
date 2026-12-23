@@ -419,7 +419,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
 ## API
 
-.. py:class:: loommux.in_kernel.watches.Watches
+.. py:class:: loommux.in_kernel.prelude.watches.Watches
 
    kernel 里的监视：登记在后台跑的活，格子登记完就结束，主壳空出来接着用。
 
@@ -508,7 +508,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    原来的（进度条只留最后一版）。正在跑的那一格也读得到，是它此刻攒下的；主壳与看一眼里都能读。只有这一生的格子：一眼
    与监视不进历史，它们的输出在等它们的那一页上。
 
-.. py:class:: loommux.in_kernel.kernels.Kernels
+.. py:class:: loommux.in_kernel.prelude.kernels.Kernels
 
    这个 kernel 连回守护者的入口：开子 kernel、取别的 kernel 的句柄、给别的 kernel 前面的人写信。
 

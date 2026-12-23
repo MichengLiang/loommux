@@ -408,6 +408,14 @@ type = "forbidden"
 source_modules = ["loommux.in_kernel"]
 forbidden_modules = ["fastapi", "fastmcp", "starlette", "psutil"]
 
+# prelude 里是使用者直接碰的能力，站在平铺的水电上（docs/explanation/prelude.rst 的“能力认识水电，水电不认识能力”）。通配连 prelude 自己也算进来，
+# import-linter 不把它与自己比：能力之间互相导入不算。
+[[tool.importlinter.contracts]]
+name = "水电不认识生来就有的能力：要等它、要给它东西，开一个口子让它来用"
+type = "forbidden"
+source_modules = ["loommux.in_kernel.*"]
+forbidden_modules = ["loommux.in_kernel.prelude"]
+
 # 平台只认操作系统：要等的由调用方在事件循环上等，要记的日志由调用方记（docs/explanation/platforms.rst 的“接口照 Linux 写，平台只认操作系统”）。
 [[tool.importlinter.contracts]]
 name = "平台只认操作系统：不碰异步框架、Jupyter、Hypermorph 与门的库"

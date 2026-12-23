@@ -340,7 +340,7 @@ kernel 的命名空间里有 ``watches``：
 
 ## API
 
-.. py:class:: loommux.in_kernel.watches.Watches
+.. py:class:: loommux.in_kernel.prelude.watches.Watches
 
    kernel 里的监视：登记在后台跑的活，格子登记完就结束，主壳空出来接着用。
 
