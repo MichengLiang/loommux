@@ -701,7 +701,8 @@ class Kernel(LiveObject):
             error=None,
             ticket=event.ticket,
             full_output=event.full_output,
-            started=event.at,
+            # 登记的那一刻往前推：登记可能只是换个人看着它，它早就在跑（:ref:`醒来那一页：一行元信息，下面原样`）。
+            started=None if event.at is None else event.at - timedelta(seconds=event.elapsed),
             finished=None,
             kind=kind,
             remind=remind,

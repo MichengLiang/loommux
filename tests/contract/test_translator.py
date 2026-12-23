@@ -178,6 +178,8 @@ def test_a_watch_says_at_registration_whether_it_is_kept_for_later_or_a_service_
     assert translator.iopub(later) == [WatchStarted("check", "cell-1", False, remind=90)]
     web = side("m1", {"event": "registered", "name": "web", "msg_id": "w4", "full_output": False, "remind": None, "service": True})
     assert translator.iopub(web) == [WatchStarted("web", "cell-1", False, service=True)]
+    followed = side("m1", {"event": "registered", "name": "%3", "msg_id": "w5", "full_output": False, "remind": 0, "elapsed": 7.5})
+    assert translator.iopub(followed) == [WatchStarted("%3", "cell-1", False, remind=0, elapsed=7.5)]
     t1 = datetime(2026, 12, 3, 12, 0, 1, tzinfo=UTC)
     again = side("look-1", {"event": "remind", "name": "check", "seconds": 60})
     assert translator.iopub(again | {"header": {"msg_type": "display_data", "date": t1}}) == [WatchReminded("check", 60, t1)]

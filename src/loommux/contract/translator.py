@@ -137,8 +137,9 @@ class Translator:
                 self._watches[msg_id] = name
                 remind = payload.get("remind")
                 service = payload.get("service") is True
+                elapsed = _seconds(payload.get("elapsed")) or 0.0
                 # 登记的旁路消息发在登记它的那一格的父消息头下：对上一格，就是那一格登记的。
-                return [WatchStarted(name, self._cells.get(parent), full_output, at, _seconds(remind), service)]
+                return [WatchStarted(name, self._cells.get(parent), full_output, at, _seconds(remind), service, elapsed)]
             case {"event": "done", "name": str() as name, "status": "ok" | "error" | "cancelled" as status}:
                 return [WatchFinished(name, status, payload.get("error"), at)]
             case {"event": "remind", "name": str() as name, "seconds": int() | float() as seconds} if not isinstance(seconds, bool):
@@ -166,6 +167,6 @@ def _date(message: Message) -> datetime | None:
 
 
 def _seconds(value: object) -> float | None:
-    """约的秒数；不是数的当作没约。"""
+    """登记时说的一个秒数；不是数的当作没说。"""
 
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None

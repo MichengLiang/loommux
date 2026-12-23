@@ -7,6 +7,7 @@
 
 import importlib.util
 import logging
+import re
 from pathlib import Path
 
 import anyio
@@ -20,6 +21,7 @@ from logbook import written
 import loommux
 from loommux.in_kernel.prelude import watches as watches_module
 from loommux.keeper import process
+from loommux.observer.conditions import moment
 
 # 监视模块的源文件：回溯里不该有它的帧。按模块找，不写字面的路径：文件挪了位置，写死的路径会让断言永远成立。
 _SPEC = importlib.util.find_spec("loommux.in_kernel.prelude.watches")
@@ -189,6 +191,7 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
         "    'both': {'background': True, 'done_within': 1, 'service': True},\n"
         "    'served': {'done_within': 5, 'service': True},\n"
         "    'negative': {'background': True, 'done_within': -1},\n"
+        "    'unborn': {'elapsed': -1},\n"
         "    'infinite': {'background': True, 'done_within': float('inf')},\n"
         "    'nan': {'background': True, 'done_within': float('nan')},\n"
         "    'bool': {'background': True, 'done_within': True},\n"
@@ -212,6 +215,7 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
             "both ValueError CORO_CLOSED",
             "served ValueError CORO_CLOSED",
             "negative ValueError CORO_CLOSED",
+            "unborn ValueError CORO_CLOSED",
             "infinite ValueError CORO_CLOSED",
             "nan ValueError CORO_CLOSED",
             "bool ValueError CORO_CLOSED",
@@ -225,6 +229,22 @@ async def test_a_start_with_a_senseless_appointment_is_refused_and_leaves_nothin
         ], refused
         # 守护者那一侧也没有听说过它们。
         assert refused.state["watches"] == {}, refused
+
+
+async def test_a_watch_on_something_already_under_way_counts_from_when_that_began(idle_kernel: KernelFactory, gate: GateFactory) -> None:
+    """页上的耗时是读的人估下一次的依据：跟着一件早就在跑的事，从那件事开始算；约好的时刻仍从登记这一刻算（loommux#062）。"""
+
+    opens = gate("opens")
+    async with idle_kernel() as build:
+        await ran(build, f"{opens.job}\nwatches.start('w', job(), background=True, done_within=600, elapsed=300)")
+        watch = (await build.snapshot()).to_dict()["watches"]["w"]
+        assert 895 < (moment(watch["remind"]) - moment(watch["started"])).total_seconds() < 905, watch
+        # 登记不久，页上写的却是三百多秒。
+        running = await loommux.wait(build, watches=["w"], done_within=0.2)
+        assert re.match(r"watch w · 30\d\.\d s · 还在跑", repr(running)), running
+        opens.open()
+        ended = await loommux.wait(build, watches=["w"], done_within=20, longest_quiet=20)
+        assert re.match(r"watch w · 3\d\d\.\d s", repr(ended)) and ended.reason == "reached", ended
 
 
 async def test_a_senseless_new_appointment_is_refused_and_changes_no_watch(idle_kernel: KernelFactory) -> None:

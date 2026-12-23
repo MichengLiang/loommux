@@ -139,7 +139,11 @@ class Watch(TypedDict):
         Title("完整输出"),
         Description("登记时说了要一次读完：醒来的那一页整段交付它的输出，不受 8,192 token 的上限"),
     ]
-    started: Annotated[datetime | None, Title("开始"), Description("登记的时刻")]
+    started: Annotated[
+        datetime | None,
+        Title("开始"),
+        Description("这件事开始的时刻：登记的那一刻；登记以前就在跑的，照登记时说的已经跑了几秒往前推"),
+    ]
     finished: Annotated[datetime | None, Title("结束"), Description("结束的时刻；还在运行时为空，丢了时是守护者记下它丢了的那一刻")]
     kind: Annotated[WatchKind, Title("等不等")]
     remind: Annotated[

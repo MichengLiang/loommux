@@ -39,7 +39,7 @@ class NoticeFields(TypedDict, total=False):
 class Registered(TypedDict):
     """一个监视登记了；它此后的输出以 ``msg_id`` 作父消息号。
 
-    发在登记它的那一格的父消息头下；``full_output``、``remind``（约的秒数）与 ``service`` 是登记时说的。
+    发在登记它的那一格的父消息头下；``full_output``、``remind``（约的秒数）与 ``service`` 是登记时说的，``elapsed`` 是登记以前这件事已经跑了几秒。
     """
 
     event: Literal["registered"]
@@ -48,6 +48,7 @@ class Registered(TypedDict):
     full_output: bool
     remind: float | None
     service: bool
+    elapsed: float
 
 
 class Done(TypedDict):

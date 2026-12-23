@@ -342,12 +342,12 @@
    :R: ← test_outputs.py
    :S: ``-``
 
-``watches.py`` [M]
+``watches.py`` [L]
    :F: kernel 里的监视登记处，作为 IPython 扩展加载（``--ext loommux.in_kernel.prelude.watches``）。
    :A: Watch, Watches, load_ipython_extension
    :R: → delivery.py, contract/logs.py, segments.py, lifeline.py, in_kernel/sideband.py
    :R: ← test_watches.py
-   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(312)
+   :S: 取消请求在协程返回之前发出，就以 cancelled 结束、不显示它交回的值：它等的事恰好已经完成时，取消推迟到下一次回调，协程先走完、不再经过 await（loommux#048）。(324)
 
 ``prelude/`` [T]
    :F: kernel 里生来就有的能力：不用导入、开机就在的写法与名字，一样一个模块，各是一个 IPython 扩展。
@@ -490,7 +490,7 @@
    :F: 唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
    :A: as_text, main_shell_part, main_shell_settled, moment, alive, overdue, undelivered, left_waiting, Continuing, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, registered_by, glance_finished, watch_finished, cell_part, watch_part, glance_part
    :R: → segments.py
-   :R: ← tools.py, page.py, waiting.py, test_conditions.py, seams/test_waiting.py
+   :R: ← tools.py, page.py, waiting.py, test_watches.py, test_conditions.py, seams/test_waiting.py
    :S: ``-``
 
 ``relay.py`` [S]
@@ -965,7 +965,7 @@
 ``test_watches.py`` [M]
    :F: kernel 里的监视（:ref:`loommux 规格::kernel 里`）：出错、取消、返回值、同名再登记与约错时间。起真守护者与 kernel。
    :A: ``-``
-   :R: → becoming.py, cells.py, gates.py, keepers.py, logbook.py, loommux/, watches.py, process.py
+   :R: → becoming.py, cells.py, gates.py, keepers.py, logbook.py, loommux/, watches.py, process.py, conditions.py
    :R: ← ``-``
    :S: ``-``
 

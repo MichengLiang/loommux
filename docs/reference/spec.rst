@@ -378,8 +378,8 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
 
 ``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，一串分段，同 ``output``，整段）、``error``、``ticket``（登记它的那一格的
-票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完）、``started``、``finished``（登记与
-结束那两条旁路消息头里的 ``date``；``lost`` 时同上）、``kind``（``plain`` 普通：此刻就等；``appointment`` 带约定：此刻不等；
+票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完）、``started``（登记那条旁路消息头里的 ``date`` 减去它带的
+``elapsed``）、``finished``（结束那条的 ``date``；``lost`` 时同上）、``kind``（``plain`` 普通：此刻就等；``appointment`` 带约定：此刻不等；
 ``service`` 服务）、``remind``（约好的时刻：带约定的是登记或改约那条旁路消息的 ``date`` 加上秒数，普通的是登记它的那一格结束的
 时刻，服务与开机文件里登记的普通监视为 None）、``belongs``（结局归哪一格：结束时正在跑的那一格的票号；没有格子在跑时结束的
 先为 None，下一格交进来时写成它的票号；还没送到的，每交进来一格写成那一格的）、``delivered``（它的结局已经画在某一页上，见 ``delivered``）、``reminded_by``（最近一次
@@ -702,6 +702,8 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
   ``done_within`` 不合法时 ``ValueError``；``background`` 不是布尔时 ``TypeError``，说出该怎样写，写了不认的参数也是 ``TypeError``；都不登记，交来的协程关掉。
   ``Watch.background(done_within)`` 发一条 ``remind`` 旁路消息，格子与看一眼里都可以调用；对服务、对已经结束的监视、秒数不合法时
   ``ValueError``。规矩见 :ref:`约定与安灯：活过了等待的监视`。
+* ``elapsed``（零或正的有限秒数，默认 0）是登记以前这件事已经跑了几秒，随 ``registered`` 交过去，``Watch.started`` 照它往前推；``remind`` 不受它影响。不合法时
+  ``ValueError``，不登记，交来的协程关掉。
 * ``Watch.cancel()`` 对还在跑的监视先发一条 ``cancelling`` 旁路消息，再送出取消：取消要等事件循环转到它才落地，在一格里调用
   时那是这一格跑完以后，请求此刻就告诉守护者。请求发出以后，协程在取消落地之前就返回了（它等的事恰好已经完成），监视也以
   ``cancelled`` 结束：它交回的值不显示、不记进 ``result``，不送 📬。
@@ -903,9 +905,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - 内容
      - 发在谁的父消息头下
      - 含义
-   * - ``{"event": "registered", "name": …, "msg_id": …, "full_output": …, "remind": …, "service": …}``
+   * - ``{"event": "registered", "name": …, "msg_id": …, "full_output": …, "remind": …, "service": …, "elapsed": …}``
      - 登记它的那一格
-     - 一个监视登记了；它此后的输出用 ``msg_id`` 作父消息号；``full_output``、``remind``（秒数或 null）与 ``service`` 是登记时说的
+     - 一个监视登记了；它此后的输出用 ``msg_id`` 作父消息号；``full_output``、``remind``（秒数或 null）与 ``service`` 是登记时说的，``elapsed``
+       是登记以前这件事已经跑了几秒
    * - ``{"event": "done", "name": …, "status": …, "error": …}``
      - 监视自己
      - 监视结束；``status`` 为 ``ok``、``error`` 或 ``cancelled``
@@ -959,9 +962,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * - shell ``execute_reply``、iopub ``status: idle``，父消息是格子
      - 两条都到时 ``CellFinished(ticket, status, error, at)``；``status`` 取自回执，``at`` 是两条头里 ``date`` 较晚的那个
    * - 旁路 ``registered`` / ``done`` / ``remind`` / ``cancelling``
-     - ``WatchStarted(name, ticket, full_output, at, remind, service)`` / ``WatchFinished(name, status, error, at)`` /
+     - ``WatchStarted(name, ticket, full_output, at, remind, service, elapsed)`` / ``WatchFinished(name, status, error, at)`` /
        ``WatchReminded(name, seconds, at, ticket)`` / ``WatchCancelling(name, at)``；``ticket`` 是这条消息的父消息对上的格子
-       （一眼、开机文件或认不出时为 None），``at`` 是这条消息头里的 ``date``；``remind`` 不是数时当作没约
+       （一眼、开机文件或认不出时为 None），``at`` 是这条消息头里的 ``date``；``remind`` 不是数时当作没约，
+       ``elapsed`` 不是数时当作 0
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
      - ``Notice(text, speaker, budget, registered, spoke)``，后四样取自约定的 metadata（见“kernel 里”）；同一个 bundle
        里的 ``text/plain`` 不另成输出

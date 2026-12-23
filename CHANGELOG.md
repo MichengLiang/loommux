@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### 加了
+
+- `watches.start(…, elapsed=秒)`：跟着一件登记以前就在跑的事时，说它已经跑了几秒；页上、页面里与日志里的耗时从它开始那一刻算
+  （[loommux#062](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/062-watch-and-job-elapsed.rst)）。
+
 ## [0.14.0] - 2026-12-23
 
 ### 变了

@@ -392,7 +392,7 @@ kernel 的命名空间里有 ``watches``：
    收场就写在 ``finally`` 里：取消它、重启、回收与守护者退出时都跑得到。里面还要 ``await`` 的放进 ``anyio.CancelScope(shield=True)``，
    重启与回收至多等 3 秒。
 
-   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, background: bool = False, done_within: float | None = None, service: bool = False, **unknown: object) -> Watch
+   .. py:method:: start(name: str, awaitable: Awaitable[Any], *, full_output: bool = False, background: bool = False, done_within: float | None = None, service: bool = False, elapsed: float = 0, **unknown: object) -> Watch
 
       登记并启动一个监视，立即返回。在主壳的格子里调用。
 
@@ -405,9 +405,11 @@ kernel 的命名空间里有 ``watches``：
       登记它的那一格不等它，过了那时还在跑就每一页亮 ⏰。``service`` 说它是不会自己结束的服务：登记它的那一格不等它，它不亮 ⏰。
       都不写，就是此刻等它：登记它的那一格等它，预估写在那一格上；那一格回来时它还在跑，从下一页起亮 ⏰。
 
+      ``elapsed`` 只在跟着一件早就在跑的事时写：登记以前它已经跑了几秒，页上的耗时就从它开始的那一刻算。约好的时刻仍从登记这一刻算。
+
       :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
       :raises ValueError: 这个名字下的监视还在运行；``background`` 与 ``service`` 同时给了；``background=True`` 没写 ``done_within``，
-          或只写了 ``done_within`` 没写 ``background``；``done_within`` 不是零或正的有限秒数。
+          或只写了 ``done_within`` 没写 ``background``；``done_within`` 或 ``elapsed`` 不是零或正的有限秒数。
       :raises TypeError: ``background`` 写成了秒数，消息说出该怎样写；或写了不认的参数。
 
 .. py:class:: loommux.in_kernel.prelude.outputs.Outputs

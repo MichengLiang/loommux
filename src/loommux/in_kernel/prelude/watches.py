@@ -142,13 +142,13 @@ def _appointment(background: object, done_within: float | None, service: bool, u
     return _seconds(done_within)
 
 
-def _seconds(value: object) -> float:
-    """约的秒数：零或正的有限实数。"""
+def _seconds(value: object, what: str = "约的秒数") -> float:
+    """一个秒数，约的或已经跑了的：零或正的有限实数。"""
 
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValueError(f"约的秒数要一个零或正的有限实数，收到 {value!r}")
+        raise ValueError(f"{what}要一个零或正的有限实数，收到 {value!r}")
     if not (math.isfinite(value) and value >= 0):
-        raise ValueError(f"约的秒数要一个零或正的有限实数，收到 {value!r}")
+        raise ValueError(f"{what}要一个零或正的有限实数，收到 {value!r}")
     return float(value)
 
 
@@ -226,6 +226,7 @@ class Watches:
         background: bool = False,
         done_within: float | None = None,
         service: bool = False,
+        elapsed: float = 0,
         **unknown: object,
     ) -> Watch:
         """登记并启动一个监视，立即返回。在主壳的格子里调用。
@@ -239,9 +240,11 @@ class Watches:
         登记它的那一格不等它，过了那时还在跑就每一页亮 ⏰。``service`` 说它是不会自己结束的服务：登记它的那一格不等它，它不亮 ⏰。
         都不写，就是此刻等它：登记它的那一格等它，预估写在那一格上；那一格回来时它还在跑，从下一页起亮 ⏰。
 
+        ``elapsed`` 只在跟着一件早就在跑的事时写：登记以前它已经跑了几秒，页上的耗时就从它开始的那一刻算。约好的时刻仍从登记这一刻算。
+
         :raises RuntimeError: 不在主壳的线程上调用，例如在看一眼里。
         :raises ValueError: 这个名字下的监视还在运行；``background`` 与 ``service`` 同时给了；``background=True`` 没写 ``done_within``，
-            或只写了 ``done_within`` 没写 ``background``；``done_within`` 不是零或正的有限秒数。
+            或只写了 ``done_within`` 没写 ``background``；``done_within`` 或 ``elapsed`` 不是零或正的有限秒数。
         :raises TypeError: ``background`` 写成了秒数，消息说出该怎样写；或写了不认的参数。
         """
         # 看一眼在子壳的线程里跑，那里有自己的事件循环。第一次登记若落在那里，根任务就挂到子壳的循环上，此后主壳登记的
@@ -252,6 +255,7 @@ class Watches:
             raise RuntimeError("监视只能在主壳的格子里登记：看一眼在子壳的线程里跑，在这里登记的监视没有地方跑")
         try:
             remind = _appointment(background, done_within, service, unknown)
+            already = _seconds(elapsed, "已经跑了的秒数（elapsed）")
         except (ValueError, TypeError):
             if inspect.iscoroutine(awaitable):
                 awaitable.close()
@@ -265,7 +269,15 @@ class Watches:
         self._by_name[name] = watch
         # 发在登记它的那一格的父消息头下：读者凭它认出是哪一格登记的（cell 只等这一格登记的，不认名字下旧的那一个）。
         sideband.send(
-            {"event": "registered", "name": name, "msg_id": watch.msg_id, "full_output": full_output, "remind": remind, "service": service}
+            {
+                "event": "registered",
+                "name": name,
+                "msg_id": watch.msg_id,
+                "full_output": full_output,
+                "remind": remind,
+                "service": service,
+                "elapsed": already,
+            }
         )
         if self._root is None:
             # anyio 的任务组只能在任务里进入，而 ipykernel 的事件循环早已在运行，

@@ -56,6 +56,7 @@ class WatchStarted:
     """一个监视登记了；``ticket`` 是登记它的那一格（开机文件、一眼里登记的或认不出时为 None），``full_output`` 是登记时说的，``at`` 是登记那条旁路消息头里的时刻。
 
     ``remind`` 是登记时约的秒数（带约定的监视），``service`` 说它是服务；两样都没有的是普通监视（:ref:`约定与安灯：活过了等待的监视`）。
+    ``elapsed`` 是登记以前这件事已经跑了几秒：它从 ``at`` 往前这么久开始。
     """
 
     name: str
@@ -64,6 +65,7 @@ class WatchStarted:
     at: datetime | None = None
     remind: float | None = None
     service: bool = False
+    elapsed: float = 0.0
 
 
 @dataclass(frozen=True)
