@@ -116,12 +116,12 @@
 
 .. code-block:: text
 
-   application | daemon_object → life → housekeeping → kernel_object
+   application → daemon_object → life → housekeeping → kernel_object
 
 * ``kernel_object`` 在最下面：对象只放此刻，不认识谁来改它、谁来看它（:ref:`kernel 对象只放此刻`）。
 * ``housekeeping`` 照对象的状态成行、挑选、决定收谁（:ref:`看板与回收：最后操作、在场与组`）；进程怎样起、怎样收，它不认识。
 * ``life`` 拉起、执行、收掉一生，把结论提交回对象（:ref:`kernel 的一生：拉起、边界与收尾`）；它往看板的读数里登记这一生的边界，所以在看板上面。
-* ``application`` 把三组装起来，``daemon_object`` 申请与回收，两个都平铺在 ``keeper/`` 下：它们说的是整个守护者。
+* ``daemon_object`` 申请与回收，``application`` 打开它、把三组装起来，两个都平铺在 ``keeper/`` 下：它们说的是整个守护者。
 
 该不该在一个包里再分一层，看两样：说得出每一组回答什么问题，组与组之间有一个方向可以写成合同。有方向，分了以后路径就多说一句真话，合同替它守着；没有方向，
 分组只是把名字换个地方摆，过一阵又混了。``in_kernel/`` 平铺着的那些照这两样看就不分：每个文件是一个独立的 IPython 扩展，几乎互不导入，十六个名字本身就是一张清单。

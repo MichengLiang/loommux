@@ -287,7 +287,7 @@ omit = [
 patch = ["subprocess"]
 
 [tool.coverage.paths]
-# kernel 里跑的是守护者留下的那一份（keeper/code.py），合并时归回源码。
+# kernel 里跑的是守护者留下的那一份（keeper/life/code.py），合并时归回源码。
 loommux = ["src/loommux", "*/code/*/loommux"]
 
 [tool.complexipy]
@@ -310,8 +310,8 @@ also_copy = ["scripts"]  # tests/cli/test_cli.py 用里面的脚本核对随包�
 # 只埋纯逻辑的那几块。kernel 里的代码在另一个进程，埋的错到不了那里。
 only_mutate = [
     "src/loommux/contract/*",
-    "src/loommux/keeper/selection.py",
-    "src/loommux/keeper/sleeps.py",
+    "src/loommux/keeper/housekeeping/selection.py",
+    "src/loommux/keeper/kernel_object/sleeps.py",
     "src/loommux/observer/conditions.py",
     "src/loommux/observer/page.py",
 ]
@@ -369,6 +369,14 @@ name = "分层：入口 > 门 > 守护者 · kernel 里 · 观察者（互不相
 type = "layers"
 containers = ["loommux"]
 layers = ["__main__", "cli", "serving", "door", "keeper | in_kernel | observer", "platforms | contract"]
+exhaustive = true
+
+# 三组各回答什么、为什么是这个方向，在 docs/explanation/architecture.rst 的“keeper 里的三组”。
+[[tool.importlinter.contracts]]
+name = "守护者里面：装配 > daemon 对象 > 一生 > 看着大家 > kernel 对象"
+type = "layers"
+containers = ["loommux.keeper"]
+layers = ["application", "daemon_object", "life", "housekeeping", "kernel_object"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]

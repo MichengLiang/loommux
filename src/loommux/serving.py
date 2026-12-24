@@ -42,7 +42,7 @@ from loommux.door.app import create_app
 from loommux.door.mcp.door import McpDoor
 from loommux.keeper.application import daemon
 from loommux.keeper.daemon_object import checked_policy
-from loommux.keeper.selection import Filter, Group
+from loommux.keeper.housekeeping.selection import Filter, Group
 from loommux.platforms.keeper import Enclosure, enclosure, enclosures, native
 
 if TYPE_CHECKING:

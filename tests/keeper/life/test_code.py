@@ -28,8 +28,8 @@ from project import SOURCE, copied
 
 import loommux
 from loommux.contract.refusals import BrokenCodeError, KeeperOutdatedError
-from loommux.keeper import code, process
-from loommux.keeper.process import KernelProcess
+from loommux.keeper.life import code, process
+from loommux.keeper.life.process import KernelProcess
 
 # 开机就导入的一个，与用到才导入的一个。
 _EARLY, _LATE = "contract/names.py", "observer/page.py"
@@ -196,7 +196,7 @@ async def test_refreshing_with_nothing_changed_does_nothing(daemon: DaemonFactor
         handle = await hosted.client.get("daemon")
         before = (await handle.snapshot())["code"]
         # 守护者自己那一侧、页面的改动，都不是 kernel 用的。
-        _append(source / "keeper" / "board.py", "CHANGED = True")
+        _append(source / "keeper" / "housekeeping" / "board.py", "CHANGED = True")
         monkeypatch.setattr(code, "_composed", lambda *_: pytest.fail("没有东西要换"))
         assert await handle.refresh_code() == before
 
@@ -299,7 +299,7 @@ async def _ignoring_refusal(handle: ObjectHandle[Any]) -> None:
         # 守护者那一侧的，kernel 里不认识。
         ("platforms/keeper.py", False),
         ("platforms/linux/keeper.py", False),
-        ("keeper/process.py", False),
+        ("keeper/life/process.py", False),
         ("observer/page.py", False),
         ("in_kernel/prelude/watches.py", False),
     ],

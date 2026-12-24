@@ -56,20 +56,20 @@
 
 .. autofunction:: loommux.observer.conditions.cell_part
 
-.. autoclass:: loommux.keeper.kernel.Kernel()
+.. autoclass:: loommux.keeper.kernel_object.kernel.Kernel()
    :members: submit, look, history, contents, interrupt, restart, recycle
    :member-order: bysource
 
 .. autoexception:: loommux.contract.refusals.OperatedSinceError
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.state.HistoryCell
+.. autoclass:: loommux.keeper.kernel_object.state.HistoryCell
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.state.Line
+.. autoclass:: loommux.keeper.kernel_object.state.Line
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.state.Entry
+.. autoclass:: loommux.keeper.kernel_object.state.Entry
    :show-inheritance:
 
 .. autofunction:: loommux.keeper.application.daemon
@@ -96,16 +96,16 @@
 .. autoexception:: loommux.contract.refusals.TimelessPolicyError
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.selection.Filter
+.. autoclass:: loommux.keeper.housekeeping.selection.Filter
    :show-inheritance:
 
 .. autoexception:: loommux.contract.refusals.AwayUndeclaredError
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.board.Board()
+.. autoclass:: loommux.keeper.housekeeping.board.Board()
    :members: select
 
-.. autoclass:: loommux.keeper.presence.Presence()
+.. autoclass:: loommux.keeper.housekeeping.presence.Presence()
    :members: heartbeat
 
 .. autoexception:: loommux.contract.refusals.NotAKernelError

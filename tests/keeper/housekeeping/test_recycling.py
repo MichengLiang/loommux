@@ -30,14 +30,14 @@ from loommux.contract.events import CellRunning, WatchStarted
 from loommux.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
 from loommux.contract.refusals import AwayUndeclaredError, NotAKernelError, TimelessPolicyError
 from loommux.keeper.application import _is_kernel
-from loommux.keeper.board import Board, summary_of
 from loommux.keeper.daemon_object import Daemon, checked_policy
-from loommux.keeper.kernel import Kernel
-from loommux.keeper.presence import Arrived, Left, Presence
-from loommux.keeper.recycling import _recycle, recycle_idle
-from loommux.keeper.selection import Filter, Group
-from loommux.keeper.state import wall_clock
-from loommux.keeper.supervision import _follow_parent
+from loommux.keeper.housekeeping.board import Board, summary_of
+from loommux.keeper.housekeeping.presence import Arrived, Left, Presence
+from loommux.keeper.housekeeping.recycling import _recycle, recycle_idle
+from loommux.keeper.housekeeping.selection import Filter, Group
+from loommux.keeper.kernel_object.kernel import Kernel
+from loommux.keeper.kernel_object.state import wall_clock
+from loommux.keeper.life.supervision import _follow_parent
 
 # 三台没有进程的 kernel 的号，名字说它们各自的样子。
 IDLE, BUSY, WATCHING = "1", "2", "3"

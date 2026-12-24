@@ -79,7 +79,7 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
     if not parent:
         logs.event(_log, "lifeline.absent", why="no_daemon")
         return
-    # 连接文件所在的目录就是这一生的目录：套接字、连接文件与历史库都在里面（keeper/process.py 的 KernelProcess）。
+    # 连接文件所在的目录就是这一生的目录：套接字、连接文件与历史库都在里面（keeper/life/process.py 的 KernelProcess）。
     home = str(Path(app.connection_file).parent)
     if (why := guards[os.environ[BOUNDARY_VARIABLE]].guard_life(parent, home)) is not None:
         logs.event(_log, "lifeline.absent", why=why)

@@ -91,7 +91,7 @@ Agent 有一个人没有的代价：它每醒来一次就是一轮推理。所�
      - kernel 对象
      - 只有它的命令知道使用者什么时候来过
    * - 哪些 kernel 合一个筛选
-     - ``keeper/selection.py``，一处
+     - ``keeper/housekeeping/selection.py``，一处
      - 人在页面上挑、回收器照策略收，问的都是它；两处各写一份，迟早对不上
    * - 等待、闹钟、什么算感兴趣
      - 观察者

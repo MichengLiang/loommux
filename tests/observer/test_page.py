@@ -317,7 +317,7 @@ def test_a_look_over_the_limit_points_at_its_own_output() -> None:
 
 
 def recalled(output: list[Any] | None, **cell: Any) -> dict[str, Any]:
-    """从历史里取回的 In [3]（keeper/state.py 的 Entry），跑了 2 秒。"""
+    """从历史里取回的 In [3]（keeper/kernel_object/state.py 的 Entry），跑了 2 秒。"""
 
     ran = {"status": "ok", "error": None, "full_output": False, "started": T0, "finished": T0 + timedelta(seconds=2), "notices": []}
     return {"number": 3, "ticket": "cell-7", "source": "x", "output": output} | ran | cell

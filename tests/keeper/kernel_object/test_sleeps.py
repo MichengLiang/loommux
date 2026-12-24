@@ -22,7 +22,7 @@ from puppets import puppet_kernel, state
 import loommux
 from loommux.contract import clocks, logs
 from loommux.contract.events import CellFinished, CellRunning, WatchFinished, WatchStarted
-from loommux.keeper.sleeps import Sleeps
+from loommux.keeper.kernel_object.sleeps import Sleeps
 
 NIGHT = 5401.6
 

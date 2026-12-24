@@ -47,7 +47,7 @@ def cgroup(pid: int) -> Path:
 
 
 def label(identity: str, daemon: int) -> str:
-    """守护者给一生的 scope 写的标签：号与守护者的进程号（``keeper/process.py``）。号只在一个守护者里唯一，并行的测试都有 1 号。"""
+    """守护者给一生的 scope 写的标签：号与守护者的进程号（``keeper/life/process.py``）。号只在一个守护者里唯一，并行的测试都有 1 号。"""
 
     return f"{identity} · 守护者 {daemon}"
 

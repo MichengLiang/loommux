@@ -16,7 +16,7 @@ from hypermorph import ObjectNotFoundError, Runtime, RuntimeClosedError
 
 from loommux.contract import logs
 from loommux.contract.names import PRESENCE_ID
-from loommux.keeper.presence import Arrived, Left
+from loommux.keeper.housekeeping.presence import Arrived, Left
 
 _log = logging.getLogger(__name__)
 

@@ -25,8 +25,8 @@ from .in_kernel.sideband import notify as notify
 from .in_kernel.sideband import speaker as speaker
 from .keeper.application import daemon as daemon
 from .keeper.daemon_object import Daemon as Daemon
-from .keeper.kernel import Kernel as Kernel
-from .keeper.presence import Presence as Presence
+from .keeper.housekeeping.presence import Presence as Presence
+from .keeper.kernel_object.kernel import Kernel as Kernel
 from .observer.conditions import as_text as as_text
 from .observer.conditions import cell_finished as cell_finished
 from .observer.conditions import cell_part as cell_part

@@ -37,7 +37,7 @@ from machines import without_systemd_user_instance
 
 import loommux
 from loommux import serving
-from loommux.keeper.process import LEAVE_SECONDS
+from loommux.keeper.life.process import LEAVE_SECONDS
 
 RECYCLE = {
     "undeclared": {"idle_minutes": 60, "away_minutes": None, "running": "include"},

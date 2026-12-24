@@ -13,8 +13,8 @@ import anyio
 import psutil
 
 from loommux.contract import logs
-from loommux.keeper.board import Machine, Round, Usage
-from loommux.keeper.state import wall_clock
+from loommux.keeper.housekeeping.board import Machine, Round, Usage
+from loommux.keeper.kernel_object.state import wall_clock
 from loommux.platforms.keeper import Boundary
 
 _log = logging.getLogger(__name__)

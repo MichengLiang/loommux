@@ -37,7 +37,7 @@ def kernel_state(
 
 
 def words(*texts: str, first: int = 1, wakes: bool = True) -> list[dict[str, Any]]:
-    """几句环境的话，号从 ``first`` 起（``loommux.keeper.state.Word``）。"""
+    """几句环境的话，号从 ``first`` 起（``loommux.keeper.kernel_object.state.Word``）。"""
 
     return [{"number": number, "text": text, "wakes": wakes} for number, text in enumerate(texts, first)]
 

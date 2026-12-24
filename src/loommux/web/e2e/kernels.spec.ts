@@ -33,7 +33,7 @@ test('一行一台：按组排、按层缩进；点一行的任何地方进去�
   page,
   keeper,
 }) => {
-  // 在场按一家算（守护者的投影，tests/keeper/test_board.py）：主刀一家刚刚有人声明过在场，孩子跟着父 kernel。
+  // 在场按一家算（守护者的投影，tests/keeper/housekeeping/test_board.py）：主刀一家刚刚有人声明过在场，孩子跟着父 kernel。
   const seen = { last_seen: ago(1_000) }
   const team = keeper.kernel('主刀', seen).id
   const other = keeper.kernel('另一台', { memory_mib: 120 }).id

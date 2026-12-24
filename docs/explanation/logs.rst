@@ -42,10 +42,10 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        ipykernel 的 fd 捕获线程卡住，之后每一格都超时（2026-12-02 评审实测）
      - kernel 的记录走专用管道；fd 2 照旧继承，不接管道
    * - 失败现在只写进对象状态的一句话（kernel 对象的 ``error``，只有 ``_failed`` 与 ``_died`` 两处写），回溯只在监督的 ``_launch``
-       里还在（``keeper/supervision.py``）
+       里还在（``keeper/life/supervision.py``）
      - 对象说此刻；经过与回溯在事情发生、回溯还在的地方另记
    * - 后台有活儿没人等：每个 kernel 的看护与读者、目录、自动回收、MCP 会话的清理；kernel 里的记录线程、监视、守夜人。几处
-       ``except`` 悄悄吞掉：自动回收被拒（``keeper/recycling.py``）、等不到这一生的 scope（``keeper/process.py`` 的
+       ``except`` 悄悄吞掉：自动回收被拒（``keeper/housekeeping/recycling.py``）、等不到这一生的 scope（``keeper/life/process.py`` 的
        ``_settled``）、守夜人没起（``in_kernel/lifeline.py`` 两处 ``return``）
      - 没有调用方的失败写进日志，悄悄吞掉的改成说一行。Hypermorph 的规矩相同：来源以错误结束、那一刻没有等待者时写进日志，
        收束时的失败以 ERROR 写下（Hypermorph 的 ``docs/explanation/design-direction.rst``）
@@ -63,7 +63,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        ``Kernel.submit`` 收源码、``full_output`` 与交格子那一次的两个预估，只为把它们转交进 kernel（:ref:`期限往里说一层`），之后
        ``wait`` 再写的闹钟守护者不知道
      - 每一次请求的结局与闹钟的有效值，由观察者在它所在的进程里记；守护者一侧记它收到的提交与这一格最后怎样
-   * - 拒收的原因现在是中文的一句话，没有代码值（``keeper/kernel.py`` 的守卫：忙着、``starting``、``restarting``、``stopping``、
+   * - 拒收的原因现在是中文的一句话，没有代码值（``keeper/kernel_object/kernel.py`` 的守卫：忙着、``starting``、``restarting``、``stopping``、
        ``dead``、``failed``；一眼另有“上一眼还在看”）；格子头的错有两种：语法不对、``--kernel`` 指的不是这一台。
        守卫在每次事务提交时重新求值（Hypermorph ``runtime/object.py``）；对象协议上的拒收，是 Hypermorph 在进入方法之前抛给调用方的
      - 拒收带一个稳定的代码值；在接住它的地方记（观察者、门的 ``except``），守卫里不写日志
@@ -239,11 +239,11 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - kernel、launch、退出码
    * - ``kernel.boundary_missing``
      - WARNING
-     - ``keeper/process.py`` 的 ``_settled`` 等不到
+     - ``keeper/life/process.py`` 的 ``_settled`` 等不到
      - kernel、launch：认不出这一生的边界（Linux 上是它的 scope），回收时可能漏进程
    * - ``kernel.unread``
      - WARNING
-     - 看板的来源（``keeper/readings.py``）
+     - 看板的来源（``keeper/housekeeping/readings.py``）
      - kernel、launch、回溯：这一台的用量读不出，看板上留着它上一次的读数。一直读不出只写一条，读出来过再坏才再写（:ref:`一台出错，只淹这一台`）
    * - ``kernel.interrupted``、``kernel.recycled``
      - INFO
@@ -251,7 +251,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - kernel、door。回收命令不知道是谁、为什么按的：为什么收在它前面的那一条（``recycle.auto``、``recycle.parent_gone``）
    * - ``kernel.ended``
      - INFO
-     - ``keeper/process.py`` 的 ``_take_down``：重启、回收、守护者退出，收完各一条
+     - ``keeper/life/process.py`` 的 ``_take_down``：重启、回收、守护者退出，收完各一条
      - kernel、launch（收掉的那一生，不是正要拉起的）；left：请 kernel 退出以后它自己走了没有，没有请过的为空（本来就不在、还没就绪、有人催守护者快走）；
        killed：强收时里面还剩几个，不算守夜人，数不出时为空；seconds：道别到收完。试开的那一生不记。总是等满期限的
        kernel，复盘时看得出来（:ref:`收掉以前先道别`）
@@ -266,7 +266,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        没有东西要换的不记
    * - ``recycle.policy``、``recycle.auto``、``recycle.skipped``
      - INFO
-     - daemon 对象的 ``set_recycle_when`` 与守护者开机时的初值；``keeper/recycling.py``
+     - daemon 对象的 ``set_recycle_when`` 与守护者开机时的初值；``keeper/housekeeping/recycling.py``
      - group、filter；收了哪台、命中哪一组的哪条；没收的那台与 reason（``operated_since``：回收器看到以后有人用过它；
        ``recycling``：已经在回收；``gone``：已经不在）
    * - ``presence.held``、``presence.released``
@@ -298,7 +298,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
        loommux#026）
    * - ``reader.skipped``
      - WARNING
-     - 守护者的读者（``keeper/reader.py``）收到一条译不了的消息
+     - 守护者的读者（``keeper/life/reader.py``）收到一条译不了的消息
      - kernel、launch、channel（``iopub``、``shell``）、msg_type、回溯。kernel 里跑的是使用者的代码，消息形状不对时跳过这一条
        接着读（:ref:`一台出错，只淹这一台`）；读那一页的 Agent 由记录器的 ``history.unrecorded`` 那句环境的话知道
    * - ``lifeline.absent``

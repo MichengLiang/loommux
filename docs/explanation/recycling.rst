@@ -75,7 +75,7 @@ kernel 对象接一根 Hypermorph 的 ``Runtime.views``，投影出这几项，�
 
 **一个筛选，两种触发。**管理员喝着咖啡打开看板，挑出没人用的，一批收掉；不想天天来，就把挑的那个条件交给守护者，让它
 一直照着收。两件事挑的是同一种东西，只差谁来按回收：人自己按，或者守护者在有一行合条件时替他按。所以条件只定义一次，
-叫筛选（``keeper/selection.py`` 的 ``Filter``），是一个值：
+叫筛选（``keeper/housekeeping/selection.py`` 的 ``Filter``），是一个值：
 
 * ``idle_minutes``：最后操作超过多少分钟；None 是不按时间筛。
 * ``away_minutes``：离开超过多少分钟：此刻没人按住，离最晚一次见到人超过这么多分钟；None 是不按它筛。只对声明过在场的
@@ -84,7 +84,7 @@ kernel 对象接一根 Hypermorph 的 ``Runtime.views``，投影出这几项，�
   监视都算在跑；“在跑”这条事实只在看板的投影 ``summary_of`` 里判（行上的 ``running``）。
 
 筛选总是对一组说的：看板上的 kernel 按有没有人声明过在场分成两组（:ref:`在场 <在场：有人一直踩，就别收>`），两组看的时间不同。正在回收的
-（``stopping``）不论条件怎样写都不选：它已经在收了。判断“这一行合不合这个筛选”只写在 ``keeper/selection.py``
+（``stopping``）不论条件怎样写都不选：它已经在收了。判断“这一行合不合这个筛选”只写在 ``keeper/housekeeping/selection.py``
 里一次；看板有一条只读的命令 ``select(group, condition)``，交回此刻这一组里合筛选的每一行的号与它的 ``touched``（回收时带上的那一刻，
 下一段），页面、命令行（``board select``）与回收器都问它，不各写一份。
 
@@ -114,13 +114,13 @@ kernel 对象接一根 Hypermorph 的 ``Runtime.views``，投影出这几项，�
 变量没了，这一生的历史随之删掉。loommux 0.4 让闲置的 kernel 被回收，Agent 无端丢了手上的 kernel
 （``.aktant/hora/docs/notes/一隅三反录.md`` 经三）；jupyter_server 的 ``cull_idle_timeout`` 默认也是 0。
 
-**执行策略的是守护者里的一位普通客户端**（``keeper/recycling.py``）。它做的事和人在页面上做的一样，连依据的规则也是同一份：
+**执行策略的是守护者里的一位普通客户端**（``keeper/housekeeping/recycling.py``）。它做的事和人在页面上做的一样，连依据的规则也是同一份：
 看着看板（投影只取每一行的 ``touched``、``running``、``status`` 与在场的两项，读数两秒一变不惊动它）与 ``daemon`` 的
-``recycle_when``，用 ``keeper/selection.py`` 判出此刻合筛选的，并算出下一个会合上的时刻（只有时间会让一行从不合变成合），睡到
+``recycle_when``，用 ``keeper/housekeeping/selection.py`` 判出此刻合筛选的，并算出下一个会合上的时刻（只有时间会让一行从不合变成合），睡到
 那一刻，中途投影或策略一变就重算；合上的用 ``recycle(seen=它看到的 touched)`` 去收，被拒就放下，那是有人刚用过它，或者
 它已经在回收。不轮询，也不另走一条跳过守卫的回收路径。
-名字跟着它用的命令叫 recycle（``keeper/recycling.py``、``recycle_when``）：这个项目里 reap 专指写 ``cgroup.kill`` 收掉一生的
-进程（``platforms/systemd_scope/keeper.py`` 的 ``Scope.reap``、``keeper/process.py``、``in_kernel/lifeline.py`` 与 ``tests/keeper/test_process.py``），
+名字跟着它用的命令叫 recycle（``keeper/housekeeping/recycling.py``、``recycle_when``）：这个项目里 reap 专指写 ``cgroup.kill`` 收掉一生的
+进程（``platforms/systemd_scope/keeper.py`` 的 ``Scope.reap``、``keeper/life/process.py``、``in_kernel/lifeline.py`` 与 ``tests/keeper/life/test_process.py``），
 自动回收做的是回收一个 kernel，不是那件事。
 
 页面上，照条件挑一批来收是清理闲置，认得出是哪几台的直接在列表里勾，存下来的筛选在设置页的“自动回收”（:ref:`Kernel 列表`）。
@@ -184,7 +184,7 @@ Runtime，所以它用 Hypermorph 的消息（``Runtime.send``，在场簿的 ``
 （``hosts``），松开就没有。用它的是知道那一家客户端的人：拿进程号去认出是哪个会话，把话说进它的对话里（工作区的 ``.claude/claude-code-door/``，用法在那里的技能 ``kernel-letters``）。
 守护者只说到进程为止，不认得哪一家。它不参与回收：在场的判据仍是有没有人按住。
 
-* 认法是开流的那一刻问操作系统：这条连接的那一头是本机上的哪个进程，两端的地址一起对，只对那一端会撞上同一个端口刚关掉的旧连接（``keeper/hosts.py``，loommux#033 的 ``spikes/01-sessionless-door``：4–6
+* 认法是开流的那一刻问操作系统：这条连接的那一头是本机上的哪个进程，两端的地址一起对，只对那一端会撞上同一个端口刚关掉的旧连接（``keeper/housekeeping/hosts.py``，loommux#033 的 ``spikes/01-sessionless-door``：4–6
   毫秒；事后再问，一次性的连接已经不在）。与 MCP 是哪一版无关。
 * 认不出就不记：不在本机、别的用户的。按住照算，只是说不出是谁。
 * 一个进程里有几个会话的（dsh 每个 Agent 各开一个），记的是同一个进程号，分不出是其中哪一个。
@@ -251,7 +251,7 @@ Hypermorph 的对象身份本来就容得下 ``/``（对象协议的路由是 ``
 **一行的数按子树算。**收掉一行，带走的是它整棵子树，所以筛选判一行时（:ref:`最后操作与回收` 的“一个筛选，两种触发”），它的最后操作取子树里
 最晚的那一次，在跑看子树里有没有一个在跑：管理员看到“最后操作 3 小时前”，意思就是“收掉它，会带走一组 3 小时没人碰过的
 资源”。没有孩子的 kernel，子树就是它自己，和从前一样。孩子照样是单独的一行：主刀的父 kernel 一直在忙、某个子 kernel 被
-忘了，筛选照样单独挑出它。行上仍是这个 kernel 自己的事实；子树的数由 ``keeper/selection.py`` 判的时候现算，看板不另存一份。
+忘了，筛选照样单独挑出它。行上仍是这个 kernel 自己的事实；子树的数由 ``keeper/housekeeping/selection.py`` 判的时候现算，看板不另存一份。
 在场按一家，不按子树（:ref:`在场 <在场：有人一直踩，就别收>` 的“按一家算”）：声明的是人，人还在，他的孩子与父亲都还在用。
 
 这条规则站在 :ref:`服务于谁 <loommux 的设计：为什么是这个形状::服务于谁>` 的那条前提上：一组是一个人的。碰子 kernel 的只能是组的主人，所以那只说明这个人还在用他的这组资源。

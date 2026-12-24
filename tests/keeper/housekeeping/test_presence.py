@@ -18,9 +18,9 @@ from hypermorph import PythonClient, Runtime
 
 from loommux.contract.names import PRESENCE_ID
 from loommux.keeper.application import _is_kernel
-from loommux.keeper.hosts import host_at
-from loommux.keeper.kernel import Kernel
-from loommux.keeper.presence import Arrived, Left, Presence
+from loommux.keeper.housekeeping.hosts import host_at
+from loommux.keeper.housekeeping.presence import Arrived, Left, Presence
+from loommux.keeper.kernel_object.kernel import Kernel
 
 
 async def test_a_declaration_ends_with_its_kernel_and_a_new_number_starts_undeclared() -> None:

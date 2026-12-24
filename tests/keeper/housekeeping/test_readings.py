@@ -30,7 +30,7 @@ from keepers import DaemonFactory
 from logbook import records
 
 import loommux
-from loommux.keeper.readings import Life, rounds
+from loommux.keeper.housekeeping.readings import Life, rounds
 from loommux.platforms.systemd_scope import keeper as systemd_scope
 
 # 看板读一轮的间隔。

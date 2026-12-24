@@ -267,7 +267,7 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 
 ### 筛选
 
-``Filter``（``loommux/keeper/selection.py``）是一个值，三个字段都要写（不按的时间写 None），人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
+``Filter``（``loommux/keeper/housekeeping/selection.py``）是一个值，三个字段都要写（不按的时间写 None），人在页面上挑与守护者自动回收用的是同一种。筛选总是对一组说的
 （``Group``）：``declared`` 是有人声明过在场的一家，``undeclared`` 是没有的（见对象 ``presence``）；一行在哪一组，看它那一行的
 ``last_seen`` 是不是 None。
 
@@ -283,12 +283,12 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 里有没有一行 ``running``；没有孩子的 kernel，子树就是它自己。在场按一家（身份的第一节相同的那些），看板的行上带的已经是这一家
 的数。两项时间都写是“且”。交出的 ``touched`` 是这一行自己的，回收时以它作 ``seen``：在场只是给管理员的信号，``seen`` 不核它。
 
-状态为 ``stopping`` 的行不论筛选怎样写都不合：它已经在回收。判断一行合不合只写在 ``keeper/selection.py`` 一处，看板的 ``select``、
+状态为 ``stopping`` 的行不论筛选怎样写都不合：它已经在回收。判断一行合不合只写在 ``keeper/housekeeping/selection.py`` 一处，看板的 ``select``、
 页面与回收器都用它；此刻取墙上时间，与 ``touched`` 同一个钟。
 
 ### 自动回收
 
-回收器是守护者里的一位普通客户端（``loommux/keeper/recycling.py``），与人在页面上做的一样，用 kernel 对象的
+回收器是守护者里的一位普通客户端（``loommux/keeper/housekeeping/recycling.py``），与人在页面上做的一样，用 kernel 对象的
 ``recycle(seen=)`` 收：
 
 * ``recycle_when`` 里每一组的那一条，这一组里合它的 kernel 就收（见“筛选”）。``dead`` 与 ``failed`` 照同一条算。
@@ -409,7 +409,7 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 状态、输出、错误、登记它的格子、完整输出、开始、结束、睡着的秒数、等不等、约好的时刻、结局归哪一格、结局已送到、改约它的格子、已请求取消、最近一次动静。
 
 输出不裁：``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 都是 ``Annotated[list[Annotated[str, UpdateMode("append"),
-Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 ``Output``，监视的嵌在 ``watches`` 里）：末段是字、
+Language("ansi")] | Display], UpdateMode("append")]``（``keeper/kernel_object/state.py`` 的 ``Output``，监视的嵌在 ``watches`` 里）：末段是字、
 来的也是字时接在末段上，观察者收到一条只带新长出那一截的 ``append /output/<k>``；来的是图、或末段是图时新起一段，观察者
 收到 ``append /output``。一格或一个监视没结束，它的输出都在状态里，多长都不裁（:ref:`kernel 对象只放此刻`）。
 监视的 ``status``：``running``（运行中；在 kernel 的事件循环上跑）、``ok``（成功）、``error``（出错）、
@@ -660,7 +660,7 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
 
 ## 对象 ``presence``
 
-在场簿：使用者对守护者说“我还在，别收”的地方（``loommux/keeper/presence.py``）。身份固定为 ``presence``。它是给管理员的信号，
+在场簿：使用者对守护者说“我还在，别收”的地方（``loommux/keeper/housekeeping/presence.py``）。身份固定为 ``presence``。它是给管理员的信号，
 不是正确性的合同：没有人声明时一切照旧，回收的 ``seen`` 不核它。声明不问是谁、怎么踩，两种：
 
 * 点一下：公开命令 ``heartbeat(kernel)``；

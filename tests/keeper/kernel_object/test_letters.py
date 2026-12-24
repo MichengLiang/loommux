@@ -18,7 +18,7 @@ from states import said
 from loommux.contract import delivery
 from loommux.contract.events import CellFinished, CellRunning, Notice
 from loommux.contract.refusals import LetterTooLongError
-from loommux.keeper import kernel as kernel_module
+from loommux.keeper.kernel_object import kernel as kernel_module
 
 
 def _works(identity: str) -> str | None:

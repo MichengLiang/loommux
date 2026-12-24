@@ -50,7 +50,7 @@
             "name": "condition",
             "options_from": null,
             "required": true,
-            "type": "loommux.keeper.selection.Filter",
+            "type": "loommux.keeper.housekeeping.selection.Filter",
             "value_schema": {
               "$ref": "#/$defs/Filter",
               "description": "最后操作超过多少分钟、离开超过多少分钟（只对有声明的一组；空着是不按它），在跑的不选、也选或只选。",
@@ -70,11 +70,11 @@
           },
           "type": "array"
         },
-        "return_type": "list[loommux.keeper.selection.Pick]",
+        "return_type": "list[loommux.keeper.housekeeping.selection.Pick]",
         "returns": "合筛选的各行。"
       }
     ],
-    "contract": "c3e24fb7e63914ec8ec6ae6fc949804e8f1b20b2544c53ea7ebf17466c13aa8f",
+    "contract": "cd04a1100622369b5cb6fadba7a9bc2380f3e036d751a389ec00ac8cc2f33179",
     "description": "看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。",
     "docstring": "看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。",
     "errors": [
@@ -101,7 +101,7 @@
         ],
         "name": "kernels",
         "resident": null,
-        "type": "dict[loommux.keeper.board.KernelId, loommux.keeper.board.Row]",
+        "type": "dict[loommux.keeper.housekeeping.board.KernelId, loommux.keeper.housekeeping.board.Row]",
         "update_mode": "mapping",
         "value_schema": {
           "additionalProperties": {
@@ -131,7 +131,7 @@
         ],
         "name": "machine",
         "resident": null,
-        "type": "loommux.keeper.board.Machine | None",
+        "type": "loommux.keeper.housekeeping.board.Machine | None",
         "update_mode": "replace",
         "value_schema": {
           "anyOf": [
@@ -148,7 +148,7 @@
       }
     ],
     "life": null,
-    "module": "loommux.keeper.board",
+    "module": "loommux.keeper.housekeeping.board",
     "name": "Board",
     "object_id": null,
     "qualname": "Board",
@@ -526,7 +526,7 @@
             "name": "description",
             "options_from": null,
             "required": true,
-            "type": "loommux.keeper.state.KernelDescription",
+            "type": "loommux.keeper.kernel_object.state.KernelDescription",
             "value_schema": {
               "$ref": "#/$defs/KernelDescription",
               "description": "这台 kernel 在做什么，一行；之后可以改。它不参与寻址，可以与别的 kernel 相同。"
@@ -685,7 +685,7 @@
             "name": "condition",
             "options_from": null,
             "required": false,
-            "type": "loommux.keeper.selection.Filter | None",
+            "type": "loommux.keeper.housekeeping.selection.Filter | None",
             "value_schema": {
               "anyOf": [
                 {
@@ -717,7 +717,7 @@
         "returns": null
       }
     ],
-    "contract": "4e15164e3c4e95c593d4e282fbf87a4c0697a19226fdcaa936b0c427b858ccba",
+    "contract": "d7f7ecca60e100b49a4fe9353e98161aa27ca5ed3526ccfefbd23132021f2a2e",
     "description": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。",
     "docstring": "守护者：申请 kernel 的地方。守护者按申请的先后发号，kernel 在 Runtime 的目录里，号就是对象身份。",
     "errors": [
@@ -1287,7 +1287,7 @@
           },
           "type": "array"
         },
-        "return_type": "list[loommux.keeper.state.Entry]",
+        "return_type": "list[loommux.keeper.kernel_object.state.Entry]",
         "returns": "按格子号排的每一格。"
       },
       {
@@ -1354,7 +1354,7 @@
           },
           "type": "array"
         },
-        "return_type": "list[loommux.keeper.state.Line]",
+        "return_type": "list[loommux.keeper.kernel_object.state.Line]",
         "returns": "按格子号排，一格一行。"
       },
       {
@@ -1624,7 +1624,7 @@
             "name": "description",
             "options_from": null,
             "required": true,
-            "type": "loommux.keeper.state.KernelDescription",
+            "type": "loommux.keeper.kernel_object.state.KernelDescription",
             "value_schema": {
               "$ref": "#/$defs/KernelDescription"
             }
@@ -1721,7 +1721,7 @@
         "returns": null
       }
     ],
-    "contract": "411fc8216ef038bedd33ebe3f152060a4a5cbbc11b268f7a1147da08d50fb54c",
+    "contract": "4b1241af9cf228ffac516868d3958e2e4b134fb95729f919ea67efe37fd5b2da",
     "description": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、寄信、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。",
     "docstring": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、寄信、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。",
     "errors": [
@@ -1736,7 +1736,7 @@
         "metadata": [],
         "name": "description",
         "resident": null,
-        "type": "loommux.keeper.state.KernelDescription",
+        "type": "loommux.keeper.kernel_object.state.KernelDescription",
         "update_mode": "replace",
         "value_schema": {
           "$ref": "#/$defs/KernelDescription"
@@ -1754,7 +1754,7 @@
         ],
         "name": "status",
         "resident": null,
-        "type": "loommux.keeper.state.KernelStatus",
+        "type": "loommux.keeper.kernel_object.state.KernelStatus",
         "update_mode": "replace",
         "value_schema": {
           "$ref": "#/$defs/KernelStatus",
@@ -1965,7 +1965,7 @@
         ],
         "name": "cell",
         "resident": null,
-        "type": "loommux.keeper.state.Cell | None",
+        "type": "loommux.keeper.kernel_object.state.Cell | None",
         "update_mode": "replace",
         "value_schema": {
           "anyOf": [
@@ -1995,7 +1995,7 @@
         ],
         "name": "output",
         "resident": null,
-        "type": "loommux.keeper.state.Output",
+        "type": "loommux.keeper.kernel_object.state.Output",
         "update_mode": "append",
         "value_schema": {
           "$ref": "#/$defs/Output",
@@ -2019,7 +2019,7 @@
         ],
         "name": "glance",
         "resident": null,
-        "type": "loommux.keeper.state.Cell | None",
+        "type": "loommux.keeper.kernel_object.state.Cell | None",
         "update_mode": "replace",
         "value_schema": {
           "anyOf": [
@@ -2049,7 +2049,7 @@
         ],
         "name": "glance_output",
         "resident": null,
-        "type": "loommux.keeper.state.Output",
+        "type": "loommux.keeper.kernel_object.state.Output",
         "update_mode": "append",
         "value_schema": {
           "$ref": "#/$defs/Output",
@@ -2076,7 +2076,7 @@
         ],
         "name": "watches",
         "resident": null,
-        "type": "dict[loommux.keeper.state.WatchName, loommux.keeper.state.Watch]",
+        "type": "dict[loommux.keeper.kernel_object.state.WatchName, loommux.keeper.kernel_object.state.Watch]",
         "update_mode": "mapping",
         "value_schema": {
           "additionalProperties": {
@@ -2109,7 +2109,7 @@
         ],
         "name": "notices",
         "resident": null,
-        "type": "list[loommux.keeper.state.Word]",
+        "type": "list[loommux.keeper.kernel_object.state.Word]",
         "update_mode": "collection",
         "value_schema": {
           "description": "开机文件装进 kernel 的环境对使用者说的话，归最近一格：它跑着时说的，加上交它时从信箱送来的。一个说话者每格至多 8,192 token，叫醒人的与不叫的各算各的；越过时，那一种话换成一条报告",
@@ -2139,7 +2139,7 @@
         ],
         "name": "mailbox",
         "resident": null,
-        "type": "list[loommux.keeper.state.Word]",
+        "type": "list[loommux.keeper.kernel_object.state.Word]",
         "update_mode": "collection",
         "value_schema": {
           "description": "没有格子在跑时环境说的话，不归上一格；交下一格时整批成为它的环境的话，信箱清空。上界与环境的话同一条，送过去的算进那一格",
@@ -2211,7 +2211,7 @@
       }
     ],
     "life": null,
-    "module": "loommux.keeper.kernel",
+    "module": "loommux.keeper.kernel_object.kernel",
     "name": "Kernel",
     "object_id": null,
     "qualname": "Kernel",
@@ -3013,7 +3013,7 @@
         "returns": null
       }
     ],
-    "contract": "558effae72a561d65f0d76f9c243c864f885c53ca1f07dc5ed5f64e35cee2d22",
+    "contract": "7b1267a4492970311edcb47ee1afc7bcf54616770d22dad2459a688b0400a23d",
     "description": "在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。",
     "docstring": "在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。",
     "errors": [
@@ -3040,7 +3040,7 @@
         ],
         "name": "kernels",
         "resident": null,
-        "type": "dict[loommux.keeper.presence.KernelId, loommux.keeper.presence.Seen]",
+        "type": "dict[loommux.keeper.housekeeping.presence.KernelId, loommux.keeper.housekeeping.presence.Seen]",
         "update_mode": "mapping",
         "value_schema": {
           "additionalProperties": {
@@ -3056,7 +3056,7 @@
       }
     ],
     "life": null,
-    "module": "loommux.keeper.presence",
+    "module": "loommux.keeper.housekeeping.presence",
     "name": "Presence",
     "object_id": null,
     "qualname": "Presence",

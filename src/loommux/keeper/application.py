@@ -34,17 +34,17 @@ from hypermorph import ObjectGroup, ObjectNotFoundError, Runtime
 from loommux.contract import logs
 from loommux.contract.names import BOARD_ID, DAEMON_ID, PRESENCE_ID
 from loommux.contract.refusals import NoParentError
-from loommux.keeper.board import Board, summary_of
-from loommux.keeper.code import keep
 from loommux.keeper.daemon_object import Daemon, checked_policy
-from loommux.keeper.kernel import Kernel
-from loommux.keeper.presence import Presence
-from loommux.keeper.process import Provisions, try_out
-from loommux.keeper.readings import BOARD_SECONDS, Lives, rounds
-from loommux.keeper.recycling import recycle_idle
-from loommux.keeper.selection import Filter, Group
-from loommux.keeper.sleeps import Sleeps
-from loommux.keeper.supervision import keep_time, let_everyone_leave, spot
+from loommux.keeper.housekeeping.board import Board, summary_of
+from loommux.keeper.housekeeping.presence import Presence
+from loommux.keeper.housekeeping.readings import BOARD_SECONDS, Lives, rounds
+from loommux.keeper.housekeeping.recycling import recycle_idle
+from loommux.keeper.housekeeping.selection import Filter, Group
+from loommux.keeper.kernel_object.kernel import Kernel
+from loommux.keeper.kernel_object.sleeps import Sleeps
+from loommux.keeper.life.code import keep
+from loommux.keeper.life.process import Provisions, try_out
+from loommux.keeper.life.supervision import keep_time, let_everyone_leave, spot
 from loommux.platforms.keeper import enclosure
 
 _log = logging.getLogger(__name__)
@@ -75,7 +75,7 @@ async def daemon(
     :param runtime: 宿主的 Runtime。
     :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
     :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
-    :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``loommux.keeper.selection.Filter``），
+    :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``loommux.keeper.housekeeping.selection.Filter``），
         每条必须写时间；没写的组不自动收，None 是全关。运行中用 daemon 对象的 ``set_recycle_when`` 改。
     :raises TimelessPolicyError: ``recycle_when`` 里有一条没有时间。
     :raises AwayUndeclaredError: 给没声明的一组写了离开多久。

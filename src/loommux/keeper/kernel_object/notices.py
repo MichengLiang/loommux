@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from loommux.contract import delivery
 from loommux.contract.events import Notice
-from loommux.keeper.state import Word
+from loommux.keeper.kernel_object.state import Word
 
 # 说话处的一行（traceback 样式）：没登记的说话者按它最里面那一帧的文件与函数认，同一个钩子换一行说话仍是它。
 _FRAME = re.compile(r'File "(.*)", line \d+, in (.*)')

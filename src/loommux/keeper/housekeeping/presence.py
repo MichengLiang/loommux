@@ -20,7 +20,7 @@ from annotated_types import Ge, MinLen
 from hypermorph import Description, LiveObject, ObjectDescriptor, Title, UpdateMode, modifies, state_field
 
 from loommux.contract.refusals import NotAKernelError
-from loommux.keeper.state import wall_clock
+from loommux.keeper.kernel_object.state import wall_clock
 
 type KernelId = Annotated[str, Title("kernel")]
 

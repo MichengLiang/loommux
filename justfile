@@ -65,7 +65,7 @@ stress *args: _tmp
     taskset -c 0,1 {{ run }} python -m pytest --basetemp=tmp/pytest-stress -p no:fail-slow -n 8 --dist worksteal tests "$@"
 
 # 往纯逻辑的那几块里埋错，一次一处；埋哪几块在 pyproject 的 [tool.mutmut]，为什么见 docs/explanation/testing.rst 的“绿的凭什么信”。
-# 怀疑测试不管用，或大批搬动测试的前后：埋错，列出没有一条测试认得出的，约两分钟；给名字只埋那几块，例如 just mutate keeper.selection
+# 怀疑测试不管用，或大批搬动测试的前后：埋错，列出没有一条测试认得出的，约两分钟；给名字只埋那几块，例如 just mutate keeper.housekeeping.selection
 [group('拿不准时')]
 mutate *names:
     #!/usr/bin/env bash

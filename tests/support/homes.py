@@ -81,8 +81,13 @@ class Homes:
     def __post_init__(self) -> None:
         # 方向只有一份，在 import-linter 的分层合同里：排在前面的在上，"a | b" 是互不相识的同一层。
         rules = tomllib.loads((self.root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["importlinter"]
-        layers = next(contract["layers"] for contract in rules["contracts"] if contract["type"] == "layers")
+        # 一家里面也可以有自己的分层（containers 是那个子包），这里要的是各家之间的那一份。
         self.package = rules["root_package"]
+        layers = next(
+            contract["layers"]
+            for contract in rules["contracts"]
+            if contract["type"] == "layers" and contract["containers"] == [self.package]
+        )
         self.ranks = {name.strip(): rank for rank, layer in enumerate(layers) for name in layer.split("|")}
         self.public = _public(self.root / "src" / self.package / "__init__.pyi")
         tests = self.root / "tests"
@@ -110,6 +115,8 @@ class Homes:
             tests.sort(key=lambda test: order.get(test.function, len(order)))
             if (said := self._homeless(path)) is not None:
                 yield tests[0], said
+            elif (said := self._strayed(path)) is not None:
+                yield tests[0], said
             elif (away := self._away(path, tests)) is not None:
                 yield away
             if (said := self._copied(path)) is not None:
@@ -136,6 +143,20 @@ class Homes:
             f"  {'  '.join(f'{home}/' for home in self._homes)}\n"
             + "".join(f"  {home}/ {meaning}\n" for home, meaning in _ACROSS.items())
             + "每一家的 conftest.py 开头写着那一家答应什么、手边有什么。理由在 docs/explanation/testing.rst 的“目录：坏了该去改谁”。"
+        )
+
+    def _strayed(self, path: Path) -> str | None:
+        """跟这一家的一个模块同名，子目录却与它不同：改那个模块的人照名字找不到它。没有同名模块的，名字说的是约定，不管。"""
+
+        source, tests = (root / self._family(path) for root in (self.root / "src" / self.package, self.root / "tests"))
+        modules = sorted(source.rglob(f"{path.stem.removeprefix('test_')}.py"))
+        if not modules or path.parent.relative_to(tests) in {module.parent.relative_to(source) for module in modules}:
+            return None
+        homes = "、".join(f"{self._told(tests / module.parent.relative_to(source))}/" for module in modules)
+        return (
+            f"{self._told(path)} 与 {'、'.join(self._told(module) for module in modules)} 同名，却不在同一个子目录里："
+            f"改了那个模块的人照名字来找它，会找不到。\n搬到 {homes}；它验的要不是那个模块，换一个说约定的名字。"
+            "\n理由在 docs/explanation/testing.rst 的“放错了当场说”。"
         )
 
     def _away(self, path: Path, tests: Iterable[Chosen]) -> tuple[Chosen, str] | None:
@@ -229,7 +250,7 @@ class Homes:
 
 
 def _public(stub: Path) -> dict[str, str]:
-    """包根公开的名字各由哪个包定义：``from .keeper.kernel import Kernel as Kernel``、``from . import keeper as keeper``。"""
+    """包根公开的名字各由哪个包定义：``from .keeper.kernel_object.kernel import Kernel as Kernel``、``from . import keeper as keeper``。"""
 
     imports = (node for node in ast.parse(stub.read_text(encoding="utf-8")).body if isinstance(node, ast.ImportFrom))
     return {alias.asname or alias.name: (node.module or alias.name).split(".")[0] for node in imports for alias in node.names}

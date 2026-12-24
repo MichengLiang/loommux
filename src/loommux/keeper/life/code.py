@@ -21,7 +21,7 @@ import anyio
 from loommux.contract.refusals import BrokenCodeError, KeeperOutdatedError
 
 # 守护者自己导入的那一份：盘上的包目录。
-PACKAGE = Path(__file__).resolve().parents[1]
+PACKAGE = Path(__file__).resolve().parents[2]
 
 # 留下的几份都在守护者临时目录的这一个子目录里。守夜人（platforms 下的 warden.py）不导入 loommux，认的是同一个名字，那边各写着一遍。
 PLACE = "code"

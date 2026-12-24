@@ -68,7 +68,7 @@
      - docparts ``build.py`` 的车道；它的 ``build-and-check.rst``
      - 门禁专用的参数要有一个只有门禁读的地方（下文“门禁”）
    * - 守护者停 kernel 先请它退出，期限到了还在的收到 SIGKILL
-     - ``keeper/process.py`` 的 ``stop``；:ref:`收掉以前先道别`
+     - ``keeper/life/process.py`` 的 ``stop``；:ref:`收掉以前先道别`
      - kernel 不一定走得到退出那一步：里面的覆盖率要趁它活着取出（下文“覆盖率”）
    * - 回收收走这一生派生的全部进程；守护者被杀时由守夜人收
      - :ref:`一生一个 cgroup`、:ref:`守护者不在了，这一生自己收掉`
@@ -172,7 +172,7 @@ kernel 的那几条；没有哪一次要单独选中或排除“起 loommux 程�
   抛在 ``__del__`` 里的异常同样（``error::pytest.PytestUnraisableExceptionWarning``）：Python 把它吞掉，只留一条警告。单条 60 秒的时限也是一个异常，落在那里就不算数：
   2026-12-25 一条测试回收垃圾时被一个没关的 zmq ``Context`` 堵了 61 秒，时限来打断，测试照样通过（loommux#072）。资源守卫也认不出它：没关的东西等到回收那一刻才警告，
   位置落在那时恰好在跑的标准库里，不在本项目的代码里。所以会半路丢下连接的那几条路，另写测试，当场数还有没有没关的
-  （``tests/keeper/test_isolation.py``）。
+  （``tests/keeper/life/test_isolation.py``）。
 
 ### 守卫的家
 
@@ -337,7 +337,7 @@ touchstone 来信）。所以另有一份预算：时限宽，到点打断；预
 覆盖率说一行跑过，不说跑过以后有没有人核对。2026-12-14 往 ``contract``、筛选与唤醒条件里一次埋一处错，1478 处里单元层认出 1253 处；没认出的多半是措辞与
 默认值，可有两处是规格里写明的承诺：离开满多久才回收，格子出错时当场叫醒。两处一起弄坏，全部测试照样绿，覆盖率一点没少。
 
-``just mutate`` 做这件事（mutmut）。只埋纯逻辑的那几块：``contract``、``keeper/selection.py``、``keeper/sleeps.py``、``observer/conditions.py``、``observer/page.py``，用单元层判，
+``just mutate`` 做这件事（mutmut）。只埋纯逻辑的那几块：``contract``、``keeper/housekeeping/selection.py``、``keeper/kernel_object/sleeps.py``、``observer/conditions.py``、``observer/page.py``，用单元层判，
 顺序与种子固定，同一处错每次给出同一个结论。kernel 里的代码在另一个进程，埋的错到不了那里，那一半靠先写测试、看它红过，再改代码。
 
 没认出的逐个看：少守了一条约定，补测试，补在这条约定自己的家里；改了本来就没有区别，或者只是一句话的措辞，不管它。它不进门禁：它回答测试管不管用，
@@ -436,7 +436,7 @@ worksteal``）、覆盖率与它的门槛。不写进 ``addopts``：那里的参
 旅程 ``story/journey.py`` 走一遍约 30 s，带断言，原先不在门禁里，坏了没人知道。它进门禁，成为一条集成测试
 （``tests/journeys/test_story.py`` 子进程跑它）：IPython 里托管（:ref:`托管守护者，领 kernel`）、隔着门观察、只有 Bash 的命令行、守护进程被 SIGKILL，
 它走的就是这条路。它是一条长路，失败时指不到合同，所以原先只有它走到的几段另有自己的测试（监视出错与取消在
-``tests/in_kernel/test_watches.py``，``Workbench`` 托管在 ``tests/keeper/test_hosting.py``）。它读项目外的开机文件 ``.loommux/startup/00-vitals.ipy``、装载体征的
+``tests/in_kernel/prelude/test_watches.py``，``Workbench`` 托管在 ``tests/keeper/test_hosting.py``）。它读项目外的开机文件 ``.loommux/startup/00-vitals.ipy``、装载体征的
 ``.aktant/toolsmith``、体征 ``.aktant/vitals``，以及体征导入的 ``.aktant/notifications`` 与 ``projects/shellwork``，这五个目录写进 ``[tool.docparts] inputs``，门禁的指纹才算上它们。旅程同样照上面的规则判：要比闹钟或观察活得久的格子停在旅程打开的门上（与测试的闸门同一个办法），远程观察者
 先等到管线停下再起静默闹钟；耗时只说给看的人，只有“至少睡了多久”这样的下界进断言。它在自己的临时目录里走：它最后
 断言当前目录里没有多出文件，项目根有覆盖率与别的测试在写。
@@ -527,7 +527,7 @@ coverage 开始之前就定下，所以钩子停下 ``.pth`` 启动的那一份�
 ## 考虑过、因何不取
 
 * **照搬 Hypermorph 的三层，起 loommux 程序的测试也算端到端**：见“三层”。
-* **按目录或模块分层**：同一个文件常混层，例如 ``keeper/test_commands`` 里一条起工具进程，其余是纯测试。
+* **按目录或模块分层**：同一个文件常混层，例如 ``keeper/kernel_object/test_commands`` 里一条起工具进程，其余是纯测试。
 * **几条测试合用一台 kernel**：起一台 0.53 秒，重启清场 0.66 秒，比新开还贵（2026-12-14 闲时实测）；全部测试起的 kernel 摊到 8 个 worker 上一共
   七秒左右。换来的是一条留下的东西碰到下一条。
 * **再加 worker**：16 个 worker 全量 43、50 秒，8 个 46～64 秒，差别在几次之间的起伏以内；旅程一条就占 30 秒。

@@ -1,6 +1,6 @@
 """电脑睡过一觉，从守护者记下到读的人看见：醒来那一页与请求那一行（:ref:`时刻用墙上的钟，时长不算睡着的那一段`）。
 
-记在哪一格上，在 ``tests/keeper/test_sleeps.py``；页上的写法，在 ``tests/observer/test_page.py``。
+记在哪一格上，在 ``tests/keeper/kernel_object/test_sleeps.py``；页上的写法，在 ``tests/observer/test_page.py``。
 """
 
 import logging
@@ -14,7 +14,7 @@ from puppets import puppet_kernel, state
 import loommux
 from loommux.contract import clocks, logs
 from loommux.contract.events import CellRunning, WatchStarted
-from loommux.keeper.sleeps import Sleeps
+from loommux.keeper.kernel_object.sleeps import Sleeps
 
 
 async def test_the_page_after_waking_counts_only_the_time_worked() -> None:

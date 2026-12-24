@@ -21,7 +21,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from loommux.contract import logs
 from loommux.door.attendance import attending, until_gone
-from loommux.keeper.hosts import host_at
+from loommux.keeper.housekeeping.hosts import host_at
 
 SESSION_HEADER = "mcp-session-id"
 # 这一条请求完了没有（anyio.Event），由 ObserveSessions 放在它的 scope 上：工具在会话自己的任务里跑，断开取消不到它，凭这个认出是哪一条断了。

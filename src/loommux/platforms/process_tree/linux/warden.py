@@ -57,7 +57,7 @@ def reap(kernel: int, born: int, home: str) -> NoReturn:
 
     # 先删目录：kernel 自己调用时，对进程组发的 SIGKILL 也收掉调用者。
     shutil.rmtree(home, ignore_errors=True)
-    # 外层是守护者的临时目录：别的一生都走了，只剩守护者给 kernel 留的代码（keeper/code.py 的 PLACE）时，连它一起删。守护者已经不在，不会再有
+    # 外层是守护者的临时目录：别的一生都走了，只剩守护者给 kernel 留的代码（keeper/life/code.py 的 PLACE）时，连它一起删。守护者已经不在，不会再有
     # 新的一生；每个守夜人都在删完自己的以后看一次，最后看的那一个删得掉。
     keeper = os.path.dirname(home)
     with contextlib.suppress(OSError):

@@ -19,8 +19,8 @@ from hypermorph import CommandUnavailableError, ObjectNotFoundError, PythonClien
 
 from loommux.contract import logs
 from loommux.contract.refusals import OperatedSinceError
-from loommux.keeper.selection import Filter, Group, Sight, due, group_of, sights_of, until_next
-from loommux.keeper.state import wall_clock
+from loommux.keeper.housekeeping.selection import Filter, Group, Sight, due, group_of, sights_of, until_next
+from loommux.keeper.kernel_object.state import wall_clock
 
 _log = logging.getLogger(__name__)
 

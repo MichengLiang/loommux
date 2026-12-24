@@ -30,8 +30,8 @@ import loommux
 from loommux.contract.names import DAEMON_ID, PRESENCE_ID
 from loommux.door.mcp import tools as mcp_tools
 from loommux.door.mcp.sessions import Sessions
-from loommux.keeper.kernel import Kernel
-from loommux.keeper.presence import Arrived, Left, Presence
+from loommux.keeper.housekeeping.presence import Arrived, Left, Presence
+from loommux.keeper.kernel_object.kernel import Kernel
 from loommux.observer import waiting
 
 

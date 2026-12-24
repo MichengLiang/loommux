@@ -854,7 +854,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    最近一格：槽位（票号、状态、错误、它等着的事最近一次动了的时刻）与它的输出。环境的话不算：体征说内存越线，不说明这一格在往前走。
 
-.. py:class:: loommux.keeper.kernel.Kernel
+.. py:class:: loommux.keeper.kernel_object.kernel.Kernel
 
    一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、寄信、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。
 
@@ -970,19 +970,19 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    回收时带上的 ``seen`` 已经不是这个 kernel 的最后操作：调用的一方看到以后，又有人操作过它。
 
-.. py:class:: loommux.keeper.state.HistoryCell
+.. py:class:: loommux.keeper.kernel_object.state.HistoryCell
 
    Bases: ``TypedDict``
 
    这一生的历史里的一格：哪一格，成没成，什么时候。没有经守护者交的格子认不出票号，其余也为空。
 
-.. py:class:: loommux.keeper.state.Line
+.. py:class:: loommux.keeper.kernel_object.state.Line
 
    Bases: ``HistoryCell``
 
    目录里的一行：一格，不带输出。
 
-.. py:class:: loommux.keeper.state.Entry
+.. py:class:: loommux.keeper.kernel_object.state.Entry
 
    Bases: ``HistoryCell``
 
@@ -998,7 +998,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :param runtime: 宿主的 Runtime。
    :param request_stop: 宿主交给应用、请自己退场的函数；守护者不自己退场，不用它。
    :param startup: 开机文件（.py 或 .ipy），每个 kernel 开机与重启时依次执行；用 functools.partial 绑定。
-   :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``loommux.keeper.selection.Filter``），
+   :param recycle_when: 自动回收的初值：组（``"declared"``、``"undeclared"``）到存下来的筛选（``loommux.keeper.housekeeping.selection.Filter``），
        每条必须写时间；没写的组不自动收，None 是全关。运行中用 daemon 对象的 ``set_recycle_when`` 改。
    :raises TimelessPolicyError: ``recycle_when`` 里有一条没有时间。
    :raises AwayUndeclaredError: 给没声明的一组写了离开多久。
@@ -1092,7 +1092,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    要存成自动回收的筛选没有时间：每个 kernel 一申请就合上它，存下来就是一开就收。
 
-.. py:class:: loommux.keeper.selection.Filter
+.. py:class:: loommux.keeper.housekeeping.selection.Filter
 
    Bases: ``TypedDict``
 
@@ -1104,7 +1104,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    筛选对没声明的一组写了离开多久：那一组从没有人声明过在场，没有离开的时刻。
 
-.. py:class:: loommux.keeper.board.Board
+.. py:class:: loommux.keeper.housekeeping.board.Board
 
    看板：各 kernel 此刻在干什么、占多少资源。细节（是哪个进程占的、为什么）在那个 kernel 里的体征。
 
@@ -1120,7 +1120,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
       :returns: 合筛选的各行。
       :raises AwayUndeclaredError: 对没声明的一组写了离开多久。
 
-.. py:class:: loommux.keeper.presence.Presence
+.. py:class:: loommux.keeper.housekeeping.presence.Presence
 
    在场簿：每个声明过在场的 kernel 一条。点一下是 heartbeat；按住走门上的 attend。
 

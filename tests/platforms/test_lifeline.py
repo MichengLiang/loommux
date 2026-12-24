@@ -31,7 +31,7 @@ import loommux
 from loommux.contract.names import BOUNDARY_VARIABLE
 from loommux.platforms.systemd_scope.keeper import SCOPE
 
-# 秒数就是记号：每个进程睡一个不会与别人撞上的时长，测试按命令行认出它们（与 ``tests/keeper/test_process.py`` 的三种派生相同）。
+# 秒数就是记号：每个进程睡一个不会与别人撞上的时长，测试按命令行认出它们（与 ``tests/keeper/life/test_process.py`` 的三种派生相同）。
 _ESCAPE = """
 import subprocess
 subprocess.Popen(['sleep', '{0}'], start_new_session=True)

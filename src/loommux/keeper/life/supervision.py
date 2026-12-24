@@ -23,12 +23,12 @@ from loommux.contract.events import Event
 from loommux.contract.names import parent_of
 from loommux.contract.sideband import Expectation
 from loommux.contract.translator import Translator
-from loommux.keeper.kernel import Kernel
-from loommux.keeper.process import KernelProcess, Provisions
-from loommux.keeper.reader import pump
-from loommux.keeper.readings import Life, Lives
-from loommux.keeper.sleeps import Sleeps
-from loommux.keeper.state import CellStatus, KernelStatus
+from loommux.keeper.housekeeping.readings import Life, Lives
+from loommux.keeper.kernel_object.kernel import Kernel
+from loommux.keeper.kernel_object.sleeps import Sleeps
+from loommux.keeper.kernel_object.state import CellStatus, KernelStatus
+from loommux.keeper.life.process import KernelProcess, Provisions
+from loommux.keeper.life.reader import pump
 from loommux.platforms.keeper import native
 
 _log = logging.getLogger(__name__)

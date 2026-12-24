@@ -30,14 +30,14 @@
 
 **kernel 对象收到什么、变成什么样。** 用 ``puppets``，一台没有进程的：命令照常从句柄按，就绪、输出、退出由测试说出。
 
-.. literalinclude:: ../tests/keeper/test_lives.py
+.. literalinclude:: ../tests/keeper/kernel_object/test_lives.py
    :language: python
    :pyobject: test_a_dead_kernel_takes_no_cells_until_it_is_restarted
 
 **格子真的跑起来才看得见。** 夹具 ``idle_kernel`` 交来一台空闲的真 kernel，``ran`` 交一格，要它跑完、没有出错。要自己看那一页、验闹钟或出错时，用
 ``loommux.cell``。
 
-.. literalinclude:: ../tests/in_kernel/test_outputs.py
+.. literalinclude:: ../tests/in_kernel/prelude/test_outputs.py
    :language: python
    :pyobject: test_out_belongs_to_the_kernel_not_to_the_namespace_listing
 
@@ -49,7 +49,7 @@
 
 **趁它还在跑的时候去看。** 让格子停在一扇门前，看完再放它走。睡几秒来凑，机器一忙就不准了：
 
-.. literalinclude:: ../tests/in_kernel/test_outputs.py
+.. literalinclude:: ../tests/in_kernel/prelude/test_outputs.py
    :language: python
    :pyobject: test_a_look_reads_the_tail_of_a_cell_still_running
 
@@ -67,8 +67,8 @@
 
 .. code-block:: sh
 
-   just t tests/keeper/test_lives.py                # 一个文件
-   just t tests/keeper/test_lives.py::test_a_dead_kernel_takes_no_cells_until_it_is_restarted
+   just t tests/keeper/kernel_object/test_lives.py                # 一个文件
+   just t tests/keeper/kernel_object/test_lives.py::test_a_dead_kernel_takes_no_cells_until_it_is_restarted
 
 .. list-table:: 2026-12-14 闲时一条一条跑，量到的
    :header-rows: 1
@@ -93,7 +93,7 @@
 
 没有红过的测试，还不知道它认不认得出错。所以先写测试：毛病还在，功能还没有，它这时就是红的，红的理由正是这条约定；改好代码，它变绿。不用回头把好好的代码改坏。
 
-大批搬动过测试、说不准还看不看得住时，才跑 ``just mutate keeper.selection`` 这样的一句，它在副本里逐处埋错，列出没有人认得出的；埋哪几块、怎样读，见 :ref:`绿的凭什么信 <loommux 的测试：分几层、怎样判、什么时候跑什么::绿的凭什么信>`。
+大批搬动过测试、说不准还看不看得住时，才跑 ``just mutate keeper.housekeeping.selection`` 这样的一句，它在副本里逐处埋错，列出没有人认得出的；埋哪几块、怎样读，见 :ref:`绿的凭什么信 <loommux 的测试：分几层、怎样判、什么时候跑什么::绿的凭什么信>`。
 
 提交之前跑完你动过的那几家（``just t tests/keeper``）；交付前再跑 ``just check``，整个验收一遍。
 

@@ -56,9 +56,9 @@ from loommux.contract.events import (
 from loommux.contract.names import input_coordinate
 from loommux.contract.refusals import LetterTooLongError, OperatedSinceError, refusal
 from loommux.contract.sideband import Expectation
-from loommux.keeper.notices import Ledger
-from loommux.keeper.sleeps import Sleeps
-from loommux.keeper.state import (
+from loommux.keeper.kernel_object.notices import Ledger
+from loommux.keeper.kernel_object.sleeps import Sleeps
+from loommux.keeper.kernel_object.state import (
     Cell,
     Entry,
     HistoryCell,
@@ -786,7 +786,7 @@ class Kernel(LiveObject):
             watch["reminded_by"] = event.ticket
 
     def _hear(self, notice: Notice) -> None:
-        """留下环境的一句话，照它的说话者在这一格的上界（:class:`loommux.keeper.notices.Ledger`）。
+        """留下环境的一句话，照它的说话者在这一格的上界（:class:`loommux.keeper.kernel_object.notices.Ledger`）。
 
         格子跑着时说的归这一格；没有格子在跑时（上一格结束以后、重启之后还没交格子）说的放进信箱，交下一格时归那一格。
         不归上一格：那一格已经过去，翻历史的人看到的是它跑着时的样子（:ref:`环境的话：信封、上界与来源`）。"""

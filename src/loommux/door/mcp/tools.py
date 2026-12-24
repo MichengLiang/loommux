@@ -25,7 +25,7 @@ from loommux.contract.names import DAEMON_ID, kernel_id_problem, within
 from loommux.door.leaving import unless_gone
 from loommux.door.lookup import NoKernelError, find_kernel
 from loommux.door.mcp.sessions import Sessions, caller_gone
-from loommux.keeper.kernel import Kernel
+from loommux.keeper.kernel_object.kernel import Kernel
 from loommux.observer import waiting
 from loommux.observer.conditions import main_shell_settled
 from loommux.observer.page import Wakeup

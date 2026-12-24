@@ -24,8 +24,8 @@ from logbook import written
 
 import loommux
 from loommux.contract.sideband import Expectation
-from loommux.keeper import process, supervision
-from loommux.keeper.process import KernelProcess
+from loommux.keeper.life import process, supervision
+from loommux.keeper.life.process import KernelProcess
 from loommux.platforms.keeper import native
 
 # 使用者代码能往 IOPub 发任何形状的消息：一条没有 text 的 stream，翻译器在 content["text"] 上抛 KeyError。

@@ -1,7 +1,7 @@
 """没有进程的 kernel 对象，由测试推着走：在本地 Runtime 里打开，没有监督。
 
 命令照常从句柄按；监督的结论（就绪、没能启动、进程退出）与读者交来的事件，由测试说出。测试经 :class:`Puppet` 的方法说，不直接按
-:class:`~loommux.keeper.kernel.Kernel` 的私有入口：入口的参数变了，只改这里（:ref:`共用的夹具`）。
+:class:`~loommux.keeper.kernel_object.kernel.Kernel` 的私有入口：入口的参数变了，只改这里（:ref:`共用的夹具`）。
 """
 
 from collections.abc import AsyncIterator
@@ -14,7 +14,7 @@ import pytest
 from hypermorph import CommandUnavailableError, ObjectGroup, ObjectHandle, PythonClient, Runtime
 
 from loommux.contract.events import CellFinished, CellRunning, Event
-from loommux.keeper.kernel import Kernel
+from loommux.keeper.kernel_object.kernel import Kernel
 
 # 监督在就绪时交来这一生的历史库；不翻历史的测试，一个不存在的路径就够。
 NOWHERE = Path("/nonexistent/history.sqlite")

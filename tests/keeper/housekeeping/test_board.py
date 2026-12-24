@@ -16,8 +16,8 @@ from hypermorph import ObjectHandle, PythonClient, Runtime
 from puppets import place
 
 from loommux.contract.events import CellRunning, WatchStarted
-from loommux.keeper.board import Board, Machine, Round, Summary, Usage, summary_of
-from loommux.keeper.state import KernelStatus
+from loommux.keeper.housekeeping.board import Board, Machine, Round, Summary, Usage, summary_of
+from loommux.keeper.kernel_object.state import KernelStatus
 from loommux.platforms.systemd_scope.keeper import Scope
 
 

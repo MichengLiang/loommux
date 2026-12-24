@@ -45,7 +45,7 @@ from notifications import upstream
     # 与登记它的那一行，改写设计文档约束表那一行与“这一生的历史”那一段。
     "https://github.com/ipython/ipython/issues/15495",
     # 以小亮的账号报的（loommux#007）：心跳线程 stop() 与第一次建 socket 的竞态。修好以后照样不起心跳通道（用不着它），
-    # 只把 keeper/process.py 那段注释与约束表那一行改成“用不着”这一条理由。
+    # 只把 keeper/life/process.py 那段注释与约束表那一行改成“用不着”这一条理由。
     "https://github.com/jupyter/jupyter_client/issues/1167",
     # in_kernel/reply.py：冲出 execute_request 处理函数的 KeyboardInterrupt 没有回执（loommux#026）。上游让这种中断也产出一份
     # 失败的回执以后，reply.py 里中断那一支删掉，foreground.rst“回执一定发出”与约束表那一行改写；异常那一支看上游怎样修。

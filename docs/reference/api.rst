@@ -15,9 +15,9 @@
 
 ## kernel 对象
 
-一个 kernel 的此刻与它的命令（``loommux.keeper.kernel``）：句柄由 ``client.get(号)`` 取得，命令经句柄调用。
+一个 kernel 的此刻与它的命令（``loommux.keeper.kernel_object.kernel``）：句柄由 ``client.get(号)`` 取得，命令经句柄调用。
 
-.. autoclass:: loommux.keeper.kernel.Kernel()
+.. autoclass:: loommux.keeper.kernel_object.kernel.Kernel()
    :members: submit, look, history, contents, interrupt, post, set_description, restart, recycle
    :member-order: bysource
 
@@ -27,19 +27,19 @@
 .. autoexception:: loommux.contract.refusals.OperatedSinceError
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.state.Cell
+.. autoclass:: loommux.keeper.kernel_object.state.Cell
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.state.Watch
+.. autoclass:: loommux.keeper.kernel_object.state.Watch
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.state.HistoryCell
+.. autoclass:: loommux.keeper.kernel_object.state.HistoryCell
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.state.Line
+.. autoclass:: loommux.keeper.kernel_object.state.Line
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.state.Entry
+.. autoclass:: loommux.keeper.kernel_object.state.Entry
    :show-inheritance:
 
 ## 观察者的等
@@ -76,20 +76,20 @@
 
 ## 看板
 
-``loommux.keeper.board``：各 kernel 此刻在干什么、占多少。
+``loommux.keeper.housekeeping.board``：各 kernel 此刻在干什么、占多少。
 
-.. autoclass:: loommux.keeper.board.Board()
+.. autoclass:: loommux.keeper.housekeeping.board.Board()
 
-.. autoclass:: loommux.keeper.board.Row
+.. autoclass:: loommux.keeper.housekeeping.board.Row
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.board.Summary
+.. autoclass:: loommux.keeper.housekeeping.board.Summary
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.board.Usage
+.. autoclass:: loommux.keeper.housekeeping.board.Usage
    :show-inheritance:
 
-.. autoclass:: loommux.keeper.board.Machine
+.. autoclass:: loommux.keeper.housekeeping.board.Machine
    :show-inheritance:
 
 ## 格子头

@@ -23,9 +23,9 @@ from logbook import written
 import loommux
 from loommux.contract import names
 from loommux.contract.refusals import NoDirectoryError, NoParentError
-from loommux.keeper import process
 from loommux.keeper.daemon_object import Daemon
-from loommux.keeper.supervision import _orphans
+from loommux.keeper.life import process
+from loommux.keeper.life.supervision import _orphans
 
 
 def test_a_number_is_its_parents_number_and_its_own_place_under_it() -> None:

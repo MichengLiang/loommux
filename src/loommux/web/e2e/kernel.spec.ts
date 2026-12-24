@@ -24,7 +24,7 @@ const frames = (page: Page) =>
     }),
   )
 
-/** 各种状态在页头上的说法，取自声明处（keeper/state.py）。 */
+/** 各种状态在页头上的说法，取自声明处（keeper/kernel_object/state.py）。 */
 const SAID = {
   idle: '空闲',
   busy: '执行中',

@@ -1,5 +1,5 @@
 /*
- * 看板上的一行（keeper/board.py 的 Row）。Kernel 列表、清理闲置、状态栏与详情页的页头读的都是这一份投影；行的形状由领域类
+ * 看板上的一行（keeper/housekeeping/board.py 的 Row）。Kernel 列表、清理闲置、状态栏与详情页的页头读的都是这一份投影；行的形状由领域类
  * 生成（objects.generated.ts），看板加一个字段或改一个名，重写生成物，用到它的地方由类型检查指出来。
  *
  * 读的时候记着两件：touched 是 Python 的 ISO 带微秒，原样留着（回收时作为 seen 交回去，经 Date 往返就对不上了）；进程不在了的

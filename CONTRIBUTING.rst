@@ -97,7 +97,7 @@ kernel 里的 ``loommux`` 是守护者启动时留下的那一份，不是正在
 
 命令都在 ``justfile``：敲 ``just``，按什么时候用列出来，这里不再抄一份。平时只用两条：改代码中 ``just t``，交付前 ``just check``。
 
-只改了几个字，不用跑一大串。测试文件跟着源码的模块起名，改了 ``observer/page.py``，就跑 ``just t tests/observer/test_page.py``，几秒；没有同名的那一份（``keeper/kernel.py``
+只改了几个字，不用跑一大串。测试文件跟着源码的模块起名，改了 ``observer/page.py``，就跑 ``just t tests/observer/test_page.py``，几秒；没有同名的那一份（``keeper/kernel_object/kernel.py``
 照规格的小节分成了几份），跑那一家的目录。只改文章，一条测试都不用跑，``just check`` 也沿用测试上一次的通过。
 
 要加一条测试，照 :ref:`write-a-test::写一条测试` 的五步：放哪里、用哪个夹具、估多久、怎样知道它管用，红了怎么办。测试为什么这样分层、分目录、怎样

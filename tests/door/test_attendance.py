@@ -1,6 +1,6 @@
 """门替人按住一台 kernel：连接开着算一处，怎样断开都松手，说得出为什么（:ref:`在场：有人一直踩，就别收`）。
 
-在场簿自己的规矩在 ``tests/keeper/test_presence.py``。
+在场簿自己的规矩在 ``tests/keeper/housekeeping/test_presence.py``。
 """
 
 from functools import partial
@@ -15,8 +15,8 @@ from loommux.contract.names import PRESENCE_ID
 from loommux.door.attendance import attending, until_gone
 from loommux.door.mcp import sessions as mcp_sessions
 from loommux.keeper.application import _is_kernel
-from loommux.keeper.kernel import Kernel
-from loommux.keeper.presence import Presence
+from loommux.keeper.housekeeping.presence import Presence
+from loommux.keeper.kernel_object.kernel import Kernel
 
 
 async def test_a_stream_cut_while_asking_who_it_is_still_counts_right(monkeypatch: pytest.MonkeyPatch) -> None:

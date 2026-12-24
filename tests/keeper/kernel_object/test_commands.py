@@ -19,7 +19,7 @@ from testguards.tiers import tier
 
 from loommux.contract.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
 from loommux.contract.refusals import OperatedSinceError
-from loommux.keeper import kernel as kernel_module
+from loommux.keeper.kernel_object import kernel as kernel_module
 
 
 async def test_a_starting_kernel_takes_no_cells_until_it_is_ready() -> None:

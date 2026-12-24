@@ -36,9 +36,9 @@ from keepers import DaemonFactory, KernelFactory, nobody_stops
 from logbook import written
 
 import loommux
-from loommux.keeper import process as lives
-from loommux.keeper.code import PACKAGE, Code
-from loommux.keeper.process import KernelProcess, Provisions
+from loommux.keeper.life import process as lives
+from loommux.keeper.life.code import PACKAGE, Code
+from loommux.keeper.life.process import KernelProcess, Provisions
 from loommux.platforms.systemd_scope import keeper as systemd_scope
 
 # 不经守护者、直接拉起一生的两条用它：代码就用源码树，不另留一份。
@@ -646,7 +646,7 @@ async def test_a_life_stopped_while_starting_leaves_no_scope(after: float, caplo
     sockets = Path(tempfile.mkdtemp(prefix="kw-early-"))
     process = KernelProcess(identity=identity, cwd=str(sockets), provisions=PROVISIONS, sockets=sockets)
     try:
-        # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（keeper/supervision.py 的 _tend）。
+        # 监督在拉起被取消以后，在屏蔽取消的作用域里停下进程（keeper/life/supervision.py 的 _tend）。
         with anyio.move_on_after(after):
             await process.start()
         with anyio.CancelScope(shield=True):

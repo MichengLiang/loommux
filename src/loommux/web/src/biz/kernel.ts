@@ -6,13 +6,13 @@ import type { ObjectDescriptor } from '@hypermorph/state'
 
 import { byGroup } from './group'
 
-/** 正在跑或刚跑完的一格（keeper/state.py 的 Cell）。 */
+/** 正在跑或刚跑完的一格（keeper/kernel_object/state.py 的 Cell）。 */
 export type { Cell } from './objects.generated'
-/** 这一生的历史里的一格（keeper/state.py 的 Entry）；输出是一串分段，这一格还在跑、或进程死在这一格时为空。 */
+/** 这一生的历史里的一格（keeper/kernel_object/state.py 的 Entry）；输出是一串分段，这一格还在跑、或进程死在这一格时为空。 */
 export type { Entry } from './objects.generated'
-/** 目录里的一行（keeper/state.py 的 Line）：一格，不带输出。 */
+/** 目录里的一行（keeper/kernel_object/state.py 的 Line）：一格，不带输出。 */
 export type { Line } from './objects.generated'
-/** 一个监视（keeper/state.py 的 Watch）。 */
+/** 一个监视（keeper/kernel_object/state.py 的 Watch）。 */
 export type { Watch } from './objects.generated'
 
 /** 同 contract/header.py 的 head：最近一格照槽位画，它那一行的代码由页面取，两处取的要是同一行。 */

@@ -1,6 +1,6 @@
 """监视在 kernel 对象上的槽位：登记、约定与改约，结局归哪一格，什么时候退场（:ref:`kernel 对象只放此刻`）。
 
-kernel 里登记它的那一头在 ``tests/in_kernel/test_watches.py``。
+kernel 里登记它的那一头在 ``tests/in_kernel/prelude/test_watches.py``。
 
 证明的规格：:ref:`状态 <kernel 对象::状态>`。
 """

@@ -24,7 +24,7 @@ from logbook import records
 from project import copied
 
 import loommux
-from loommux.keeper import code
+from loommux.keeper.life import code
 
 
 @asynccontextmanager

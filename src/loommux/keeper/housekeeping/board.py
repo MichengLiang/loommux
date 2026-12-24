@@ -26,9 +26,9 @@ from annotated_types import Ge, Le
 from hypermorph import Description, LiveObject, Title, Unit, UpdateMode, modifies, state_field
 
 from loommux.contract.refusals import AwayUndeclaredError
-from loommux.keeper.presence import Seen
-from loommux.keeper.selection import Filter, Group, Pick, household, matching, sights_of
-from loommux.keeper.state import CellStatus, KernelStatus, wall_clock
+from loommux.keeper.housekeeping.presence import Seen
+from loommux.keeper.housekeeping.selection import Filter, Group, Pick, household, matching, sights_of
+from loommux.keeper.kernel_object.state import CellStatus, KernelStatus, wall_clock
 
 type KernelId = Annotated[str, Title("kernel")]
 type Memory = Annotated[int, Unit("MiB"), Ge(0)]

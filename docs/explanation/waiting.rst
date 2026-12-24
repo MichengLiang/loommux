@@ -150,7 +150,7 @@ CI 的结果，此刻调什么工具都拿不到。手上还有前一种，就�
   ``Kernel.submit`` 收源码、``full_output`` 与这两个数：它们与 ``full_output`` 一样，是交格子的人在交的那一刻说的话，记在槽位上。
 * 守护者发 ``execute_request`` 时把它们写进 metadata，秒数从这条消息头的 ``date`` 算起。约定的家在 workbench 的
   ``.aktant/notifications/docs/design.md``（“第三条约定”），shellwork 照它读，不导入 loommux。``jupyter_client`` 的 ``execute`` 不收
-  metadata，这里自己拼消息，同看一眼（``keeper/process.py``）。
+  metadata，这里自己拼消息，同看一眼（``keeper/life/process.py``）。
 * 守护者只转交，不在里面等（:ref:`等待属于观察者`）：用不用、怎样用，是 kernel 里等着的那段代码的事。shellwork 怎样用，见它的设计决策
   D-036：没写的总时长与静默都跟着，各留 0.5 秒交还，卡住的作业不占着主壳。
 * 只说交格子那一次的预估。之后 ``wait`` 再写的闹钟是另一次观察，不往里传：里面等着的代码那时多半已经交还了。

@@ -19,6 +19,11 @@ _PROJECT = f"""
 [tool.importlinter]
 root_package = "shop"
 [[tool.importlinter.contracts]]
+name = "一家里面自己的分层，不是各家的上下"
+type = "layers"
+containers = ["shop.door"]
+layers = ["app", "mcp"]
+[[tool.importlinter.contracts]]
 name = "分层"
 type = "layers"
 containers = ["shop"]
@@ -71,6 +76,22 @@ def test_a_file_without_a_home_is_asked_who_would_have_to_change(shop: Shop, pat
     assert said.startswith(f"{path} 没有住处。先答一句：它说的约定坏了，该去改谁？")
     # 入口 serving 住 cli/；不是包的三家也列出来。
     assert "cli/  contract/  door/  keeper/  observer/" in said and "seams/" in said and "repository/" in said
+
+
+@pytest.mark.parametrize(
+    ("module", "path", "home"),
+    [
+        ("src/shop/door/mcp/tools.py", "tests/door/test_tools.py", "tests/door/mcp/"),
+        ("src/shop/door/app.py", "tests/door/mcp/test_app.py", "tests/door/"),
+    ],
+    ids=["left-behind", "too-deep"],
+)
+def test_a_file_named_after_a_module_lives_in_the_same_subdirectory(shop: Shop, module: str, path: str, home: str) -> None:
+    # 改哪个模块，就跑同名的那一份：模块搬了家、测试没跟上，照名字就找不到它。
+    root = shop({module: "", path: "def test_first(): ...\ndef test_second(): ..."})
+    [(test, said)] = _heard(root, path, "test_second", "test_first")
+    assert test == "test_first"
+    assert said.startswith(f"{path} 与 {module} 同名，却不在同一个子目录里") and f"\n搬到 {home}" in said, said
 
 
 @pytest.mark.parametrize(
@@ -178,11 +199,19 @@ def test_what_is_in_its_place_hears_nothing(shop: Shop) -> None:
             "tests/observer/test_new.py": "def opened(): return 2\ndef test_it(): assert opened()",
             "tests/door/apart/pytest.ini": "",
             "tests/door/apart/test_new.py": "def opened(): return 1",
+            # 跟着同名的模块住；几个子目录里都有这个名字的，跟着哪一个都行；名字说约定、没有同名模块的，不管它在哪一层。
+            "src/shop/door/mcp/tools.py": "",
+            "src/shop/door/web/tools.py": "",
+            "tests/door/mcp/test_tools.py": "def test_it(): ...",
+            "tests/door/web/test_tools.py": "def test_it(): ...",
+            "tests/door/mcp/test_greeting.py": "def test_it(): ...",
         }
     )
     assert _heard(root, "tests/contract/test_new.py", "test_it", unit=False) == []
     for home in ("keeper", "seams", "door", "observer"):
         assert _heard(root, f"tests/{home}/test_new.py", "test_it") == [], home
+    for placed in ("mcp/test_tools", "web/test_tools", "mcp/test_greeting"):
+        assert _heard(root, f"tests/door/{placed}.py", "test_it") == [], placed
 
 
 @pytest.mark.integration

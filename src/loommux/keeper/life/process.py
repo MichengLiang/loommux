@@ -29,7 +29,7 @@ from loommux.contract import logs
 from loommux.contract.names import BOUNDARY_VARIABLE, KERNEL_VARIABLE, LOG_FD_VARIABLE, LOG_LEVEL_VARIABLE, URL_VARIABLE
 from loommux.contract.refusals import BrokenCodeError
 from loommux.contract.sideband import EXPECTATION_KEY, Expectation
-from loommux.keeper.code import Code
+from loommux.keeper.life.code import Code
 from loommux.platforms import WARDEN_FILE
 from loommux.platforms.keeper import Boundary, Enclosure, enclosures, native
 

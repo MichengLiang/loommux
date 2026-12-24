@@ -1,5 +1,5 @@
 /*
- * 什么算闲着：一个条件（keeper/selection.py 的 Filter）。清理闲置照它挑，自动回收把它存下来由守护者照着收
+ * 什么算闲着：一个条件（keeper/housekeeping/selection.py 的 Filter）。清理闲置照它挑，自动回收把它存下来由守护者照着收
  * （docs/explanation/recycling.rst 的“最后操作与回收”）。哪些合条件由守护者判，页面只把条件写出来。
  */
 

@@ -39,7 +39,7 @@ export interface DaemonHandle extends ObjectHandle<DaemonState> {
   set_recycle_when(values: { group: "declared" | "undeclared"; condition?: Filter | null }): Promise<void>;
 }
 export const DaemonContract: HandleContract<DaemonHandle> = {
-  "contract": "4e15164e3c4e95c593d4e282fbf87a4c0697a19226fdcaa936b0c427b858ccba"
+  "contract": "d7f7ecca60e100b49a4fe9353e98161aa27ca5ed3526ccfefbd23132021f2a2e"
 };
 export interface BoardState {
   kernels: { [key: string]: Row };
@@ -49,7 +49,7 @@ export interface BoardHandle extends ObjectHandle<BoardState> {
   select(values: { group: "declared" | "undeclared"; condition: Filter }): Promise<Array<Pick>>;
 }
 export const BoardContract: HandleContract<BoardHandle> = {
-  "contract": "c3e24fb7e63914ec8ec6ae6fc949804e8f1b20b2544c53ea7ebf17466c13aa8f"
+  "contract": "cd04a1100622369b5cb6fadba7a9bc2380f3e036d751a389ec00ac8cc2f33179"
 };
 export interface PresenceState {
   kernels: { [key: string]: Seen };
@@ -58,7 +58,7 @@ export interface PresenceHandle extends ObjectHandle<PresenceState> {
   heartbeat(values: { kernel: string }): Promise<void>;
 }
 export const PresenceContract: HandleContract<PresenceHandle> = {
-  "contract": "558effae72a561d65f0d76f9c243c864f885c53ca1f07dc5ed5f64e35cee2d22"
+  "contract": "7b1267a4492970311edcb47ee1afc7bcf54616770d22dad2459a688b0400a23d"
 };
 export interface KernelState {
   description: KernelDescription;
@@ -94,5 +94,5 @@ export interface KernelHandle extends ObjectHandle<KernelState> {
   recycle(values?: { seen?: string | null }): Promise<void>;
 }
 export const KernelContract: HandleContract<KernelHandle> = {
-  "contract": "411fc8216ef038bedd33ebe3f152060a4a5cbbc11b268f7a1147da08d50fb54c"
+  "contract": "4b1241af9cf228ffac516868d3958e2e4b134fb95729f919ea67efe37fd5b2da"
 };

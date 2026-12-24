@@ -8,7 +8,7 @@ import pytest
 from keepers import DaemonFactory
 
 import loommux
-from loommux.keeper.kernel import Kernel
+from loommux.keeper.kernel_object.kernel import Kernel
 
 
 async def test_a_rolled_back_submit_leaves_nothing_for_the_supervisor(

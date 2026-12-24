@@ -20,7 +20,7 @@ from hypermorph import Description, Title
 
 from loommux.contract.names import root_of, within
 from loommux.contract.refusals import AwayUndeclaredError
-from loommux.keeper.state import KernelStatus
+from loommux.keeper.kernel_object.state import KernelStatus
 
 Running = Literal["exclude", "include", "only"]
 # 有没有人声明过在场：没声明过是没有信号，不是人走了，所以两组看的时间不同。

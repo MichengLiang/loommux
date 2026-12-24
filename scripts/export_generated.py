@@ -31,10 +31,10 @@ from hypermorph.clients.projection import ProjectionSpec
 import loommux
 from loommux import serving
 from loommux.contract import config
-from loommux.keeper.board import Board
 from loommux.keeper.daemon_object import Daemon
-from loommux.keeper.kernel import Kernel
-from loommux.keeper.presence import Presence
+from loommux.keeper.housekeeping.board import Board
+from loommux.keeper.housekeeping.presence import Presence
+from loommux.keeper.kernel_object.kernel import Kernel
 from loommux.observer import waiting
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src/loommux"

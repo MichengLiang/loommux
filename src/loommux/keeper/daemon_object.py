@@ -26,8 +26,8 @@ from loommux.contract.refusals import (
     NoParentError,
     TimelessPolicyError,
 )
-from loommux.keeper.selection import Filter, Group, check
-from loommux.keeper.state import KernelDescription
+from loommux.keeper.housekeeping.selection import Filter, Group, check
+from loommux.keeper.kernel_object.state import KernelDescription
 
 type Policy = dict[Group, Filter]
 
