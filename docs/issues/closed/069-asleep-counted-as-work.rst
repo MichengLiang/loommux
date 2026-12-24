@@ -46,3 +46,18 @@
 :采纳: 2026-12-24，小汤
 
 要做：设计在 docs/explanation/keeper.rst 的“时刻用墙上的钟，时长不算睡着的那一段”与 docs/explanation/logs.rst 的“每一件事的三样时间”。小亮 2026-12-24 看过方向。
+
+## 解决
+
+:提交: ``ad38cbb``
+
+做成在 ``504413d``，审出一处修在 ``f057f90``，请人找茬以后修在 ``ad38cbb``。耗时减去电脑睡着的那一段；日志每一行写 ``started``、``seconds``、``asleep``；每一觉另记一条 ``host.slept``。读日志的 hindsight 同时跟上
+（workbench ``9e5e4d15f``、``d3406547b``）。
+
+上文写“合盖”的几处说得不准：那几次都是休眠。合上盖子进哪种状态看电脑的设置，低电量待机时 WSL 照跑，不算睡着。概念在 ``docs/explanation/keeper.rst`` 的“时刻用墙上的钟，时长不算睡着的那一段”，
+量钟的办法与数据在 ``spikes/02-clocks-across-sleep/REPORT.md``。
+
+测试在 ``tests/keeper/test_sleeps.py``、``tests/seams/test_asleep.py``、``tests/contract/test_clocks.py``、``tests/observer/test_conditions.py`` 与页面的 ``duration.test.ts``：随机的四十天、真守护者走一遍都在里面。
+单调钟真的会不会停，测试看不见，靠重跑那份 spike，与 hindsight 把两边记的睡眠摆在一页上。
+
+没做完的另开：``loommux#070`` 进程树认不出成员，``loommux#071`` 刚醒时用过的会被自动回收。还没有上线，要重启守护者。

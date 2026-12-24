@@ -168,7 +168,10 @@ def test_glance_finished_once_the_look_is_done_or_replaced() -> None:
 
 def test_having_slept_is_not_a_movement() -> None:
     # 睡醒时守护者把睡了多久记到还在跑的几样上；它们自己一个字没说，安静照旧从上一次动静数起。
-    state = kernel_state(cell_status="running", watches={"test": watch()}) | {"glance": {"ticket": "look-1", "asleep": 0.0}, "glance_output": []}
+    state = kernel_state(cell_status="running", watches={"test": watch()}) | {
+        "glance": {"ticket": "look-1", "asleep": 0.0},
+        "glance_output": [],
+    }
     slept = state | {name: state[name] | {"asleep": 5401.6} for name in ("cell", "glance")}
     slept["watches"] = {"test": state["watches"]["test"] | {"asleep": 5401.6}}
     for part in (conditions.cell_part, conditions.glance_part, conditions.watch_part("test")):
