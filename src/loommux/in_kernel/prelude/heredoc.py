@@ -291,6 +291,7 @@ def load_ipython_extension(shell: InteractiveShell) -> None:
         if result is None or result.info is None:
             return
         if (said := bodies.told(result.info.raw_cell)) is not None:
-            notify(said)
+            # 改变不了他正在等的那件事。
+            notify(said, wakes=False)
 
     shell.events.register("post_run_cell", tell)

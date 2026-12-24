@@ -6,7 +6,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from states import kernel_state, watch
+from states import kernel_state, watch, words
 
 from loommux.contract import segments
 from loommux.observer import conditions
@@ -109,12 +109,31 @@ def test_a_cell_does_not_wait_for_the_appointments_and_services_it_registered() 
 def test_the_cell_part_is_the_slot_and_its_output_without_the_notices() -> None:
     state = kernel_state()
     talking = state | {
-        "notices": ["⚠ 体征｜可用内存跌破 2G"],
+        "notices": words("⚠ 体征｜可用内存跌破 2G"),
         "watches": {"w": {"status": "running", "output": ["x"], "error": None}},
     }
     assert conditions.cell_part(talking) == conditions.cell_part(state)
     assert conditions.cell_part(state | {"output": ["a\nb\nc\n"]}) != conditions.cell_part(state)
     assert conditions.cell_part(kernel_state(cell_status="ok")) != conditions.cell_part(state)
+
+
+def test_what_nobody_heard_calls_unless_it_said_it_does_not() -> None:
+    # 归最近一格的与还在信箱里的都算；读到第几句以前的不算。
+    state = kernel_state() | {
+        "notices": words("读过的", "没读过、不叫", wakes=False),
+        "mailbox": words("没读过、叫", first=3),
+        "heard": 1,
+    }
+    assert [word["text"] for word in conditions.unheard(state)] == ["没读过、不叫", "没读过、叫"]
+    assert conditions.calling(state)
+    assert not conditions.calling(state | {"mailbox": []})
+    assert not conditions.calling(state | {"heard": 3})
+
+
+@pytest.mark.parametrize("notices", [{"节拍器": {"pid": 7}}, [{"id": "notice-1"}]])
+def test_another_objects_notices_are_not_words(notices: object) -> None:
+    # wait 等得了任何 Hypermorph 对象，别家的状态里也有叫 notices 的字段。
+    assert conditions.unheard({"notices": notices}) == [] and not conditions.calling({"notices": notices})
 
 
 def test_the_watch_part_is_that_watch_alone() -> None:
@@ -149,7 +168,7 @@ def test_the_glance_part_is_the_look_and_its_output() -> None:
         "glance": {"ticket": "look-1", "number": None, "source": "x", "status": "running", "error": None, "full_output": False},
         "glance_output": [],
     }
-    assert conditions.glance_part(state | {"output": ["more\n"], "notices": ["n"]}) == conditions.glance_part(state)
+    assert conditions.glance_part(state | {"output": ["more\n"], "notices": words("n")}) == conditions.glance_part(state)
     assert conditions.glance_part(state | {"glance_output": ["42\n"]}) != conditions.glance_part(state)
 
 

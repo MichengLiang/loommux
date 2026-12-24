@@ -14,16 +14,17 @@ export type Pick = { kernel: string; touched: string };
 export type Seen = { attendees: number; hosts: Array<number>; last_seen: string };
 export type Expectation = { done_within: number; longest_quiet: number };
 export type Moved = string | null;
-export type Cell = { ticket: string; number: number | null; source: string; status: CellStatus; error: string | null; full_output: boolean; expectation: Expectation | null; started: string | null; finished: string | null; unread: number | null; moved: Moved };
+export type Cell = { ticket: string; number: number | null; source: string; status: CellStatus; error: string | null; full_output: boolean; expectation: Expectation | null; started: string | null; finished: string | null; owed: boolean; moved: Moved };
 export type Display = { data: { [key: string]: unknown } };
 export type Output = Array<string | Display>;
 export type WatchStatus = "running" | "ok" | "error" | "cancelled" | "lost";
 export type WatchKind = "plain" | "appointment" | "service";
 export type Watch = { status: WatchStatus; output: Output; error: string | null; ticket: string | null; full_output: boolean; started: string | null; finished: string | null; kind: WatchKind; remind: string | null; belongs: string | null; delivered: boolean; reminded_by: string | null; cancelling: boolean; moved: Moved };
+export type Word = { number: number; text: string; wakes: boolean };
 export type Segment = string | Display;
-export type Entry = { number: number; ticket: string | null; status: CellStatus | null; started: string | null; finished: string | null; source: string; error: string | null; full_output: boolean | null; notices: Array<string> | null; output: Array<Segment> | null };
+export type Entry = { number: number; ticket: string | null; status: CellStatus | null; started: string | null; finished: string | null; source: string; error: string | null; full_output: boolean | null; notices: Array<Word> | null; output: Array<Segment> | null };
 export type Line = { number: number; ticket: string | null; status: CellStatus | null; started: string | null; finished: string | null; head: string };
-export type DeclaredName = "Filter" | "KernelDescription" | "Minutes" | "Policy" | "CellStatus" | "Cpu" | "KernelId" | "KernelStatus" | "Machine" | "Memory" | "Pick" | "Row" | "Seen" | "Cell" | "Display" | "Entry" | "Expectation" | "Line" | "Moved" | "Output" | "Segment" | "Watch" | "WatchKind" | "WatchName" | "WatchStatus" | "ValueTitles" | "ValueDescriptions" | "Unit" | "Language";
+export type DeclaredName = "Filter" | "KernelDescription" | "Minutes" | "Policy" | "CellStatus" | "Cpu" | "KernelId" | "KernelStatus" | "Machine" | "Memory" | "Pick" | "Row" | "Seen" | "Cell" | "Display" | "Entry" | "Expectation" | "Line" | "Moved" | "Output" | "Segment" | "Watch" | "WatchKind" | "WatchName" | "WatchStatus" | "Word" | "ValueTitles" | "ValueDescriptions" | "Unit" | "Language";
 export interface DaemonState {
   python: string;
   boundary: string;
@@ -74,8 +75,9 @@ export interface KernelState {
   glance: Cell | null;
   glance_output: Output;
   watches: { [key: string]: Watch };
-  notices: Array<string>;
-  mailbox: Array<string>;
+  notices: Array<Word>;
+  mailbox: Array<Word>;
+  heard: number;
   error: string | null;
 }
 export interface KernelHandle extends ObjectHandle<KernelState> {
@@ -83,7 +85,7 @@ export interface KernelHandle extends ObjectHandle<KernelState> {
   look(values: { source: string; full_output?: boolean }): Promise<string>;
   history(values?: { first?: number; last?: number | null; ticket?: string | null }): Promise<Array<Entry>>;
   contents(values?: { first?: number; last?: number | null }): Promise<Array<Line>>;
-  delivered(values: { names: Array<string>; cell?: string | null }): Promise<void>;
+  delivered(values: { names: Array<string>; cell?: string | null; heard?: number }): Promise<void>;
   left(values: { ticket: string; heard: number }): Promise<void>;
   interrupt(): Promise<void>;
   post(values: { text: string }): Promise<void>;
@@ -92,5 +94,5 @@ export interface KernelHandle extends ObjectHandle<KernelState> {
   recycle(values?: { seen?: string | null }): Promise<void>;
 }
 export const KernelContract: HandleContract<KernelHandle> = {
-  "contract": "73c11fe3eee4f85514ab57694b0a601f7ea90193a77b65a327cb596a599c8999"
+  "contract": "411fc8216ef038bedd33ebe3f152060a4a5cbbc11b268f7a1147da08d50fb54c"
 };

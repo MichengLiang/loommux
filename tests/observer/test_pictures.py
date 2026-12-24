@@ -7,6 +7,7 @@ from typing import Any
 
 import IPython.display
 import pytest
+from states import words
 
 from loommux.contract.segments import Display, Picture
 from loommux.observer.page import Wakeup
@@ -21,6 +22,8 @@ def page(output: list[Any], **cell: Any) -> Wakeup:
         "output": output,
         "watches": {},
         "notices": [],
+        "mailbox": [],
+        "heard": 0,
     }
     return Wakeup("reached", state)
 
@@ -36,7 +39,7 @@ def test_the_terminal_page_is_the_text_and_the_blocks_carry_the_pictures_in_orde
 
 def test_a_page_starting_with_a_picture_keeps_its_head_and_its_notices_in_their_own_blocks() -> None:
     woke = page([FIGURE])
-    woke.state["notices"].append("可用内存 1.9G")
+    woke.state["notices"].extend(words("可用内存 1.9G"))
     assert woke.blocks() == [
         "Out[4]:",
         Picture("image/png", "iVBOR", "<Figure size 640x480 with 1 Axes>"),

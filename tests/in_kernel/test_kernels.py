@@ -14,7 +14,7 @@ from typing import Any
 
 import anyio
 import pytest
-from becoming import ended
+from becoming import becomes, ended
 from cells import ran
 from gates import GateFactory
 from keepers import DaemonFactory
@@ -183,6 +183,28 @@ async def test_a_kernel_writes_to_another_even_while_it_is_being_looked_at(daemo
         held.open()
         read = await loommux.cell(b, "1 + 1", done_within=30)
         assert read.notices == ["✉ 来自 kernel 1（a）：store.py 改完了"], repr(read)
+
+
+async def test_a_letter_brings_back_whoever_is_waiting_on_that_kernel(daemon: DaemonFactory, gate: GateFactory) -> None:
+    # loommux#067，从头到尾走一遍：等着 b 的人，信一到就先回来，不等它跑完；读过了接着等，等得到结果。
+    held = gate()
+    async with daemon(door=True) as hosted:
+        a, b = await hosted.kernel("a"), await hosted.kernel("b")
+        pages: list[loommux.Wakeup] = []
+
+        async def wait() -> None:
+            pages.append(await loommux.cell(b, f"{held.holds}print('编译好了')", done_within=60, longest_quiet=60))
+
+        with anyio.fail_after(30):
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(wait)
+                await becomes(b, lambda state: state["cell"] is not None and state["cell"]["status"] == "running")
+                await ran(a, 'await Kernels.post(2, "接口又改了")')
+        (woke,) = pages
+        assert (woke.reason, woke.notices) == ("called", ["✉ 来自 kernel 1（a）：接口又改了"]), repr(woke)
+        held.open()
+        done = await loommux.wait(b, done_within=30, longest_quiet=30)
+        assert (done.reason, done.output, done.notices) == ("reached", "编译好了\n", []), repr(done)
 
 
 async def test_without_a_door_kernels_says_why(daemon: DaemonFactory) -> None:

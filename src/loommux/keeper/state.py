@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal, TypedDict
 
-from hypermorph import Description, Language, Title, UpdateMode, ValueDescriptions, ValueTitles
+from hypermorph import Description, Language, Multiline, Title, UpdateMode, ValueDescriptions, ValueTitles
 from pydantic import StringConstraints
 
 from loommux.contract.segments import Display, Segment
@@ -95,6 +95,14 @@ def wall_clock() -> datetime:
     return datetime.now().astimezone()
 
 
+class Word(TypedDict):
+    """一句环境的话，寄来的信也是。没读过的是号大于 kernel 对象上 ``heard`` 的那些（:ref:`有话到了：第三个先回来的条件`）。"""
+
+    number: Annotated[int, Title("第几句"), Description("这个 kernel 对象数的，重启不归零；中间可以跳号")]
+    text: Annotated[str, Multiline(), Title("话")]
+    wakes: Annotated[bool, Title("叫醒"), Description("没读过时，叫醒正等着这台 kernel 的人；说话的一方没说就是叫")]
+
+
 class Cell(TypedDict):
     ticket: Annotated[str, Title("票号")]
     number: Annotated[int | None, Title("格子号"), Description("In[n] 的 n：IPython 在这一生里数的，开始执行时记下；一眼没有")]
@@ -116,10 +124,10 @@ class Cell(TypedDict):
     # 时刻取自 kernel 打在消息头里的 date，耗时由它们算。
     started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻；还没开始、没有执行时为空")]
     finished: Annotated[datetime | None, Title("结束"), Description("kernel 结束这一格的时刻；丢了时是守护者记下它丢了的那一刻")]
-    unread: Annotated[
-        int | None,
+    owed: Annotated[
+        bool,
         Title("欠着一页"),
-        Description("等它的人在它跑完以前先走了，跑完的那一页还没有画过：走的时候已经读到几句环境的话；不欠时为空"),
+        Description("等它的人在它跑完以前先走了，跑完的那一页还没有画过"),
     ]
     moved: Moved
 
@@ -198,7 +206,7 @@ class Entry(HistoryCell):
     source: Annotated[str, Title("代码"), Language("python")]
     error: Annotated[str | None, Title("错误")]
     full_output: Annotated[bool | None, Title("完整输出"), Description("交的时候说了要一次读完；认不出票号的格子为空")]
-    notices: Annotated[list[str] | None, Title("环境的话"), Description("环境在这一格说的话；认不出票号的格子为空")]
+    notices: Annotated[list[Word] | None, Title("环境的话"), Description("环境在这一格说的话；认不出票号的格子为空")]
     output: Annotated[
         list[Segment] | None,
         Title("输出"),

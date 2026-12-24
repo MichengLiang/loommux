@@ -19,10 +19,9 @@ from __future__ import annotations
 import importlib.util
 import os
 import traceback
-from collections.abc import Callable
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from loommux.contract import delivery
 from loommux.contract.sideband import MIME, NOTICE_MIME, NoticeFields, Payload
@@ -45,38 +44,55 @@ def send(payload: Payload) -> None:
     display({MIME: payload}, raw=True)
 
 
-def notify(text: str) -> None:
-    """环境对使用者说一句话：它进入 kernel 对象的 ``notices``，不混进格子的输出。在 kernel 里调用。
+def notify(text: str, *, wakes: bool = True) -> None:
+    """环境对使用者说一句话：它不混进格子的输出，画在他下一页的末尾。在 kernel 里调用。
 
-    格子跑着时说的，在那一格的那一页上；没有格子在跑时说的（例如监视在你没去等它时结束）放进信箱，在下一格的那一页上。
+    他正在 ``cell`` 或 ``wait`` 里等着这台 kernel，这一句一到他就先回来，等的事照跑；晚几分钟读到也一样的，写 ``wakes=False``。
 
     发的是 workbench 的 notice 约定，附着同一行 ``text/plain``；不在 IPython 里时只能 print。没有登记：越过上界时按
     说话的地方认出它，上界 8,192 token；要说长话，用 :func:`speaker` 登记。
+
+    :param wakes: 叫不叫醒正等着这台 kernel 的人。
     """
 
-    _publish(text, {})
+    _publish(text, {}, wakes=wakes)
 
 
-def speaker(name: str, *, budget: int = delivery.LIMIT) -> Callable[[str], None]:
+class Say(Protocol):
+    """:func:`speaker` 交回的说话的函数。"""
+
+    def __call__(self, text: str, *, wakes: bool | None = None) -> None:
+        """说一句；``wakes`` 只管这一句，不写时照登记时说的。"""
+        ...
+
+
+def speaker(name: str, *, budget: int = delivery.LIMIT, wakes: bool = True) -> Say:
     """登记一个说话者，交回它说话的函数。在 kernel 里调用。
 
     ``budget`` 是它在一格里至多说多少 token（看得见的字，``o200k_base``）；越过时，它在这一格说的话换成一份报告，
     指出它是谁、在哪里登记、在哪里说的。每一句都带上名字、上界与登记的地方。
+
+    ``wakes`` 是它的话叫不叫醒正等着这台 kernel 的人，同 :func:`notify`；轻重不一的，说那一句时另写：``say("内存告急", wakes=True)``。
     """
 
     if budget <= 0:
         raise ValueError(f"上界要一个正数，收到 {budget}")
     fields = NoticeFields(speaker=name, budget=budget, registered=here())
 
-    def say(text: str) -> None:
-        _publish(text, fields)
+    usual = wakes
+
+    def say(text: str, *, wakes: bool | None = None) -> None:
+        _publish(text, fields, wakes=usual if wakes is None else wakes)
 
     return say
 
 
-def _publish(text: str, fields: NoticeFields) -> None:
+def _publish(text: str, fields: NoticeFields, *, wakes: bool) -> None:
     from IPython import get_ipython
 
+    # 叫是约定的默认，不必写；不叫才写进 metadata。
+    if not wakes:
+        fields = {**fields, "wakes": False}
     # 用当前 shell 的发布器：IPython.display.publish_display_data 在没有 shell 的进程里会新建一个。
     shell = get_ipython()
     if shell is None:

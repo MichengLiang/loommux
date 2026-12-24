@@ -346,20 +346,24 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
      - 各个监视，按名字。结束的归它结束时正在跑的那一格，没有格子在跑时结束的（重启时记为丢了的也是）归下一格；那一格
        过去、新一格交进来时退场。结局（``ok``、``error``）还没 ``delivered`` 的不退场，归新交进来的这一格，直到哪一页把它送到
    * - ``notices``
-     - ``list[str]``
+     - ``list[Word]``
      - 环境说的话（见"kernel 里"），一句一条，按到达的顺序；一个说话者在这一格越过上界时，它说的话换成一条报告（见
        “环境的话的上界”）。归最近一格：它跑着时说的，加上交它时从 ``mailbox`` 送来的；新一格交进来时换成信箱里的
    * - ``mailbox``
-     - ``list[str]``
-     - 信箱：没有格子在跑时环境说的话，规矩同 ``notices``，另记一本上界的账。不在上一格的那一页上；新一格交进来时整批
+     - ``list[Word]``
+     - 信箱：没有格子在跑时环境说的话，规矩同 ``notices``，另记一本上界的账。不归上一格；新一格交进来时整批
        成为它的 ``notices``，信箱清空，送过去的算进那一格的上界；重启完成时留着，交给新一生的第一格
+   * - ``heard``
+     - ``int``
+     - 环境的话读到第几句：``notices`` 与 ``mailbox`` 里 ``number`` 不大于它的，都已经画在哪一页上，由画页面的一方报（``delivered``、``left``）。从 0 起，
+       只升不降，重启不归零；不超过说过的最后一句
    * - ``error``
      - ``str | None``
      - 进程为什么起不来或为什么不在了
 
 每个字段在声明处带标题（检查器的表头、``help()`` 与远程客户端的描述写的就是它）：描述、状态、工作目录、起始目录、进程号、Python、
-IPython、最近一格、第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、信箱、进程的问题。``watches`` 的键的标题是“名字”。``notices``
-与 ``mailbox`` 的每一条是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 里字那一支标了文法 ``ansi``
+IPython、最近一格、第几次拉起、最后操作、输出、最近一眼、这一眼的输出、监视、环境的话、信箱、读到第几句、进程的问题。``watches`` 的键的标题是“名字”。
+``Word`` 的 ``text`` 是可以分行的文字（``Multiline``）；``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 里字那一支标了文法 ``ansi``
 （终端输出，带着程序自己的颜色；检查器画不出字与图的并集，这三个字段在检查器里是原始的 JSON）；``Cell`` 的 ``source`` 标了文法 ``python``。
 
 ``Cell`` 的字段：``ticket``（``"cell-3"``，同一个 kernel 对象里从 1 起递增，重启不归零）、``number``（格子号，
@@ -368,14 +372,18 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``full_output``（交的时候说了要一次读完：醒来那一页整段交付它的输出，不受上界，见“醒来那一页”）。
 ``started``、``finished``（kernel 开始执行与结束这一格的时刻，取自那几条消息头里的 ``date``，带时区；还没开始、还没
 结束时为 None，没有执行就结束的 ``aborted`` 只有 ``finished``，``lost`` 的 ``finished`` 是守护者记下它丢了的那一刻）。
-``unread``（等它的人在它跑完以前先走了、跑完的那一页还没有画过时，是走的时候已经读到几句环境的话；不欠时为 None，见 ``left``）。
+``owed``（欠着一页：等它的人在它跑完以前先走了，跑完的那一页还没有画过，见 ``left``）。
 ``moved``（它等着的事最近一次动了的时刻，取自那条消息头里的 ``date``，见“动静”；没有时为 None）。
 标题依次是票号、格子号、代码、状态、错误、完整输出、开始、结束、欠着一页、最近一次动静。
 最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；它不进历史，``number``
-与 ``unread`` 总是 None；状态的取值与格子相同。
+总是 None，``owed`` 总是 False；状态的取值与格子相同。
 格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
 ``ok``（成功）、``error``（出错）、``aborted``（中止；kernel 的回执说它没有执行这一格，即 Jupyter 的 ``aborted``）、
 ``lost``（丢失；进程重启或退出时还没结束）。分号后面是取值的解释，检查器悬停时显示。
+
+``Word`` 的字段：``number``（第几句：这个 kernel 对象数的，后说的总比先说的大，重启不归零，中间可以跳号）、``text``、``wakes``（没读过时叫不叫醒正等着
+这台 kernel 的人）。标题依次是第几句、话、叫醒。没读过的是 ``number`` 大于 ``heard`` 的；没读过又 ``wakes`` 的，让等着这台 kernel 的 ``cell``、``wait``
+先回来（见“观察者的等”）。
 
 ``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，一串分段，同 ``output``，整段）、``error``、``ticket``（登记它的那一格的
 票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完）、``started``（登记那条旁路消息头里的 ``date`` 减去它带的
@@ -481,7 +489,7 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
      - 做什么
      - 守卫的原因
    * - ``submit(source: str, full_output: bool = False) -> str``
-     - 交一格：读格子头（见“格子头”），发一张票号，``cell`` 换成这一格（``queued``；参数或格子头说了要全文时 ``full_output`` 为 True），清空 ``output``，``notices`` 换成 ``mailbox`` 里的、``mailbox`` 清空，状态变 ``busy``；交回票号
+     - 交一格：读格子头（见“格子头”），发一张票号，``cell`` 换成这一格（``queued``；参数或格子头说了要全文时 ``full_output`` 为 True），清空 ``output``，``notices`` 换成 ``mailbox`` 里的、``mailbox`` 清空，上一格那里没读过的话照“醒来那一页”的规矩接在最前面，状态变 ``busy``；交回票号
      - ``kernel 还在启动``；``In [3] 还没跑完，跑完才能交下一格：用 wait 等它，或用 look 看一眼``（交进去、正占着主壳的那一格写 ``In [3]``，与“醒来那一页”上它那一段的标题 ``Out[3]`` 同号；还没有格子号时写票号）；``kernel 正在重启``；``kernel 正在回收``；``kernel 的进程已经退出：restart 或 recycle``；``kernel 没能启动：restart 或 recycle``
    * - ``look(source: str, full_output: bool = False) -> str``
      - 看一眼：读格子头，发一张票号，``glance`` 换成这一眼（``queued``，``full_output`` 同 ``submit``），清空 ``glance_output``；交回票号。监督把它发进这一生的子壳，以 ``store_history=False`` 执行：不进 ``In``，不推进执行计数，``_`` 不变，最后一行的值照常显示。前台忙着照样能看；中断打不断它
@@ -492,21 +500,22 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
    * - ``contents(first: int = 1, last: int | None = None) -> list[Line]``
      - 列出这一生的格子（见“历史”）。只读，不改状态
      - 同 ``history``
-   * - ``delivered(names: list[str], cell: str | None = None) -> None``
+   * - ``delivered(names: list[str], cell: str | None = None, heard: int = 0) -> None``
      - 这几个监视的结局已经画在一页上：已经结束的写下 ``delivered``，还在跑的与没有的名字不理。给了 ``cell``（票号）时，这一格跑完的样子
-       也画过了，``unread`` 写回 None；它已经不是最近一格时不理。``cell`` 与 ``wait`` 画完一页时调用（见“醒来那一页”）
+       也画过了，``owed`` 写回 False；它已经不是最近一格时不理。``heard`` 是那一页画到第几句环境的话，比已经记着的大时写下。``cell`` 与 ``wait``
+       画完一页时调用（见“醒来那一页”）
      - （无）
    * - ``left(ticket: str, heard: int) -> None``
-     - 等这一格的人在它跑完以前先走了：它的 ``unread`` 写成 ``heard``，走的时候已经读到它的几句环境的话。已经不是最近一格时不理。``cell`` 与
+     - 等这一格的人在它跑完以前先走了：它的 ``owed`` 写成 True，已经不是最近一格时不理；``heard`` 同 ``delivered``。``cell`` 与
        ``wait`` 画了它还在跑的一页时、``cell`` 的等待被取消时调用（:ref:`没看过就过去了的一格`）
      - （无）
    * - ``interrupt() -> None``
      - 只对 kernel 进程发 SIGINT（不发给它的进程组）：结束的是前台格子；监视、格子与监视起的子进程都收不到它，由起它的一方收（见“收束与所有权”）；进程恰好已经不在时什么都不做。写下 ``touched``
      - ``没有正在执行的格子``；``cell-3 还没开始执行：kernel 只在执行格子时接收中断``
    * - ``post(text: str) -> None``
-     - 寄一封信：``✉ 来自 <谁>：<text>``，照环境的话的规矩落下：有一格没结束时进 ``notices``，否则进 ``mailbox``。谁取自连接的署名（``Caller``，
+     - 寄一封信：``✉ 来自 <谁>：<text>``，照环境的话的规矩落下，总是 ``wakes``：有一格没结束时进 ``notices``，否则进 ``mailbox``。谁取自连接的署名（``Caller``，
        必有）：是此刻开着的 kernel 的号时写 ``kernel 8（它此刻的描述）``，不是时原样写。说话者是 ``来信·<署名>``，上界 8,192 token；这一封会越线时抛
-       ``LetterTooLongError``（``ValueError`` 的子类，公开的错误），什么都不改：``信没有寄出：连同你已经寄给 8 号、还没被读到的，超出一页 809 token。
+       ``LetterTooLongError``（``ValueError`` 的子类，公开的错误），什么都不改：``信没有寄出：连同归在同一格里、你已经寄给 8 号的，超出一页 809 token。
        长的写成文件，信里写路径``。``text`` 不能全是空白。记一条 ``letter.posted``
      - ``kernel 正在回收``
    * - ``set_description(description: str) -> None``
@@ -875,10 +884,12 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
 
    from loommux import notify
    notify("⚠ 可用内存跌破 2G")
+   notify("· 平静", wakes=False)             # 不叫醒正等着这台 kernel 的人
 
    from loommux import speaker
-   说 = speaker("训练进度", budget=50_000)   # 登记：名字、这一格至多说多少 token；登记的地方记下
+   说 = speaker("训练进度", budget=50_000, wakes=False)   # 登记：名字、这一格至多说多少 token、平常叫不叫醒；登记的地方记下
    说("epoch 3/10 …")
+   说("loss 变成 NaN 了", wakes=True)        # 这一句另说
 
 这一句进入 kernel 对象的 ``notices``（格子跑着时）或 ``mailbox``（没有格子在跑时），不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
 类型 ``application/vnd.workbench.notice``，内容是这一行，同一个 bundle 附着 ``text/plain``。环境的代码不必导入
@@ -887,8 +898,9 @@ notice 的前端照样显示这一行。
 
 约定的 metadata（都可以省略）：``metadata["application/vnd.workbench.notice"]`` 是一个字典，``speaker``（名字）、
 ``budget``（这个说话者每格至多说多少 token，省略时 8,192）、``registered`` 与 ``spoke``（登记的地方、说话的地方：
-traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面的在最后）。``speaker()`` 交回的函数每句都带上
-前三样；``spoke`` 由 ``loommux.in_kernel.sideband`` 补上。
+traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面的在最后）、``wakes``（这一句叫不叫醒正等着这台 kernel 的人：``false`` 是不叫，
+省略与别的值都是叫）。``speaker()`` 交回的函数每句都带上
+前三样；``spoke`` 由 ``loommux.in_kernel.sideband`` 补上；``wakes`` 只在不叫时写。loommux 自己说的两种都不叫：heredoc 收尾的提醒、历史没记全。
 开机文件执行时说的话发生在守护者开始听这个 kernel 之前（就绪探测会读掉这段时间的消息），读不到；环境要说的话，
 从开机以后的格子开始说（例如挂在 IPython 的 ``post_run_cell`` 事件上）。
 
@@ -967,7 +979,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        （一眼、开机文件或认不出时为 None），``at`` 是这条消息头里的 ``date``；``remind`` 不是数时当作没约，
        ``elapsed`` 不是数时当作 0
    * - 带 ``application/vnd.workbench.notice`` 的展示消息
-     - ``Notice(text, speaker, budget, registered, spoke)``，后四样取自约定的 metadata（见“kernel 里”）；同一个 bundle
+     - ``Notice(text, speaker, budget, registered, spoke, wakes)``，后五样取自约定的 metadata（见“kernel 里”）；同一个 bundle
        里的 ``text/plain`` 不另成输出
    * - 带 ``application/vnd.workbench.activity`` 的展示消息
      - ``CellMoved(ticket, at)`` 或 ``WatchMoved(name, at)``，``at`` 是它头里的 ``date``（见“动静”）；同一个 bundle 里别的内容不另成输出
@@ -1031,7 +1043,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 ## 观察者的等
 
 ``wait(handle, until=None, *, watches=(), done_within=None, longest_quiet=None, on=None) -> Wakeup``
-   观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；规矩就是 Hypermorph 的 ``wait``（那里两个预估叫 ``timeout``、
+   观察 ``handle``（任何 Hypermorph 对象句柄，本地或远程），直到下面之一先发生；前四样的规矩就是 Hypermorph 的 ``wait``（那里两个预估叫 ``timeout``、
    ``silence``，到点的原因叫 ``timeout``），这里两个预估没写时各 10 秒，并把结果交成 ``Wakeup``，原因在 ``Wakeup.reason``：
 
    * ``reached``：``until(state)`` 为真。第一帧（此刻的状态）先查一次，所以已经发生的事立即返回；对象结束前的
@@ -1040,6 +1052,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    * ``quiet``：连续 ``longest_quiet`` 秒里，看的那一部分（``on``）没有变；省略 ``on`` 时是没有新版本。第一帧不算变化，
      静默从开始等与最近一次变化中较晚的一刻算起。
    * ``overdue``：从开始等算起过了 ``done_within`` 秒，等的事还没成立。两个闹钟同时到，报告 ``quiet``。
+   * ``called``：有话到了（:ref:`有话到了：第三个先回来的条件`）。``handle`` 是一台 kernel（状态里有 ``heard``），``notices`` 或 ``mailbox`` 里有没读过又
+     ``wakes`` 的一句，而等的事还没成立。第一帧也查，开始等以前就到了的也算。看见它以后再等那件事至多一秒，不超过 ``done_within`` 剩下的：这之间成立了是
+     ``reached``，对象结束了是 ``ended``，都没有才是 ``called``。它不算动静，不重拨静默。
 
    写了的 ``longest_quiet`` 不小于 ``done_within``（生效值）时，这一次不因安静醒来，到点只有 ``overdue``：写的人说的是这件活
    中途不出声。没写的 10 秒照旧听。
@@ -1066,8 +1081,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    ``full_output`` 交付；``wait`` 不带这个说法。
 
    醒来以后，那一页画了结局的监视（``Wakeup.endings``），调 ``delivered(names)`` 记下送到了；``ended`` 时不调。
-   那一页画了最近一格、而它的 ``unread`` 不是该记着的那样（``Wakeup.turned``）时也说一声：还在跑，调 ``left(ticket, heard)``，``heard`` 是
-   那一页上环境的话的条数；跑完了，随 ``delivered`` 带上 ``cell=ticket``。
+   那一页画了环境的话，带上 ``heard``（``Wakeup.heard``：画到第几句）。
+   那一页画了最近一格、而它的 ``owed`` 不是该记着的那样（``Wakeup.turned``）时也说一声：还在跑，调 ``left(ticket, heard)``；
+   跑完了，随 ``delivered`` 带上 ``cell=ticket``。三样都没有时什么都不调。
 
 ``cell(handle, source, *, full_output=False, watches=(), done_within=None, longest_quiet=None) -> Wakeup``
    读 ``source`` 的格子头（见“格子头”），``submit(source, full_output, done_within, longest_quiet)``（两个预估是这一次实际用的闹钟：
@@ -1089,15 +1105,15 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
    ``--kernel`` 指的是另一台时 ``ValueError``，什么都不交，给没给参数都一样。kernel 不能交格子时，守卫的
    ``CommandUnavailableError`` 原样抛出。
 
-   醒来时槽位已经被后来的格子占了（观察跳过了这一格结束的那几版），就凭票号调 ``history(ticket=…)`` 取回这一格，
-   交回的 ``Wakeup`` 带着它（``entry``），那一页画它（见“醒来那一页”）；环境的话属于后来那一格，不在这一页上。
+   醒来时槽位已经被后来的格子占了（观察跳过了这一格结束的那几版，或者这一格早已结束、还在等它登记的监视），不论为什么醒（``ended`` 除外），就凭票号调
+   ``history(ticket=…)`` 取回这一格，交回的 ``Wakeup`` 带着它（``entry``），那一页画它，连同它自己的环境的话（见“醒来那一页”）。
    取回的这一格输出还没写下（``output`` 为 None）时，在剩下的时限（``done_within`` 减去已经等了的）里每 0.05 秒再取
    一次，直到写下；时限用完仍没写下，交回的 ``entry`` 照样带着它。
 
 ``look(handle, source, *, full_output=False, done_within=None, longest_quiet=None) -> Wakeup``
    读格子头，``look(source, full_output)``，再 ``wait`` 到这一眼看完，``on=glance_part``；闹钟与格子头的规矩同
-   ``cell``，格子头写了 ``--watch`` 时 ``ValueError``。不能看时，守卫的 ``CommandUnavailableError`` 原样抛出。醒来的
-   那一页画的是这一眼；环境的话属于格子，不在这一页上。
+   ``cell``，格子头写了 ``--watch`` 时 ``ValueError``。不能看时，守卫的 ``CommandUnavailableError`` 原样抛出。有话到了也不先回来，没有 ``called``。醒来的
+   那一页画的是这一眼，没有环境的话，也不算读过它们。
 
 唤醒条件：
 
@@ -1117,12 +1133,17 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``watch_part(name)``：这个名字的监视（状态、输出、错误）。
 * ``glance_part(state)``：最近一眼的槽位与它的输出。
 
+环境的话里没读过的与叫人的，也是状态的纯函数（``loommux/observer/conditions.py`` 的 ``unheard``、``calling``）：``number`` 大于 ``heard`` 的，``notices`` 在前、
+``mailbox`` 在后；其中有 ``wakes`` 的就是在叫人。状态里没有 ``heard`` 的不是 kernel，当作没有话。
+
 ``Wakeup`` 有 ``reason``、``state``（醒来时看到的状态字典）、``ticket``（``cell``、``look`` 等的那张票；``wait`` 交回的
 为 None）、``watches``（``cell`` 点名的监视）、``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）、``done_within`` 与 ``longest_quiet``（这次等待的两个预估，秒，生效值；闹钟先响时画是哪一个
 用）、``written``（写的人说了哪几个：``"done_within"``、``"longest_quiet"``；没写的是默认的 10 秒）与 ``at``（醒来那一刻，带时区；还在跑的耗时从它减）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
 （自己那一格还在槽位上时为 None）。``parts`` 是这一页画的那一格原样的一串分段（``state["output"]`` 或 ``glance_output``，
 不受上界）；被覆盖时是取回的那一格的输出（还没写下或取不回时为空列表）。``output`` 是它终端的原文（``as_text(parts)``，
-带着转义码，图处是占位符）。``notices`` 是 ``state["notices"]``。``endings`` 是这一页画出了结局、还没有 ``delivered`` 的监视：
+带着转义码，图处是占位符）。``notices`` 是这一页画出的环境的话的文字（见“醒来那一页”），``heard`` 是其中最大的号，不比状态里的 ``heard`` 大时为 0。
+``turned`` 是画了的最近一格与守护者该改记的：``(票号, "left")`` 是它还在跑、还没记着欠一页，``(票号, "read")`` 是它跑完了、还记着欠一页，别的时候为 None。
+``endings`` 是这一页画出了结局、还没有 ``delivered`` 的监视：
 点名画出的（``ok``、``error``，``ticket`` 不为 None 时只算这一格登记的），在前；以信送的（见“醒来那一页”的信），在后；一眼的那一页
 为空。``blocks()`` 交回按块的那一页（见“醒来那一页”）。
 在 IPython 里的显示见“醒来那一页”。
@@ -1195,8 +1216,10 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
        - ``Out[3] · 10.0 s · 还在跑 · 等满 10 s · 接着等用 wait:``，秒数是这次等待的 ``done_within``，下面是最后几行
      * - ``running``，因静默醒来
        - ``Out[3] · 47.3 s · 还在跑 · 安静过了预计的 35 s · 接着等用 wait:``，秒数是这次等待写下的 ``longest_quiet``（没写时是 ``10 s 没有新输出``），下面是最后几行
+     * - ``running``，因有话到了醒来
+       - ``Out[3] · 1.6 s · 还在跑 · 有话到了 · 接着等用 wait:``，下面是最后几行，话在末尾的信封里
      * - ``queued``
-       - ``cell-7 · 排队，还没开始执行 · 接着等用 wait``；闹钟先响时同上，下一步之前加是哪个闹钟（写法见下）
+       - ``cell-7 · 排队，还没开始执行 · 接着等用 wait``；先回来时同上，下一步之前加是哪个闹钟或有话到了（写法见下）
      * - ``aborted``
        - ``cell-7 · 没有执行，kernel 中止了它``
      * - ``lost``
@@ -1207,12 +1230,12 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   ``kernel 还在重启`` 那一行）在状态之后加一项说是哪一个：``overdue`` 写 ``等满 <done_within> s``，``quiet`` 写 ``<longest_quiet> s 没有新输出``；
   那个预估是写的（``Wakeup.written`` 里有它）时，``overdue`` 写 ``过了预计的 <done_within> s``，``quiet`` 写 ``安静过了预计的 <longest_quiet> s``；
   只写了 ``done_within``、因没写的安静醒来时，``quiet`` 那一项之后再加一项 ``longest_quiet 没写``。
-  秒数照 ``:g`` 写（``10``、``0.5``）。醒来的原因是 ``reached``、``ended`` 时没有这一项；已经结束的段上也没有。
+  秒数照 ``:g`` 写（``10``、``0.5``）。醒来的原因是 ``called`` 时，同一处写 ``有话到了``。原因是 ``reached``、``ended`` 时没有这一项；已经结束的段上也没有。
   这一次等的那件事在这一次等待里做成了（状态 ``ok``，``finished`` 不早于等待开始的 ``Wakeup.since``）、``done_within`` 是写的、耗时不到它的三分之一又差出 10 秒以上时，耗时之后加两项 ``预计 <done_within> s · 估大了 <K> 倍``
   （K 是预估除以耗时取整；那一格登记或交出去的监视还有在跑的、不是服务时不加：工作还没做完）：等的是这一格（不等监视的 ``cell``、``wait`` 主壳）就加在这一格上，``look`` 加在这一眼上，等的是监视就加在每个结束了的
   监视那一段上。只是那一次观察的项，同闹钟那一项：历史里重画的那一页不带它。
-  `` · 接着等用 wait`` 只接在占着主壳、还没跑完的那一格上，不论是等到了还是闹钟先响，排在闹钟那一项之后；一眼没看完时没有这一项，
-  监视也没有（:ref:`主壳还被占着：两处都说下一步`）。对象已经结束（醒来的原因是 ``ended``，kernel 被回收）时不写：那一格不会再跑完，
+  `` · 接着等用 wait`` 接在占着主壳、还没跑完的那一格上，不论是等到了还是先回来的，排在闹钟那一项之后（:ref:`主壳还被占着：两处都说下一步`）；
+  只画监视的那一页上，因 ``called`` 醒来时，也接在每个还在跑的监视上。一眼没看完时没有这一项，别的时候监视也没有。对象已经结束（醒来的原因是 ``ended``，kernel 被回收）时不写：那一格不会再跑完，
   ``wait`` 也没有可等的；第一行末尾改加一项 `` · kernel 已被回收``（``Out[3] · 2.0 s · 还在跑 · kernel 已被回收:``）；第一行已经说了回收
   （丢了的原因、``kernel 正在回收``）时不再加：看的是状态，不是第一行的字（监视名里可能就有“回收”两个字）。
 * 被覆盖、从历史取回的那一格：照它还在槽位上时画，第一行末尾再加一项，``Out[3] · 1.2 s · 之后 In [4] 已交进来:``，后来那一格
@@ -1281,12 +1304,13 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
     有图时 ``print(…)`` 那一行的后面多“（图处是占位符）”。
 
-* 环境的话：``notices`` 不为空时，最后是 ``<notice>`` 一行、每条一段（报告是多行的）、``</notice>`` 一行。只在画
-  最近一格的那一页上有：一眼的那一页、画取回的那一格的那一页都没有，那时的 ``notices`` 属于别的格子。
+* 环境的话：这一页有话可画时，最后是 ``<notice>`` 一行、每条一段（报告是多行的）、``</notice>`` 一行。画的是没读过的（``number`` 大于 ``heard``）：
+  ``notices`` 里的在前，``mailbox`` 里的在后；画最近一格的、只画监视的、说 kernel 此刻怎样的那一页都画。画取回的那一格的那一页画它自己的全部，因 ``called``
+  醒来时再接上没读过的。一眼的那一页不画。
 * 本子（:ref:`约定与安灯：活过了等待的监视`）也在这个信封里，排在环境的话之后：
 
   * 信：``belongs`` 是这一格、自己结束（``ok``、``error``）、没有 ``delivered``、这一页也没画的监视，各画它结束时的那一段，第一行
-    前加 ``📬 ``。只在画最近一格的那一页上有，规矩同环境的话。画了它的那一页醒来以后报 ``delivered``，同一格再醒来不再送。
+    前加 ``📬 ``。只在画最近一格的那一页上有。画了它的那一页醒来以后报 ``delivered``，同一格再醒来不再送。
   * ⏰：还在跑、不是服务、没有 ``cancelling``、``remind`` 不晚于 ``Wakeup.at``、这一页没画、也不是这一页那一格登记或改约的监视，各画一段：
     ``⏰ watch <名字> · <耗时> · 待处理:``，下面是最后几行（同还在跑的那一段）。最近一格的那一页与 ``wait`` 点名监视的那一页上都有；
     一眼的那一页、画取回的那一格的那一页没有。
@@ -1294,8 +1318,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
   信封里没有任何一样时不画信封。
 
-* 没看过就过去了的一格（:ref:`没看过就过去了的一格`）：``submit`` 时最近一格的 ``unread`` 不为 None，``mailbox`` 的最前面加一句说明，再接上
-  它的 ``notices`` 里第 ``unread`` 条以后的，随后照常成为新一格的 ``notices``。说明是下面之一，有接上的话时末尾再加
+* 没读过的话跟到下一格：``submit`` 时，最近一格的 ``notices`` 里没读过又 ``wakes`` 的，接到 ``mailbox`` 最前面，号不变，随后照常成为新一格的 ``notices``。
+* 没看过就过去了的一格（:ref:`没看过就过去了的一格`）：``submit`` 时最近一格 ``owed``，接上的是它的 ``notices`` 里没读过的全部，不论 ``wakes``，
+  前面再加一句说明，``wakes`` 是 False。说明是下面之一，有接上的话时末尾再加
   ``。它那一页上还有这些话：``：
 
   .. code-block:: text
@@ -1306,7 +1331,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      ↩ In [12] 没跑完就随上一生丢了，那一页你没有看到
      ↩ cell-12 没有执行，kernel 中止了它，那一页你没有看到
 
-  被 ``interrupt`` 过的与丢了的，没有要接上的话时什么都不加。重启完成时照同一条规矩加进 ``mailbox``，再清空 ``notices``。接上的话算进各自
+  被 ``interrupt`` 过的与丢了的，没有要接上的话时什么都不加。重启完成时照同样两条规矩加进 ``mailbox``，再清空 ``notices``。接上的话算进各自
   说话者在新一格的上界，说明不算。
 
 ## 环境的话的上界
@@ -1316,8 +1341,8 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * 说话者按 ``speaker`` 认；没有 ``speaker`` 时按 ``spoke`` 的最后一行（说话处最里面那一帧）认；两样都没有的，都算
   同一个没有登记、认不出地方的说话者。
 * 越过上界的那一句到来时，这个说话者在这一格留下的话从 ``notices`` 里拿掉，换成一条报告，放在它第一句原来的位置；
-  它在这一格之后再说的话不留，报告里的数跟着长。这一格的 ``unread`` 不为 None 时，拿掉了几句读到过的，``unread`` 就减几；报告还没有人读到，
-  所以总排在读到过的那几句后面。报告是这样的：
+  它在这一格之后再说的话不留，报告里的数跟着长。报告是一句新的话：``number`` 是越线那一句的，数再长也不变；越线的那一句或拿掉的话里有 ``wakes`` 的，它也
+  ``wakes``。报告是这样的：
 
   .. code-block:: text
 
@@ -1389,7 +1414,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``Loommux-Slot``：``cell`` 或 ``look``。
 * ``Loommux-Ticket``：那一格的票号，例如 ``cell-3``。接着等主壳的那一页、一眼的那一页没有这一项（一眼不进历史，
   票号在它自己的那边）。
-* ``Loommux-Reason``：为什么醒：``reached`` 等到了，``quiet`` 静默了提前回来，``overdue`` 过了预计还没做完，``ended``
+* ``Loommux-Reason``：为什么醒：``reached`` 等到了，``quiet`` 静默了提前回来，``overdue`` 过了预计还没做完，``called`` 有话到了，``ended``
   kernel 被回收。
 
 连接断了，服务端的那次等待随之取消；已经交出去的格子照常跑。

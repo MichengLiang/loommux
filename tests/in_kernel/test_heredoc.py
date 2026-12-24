@@ -269,6 +269,8 @@ async def test_a_slipped_parenthesis_is_told_on_the_page_of_that_cell(daemon: Da
         assert ran.notices == [
             "<<T 的收尾写成了 T)：开头那一行没有开着的圆括号，这个右括号丢掉了。正文照常到那一行为止；收尾只写名字就行。"
         ]
+        # 改变不了他正在等的那件事：不叫醒人。
+        assert [word["wakes"] for word in ran.state["notices"]] == [False]
         # 两层括号写平在收尾上：解析就失败，走不到 AST 变换，执行完照样说括号丢掉了。
         failed = await loommux.cell(build, "x = len(\n    <<T\nabc\nT))", done_within=30)
         assert failed.state["cell"]["status"] == "error"

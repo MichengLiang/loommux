@@ -6,6 +6,7 @@
 from pathlib import Path
 
 import hypermorph
+from becoming import becomes
 from cells import ran
 from keepers import KernelFactory
 
@@ -61,6 +62,23 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(i
         assert quiet.notices == ["一", "二"], quiet
 
 
+async def test_the_environment_says_for_each_word_whether_it_calls(idle_kernel: KernelFactory) -> None:
+    source = """from loommux import notify, speaker
+notify("要紧的")
+notify("平常的", wakes=False)
+say = speaker("体征", wakes=False)
+say("平静")
+say("内存告急", wakes=True)"""
+    async with idle_kernel() as build:
+        woke = await loommux.cell(build, source, done_within=30)
+        assert {word["text"]: word["wakes"] for word in woke.state["notices"]} == {
+            "要紧的": True,
+            "平常的": False,
+            "平静": False,
+            "内存告急": True,
+        }, woke
+
+
 async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_kernel: KernelFactory) -> None:
     # loommux#040，从头到尾走一遍：闹钟先响，走开，环境又说了一句，格子跑完，没有回来看就交下一格。
     async with idle_kernel() as build:
@@ -83,7 +101,7 @@ async def test_a_cell_nobody_came_back_to_is_brought_up_on_the_next_page(idle_ke
 
 
 async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_page(idle_kernel: KernelFactory) -> None:
-    # 后台的活常在没有格子在跑时说话：监视结束时，交它的人多半正在想下一步（loommux#021）。信放进信箱，交下一格时送到，只送一次。
+    # 后台的活常在没有格子在跑时说话：监视结束时，交它的人多半正在想下一步（loommux#021）。话放进信箱，在他的下一页上，只画一次。
     # 没人等到它的结局，本子也在下一页上送一封 📬（:ref:`约定与安灯：活过了等待的监视`）。
     async with idle_kernel() as build:
         source = (
@@ -93,15 +111,16 @@ async def test_a_watch_that_speaks_while_no_cell_runs_is_heard_once_on_the_next_
         )
         # 闹钟先响，不等它；它在这一格之后、下一格之前结束。
         await loommux.cell(build, source, done_within=0.3)
-        await loommux.wait(build, loommux.watch_finished("late"), done_within=10)
-        # 回头读上一格的那一页：信不在上面，那一格已经过去了。给立即成立的条件：不点名的 wait 会接着等，画出 late 的结局。
-        back = await loommux.wait(build, lambda state: True, done_within=10)
-        assert back.reason == "reached" and back.notices == [] and "late" not in repr(back), repr(back)
+        # 不经 loommux.wait 等：它交回的就是一页，话会画在那上面。
+        await becomes(build, loommux.watch_finished("late"))
         heard = await loommux.cell(build, "1 + 1", done_within=30)
         assert heard.output == "2\n" and heard.notices == ["late 说完了"], heard
         lines = repr(heard).splitlines()
         assert lines[lines.index("<notice>") + 1 :] == ["late 说完了", lines[-2], "</notice>"], repr(heard)
         assert lines[-2].startswith("📬 watch late · "), repr(heard)
+        # 同一格再画一次，话不再重复。给立即成立的条件：主壳空着，不点名的 wait 没有可等的，也是当场回来。
+        back = await loommux.wait(build, lambda state: True, done_within=10)
+        assert back.output == "2\n" and back.notices == [], repr(back)
         after = await loommux.cell(build, "loommux.notify('这一格说的')", done_within=30)
         assert after.notices == ["这一格说的"] and "📬" not in repr(after), repr(after)
         again = await loommux.cell(build, "2 + 2", done_within=30)

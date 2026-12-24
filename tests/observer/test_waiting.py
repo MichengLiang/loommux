@@ -1,5 +1,7 @@
 """等待的四种醒法，与格子头写错时在交之前就拒（:ref:`loommux 规格::观察者的等`）。
 
+第五种，有话到了，要一台 kernel，在 ``tests/seams/test_called.py``。
+
 在本地 Runtime 里打开一个小对象，用真实的观察会话核对 ``wait``。
 """
 

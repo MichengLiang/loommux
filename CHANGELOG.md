@@ -6,6 +6,27 @@
 
 ## [Unreleased]
 
+### 变了
+
+- 等着时有话到了，也先回来：在 `cell`、`wait` 里等着一台 kernel，那台上来了信（`Kernels.post`、`loommux … post`）或环境的话，这次等待就先结束，话在那一页末尾，
+  第一行写 `还在跑 · 有话到了 · 接着等用 wait`。格子与监视照跑，接着 `wait` 就接上。它是两个预估之外的第三个条件，默认就有，不用写；`Wakeup.reason`、
+  响应头 `Loommux-Reason` 与日志的 `outcome` 多了一个值 `called`。话到以后再给等的事一秒：一秒里做完的，连结果带话在同一页，照旧是 `reached`。看一眼不因它
+  回来（[loommux#067](https://github.com/MichengLiang/loommux/blob/main/docs/issues/adopted/067-words-do-not-end-a-wait.rst)）。
+- 环境的话每一句只画一次：读过的，同一格再醒来不再重复。没读过的，哪一页都画：`wait` 点名监视的那一页上从此也有（原来没有，信要等到下一格），
+  还在信箱里的也不用等到下一格。看一眼的那一页上照旧没有，也不算读过。
+- 没有人读过、又叫醒人的话，跟到下一格；原来等它的人不欠那一页时，话随那一格过去就没有了。
+- **不兼容**：kernel 对象的 `notices`、`mailbox` 与 `history` 交回的 `notices`，每一项从一行文字换成 `{number, text, wakes}`；多了字段 `heard`（读到第几句）。
+  `Cell.unread` 换成 `owed`（欠不欠一页，真假）；`left` 的 `heard` 与 `delivered` 新添的 `heard` 说的都是读到第几句。`Wakeup.notices` 仍是几行文字，是那一页画出的那几句。
+
+### 加了
+
+- `loommux.notify(…, wakes=False)`、`loommux.speaker(…, wakes=False)`：这一句不叫醒正等着的人，在他的下一页上。登记过的说话者，每一句可以另说：
+  `say("内存告急", wakes=True)`。不导入 loommux 的，在 notice 约定的 metadata 里写 `"wakes": false`。
+
+### 修了
+
+- 自己那一格早已结束、还在等它登记的监视时，槽位被别人的格子占了，又因闹钟先响醒来，那一页写成“不在这一生的历史里，取不回”；现在照样从历史里取回。
+
 ## [0.15.0] - 2026-12-23
 
 ### 变了

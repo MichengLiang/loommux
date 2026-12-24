@@ -145,6 +145,24 @@ async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path
     assert woke.output == "mine\n"
 
 
+async def test_cell_recalls_its_own_cell_even_when_an_alarm_brings_it_back(tmp_path: Path) -> None:
+    # 自己那一格早就结束了，还在等它登记的监视；槽位已经是后来的格子的。先回来的那一页照样画自己那一格，不说它取不回。
+    library = write_library(tmp_path / "history.sqlite", [(1, "mine", ["mine\n"])])
+    async with puppet_kernel(history=library) as puppet:
+
+        async def overtaken() -> None:
+            await puppet.hears(CellRunning("cell-1", 1), WatchStarted("build", "cell-1", False), CellFinished("cell-1", "ok", None))
+            await puppet.handle.submit("later")
+
+        woke = await waits_then(lambda: waiting.cell(puppet.handle, "mine", done_within=0.3, longest_quiet=60), overtaken)
+    assert woke.reason == "overdue"
+    assert repr(woke).splitlines() == [
+        "Out[1] · 之后 cell-2 已交进来:",
+        "mine",
+        "watch build · 还在跑 · 过了预计的 0.3 s",
+    ]
+
+
 async def test_cell_polls_until_the_recorder_writes_its_output(tmp_path: Path) -> None:
     library = write_library(tmp_path / "history.sqlite", [(1, "mine", None)])
     async with _overtaken(library) as handle:

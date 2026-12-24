@@ -343,7 +343,7 @@ MCP 的工具不另说：schema 上写的就是这里的名字，客户端写了
 
 Hypermorph 的 ``wait`` 仍叫 ``timeout``、``silence``，到点醒来的原因也叫 ``timeout``：那是它自己的接口，等的是任意对象，说的就是观察者的闹钟。
 loommux 在调它的这一层把名字换完，进去的与出来的都换：``done_within``、``longest_quiet`` 交成它的 ``timeout``、``silence``，它交回的
-``timeout`` 在 ``Wakeup.reason`` 上叫 ``overdue``。醒来的原因有读者：kernel 里写 Python 的人照它分支，``wait`` 的说明因此要写出四个值；
+``timeout`` 在 ``Wakeup.reason`` 上叫 ``overdue``。醒来的原因有读者：kernel 里写 Python 的人照它分支，``wait`` 的说明因此要写出每一个值；
 响应头 ``Loommux-Reason`` 与日志的 ``outcome`` 取的也是它。原因的名字与预估是同一套，说的是被等的那件事：``quiet`` 是安静过了
 ``longest_quiet``，``overdue`` 是过了 ``done_within`` 还没做完，逾期的事照常在做；过了约定还在跑、页上亮 ⏰ 的监视，在观察者里早就叫这个词
 （:func:`loommux.observer.conditions.overdue`）。``timeout`` 在 shellwork（``timeout=`` 到点停掉整个进程组）、

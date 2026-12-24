@@ -17,6 +17,7 @@ from histories import recorded, write_library
 from hypermorph import CommandUnavailableError, ObjectHandle
 from keepers import KernelFactory
 from puppets import puppet_kernel
+from states import words
 
 import loommux
 from loommux.contract.events import CellFinished, CellRunning, Notice
@@ -84,7 +85,7 @@ async def test_a_covered_cell_still_says_how_it_went(tmp_path: Path) -> None:
         failed = str(await handle.submit("1/0", full_output=True))
         await puppet.hears(
             CellRunning(failed, 2, started),
-            Notice("内存紧"),
+            Notice("内存紧", wakes=False),
             CellFinished(failed, "error", "ZeroDivisionError: division by zero", finished),
         )
         told = {
@@ -94,7 +95,7 @@ async def test_a_covered_cell_still_says_how_it_went(tmp_path: Path) -> None:
             "full_output": True,
             "started": started,
             "finished": finished,
-            "notices": ["内存紧"],
+            "notices": words("内存紧", wakes=False),
         }
         assert [_told(entry) for entry in await _history(handle, 1, 2)] == [_UNTOLD, told]
 

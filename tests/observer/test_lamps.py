@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 from hypermorph import ObjectHandle
-from states import ROWS, T0, kernel_state, watch
+from states import ROWS, T0, kernel_state, watch, words
 
 from loommux.contract import delivery
 from loommux.observer import waiting
@@ -92,7 +92,7 @@ def test_a_watch_that_ended_by_itself_is_delivered_once_as_a_letter_on_the_page_
         gone=watch("cancelled", ticket="cell-1") | ended | {"belongs": "cell-2"},
         old=watch("ok", ticket="cell-1", output="stale\n") | ended | {"belongs": "cell-1"},
     )
-    state["notices"] = ["· 体征｜平静"]
+    state["notices"] = words("· 体征｜平静")
     assert page(state, 80, ticket="cell-2") == [
         "Out[2]",
         "<notice>",
@@ -192,7 +192,8 @@ async def test_a_letter_reported_once_is_not_sent_again_when_its_cell_wakes_agai
     kept = _drawn_twice()
     reported: list[list[str]] = []
 
-    async def delivered(names: list[str]) -> None:
+    async def delivered(names: list[str], heard: int) -> None:
+        assert heard == 0
         reported.append(names)
         for name in names:
             kept["watches"][name]["delivered"] = True

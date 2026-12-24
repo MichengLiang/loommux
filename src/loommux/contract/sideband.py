@@ -34,6 +34,8 @@ class NoticeFields(TypedDict, total=False):
     budget: int
     registered: list[str]
     spoke: list[str]
+    # 叫不叫醒正等着的人；没说就是叫（:ref:`有话到了：第三个先回来的条件`）。
+    wakes: bool
 
 
 class Registered(TypedDict):
@@ -106,4 +108,7 @@ def notice_fields(metadata: dict[str, Any] | None) -> NoticeFields:
         lines = raw.get(key)
         if isinstance(lines, list) and all(isinstance(line, str) for line in lines):
             fields[key] = list(lines)
+    # 只认真的布尔值：写坏了的当没说，也就是叫。话埋了没有人知道，多叫一次当场看得见。
+    if isinstance(wakes := raw.get("wakes"), bool):
+        fields["wakes"] = wakes
     return fields

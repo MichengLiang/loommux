@@ -86,6 +86,22 @@ def undelivered(watch: Mapping[str, Any]) -> bool:
     return watch["status"] in ("ok", "error") and not watch.get("delivered")
 
 
+def unheard(state: State) -> list[Mapping[str, Any]]:
+    """kernel 上还没有画在哪一页上的话，照先后：归最近一格的，与还在信箱里的（:ref:`有话到了：第三个先回来的条件`）。
+
+    等的可以是任何 Hypermorph 对象，别家的状态里也有叫 ``notices`` 的字段，形状各不相同：有 ``heard`` 的才是 kernel。"""
+
+    if (heard := state.get("heard")) is None:
+        return []
+    return [word for words in (state["notices"], state["mailbox"]) for word in words if word["number"] > heard]
+
+
+def calling(state: State) -> bool:
+    """有没读过的、叫醒人的话：等着这台 kernel 的人该先回来了。"""
+
+    return any(word["wakes"] for word in unheard(state))
+
+
 def left_waiting(state: State, now: datetime) -> tuple[str, ...]:
     """主壳空着时，不点名的 ``wait`` 等的监视，照状态里的先后（:ref:`接着等：不点名的 wait`）。
 

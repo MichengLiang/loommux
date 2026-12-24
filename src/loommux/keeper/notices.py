@@ -12,15 +12,13 @@ from dataclasses import dataclass
 
 from loommux.contract import delivery
 from loommux.contract.events import Notice
+from loommux.keeper.state import Word
 
 # 说话处的一行（traceback 样式）：没登记的说话者按它最里面那一帧的文件与函数认，同一个钩子换一行说话仍是它。
 _FRAME = re.compile(r'File "(.*)", line \d+, in (.*)')
 
 type Speaker = tuple[str, str]
 """一个说话者的认法：登记的名字，或说话处的文件与函数。"""
-
-# 没看过的那一格的那一句说明占着的位置：没有哪个说话者认得成它。
-_OPENING: Speaker = ("没看过的一格", "")
 
 
 @dataclass
@@ -33,11 +31,12 @@ class _Said:
 
 
 class Ledger:
-    """一格里环境的话的账：每个说话者说了多少，与 notices 里每一条是谁说的（两者一一对应）。"""
+    """一格里环境的话的账：每个说话者说了多少，与每一句（按号）是谁说的。"""
 
     def __init__(self) -> None:
         self._said: dict[Speaker, _Said] = {}
-        self._speakers: list[Speaker] = []
+        # 只记说话者说的：没看过的那一格的那一句说明不是谁说的，不在里面。
+        self._speakers: dict[int, Speaker] = {}
         # 刚听到的那一句让它的说话者越线时：（说话者, 这一格说了多少 token, 上界）。每听一句重新算，日志只记越线的那一刻。
         self.crossing: tuple[str, int, int] | None = None
 
@@ -48,50 +47,43 @@ class Ledger:
         spent = 0 if said is None else said.tokens
         return (notice.budget or delivery.LIMIT) - spent - delivery.tokens(delivery.visible(notice.text))
 
-    def precede(self, earlier: Ledger, opening: str, missed: Sequence[str], notices: Sequence[str]) -> list[str]:
-        """上一格没有人读到的话接到这一格前面以后，notices 该是什么样。
+    def bring(self, earlier: Ledger, missed: Sequence[Word]) -> None:
+        """``earlier`` 那一格里没有人读到的 ``missed`` 带到这一格来：算进各自说话者在这一格的账，号不变。"""
 
-        先是说明来处的一句 ``opening``，再是 ``missed``（``earlier`` 那一格的最后几句），然后是本来就有的。带来的算进各自说话者在
-        这一格的账；``opening`` 不是谁说的，不算。
-        """
+        for word in missed:
+            if (speaker := earlier._speakers.get(word["number"])) is None:
+                continue
+            self._speakers[word["number"]] = speaker
+            said = self._said.setdefault(speaker, _Said(budget=earlier._said[speaker].budget))
+            said.tokens += delivery.tokens(delivery.visible(word["text"]))
 
-        speakers = earlier._speakers[len(earlier._speakers) - len(missed) :]
-        for speaker, text in zip(speakers, missed, strict=True):
-            if speaker != _OPENING:
-                said = self._said.setdefault(speaker, _Said(budget=earlier._said[speaker].budget))
-                said.tokens += delivery.tokens(delivery.visible(text))
-        self._speakers = [_OPENING, *speakers, *self._speakers]
-        return [opening, *missed, *notices]
+    def hear(self, words: Sequence[Word], notice: Notice, number: int) -> list[Word]:
+        """听到一句话（它的号是 ``number``）以后，这一项该是什么样。
 
-    def hear(self, notices: Sequence[str], notice: Notice, read: int = 0) -> tuple[list[str], int]:
-        """听到一句话以后 notices 该是什么样，与其中开头的几句是读过的。
-
-        越过上界的那一句到来时，这个说话者留下的话拿掉，在它第一句的位置换成一条报告；它之后再说的不留，报告里的数跟着长。
-
-        ``read`` 是走开的人已经读到的句数（``Cell.unread``），读过的总是开头连着的一段。拿掉几句，后面的就往前挪，所以这个数一起重算；
-        报告还没有人读过，排到读过的那一段后面，不混在里面（:ref:`没看过就过去了的一格`）。
+        越过上界的那一句到来时，这个说话者留下的话拿掉，在它第一句的位置换成一条报告；它之后再说的不留，报告里的数跟着长。报告是一句新的话，
+        用越线那一句的号：读的人读过的是被拿掉的那几句。之后数再长，号不变，读过报告的人不会为它再被叫醒一次。
         """
 
         key = _speaker(notice)
         self.crossing = None
         said = self._said.setdefault(key, _Said(budget=notice.budget or delivery.LIMIT))
         said.tokens += delivery.tokens(delivery.visible(notice.text))
-        current = list(notices)
+        mine = [word for word in words if self._speakers.get(word["number"]) == key]
         if said.crossing is not None:
-            current[self._speakers.index(key)] = _report(said.crossing, said.tokens, said.budget)
-            return current, read
+            text = _report(said.crossing, said.tokens, said.budget)
+            return [Word(number=word["number"], text=text, wakes=word["wakes"]) if word in mine else word for word in words]
+        self._speakers[number] = key
         if said.tokens <= said.budget:
-            self._speakers.append(key)
-            return [*current, notice.text], read
+            return [*words, Word(number=number, text=notice.text, wakes=notice.wakes)]
         said.crossing = notice
         self.crossing = (key[1] or "认不出的说话者", said.tokens, said.budget)
+        # 拿掉的话里有叫人的，报告替它叫。
+        wakes = notice.wakes or any(word["wakes"] for word in mine)
+        report = Word(number=number, text=_report(notice, said.tokens, said.budget), wakes=wakes)
         # 它第一句之前的都是别人的：拿掉它的话以后，那个位置的下标不变。
-        first = self._speakers.index(key) if key in self._speakers else len(self._speakers)
-        read = sum(speaker != key for speaker in self._speakers[:read])
-        kept = [(text, speaker) for text, speaker in zip(current, self._speakers, strict=True) if speaker != key]
-        kept.insert(max(first, read), (_report(notice, said.tokens, said.budget), key))
-        self._speakers = [speaker for _, speaker in kept]
-        return [text for text, _ in kept], read
+        first = words.index(mine[0]) if mine else len(words)
+        kept = [word for word in words if word not in mine]
+        return [*kept[:first], report, *kept[first:]]
 
 
 def _speaker(notice: Notice) -> Speaker:

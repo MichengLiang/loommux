@@ -60,7 +60,7 @@ async def test_a_message_the_reader_cannot_translate_is_skipped(daemon: DaemonFa
         assert (await loommux.cell(a, MALFORMED, done_within=30)).output == "sent\n"
         # 读这一页的 Agent 由 kernel 里的记录器报“没记全”：它用的是同一份翻译，在同一条消息上出同样的错。
         # 记录线程在那一格之后写库：那一格结束以后才说的在信箱里。
-        await becomes(a, lambda state: any("没记全" in notice for notice in [*state["notices"], *state["mailbox"]]))
+        await becomes(a, lambda state: any("没记全" in word["text"] for word in [*state["notices"], *state["mailbox"]]))
         await _works(a)
         await _works(b)
     assert [(fields["kernel"], fields["channel"], fields["msg_type"]) for _, fields in written(caplog, "reader.skipped")] == [

@@ -480,14 +480,14 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     woke = await loommux.cell(build, "import time\ntime.sleep(1.2)\nprint('slept')")
     assert woke.output == "slept\n", woke
     # 体征越线时随时会开口，所以按说话人认，不数条数。秒表说的是下界：这一格至少睡了 1.2 秒，机器慢只会更长。
-    stopwatch = [notice for notice in woke.state["notices"] if notice.startswith("这一格跑了")]
-    assert len(stopwatch) == 1, woke.state["notices"]
+    stopwatch = [notice for notice in woke.notices if notice.startswith("这一格跑了")]
+    assert len(stopwatch) == 1, woke.notices
     said = re.fullmatch(r"这一格跑了 (\d+\.\d) 秒", stopwatch[0])
     assert said is not None and float(said[1]) >= 1.2, stopwatch
     tell(f"输出 {woke.output.strip()!r}；秒表说：{stopwatch[0]}")
     await loommux.cell(build, "vitals.every = 1")
     woke = await loommux.cell(build, "1 + 1")
-    pulse = [notice for notice in woke.state["notices"] if notice.startswith("· 体征｜")]
+    pulse = [notice for notice in woke.notices if notice.startswith("· 体征｜")]
     assert woke.output == "2\n" and pulse, woke.state
     # 醒来时看到的那一页上就有它，不必去翻 state。
     page = repr(woke).splitlines()
@@ -495,8 +495,8 @@ async def act_9_environment_speaks(build: ObjectHandle[Any]) -> None:
     tell(f"体征每格报一次平安：{pulse[0][:48]}…；输出只有 {woke.output.strip()!r}")
     # 环境的话有上界：一个说话者每格至多说多少 token。说超了是异常，换成一份指出说话与登记地方的报告。
     woke = await loommux.cell(build, "from loommux import speaker\nsay = speaker('长话', budget=50)\nsay('一句很长的话 ' * 60)")
-    reports = [notice for notice in woke.state["notices"] if notice.startswith("⚠ 环境的话越过上界：「长话」")]
-    assert len(reports) == 1 and "上界 50（登记时给的）" in reports[0], woke.state["notices"]
+    reports = [notice for notice in woke.notices if notice.startswith("⚠ 环境的话越过上界：「长话」")]
+    assert len(reports) == 1 and "上界 50（登记时给的）" in reports[0], woke.notices
     assert "说话的地方：" in reports[0] and "登记的地方：" in reports[0] and "line 3" in reports[0], reports[0]
     page = repr(woke).splitlines()
     assert reports[0].splitlines()[0] in page[page.index("<notice>") :], repr(woke)
@@ -537,7 +537,7 @@ async def act_10_surprises(build: ObjectHandle[Any], train: ObjectHandle[Any]) -
     assert woke.reason == "reached" and woke.state["pid"] not in (None, old_pid)
     assert await browse(train) == [], "重启以后旧一生的历史应当删掉"
     again = await loommux.cell(train, "import time\ntime.sleep(1.1)")
-    assert any(notice.startswith("这一格跑了") for notice in again.state["notices"]), again.state
+    assert any(notice.startswith("这一格跑了") for notice in again.notices), again.state
     assert again.state["cell"]["number"] == 1, again.state["cell"]
     tell(f"重启以后空闲，新进程号 {woke.state['pid']}；旧一生的历史随它删掉，新一格是 In[1]；开机文件又执行了一遍，环境照常说话")
 

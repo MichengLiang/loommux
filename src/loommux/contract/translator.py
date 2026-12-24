@@ -104,6 +104,7 @@ class Translator:
                     fields.get("budget"),
                     tuple(fields.get("registered", ())),
                     tuple(fields.get("spoke", ())),
+                    fields.get("wakes", True),
                 )
             ]
         if sideband.ACTIVITY_MIME in data:

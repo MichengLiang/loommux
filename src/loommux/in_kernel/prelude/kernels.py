@@ -120,7 +120,7 @@ class Kernels:
     async def post(self, kernel: int | str, text: str) -> None:
         """给 ``kernel`` 号写一封信，落在用它的人的下一页末尾。署名不用写：对方看到的是这台的号与描述。
 
-        他正在跑一格，就在那一格的那一页上看到；闲着时等他交下一格，不叫醒他。
+        他正等着那一台（``cell``、``wait``），信一到就先回来看到；闲着时，在他的下一页上看到；说完话停下的，信叫不醒他。
 
         :param kernel: 收信的 kernel 的号，组里的写完整的号，例如 ``"7/1"``。
         :raises ObjectNotFoundError: 没有这个号。

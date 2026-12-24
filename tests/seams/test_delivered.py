@@ -7,7 +7,7 @@
 
 import anyio
 from becoming import waits_then
-from puppets import Puppet, puppet_kernel
+from puppets import Puppet, puppet_kernel, state
 
 from loommux.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
 from loommux.observer import waiting
@@ -44,20 +44,22 @@ async def test_leaving_early_owes_a_page_until_one_shows_how_it_ended() -> None:
     async with puppet_kernel() as puppet:
         handle = puppet.handle
 
-        async def owed() -> int | None:
-            return (await handle.snapshot()).to_dict()["cell"]["unread"]
+        async def recorded() -> tuple[bool, int]:
+            now = await state(handle)
+            return now["cell"]["owed"], now["heard"]
 
         woke = await waiting.cell(handle, "long", done_within=0.1, longest_quiet=60)
-        assert woke.reason == "overdue" and await owed() == 0
+        assert woke.reason == "overdue" and await recorded() == (True, 0)
         await _ended_while_the_cell_ran(puppet, "cell-1")
-        await puppet.hears(Notice(text="说了一句"))
+        await puppet.hears(Notice(text="说了一句", wakes=False))
         await waiting.wait(handle, done_within=0.1, longest_quiet=60)
-        assert await owed() == 1
-        await puppet.hears(CellFinished("cell-1", "ok", None))
+        assert await recorded() == (True, 1)
+        await puppet.hears(CellFinished("cell-1", "ok", None), Notice(text="又说一句", wakes=False))
+        # 点名监视的那一页画了话，没有画那一格。
         await waiting.wait(handle, watches=["short"], done_within=5, longest_quiet=5)
-        assert await owed() == 1
+        assert await recorded() == (True, 2)
         await waiting.wait(handle, done_within=5, longest_quiet=5)
-        assert await owed() is None
+        assert await recorded() == (False, 2)
 
 
 async def test_a_wait_that_is_called_off_owes_the_whole_page() -> None:
@@ -65,7 +67,8 @@ async def test_a_wait_that_is_called_off_owes_the_whole_page() -> None:
         handle = puppet.handle
         with anyio.move_on_after(0.1):
             await waiting.cell(handle, "long", done_within=60, longest_quiet=60)
-        assert (await handle.snapshot()).to_dict()["cell"]["unread"] == 0
+        now = await state(handle)
+        assert now["cell"]["owed"] and now["heard"] == 0
 
 
 async def test_cell_reports_the_letter_its_page_brought() -> None:

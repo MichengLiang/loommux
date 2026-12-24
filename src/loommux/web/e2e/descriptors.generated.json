@@ -970,8 +970,8 @@
       {
         "caller": null,
         "description": "交一格。",
-        "docstring": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。\n上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收。等谁是观察者的事，这里不读；两个预估没交来时取格子头的。\n\n:param source: 这一格的代码。\n:param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样\n    留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。\n:param done_within: 交它的人预计它多少秒之内做完；与 ``longest_quiet`` 一起在发这一格时写进 execute_request 的 metadata，\n    kernel 里在前台等命令的代码没写自己等多久时跟着它。守护者只转交，不在里面等。\n:param longest_quiet: 健康地跑着时两次输出之间最长安静多少秒。两样只说了一样时，另一样取 10 秒。\n:returns: 这一格的票号，例如 ``cell-3``。\n:raises ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。",
-        "explanation": "这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。\n上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收。等谁是观察者的事，这里不读；两个预估没交来时取格子头的。",
+        "docstring": "交一格。\n\n这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的话整批成为这一格的环境的话，信箱清空。\n上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话；看过了的，只接上没人读到的、叫醒人的话。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收。等谁是观察者的事，这里不读；两个预估没交来时取格子头的。\n\n:param source: 这一格的代码。\n:param full_output: 要一次读完：醒来的那一页整段交付这一格的输出，不受 8,192 token 的上限。输出本身总是原样\n    留在状态与历史里，这里说的只是交付。与格子头的 ``--full-output`` 哪一处说了都算。\n:param done_within: 交它的人预计它多少秒之内做完；与 ``longest_quiet`` 一起在发这一格时写进 execute_request 的 metadata，\n    kernel 里在前台等命令的代码没写自己等多久时跟着它。守护者只转交，不在里面等。\n:param longest_quiet: 健康地跑着时两次输出之间最长安静多少秒。两样只说了一样时，另一样取 10 秒。\n:returns: 这一格的票号，例如 ``cell-3``。\n:raises ValueError: 格子头的语法不对，或它的 ``--kernel`` 指的是另一台；这一格不交。",
+        "explanation": "这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的话整批成为这一格的环境的话，信箱清空。\n上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话；看过了的，只接上没人读到的、叫醒人的话。\n结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。\n\n第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；\n``--kernel`` 写了另一台就拒收。等谁是观察者的事，这里不读；两个预估没交来时取格子头的。",
         "irreversible": false,
         "modifies": [
           "cell",
@@ -1359,13 +1359,14 @@
       },
       {
         "caller": null,
-        "description": "醒来那一页画了这几个监视的结局，与跑完了的这一格：它们的信不再送，这一格不再欠着一页。",
-        "docstring": "醒来那一页画了这几个监视的结局，与跑完了的这一格：它们的信不再送，这一格不再欠着一页。\n\n等待的一方（``cell``、``wait``）画完一页时说。只记监视的这一个事实，不记谁读、有几个人读；读的人看了一页，不是对\nkernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。\n\n:param names: 那一页画了结局的监视。\n:param cell: 那一页画了的、跑完了的那一格的票号；已经不是最近一格时不理。",
-        "explanation": "等待的一方（``cell``、``wait``）画完一页时说。只记监视的这一个事实，不记谁读、有几个人读；读的人看了一页，不是对\nkernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。",
+        "description": "醒来那一页画了这几个监视的结局、跑完了的这一格与到第几句为止的话：信不再送，这一格不再欠着一页，话不再画、不再叫醒人。",
+        "docstring": "醒来那一页画了这几个监视的结局、跑完了的这一格与到第几句为止的话：信不再送，这一格不再欠着一页，话不再画、不再叫醒人。\n\n等待的一方（``cell``、``wait``）画完一页时说。只记画过没有，不记谁读、有几个人读；读的人看了一页，不是对\nkernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。\n\n:param names: 那一页画了结局的监视。\n:param cell: 那一页画了的、跑完了的那一格的票号；已经不是最近一格时不理。\n:param heard: 那一页画到第几句环境的话（最大的那个号）；比已经记着的小时不理。",
+        "explanation": "等待的一方（``cell``、``wait``）画完一页时说。只记画过没有，不记谁读、有几个人读；读的人看了一页，不是对\nkernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。",
         "irreversible": false,
         "modifies": [
           "cell",
-          "watches"
+          "watches",
+          "heard"
         ],
         "name": "delivered",
         "parameters": [
@@ -1417,6 +1418,30 @@
               "description": "那一页画了的、跑完了的那一格的票号；已经不是最近一格时不理。",
               "title": "票号"
             }
+          },
+          {
+            "default": 0,
+            "description": "那一页画到第几句环境的话（最大的那个号）；比已经记着的小时不理。",
+            "kind": "positional_or_keyword",
+            "metadata": [
+              {
+                "ge": 0
+              },
+              {
+                "mark": "Title",
+                "text": "读到第几句"
+              }
+            ],
+            "name": "heard",
+            "options_from": null,
+            "required": false,
+            "type": "int",
+            "value_schema": {
+              "description": "那一页画到第几句环境的话（最大的那个号）；比已经记着的小时不理。",
+              "minimum": 0,
+              "title": "读到第几句",
+              "type": "integer"
+            }
           }
         ],
         "raises": [],
@@ -1429,11 +1454,12 @@
       {
         "caller": null,
         "description": "等这一格的人在它跑完以前先走了：它欠着一页。",
-        "docstring": "等这一格的人在它跑完以前先走了：它欠着一页。\n\n等待的一方（``cell``、``wait``）说：闹钟先响，那一页画的是它还在跑；或者等的人被取消了。之后哪一页画了它跑完的样子，就不欠了\n（``delivered``）。一直没有，下一格的环境的话先提这一格。同样不算最后操作。\n\n:param ticket: 那一格的票号；已经不是最近一格时不理。\n:param heard: 走的时候已经读到它的几句环境的话：没读到的才再说一遍。",
-        "explanation": "等待的一方（``cell``、``wait``）说：闹钟先响，那一页画的是它还在跑；或者等的人被取消了。之后哪一页画了它跑完的样子，就不欠了\n（``delivered``）。一直没有，下一格的环境的话先提这一格。同样不算最后操作。",
+        "docstring": "等这一格的人在它跑完以前先走了：它欠着一页。\n\n等待的一方（``cell``、``wait``）说：那一页画的是它还在跑；或者等的人被取消了。之后哪一页画了它跑完的样子，就不欠了\n（``delivered``）。一直没有，下一格的环境的话先提这一格。同样不算最后操作。\n\n:param ticket: 那一格的票号；已经不是最近一格时不理。\n:param heard: 走的时候读到第几句环境的话，同 ``delivered``；一页都没拿到的是 0。",
+        "explanation": "等待的一方（``cell``、``wait``）说：那一页画的是它还在跑；或者等的人被取消了。之后哪一页画了它跑完的样子，就不欠了\n（``delivered``）。一直没有，下一格的环境的话先提这一格。同样不算最后操作。",
         "irreversible": false,
         "modifies": [
-          "cell"
+          "cell",
+          "heard"
         ],
         "name": "left",
         "parameters": [
@@ -1457,7 +1483,7 @@
             }
           },
           {
-            "description": "走的时候已经读到它的几句环境的话：没读到的才再说一遍。",
+            "description": "走的时候读到第几句环境的话，同 ``delivered``；一页都没拿到的是 0。",
             "kind": "positional_or_keyword",
             "metadata": [
               {
@@ -1465,7 +1491,7 @@
               },
               {
                 "mark": "Title",
-                "text": "读到几句环境的话"
+                "text": "读到第几句"
               }
             ],
             "name": "heard",
@@ -1473,9 +1499,9 @@
             "required": true,
             "type": "int",
             "value_schema": {
-              "description": "走的时候已经读到它的几句环境的话：没读到的才再说一遍。",
+              "description": "走的时候读到第几句环境的话，同 ``delivered``；一页都没拿到的是 0。",
               "minimum": 0,
-              "title": "读到几句环境的话",
+              "title": "读到第几句",
               "type": "integer"
             }
           }
@@ -1523,8 +1549,8 @@
           }
         },
         "description": "寄一封信。",
-        "docstring": "寄一封信。\n\n信落在用这台 kernel 的人的下一页末尾：有一格正在跑，就在那一格的那一页上；没有，等他交下一格。不叫醒谁，也不算操作过这台\nkernel。进程退出了、正在重启的也收得到，新的一生的第一格读到它。\n\n署名取自寄信的那条连接，不用写：一台 kernel 寄来的，写着它的号与此刻的描述，``✉ 来自 kernel 8（改 store.py）：……``；别处寄来的，\n写连接的署名（命令行的 ``--caller``）。\n\n:param text: 信的正文，可以有几行。\n:raises LetterTooLongError: 连同你已经寄来、还没被读到的，超过 8,192 token，一页装不下：长的写成文件，信里写路径。",
-        "explanation": "信落在用这台 kernel 的人的下一页末尾：有一格正在跑，就在那一格的那一页上；没有，等他交下一格。不叫醒谁，也不算操作过这台\nkernel。进程退出了、正在重启的也收得到，新的一生的第一格读到它。\n\n署名取自寄信的那条连接，不用写：一台 kernel 寄来的，写着它的号与此刻的描述，``✉ 来自 kernel 8（改 store.py）：……``；别处寄来的，\n写连接的署名（命令行的 ``--caller``）。",
+        "docstring": "寄一封信。\n\n信落在用这台 kernel 的人的下一页末尾。他正在 ``cell`` 或 ``wait`` 里等着这一台，信一到就先回来；闲着，等他的下一页；说完话停下的，\n叫不醒他。不算操作过这台 kernel。进程退出了、正在重启的也收得到，新的一生的第一格读到它。\n\n署名取自寄信的那条连接，不用写：一台 kernel 寄来的，写着它的号与此刻的描述，``✉ 来自 kernel 8（改 store.py）：……``；别处寄来的，\n写连接的署名（命令行的 ``--caller``）。\n\n:param text: 信的正文，可以有几行。\n:raises LetterTooLongError: 连同归在同一格里、你已经寄来的，超过 8,192 token，一页装不下：长的写成文件，信里写路径。",
+        "explanation": "信落在用这台 kernel 的人的下一页末尾。他正在 ``cell`` 或 ``wait`` 里等着这一台，信一到就先回来；闲着，等他的下一页；说完话停下的，\n叫不醒他。不算操作过这台 kernel。进程退出了、正在重启的也收得到，新的一生的第一格读到它。\n\n署名取自寄信的那条连接，不用写：一台 kernel 寄来的，写着它的号与此刻的描述，``✉ 来自 kernel 8（改 store.py）：……``；别处寄来的，\n写连接的署名（命令行的 ``--caller``）。",
         "irreversible": false,
         "modifies": [
           "notices",
@@ -1569,7 +1595,7 @@
         ],
         "raises": [
           {
-            "description": "连同你已经寄来、还没被读到的，超过 8,192 token，一页装不下：长的写成文件，信里写路径。",
+            "description": "连同归在同一格里、你已经寄来的，超过 8,192 token，一页装不下：长的写成文件，信里写路径。",
             "type": "LetterTooLongError"
           }
         ],
@@ -1695,7 +1721,7 @@
         "returns": null
       }
     ],
-    "contract": "73c11fe3eee4f85514ab57694b0a601f7ea90193a77b65a327cb596a599c8999",
+    "contract": "411fc8216ef038bedd33ebe3f152060a4a5cbbc11b268f7a1147da08d50fb54c",
     "description": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、寄信、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。",
     "docstring": "一个 kernel 的此刻，与它的按钮：交一格、看一眼、翻历史、寄信、改描述、中断、重启、回收，按下都立即返回；等结果用 ``loommux`` 的 ``cell``、``look``、``wait``。",
     "errors": [
@@ -2083,20 +2109,19 @@
         ],
         "name": "notices",
         "resident": null,
-        "type": "list[str]",
+        "type": "list[loommux.keeper.state.Word]",
         "update_mode": "collection",
         "value_schema": {
           "description": "开机文件装进 kernel 的环境对使用者说的话，归最近一格：它跑着时说的，加上交它时从信箱送来的。一个说话者每格至多 8,192 token，越过时它的话换成一条报告",
           "items": {
-            "format": "multiline",
-            "type": "string"
+            "$ref": "#/$defs/Word"
           },
           "title": "环境的话",
           "type": "array"
         }
       },
       {
-        "description": "没有格子在跑时环境说的话，等着交给下一格：不在上一格的那一页上，交下一格时整批送进它的环境的话，信箱清空。上界与环境的话同一条，送过去的算进那一格",
+        "description": "没有格子在跑时环境说的话，不归上一格；交下一格时整批成为它的环境的话，信箱清空。上界与环境的话同一条，送过去的算进那一格",
         "kept": null,
         "metadata": [
           {
@@ -2105,7 +2130,7 @@
           },
           {
             "mark": "Description",
-            "text": "没有格子在跑时环境说的话，等着交给下一格：不在上一格的那一页上，交下一格时整批送进它的环境的话，信箱清空。上界与环境的话同一条，送过去的算进那一格"
+            "text": "没有格子在跑时环境说的话，不归上一格；交下一格时整批成为它的环境的话，信箱清空。上界与环境的话同一条，送过去的算进那一格"
           },
           {
             "kind": "update_mode",
@@ -2114,16 +2139,43 @@
         ],
         "name": "mailbox",
         "resident": null,
-        "type": "list[str]",
+        "type": "list[loommux.keeper.state.Word]",
         "update_mode": "collection",
         "value_schema": {
-          "description": "没有格子在跑时环境说的话，等着交给下一格：不在上一格的那一页上，交下一格时整批送进它的环境的话，信箱清空。上界与环境的话同一条，送过去的算进那一格",
+          "description": "没有格子在跑时环境说的话，不归上一格；交下一格时整批成为它的环境的话，信箱清空。上界与环境的话同一条，送过去的算进那一格",
           "items": {
-            "format": "multiline",
-            "type": "string"
+            "$ref": "#/$defs/Word"
           },
           "title": "信箱",
           "type": "array"
+        }
+      },
+      {
+        "default": 0,
+        "description": "环境的话与信箱里，号不大于它的都已经画在哪一页上；只升不降。号比它大、又叫醒的，叫醒正等着这台 kernel 的人",
+        "kept": null,
+        "metadata": [
+          {
+            "mark": "Title",
+            "text": "读到第几句"
+          },
+          {
+            "mark": "Description",
+            "text": "环境的话与信箱里，号不大于它的都已经画在哪一页上；只升不降。号比它大、又叫醒的，叫醒正等着这台 kernel 的人"
+          },
+          {
+            "ge": 0
+          }
+        ],
+        "name": "heard",
+        "resident": null,
+        "type": "int",
+        "update_mode": "replace",
+        "value_schema": {
+          "description": "环境的话与信箱里，号不大于它的都已经画在哪一页上；只升不降。号比它大、又叫醒的，叫醒正等着这台 kernel 的人",
+          "minimum": 0,
+          "title": "读到第几句",
+          "type": "integer"
         }
       },
       {
@@ -2223,6 +2275,11 @@
             "description": "In[n] 的 n：IPython 在这一生里数的，开始执行时记下；一眼没有",
             "title": "格子号"
           },
+          "owed": {
+            "description": "等它的人在它跑完以前先走了，跑完的那一页还没有画过",
+            "title": "欠着一页",
+            "type": "boolean"
+          },
           "source": {
             "marks": [
               {
@@ -2253,18 +2310,6 @@
           "ticket": {
             "title": "票号",
             "type": "string"
-          },
-          "unread": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "等它的人在它跑完以前先走了，跑完的那一页还没有画过：走的时候已经读到几句环境的话；不欠时为空",
-            "title": "欠着一页"
           }
         },
         "required": [
@@ -2277,7 +2322,7 @@
           "expectation",
           "started",
           "finished",
-          "unread",
+          "owed",
           "moved"
         ],
         "type": "object"
@@ -2373,7 +2418,7 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "$ref": "#/$defs/Word"
                 },
                 "type": "array"
               },
@@ -2849,6 +2894,33 @@
         ],
         "name": "WatchStatus",
         "type": "string"
+      },
+      "Word": {
+        "description": "一句环境的话，寄来的信也是。没读过的是号大于 kernel 对象上 ``heard`` 的那些（:ref:`有话到了：第三个先回来的条件`）。",
+        "name": "Word",
+        "properties": {
+          "number": {
+            "description": "这个 kernel 对象数的，重启不归零；中间可以跳号",
+            "title": "第几句",
+            "type": "integer"
+          },
+          "text": {
+            "format": "multiline",
+            "title": "话",
+            "type": "string"
+          },
+          "wakes": {
+            "description": "没读过时，叫醒正等着这台 kernel 的人；说话的一方没说就是叫",
+            "title": "叫醒",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "text",
+          "wakes"
+        ],
+        "type": "object"
       }
     }
   },

@@ -234,7 +234,8 @@ class _Recorder:
             # 两位读者各给一份：读那一页的 Agent 从环境的话知道这一格没记全，看守的人从日志拿到回溯。
             logs.event(_log, "history.unrecorded", number=None if key is None else key[1], error=error)
             which = "一格" if key is None else f"In[{key[1]}]"
-            sideband.notify(f"这一生的历史没记全 {which} 的输出：{type(error).__name__}: {error}。之后的格子照常记。")
+            # 不叫醒正等着的人：那一格的输出已经在他手上或照常会到，历史缺一块不改变他等的事。
+            sideband.notify(f"这一生的历史没记全 {which} 的输出：{type(error).__name__}: {error}。之后的格子照常记。", wakes=False)
 
     def _expect(self, line: _Line) -> None:
         ticket = f"{line.key[0]}/{line.key[1]}"

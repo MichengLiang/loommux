@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 from hypermorph import StateUpdate
 from puppets import puppet_kernel, refused, state
+from states import said
 
 from loommux.contract.events import CellFinished, CellOutput, CellRunning, Notice, WatchFinished, WatchOutput, WatchStarted
 from loommux.contract.segments import Display
@@ -51,7 +52,7 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
             "expectation": None,
             "started": None,
             "finished": None,
-            "unread": None,
+            "owed": False,
             "moved": None,
         }
         assert "没有正在执行的格子" in await refused(handle.interrupt)
@@ -61,8 +62,8 @@ async def test_a_new_cell_clears_the_slot_and_late_words_of_the_old_one_are_drop
     async with puppet_kernel() as puppet:
         handle = puppet.handle
         await handle.submit("a")
-        await puppet.hears(Notice("这一格跑了 1.2 秒"), CellFinished("cell-1", "ok", None))
-        assert (await state(handle))["notices"] == ["这一格跑了 1.2 秒"]
+        await puppet.hears(Notice("这一格跑了 1.2 秒", wakes=False), CellFinished("cell-1", "ok", None))
+        assert said((await state(handle))["notices"]) == ["这一格跑了 1.2 秒"]
         await handle.submit("b")
         await puppet.hears(CellOutput("cell-1", "late\n"))
         now = await state(handle)
@@ -160,7 +161,7 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
             "expectation": None,
             "started": None,
             "finished": None,
-            "unread": None,
+            "owed": False,
             "moved": None,
         }
         assert "正在看 look-1，等它看完再看" in await refused(handle.look, "x")

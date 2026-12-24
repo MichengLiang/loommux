@@ -167,6 +167,14 @@ def test_a_notice_carries_the_conventional_fields_and_ignores_what_breaks_the_co
         assert translator.iopub(message("display_data", None, data=said, metadata=fields)) == [Notice("epoch 3", budget=kept)]
 
 
+@pytest.mark.parametrize(("wakes", "heard"), [(False, False), (True, True), (0, True), ("no", True), (None, True)])
+def test_a_notice_calls_unless_it_plainly_says_it_does_not(translator: Translator, wakes: object, heard: bool) -> None:
+    # 写坏了的当没说，也就是叫：话埋了没有人知道，多叫一次当场看得见（:ref:`有话到了：第三个先回来的条件`）。
+    said = {sideband.NOTICE_MIME: "epoch 3"}
+    fields = {sideband.NOTICE_MIME: {"wakes": wakes}}
+    assert translator.iopub(message("display_data", None, data=said, metadata=fields)) == [Notice("epoch 3", wakes=heard)]
+
+
 def test_a_watch_registered_outside_any_cell_has_no_ticket(translator: Translator) -> None:
     # 开机文件里登记的，父消息对不上任何格子。
     registered = side("startup", {"event": "registered", "name": "pulse", "msg_id": "w2", "full_output": False})

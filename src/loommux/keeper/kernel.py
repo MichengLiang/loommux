@@ -57,7 +57,19 @@ from loommux.contract.names import input_coordinate
 from loommux.contract.refusals import LetterTooLongError, OperatedSinceError, refusal
 from loommux.contract.sideband import Expectation
 from loommux.keeper.notices import Ledger
-from loommux.keeper.state import Cell, Entry, HistoryCell, KernelDescription, KernelStatus, Line, Output, Watch, WatchName, wall_clock
+from loommux.keeper.state import (
+    Cell,
+    Entry,
+    HistoryCell,
+    KernelDescription,
+    KernelStatus,
+    Line,
+    Output,
+    Watch,
+    WatchName,
+    Word,
+    wall_clock,
+)
 from loommux.platforms.keeper import native
 
 _UNFINISHED = ("queued", "running")
@@ -147,7 +159,7 @@ class Kernel(LiveObject):
         UpdateMode("mapping"),
     ] = state_field(default_factory=dict)
     notices: Annotated[
-        list[Annotated[str, Multiline()]],
+        list[Word],
         Title("环境的话"),
         Description(
             "开机文件装进 kernel 的环境对使用者说的话，归最近一格：它跑着时说的，加上交它时从信箱送来的。"
@@ -156,14 +168,19 @@ class Kernel(LiveObject):
         UpdateMode("collection"),
     ] = state_field(default_factory=list)
     mailbox: Annotated[
-        list[Annotated[str, Multiline()]],
+        list[Word],
         Title("信箱"),
         Description(
-            "没有格子在跑时环境说的话，等着交给下一格：不在上一格的那一页上，交下一格时整批送进它的环境的话，信箱清空。"
-            "上界与环境的话同一条，送过去的算进那一格"
+            "没有格子在跑时环境说的话，不归上一格；交下一格时整批成为它的环境的话，信箱清空。上界与环境的话同一条，送过去的算进那一格"
         ),
         UpdateMode("collection"),
     ] = state_field(default_factory=list)
+    heard: Annotated[
+        int,
+        Title("读到第几句"),
+        Description("环境的话与信箱里，号不大于它的都已经画在哪一页上；只升不降。号比它大、又叫醒的，叫醒正等着这台 kernel 的人"),
+        Ge(0),
+    ] = 0
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
 
     def __init__(
@@ -181,6 +198,8 @@ class Kernel(LiveObject):
         self._cells = 0
         # 看过几眼；一眼的票号另起一个序列，与格子的分得开。
         self._looks = 0
+        # 听到过几句环境的话；每一句的号按它编，重启不归零。事务回滚不退回它，最多跳过一个号。
+        self._words = 0
         # 环境的话的账，上界按格计。格子跑着时说的记进这一格的账；信箱里的另记一本，交下一格时它就是那一格的账：
         # 送过去的信算进那一格（loommux#021）。
         self._ledger = Ledger()
@@ -189,7 +208,7 @@ class Kernel(LiveObject):
         self._interrupted: str | None = None
         # 这一生里被后来的格子覆盖了的各格，与它们各自的环境的话；最近一格还在槽位上，不在这里。历史库里只有输入与输出，
         # 票号、状态、时刻这几样从这里取（:ref:`每一格的状态与时刻：覆盖之前留下`）。格子号随这一生重数，重启时清空。
-        self._covered: list[tuple[Cell, list[str]]] = []
+        self._covered: list[tuple[Cell, list[Word]]] = []
         # 这一生的历史库：监督在这一生就绪时交来，重启时放下；没有它就是还没有一生就绪。路径由监督在事务外建的目录定，
         # 所以不在打开对象时给。
         self._history: Path | None = None
@@ -204,8 +223,8 @@ class Kernel(LiveObject):
     ) -> str:
         """交一格。
 
-        这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的信整批送进这一格的环境的话，信箱清空。
-        上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话。
+        这一格成为最近一格，输出清空，kernel 进入执行中；它结束时回到空闲。信箱里的话整批成为这一格的环境的话，信箱清空。
+        上一格跑完的那一页还没有人看过时，这一格的环境的话先说一句是哪一格，再接上它那里没人读到的话；看过了的，只接上没人读到的、叫醒人的话。
         结束的监视退场，只留两种，它们归这一格：没有格子在跑时结束的，与结局（``ok``、``error``）还没送到的。
 
         第一行可以是格子头（``%%loommux``）：这里读它的 ``--full-output``，原文连同格子头交给 kernel，在那里化掉；
@@ -227,7 +246,7 @@ class Kernel(LiveObject):
         expectation = _expectation(Estimates.of(done_within, longest_quiet, said))
         self._cells += 1
         ticket = f"cell-{self._cells}"
-        self._bring_unread()
+        self._carry_unheard()
         if self.cell is not None:
             # 输入在历史库里，这里不再留一份。
             covered: Cell = {**self.cell, "source": ""}
@@ -242,7 +261,7 @@ class Kernel(LiveObject):
             expectation=expectation,
             started=None,
             finished=None,
-            unread=None,
+            owed=False,
             moved=None,
         )
         self.output = []
@@ -297,7 +316,7 @@ class Kernel(LiveObject):
             expectation=None,
             started=None,
             finished=None,
-            unread=None,
+            owed=False,
             moved=None,
         )
         self.glance_output = []
@@ -372,7 +391,7 @@ class Kernel(LiveObject):
             for number, source in self._rows(first, last, output=False)
         ]
 
-    def _told(self) -> dict[int, tuple[Cell, list[str]]]:
+    def _told(self) -> dict[int, tuple[Cell, list[Word]]]:
         """这一生里开始执行过的、经守护者交的各格与它们的环境的话，按格子号：覆盖之前留下的，加上还在槽位上的那一格。"""
 
         told = [*self._covered, *([] if self.cell is None else [(self.cell, self.notices)])]
@@ -392,36 +411,49 @@ class Kernel(LiveObject):
             rows = accessor.get_range(session, first, None if last is None else last + 1, raw=True, output=output)
             return sorted(((number, row) for _, number, row in rows), key=lambda row: row[0])
 
-    @modifies("cell", "watches")
-    def delivered(self, names: Annotated[list[str], Title("监视的名字")], cell: Annotated[str | None, Title("票号")] = None) -> None:
-        """醒来那一页画了这几个监视的结局，与跑完了的这一格：它们的信不再送，这一格不再欠着一页。
+    @modifies("cell", "watches", "heard")
+    def delivered(
+        self,
+        names: Annotated[list[str], Title("监视的名字")],
+        cell: Annotated[str | None, Title("票号")] = None,
+        heard: Annotated[int, Ge(0), Title("读到第几句")] = 0,
+    ) -> None:
+        """醒来那一页画了这几个监视的结局、跑完了的这一格与到第几句为止的话：信不再送，这一格不再欠着一页，话不再画、不再叫醒人。
 
-        等待的一方（``cell``、``wait``）画完一页时说。只记监视的这一个事实，不记谁读、有几个人读；读的人看了一页，不是对
+        等待的一方（``cell``、``wait``）画完一页时说。只记画过没有，不记谁读、有几个人读；读的人看了一页，不是对
         kernel 做了什么，所以不算最后操作。还在跑的与没有的名字不理。
 
         :param names: 那一页画了结局的监视。
         :param cell: 那一页画了的、跑完了的那一格的票号；已经不是最近一格时不理。
+        :param heard: 那一页画到第几句环境的话（最大的那个号）；比已经记着的小时不理。
         """
 
         for name in names:
             if (watch := self.watches.get(name)) is not None and watch["status"] != "running":
                 watch["delivered"] = True
         if cell is not None and (drawn := self._current(cell)) is not None:
-            drawn["unread"] = None
+            drawn["owed"] = False
+        self._read_to(heard)
 
-    @modifies("cell")
-    def left(self, ticket: Annotated[str, Title("票号")], heard: Annotated[int, Ge(0), Title("读到几句环境的话")]) -> None:
+    @modifies("cell", "heard")
+    def left(self, ticket: Annotated[str, Title("票号")], heard: Annotated[int, Ge(0), Title("读到第几句")]) -> None:
         """等这一格的人在它跑完以前先走了：它欠着一页。
 
-        等待的一方（``cell``、``wait``）说：闹钟先响，那一页画的是它还在跑；或者等的人被取消了。之后哪一页画了它跑完的样子，就不欠了
+        等待的一方（``cell``、``wait``）说：那一页画的是它还在跑；或者等的人被取消了。之后哪一页画了它跑完的样子，就不欠了
         （``delivered``）。一直没有，下一格的环境的话先提这一格。同样不算最后操作。
 
         :param ticket: 那一格的票号；已经不是最近一格时不理。
-        :param heard: 走的时候已经读到它的几句环境的话：没读到的才再说一遍。
+        :param heard: 走的时候读到第几句环境的话，同 ``delivered``；一页都没拿到的是 0。
         """
 
         if (cell := self._current(ticket)) is not None:
-            cell["unread"] = heard
+            cell["owed"] = True
+        self._read_to(heard)
+
+    def _read_to(self, heard: int) -> None:
+        # 只升不降：几位读者一先一后地报，晚到的小号不把读过的变回没读过（:ref:`有话到了：第三个先回来的条件`）。不超过说过的最后一句：
+        # 还没说出口的话，谁也没读过。
+        self.heard = max(self.heard, min(heard, self._words))
 
     @modifies("touched")
     def interrupt(self) -> None:
@@ -472,14 +504,14 @@ class Kernel(LiveObject):
     ) -> None:
         """寄一封信。
 
-        信落在用这台 kernel 的人的下一页末尾：有一格正在跑，就在那一格的那一页上；没有，等他交下一格。不叫醒谁，也不算操作过这台
-        kernel。进程退出了、正在重启的也收得到，新的一生的第一格读到它。
+        信落在用这台 kernel 的人的下一页末尾。他正在 ``cell`` 或 ``wait`` 里等着这一台，信一到就先回来；闲着，等他的下一页；说完话停下的，
+        叫不醒他。不算操作过这台 kernel。进程退出了、正在重启的也收得到，新的一生的第一格读到它。
 
         署名取自寄信的那条连接，不用写：一台 kernel 寄来的，写着它的号与此刻的描述，``✉ 来自 kernel 8（改 store.py）：……``；别处寄来的，
         写连接的署名（命令行的 ``--caller``）。
 
         :param text: 信的正文，可以有几行。
-        :raises LetterTooLongError: 连同你已经寄来、还没被读到的，超过 8,192 token，一页装不下：长的写成文件，信里写路径。
+        :raises LetterTooLongError: 连同归在同一格里、你已经寄来的，超过 8,192 token，一页装不下：长的写成文件，信里写路径。
         """
 
         about = self._describe(sender)
@@ -488,7 +520,7 @@ class Kernel(LiveObject):
         # 环境的话越线时换成一条报告，说话的是工具，它自己听不到也无妨；信的另一头有人，越线要当场告诉他，不能换成报告以后石沉大海。
         if (room := (self._ledger if self._cell_running() else self._between).room(letter)) < 0:
             raise LetterTooLongError(
-                f"信没有寄出：连同你已经寄给 {self._id} 号、还没被读到的，超出一页 {-room:,} token。长的写成文件，信里写路径"
+                f"信没有寄出：连同归在同一格里、你已经寄给 {self._id} 号的，超出一页 {-room:,} token。长的写成文件，信里写路径"
             )
         self._hear(letter)
         logs.event(_log, "letter.posted", kernel=self._id, sender=sender)
@@ -732,37 +764,43 @@ class Kernel(LiveObject):
     def _hear(self, notice: Notice) -> None:
         """留下环境的一句话，照它的说话者在这一格的上界（:class:`loommux.keeper.notices.Ledger`）。
 
-        格子跑着时说的归这一格；没有格子在跑时（上一格结束以后、重启之后还没交格子）说的放进信箱，交下一格时送进那一格。
-        信不接在上一格的板上：那一格已经过去，回头读它那一页的人看到的是它跑着时的样子，交下一格时不会再见一次。"""
+        格子跑着时说的归这一格；没有格子在跑时（上一格结束以后、重启之后还没交格子）说的放进信箱，交下一格时归那一格。
+        不归上一格：那一格已经过去，翻历史的人看到的是它跑着时的样子（:ref:`环境的话：信封、上界与来源`）。"""
 
+        self._words += 1
         if self._cell_running():
             ledger = self._ledger
-            cell = self.cell
-            # _cell_running 说了有一格在跑。
-            assert cell is not None
-            self.notices, read = ledger.hear(self.notices, notice, cell["unread"] or 0)
-            if cell["unread"] is not None:
-                cell["unread"] = read
+            self.notices = ledger.hear(self.notices, notice, self._words)
         else:
             ledger = self._between
-            self.mailbox, _ = ledger.hear(self.mailbox, notice)
+            self.mailbox = ledger.hear(self.mailbox, notice, self._words)
         # 只记越线的那一刻：体征每一格都说话，按次数记会刷满日志；内容不记。
         if (crossing := ledger.crossing) is not None:
             speaker, tokens, budget = crossing
             logs.event(_log, "notice.over_budget", kernel=self._id, speaker=speaker, over=tokens - budget)
 
-    def _bring_unread(self) -> None:
-        """最近一格欠着一页就要过去了：在信箱最前面说一声是哪一格，接上它那里没有人读到的话（:ref:`没看过就过去了的一格`）。
+    def _carry_unheard(self) -> None:
+        """最近一格就要过去了：它那里没有人读到的话，接到信箱最前面。
+
+        欠着一页的，先说一声是哪一格，再把没读到的全接上（:ref:`没看过就过去了的一格`）。不欠的，只接叫醒人的：平常的话随它过去
+        （:ref:`有话到了：第三个先回来的条件`）。"""
+
+        cell = self.cell
+        if cell is None:
+            return
+        missed = [word for word in self.notices if word["number"] > self.heard and (cell["owed"] or word["wakes"])]
+        opening = self._opening(cell, missed) if cell["owed"] else []
+        self._between.bring(self._ledger, missed)
+        self.mailbox = [*opening, *missed, *self.mailbox]
+
+    def _opening(self, cell: Cell, missed: list[Word]) -> list[Word]:
+        """欠着一页的那一格就要过去了，替它说的那一句。
 
         中断它的人已经不要它了，随上一生丢了的也没有输出可看：这两种没有漏掉的话就不提。"""
 
-        cell = self.cell
-        if cell is None or cell["unread"] is None:
-            return
-        missed = self.notices[cell["unread"] :]
         interrupted = cell["ticket"] == self._interrupted
         if not missed and (interrupted or cell["status"] == "lost"):
-            return
+            return []
         where = input_coordinate(cell["ticket"], cell["number"])
         match cell["status"]:
             case "lost":
@@ -774,7 +812,9 @@ class Kernel(LiveObject):
                 said = f"↩ {where} {how}，你还没看过：输出在 Out[{cell['number']}]"
         if missed:
             said += "。它那一页上还有这些话："
-        self.mailbox = self._between.precede(self._ledger, said, missed, self.mailbox)
+        self._words += 1
+        # 读的人自己先走的，不用为这一句把他从下一格叫回来。
+        return [Word(number=self._words, text=said, wakes=False)]
 
     def _ready(self, launch: int, pid: int, history: Path, versions: tuple[str, str], cwd: str | None) -> None:
         """进程启动或重启完成，这一生的历史库在 ``history``，Python 与 IPython 版本是 ``versions``，此刻在 ``cwd``（读不到时为 None）。
@@ -795,7 +835,7 @@ class Kernel(LiveObject):
         # 重启时已经醒来；读得慢、跳过了那一版的，读到空槽位，那一页照样说它丢了。监视按名字留着：点名等的人读得到它丢了，
         # 过了新一生的第一格才退场。
         # 环境的话随最近一格清空；信箱留着（loommux#021）：里面的信还没送到谁眼前，交给新一生的第一格。
-        self._bring_unread()
+        self._carry_unheard()
         self.cell = None
         self.output = []
         self.notices = []

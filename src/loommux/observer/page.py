@@ -19,7 +19,7 @@ from typing import Any, Literal
 from loommux.contract import delivery, logs, segments
 from loommux.contract.names import input_coordinate, output_coordinate, output_label
 from loommux.contract.segments import Picture, Segment
-from loommux.observer.conditions import State, alive, moment, overdue, undelivered
+from loommux.observer.conditions import State, alive, moment, overdue, undelivered, unheard
 
 _log = logging.getLogger(__name__)
 
@@ -27,8 +27,8 @@ _log = logging.getLogger(__name__)
 type Item = str | Picture
 
 # 醒来的原因。前三个照 Hypermorph 的 WaitReason；到点的那一个它叫 timeout，这里叫 overdue：说的是被等的那件事过了 done_within
-# 还没做完、照常在做，不是它被停掉了（:ref:`预估写成对工作的断言`）。
-type Reason = Literal["reached", "ended", "quiet", "overdue"]
+# 还没做完、照常在做，不是它被停掉了（:ref:`预估写成对工作的断言`）。called 是有话到了，那里没有（:ref:`有话到了：第三个先回来的条件`）。
+type Reason = Literal["reached", "ended", "quiet", "overdue", "called"]
 
 # 服务每隔这么多格巡检一次：学体征的平安报，按格数而不按钟表，20 也是它的默认间隔（:ref:`约定与安灯：活过了等待的监视`）。
 PATROL_EVERY = 20
@@ -58,9 +58,9 @@ class Wakeup:
     """一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
     在 IPython 里显示为醒来的那一页：这一格一段，第一行是它的全部元信息（``Out[3] · 1.2 s``，出错时接着错误，还在跑时接着
-    “还在跑”、闹钟先响时是哪一个与下一步），下面是它的输出，原样（看得见的字 8,192 token 以内整段，超了换成一段提示语）；最后是环境的话的信封。正常的
-    不写：成功不写状态，kernel 空闲不写。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的那一页画的是最近一眼
-    （``slot="glance"``）；环境的话属于格子，不在这一页上。
+    “还在跑”、先回来时是哪个闹钟响了或有话到了，与下一步），下面是它的输出，原样（看得见的字 8,192 token 以内整段，超了换成一段提示语）；最后是环境的话的信封，
+    里面是还没在哪一页上画过的。正常的不写：成功不写状态，kernel 空闲不写。交付有上界，产出没有：``output`` 总是原文。``look`` 交回的那一页画的是最近一眼
+    （``slot="glance"``），没有环境的话。
 
     ``cell`` 交回的那一页认得自己等的票（``ticket``）。醒来时槽位已经被后来的格子占了，它画的是从这一生的历史里取回的
     那一格（``entry``），与它还在槽位上时画得一样，连同它自己的环境的话，第一行末尾多说一句之后交进来的是哪一格；取不回时
@@ -113,10 +113,29 @@ class Wakeup:
 
     @property
     def notices(self) -> list[str]:
-        """环境在这一页画的那一格说的话：最近一格的，或从历史里取回的那一格自己的。"""
+        """这一页画出的环境的话，照先后：还没在哪一页上画过的；从历史里取回的那一格，是它自己的。看一眼的那一页上没有。"""
+        return [word["text"] for word in self._words]
+
+    @property
+    def heard(self) -> int:
+        """这一页画到第几句环境的话（最大的那个号）；没有画话、或守护者已经记着读到这里时为 0。
+
+        等待的一方画完一页把它报给守护者，话就算读过。守护者只记一个数，比它小的都算读过：所以一页总把没读过的全画出来
+        （:ref:`有话到了：第三个先回来的条件`）。取回的那一格画它自己的，也够：在它之前没人读过的，早已带到它那里。"""
+
+        last = max((word["number"] for word in self._words), default=0)
+        return last if last > self.state.get("heard", 0) else 0
+
+    @property
+    def _words(self) -> list[Mapping[str, Any]]:
+        if self.slot != "cell":
+            return []
         if self.overtaken_by is not None:
-            return [] if self.entry is None else list(self.entry["notices"] or ())
-        return list(self.state.get("notices") or ())
+            own = [] if self.entry is None else list(self.entry["notices"] or ())
+            # 后来那一格名下的话留给它的那一页；可叫醒他的那一句就在里面时，不画出来，他不知道为什么回来。
+            later = unheard(self.state) if self.reason == "called" else []
+            return [*own, *(word for word in later if word not in own)]
+        return unheard(self.state)
 
     @property
     def endings(self) -> list[str]:
@@ -132,8 +151,8 @@ class Wakeup:
         return named + ([] if own is None else self._letter_names(own))
 
     @property
-    def turned(self) -> tuple[str, int | None] | None:
-        """这一页画的最近一格的票号，与这一页之后它该记着的 ``unread``：还在跑时是读到了几句环境的话，跑完了为 None。
+    def turned(self) -> tuple[str, Literal["left", "read"]] | None:
+        """这一页画的最近一格的票号，与这一页之后守护者该知道的：它还在跑，人先走了（``left``，它欠着一页）；画了它跑完的样子（``read``，不欠了）。
 
         守护者已经这样记着时、或这一页没有画最近一格时为 None：没有要说的。画什么只在这里算，说的一方不另算一遍。
         """
@@ -141,8 +160,10 @@ class Wakeup:
         if (own := self._own()) is None:
             return None
         cell = self.state["cell"]
-        unread = len(self.notices) if cell["status"] in ("queued", "running") else None
-        return None if cell.get("unread", unread) == unread else (own, unread)
+        running = cell["status"] in ("queued", "running")
+        if cell.get("owed", running) == running:
+            return None
+        return own, "left" if running else "read"
 
     @property
     def overtaken_by(self) -> str | None:
@@ -230,7 +251,7 @@ class Wakeup:
         ]
 
     def _own(self) -> str | None:
-        """信封里的话、信与巡检归哪一格：画最近一格的那一页上是它的票号；一眼、取回的那一格、只画监视的那一页上为 None。"""
+        """信封里的 📬 与巡检归哪一格：画最近一格的那一页上是它的票号；一眼、取回的那一格、只画监视的那一页上为 None。"""
 
         if self.slot != "cell" or self.overtaken_by is not None or self._watches_only:
             return None
@@ -240,14 +261,14 @@ class Wakeup:
     def _envelope(self, pictures: bool) -> list[Item]:
         """信封里的几样：环境的话，与本子的话（:ref:`约定与安灯：活过了等待的监视`）。
 
-        环境的话跟着画的那一格；信与巡检属于最近一格，只在画它的那一页上；⏰ 是此刻的事实，``wait`` 点名监视的那一页上同样亮，
-        后来那一格的那一页上也会亮，所以取回的那一页上不画。"""
+        没读过的话哪一页都画，只画监视的也画：只有这样，醒来的人才看得到叫醒他的那一句（:ref:`有话到了：第三个先回来的条件`）。📬 与巡检属于
+        最近一格，只在画它的那一页上；⏰ 是此刻的事实，``wait`` 点名监视的那一页上同样亮，后来那一格的那一页上也会亮，所以取回的那一页上不画。"""
 
         if self.overtaken_by is not None:
             return [*self.notices]
         own = self._own()
         if own is None:
-            return self._lamps(None)
+            return [*self.notices, *self._lamps(None)]
         return [*self.notices, *self._letters(own, pictures), *self._lamps(own), *self._patrol()]
 
     def _letters(self, own: str, pictures: bool) -> list[Item]:
@@ -381,9 +402,12 @@ class Wakeup:
 
     def _watch(self, name: str, pictures: bool) -> _Part:
         if name in self._drawn():
-            return self._section(
-                f"watch {name}", self.state["watches"][name], partial(delivery.omitted_watch, name=name), pictures, waited=True
-            )
+            watch = self.state["watches"][name]
+            part = self._section(f"watch {name}", watch, partial(delivery.omitted_watch, name=name), pictures, waited=True)
+            # 读的人的注意被那句话带走了：告诉他读完回到哪里（:ref:`醒来那一页：一行元信息，下面原样`）。
+            if self.reason == "called" and self._watches_only and watch["status"] == "running":
+                part.head.append("接着等用 wait")
+            return part
         watch = self.state["watches"].get(name)
         if watch is None and self.ticket is None:
             return _Part([f"watch {name}", "没有这个监视：还没有登记，或已经退场"])
@@ -405,10 +429,12 @@ class Wakeup:
         return max((end - started).total_seconds(), 0.0)
 
     def _alarm(self) -> list[str]:
-        """闹钟先响时是哪一个，写在还没着落的那一段上（:ref:`醒来那一页：一行元信息，下面原样`）；等到了、对象结束了时没有这一项。
+        """先回来时为什么，写在还没着落的那一段上（:ref:`醒来那一页：一行元信息，下面原样`）：哪个闹钟响了，或有话到了；等到了、对象结束了时没有这一项。
 
         秒数是这一次等待的那个闹钟，读的人下一步要调的就是它；“还在跑”与耗时都说不出这一次为什么回来。"""
 
+        if self.reason == "called":
+            return ["有话到了"]
         # 写了的才是预估，超过它是“过了预计”；没写的是默认的 10 秒，不是谁的判断（:ref:`预估写成对工作的断言`）。
         if self.reason == "overdue" and self.done_within is not None:
             return [f"过了预计的 {self.done_within:g} s" if "done_within" in self.written else f"等满 {self.done_within:g} s"]
@@ -498,11 +524,12 @@ def redrawn(state: State, at: datetime) -> tuple[list[str | Picture], bool]:
     """``state`` 的最近一格等到它结束时读到的那一页：按块的那一页，与它的输出有没有换成提示语。还在跑的照此刻的样子画。
 
     人翻历史时看的是它（:ref:`每一格的状态与时刻：覆盖之前留下`）：把那一格的输入摆成一次醒来，交给同一个 :class:`Wakeup` 画。
-    监视各自怎样了是那一刻的事，不属于这一格，不画。
+    监视各自怎样了是那一刻的事，不属于这一格，不画。归这一格的话都画，Agent 先前那几页上读过的也在；还在信箱里的不归它，不画。
     """
 
     omitted: list[str] = []
-    page = Wakeup("reached", {**state, "watches": {}}, at=at, omitting=lambda where, _ticket, _tokens: omitted.append(where))
+    own = {**state, "watches": {}, "notices": state.get("notices") or [], "mailbox": [], "heard": 0}
+    page = Wakeup("reached", own, at=at, omitting=lambda where, _ticket, _tokens: omitted.append(where))
     return page.blocks(), bool(omitted)
 
 

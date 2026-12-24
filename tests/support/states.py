@@ -1,5 +1,6 @@
 """手写的一台 kernel 的状态：唤醒的条件与醒来那一页都是状态的纯函数，测它们不必有 kernel。"""
 
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -29,7 +30,22 @@ def kernel_state(
         },
         "output": ["a\nb\n"],
         "watches": watches or {},
+        "notices": [],
+        "mailbox": [],
+        "heard": 0,
     }
+
+
+def words(*texts: str, first: int = 1, wakes: bool = True) -> list[dict[str, Any]]:
+    """几句环境的话，号从 ``first`` 起（``loommux.keeper.state.Word``）。"""
+
+    return [{"number": number, "text": text, "wakes": wakes} for number, text in enumerate(texts, first)]
+
+
+def said(words: Iterable[Mapping[str, Any]]) -> list[str]:
+    """状态里的几句话，只看写了什么。"""
+
+    return [word["text"] for word in words]
 
 
 def watch(status: str = "running", *, ticket: str | None = "cell-1", output: str = "", full_output: bool = False) -> dict[str, Any]:

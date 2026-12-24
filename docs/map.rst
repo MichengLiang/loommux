@@ -71,7 +71,7 @@
    :F: 读者交给 kernel 对象的事件：kernel 对象只处理这些事件，不接触 Jupyter 协议。
    :A: CellRunning, CellOutput, CellFinished, CellMoved, WatchStarted, WatchOutput, WatchMoved, WatchFinished, WatchReminded, WatchCancelling, Notice, WorkingDirectory
    :R: → segments.py
-   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_translator.py, test_board.py, test_commands.py, keeper/test_history.py, test_letters.py, test_lives.py, keeper/test_logs.py, keeper/test_notices.py, test_recycling.py, test_slots.py, test_watch_slots.py, test_delivered.py, test_recalled.py, seams/test_waiting.py, puppets.py
+   :R: ← translator.py, history.py, kernel.py, notices.py, reader.py, supervision.py, test_translator.py, test_board.py, test_commands.py, keeper/test_history.py, test_letters.py, test_lives.py, keeper/test_logs.py, keeper/test_notices.py, test_recycling.py, test_slots.py, test_watch_slots.py, test_called.py, test_delivered.py, test_recalled.py, seams/test_waiting.py, puppets.py
    :S: ``-``
 
 ``refusals.py`` [T]
@@ -208,7 +208,7 @@
 
 ``in_kernel/sideband.py`` [S]
    :F: kernel 里说话：监视对守护者说的控制话，以及环境的话。
-   :A: FRAMES, send, notify, speaker, here, load_ipython_extension
+   :A: FRAMES, send, notify, Say, speaker, here, load_ipython_extension
    :R: → delivery.py, contract/sideband.py
    :R: ← history.py, heredoc.py, watches.py
    :S: ``-``
@@ -367,9 +367,9 @@
 
 ``state.py`` [M]
    :F: kernel 对象状态里的词与形状：看板、筛选、在场簿读它们，不必认得 Kernel 对象。
-   :A: wall_clock, Cell, Watch, HistoryCell, Line, Entry
+   :A: wall_clock, Word, Cell, Watch, HistoryCell, Line, Entry
    :R: → segments.py, contract/sideband.py
-   :R: ← board.py, daemon_object.py, kernel.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
+   :R: ← board.py, daemon_object.py, kernel.py, notices.py, presence.py, readings.py, recycling.py, selection.py, supervision.py, test_board.py, test_recycling.py
    :S: ``-``
 
 ``process.py`` [L]
@@ -452,7 +452,7 @@
 ``notices.py`` [S]
    :F: 环境的话的账：一个说话者在一格里说了多少，越过上界时它的话换成一条报告。
    :A: Ledger
-   :R: → delivery.py, events.py
+   :R: → delivery.py, events.py, state.py
    :R: ← kernel.py
    :S: ``-``
 
@@ -476,19 +476,19 @@
    :F: 观察者自己的等：观察一个对象，给自己定唤醒条件与两个闹钟，醒来时看到发生了什么。
    :A: refused_at_door
    :R: → estimates.py, contract/header.py, contract/logs.py, refusals.py, segments.py, relay.py, conditions.py, page.py
-   :R: ← app.py, tools.py, test_cli.py, test_mcp.py, test_routes.py, test_lamps.py, observer/test_waiting.py, test_delivered.py, test_recalled.py, seams/test_waiting.py
+   :R: ← app.py, tools.py, test_cli.py, test_mcp.py, test_routes.py, test_lamps.py, observer/test_waiting.py, test_called.py, test_delivered.py, test_recalled.py, seams/test_waiting.py
    :S: ``-``
 
 ``page.py`` [L]
    :F: 醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
    :A: PATROL_EVERY, Wakeup, redrawn, format_duration
    :R: → delivery.py, contract/logs.py, segments.py, names.py, conditions.py
-   :R: ← app.py, tools.py, waiting.py, test_lamps.py, test_page.py, test_pictures.py, observer/test_waiting.py
+   :R: ← app.py, tools.py, waiting.py, test_lamps.py, test_page.py, test_pictures.py, observer/test_waiting.py, test_called.py
    :S: ``-``
 
 ``conditions.py`` [M]
    :F: 唤醒条件与静默看的那几部分：kernel 对象状态上的纯函数。
-   :A: as_text, main_shell_part, main_shell_settled, moment, alive, overdue, undelivered, left_waiting, Continuing, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, registered_by, glance_finished, watch_finished, cell_part, watch_part, glance_part
+   :A: as_text, main_shell_part, main_shell_settled, moment, alive, overdue, undelivered, unheard, calling, left_waiting, Continuing, watches_settled, watch_parts, is_idle, cell_finished, cell_settled, registered_by, glance_finished, watch_finished, cell_part, watch_part, glance_part
    :R: → segments.py
    :R: ← tools.py, page.py, waiting.py, test_watches.py, test_conditions.py, seams/test_waiting.py
    :S: ``-``
@@ -923,7 +923,7 @@
 ``in_kernel/test_notices.py`` [S]
    :F: 环境的话从哪里来（:ref:`环境的话：信封、上界与来源`）：起真实的守护者与 kernel。
    :A: ``-``
-   :R: → cells.py, keepers.py, loommux/
+   :R: → becoming.py, cells.py, keepers.py, loommux/
    :R: ← ``-``
    :S: ``-``
 
@@ -1039,7 +1039,7 @@
 ``keeper/test_history.py`` [M]
    :F: kernel 对象的只读命令 ``history`` 与 ``contents``：翻这一生的历史（:ref:`历史`）。
    :A: ``-``
-   :R: → becoming.py, cells.py, histories.py, keepers.py, puppets.py, loommux/, events.py
+   :R: → becoming.py, cells.py, histories.py, keepers.py, puppets.py, states.py, loommux/, events.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1060,7 +1060,7 @@
 ``test_letters.py`` [M]
    :F: 寄给一台 kernel 的信，与没人读过就过去的一格：下一格那一页替它们说。
    :A: ``-``
-   :R: → puppets.py, delivery.py, events.py, refusals.py, kernel.py
+   :R: → puppets.py, states.py, delivery.py, events.py, refusals.py, kernel.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1081,7 +1081,7 @@
 ``keeper/test_notices.py`` [S]
    :F: 环境的话在 kernel 对象上怎样收：没有格子在跑时进信箱，每个说话的人在一格里有上界（:ref:`环境的话的上界`）。
    :A: ``-``
-   :R: → puppets.py, delivery.py, events.py
+   :R: → puppets.py, states.py, delivery.py, events.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1123,7 +1123,7 @@
 ``test_slots.py`` [S]
    :F: 格子与一眼的槽位：一次只放一格，新的覆盖旧的；产出原样留着，每来一截只追加一截（:ref:`kernel 对象只放此刻`）。
    :A: ``-``
-   :R: → puppets.py, events.py, segments.py
+   :R: → puppets.py, states.py, events.py, segments.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1195,7 +1195,7 @@
 ``test_pictures.py`` [S]
    :F: 醒来那一页上的图：终端那一页写占位符，按块的那一页里图自成一块，一格整段去留时图跟着走。
    :A: ``-``
-   :R: → segments.py, page.py
+   :R: → states.py, segments.py, page.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1340,6 +1340,13 @@
    :R: ← ``-``
    :S: ``-``
 
+``test_called.py`` [S]
+   :F: 有话到了就先回来：等着的那台 kernel 上来了没读过的、叫人的话，等待就醒。
+   :A: ``-``
+   :R: → becoming.py, puppets.py, states.py, events.py, waiting.py, page.py
+   :R: ← ``-``
+   :S: ``-``
+
 ``test_delivered.py`` [T]
    :F: 那一页画出了什么，kernel 对象记得：送到的信不再送，没人读过的一格记着欠一页。
    :A: ``-``
@@ -1367,7 +1374,7 @@
    :F: 等一个活对象变成某个样子：kernel、看板、在场簿都是活对象，等法只有一种（:ref:`共用的夹具`）。
    :A: ``-``
    :R: → ``-``
-   :R: ← test_attendance.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, test_outputs.py, test_reply.py, test_verbatim.py, test_watches.py, test_board.py, test_code.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_presence.py, test_process.py, test_readings.py, test_recycling.py, observer/test_waiting.py, test_lifeline.py, test_process_tree_life.py, test_delivered.py, test_recalled.py, seams/test_waiting.py, keepers.py
+   :R: ← test_attendance.py, test_history_page.py, test_mcp.py, test_routes.py, test_heredoc.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_life_history.py, in_kernel/test_logs.py, test_look.py, in_kernel/test_notices.py, test_outputs.py, test_reply.py, test_verbatim.py, test_watches.py, test_board.py, test_code.py, test_environment.py, test_groups.py, keeper/test_history.py, test_hosting.py, test_isolation.py, keeper/test_logs.py, test_presence.py, test_process.py, test_readings.py, test_recycling.py, observer/test_waiting.py, test_lifeline.py, test_process_tree_life.py, test_called.py, test_delivered.py, test_recalled.py, seams/test_waiting.py, keepers.py
    :S: ``-``
 
 ``keepers.py`` [S]
@@ -1395,7 +1402,7 @@
    :F: 没有进程的 kernel 对象，由测试推着走：在本地 Runtime 里打开，没有监督。
    :A: ``-``
    :R: → events.py, kernel.py
-   :R: ← test_history_page.py, test_board.py, test_commands.py, keeper/test_history.py, test_letters.py, test_lives.py, keeper/test_logs.py, keeper/test_notices.py, test_recycling.py, test_slots.py, test_watch_slots.py, test_delivered.py, test_recalled.py, seams/test_waiting.py
+   :R: ← test_history_page.py, test_board.py, test_commands.py, keeper/test_history.py, test_letters.py, test_lives.py, keeper/test_logs.py, keeper/test_notices.py, test_recycling.py, test_slots.py, test_watch_slots.py, test_called.py, test_delivered.py, test_recalled.py, seams/test_waiting.py
    :S: ``-``
 
 ``gates.py`` [T]
@@ -1410,6 +1417,13 @@
    :A: ``-``
    :R: → ``-``
    :R: ← test_cli.py, contract/test_logs.py, in_kernel/test_history.py, test_story.py, test_wheel.py, test_code.py, test_dependencies.py, test_homes.py, test_organization.py, test_platforms.py, test_vendor.py
+   :S: ``-``
+
+``states.py`` [T]
+   :F: 手写的一台 kernel 的状态：唤醒的条件与醒来那一页都是状态的纯函数，测它们不必有 kernel。
+   :A: ``-``
+   :R: → ``-``
+   :R: ← keeper/test_history.py, test_letters.py, keeper/test_notices.py, test_slots.py, test_conditions.py, test_lamps.py, test_page.py, test_pictures.py, test_called.py
    :S: ``-``
 
 ``procfs.py`` [T]
@@ -1431,13 +1445,6 @@
    :A: ``-``
    :R: → ``-``
    :R: ← test_history_page.py, test_reply.py, keeper/test_history.py, test_recalled.py
-   :S: ``-``
-
-``states.py`` [T]
-   :F: 手写的一台 kernel 的状态：唤醒的条件与醒来那一页都是状态的纯函数，测它们不必有 kernel。
-   :A: ``-``
-   :R: → ``-``
-   :R: ← test_conditions.py, test_lamps.py, test_page.py
    :S: ``-``
 
 ``doors.py`` [T]

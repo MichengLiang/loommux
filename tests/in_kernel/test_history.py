@@ -89,6 +89,10 @@ async def test_pictures_from_pil_and_matplotlib_go_into_the_history_and_later_ce
         assert all(isinstance(part["data"]["image/png"], str) for part in pictures), pictures
 
 
+def _unrecorded(word: dict[str, Any]) -> bool:
+    return "没记全" in word["text"] and "disk said no" in word["text"]
+
+
 async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_kept(
     idle_kernel: KernelFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -108,9 +112,11 @@ async def test_a_cell_the_recorder_cannot_write_is_reported_and_the_next_one_is_
 
         def reported(state: Any) -> bool:
             # 记录线程在那一格之后写库：它结束以后才说的那句在信箱里，交下一格时送到。
-            return any("没记全" in str(notice) and "disk said no" in str(notice) for notice in [*state["notices"], *state["mailbox"]])
+            return any(_unrecorded(word) for word in [*state["notices"], *state["mailbox"]])
 
-        await becomes(build, reported)
+        now = await becomes(build, reported)
+        # 不改变谁正在等的事：不叫醒人。
+        assert [word["wakes"] for word in [*now["notices"], *now["mailbox"]] if _unrecorded(word)] == [False]
         await ran(build, 'print("kept_cell")')
         assert await _stored(path, "kept_cell", until="kept_cell") == ["kept_cell\n"]
     unrecorded = records(caplog, "history.unrecorded")

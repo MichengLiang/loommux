@@ -8,7 +8,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from states import ROWS, T0, kernel_state, watch
+from states import ROWS, T0, kernel_state, watch, words
 
 from loommux.contract import delivery
 from loommux.observer.page import Wakeup, redrawn
@@ -146,7 +146,7 @@ def test_a_wakeup_puts_every_notice_in_an_envelope_after_the_output() -> None:
     # 还在跑的一格只给尾巴；环境的话不跟着它截，装在信封里放在最后。
     state = kernel_state() | {
         "output": ["".join(f"line {number}\n" for number in range(20))],
-        "notices": ["⚠ 体征｜可用内存跌破 2G", "两行的\n一句话"],
+        "notices": words("⚠ 体征｜可用内存跌破 2G", "两行的\n一句话"),
     }
     shown = repr(Wakeup("quiet", state)).splitlines()
     assert shown[1:] == [
@@ -157,6 +157,44 @@ def test_a_wakeup_puts_every_notice_in_an_envelope_after_the_output() -> None:
         "一句话",
         "</notice>",
     ]
+
+
+def test_a_page_draws_only_what_no_page_has_drawn_and_reports_how_far_it_read() -> None:
+    state = kernel_state(cell_status="ok") | {"notices": words("读过的", "没读过的"), "mailbox": words("信箱里的", first=3), "heard": 1}
+    woke = Wakeup("reached", state)
+    assert woke.notices == ["没读过的", "信箱里的"] and woke.heard == 3
+    assert repr(woke).splitlines()[-4:] == ["<notice>", "没读过的", "信箱里的", "</notice>"]
+    # 都读过了：没有信封，也没有要报的。
+    read = Wakeup("reached", state | {"heard": 3})
+    assert "<notice>" not in repr(read) and read.notices == [] and read.heard == 0
+
+
+def test_a_page_of_watches_alone_shows_the_words_that_called_and_where_to_go_back_to() -> None:
+    # 原来只画监视的那一页不画环境的话：信压在信箱里，醒来的人不知道有（loommux#067）。
+    state = kernel_state(status="idle", cell_status="ok", watches={"编译": watch(output="compiling\n"), "lint": watch("ok")})
+    woke = Wakeup("called", state | {"mailbox": words("✉ 来自 kernel 8：接口又改了")}, watches=("编译", "lint"), done_within=300)
+    assert repr(woke).splitlines() == [
+        "watch 编译 · 还在跑 · 有话到了 · 接着等用 wait:",
+        "compiling",
+        "watch lint",
+        "<notice>",
+        "✉ 来自 kernel 8：接口又改了",
+        "</notice>",
+    ]
+    assert woke.heard == 1
+
+
+def test_every_section_not_yet_settled_says_that_words_came() -> None:
+    assert repr(Wakeup("called", kernel_state())).splitlines()[0] == "cell-1 · 还在跑 · 有话到了 · 接着等用 wait:"
+    queued = kernel_state(cell_status="queued")
+    assert repr(Wakeup("called", queued)) == "cell-1 · 排队，还没开始执行 · 有话到了 · 接着等用 wait"
+    assert repr(Wakeup("called", {"status": "starting", "cell": None, "watches": {}})) == "kernel 还在启动 · 有话到了"
+
+
+def test_a_page_drawn_again_shows_all_the_words_of_its_cell_and_not_the_mailbox() -> None:
+    # 人翻历史时看的是归这一格的全部，Agent 在先前那几页上读过的也在；信箱里的归下一格。
+    state = timed("ok") | {"output": [], "notices": words("读过的", "没读过的"), "mailbox": words("下一格的", first=3), "heard": 1}
+    assert redrawn(state, T0) == (["Out[3]\n<notice>\n读过的\n没读过的\n</notice>"], False)
 
 
 def test_a_finished_cell_within_the_limit_is_delivered_whole() -> None:
@@ -245,9 +283,10 @@ def test_a_look_page_shows_the_look_and_its_output_without_the_notices() -> None
     state = kernel_state() | {
         "glance": {"ticket": "look-1", "number": None, "source": "x", "status": "ok", "error": None, "full_output": False},
         "glance_output": ["'epoch 3/10'\n"],
-        "notices": ["⚠ 体征｜可用内存跌破 2G"],
+        "notices": words("⚠ 体征｜可用内存跌破 2G"),
     }
     woke = Wakeup("reached", state, slot="glance")
+    assert woke.notices == [] and woke.heard == 0
     assert woke.output == "'epoch 3/10'\n"
     assert repr(woke).splitlines() == ["看一眼:", "'epoch 3/10'"]
 
@@ -272,13 +311,16 @@ def recalled(output: list[Any] | None, **cell: Any) -> dict[str, Any]:
 
 
 def test_a_page_overtaken_by_a_later_cell_draws_its_own_cell_from_the_history() -> None:
-    state = kernel_state(ticket="cell-8") | {"notices": ["属于 cell-8 的话"]}
+    state = kernel_state(ticket="cell-8") | {"notices": words("属于 cell-8 的话", first=9)}
     woke = Wakeup("reached", state, ticket="cell-7", entry=recalled(["mine\n"]))
     assert woke.output == "mine\n"
     # 状态里的环境的话属于后来那一格，不画。
     assert repr(woke).splitlines() == ["Out[3] · 2.0 s · 之后 cell-8 已交进来:", "mine"]
     state["cell"]["number"] = 4
     assert repr(woke).splitlines()[0] == "Out[3] · 2.0 s · 之后 In [4] 已交进来:"
+    # 因为有话先回来的不同：叫醒他的那一句就在那里，画出来他才知道为什么。
+    called = Wakeup("called", state, ticket="cell-7", entry=recalled([], notices=words("自己的")))
+    assert called.notices == ["自己的", "属于 cell-8 的话"]
 
 
 def test_a_recalled_cell_is_delivered_as_its_submitter_said() -> None:
@@ -293,7 +335,7 @@ def test_a_recalled_cell_is_delivered_as_its_submitter_said() -> None:
 def test_a_recalled_cell_says_how_it_went_and_what_it_was_told() -> None:
     # 回溯随输出一起换成了提示语：第一行不写，读的人就看不出它失败了。
     state = kernel_state(ticket="cell-8")
-    entry = recalled([ROWS], status="error", error="ZeroDivisionError: division by zero", notices=["内存紧"])
+    entry = recalled([ROWS], status="error", error="ZeroDivisionError: division by zero", notices=words("内存紧"))
     page = repr(Wakeup("reached", state, ticket="cell-7", entry=entry)).splitlines()
     assert page[0] == "Out[3] · 2.0 s · ZeroDivisionError: division by zero · 之后 cell-8 已交进来:"
     assert page[-3:] == ["<notice>", "内存紧", "</notice>"]

@@ -93,6 +93,7 @@ export class Kernel {
         watches: {},
         notices: [],
         mailbox: [],
+        heard: 0,
         status: 'idle',
         ...state,
       },
@@ -131,7 +132,7 @@ export class Kernel {
       expectation: null,
       started: now(),
       finished: null,
-      unread: null,
+      owed: false,
       moved: null,
     }
     this.#written.set(number, { cell, output: null })

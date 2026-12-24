@@ -12,7 +12,8 @@ class _Stopwatch:
     def after(self, result=None):
         took = _time.perf_counter() - self.began
         if took >= 1:
-            _notify(f"这一格跑了 {took:.1f} 秒")
+            # 晚几分钟读到也一样：不叫醒正等着的人。
+            _notify(f"这一格跑了 {took:.1f} 秒", wakes=False)
 
 
 _stopwatch = _Stopwatch()

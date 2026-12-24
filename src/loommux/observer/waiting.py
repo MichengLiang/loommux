@@ -29,6 +29,7 @@ from loommux.observer import relay
 from loommux.observer.conditions import (
     Continuing,
     State,
+    calling,
     cell_part,
     cell_settled,
     glance_finished,
@@ -38,10 +39,13 @@ from loommux.observer.conditions import (
     watch_parts,
     watches_settled,
 )
-from loommux.observer.page import Wakeup, redrawn
+from loommux.observer.page import Reason, Wakeup, redrawn
 
 # 画历史里的一页时，至多等记录线程这么久：它与守护者各自收到收尾消息，平常只差几毫秒。
 _WRITTEN_SECONDS = 2.0
+
+# 有话到了以后，再给等的那件事这么久：这一秒里做完的，连结果带话在同一页（:ref:`有话到了：第三个先回来的条件`）。
+_SETTLE_SECONDS = 1.0
 
 _log = logging.getLogger(__name__)
 
@@ -93,8 +97,8 @@ async def wait(
     结束这次等待只结束观察，格子与监视照常跑。
 
     给了 ``until`` 时，``handle`` 可以是任何 Hypermorph 对象，等的是它成立：醒来的原因是 ``reached``（成立了）、
-    ``ended``（对象结束了，kernel 被回收也是）、``quiet``（安静过了 ``longest_quiet``）或 ``overdue``（过了 ``done_within``
-    还没成立）。不给 ``until`` 的等醒来也是这四种。
+    ``ended``（对象结束了，kernel 被回收也是）、``quiet``（安静过了 ``longest_quiet``）、``overdue``（过了 ``done_within``
+    还没成立）或 ``called``（这台 kernel 上有话到了，话在那一页末尾；等的事照跑）。不给 ``until`` 的等醒来也是这五种。
 
     :param handle: 等哪个 kernel：``Kernels.get``、``Kernels.create`` 交回的句柄。
     :param until: 唤醒条件，读对象此刻的状态；第一帧先查一次，已经成立的立即返回。现成的有 ``loommux.is_idle``、
@@ -131,7 +135,13 @@ async def _wait(
     expected: Estimates,
     on: Callable[[State], object] | None = None,
     since: datetime,
+    hears_calls: bool = True,
 ) -> Wakeup:
+    """等到 ``until`` 成立、两个闹钟之一响、对象结束，或者有话到了。
+
+    ``hears_calls`` 为假时不因有话先回来：看一眼就是（:ref:`有话到了：第三个先回来的条件`）。
+    """
+
     named = tuple(watches)
     if until is not None and named:
         raise ValueError("until 与 watches 都说了醒的条件：只在一处说")
@@ -147,22 +157,14 @@ async def _wait(
         if on is None:
             on = continuing.part
     # 在一格或一个监视里等时，等的这件事动了，也替它往外说一层（:ref:`动静往外说一层`）。
-    woke = await relay.relayed(
-        # Hypermorph 的 wait 仍叫 timeout、silence，到点的原因也叫 timeout：那是它的接口，名字在这一层换，进去的在这里，
-        # 出来的在下面交成 Wakeup 时（:ref:`预估写成对工作的断言`）。
-        lambda moved: hypermorph.wait(
-            handle,
-            until,
-            timeout=expected.done_within,
-            silence=expected.longest_quiet if expected.hears_quiet else None,
-            on=relay.telling(on, moved),
-        ),
+    reason, state = await relay.relayed(
+        lambda moved: _settled_or_called(handle, until, expected=expected, on=relay.telling(on, moved), hears_calls=hears_calls),
         relay.voice(),
     )
     picked = () if continuing is None else continuing.watches
     return Wakeup(
-        "overdue" if woke.reason == "timeout" else woke.reason,
-        woke.snapshot.to_dict(),
+        reason,
+        state,
         watches=named or picked,
         picked=bool(picked),
         done_within=expected.done_within,
@@ -171,6 +173,43 @@ async def _wait(
         since=since,
         at=datetime.now(UTC),
     )
+
+
+async def _settled_or_called(
+    handle: ObjectHandle[Any], until: Callable[[State], bool], *, expected: Estimates, on: Callable[[State], object], hears_calls: bool
+) -> tuple[Reason, dict[str, Any]]:
+    """等一次，交回为什么醒与最后看到的状态。
+
+    有话到了也放进交给 Hypermorph 的条件里，哪一个成立由这里分清：它不是等到了（:ref:`有话到了：第三个先回来的条件`）。
+    """
+
+    called = False
+
+    def settled_or_called(state: State) -> bool:
+        nonlocal called
+        # 等的事成了，就说等到了；话照样画在那一页上。
+        settled = until(state)
+        called = hears_calls and not settled and calling(state)
+        return settled or called
+
+    deadline = anyio.current_time() + expected.done_within
+    # Hypermorph 的 wait 仍叫 timeout、silence，到点的原因也叫 timeout：那是它的接口，名字在这一层换，进去的在这里，
+    # 出来的在末尾（:ref:`预估写成对工作的断言`）。
+    woke = await hypermorph.wait(
+        handle,
+        settled_or_called,
+        timeout=expected.done_within,
+        silence=expected.longest_quiet if expected.hears_quiet else None,
+        on=on,
+    )
+    if called:
+        # 再给这件事一秒；交它的人预计的时间已经用完的，不给。
+        left = min(_SETTLE_SECONDS, deadline - anyio.current_time())
+        settling = await hypermorph.wait(handle, until, timeout=left, on=on) if left > 0 else None
+        if settling is None or settling.reason == "timeout":
+            return "called", (settling or woke).snapshot.to_dict()
+        woke = settling
+    return "overdue" if woke.reason == "timeout" else woke.reason, woke.snapshot.to_dict()
 
 
 async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:
@@ -182,23 +221,27 @@ async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:
     已经结束，不再说。
 
     画的最近一格同样说一声（:attr:`Wakeup.turned`）：它还在跑，这一页就回来了，它欠着一页；画了它跑完的样子，就不欠了
-    （:ref:`没看过就过去了的一格`）。"""
+    （:ref:`没看过就过去了的一格`）。
 
-    drawn = woke.endings
+    画了几句话也说一声（:attr:`Wakeup.heard`）：它们不再画，也不再叫醒人（:ref:`有话到了：第三个先回来的条件`）。一次等到底、没有话的格子占
+    绝大多数，什么都不用说。"""
+
+    drawn, heard = woke.endings, woke.heard
     if woke.reason == "ended":
         return woke
     # 对象恰好在这之间被回收：没有信可送了。
     with suppress(CommandUnavailableError, ObjectNotFoundError):
         match woke.turned:
-            case (ticket, None):
-                await handle.delivered(drawn, cell=ticket)
-                return woke
-            case (ticket, heard):
+            case (ticket, "left"):
                 await handle.left(ticket, heard)
+                heard = 0
+            case (ticket, "read"):
+                await handle.delivered(drawn, cell=ticket, heard=heard)
+                return woke
             case None:
                 pass
-        if drawn:
-            await handle.delivered(drawn)
+        if drawn or heard:
+            await handle.delivered(drawn, heard=heard)
     return woke
 
 
@@ -369,7 +412,8 @@ async def _cell(
             await handle.left(ticket, 0)
         raise
     woke = replace(woke, ticket=ticket, watches=waited(woke.state))
-    if woke.reason == "reached" and woke.overtaken_by is not None:
+    # 先回来的也取回：它登记的监视还在跑、槽位已经是后来的格子的，这一格早就结束了。
+    if woke.reason != "ended" and woke.overtaken_by is not None:
         woke = replace(woke, entry=await _recall(handle, ticket, deadline))
     # 送到是交回这一页：取回可能要轮询到时限，报在它之后，读的人在这期间走了，这一页没交出去，信就不算送到。
     return await _delivered(handle, woke)
@@ -498,7 +542,8 @@ async def _look(
     request.said(expected, full_output=(full_output or said.full_output) or None)
     since = datetime.now(UTC)
     ticket = request.ticket(await handle.look(source, full_output=full_output))
-    woke = await _wait(handle, glance_finished(ticket), watches=(), expected=expected, on=glance_part, since=since)
+    # 有话到了不叫醒看一眼的人：毫秒的事，晾不着谁；看的常是别人的 kernel，读走的会是写给别人的信。
+    woke = await _wait(handle, glance_finished(ticket), watches=(), expected=expected, on=glance_part, since=since, hears_calls=False)
     return replace(woke, slot="glance", ticket=ticket)
 
 
