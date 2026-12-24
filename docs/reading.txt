@@ -493,15 +493,16 @@ kernel 的命名空间里有 ``watches``：
    from loommux import notify, speaker
 
    notify("⚠ 可用内存跌破 2G")
-   say = speaker("训练进度", budget=50_000, wakes=False)
-   say("epoch 3/10 …")
-   say("loss 变成 NaN 了", wakes=True)
+   say = speaker("训练进度", budget=50_000)
+   say("epoch 3/10 …", wakes=False)
+   say("loss 变成 NaN 了")
 
 说的话装在他下一页末尾的 ``<notice>`` 信封里，不混进格子的输出，画过一次就不再画。他正在 ``cell`` 或 ``wait`` 里等着这台 kernel 时，话一到他就先回来，
 等的事照跑，读完接着等。写每一句之前问一声：他正等着别的事，这一句值不值得现在就放下？晚几分钟读到结果也一样的，写 ``wakes=False``，它就等他的下一页。
 
 一个说话者在一格里默认至多说 8,192
-token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它在这一格说的话换成一份报告，像 traceback 一样列出说话与登记的地方。
+token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它在这一格说的话换成一份报告，像 traceback 一样列出说话与登记的地方。叫醒人的与不叫的各算各的：
+进度报多了，不会把 ``loss 变成 NaN 了`` 那一句也换掉。
 环境的代码也可以不导入 loommux，照 workbench 的 notice 约定发一条展示消息（MIME 类型 ``application/vnd.workbench.notice``），
 体征就是这样发的。约定的家在 workbench 的 ``.aktant/notifications/docs/design.md``（一行的样子与符号表也在那里）；工作区里的
 工具经那里的 ``notifications.say`` 说，报上自己的名字，loommux 按名字给它记上界；不叫醒人的同样写 ``wakes=False``。
@@ -795,7 +796,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    :returns: 醒来那一页（``Wakeup``）：显示它就是那一页，``reason`` 是醒来的原因，``output`` 是这一页画的那一格的字；其余反射它。
    :raises ValueError: ``done_within`` 或 ``longest_quiet`` 不是正数；或 ``until`` 与 ``watches`` 都给了。
 
-.. py:class:: loommux.observer.page.Wakeup(reason: Reason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, watches: tuple[str, ...] = (), picked: bool = False, done_within: float | None = None, longest_quiet: float | None = None, written: frozenset[str] = frozenset(), since: datetime | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
+.. py:class:: loommux.observer.page.Wakeup(reason: Reason, state: State, slot: Literal['cell', 'glance'] = 'cell', ticket: str | None = None, entry: Mapping[str, Any] | None = None, calls: tuple[Mapping[str, Any], ...] = (), watches: tuple[str, ...] = (), picked: bool = False, done_within: float | None = None, longest_quiet: float | None = None, written: frozenset[str] = frozenset(), since: datetime | None = None, at: datetime | None = None, omitting: Omitting = _log_omitted)
 
    一次等待醒来时的样子：为什么醒、醒来时看到的状态。
 
@@ -828,7 +829,7 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
    .. py:property:: notices
       :type: list[str]
 
-      这一页画出的环境的话，照先后：还没在哪一页上画过的；从历史里取回的那一格，是它自己的。看一眼的那一页上没有。
+      这一页画出的环境的话，照先后：叫醒他的那几句，与还没在哪一页上画过的；从历史里取回的那一格，先画它自己的。看一眼的那一页上没有。
 
    .. py:property:: overtaken_by
       :type: str | None
@@ -1308,11 +1309,11 @@ kernel 的命名空间里有 ``Kernels``，连回托管这个 kernel 的守护�
 
    :param wakes: 叫不叫醒正等着这台 kernel 的人。
 
-.. py:function:: loommux.in_kernel.sideband.speaker(name: str, *, budget: int = delivery.LIMIT, wakes: bool = True) -> Say
+.. py:function:: loommux.in_kernel.sideband.speaker(name: str, *, budget: int = delivery.LIMIT) -> Say
 
    登记一个说话者，交回它说话的函数。在 kernel 里调用。
 
-   ``budget`` 是它在一格里至多说多少 token（看得见的字，``o200k_base``）；越过时，它在这一格说的话换成一份报告，
+   ``budget`` 是它在一格里至多说多少 token（看得见的字，``o200k_base``），叫醒人的话与不叫的各算各的；越过时，它在这一格说的那一种话换成一份报告，
    指出它是谁、在哪里登记、在哪里说的。每一句都带上名字、上界与登记的地方。
 
-   ``wakes`` 是它的话叫不叫醒正等着这台 kernel 的人，同 :func:`notify`；轻重不一的，说那一句时另写：``say("内存告急", wakes=True)``。
+   叫不叫醒正等着这台 kernel 的人，每一句自己说，同 :func:`notify`：``say("epoch 3/10 …", wakes=False)``、``say("loss 变成 NaN 了")``。

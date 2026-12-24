@@ -22,8 +22,9 @@ from pydantic import Field
 import loommux
 from loommux.contract import header, logs
 from loommux.contract.names import DAEMON_ID, kernel_id_problem, within
+from loommux.door.leaving import unless_gone
 from loommux.door.lookup import NoKernelError, find_kernel
-from loommux.door.mcp.sessions import Sessions
+from loommux.door.mcp.sessions import Sessions, caller_gone
 from loommux.keeper.kernel import Kernel
 from loommux.observer import waiting
 from loommux.observer.conditions import main_shell_settled
@@ -272,7 +273,7 @@ async def _page(
     kind: Literal["cell", "look", "wait"],
     wait: Callable[[ObjectHandle[Any]], Awaitable[Wakeup]],
 ) -> list[ContentBlock]:
-    """交给那一台、等它醒来，交回按块的那一页（:ref:`取：各扇门各取所需`）；拒绝交回门交回的那句原因。
+    """交给那一台、等它醒来，交回按块的那一页（:ref:`取：各扇门各取所需`）；拒绝交回门交回的那句原因。调它的人断开，这次等待随之取消。
 
     字是文字块，图是图片块，bundle 里的 base64 原样、MIME 类型照抄，不缩不压。没有图时只有一个文字块，与路由交回的那一页逐字
     相同。注解写内容块的列表，FastMCP 就不另生成一份 ``structuredContent``：图的 base64 不交两遍。
@@ -287,9 +288,12 @@ async def _page(
             waiting.refused_at_door(kind, unreached.kernel, unreached.reason, "mcp")
             raise
         try:
-            woke = await wait(handle)
+            woke = await unless_gone(caller_gone, lambda: wait(handle))
         except (CommandUnavailableError, ValueError) as refused:
             raise ToolError(str(refused)) from None
+    if woke is None:
+        # 调它的人已经断开了，这份回答没人收。
+        return []
     return [
         TextContent(type="text", text=block) if isinstance(block, str) else ImageContent(type="image", data=block.data, mimeType=block.mime)
         for block in woke.blocks()

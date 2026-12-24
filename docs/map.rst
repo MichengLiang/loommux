@@ -156,8 +156,15 @@
 ``app.py`` [M]
    :F: 门：一个地址上的对象协议、检查器、loommux 的页面，三条交回醒来那一页的路由，一条交回历史里那一页的，与一条按住的路由。
    :A: BROWSER, CellRequest, LookRequest, WaitRequest, create_app
-   :R: → contract/logs.py, estimates.py, attendance.py, lookup.py, waiting.py, page.py, door.py
+   :R: → contract/logs.py, estimates.py, attendance.py, leaving.py, lookup.py, waiting.py, page.py, door.py
    :R: ← serving.py, test_routes.py
+   :S: ``-``
+
+``leaving.py`` [T]
+   :F: 读的人走了，替他等的那次等待随之取消：HTTP 的路由与 MCP 的工具用的是同一处。
+   :A: ``-``
+   :R: → page.py
+   :R: ← app.py, tools.py
    :S: ``-``
 
 ``lookup.py`` [T]
@@ -193,7 +200,7 @@
 ``tools.py`` [L]
    :F: MCP 的工具表：只投管自己 kernel 的几样；``cell``、``look``、``wait`` 调观察者的同一组函数，交回同一页。
    :A: KERNEL_META, server
-   :R: → loommux/, contract/header.py, contract/logs.py, names.py, lookup.py, sessions.py, kernel.py, waiting.py, conditions.py, page.py
+   :R: → loommux/, contract/header.py, contract/logs.py, names.py, leaving.py, lookup.py, sessions.py, kernel.py, waiting.py, conditions.py, page.py
    :R: ← door.py, test_mcp.py
    :S: ``-``
 
@@ -450,7 +457,7 @@
    :S: ``-``
 
 ``notices.py`` [S]
-   :F: 环境的话的账：一个说话者在一格里说了多少，越过上界时它的话换成一条报告。
+   :F: 环境的话的账：一个说话者在一格里说了多少，越过上界时它的话换成一条报告；叫醒人的与不叫的各记一本。
    :A: Ledger
    :R: → delivery.py, events.py, state.py
    :R: ← kernel.py
@@ -483,7 +490,7 @@
    :F: 醒来那一页：一次等待交回的 ``Wakeup``，以及它在 IPython 与门上显示成的那一页。
    :A: PATROL_EVERY, Wakeup, redrawn, format_duration
    :R: → delivery.py, contract/logs.py, segments.py, names.py, conditions.py
-   :R: ← app.py, tools.py, waiting.py, test_lamps.py, test_page.py, test_pictures.py, observer/test_waiting.py, test_called.py
+   :R: ← app.py, leaving.py, tools.py, waiting.py, test_lamps.py, test_page.py, test_pictures.py, observer/test_waiting.py, test_called.py
    :S: ``-``
 
 ``conditions.py`` [M]
@@ -834,10 +841,10 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_mcp.py`` [M]
+``test_mcp.py`` [L]
    :F: MCP 门（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认`）：会话记得默认，流开着就替会话按住默认的那一台。
    :A: ``-``
-   :R: → doors.py, becoming.py, keepers.py, loommux/, names.py, tools.py, sessions.py, kernel.py, presence.py, waiting.py
+   :R: → doors.py, becoming.py, gates.py, keepers.py, loommux/, names.py, tools.py, sessions.py, kernel.py, presence.py, waiting.py
    :R: ← ``-``
    :S: ``-``
 
@@ -1340,7 +1347,7 @@
    :R: ← ``-``
    :S: ``-``
 
-``test_called.py`` [S]
+``test_called.py`` [M]
    :F: 有话到了就先回来：等着的那台 kernel 上来了没读过的、叫人的话，等待就醒。
    :A: ``-``
    :R: → becoming.py, puppets.py, states.py, events.py, waiting.py, page.py
@@ -1409,7 +1416,7 @@
    :F: 闸门：kernel 里的一格等测试打开的一扇门，“什么时候放它走”由测试决定，不靠它睡多久。
    :A: ``-``
    :R: → ``-``
-   :R: ← test_cli.py, test_history_page.py, test_routes.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_look.py, test_outputs.py, test_reply.py, test_watches.py, test_relay.py
+   :R: ← test_cli.py, test_history_page.py, test_mcp.py, test_routes.py, in_kernel/test_history.py, test_interrupt.py, test_kernels.py, test_look.py, test_outputs.py, test_reply.py, test_watches.py, test_relay.py
    :S: ``-``
 
 ``project.py`` [T]

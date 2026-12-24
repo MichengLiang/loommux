@@ -82,6 +82,8 @@ class Wakeup:
     slot: Literal["cell", "glance"] = "cell"
     ticket: str | None = None
     entry: Mapping[str, Any] | None = None
+    # 被话叫醒的那一刻没读过的话（:ref:`有话到了：第三个先回来的条件`）；state 是更晚的样子，那时别人可能已经把它们读过了。
+    calls: tuple[Mapping[str, Any], ...] = ()
     watches: tuple[str, ...] = ()
     # watches 是不点名的 wait 替读的人挑的（:ref:`接着等：不点名的 wait`）：这一页再写一行还在跑、这一次没等的，被排除的不是悄悄丢掉的。
     picked: bool = False
@@ -113,7 +115,7 @@ class Wakeup:
 
     @property
     def notices(self) -> list[str]:
-        """这一页画出的环境的话，照先后：还没在哪一页上画过的；从历史里取回的那一格，是它自己的。看一眼的那一页上没有。"""
+        """这一页画出的环境的话，照先后：叫醒他的那几句，与还没在哪一页上画过的；从历史里取回的那一格，先画它自己的。看一眼的那一页上没有。"""
         return [word["text"] for word in self._words]
 
     @property
@@ -130,12 +132,16 @@ class Wakeup:
     def _words(self) -> list[Mapping[str, Any]]:
         if self.slot != "cell":
             return []
+        own: Sequence[Mapping[str, Any]] = ()
+        later = unheard(self.state)
         if self.overtaken_by is not None:
-            own = [] if self.entry is None else list(self.entry["notices"] or ())
-            # 后来那一格名下的话留给它的那一页；可叫醒他的那一句就在里面时，不画出来，他不知道为什么回来。
-            later = unheard(self.state) if self.reason == "called" else []
-            return [*own, *(word for word in later if word not in own)]
-        return unheard(self.state)
+            own = () if self.entry is None else self.entry["notices"] or ()
+            # 后来那一格名下的话留给它的那一页；叫醒他的那几句就在里面时，从那几句往后都画：读过只记一个数，不能跳着画。
+            later = later if self.calls else []
+        # 叫醒他的那几句，只有别人读过了的要从那一刻补上；别的还在状态里，照此刻的样子画：越过上界的已经换成了报告，不连原话一起再画。
+        read = [word for word in self.calls if word["number"] <= self.state["heard"]]
+        # 同一句只画一次，照状态里的先后，不照号排：“↩ …还有这些话：”的号比它领着的那几句大。
+        return list({word["number"]: word for word in (*own, *read, *later)}.values())
 
     @property
     def endings(self) -> list[str]:

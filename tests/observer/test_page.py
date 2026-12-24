@@ -169,6 +169,19 @@ def test_a_page_draws_only_what_no_page_has_drawn_and_reports_how_far_it_read() 
     assert "<notice>" not in repr(read) and read.notices == [] and read.heard == 0
 
 
+def test_a_page_draws_the_words_that_called_as_they_were_at_that_moment_then_what_came_after() -> None:
+    # 他看见的那两句，别人在他回来以前读过了；之后又到一句。读过的照样画给他，一句不重。
+    calls = words("↩ In [2] 跑完了", first=5) + words("叫醒他的", first=3)
+    state = kernel_state() | {"notices": [*calls, *words("后来的", first=6)]}
+    for heard, reported in ((0, 6), (5, 6), (6, 0)):
+        woke = Wakeup("called", state | {"heard": heard}, calls=calls)
+        # 照状态里的先后，不照号：前一句说的是后一句从哪里来。
+        assert woke.notices == ["↩ In [2] 跑完了", "叫醒他的", *(["后来的"] if heard < 6 else [])] and woke.heard == reported
+    # 没有人读过，那一秒里说话的人说超了：换成了报告，不连原话一起画。
+    replaced = Wakeup("called", kernel_state() | {"notices": words("⚠ 越过上界", first=7)}, calls=calls)
+    assert replaced.notices == ["⚠ 越过上界"] and replaced.heard == 7
+
+
 def test_a_page_of_watches_alone_shows_the_words_that_called_and_where_to_go_back_to() -> None:
     # 原来只画监视的那一页不画环境的话：信压在信箱里，醒来的人不知道有（loommux#067）。
     state = kernel_state(status="idle", cell_status="ok", watches={"编译": watch(output="compiling\n"), "lint": watch("ok")})
@@ -318,9 +331,12 @@ def test_a_page_overtaken_by_a_later_cell_draws_its_own_cell_from_the_history() 
     assert repr(woke).splitlines() == ["Out[3] · 2.0 s · 之后 cell-8 已交进来:", "mine"]
     state["cell"]["number"] = 4
     assert repr(woke).splitlines()[0] == "Out[3] · 2.0 s · 之后 In [4] 已交进来:"
-    # 因为有话先回来的不同：叫醒他的那一句就在那里，画出来他才知道为什么。
-    called = Wakeup("called", state, ticket="cell-7", entry=recalled([], notices=words("自己的")))
-    assert called.notices == ["自己的", "属于 cell-8 的话"]
+    # 因为有话先回来的不同：叫醒他的那一句就在那里，画出来他才知道为什么；那一秒里等的事做完了，也一样。
+    for reason in ("called", "reached"):
+        called = Wakeup(
+            reason, state, ticket="cell-7", entry=recalled([], notices=words("自己的")), calls=words("属于 cell-8 的话", first=9)
+        )
+        assert called.notices == ["自己的", "属于 cell-8 的话"] and called.heard == 9
 
 
 def test_a_recalled_cell_is_delivered_as_its_submitter_said() -> None:

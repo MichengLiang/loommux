@@ -24,6 +24,8 @@ from loommux.door.attendance import attending, until_gone
 from loommux.keeper.hosts import host_at
 
 SESSION_HEADER = "mcp-session-id"
+# 这一条请求完了没有（anyio.Event），由 ObserveSessions 放在它的 scope 上：工具在会话自己的任务里跑，断开取消不到它，凭这个认出是哪一条断了。
+_OVER = "loommux.request_over"
 _log = logging.getLogger(__name__)
 
 
@@ -111,6 +113,19 @@ class Sessions:
                     logs.event(_log, "mcp.session.forgotten", session=key, idle=round(now - session.quiet_since))
 
 
+async def caller_gone() -> None:
+    """等到调这次工具的人断开。工具还没交回答复，它那一条请求就完了，只能是连接断了；不是经 HTTP 来的，没有连接可断，一直等着。
+
+    客户端自己不等了，却既不断开、也不发取消通知的，这里看不出来（:ref:`MCP 那扇门：管自己的 kernel，会话记得默认::边界`）。
+    """
+
+    try:
+        over: anyio.Event | None = get_http_request().scope.get(_OVER)
+    except RuntimeError:
+        over = None
+    await (anyio.sleep_forever() if over is None else over.wait())
+
+
 async def _hold(runtime: Runtime, target: str, host: int | None, scope: anyio.CancelScope) -> None:
     """替一个会话按住默认的那一台，直到被取消（流合上、换了默认、守护者收尾）或那一台结束。"""
 
@@ -126,8 +141,8 @@ async def _hold(runtime: Runtime, target: str, host: int | None, scope: anyio.Ca
 class ObserveSessions:
     """ASGI 那一层看每个请求：会话的请求与流，以及客户端开口的那一个。
 
-    带会话 ID 的：数在跑的请求；``GET`` 回应以 200 与 ``text/event-stream`` 开始算一条流开，结束算合。还没有会话 ID 的 ``POST``
-    是客户端在开口，看它是谁、要说哪一版协议。
+    带会话 ID 的：数在跑的请求，每一条完了就说一声（:func:`caller_gone`）；``GET`` 回应以 200 与 ``text/event-stream`` 开始算一条流开，
+    结束算合。还没有会话 ID 的 ``POST`` 是客户端在开口，看它是谁、要说哪一版协议。
 
     只依赖 MCP 规范（loommux 0.4 的 ``mcp/stream_presence.py`` 也这样看）。被拒的 ``GET``（不认得的会话、第二条并发的流）到不了
     200，不算。
@@ -147,6 +162,7 @@ class ObserveSessions:
             return
         session = self.sessions.session(key)
         session.requests += 1
+        scope[_OVER] = over = anyio.Event()
         opened = False
 
         async def observed(message: Message) -> None:
@@ -163,6 +179,7 @@ class ObserveSessions:
         try:
             await self.app(scope, receive, observed)
         finally:
+            over.set()
             session.requests -= 1
             session.quiet_since = time.monotonic()
             if opened:

@@ -10,10 +10,11 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import anyio
+import hypermorph
 import pytest
-from becoming import waits_then
-from hypermorph import ObjectHandle
-from puppets import Puppet, puppet_kernel, state
+from becoming import becomes, waits_then
+from hypermorph import ObjectHandle, PythonClient, Runtime
+from puppets import Puppet, place, puppet_kernel, state
 from states import said
 
 from loommux.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchStarted
@@ -90,7 +91,8 @@ async def test_a_plain_word_waits_for_the_next_page_and_does_not_count_as_moveme
     # 不叫醒人的话一直在说：不结束等待，也不重拨静默的闹钟。
     async with puppet_kernel() as puppet, anyio.create_task_group() as tasks:
         await puppet.handle.submit("build()")
-        await puppet.hears(CellRunning("cell-1", 1))
+        # 等以前先说一句：第一次数 token 要加载分词表，同步的，机器忙时比下面 0.2 秒的闹钟还久，闹钟会抢在第一句落下以前响。
+        await puppet.hears(CellRunning("cell-1", 1), PLAIN)
 
         async def chat() -> None:
             while True:
@@ -138,6 +140,65 @@ async def test_a_kernel_recycled_right_after_a_word_ends_the_wait(monkeypatch: p
         # 回收把没跑完的记为丢了：等的那一格有了着落。
         woke = await waits_then(lambda: waiting.wait(puppet.handle, done_within=60, longest_quiet=60), recycled)
         assert woke.reason == "reached" and woke.state["cell"]["status"] == "lost"
+
+
+@pytest.mark.parametrize("finishes", [False, True], ids=["still-running", "done-within-the-second"])
+async def test_everyone_waiting_on_the_kernel_finds_the_word_on_their_own_page(monkeypatch: pytest.MonkeyPatch, finishes: bool) -> None:
+    # 先回来的一位报了读到几号，后一位的那一秒还没过完：照后来的样子画，他那一页写着“有话到了”，却没有话（loommux#067）。
+    monkeypatch.setattr(waiting, "_SETTLE_SECONDS", 60 if finishes else 0.3)
+    first: list[Wakeup] = []
+    async with puppet_kernel() as puppet:
+        await _running(puppet)
+
+        async def watching() -> None:
+            first.append(await waiting.wait(puppet.handle, watches=["build"], done_within=60, longest_quiet=60))
+
+        async def second() -> Wakeup:
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(watching)
+                return await waiting.wait(puppet.handle, done_within=60, longest_quiet=60)
+
+        async def happens() -> None:
+            # 先回来的那一位等的监视，在那一秒里做完了；他读过以后，后一位等的格子才做完，或者没有做完。
+            await puppet.hears(LETTER, WatchFinished("build", "ok", None))
+            await becomes(puppet.handle, lambda now: now["heard"] > 0)
+            if finishes:
+                await puppet.hears(CellFinished("cell-1", "ok", None))
+
+        later = await waits_then(second, happens)
+        assert [(woke.reason, woke.notices) for woke in (*first, later)] == [
+            ("reached", [LETTER.text]),
+            ("reached" if finishes else "called", [LETTER.text]),
+        ]
+
+
+async def test_a_kernel_gone_between_the_word_and_the_second_after_it_still_hands_over_the_word(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with Runtime() as runtime, runtime.object_group() as objects, PythonClient.local(runtime) as client:
+        puppet = await place(runtime, objects, client, "1")
+        await puppet.ready()
+        await _running(puppet)
+        await puppet.hears(LETTER)
+        observe, seen = hypermorph.wait, 0
+
+        async def gone_before_the_second(*args: Any, **kwargs: Any) -> Any:
+            nonlocal seen
+            seen += 1
+            if seen == 2:
+                await objects.close("1")
+            return await observe(*args, **kwargs)
+
+        monkeypatch.setattr(hypermorph, "wait", gone_before_the_second)
+        woke = await waiting.wait(puppet.handle, done_within=60, longest_quiet=60)
+        assert (seen, woke.reason, woke.notices) == (2, "ended", [LETTER.text])
+
+
+async def test_a_word_does_not_call_until_the_kernel_is_up_again() -> None:
+    # 重启时先回来，格子也交不进去，页上还看不出它没起来（loommux#067）。话在等到它的那一页上。
+    async with puppet_kernel() as puppet:
+        await puppet.hears(LETTER)
+        await puppet.handle.restart()
+        woke = await waits_then(lambda: waiting.wait(puppet.handle, done_within=60, longest_quiet=60), lambda: puppet.ready(2))
+        assert (woke.reason, woke.state["status"], woke.notices) == ("reached", "idle", [LETTER.text])
 
 
 async def test_a_look_neither_wakes_for_a_word_nor_takes_it() -> None:

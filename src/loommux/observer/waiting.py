@@ -35,6 +35,7 @@ from loommux.observer.conditions import (
     glance_finished,
     glance_part,
     registered_by,
+    unheard,
     watch_part,
     watch_parts,
     watches_settled,
@@ -158,7 +159,7 @@ async def _wait(
         if on is None:
             on = continuing.part
     # 在一格或一个监视里等时，等的这件事动了，也替它往外说一层（:ref:`动静往外说一层`）。
-    reason, state = await relay.relayed(
+    reason, state, calls = await relay.relayed(
         lambda moved: _settled_or_called(handle, until, expected=expected, on=relay.telling(on, moved), hears_calls=hears_calls),
         relay.voice(),
     )
@@ -166,6 +167,7 @@ async def _wait(
     return Wakeup(
         reason,
         state,
+        calls=calls,
         watches=named or picked,
         picked=bool(picked),
         done_within=expected.done_within,
@@ -178,20 +180,21 @@ async def _wait(
 
 async def _settled_or_called(
     handle: ObjectHandle[Any], until: Callable[[State], bool], *, expected: Estimates, on: Callable[[State], object], hears_calls: bool
-) -> tuple[Reason, dict[str, Any]]:
-    """等一次，交回为什么醒与最后看到的状态。
+) -> tuple[Reason, dict[str, Any], tuple[Mapping[str, Any], ...]]:
+    """等一次，交回为什么醒、最后看到的状态，与叫醒那一刻没读过的话（不是被话叫醒的，是空的）。
 
     有话到了也放进交给 Hypermorph 的条件里，哪一个成立由这里分清：它不是等到了（:ref:`有话到了：第三个先回来的条件`）。
     """
 
-    called = False
+    # 那一刻就留下：再等一秒以后，同等这一台的别人可能已经把它们读过了。
+    calls: tuple[Mapping[str, Any], ...] = ()
 
     def settled_or_called(state: State) -> bool:
-        nonlocal called
+        nonlocal calls
         # 等的事成了，就说等到了；话照样画在那一页上。
         settled = until(state)
-        called = hears_calls and not settled and calling(state)
-        return settled or called
+        calls = tuple(unheard(state)) if hears_calls and not settled and calling(state) else ()
+        return settled or bool(calls)
 
     deadline = anyio.current_time() + expected.done_within
     # Hypermorph 的 wait 仍叫 timeout、silence，到点的原因也叫 timeout：那是它的接口，名字在这一层换，进去的在这里，
@@ -203,14 +206,18 @@ async def _settled_or_called(
         silence=expected.longest_quiet if expected.hears_quiet else None,
         on=on,
     )
-    if called:
+    if calls:
         # 再给这件事一秒；交它的人预计的时间已经用完的，不给。
         left = min(_SETTLE_SECONDS, deadline - anyio.current_time())
-        settling = await hypermorph.wait(handle, until, timeout=left, on=on) if left > 0 else None
+        try:
+            settling = await hypermorph.wait(handle, until, timeout=left, on=on) if left > 0 else None
+        except ObjectNotFoundError:
+            # 两次观察之间它没了：最后看到的就是叫醒那一刻的样子。
+            return "ended", woke.snapshot.to_dict(), calls
         if settling is None or settling.reason == "timeout":
-            return "called", (settling or woke).snapshot.to_dict()
+            return "called", (settling or woke).snapshot.to_dict(), calls
         woke = settling
-    return "overdue" if woke.reason == "timeout" else woke.reason, woke.snapshot.to_dict()
+    return "overdue" if woke.reason == "timeout" else woke.reason, woke.snapshot.to_dict(), calls
 
 
 async def _delivered(handle: ObjectHandle[Any], woke: Wakeup) -> Wakeup:

@@ -35,7 +35,7 @@ async def test_an_unregistered_hook_that_says_too_much_is_reported_with_the_plac
         assert woke.output == "hi\n", woke
         (report,) = woke.notices
         lines = report.splitlines()
-        assert lines[0].startswith("⚠ 环境的话越过上界：没有登记的说话者在这一格说了 9,000 token，上界 8,192（默认）"), report
+        assert lines[0].startswith("⚠ 环境的话越过上界：没有登记的说话者在这一格说了 9,000 token 叫醒人的话，上界 8,192（默认）"), report
         assert lines[1] == "说话的地方：" and lines[-1] == f'  File "{tmp_path / "noisy_tool.py"}", line 5, in _say', report
         # 框架的帧不在里面：报告指到工具，不指到 IPython 怎样把这句话送出去。
         # 包的帧按源码目录认：项目目录也叫 loommux，pytest 的临时目录就在它下面，按词认会把工具的那一帧也算进去。
@@ -51,9 +51,9 @@ async def test_a_registered_speaker_is_named_and_points_at_where_it_registered(i
         woke = await loommux.cell(build, source, done_within=30)
         (report,) = woke.notices
         lines = report.splitlines()
-        assert lines[0] == ("⚠ 环境的话越过上界：「训练进度」在这一格说了 120 token，上界 100（登记时给的）；它在这一格说的话没有留下。"), (
-            report
-        )
+        assert lines[0] == (
+            "⚠ 环境的话越过上界：「训练进度」在这一格说了 120 token 叫醒人的话，上界 100（登记时给的）；这些话没有留下。"
+        ), report
         assert lines[lines.index("说话的地方：") + 1].endswith(", line 4, in <module>"), report
         assert lines[lines.index("登记的地方：") + 1].endswith(", line 2, in <module>"), report
 
@@ -66,9 +66,9 @@ async def test_the_environment_says_for_each_word_whether_it_calls(idle_kernel: 
     source = """from loommux import notify, speaker
 notify("要紧的")
 notify("平常的", wakes=False)
-say = speaker("体征", wakes=False)
-say("平静")
-say("内存告急", wakes=True)"""
+say = speaker("体征")
+say("平静", wakes=False)
+say("内存告急")"""
     async with idle_kernel() as build:
         woke = await loommux.cell(build, source, done_within=30)
         assert {word["text"]: word["wakes"] for word in woke.state["notices"]} == {

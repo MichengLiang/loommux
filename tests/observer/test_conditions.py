@@ -128,6 +128,9 @@ def test_what_nobody_heard_calls_unless_it_said_it_does_not() -> None:
     assert conditions.calling(state)
     assert not conditions.calling(state | {"mailbox": []})
     assert not conditions.calling(state | {"heard": 3})
+    # 还在启动、重启时先回来，格子也交不进去：不叫。话还没读过，等到它的那一页照样画。
+    for starting in ("starting", "restarting"):
+        assert not conditions.calling(state | {"status": starting}) and conditions.unheard(state | {"status": starting})
 
 
 @pytest.mark.parametrize("notices", [{"节拍器": {"pid": 7}}, [{"id": "notice-1"}]])

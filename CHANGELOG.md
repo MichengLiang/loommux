@@ -20,11 +20,13 @@
 
 ### 加了
 
-- `loommux.notify(…, wakes=False)`、`loommux.speaker(…, wakes=False)`：这一句不叫醒正等着的人，在他的下一页上。登记过的说话者，每一句可以另说：
-  `say("内存告急", wakes=True)`。不导入 loommux 的，在 notice 约定的 metadata 里写 `"wakes": false`。
+- `loommux.notify(…, wakes=False)`：这一句不叫醒正等着的人，在他的下一页上。`loommux.speaker` 交回的函数同样，每一句自己说：
+  `say("epoch 3/10 …", wakes=False)`。不导入 loommux 的，在 notice 约定的 metadata 里写 `"wakes": false`。
+- 一个说话者叫醒人的话与不叫的，上界各算各的：进度说超了换成报告，“loss 变成 NaN 了”那一句照样留着、照样叫。报告写明说超的是哪一种。
 
 ### 修了
 
+- 经 MCP 等着的客户端断开（进程没了、会话关了），那次等待随之取消，同 HTTP 的路由。原来它一直等到自己醒来：跑完的那一格算作看过，他回来以后没有人告诉他。
 - 自己那一格早已结束、还在等它登记的监视时，槽位被别人的格子占了，又因闹钟先响醒来，那一页写成“不在这一生的历史里，取不回”；现在照样从历史里取回。
 
 ## [0.15.0] - 2026-12-23

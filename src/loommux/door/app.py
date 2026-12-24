@@ -32,6 +32,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from loommux.contract import logs
 from loommux.contract.estimates import NO_TIMEOUT
 from loommux.door.attendance import attending, until_gone
+from loommux.door.leaving import disconnected, unless_gone
 from loommux.door.lookup import NoKernelError, find_kernel
 from loommux.observer import waiting
 from loommux.observer.page import Wakeup
@@ -203,7 +204,7 @@ async def _page(
             waiting.refused_at_door(kind, kernel, "missing", "route")
             return PlainTextResponse(str(missing), status_code=404)
         try:
-            woke = await _unless_gone(request, lambda: wait(handle))
+            woke = await unless_gone(partial(disconnected, request.receive), lambda: wait(handle))
         except CommandUnavailableError as refused:
             return PlainTextResponse(str(refused), status_code=409)
         except ValueError as wrong:
@@ -247,34 +248,6 @@ def _page_headers(woke: Wakeup) -> dict[str, str]:
     return headers
 
 
-async def _unless_gone(request: Request, wait: Callable[[], Awaitable[Wakeup]]) -> Wakeup | None:
-    """运行 ``wait``；读的人先断开时取消它，交回 None。
-
-    请求体已经读完，此后 ASGI 的 receive 只在连接断开时交回 ``http.disconnect``：服务器不会因为断开就取消普通路由，
-    所以让等待与它赛跑。格子已经交出去，取消的只是这次等待。
-    """
-
-    woke: Wakeup | None = None
-    failure: Exception | None = None
-    async with anyio.create_task_group() as tasks:
-
-        async def leave() -> None:
-            while (await request.receive())["type"] != "http.disconnect":
-                pass
-            tasks.cancel_scope.cancel()
-
-        tasks.start_soon(leave)
-        try:
-            woke = await wait()
-        except Exception as error:  # noqa: BLE001 - 交回任务组外面再抛：任务组会把它包进 ExceptionGroup
-            failure = error
-        finally:
-            tasks.cancel_scope.cancel()
-    if failure is not None:
-        raise failure
-    return woke
-
-
 async def _attendance(runtime: Runtime, kernel: str) -> Response:
     """按住的入口：不是 kernel 回 404，正在回收回 409，其余交给 :class:`_Attending` 开着。"""
 
@@ -309,8 +282,7 @@ class _Attending(Response):
         async with attending(self._runtime, self._kernel), anyio.create_task_group() as tasks:
 
             async def leave() -> None:
-                while (await receive())["type"] != "http.disconnect":
-                    pass
+                await disconnected(receive)
                 tasks.cancel_scope.cancel()
 
             tasks.start_soon(leave)

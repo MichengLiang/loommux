@@ -89,15 +89,16 @@ kernel 的命名空间里有 ``watches``：
    from loommux import notify, speaker
 
    notify("⚠ 可用内存跌破 2G")
-   say = speaker("训练进度", budget=50_000, wakes=False)
-   say("epoch 3/10 …")
-   say("loss 变成 NaN 了", wakes=True)
+   say = speaker("训练进度", budget=50_000)
+   say("epoch 3/10 …", wakes=False)
+   say("loss 变成 NaN 了")
 
 说的话装在他下一页末尾的 ``<notice>`` 信封里，不混进格子的输出，画过一次就不再画。他正在 ``cell`` 或 ``wait`` 里等着这台 kernel 时，话一到他就先回来，
 等的事照跑，读完接着等。写每一句之前问一声：他正等着别的事，这一句值不值得现在就放下？晚几分钟读到结果也一样的，写 ``wakes=False``，它就等他的下一页。
 
 一个说话者在一格里默认至多说 8,192
-token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它在这一格说的话换成一份报告，像 traceback 一样列出说话与登记的地方。
+token，要说长话就先用 ``speaker`` 登记上界；越过上界时，它在这一格说的话换成一份报告，像 traceback 一样列出说话与登记的地方。叫醒人的与不叫的各算各的：
+进度报多了，不会把 ``loss 变成 NaN 了`` 那一句也换掉。
 环境的代码也可以不导入 loommux，照 workbench 的 notice 约定发一条展示消息（MIME 类型 ``application/vnd.workbench.notice``），
 体征就是这样发的。约定的家在 workbench 的 ``.aktant/notifications/docs/design.md``（一行的样子与符号表也在那里）；工作区里的
 工具经那里的 ``notifications.say`` 说，报上自己的名字，loommux 按名字给它记上界；不叫醒人的同样写 ``wakes=False``。

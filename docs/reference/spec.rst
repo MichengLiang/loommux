@@ -887,9 +887,9 @@ notice 的 MIME、metadata 里还没有 ``spoke`` 时，取这一刻的调用栈
    notify("· 平静", wakes=False)             # 不叫醒正等着这台 kernel 的人
 
    from loommux import speaker
-   说 = speaker("训练进度", budget=50_000, wakes=False)   # 登记：名字、这一格至多说多少 token、平常叫不叫醒；登记的地方记下
-   说("epoch 3/10 …")
-   说("loss 变成 NaN 了", wakes=True)        # 这一句另说
+   说 = speaker("训练进度", budget=50_000)   # 登记：名字、这一格至多说多少 token；登记的地方记下
+   说("epoch 3/10 …", wakes=False)           # 叫不叫醒，每一句自己说
+   说("loss 变成 NaN 了")
 
 这一句进入 kernel 对象的 ``notices``（格子跑着时）或 ``mailbox``（没有格子在跑时），不混进格子的输出。它发的是 workbench 的 notice 约定：一条展示消息，MIME
 类型 ``application/vnd.workbench.notice``，内容是这一行，同一个 bundle 附着 ``text/plain``。环境的代码不必导入
@@ -1053,8 +1053,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
      静默从开始等与最近一次变化中较晚的一刻算起。
    * ``overdue``：从开始等算起过了 ``done_within`` 秒，等的事还没成立。两个闹钟同时到，报告 ``quiet``。
    * ``called``：有话到了（:ref:`有话到了：第三个先回来的条件`）。``handle`` 是一台 kernel（状态里有 ``heard``），``notices`` 或 ``mailbox`` 里有没读过又
-     ``wakes`` 的一句，而等的事还没成立。第一帧也查，开始等以前就到了的也算。看见它以后再等那件事至多一秒，不超过 ``done_within`` 剩下的：这之间成立了是
-     ``reached``，对象结束了是 ``ended``，都没有才是 ``called``。它不算动静，不重拨静默。
+     ``wakes`` 的一句，而等的事还没成立。第一帧也查，开始等以前就到了的也算；``status`` 是 ``starting``、``restarting`` 时不算，等它离开这两样。
+     看见它以后再等那件事至多一秒，不超过 ``done_within`` 剩下的：这之间成立了是 ``reached``，对象结束了是 ``ended``（没等到再看一次就不在了的，
+     ``state`` 是看见它那一刻的），都没有才是 ``called``。看见它那一刻没读过的话留在 ``Wakeup.calls`` 里。它不算动静，不重拨静默。
 
    写了的 ``longest_quiet`` 不小于 ``done_within``（生效值）时，这一次不因安静醒来，到点只有 ``overdue``：写的人说的是这件活
    中途不出声。没写的 10 秒照旧听。
@@ -1134,9 +1135,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 * ``glance_part(state)``：最近一眼的槽位与它的输出。
 
 环境的话里没读过的与叫人的，也是状态的纯函数（``loommux/observer/conditions.py`` 的 ``unheard``、``calling``）：``number`` 大于 ``heard`` 的，``notices`` 在前、
-``mailbox`` 在后；其中有 ``wakes`` 的就是在叫人。状态里没有 ``heard`` 的不是 kernel，当作没有话。
+``mailbox`` 在后；其中有 ``wakes`` 的、kernel 又不在启动或重启，就是在叫人。状态里没有 ``heard`` 的不是 kernel，当作没有话。
 
-``Wakeup`` 有 ``reason``、``state``（醒来时看到的状态字典）、``ticket``（``cell``、``look`` 等的那张票；``wait`` 交回的
+``Wakeup`` 有 ``reason``、``state``（醒来时看到的状态字典）、``calls``（被话叫醒的那一刻没读过的话，照状态里的先后；不是被话叫醒的为空）、``ticket``（``cell``、``look`` 等的那张票；``wait`` 交回的
 为 None）、``watches``（``cell`` 点名的监视）、``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）、``done_within`` 与 ``longest_quiet``（这次等待的两个预估，秒，生效值；闹钟先响时画是哪一个
 用）、``written``（写的人说了哪几个：``"done_within"``、``"longest_quiet"``；没写的是默认的 10 秒）与 ``at``（醒来那一刻，带时区；还在跑的耗时从它减）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
 （自己那一格还在槽位上时为 None）。``parts`` 是这一页画的那一格原样的一串分段（``state["output"]`` 或 ``glance_output``，
@@ -1305,8 +1306,9 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
     有图时 ``print(…)`` 那一行的后面多“（图处是占位符）”。
 
 * 环境的话：这一页有话可画时，最后是 ``<notice>`` 一行、每条一段（报告是多行的）、``</notice>`` 一行。画的是没读过的（``number`` 大于 ``heard``）：
-  ``notices`` 里的在前，``mailbox`` 里的在后；画最近一格的、只画监视的、说 kernel 此刻怎样的那一页都画。画取回的那一格的那一页画它自己的全部，因 ``called``
-  醒来时再接上没读过的。一眼的那一页不画。
+  ``notices`` 里的在前，``mailbox`` 里的在后；画最近一格的、只画监视的、说 kernel 此刻怎样的那一页都画。``Wakeup.calls`` 里已经被别人读过的（``number`` 不大于
+  ``heard``）也画，在最前面：几位同时等着一台，各在自己的页上见到叫醒他的那几句。画取回的那一格的那一页画它自己的全部，``calls`` 不空时再接上这两样。
+  同一个 ``number`` 只画一次。一眼的那一页不画。
 * 本子（:ref:`约定与安灯：活过了等待的监视`）也在这个信封里，排在环境的话之后：
 
   * 信：``belongs`` 是这一格、自己结束（``ok``、``error``）、没有 ``delivered``、这一页也没画的监视，各画它结束时的那一段，第一行
@@ -1340,13 +1342,14 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
   没给时 8,192。
 * 说话者按 ``speaker`` 认；没有 ``speaker`` 时按 ``spoke`` 的最后一行（说话处最里面那一帧）认；两样都没有的，都算
   同一个没有登记、认不出地方的说话者。
-* 越过上界的那一句到来时，这个说话者在这一格留下的话从 ``notices`` 里拿掉，换成一条报告，放在它第一句原来的位置；
-  它在这一格之后再说的话不留，报告里的数跟着长。报告是一句新的话：``number`` 是越线那一句的，数再长也不变；越线的那一句或拿掉的话里有 ``wakes`` 的，它也
-  ``wakes``。报告是这样的：
+* 一个说话者的话分两种，``wakes`` 的与不 ``wakes`` 的，各算各的 ``budget`` 个 token：一种越过上界，另一种照样留着。
+* 越过上界的那一句到来时，这个说话者在这一格留下的那一种话从 ``notices`` 里拿掉，换成一条报告，放在其中第一句原来的位置；
+  它在这一格之后再说的这一种不留，报告里的数跟着长。报告是一句新的话：``number`` 是越线那一句的，数再长也不变；``wakes`` 同它替的那几句。报告是这样的，
+  另一种写“叫醒人的话”：
 
   .. code-block:: text
 
-     ⚠ 环境的话越过上界：「训练进度」在这一格说了 9,012 token，上界 8,192（登记时给的）；它在这一格说的话没有留下。
+     ⚠ 环境的话越过上界：「训练进度」在这一格说了 9,012 token 不叫醒人的话，上界 8,192（登记时给的）；这些话没有留下。
      说话的地方：
        File "/home/t103o/workbench/.aktant/vitals/vitals/_vitals.py", line 314, in _say
        File "/home/t103o/workbench/.aktant/vitals/vitals/_vitals.py", line 196, in _see_machine
@@ -1562,6 +1565,9 @@ Streamable HTTP，会话有状态。服务器的 ``instructions`` 讲几样工�
 * 默认的那一台已经不在了（回收了）：``默认的那一台（KERNEL）已经不在了，先 use``。号不再发给别人，默认不会落到另一台上。
 * ``use`` 设的那一台正在回收：``kernel KERNEL 正在回收，设不成默认``；申请被拒：``daemon`` 的 ``create`` 的原话（没有这个父 kernel、
   描述不合）；改描述被拒：``set_description`` 的原话（描述不合）。
+
+调 ``cell``、``look``、``wait`` 的那条连接断了（或客户端发了 ``notifications/cancelled``），服务端的那次等待随之取消，同“门”的几条路由：已经交出去的格子照常跑，
+那一页没有人看过，来信也不算读过。客户端自己不等了、连接还开着又没发取消的，等待照旧，直到它自己醒来。
 
 会话的默认记在 MCP 门里，按请求头 ``Mcp-Session-Id`` 一条，守护者与在场簿都不记它：别的会话、命令行与 IPython 照样用这台
 kernel，几个会话把同一台设成默认也一样。一条在这个会话既没有请求在跑、也没有流开着满 30 分钟（MCP 的会话管理丢掉会话的

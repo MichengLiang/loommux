@@ -11,7 +11,7 @@ import platform
 import re
 import sys
 from collections.abc import Callable
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, suppress
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,6 +22,7 @@ import pytest
 from becoming import ended, kernels_become
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from gates import GateFactory
 from hypermorph import PythonClient, Runtime
 from keepers import DaemonFactory, nobody_stops
 
@@ -301,6 +302,46 @@ async def test_what_the_header_says_can_be_said_as_arguments(tmp_path: Path, dae
         for tool, wrong in (("look", {"watches": ["slow"]}), ("cell", {"odd": 1}), ("cell", {"done_within": 0})):
             refused, said = await _call(session, tool, source="1", **wrong)
             assert refused and next(iter(wrong)) in said, said
+
+
+async def test_a_reader_whose_connection_broke_leaves_the_letter_to_whoever_comes_back(
+    monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory, gate: GateFactory
+) -> None:
+    # 他没有发取消通知，连接就断了（进程没了、终端关了）：那次等待若还在，信一来就被它报成读过，真人回来再也读不到（loommux#067）。
+    waits, abandoned = anyio.Event(), anyio.Event()
+    original = waiting.wait
+
+    async def watched(*args: Any, **kwargs: Any) -> waiting.Wakeup:
+        waits.set()
+        try:
+            return await original(*args, **kwargs)
+        except anyio.get_cancelled_exc_class():
+            abandoned.set()
+            raise
+
+    monkeypatch.setattr(waiting, "wait", watched)
+    held = gate("cell")
+    waited = {"kernel": "1", "done_within": 60, "longest_quiet": 60}
+    async with daemon(mcp=True) as hosted, PythonClient.local(hosted.runtime, caller="8") as eight:
+        build = await hosted.kernel()
+        await build.submit(held.holds)
+        async with anyio.create_task_group() as tasks, _session(hosted.mcp) as leaving:
+
+            async def read() -> None:
+                # 等到一半客户端关掉了：他那一头怎样报错，不是这里要看的。
+                with suppress(Exception):
+                    await _call(leaving, "wait", **waited)
+
+            tasks.start_soon(read)
+            with anyio.fail_after(10):
+                await waits.wait()
+        with anyio.fail_after(5):
+            await abandoned.wait()
+        await (await eight.get("1")).post("接口又改了")
+        async with _session(hosted.mcp) as back:
+            refused, page = await _call(back, "wait", **waited)
+        assert not refused and "有话到了" in page.splitlines()[0] and page.splitlines()[-2:] == ["✉ 来自 8：接口又改了", "</notice>"], page
+        held.open()
 
 
 async def test_the_default_is_the_sessions_own_and_the_stream_holds_it(tmp_path: Path, daemon: DaemonFactory) -> None:

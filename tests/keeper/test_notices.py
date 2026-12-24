@@ -5,6 +5,9 @@
 证明的规格：:ref:`状态 <kernel 对象::状态>`。
 """
 
+from typing import Any
+
+import pytest
 from puppets import puppet_kernel, state
 from states import said
 
@@ -105,7 +108,7 @@ async def test_crossing_the_budget_turns_that_speakers_words_into_a_report_in_pl
         assert notices[0] == "别人先说" and notices[2] == "别人后说" and len(notices) == 3, notices
         assert notices[1] == "\n".join(
             [
-                "⚠ 环境的话越过上界：没有登记的说话者在这一格说了 8,300 token，上界 8,192（默认）；它在这一格说的话没有留下。",
+                "⚠ 环境的话越过上界：没有登记的说话者在这一格说了 8,300 token 叫醒人的话，上界 8,192（默认）；这些话没有留下。",
                 "说话的地方：",
                 f"  {moved[0]}",
                 f"  {moved[1]}",
@@ -130,24 +133,34 @@ async def test_a_report_is_a_new_word_that_calls_for_the_ones_it_replaced_once()
     async with puppet_kernel() as puppet:
         handle = puppet.handle
         await handle.submit("x")
-        await puppet.hears(CellRunning("cell-1", 1), Notice(" a", **say), Notice(" b", wakes=False, **say))
+        await puppet.hears(CellRunning("cell-1", 1), Notice(" a", **say))
         read = (await state(handle))["notices"][-1]["number"]
         await handle.delivered([], heard=read)
-        await puppet.hears(Notice(" c" * 9, wakes=False, **say))
+        await puppet.hears(Notice(" b" * 9, **say))
         (report,) = (await state(handle))["notices"]
         assert report["number"] > read and report["wakes"]
         await handle.delivered([], heard=report["number"])
-        await puppet.hears(Notice(" d" * 9, **say))
+        await puppet.hears(Notice(" c" * 9, **say))
         now = await state(handle)
-        assert [(word["number"], "说了 20 token" in word["text"]) for word in now["notices"]] == [(report["number"], True)]
+        assert [(word["number"], "说了 19 token" in word["text"]) for word in now["notices"]] == [(report["number"], True)]
         assert now["heard"] == report["number"]
 
 
-async def test_a_speaker_with_only_plain_words_is_reported_plainly() -> None:
+@pytest.mark.parametrize(
+    ("say", "who"),
+    [({"speaker": "训练进度"}, "「训练进度」"), ({"spoke": HOOK}, "没有登记的说话者"), ({}, "没有登记的说话者")],
+    ids=["registered", "known-by-its-place", "unplaced"],
+)
+async def test_a_word_that_calls_is_kept_though_the_same_speakers_plain_words_ran_over(say: dict[str, Any], who: str) -> None:
+    # 平时一行行报进度的，说超了；“loss 变成 NaN 了”那一句照样留着、照样叫。合在一本账上，它只是报告里多出来的几个 token（loommux#067）。
+    say = say | {"budget": 5}
     async with puppet_kernel() as puppet:
-        await puppet.handle.submit("x")
-        await puppet.hears(Notice(" a", spoke=HOOK, budget=5, wakes=False), Notice(" b" * 9, spoke=HOOK, budget=5, wakes=False))
-        assert [word["wakes"] for word in (await state(puppet.handle))["notices"]] == [False]
+        await puppet.handle.submit("train()")
+        await puppet.hears(CellRunning("cell-1", 1), Notice(" a" * 9, wakes=False, **say), Notice(" b", wakes=False, **say))
+        await puppet.hears(Notice("NaN", **say))
+        report, word = (await state(puppet.handle))["notices"]
+        assert report["text"].startswith(f"⚠ 环境的话越过上界：{who}在这一格说了 10 token 不叫醒人的话，上界 5") and not report["wakes"]
+        assert (word["text"], word["wakes"]) == ("NaN", True) and word["number"] > report["number"]
 
 
 async def test_a_registered_speaker_is_known_by_name_with_its_own_budget_and_where_it_registered() -> None:
@@ -164,7 +177,7 @@ async def test_a_registered_speaker_is_known_by_name_with_its_own_budget_and_whe
         notices = said((await state(handle))["notices"])
         assert notices[1] == " b" * 100
         assert notices[0].splitlines() == [
-            "⚠ 环境的话越过上界：「训练进度」在这一格说了 21,000 token，上界 20,000（登记时给的）；它在这一格说的话没有留下。",
+            "⚠ 环境的话越过上界：「训练进度」在这一格说了 21,000 token 叫醒人的话，上界 20,000（登记时给的）；这些话没有留下。",
             "说话的地方：",
             '  File "/work/train.py", line 40, in step',
             "登记的地方：",

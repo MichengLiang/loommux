@@ -97,9 +97,11 @@ def unheard(state: State) -> list[Mapping[str, Any]]:
 
 
 def calling(state: State) -> bool:
-    """有没读过的、叫醒人的话：等着这台 kernel 的人该先回来了。"""
+    """有没读过的、叫醒人的话：等着这台 kernel 的人该先回来了。
 
-    return any(word["wakes"] for word in unheard(state))
+    还在启动、重启时不叫：这时回来，格子也交不进去，只能再等一次；话在等到它的那一页上。"""
+
+    return state.get("status") not in _STARTING and any(word["wakes"] for word in unheard(state))
 
 
 def left_waiting(state: State, now: datetime) -> tuple[str, ...]:
