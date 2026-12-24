@@ -300,7 +300,10 @@ class _Tending:
         except Exception as error:  # noqa: BLE001 - 舱壁：回溯写进日志
             logs.event(_log, "crash", where="收掉它", error=error)
             _kill(self._process)
-            await self._process.let_go()
+            try:
+                await self._process.let_go()
+            except Exception as error:  # noqa: BLE001 - 舱壁：最后一步也只算在这一台头上；回溯写进日志
+                logs.event(_log, "crash", where="放手", error=error)
 
     async def broken(self, error: Exception) -> None:
         """看护这一台时出了没想到的错：只结束它此刻的这一生；看护接着看计划，restart 与 recycle 照常可用。"""

@@ -18,6 +18,7 @@ import pytest
 import zmq
 from becoming import becomes, ended
 from jupyter_client.asynchronous.client import AsyncKernelClient
+from jupyter_client.manager import AsyncKernelManager
 from keepers import DaemonFactory
 from logbook import written
 
@@ -203,6 +204,85 @@ async def test_a_kernel_that_cannot_be_taken_down_leaves_no_connection_open(daem
     # 守护者退出时由守夜人收的那一份，这里替它收。
     with contextlib.suppress(OSError):
         (life / "cgroup.kill").write_text("1")
+    assert [left for left in _open_connections() if left not in before] == []
+
+
+async def test_a_life_after_one_that_could_not_be_disconnected_is_an_ordinary_one(
+    daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """重启时关连接出错，这一生记为没了；再重启照常，新的一生派生的进程回收时照样收掉，不当成已经收过。"""
+
+    async with daemon() as hosted:
+        a = await hosted.kernel("a")
+        with monkeypatch.context() as patched:
+            patched.setattr(AsyncKernelClient, "stop_channels", _breaks_before(AsyncKernelClient.stop_channels))
+            await a.restart()
+            assert "关不掉" in (await becomes(a, lambda state: state["status"] == "dead"))["error"]
+        await a.restart()
+        await becomes(a, loommux.is_idle)
+        # 自己开会话：只杀 kernel 那个进程组的收不到它，收边界才收得到。
+        await loommux.cell(a, "import subprocess\nsubprocess.Popen(['sleep', '7207'], start_new_session=True);", done_within=30)
+        assert procfs.marked((7207,))
+        await a.recycle()
+        await ended(a)
+        assert not procfs.marked((7207,))
+
+
+def _breaks_before(real: Callable[..., Any]) -> Callable[..., Any]:
+    def stop_channels(_self: AsyncKernelClient) -> None:
+        raise RuntimeError("关不掉")
+
+    return stop_channels
+
+
+def _breaks_after(real: Callable[..., Any]) -> Callable[..., Any]:
+    async def cleanup_resources(self: AsyncKernelManager, restart: bool = False) -> None:
+        await real(self, restart=restart)
+        raise RuntimeError("关不掉")
+
+    return cleanup_resources
+
+
+@pytest.mark.parametrize(
+    ("taken", "owner", "name", "broken", "crashes"),
+    [
+        # 关过一次的不再关：再收一遍就过了，不多记一条。
+        (True, AsyncKernelClient, "stop_channels", _breaks_before, ["回收它"]),
+        (False, AsyncKernelClient, "stop_channels", _breaks_before, ["回收它", "收掉它", "放手"]),
+        (False, AsyncKernelManager, "cleanup_resources", _breaks_after, ["回收它", "收掉它", "放手"]),
+    ],
+    ids=["its process taken, the client", "the client", "the manager"],
+)
+async def test_a_connection_that_cannot_be_closed_takes_nobody_along(
+    daemon: DaemonFactory,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    taken: bool,
+    owner: type,
+    name: str,
+    broken: Callable[[Callable[..., Any]], Callable[..., Any]],
+    crashes: list[str],
+) -> None:
+    """关连接出错，不论进程收掉了没有，都只算在这一台头上；一份出错时别的照样关，最后一份不剩。"""
+
+    def reap(*_args: Any) -> int | None:
+        raise RuntimeError("收不掉")
+
+    before = _open_connections()
+    async with daemon() as hosted:
+        a, b = await hosted.kernel("a"), await hosted.kernel("b")
+        life = procfs.cgroup((await a.snapshot()).to_dict()["pid"])
+        with monkeypatch.context() as patched:
+            if not taken:
+                patched.setattr(process, "_reap", reap)
+            patched.setattr(owner, name, broken(getattr(owner, name)))
+            await a.recycle()
+            await ended(a)
+            await procfs.until(lambda: len(written(caplog, "crash")) >= len(crashes))
+        await _works(b)
+    with contextlib.suppress(OSError):
+        (life / "cgroup.kill").write_text("1")
+    assert [(fields["kernel"], fields["where"]) for _, fields in written(caplog, "crash")] == [("1", where) for where in crashes]
     assert [left for left in _open_connections() if left not in before] == []
 
 
