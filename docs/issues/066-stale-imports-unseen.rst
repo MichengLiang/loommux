@@ -12,7 +12,7 @@
 
 2026-12-24 一台 kernel 里一天碰上的：
 
-* ``docparts`` 是早上导入的，中午添了 ``docparts.proposals``：导入不到，四次写成小脚本、另起进程去跑，没有想到重启一次就好。
+* ``docparts`` 先导入了，下午三点主线才添上 ``docparts.proposals``：导入不到，四次写成小脚本、另起进程去跑，没有想到重启一次就好。
 * ``quire`` 换到 v0.85 以后，在 kernel 里调 ``docparts`` 的检查：``ImportError: cannot import name 'Answering' from 'quire.contract.conventions'``。晚导入的模块是新的，早导入的是旧的，两份拼在了一起。
 * ``Record`` 添了 ``kind``，读完合进主线的记录就用它：``AttributeError: 'Record' object has no attribute 'kind'``。
 
