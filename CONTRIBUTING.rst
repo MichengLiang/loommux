@@ -93,22 +93,10 @@ kernel 里的 ``loommux`` 是守护者启动时留下的那一份，不是正在
 
 ## 命令
 
-.. code-block:: sh
+命令都在 ``justfile``：敲 ``just``，按什么时候用列出来，这里不再抄一份。平时只用两条：改代码中 ``just t``，交付前 ``just check``。
 
-   just t         # 改代码中：单元层，串行，几秒，一条超过一秒就红；just t tests/observer 跑这一家（或写几个文件）的全部测试，8 个 worker，一条超过八秒就红
-   just test      # 全部测试，8 个 worker，不量覆盖率；参数原样交给 pytest
-   just stress    # 偶发时、改了并发与收尾的代码时：只给两个核跑全量
-   just mutate    # 怀疑测试不管用时、大批搬动测试的前后：往纯逻辑里埋错，列出没有一条测试认得出的；给名字只埋那几块，just mutate keeper.selection
-   just check     # 门禁，交付前跑：docparts check（代码、测试、地图、文章、文章里的例子、源码包），核对页面注释指着的那几节，
-                  # 再跑页面的两份：页面工程的门禁（类型、lint、格式、查重、无用代码、副本的离线核对、逻辑的测试、对着假守护者的浏览器
-                  # 测试，不读 Python），与接真守护进程的浏览器测试。
-                  # 动了什么就重新验什么，没变的沿用上一次的通过；just check --force 全部重跑
-   just map       # 改了源码以后重算 docs/map.rst
-   just reading   # 改了操作指南或 docstring 以后重写 docs/reading.txt
-   just story     # 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
-   just web       # 构建页面到 src/loommux/browser（不进 Git）
-   just serve     # 先构建页面，再起守护进程：读项目自己的 .loommux/（听 8812），http://127.0.0.1:8812/ 是页面，/inspector 是检查器
-   just warm-cache  # 门禁里的冒烟离线建 wheel、离线装锁定的版本；uv 缓存缺了它们时补齐（要联网）
+只改了几个字，不用跑一大串。测试文件跟着源码的模块起名，改了 ``observer/page.py``，就跑 ``just t tests/observer/test_page.py``，几秒；没有同名的那一份（``keeper/kernel.py``
+照规格的小节分成了几份），跑那一家的目录。只改文章，一条测试都不用跑，``just check`` 也沿用测试上一次的通过。
 
 要加一条测试，照 :ref:`write-a-test::写一条测试` 的五步：放哪里、用哪个夹具、估多久、怎样知道它管用，红了怎么办。测试为什么这样分层、分目录、怎样
 判、什么时候跑什么，见 :ref:`loommux 的测试：分几层、怎样判、什么时候跑什么`。门禁专用的 pytest 参数（并行与覆盖率）
@@ -303,7 +291,7 @@ spec 的每一节是一份承诺，每一份都有测试指着它，或指着它
 * 源码与说明独立解释得了行为与依据；引用都写成 reST，公开对象的 docstring 只说给用的人。
 * 回归覆盖触发条件；新写或改过的测试，结论只取决于被测的树（:ref:`loommux 的测试：分几层、怎样判、什么时候跑什么`）。
 * 设计文档与代码一致；补上的差距已从差距报告里删掉。
-* 改过的生成物（命令行的、页面的类型与类的描述，``just generated``）、阅读文档（``just reading``）与地图（``just map``）已经重写。
+* 改过的生成物（命令行的、页面的类型与类的描述）已经用 ``just generated`` 重写；地图与阅读文档由 ``just check`` 重拼，重拼出来的改动一起提交。
 * 进程、连接与临时服务都收了，``tmp/`` 里自己建的东西已删。
 
 ## 页面工程
@@ -414,5 +402,5 @@ CI（``.github/workflows/ci.yml``）在 GitHub 托管的 macOS 26 机器上，�
 
 ## 仓库
 
-loommux 有自己的 git 仓库，提交、门禁与历史都在这里；在这个项目上干活只管这一个仓库。外层的 workbench 仓库怎样对待
-``poc/`` 不归这个项目管，收尾时不去那里登记或提交。
+loommux 有自己的 git 仓库，提交、门禁与历史都在这里；在这个项目上干活只管这一个仓库。外层的 workbench 仓库也收着这个目录的文件，那是整个工作区的远程备份，
+收尾时不去那里提交；只有发版时例外，那里的 ``uv.lock`` 要跟上（:ref:`发布`）。

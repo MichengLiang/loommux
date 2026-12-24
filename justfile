@@ -1,44 +1,79 @@
-# 列出可用的命令
-default:
-    @just --list
+# loommux 的命令：在项目目录运行，用工作区共享的环境。t、check、docs、fmt 与别的 Python 项目同名同义，touchstone 讲为什么是这个样子。
+# 配方上方最后一行注释就是 just 列出来的说明，所以那一行自己要说得完整：什么时候用它。理由写在它上面，或 docs/explanation/testing.rst。
 
-python := justfile_directory() / "../../.venv/bin/python"
+# 参数原样交给配方（"$@"）：带空格的（-k "a or b"）不会散开
+set positional-arguments
+
 web_dir := justfile_directory() / "src/loommux/web"
+run := "uv run --package loommux"
 # 页面的两份都不读的：文章、Python 的测试与旅程、维护材料。
 page_unread := "--unread docs --unread tests --unread story --unread maintenance --unread spikes --unread .github --unread CONTRIBUTING.rst --unread CHANGELOG.md"
 
-# 上次失败的先跑；不量覆盖率（docs/explanation/testing.rst 的时刻表）。
-# 改代码中：不给路径跑单元层，串行，几秒；给路径跑这些路径里的全部测试，8 个 worker（docs/explanation/testing.rst 的“三层”）。先估要
-# 几秒，再跑：末尾列出最慢的五条，拿来对估的数；不给路径一条超过一秒就红，给路径是八秒（同一篇的“预算：变慢了有人知道”）。
+# 列出可用的命令
+default:
+    @just --list --unsorted
+
+# 上次失败的先跑；末尾列出最慢的五条，拿来对跑之前估的数。测试文件跟着源码的模块起名（docs/explanation/testing.rst 的“目录：坏了该去改谁”）。
+# 先估它要几秒，再跑。改了 observer/page.py 就跑 just t tests/observer/test_page.py；给路径跑那里的全部测试，不给跑单元层
+[group('改代码中')]
 t *paths: _tmp
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ -z "{{ paths }}" ]; then
-        # 单元层一共几秒，起 worker 的时间比测试本身还长，所以串行。
-        exec {{ python }} -m pytest --basetemp=tmp/pytest-t -m "not integration and not e2e" --ff --durations=5 --fail-slow 1 --fail-slow-setup 1 tests
+    pytest=({{ run }} python -m pytest --basetemp=tmp/pytest-t --ff --durations=5)
+    if [ $# -eq 0 ]; then
+        # 全跑，不按改动选，也不并行：选与起 worker 都省不下几秒。一秒是单元层的预算（testing.rst 的“预算：变慢了有人知道”）。
+        exec "${pytest[@]}" --fail-slow 1 --fail-slow-setup 1 -m "not integration and not e2e" tests
     else
         # 各层都在，起真 kernel 的本来就更久：一条八秒。比正常最慢的宽，又短于白等一次默认闹钟的十秒（同一篇的“预算”）；更久的自己写 fail_slow。
-        exec {{ python }} -m pytest --basetemp=tmp/pytest-t -n 8 --dist worksteal --ff --durations=5 --fail-slow 8 --fail-slow-setup 8 {{ paths }}
+        exec "${pytest[@]}" -n 8 --dist worksteal --fail-slow 8 --fail-slow-setup 8 "$@"
     fi
 
-# 想看全部测试、不要覆盖率时；与门禁一样不判预算。参数原样交给 pytest，例如 just test -k reaping。
+# 排好格式，连同 import 的次序；不给路径排整个项目
+[group('改代码中')]
+fmt *paths:
+    {{ run }} ruff check --fix "${@:-.}"
+    {{ run }} ruff format "${@:-.}"
+
+# 重写的是命令行随包的 help.json、oneshot.json，页面的类型与浏览器测试用的类的描述；测试核对它们与源码一致。
+# 改了领域类，或 cell、look、wait、serve 的 docstring 以后：重写照它们生成的那几份文件
+[group('改代码中')]
+generated:
+    {{ run }} python scripts/export_generated.py
+
+# 分车道同时跑代码（ruff、格式、basedpyright、complexipy）、测试（8 个 worker 与覆盖率，参数在 pyproject 的 [tool.docparts] pytest）、地图与文章、
+# 文章里的例子、源码包；再核对页面注释指着的那几节还在；最后是页面的两份（docs/explanation/testing.rst 的“页面的测试：给定状态的，与接守护者的”）。
+# 页面：pnpm gate，不读 Python；页面接守护者：pnpm e2e:daemon，起真守护进程的那几条，Python 源码也是它的条件。
+# 先后跑，不同时：页面的构建写 src/loommux/browser，源码包正读 src。提交时不用跑它，自己挑相关的几条（同一篇的时刻表）。
+# 收桌、推送、发布之前：门禁，整个验收一遍。动了什么就重新验什么，没变的沿用上一次的通过；--force 全部重跑
+[group('交付前')]
+check *args: _web-deps
+    {{ run }} docparts check . "$@"
+    {{ run }} python scripts/page_comments.py
+    {{ run }} docparts once 页面 "$@" --unread '*.py' {{ page_unread }} -- pnpm -C {{ web_dir }} gate
+    {{ run }} docparts once 页面接守护者 "$@" {{ page_unread }} -- pnpm -C {{ web_dir }} e2e:daemon
+
+# 与门禁一样不判预算。参数原样交给 pytest，例如 just test -k "reaping or lives"。
+# 想看全部测试、不要覆盖率时：8 个 worker，一分半上下
+[group('拿不准时')]
 test *args: _tmp
-    {{ python }} -m pytest --basetemp=tmp/pytest-test -p no:fail-slow -n 8 --dist worksteal tests {{ args }}
+    {{ run }} python -m pytest --basetemp=tmp/pytest-test -p no:fail-slow -n 8 --dist worksteal tests "$@"
 
-# 偶发时、改了并发与收尾的代码时：只给两个核跑全量，让“机器慢”这个条件常常出现（docs/explanation/testing.rst 的“判据只取决于被测的树”）。
-# 慢是有意造的，不判预算。
+# 让“机器慢”这个条件常常出现（docs/explanation/testing.rst 的“判据只取决于被测的树”）。慢是有意造的，不判预算。
+# 测试时红时绿，或改了并发与收尾的代码时：只给两个核跑全部测试
+[group('拿不准时')]
 stress *args: _tmp
-    taskset -c 0,1 {{ python }} -m pytest --basetemp=tmp/pytest-stress -p no:fail-slow -n 8 --dist worksteal tests {{ args }}
+    taskset -c 0,1 {{ run }} python -m pytest --basetemp=tmp/pytest-stress -p no:fail-slow -n 8 --dist worksteal tests "$@"
 
-# 怀疑测试不管用时、大批搬动测试的前后：往纯逻辑的那几块里埋错，一次一处，列出没有一条测试认得出的（docs/explanation/testing.rst 的
-# “绿的凭什么信”；埋哪几块在 pyproject 的 [tool.mutmut]）。全部约两分钟；给名字时只埋那几块，例如 just mutate contract keeper.selection。
+# 往纯逻辑的那几块里埋错，一次一处；埋哪几块在 pyproject 的 [tool.mutmut]，为什么见 docs/explanation/testing.rst 的“绿的凭什么信”。
+# 怀疑测试不管用，或大批搬动测试的前后：埋错，列出没有一条测试认得出的，约两分钟；给名字只埋那几块，例如 just mutate keeper.selection
+[group('拿不准时')]
 mutate *names:
     #!/usr/bin/env bash
     set -euo pipefail
     # 环境里的 PYTHONPATH 若指着原来的源码，埋下的错就没有人碰得到。
-    mutmut() { env -u PYTHONPATH {{ python }} -m mutmut "$@"; }
+    mutmut() { env -u PYTHONPATH {{ run }} python -m mutmut "$@"; }
     chosen=()
-    for name in {{ names }}; do
+    for name in "$@"; do
         # 写错一个名字、点了不埋的一块，mutmut 只埋别的，结尾照样报“0 处”
         at="src/loommux/${name//.//}"
         [ -d "$at" ] || [ -f "$at.py" ] || { echo "src/loommux 里没有 $name" >&2; exit 2; }
@@ -57,51 +92,37 @@ mutate *names:
         mutmut show "$name" | grep -E '^[-+]([^-+]|$)'  # 只要改动的行，不要 --- 与 +++ 两行文件头
     done
 
-# 旅程：起真实的守护者与 kernel 把故事走一遍，每一幕带断言
+# 想看整条路走不走得通：起真实的守护者与 kernel 把故事走一遍，每一幕带断言，约半分钟；门禁里也有它
+[group('拿不准时')]
 story:
-    uv run python story/journey.py
+    {{ run }} python story/journey.py
 
-# 开发用的守护进程，读项目自己的 .loommux/：http://127.0.0.1:8812/ 是 loommux 的页面，/inspector 是检查器（先构建页面）
+# http://127.0.0.1:8812/ 是页面，/inspector 是检查器；读项目自己的 .loommux/。日常那一份听 8811，大家的 kernel 都在上面，不拿它试改动。
+# 想亲手用一用改过的代码：构建页面，另起一个守护进程，听 8812
+[group('跑起来看')]
 serve *args: web
-    uv run loommux serve {{args}}
+    {{ run }} loommux serve "$@"
 
-# 构建页面到 src/loommux/browser（不进 Git）
+# 只构建页面到 src/loommux/browser（不进 Git）；serve 自己会先做这一步
+[group('跑起来看')]
 web: _web-deps
-    cd {{web_dir}} && pnpm build
+    cd {{ web_dir }} && pnpm build
 
-# 门禁，交付前跑（收桌、推送、发布）；提交时自己挑相关的几条（docs/explanation/testing.rst 的时刻表）。动了什么就重新验什么，没变的沿用
-# 上一次的通过，写明是几时的；--force 全部重跑。
-# 先是 docparts check，分车道同时跑代码（ruff、格式、basedpyright、complexipy）、测试（8 个 worker 与覆盖率，参数在 pyproject 的
-# [tool.docparts] pytest）、地图与文章、文章里的例子、源码包；再核对页面注释指着的那几节还在；最后是页面的两份（docs/explanation/testing.rst 的
-# “页面的测试：给定状态的，与接守护者的”）。页面：pnpm gate，类型、lint、格式、查重、无用代码、副本的离线核对、逻辑的测试与对着世界的浏览器测试，
-# 不读 Python；页面接守护者：pnpm e2e:daemon，起真守护进程的那几条，Python 源码也是它的条件。
-# 先后跑，不同时：页面的构建写 src/loommux/browser，源码包正读 src。
-check *args: _web-deps
-    uv run --package loommux docparts check . {{ args }}
-    {{ python }} scripts/page_comments.py
-    uv run --package loommux docparts once 页面 {{ args }} --unread '*.py' {{ page_unread }} -- pnpm -C {{ web_dir }} gate
-    uv run --package loommux docparts once 页面接守护者 {{ args }} {{ page_unread }} -- pnpm -C {{ web_dir }} e2e:daemon
+# 只想看一眼拼出来的地图 docs/map.rst 与各份阅读文档 docs/reading*.txt：平时不用跑，check 开跑时自己重拼
+[group('难得用')]
+docs:
+    {{ run }} docparts refresh .
 
-# 改了领域类或 cell、look、wait、serve 的 docstring 以后重写生成物：命令行随包的两份，页面的类型与浏览器测试用的类的描述（测试核对它们与源码一致）
-generated:
-    uv run python scripts/export_generated.py
-
-# 只重拼地图 docs/map.rst，不跑检查：平时不用，check 开跑时自己重拼
-map:
-    cd {{justfile_directory()}}/../.. && uv run --package loommux docparts map {{justfile_directory()}}
-
-# 只重拼阅读文档 docs/reading.txt，不跑检查：平时不用，check 开跑时自己重拼
-reading:
-    cd {{justfile_directory()}}/../.. && uv run --package loommux docparts reading {{justfile_directory()}}
-
-# 门禁里的冒烟离线建 wheel、离线装锁里的版本；uv 缓存缺了它们时补齐（要联网，不进门禁；scripts/warm_cache.py 写着为什么）
+# 门禁里的冒烟离线建 wheel、离线装锁里的版本，缓存空了就红（scripts/warm_cache.py 写着为什么）。
+# 门禁说 uv 缓存缺东西时：联网补齐
+[group('难得用')]
 warm-cache:
-    {{ python }} scripts/warm_cache.py
+    {{ run }} python scripts/warm_cache.py
 
 # SDK 的 JavaScript 随 hypermorph 包分发：链接指向已安装包的 javascript/，包装在哪里由 Python 环境说了算。
 # pnpm 经 socks 代理会卡住或断开，安装时去掉 ALL_PROXY；项目根的 pnpm-workspace.yaml 让 pnpm 停在这里。
 _web-deps:
-    ln -sfn "$({{python}} -c 'import hypermorph, pathlib; print(pathlib.Path(hypermorph.__file__).parent / "javascript")')" {{web_dir}}/hypermorph
+    ln -sfn "$({{ run }} python -c 'import hypermorph, pathlib; print(pathlib.Path(hypermorph.__file__).parent / "javascript")')" {{ web_dir }}/hypermorph
     env -u ALL_PROXY -u all_proxy pnpm install --frozen-lockfile
 
 # tmp/ 不入库，pytest 只建 --basetemp 的最后一级：新检出里没有它，用到 tmp_path 的测试都会报错。用 --basetemp=tmp/… 的配方都依赖这一条。
