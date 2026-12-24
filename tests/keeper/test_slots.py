@@ -52,6 +52,7 @@ async def test_a_cell_takes_the_slot_and_the_kernel_refuses_the_next_until_it_en
             "expectation": None,
             "started": None,
             "finished": None,
+            "asleep": 0,
             "owed": False,
             "moved": None,
         }
@@ -161,6 +162,7 @@ async def test_a_look_takes_its_own_slot_while_the_foreground_cell_runs() -> Non
             "expectation": None,
             "started": None,
             "finished": None,
+            "asleep": 0,
             "owed": False,
             "moved": None,
         }

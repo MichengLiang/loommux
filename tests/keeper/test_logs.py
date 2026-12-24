@@ -16,6 +16,7 @@ from logbook import written
 from puppets import puppet_kernel
 
 import loommux
+from loommux.contract import logs
 from loommux.contract.events import CellFinished, CellRunning, Notice, WatchFinished, WatchStarted
 from loommux.door.attendance import attending
 
@@ -41,19 +42,21 @@ async def test_a_kernel_object_writes_what_happens_to_it(caplog: pytest.LogCaptu
         await handle.recycle()
     told = written(caplog)
     on = {"kernel": "7"}
+    began = {"started": logs.moment(start), "asleep": None}
+    never = {"started": None, "seconds": None, "asleep": None}
     over = [fields for name, fields in told if name == "notice.over_budget"]
     assert [(fields["speaker"], fields["over"] > 0) for fields in over] == [("体征", True)]
     assert [(name, fields) for name, fields in told if name != "notice.over_budget"] == [
         ("cell.submitted", {**on, "ticket": "cell-1", "full_output": None, "lines": 2}),
-        ("cell.finished", {**on, "ticket": "cell-1", "number": 1, "status": "ok", "seconds": 1.5}),
+        ("cell.finished", {**on, "ticket": "cell-1", "number": 1, "status": "ok", "seconds": 1.5, **began}),
         ("look.submitted", {**on, "ticket": "look-1", "full_output": None, "lines": 1}),
         ("watch.registered", {**on, "name": "train", "ticket": "cell-1"}),
-        ("watch.finished", {**on, "name": "train", "ticket": "cell-1", "status": "ok", "seconds": 2.0}),
+        ("watch.finished", {**on, "name": "train", "ticket": "cell-1", "status": "ok", "seconds": 2.0, **began}),
         ("watch.registered", {**on, "name": "crawl", "ticket": None}),
         ("kernel.described", {**on, "description": "改跑测试"}),
         # 重启当场把没跑完的记为丢了：一眼从没开始，没有耗时；监视开始时没有时刻（不经过消息），同样没有。
-        ("look.finished", {**on, "ticket": "look-1", "status": "lost", "seconds": None}),
-        ("watch.finished", {**on, "name": "crawl", "ticket": None, "status": "lost", "seconds": None}),
+        ("look.finished", {**on, "ticket": "look-1", "status": "lost", **never}),
+        ("watch.finished", {**on, "name": "crawl", "ticket": None, "status": "lost", **never}),
         ("kernel.restarted", {**on, "launch": 2}),
         ("kernel.recycled", on),
     ]

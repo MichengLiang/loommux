@@ -60,6 +60,11 @@ class Puppet:
         await self.hears(CellRunning(ticket, number), CellFinished(ticket, "ok", None))
         return ticket
 
+    async def wakes(self) -> None:
+        """电脑刚睡醒，守护者对过钟了（睡了多久在交给它的 ``sleeps`` 上）。"""
+
+        await self.runtime.submit(self.kernel._woke)
+
     async def died(self, reason: str, launch: int = 1) -> None:
         """进程自己退出了。"""
 

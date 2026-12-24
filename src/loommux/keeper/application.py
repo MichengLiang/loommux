@@ -1,7 +1,8 @@
 """守护者的装配：宿主持有的应用 :func:`daemon`，打开 daemon、看板、在场簿与每个 kernel 对象，接上监督、读数与回收器。
 
 守护者的每一样各住一个文件：daemon 对象（``daemon_object.py``）、kernel 对象（``kernel.py``）、每个 kernel 的监督
-（``supervision.py``）、kernel 用的那一份代码（``code.py``）、看板与它的读数（``board.py``、``readings.py``）、自动回收（``recycling.py``）、在场簿（``presence.py``）。
+（``supervision.py``）、kernel 用的那一份代码（``code.py``）、看板与它的读数（``board.py``、``readings.py``）、自动回收（``recycling.py``）、
+在场簿（``presence.py``）、电脑睡过的每一觉（``sleeps.py``）。
 这里只把它们接起来，并定下收尾的先后：宿主交进来的服务（MCP 门）先结束，不再受理申请，再收 kernel。
 
 守护者是 Hypermorph 的宿主持有的应用：IPython 里交给 ``Workbench.enter``，进程里交给 ``RuntimeServer`` 的
@@ -42,7 +43,8 @@ from loommux.keeper.process import Provisions, try_out
 from loommux.keeper.readings import BOARD_SECONDS, Lives, rounds
 from loommux.keeper.recycling import recycle_idle
 from loommux.keeper.selection import Filter, Group
-from loommux.keeper.supervision import let_everyone_leave, spot
+from loommux.keeper.sleeps import Sleeps
+from loommux.keeper.supervision import keep_time, let_everyone_leave, spot
 from loommux.platforms.keeper import enclosure
 
 _log = logging.getLogger(__name__)
@@ -101,6 +103,8 @@ async def daemon(
         # 先留代码，再打开对象：申请得到 kernel 时，它要从的那一份已经在了。
         provisions = Provisions(startup=files, url=url, boundary=boundary_kind, code=await keep(Path(sockets)))
         async with runtime.object_group() as objects, anyio.create_task_group() as tasks:
+            sleeps = Sleeps()
+            tasks.start_soon(keep_time, runtime, objects, sleeps, name="loommux clocks")
             board = objects.open(BOARD_ID, Board())
             runtime.attach(rounds(lives, board_seconds), into=board._record)
             presence = objects.open(PRESENCE_ID, Presence(is_kernel=partial(_is_kernel, objects)))
@@ -111,7 +115,10 @@ async def daemon(
             def open_kernel(identity: str, cwd: str, description: str) -> None:
                 # 在 create 的事务里调用：打开对象与接线都随提交生效，事务回滚时什么都不留下。进程由监督在事务外拉起：
                 # 守护者在目录里看见这个对象，才为它起监督。
-                objects.open(identity, Kernel(identity=identity, cwd=cwd, description=description, describe=partial(_description, objects)))
+                objects.open(
+                    identity,
+                    Kernel(identity=identity, cwd=cwd, description=description, describe=partial(_description, objects), sleeps=sleeps),
+                )
                 # 看板看着这个 kernel 对象：投影随提交开始消费，对象结束时耗尽，行随之删去。
                 runtime.attach(
                     runtime.views(identity, summary_of), into=partial(board._see, identity), on_complete=partial(board._gone, identity)

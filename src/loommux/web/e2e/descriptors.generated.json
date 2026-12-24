@@ -2219,6 +2219,11 @@
       "Cell": {
         "name": "Cell",
         "properties": {
+          "asleep": {
+            "description": "从开始到结束（还在跑的到此刻）之间，电脑睡着的秒数，没睡过是 0。干活的时间是两个时刻之差减去它",
+            "title": "睡着的秒数",
+            "type": "number"
+          },
           "error": {
             "anyOf": [
               {
@@ -2322,6 +2327,7 @@
           "expectation",
           "started",
           "finished",
+          "asleep",
           "owed",
           "moved"
         ],
@@ -2378,6 +2384,18 @@
         "description": "历史里的一格，连同它的输入、完整输出，与画出醒来那一页要的其余几样。",
         "name": "Entry",
         "properties": {
+          "asleep": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "从开始到结束（还在跑的到此刻）之间，电脑睡着的秒数，没睡过是 0。干活的时间是两个时刻之差减去它；认不出票号的格子为空",
+            "title": "睡着的秒数"
+          },
           "error": {
             "anyOf": [
               {
@@ -2502,6 +2520,7 @@
           "status",
           "started",
           "finished",
+          "asleep",
           "source",
           "error",
           "full_output",
@@ -2577,6 +2596,18 @@
         "description": "目录里的一行：一格，不带输出。",
         "name": "Line",
         "properties": {
+          "asleep": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "从开始到结束（还在跑的到此刻）之间，电脑睡着的秒数，没睡过是 0。干活的时间是两个时刻之差减去它；认不出票号的格子为空",
+            "title": "睡着的秒数"
+          },
           "finished": {
             "anyOf": [
               {
@@ -2643,6 +2674,7 @@
           "status",
           "started",
           "finished",
+          "asleep",
           "head"
         ],
         "type": "object"
@@ -2697,6 +2729,11 @@
       "Watch": {
         "name": "Watch",
         "properties": {
+          "asleep": {
+            "description": "从开始到结束（还在跑的到此刻）之间，电脑睡着的秒数，没睡过是 0。干活的时间是两个时刻之差减去它",
+            "title": "睡着的秒数",
+            "type": "number"
+          },
           "belongs": {
             "anyOf": [
               {
@@ -2822,6 +2859,7 @@
           "full_output",
           "started",
           "finished",
+          "asleep",
           "kind",
           "remind",
           "belongs",

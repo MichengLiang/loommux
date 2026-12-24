@@ -132,6 +132,7 @@ export class Kernel {
       expectation: null,
       started: now(),
       finished: null,
+      asleep: 0,
       owed: false,
       moved: null,
     }
@@ -173,6 +174,7 @@ export class Kernel {
       full_output: false,
       started: now(),
       finished: null,
+      asleep: 0,
       kind: 'plain',
       remind: null,
       belongs: this.state.cell?.ticket ?? null,
@@ -220,6 +222,7 @@ export class Kernel {
       status: cell.status,
       started: cell.started,
       finished: cell.finished,
+      asleep: cell.asleep,
       source: cell.source,
       error: cell.error,
       full_output: cell.full_output,
@@ -255,6 +258,7 @@ const lineOf = ({ cell }: Written): Line => ({
   status: cell.status,
   started: cell.started,
   finished: cell.finished,
+  asleep: cell.asleep,
   head: head(cell.source),
 })
 

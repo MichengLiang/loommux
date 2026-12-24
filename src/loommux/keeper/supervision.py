@@ -27,6 +27,7 @@ from loommux.keeper.kernel import Kernel
 from loommux.keeper.process import KernelProcess, Provisions
 from loommux.keeper.reader import pump
 from loommux.keeper.readings import Life, Lives
+from loommux.keeper.sleeps import Sleeps
 from loommux.keeper.state import CellStatus, KernelStatus
 from loommux.platforms.keeper import native
 
@@ -79,6 +80,28 @@ async def spot(
             followed = _follow_parents(runtime, objects, present, followed, tasks)
             # 只记此刻开着的：结束了的一生离开目录，也离开这里。
             tended = present
+
+
+async def keep_time(runtime: Runtime, objects: ObjectGroup, sleeps: Sleeps, every: float = 1.0) -> None:
+    """每 ``every`` 秒对一次钟；电脑睡过一觉，就写进日志，并让每台 kernel 把它记到还在跑的格子与监视上，直到被取消。
+
+    见 :ref:`时刻用墙上的钟，时长不算睡着的那一段`。算某一格的耗时时也会对钟，先发现一觉的可能是它；日志只由这里写，那里的上下文带着
+    某一台 kernel 的号，睡觉的却是整台电脑。
+    """
+
+    told = 0
+    while True:
+        await anyio.sleep(every)
+        sleeps.notice()
+        if not (fresh := sleeps.all[told:]):
+            continue
+        told += len(fresh)
+        for each in fresh:
+            logs.event(_log, "host.slept", started=logs.moment(each.began), asleep=each.seconds)
+        for identity, life in _kernels(runtime.objects()):
+            # 恰好在这时离开的那一台，没有要改的。
+            with contextlib.suppress(ObjectNotFoundError):
+                await runtime.submit(objects.get(identity, as_type=Kernel, life=life)._woke)
 
 
 def _kernels(items: Iterable[ObjectDescriptor]) -> set[tuple[str, ObjectLife]]:

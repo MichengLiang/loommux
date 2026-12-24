@@ -22,6 +22,8 @@ export interface Shown {
   error: string | null
   started: string | null
   finished: string | null
+  /** 中间电脑睡着的秒数；认不出票的一格为空。 */
+  asleep: number | null
   source: string
   /** null：历史里还没有写下。 */
   output: Segment[] | null

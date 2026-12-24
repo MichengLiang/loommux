@@ -2,7 +2,7 @@
 
 翻译在 :mod:`loommux.contract.translator`。
 
-开始、结束这类事件的时刻取 kernel 在那条消息头里打下的，耗时从它算（:ref:`醒来那一页：一行元信息，下面原样`）。
+开始、结束这类事件的时刻取 kernel 在那条消息头里打下的，耗时从它算，再减去电脑睡着的（:ref:`醒来那一页：一行元信息，下面原样`）。
 """
 
 from __future__ import annotations

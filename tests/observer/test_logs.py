@@ -4,6 +4,7 @@
 """
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -15,9 +16,12 @@ import loommux
 from loommux.contract import header
 
 
-def _without_seconds(fields: dict[str, Any]) -> dict[str, Any]:
+def _without_times(fields: dict[str, Any]) -> dict[str, Any]:
+    """三样时间每次都不同，先看它们在，再放到一边；这里没有睡过觉。"""
+
     assert isinstance(fields["seconds"], float) and fields["seconds"] >= 0
-    return {key: value for key, value in fields.items() if key != "seconds"}
+    assert datetime.fromisoformat(fields["started"]) <= datetime.now(UTC) and fields["asleep"] is None
+    return {key: value for key, value in fields.items() if key not in ("started", "seconds", "asleep")}
 
 
 async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
@@ -39,7 +43,7 @@ async def test_every_request_leaves_one_line_with_its_outcome_and_alarms(
         await loommux.cell(build, "%%loommux --done-within 5 --longest-quiet 15 --watch theirs\n1", done_within=20, watches=("ours",))
         with pytest.raises(header.KernelMismatchError):
             await loommux.cell(build, "%%loommux --kernel 2\n1")
-    seen = [(name, _without_seconds(fields)) for name, fields in requests(caplog)]
+    seen = [(name, _without_times(fields)) for name, fields in requests(caplog)]
     on_build = {"kernel": "1", "door": "protocol"}
     assert seen == [
         (

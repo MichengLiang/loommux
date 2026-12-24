@@ -36,7 +36,7 @@ from hypermorph import (
 from IPython.core.history import HistoryAccessor
 from pydantic import StringConstraints
 
-from loommux.contract import header, logs, segments
+from loommux.contract import clocks, header, logs, segments
 from loommux.contract.estimates import Estimates
 from loommux.contract.events import (
     CellFinished,
@@ -57,6 +57,7 @@ from loommux.contract.names import input_coordinate
 from loommux.contract.refusals import LetterTooLongError, OperatedSinceError, refusal
 from loommux.contract.sideband import Expectation
 from loommux.keeper.notices import Ledger
+from loommux.keeper.sleeps import Sleeps
 from loommux.keeper.state import (
     Cell,
     Entry,
@@ -80,10 +81,11 @@ _HEAD_LIMIT = 120
 _log = logging.getLogger(__name__)
 
 
-def _seconds(started: datetime | None, finished: datetime | None) -> float | None:
-    """从开始到结束过了多少秒；没开始（排队时就丢了、被中止）时没有。"""
+def _seconds(item: Cell | Watch) -> float | None:
+    """跑完的一格、一眼或一个监视，干活干了多少秒，日志里的写法；没开始（排队时就丢了、被中止）时没有。"""
 
-    return None if started is None or finished is None else round((finished - started).total_seconds(), 3)
+    seconds = clocks.worked(item["started"], item["finished"], item["asleep"])
+    return None if seconds is None else round(seconds, 3)
 
 
 def _expectation(expected: Estimates) -> Expectation | None:
@@ -109,8 +111,15 @@ def _marked(number: int, cell: Cell | None) -> HistoryCell:
     """历史里的一格是哪一格、成没成、什么时候；``cell`` 为 None 是没有经守护者交的（一格里再执行的一格），这几样不替它编。"""
 
     if cell is None:
-        return HistoryCell(number=number, ticket=None, status=None, started=None, finished=None)
-    return HistoryCell(number=number, ticket=cell["ticket"], status=cell["status"], started=cell["started"], finished=cell["finished"])
+        return HistoryCell(number=number, ticket=None, status=None, started=None, finished=None, asleep=None)
+    return HistoryCell(
+        number=number,
+        ticket=cell["ticket"],
+        status=cell["status"],
+        started=cell["started"],
+        finished=cell["finished"],
+        asleep=cell["asleep"],
+    )
 
 
 class Kernel(LiveObject):
@@ -184,10 +193,18 @@ class Kernel(LiveObject):
     error: Annotated[str | None, Title("进程的问题"), Description("进程为什么没能启动，或为什么不在了")] = None
 
     def __init__(
-        self, *, identity: str, cwd: str, description: str, describe: Callable[[str], str | None] = lambda _identity: None
+        self,
+        *,
+        identity: str,
+        cwd: str,
+        description: str,
+        describe: Callable[[str], str | None] = lambda _identity: None,
+        sleeps: Sleeps | None = None,
     ) -> None:
         # 守护者交来的：这个号的 kernel 此刻在做什么，不是 kernel 时为 None。来信的署名用它，一个 kernel 对象读不到别的。
         self._describe = describe
+        # 守护者交来的：电脑睡过的每一觉，各台 kernel 问的是同一本。
+        self._sleeps = sleeps or Sleeps()
         # 自己在目录里的身份：Hypermorph 的对象不知道自己被打开在哪个 ID 下，守护者申请时交给它。格子头的 --kernel 核对的
         # 就是它，经过这个对象的每扇门都在这里挡住“写着交给另一台”的一格。
         self._id = identity
@@ -261,6 +278,7 @@ class Kernel(LiveObject):
             expectation=expectation,
             started=None,
             finished=None,
+            asleep=0.0,
             owed=False,
             moved=None,
         )
@@ -316,6 +334,7 @@ class Kernel(LiveObject):
             expectation=None,
             started=None,
             finished=None,
+            asleep=0.0,
             owed=False,
             moved=None,
         )
@@ -727,15 +746,17 @@ class Kernel(LiveObject):
             kind, remind = "plain", None
         else:
             kind, remind = "appointment", _stamp(event.at) + timedelta(seconds=event.remind)
+        # 登记的那一刻往前推：登记可能只是换个人看着它，它早就在跑（:ref:`醒来那一页：一行元信息，下面原样`）。
+        started = None if event.at is None else self._sleeps.back(event.at, event.elapsed)
         self.watches[event.name] = Watch(
             status="running",
             output=[],
             error=None,
             ticket=event.ticket,
             full_output=event.full_output,
-            # 登记的那一刻往前推：登记可能只是换个人看着它，它早就在跑（:ref:`醒来那一页：一行元信息，下面原样`）。
-            started=None if event.at is None else event.at - timedelta(seconds=event.elapsed),
+            started=started,
             finished=None,
+            asleep=0.0 if started is None else self._sleeps.asleep(started),
             kind=kind,
             remind=remind,
             belongs=None,
@@ -885,12 +906,34 @@ class Kernel(LiveObject):
                 watch["finished"] = now
                 self._watch_ended(name, watch)
 
-    def _ended(self, cell: Cell, *, glance: bool) -> None:
-        """一格或一眼的结局写进日志：成败、跑了多久；没开始就丢了的没有耗时。"""
+    def _woke(self) -> None:
+        """电脑刚睡醒：还在跑的格子、一眼与监视，把这一觉记到自己身上，之后画出的那一页与页面上数着走的秒数就都是干活的时间。"""
 
-        seconds = _seconds(cell["started"], cell["finished"])
+        for item in (self.cell, self.glance, *self.watches.values()):
+            if item is not None and item["status"] == "running" and item["started"] is not None:
+                item["asleep"] = self._sleeps.asleep(item["started"])
+
+    def _slept(self, item: Cell | Watch) -> float:
+        """跑完的一格、一眼或一个监视，中间睡了多久；没开始、不知道几点的是 0。"""
+
+        started, finished = item["started"], item["finished"]
+        return 0.0 if started is None or finished is None else self._sleeps.asleep(started, finished)
+
+    def _ended(self, cell: Cell, *, glance: bool) -> None:
+        """一格或一眼跑完了：记下它跨过的睡眠，结局写进日志。开始、干活多久、睡了多久都写全（:ref:`每一件事的三样时间`）；没开始就丢了的三样都空着。"""
+
+        cell["asleep"] = self._slept(cell)
         if glance:
-            logs.event(_log, "look.finished", kernel=self._id, ticket=cell["ticket"], status=cell["status"], seconds=seconds)
+            logs.event(
+                _log,
+                "look.finished",
+                kernel=self._id,
+                ticket=cell["ticket"],
+                status=cell["status"],
+                started=logs.moment(cell["started"]),
+                seconds=_seconds(cell),
+                asleep=cell["asleep"] or None,
+            )
         else:
             logs.event(
                 _log,
@@ -899,7 +942,9 @@ class Kernel(LiveObject):
                 ticket=cell["ticket"],
                 number=cell["number"],
                 status=cell["status"],
-                seconds=seconds,
+                started=logs.moment(cell["started"]),
+                seconds=_seconds(cell),
+                asleep=cell["asleep"] or None,
             )
 
     def _watch_ended(self, name: str, watch: Watch) -> None:
@@ -907,8 +952,18 @@ class Kernel(LiveObject):
         # 的第一格，点名等它的人在那之前读得到它随上一生丢了。
         if (cell := self.cell) is not None and cell["status"] in _UNFINISHED:
             watch["belongs"] = cell["ticket"]
-        seconds = _seconds(watch["started"], watch["finished"])
-        logs.event(_log, "watch.finished", kernel=self._id, name=name, ticket=watch["ticket"], status=watch["status"], seconds=seconds)
+        watch["asleep"] = self._slept(watch)
+        logs.event(
+            _log,
+            "watch.finished",
+            kernel=self._id,
+            name=name,
+            ticket=watch["ticket"],
+            status=watch["status"],
+            started=logs.moment(watch["started"]),
+            seconds=_seconds(watch),
+            asleep=watch["asleep"] or None,
+        )
 
     def _cell_running(self) -> bool:
         """此刻有没有格子在跑：看最近一格的槽位，不看 ``status``（重启中与刚就绪一样没有格子在跑）。环境的话与监视的结局按它归一格。"""

@@ -357,9 +357,17 @@ test('监视各一行，右边是它的输出；登记它的那一格点得过�
   const watch = page.getByRole('region', { name: '监视 train' })
   await expect(original).toContainText('第一轮')
   await expect(watch).toContainText('运行中')
-  kernel.watch('train', { status: 'ok', output: ['第一轮\n', '收工\n'] })
+  kernel.watch('train', {
+    status: 'ok',
+    output: ['第一轮\n', '收工\n'],
+    started: '2026-12-23T11:01:07.500Z',
+    finished: '2026-12-23T12:33:15.800Z',
+    asleep: 5401.6,
+  })
   await expect(original).toContainText('收工')
   await expect(watch).toContainText('成功')
+  // 合着盖子的 90 分钟不是活。
+  await expect(watch).toContainText('126.7 s')
   await watch.getByRole('link', { name: 'In [1] 登记' }).click()
   await expect(cell(1)).toContainText('watches.start')
 })

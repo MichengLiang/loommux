@@ -89,6 +89,9 @@ type Moved = Annotated[
 ]
 
 
+_ASLEEP = "从开始到结束（还在跑的到此刻）之间，电脑睡着的秒数，没睡过是 0。干活的时间是两个时刻之差减去它"
+
+
 def wall_clock() -> datetime:
     """此刻的墙上时间，带本地时区。最后操作与看板的读数用同一个钟（:ref:`最后操作与回收`）。"""
 
@@ -121,9 +124,10 @@ class Cell(TypedDict):
             "交的时候说的预估：预计多久做完、健康时最长安静多久（秒）；发 execute_request 时写进 metadata，kernel 里等着的代码跟着它。没说时为空，一眼也为空"
         ),
     ]
-    # 时刻取自 kernel 打在消息头里的 date，耗时由它们算。
+    # 时刻取自 kernel 打在消息头里的 date；耗时由它们减去睡着的算（contract/clocks.py 的 worked）。
     started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻；还没开始、没有执行时为空")]
     finished: Annotated[datetime | None, Title("结束"), Description("kernel 结束这一格的时刻；丢了时是守护者记下它丢了的那一刻")]
+    asleep: Annotated[float, Title("睡着的秒数"), Description(_ASLEEP)]
     owed: Annotated[
         bool,
         Title("欠着一页"),
@@ -153,6 +157,7 @@ class Watch(TypedDict):
         Description("这件事开始的时刻：登记的那一刻；登记以前就在跑的，照登记时说的已经跑了几秒往前推"),
     ]
     finished: Annotated[datetime | None, Title("结束"), Description("结束的时刻；还在运行时为空，丢了时是守护者记下它丢了的那一刻")]
+    asleep: Annotated[float, Title("睡着的秒数"), Description(_ASLEEP)]
     kind: Annotated[WatchKind, Title("等不等")]
     remind: Annotated[
         datetime | None,
@@ -192,6 +197,7 @@ class HistoryCell(TypedDict):
     status: Annotated[CellStatus | None, Title("状态")]
     started: Annotated[datetime | None, Title("开始"), Description("kernel 开始执行这一格的时刻")]
     finished: Annotated[datetime | None, Title("结束"), Description("kernel 结束这一格的时刻；还在跑时为空")]
+    asleep: Annotated[float | None, Title("睡着的秒数"), Description(f"{_ASLEEP}；认不出票号的格子为空")]
 
 
 class Line(HistoryCell):

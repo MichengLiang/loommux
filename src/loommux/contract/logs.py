@@ -62,7 +62,9 @@ _REQUEST = (
     "outcome",
     "reason",
     "busy_with",
+    "started",
     "seconds",
+    "asleep",
     "done_within",
     "longest_quiet",
     "written",
@@ -85,14 +87,16 @@ CATALOG: dict[str, Event] = {
         Event("page.omitted", INFO, "那一页省略了输出", ("kernel", "ticket", "where", "tokens")),
         Event("cell.submitted", INFO, "收到一格", ("kernel", "ticket", "door", "full_output", "lines")),
         Event("look.submitted", INFO, "收到一眼", ("kernel", "ticket", "door", "full_output", "lines")),
-        Event("cell.finished", INFO, "一格结束", ("kernel", "ticket", "number", "status", "seconds"), _CELL_STATUS),
-        Event("look.finished", INFO, "一眼结束", ("kernel", "ticket", "status", "seconds"), _CELL_STATUS),
+        # 三样时间：started 是墙上的几点开始（:func:`moment`），seconds 是干活的秒数，asleep 是中间睡着的秒数，没睡过为空
+        # （:ref:`每一件事的三样时间`）。
+        Event("cell.finished", INFO, "一格结束", ("kernel", "ticket", "number", "status", "started", "seconds", "asleep"), _CELL_STATUS),
+        Event("look.finished", INFO, "一眼结束", ("kernel", "ticket", "status", "started", "seconds", "asleep"), _CELL_STATUS),
         Event("watch.registered", INFO, "登记监视", ("kernel", "name", "ticket")),
         Event(
             "watch.finished",
             INFO,
             "监视结束",
-            ("kernel", "name", "ticket", "status", "seconds"),
+            ("kernel", "name", "ticket", "status", "started", "seconds", "asleep"),
             {"status": ("ok", "error", "cancelled", "lost")},
         ),
         Event("kernel.created", INFO, "申请", ("kernel", "description", "parent", "cwd", "door")),
@@ -162,6 +166,8 @@ CATALOG: dict[str, Event] = {
         # 用的是哪个配置目录、怎样来的（往上找到、点名、没有），像 git rev-parse --show-toplevel 回答在哪个仓库里。
         Event("daemon.config", INFO, "配置", ("directory", "how", "boundary"), {"how": ("found", "named", "none")}),
         Event("daemon.listening", INFO, "开始听", ("url", "level")),
+        # started 是睡着的时刻，asleep 是睡了几秒；记录的时间是醒来以后发现的那一刻。
+        Event("host.slept", INFO, "电脑睡了一觉", ("started", "asleep")),
         # 绑不上端口，守护进程不启动：多半是同一个配置已经有一台在听。reason 是系统给的原因（strerror），不带回溯：不是程序的错。
         # 不叫 error：event 的 error 参数收的是异常，连同回溯写下。
         Event("daemon.unbound", ERROR, "听不了，不启动", ("url", "reason")),
@@ -194,6 +200,12 @@ def event(logger: logging.Logger, name: str, /, *, error: BaseException | None =
     # 是哪台、第几次拉起、走哪扇门总在最前：终端上一眼对得齐，其余照写的顺序。
     ordered = {key: said[key] for key in sorted(said, key=lambda key: _FIRST.get(key, len(_FIRST)))}
     logger.log(level, sentence, exc_info=error, extra={"event": entry.name, "fields": ordered}, stacklevel=2)
+
+
+def moment(at: datetime | None) -> str | None:
+    """字段里的一个时刻，写法同记录自己的时间：本地时区，到毫秒。"""
+
+    return None if at is None else at.astimezone().isoformat(timespec="milliseconds")
 
 
 def _context() -> dict[str, object]:
@@ -277,7 +289,7 @@ class JsonFormatter(logging.Formatter):
         # 毫秒取自 record.msecs，与终端那一行同一个数：从浮点的时刻换算会四舍五入，落在一毫秒末尾的那一条，两处就差一毫秒。
         written = datetime.fromtimestamp(int(record.created)).replace(microsecond=int(record.msecs) * 1000)
         line = {
-            "time": written.astimezone().isoformat(timespec="milliseconds"),
+            "time": moment(written),
             "level": record.levelname,
             "process": getattr(record, "origin", self._process),
             "event": name,

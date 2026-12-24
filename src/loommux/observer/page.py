@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Literal
 
-from loommux.contract import delivery, logs, segments
+from loommux.contract import clocks, delivery, logs, segments
 from loommux.contract.names import input_coordinate, output_coordinate, output_label
 from loommux.contract.segments import Picture, Segment
 from loommux.observer.conditions import State, alive, moment, overdue, undelivered, unheard
@@ -71,7 +71,7 @@ class Wakeup:
     点名监视时只画监视：它们不认登记它的格子，名字下的那一个就画它，名字下没有（还没有登记，或已经退场）时如实说。
     不点名的 ``wait`` 在主壳空着时替读的人挑了监视（``picked``），同样只画它们，再写一行还在跑、这一次没等的。
 
-    耗时：结束了的是 kernel 打下的结束减开始，还在跑的是醒来那一刻（``at``）减开始，所以这一页画的总是醒来时的样子。
+    耗时：结束了的是 kernel 打下的结束减开始，还在跑的是醒来那一刻（``at``）减开始，所以这一页画的总是醒来时的样子；中间电脑睡着的那一段不算。
 
     有图时，终端那一页（``repr``）图处是它的 ``text/plain`` 占位符；``blocks()`` 交回按块的那一页，MCP 门照它交出文字块与
     图片块，IPython 里显示时照它依次发出字与图。整格去留：看得见的字超了上界，这一格连字带图换成提示语。
@@ -426,13 +426,10 @@ class Wakeup:
         return None if seconds is None else format_duration(seconds)
 
     def _seconds(self, item: Mapping[str, Any]) -> float | None:
-        """它跑了多少秒：结束了的用 kernel 打下的两个时刻，还在跑的用醒来那一刻；没有开始时刻时为 None。"""
+        """它干活干了多少秒：结束了的用 kernel 打下的两个时刻，还在跑的用醒来那一刻，中间睡着的不算；没有开始时刻时为 None。"""
 
-        started = moment(item.get("started"))
         end = self.at if item["status"] == "running" else moment(item.get("finished"))
-        if started is None or end is None:
-            return None
-        return max((end - started).total_seconds(), 0.0)
+        return clocks.worked(moment(item.get("started")), end, item.get("asleep") or 0.0)
 
     def _alarm(self) -> list[str]:
         """先回来时为什么，写在还没着落的那一段上（:ref:`醒来那一页：一行元信息，下面原样`）：哪个闹钟响了，或有话到了；等到了、对象结束了时没有这一项。

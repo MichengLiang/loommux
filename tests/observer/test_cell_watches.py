@@ -24,6 +24,7 @@ async def test_a_cell_that_registers_a_watch_ends_at_once_and_the_call_waits_for
             "full_output": False,
             "started": woke.state["watches"]["test"]["started"],
             "finished": woke.state["watches"]["test"]["finished"],
+            "asleep": 0,
             # 普通监视：约定是登记它的那一格结束的时刻；它在两格之间结束，结局归下一格；这一页画了它，随后才记下送到了。
             "kind": "plain",
             "remind": woke.state["cell"]["finished"],

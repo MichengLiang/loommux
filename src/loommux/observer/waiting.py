@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import functools
 import logging
-import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import replace
@@ -22,7 +21,7 @@ import anyio
 import hypermorph
 from hypermorph import CommandUnavailableError, ObjectHandle, ObjectNotFoundError
 
-from loommux.contract import estimates, header, logs, refusals
+from loommux.contract import clocks, estimates, header, logs, refusals
 from loommux.contract.estimates import Estimates
 from loommux.contract.segments import Picture
 from loommux.observer import relay
@@ -565,7 +564,7 @@ class _Request:
     """
 
     def __init__(self, handle: ObjectHandle[Any], **fields: object) -> None:
-        self._started = time.monotonic()
+        self._began = clocks.read()
         # 别的进程里的观察者（IPython 里的 loommux、Kernels）走的是对象协议；守护者里的由门放进上下文。
         self._fields: dict[str, object] = {"kernel": handle.descriptor.object_id, "door": logs.DOOR.get() or "protocol", **fields}
 
@@ -586,7 +585,14 @@ class _Request:
         self._fields |= _outcome(error)
 
     def fields(self) -> dict[str, Any]:
-        return {**self._fields, "seconds": round(time.monotonic() - self._started, 3)}
+        # 等的人停在这里多久，自己量：观察者可能在别的进程里，手边没有守护者记着的睡眠（:ref:`每一件事的三样时间`）。
+        now = clocks.read()
+        return {
+            **self._fields,
+            "started": logs.moment(self._began.wall),
+            "seconds": round(now.ticks - self._began.ticks, 3),
+            "asleep": clocks.asleep_between(self._began, now) or None,
+        }
 
 
 def _outcome(error: BaseException) -> dict[str, object]:

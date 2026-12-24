@@ -45,6 +45,7 @@ const NOTHING: Omit<Shown, 'error' | 'output'> = {
   status: null,
   started: null,
   finished: null,
+  asleep: null,
   source: '',
 }
 
@@ -63,13 +64,13 @@ export interface Contents {
 
 /** 槽位上的一格在列表里的那一行；排着队的还没有号，不成一行。 */
 function useCurrentLine(slot: Shown | null): Line | null {
-  const { number, ticket, status, started, finished, source } = slot ?? NOTHING
+  const { number, ticket, status, started, finished, asleep, source } = slot ?? NOTHING
   return useMemo(
     () =>
       number === null
         ? null
-        : { number, ticket, status, started, finished, head: firstLine(source) },
-    [number, ticket, status, started, finished, source],
+        : { number, ticket, status, started, finished, asleep, head: firstLine(source) },
+    [number, ticket, status, started, finished, asleep, source],
   )
 }
 

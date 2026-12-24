@@ -34,10 +34,10 @@ async def _history(handle: ObjectHandle[Any], *args: Any, **kwargs: Any) -> list
 def _told(entry: dict[str, Any]) -> dict[str, Any]:
     """历史里一格的这几样：取自槽位，或它被覆盖之前留下的那一份。"""
 
-    return {name: entry[name] for name in ("ticket", "status", "error", "full_output", "started", "finished", "notices")}
+    return {name: entry[name] for name in ("ticket", "status", "error", "full_output", "started", "finished", "asleep", "notices")}
 
 
-_UNTOLD = dict.fromkeys(("ticket", "status", "error", "full_output", "started", "finished", "notices"))
+_UNTOLD = dict.fromkeys(("ticket", "status", "error", "full_output", "started", "finished", "asleep", "notices"))
 
 
 async def test_it_reads_a_range_of_cells_with_their_tickets(tmp_path: Path) -> None:
@@ -95,6 +95,7 @@ async def test_a_covered_cell_still_says_how_it_went(tmp_path: Path) -> None:
             "full_output": True,
             "started": started,
             "finished": finished,
+            "asleep": 0,
             "notices": words("内存紧", wakes=False),
         }
         assert [_told(entry) for entry in await _history(handle, 1, 2)] == [_UNTOLD, told]
@@ -102,12 +103,20 @@ async def test_a_covered_cell_still_says_how_it_went(tmp_path: Path) -> None:
         # 下一格覆盖了它，环境的话也换了：它的还在，正在跑的这一格说的是自己的。
         running = str(await handle.submit("x"))
         await puppet.hears(CellRunning(running, 3, finished))
-        now = {"ticket": running, "status": "running", "error": None, "full_output": False, "started": finished, "finished": None}
+        now = {
+            "ticket": running,
+            "status": "running",
+            "error": None,
+            "full_output": False,
+            "started": finished,
+            "finished": None,
+            "asleep": 0,
+        }
         assert [_told(entry) for entry in await _history(handle)] == [_UNTOLD, told, now | {"notices": []}]
         assert await _contents(handle) == [
-            {"number": 1, "ticket": None, "status": None, "started": None, "finished": None, "head": "x"},
-            {"number": 2, "ticket": failed, "status": "error", "started": started, "finished": finished, "head": "x"},
-            {"number": 3, "ticket": running, "status": "running", "started": finished, "finished": None, "head": "x"},
+            {"number": 1, "ticket": None, "status": None, "started": None, "finished": None, "asleep": None, "head": "x"},
+            {"number": 2, "ticket": failed, "status": "error", "started": started, "finished": finished, "asleep": 0, "head": "x"},
+            {"number": 3, "ticket": running, "status": "running", "started": finished, "finished": None, "asleep": 0, "head": "x"},
         ]
 
 

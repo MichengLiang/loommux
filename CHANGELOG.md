@@ -15,11 +15,18 @@
 - 环境的话每一句只画一次：读过的，同一格再醒来不再重复。没读过的，哪一页都画：`wait` 点名监视的那一页上从此也有（原来没有，信要等到下一格），
   还在信箱里的也不用等到下一格。看一眼的那一页上照旧没有，也不算读过。
 - 没有人读过、又叫醒人的话，跟到下一格；原来等它的人不欠那一页时，话随那一格过去就没有了。
+- 耗时不再算进电脑睡着的那一段：合着盖子过了 90 分钟的一格，醒来那一页、页面与日志写的都是它干活的 126.7 秒，原来写 5528.3 秒。还在跑的同样，睡醒以后一秒之内改过来。
+  开始与结束的时刻照旧是墙上的时间，自动回收与“最后操作”也照旧按它
+  （[loommux#069](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/069-asleep-counted-as-work.rst)）。
+- 日志 `cell.finished`、`look.finished`、`watch.finished` 与 `*.request` 多了 `started`（几点开始）与 `asleep`（中间睡着的秒数，睡过才有）；`seconds` 从此是干活的时间。
+  拿记录的时间减 `seconds` 倒推开始的，跨过睡眠时会推错：改读 `started`。电脑每睡一觉另记一条 `host.slept`。
+- 睡醒以后才登记的监视，`elapsed` 推过睡着的那一段时，开始写它真正开始的时刻。
 - **不兼容**：kernel 对象的 `notices`、`mailbox` 与 `history` 交回的 `notices`，每一项从一行文字换成 `{number, text, wakes}`；多了字段 `heard`（读到第几句）。
   `Cell.unread` 换成 `owed`（欠不欠一页，真假）；`left` 的 `heard` 与 `delivered` 新添的 `heard` 说的都是读到第几句。`Wakeup.notices` 仍是几行文字，是那一页画出的那几句。
 
 ### 加了
 
+- kernel 对象的 `cell`、`glance`、每个监视，与 `history`、`contents` 交回的每一格，多了 `asleep`：从开始到结束（还在跑的到此刻）之间电脑睡着的秒数，没睡过是 0。
 - `loommux.notify(…, wakes=False)`：这一句不叫醒正等着的人，在他的下一页上。`loommux.speaker` 交回的函数同样，每一句自己说：
   `say("epoch 3/10 …", wakes=False)`。不导入 loommux 的，在 notice 约定的 metadata 里写 `"wakes": false`。
 - 一个说话者叫醒人的话与不叫的，上界各算各的：进度说超了换成报告，“loss 变成 NaN 了”那一句照样留着、照样叫。报告写明说超的是哪一种。

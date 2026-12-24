@@ -235,6 +235,8 @@ test_…`` 就够），``-p no:asyncio`` 关掉共享环境里的 pytest-asyncio
        守护者一侧的测试不必先信观察者那一层
    * - ``histories``：这一生的历史库；等记录线程写下一格的输出
      - 库的表是 IPython 的，照它写一行要知道它的列
+   * - ``clockwork``：拨得动的两只钟
+     - 电脑睡一觉、有人校时，都不用真的等；守护者的账、观察者的请求与页上的耗时读的是同一种读数
    * - ``logbook``：日志里某几种事件
      - 记录上的 ``event``、``fields`` 是 ``contract/logs.py`` 定的形状
    * - ``project``：项目根与源码目录
@@ -325,7 +327,7 @@ touchstone 来信）。所以另有一份预算：时限宽，到点打断；预
 覆盖率说一行跑过，不说跑过以后有没有人核对。2026-12-14 往 ``contract``、筛选与唤醒条件里一次埋一处错，1478 处里单元层认出 1253 处；没认出的多半是措辞与
 默认值，可有两处是规格里写明的承诺：离开满多久才回收，格子出错时当场叫醒。两处一起弄坏，全部测试照样绿，覆盖率一点没少。
 
-``just mutate`` 做这件事（mutmut）。只埋纯逻辑的那几块：``contract``、``keeper/selection.py``、``observer/conditions.py``、``observer/page.py``，用单元层判，
+``just mutate`` 做这件事（mutmut）。只埋纯逻辑的那几块：``contract``、``keeper/selection.py``、``keeper/sleeps.py``、``observer/conditions.py``、``observer/page.py``，用单元层判，
 顺序与种子固定，同一处错每次给出同一个结论。kernel 里的代码在另一个进程，埋的错到不了那里，那一半靠写测试的人看它失败一次。
 
 没认出的逐个看：少守了一条约定，补测试，补在这条约定自己的家里；改了本来就没有区别，或者只是一句话的措辞，不管它。它不进门禁：它回答测试管不管用，

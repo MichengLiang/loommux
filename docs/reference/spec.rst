@@ -166,6 +166,19 @@ kernel，再关网络。另一个 Python 程序用 ``Workbench.connect(地址)``
 用 asyncio 后端。
 
 
+### 电脑睡着的时间
+
+守护者每秒把墙上的钟与单调钟（``time.monotonic()``）对一次。自上一次以来，墙上的比单调的多走了 5 秒以上，就记下一觉：从上一次对钟的时刻，到这一次的时刻，睡了多走的
+那么多秒。少于 5 秒的、墙上的钟往回走的，都不记，也不攒到下一次。为什么这样认，见 :ref:`时刻用墙上的钟，时长不算睡着的那一段`。
+
+* 开始早于一觉的正中间、结束晚于它的格子、一眼与监视，跨过了这一觉；``asleep`` 是跨过的每一觉的秒数之和。算 ``asleep`` 以前先对一次钟。还没结束的算到此刻：
+  记下一觉以后，守护者让每台 kernel 把还在跑的几样改一遍。
+* 干活的时间是 ``finished``（还在跑的是此刻）减 ``started`` 再减 ``asleep``，不到 0 算 0；醒来那一页、页面与日志的 ``seconds`` 都是它。
+* 监视登记时说已经跑了几秒（``elapsed``）的，``started`` 从登记的时刻往前推那么多秒，推过一觉时再往前推那一觉的长度。
+* 日志：每一觉记一条 ``host.slept``，``started`` 是睡着以前最后一次对钟的时刻，``asleep`` 是睡了多少秒，不带是哪台 kernel。``cell.finished``、``look.finished``、
+  ``watch.finished`` 带 ``started``、``seconds``、``asleep``：没睡过的 ``asleep`` 为 None，没开始就结束的三样都是 None。``cell.request``、``look.request``、
+  ``wait.request`` 同样带这三样，说的是等的人停在那里的那一段，由观察者在开始与结束时各读一次两只钟算出；门上先拒的没有这三样。``started`` 写成本地时区、到毫秒的 ISO 8601。
+
 ## 对象 ``daemon``
 
 身份固定为 ``daemon``。
@@ -372,9 +385,10 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 ``full_output``（交的时候说了要一次读完：醒来那一页整段交付它的输出，不受上界，见“醒来那一页”）。
 ``started``、``finished``（kernel 开始执行与结束这一格的时刻，取自那几条消息头里的 ``date``，带时区；还没开始、还没
 结束时为 None，没有执行就结束的 ``aborted`` 只有 ``finished``，``lost`` 的 ``finished`` 是守护者记下它丢了的那一刻）。
+``asleep``（从开始到结束、还在跑的到此刻，中间电脑睡着的秒数，见“电脑睡着的时间”；没睡过、没开始的是 0）。
 ``owed``（欠着一页：等它的人在它跑完以前先走了，跑完的那一页还没有画过，见 ``left``）。
 ``moved``（它等着的事最近一次动了的时刻，取自那条消息头里的 ``date``，见“动静”；没有时为 None）。
-标题依次是票号、格子号、代码、状态、错误、完整输出、开始、结束、欠着一页、最近一次动静。
+标题依次是票号、格子号、代码、状态、错误、完整输出、开始、结束、睡着的秒数、欠着一页、最近一次动静。
 最近一眼也是一个 ``Cell``：票号是 ``"look-2"``，另起一个序列，同样从 1 起递增、重启不归零；它不进历史，``number``
 总是 None，``owed`` 总是 False；状态的取值与格子相同。
 格子的 ``status``（取值的标题在括号里）：``queued``（排队；已接受，kernel 还没开始执行）、``running``（执行中）、
@@ -387,12 +401,12 @@ None）、``source``、``status``、``error``（``"ZeroDivisionError: division b
 
 ``Watch`` 的字段：``status``、``output``（它打印、展示与返回的内容，一串分段，同 ``output``，整段）、``error``、``ticket``（登记它的那一格的
 票号；开机文件里登记的、认不出的为 None）、``full_output``（登记时说了要一次读完）、``started``（登记那条旁路消息头里的 ``date`` 减去它带的
-``elapsed``）、``finished``（结束那条的 ``date``；``lost`` 时同上）、``kind``（``plain`` 普通：此刻就等；``appointment`` 带约定：此刻不等；
+``elapsed``，推过一觉时连那一觉也减去）、``finished``（结束那条的 ``date``；``lost`` 时同上）、``asleep``（同 ``Cell`` 的）、``kind``（``plain`` 普通：此刻就等；``appointment`` 带约定：此刻不等；
 ``service`` 服务）、``remind``（约好的时刻：带约定的是登记或改约那条旁路消息的 ``date`` 加上秒数，普通的是登记它的那一格结束的
 时刻，服务与开机文件里登记的普通监视为 None）、``belongs``（结局归哪一格：结束时正在跑的那一格的票号；没有格子在跑时结束的
 先为 None，下一格交进来时写成它的票号；还没送到的，每交进来一格写成那一格的）、``delivered``（它的结局已经画在某一页上，见 ``delivered``）、``reminded_by``（最近一次
 改约它的那一格的票号；一眼里改的、没改过的为 None）、``cancelling``（有人请求取消它、取消还没落地）、``moved``（同 ``Cell`` 的），标题依次是
-状态、输出、错误、登记它的格子、完整输出、开始、结束、等不等、约好的时刻、结局归哪一格、结局已送到、改约它的格子、已请求取消、最近一次动静。
+状态、输出、错误、登记它的格子、完整输出、开始、结束、睡着的秒数、等不等、约好的时刻、结局归哪一格、结局已送到、改约它的格子、已请求取消、最近一次动静。
 
 输出不裁：``output``、``glance_output`` 与 ``Watch`` 的 ``output`` 都是 ``Annotated[list[Annotated[str, UpdateMode("append"),
 Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 ``Output``，监视的嵌在 ``watches`` 里）：末段是字、
@@ -573,15 +587,15 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/state.py`` 的 
 （完整输出，``list[str | Display]``，同 ``output`` 的一串；什么都没打印时是空列表；还没写进历史时为 None：这一格正在跑，
 刚结束、记录线程还没写下，或进程死在这一格）。进程在一格开始时
 当场退出（例如 ``os._exit``）时，IPython 的保存线程可能还没写下它的输入，这一格整行都不在。还有 ``status``、``error``、
-``full_output``、``started``、``finished``（意思同 ``Cell``）与 ``notices``（这一格的环境的话，同 ``notices``）：取自最近一格的槽位，
-已经被覆盖的取自覆盖之前留下的那一份；认不出票号的格子六项都是 None。
+``full_output``、``started``、``finished``、``asleep``（意思同 ``Cell``）与 ``notices``（这一格的环境的话，同 ``notices``）：取自最近一格的槽位，
+已经被覆盖的取自覆盖之前留下的那一份；认不出票号的格子七项都是 None。
 
 ``contents(first=1, last=None)`` 交回 ``list[Line]``，范围的写法同 ``history``。``Line`` 的字段：``number``、``ticket``、``head``、
-``status``、``started``、``finished``。``head`` 是代码里格子头以后第一行有字的，至多 120 个字，没有这样的一行时是空字符串；其余同 ``Entry``。
+``status``、``started``、``finished``、``asleep``。``head`` 是代码里格子头以后第一行有字的，至多 120 个字，没有这样的一行时是空字符串；其余同 ``Entry``。
 
 记录线程与守护者的读者各自收到一份收尾消息，两边没有先后：``cell`` 醒来的那一刻，这一格可能还没写进历史。
 
-kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号、格子号、状态、错误、``full_output``、起止时刻与环境的话（``submit`` 覆盖槽位时
+kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号、格子号、状态、错误、``full_output``、起止时刻、睡着的秒数与环境的话（``submit`` 覆盖槽位时
 留下），重启时清空；它不在公开状态里。按票号翻查的是这一份与槽位。
 
 
@@ -711,7 +725,7 @@ kernel 对象私下留着这一生里每一格被覆盖之前的样子：票号�
   ``done_within`` 不合法时 ``ValueError``；``background`` 不是布尔时 ``TypeError``，说出该怎样写，写了不认的参数也是 ``TypeError``；都不登记，交来的协程关掉。
   ``Watch.background(done_within)`` 发一条 ``remind`` 旁路消息，格子与看一眼里都可以调用；对服务、对已经结束的监视、秒数不合法时
   ``ValueError``。规矩见 :ref:`约定与安灯：活过了等待的监视`。
-* ``elapsed``（零或正的有限秒数，默认 0）是登记以前这件事已经跑了几秒，随 ``registered`` 交过去，``Watch.started`` 照它往前推；``remind`` 不受它影响。不合法时
+* ``elapsed``（零或正的有限秒数，默认 0）是登记以前这件事已经跑了几秒（单调钟上的，不算电脑睡着的），随 ``registered`` 交过去，``Watch.started`` 照它往前推；``remind`` 不受它影响。不合法时
   ``ValueError``，不登记，交来的协程关掉。
 * ``Watch.cancel()`` 对还在跑的监视先发一条 ``cancelling`` 旁路消息，再送出取消：取消要等事件循环转到它才落地，在一格里调用
   时那是这一格跑完以后，请求此刻就告诉守护者。请求发出以后，协程在取消落地之前就返回了（它等的事恰好已经完成），监视也以
@@ -1139,7 +1153,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 ``Wakeup`` 有 ``reason``、``state``（醒来时看到的状态字典）、``calls``（被话叫醒的那一刻没读过的话，照状态里的先后；不是被话叫醒的为空）、``ticket``（``cell``、``look`` 等的那张票；``wait`` 交回的
 为 None）、``watches``（``cell`` 点名的监视）、``entry``（``cell`` 取回的那一格，没有取或取不回时为 None）、``done_within`` 与 ``longest_quiet``（这次等待的两个预估，秒，生效值；闹钟先响时画是哪一个
-用）、``written``（写的人说了哪几个：``"done_within"``、``"longest_quiet"``；没写的是默认的 10 秒）与 ``at``（醒来那一刻，带时区；还在跑的耗时从它减）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
+用）、``written``（写的人说了哪几个：``"done_within"``、``"longest_quiet"``；没写的是默认的 10 秒）与 ``at``（醒来那一刻，带时区；还在跑的耗时算到它）；``overtaken_by`` 是醒来时占着槽位的后来那一格的票号
 （自己那一格还在槽位上时为 None）。``parts`` 是这一页画的那一格原样的一串分段（``state["output"]`` 或 ``glance_output``，
 不受上界）；被覆盖时是取回的那一格的输出（还没写下或取不回时为空列表）。``output`` 是它终端的原文（``as_text(parts)``，
 带着转义码，图处是占位符）。``notices`` 是这一页画出的环境的话的文字（见“醒来那一页”），``heard`` 是其中最大的号，不比状态里的 ``heard`` 大时为 0。
@@ -1198,7 +1212,7 @@ traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面�
 
 * 坐标：一格写 ``Out[<格子号>]``；还没有格子号（排队、没有执行）时写票号；一眼写 ``看一眼``；监视写 ``watch <名字>``。句子里说交进去的那一格
   （拒收的 ``busy_with``、取回那一页的“之后 In [4] 已交进来”、信 ``↩ In [12] …``）写 ``In [<格子号>]``。
-* 耗时：结束了的是 ``finished`` 减 ``started``，还在跑的是 ``Wakeup.at`` 减 ``started``；不到一秒写整数毫秒（``12 ms``），
+* 耗时：结束了的是 ``finished`` 减 ``started``，还在跑的是 ``Wakeup.at`` 减 ``started``，都再减去 ``asleep``，不到 0 算 0；不到一秒写整数毫秒（``12 ms``），
   一秒以上写一位小数的秒（``47.3 s``），不换算成分钟。没有开始时刻的（排队、没有执行）不写这一项。
 * 第一行按状态（一格与一眼）：
 

@@ -92,7 +92,7 @@
 ## 看它失败一次
 
 把它守的那一行源码改坏，再跑，看它变红，红的理由正是这条约定；再改回来。没有红过的测试，还不知道它认不认得出错。改的是 ``contract``、
-``keeper/selection.py``、``observer/conditions.py`` 或 ``observer/page.py`` 时，``just mutate keeper.selection`` 这样的一句替你逐处改坏，列出没有人认得出的。
+``keeper/selection.py``、``keeper/sleeps.py``、``observer/conditions.py`` 或 ``observer/page.py`` 时，``just mutate keeper.selection`` 这样的一句替你逐处改坏，列出没有人认得出的。
 
 守的是 ``src/loommux/in_kernel/`` 时，在副本里改坏：日常的守护者新开一台 kernel，读的就是这棵树，改坏的那几秒里，别人的 kernel 会带着它出生。
 

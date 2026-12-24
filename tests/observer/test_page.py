@@ -393,6 +393,22 @@ def test_the_first_line_carries_how_long_it_took() -> None:
     assert repr(Wakeup("reached", remote)).splitlines()[0] == "Out[3] · 2.0 s:"
 
 
+def test_the_time_a_computer_slept_is_not_time_worked() -> None:
+    # 照这个数估下一次：合着盖子的 90 分钟不是活。睡过这件事不写，它不改变读的人的下一步（:ref:`醒来那一页：一行元信息，下面原样`）。
+    state = timed("ok", started=0, finished=5528.3)
+    state["cell"]["asleep"] = 5401.6
+    assert repr(Wakeup("reached", state)).splitlines()[0] == "Out[3] · 126.7 s:"
+    state = timed("running", started=0)
+    state["cell"]["asleep"] = 5401.6
+    running = Wakeup("overdue", state, done_within=190, written=WRITTEN, at=T0 + timedelta(seconds=5591.6))
+    assert repr(running).splitlines()[0] == "Out[3] · 190.0 s · 还在跑 · 过了预计的 190 s · 接着等用 wait:"
+    # 估得离不离谱，也拿干活的时间去比。
+    state = timed("ok", started=0, finished=5406.6)
+    state["cell"]["asleep"] = 5401.6
+    woke = Wakeup("reached", state, done_within=320, written=WRITTEN, since=T0)
+    assert repr(woke).splitlines()[0] == "Out[3] · 5.0 s · 预计 320 s · 估大了 64 倍:"
+
+
 @pytest.mark.parametrize(("seconds", "written"), [(0.999, "999 ms"), (0.9996, "1.0 s"), (1.0, "1.0 s")])
 def test_milliseconds_are_written_until_they_round_to_a_whole_second(seconds: float, written: str) -> None:
     assert repr(Wakeup("reached", timed("ok", started=0, finished=seconds))).splitlines()[0] == f"Out[3] · {written}:"
