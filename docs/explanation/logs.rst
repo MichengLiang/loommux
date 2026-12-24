@@ -275,7 +275,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - kernel、door；心跳不记。复盘“为什么没被自动回收”看它
    * - ``notice.over_budget``
      - INFO
-     - kernel 对象的 ``_hear``（环境的话的账 ``Ledger`` 交出刚越线的那一句）
+     - kernel 对象的 ``_hear``（``Correspondence`` 听到一句，交出刚越线的那一笔）
      - kernel、说话者、超了多少；没越线的话不记，内容不记
    * - ``mcp.session.opened``、``mcp.session.forgotten``、``mcp.default``
      - INFO

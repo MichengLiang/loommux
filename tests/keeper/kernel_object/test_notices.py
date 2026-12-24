@@ -1,11 +1,14 @@
 """环境的话在 kernel 对象上怎样收：没有格子在跑时进信箱，每个说话的人在一格里有上界（:ref:`环境的话的上界`）。
 
-话从哪里来、怎样认出说话的人，在 ``tests/in_kernel/test_notices.py``。
+经 kernel 对象看得见的在前；末尾几条直接问 :class:`~loommux.keeper.kernel_object.notices.Correspondence`，说的是账怎样记，从状态上不容易看出来。
+话从哪里来、怎样认出说话的人，在 ``tests/in_kernel/test_notices.py``；没看过就过去了的一格在 ``test_letters.py``。
 
-证明的规格：:ref:`状态 <kernel 对象::状态>`。
+证明的规格：:ref:`状态 <kernel 对象::状态>`、:ref:`环境的话的上界`。
 """
 
-from typing import Any
+from dataclasses import replace
+from functools import partial
+from typing import Any, cast
 
 import pytest
 from puppets import puppet_kernel, state
@@ -13,6 +16,8 @@ from states import said
 
 from loommux.contract import delivery
 from loommux.contract.events import CellFinished, CellRunning, Notice
+from loommux.keeper.kernel_object.notices import Correspondence, Crossing
+from loommux.keeper.kernel_object.state import Cell
 
 
 def plain(text: str) -> Notice:
@@ -191,3 +196,71 @@ async def test_a_speaker_nobody_can_place_is_reported_as_not_known() -> None:
         await handle.submit("x")
         await puppet.hears(Notice(" a" * 9000))
         assert said((await state(handle))["notices"])[0].splitlines()[1] == "说话的地方：不知道"
+
+
+def passing(number: int = 1, *, owed: bool = True) -> Cell:
+    """就要过去的那一格，跑完了；``owed`` 说它欠不欠一页。"""
+
+    return cast("Cell", {"ticket": f"cell-{number}", "number": number, "status": "ok", "owed": owed})
+
+
+def test_what_a_speaker_already_said_leaves_it_less_room_there_and_nowhere_else() -> None:
+    # 寄信的人当场被告知装不下，凭的就是这个数。" x" 是一个 token。
+    post, letter = Correspondence(), Notice(" x" * 10, "来信·8", budget=100)
+    assert post.room(letter, running=True) == post.room(letter, running=False) == 90
+    post.hear(letter, [], [], running=True)
+    assert (post.room(letter, running=True), post.room(letter, running=False)) == (80, 90)
+    # 别的人寄的、同一个人不叫醒的，各是各的账。
+    assert post.room(replace(letter, speaker="来信·9"), running=True) == 90
+    assert post.room(replace(letter, wakes=False), running=True) == 90
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        ('File "/env/a.py", line 1, in say', 'File "/env/a.py", line 9, in say', True),
+        ('File "/env/a.py", line 1, in say', 'File "/env/b.py", line 1, in say', False),
+        ('File "/env/a.py", line 1, in say', 'File "/env/a.py", line 1, in tell', False),
+        ("不成样子的一行", "不成样子的一行", True),
+        ("不成样子的一行", "另一行", False),
+    ],
+    ids=["another-line", "another-file", "another-function", "the-same-unreadable-frame", "another-unreadable-frame"],
+)
+def test_an_unregistered_speaker_is_known_by_the_file_and_function_it_speaks_from(first: str, second: str, same: bool) -> None:
+    post = Correspondence()
+    post.hear(Notice(" x" * 10, spoke=("外面的一帧", first), budget=100), [], [], running=True)
+    assert post.room(Notice(" x" * 10, spoke=("别的一帧", second), budget=100), running=True) == (80 if same else 90)
+
+
+def test_words_carried_over_two_cells_stay_on_their_speakers_account() -> None:
+    # 连着两格没有人看：带来的话仍算在说它的人名下，他在新的一格里越线时，带来的一起换成报告；说明不是谁说的，不算。
+    post, progress = Correspondence(), partial(Notice, speaker="进度", budget=10)
+    notices, mailbox, _ = post.hear(progress(" a" * 4), [], [], running=True)
+    notices, mailbox, _ = post.hear(progress(" b" * 4), notices, mailbox, running=True)
+    for number in (1, 2):
+        notices, mailbox = post.next_cell(passing(number), notices, mailbox, heard=0, interrupted=False)
+    second, first, *carried = said(notices)
+    assert second.startswith("↩ In [2] ") and first.startswith("↩ In [1] ") and carried == [" a" * 4, " b" * 4]
+    # 读到第几句只记一个号：替那两格说的也各有自己的号，不与别的撞。
+    assert len({word["number"] for word in notices}) == 4
+
+    notices, mailbox, crossing = post.hear(progress(" c" * 3), notices, mailbox, running=True)
+    assert said(notices)[:2] == [second, first] and len(notices) == 3 and "说了 11 token" in notices[2]["text"]
+    assert crossing == Crossing("进度", 11, 10) and mailbox == []
+
+
+def test_a_report_that_grows_leaves_everyone_elses_words_alone_and_is_told_of_once() -> None:
+    post, progress = Correspondence(), partial(Notice, speaker="进度", budget=5)
+    notices, mailbox, _ = post.hear(Notice("别人的"), [], [], running=True)
+    notices, mailbox, crossing = post.hear(progress(" a" * 9), notices, mailbox, running=True)
+    assert crossing is not None
+    grown, _, again = post.hear(progress(" b" * 9), notices, mailbox, running=True)
+    assert grown[0] == notices[0] and "说了 18 token" in grown[1]["text"]
+    assert again is None, "日志只记越线的那一刻"
+
+
+def test_an_interrupted_cell_with_nothing_missed_is_not_brought_up_after_a_restart_either() -> None:
+    post = Correspondence()
+    assert post.next_life(passing(), [], [], heard=0, interrupted=True) == ([], [])
+    _, mailbox = post.next_life(passing(), [], [], heard=0, interrupted=False)
+    assert said(mailbox) == ["↩ In [1] 跑完了，你还没看过：输出在 Out[1]"]

@@ -341,7 +341,7 @@ touchstone 来信）。所以另有一份预算：时限宽，到点打断；预
 覆盖率说一行跑过，不说跑过以后有没有人核对。2026-12-14 往 ``contract``、筛选与唤醒条件里一次埋一处错，1478 处里单元层认出 1253 处；没认出的多半是措辞与
 默认值，可有两处是规格里写明的承诺：离开满多久才回收，格子出错时当场叫醒。两处一起弄坏，全部测试照样绿，覆盖率一点没少。
 
-``just mutate`` 做这件事（mutmut）。只埋纯逻辑的那几块：``contract``、``keeper/housekeeping/selection.py``、``keeper/kernel_object/sleeps.py``、``observer/conditions.py``、``observer/page.py``，用单元层判，
+``just mutate`` 做这件事（mutmut）。只埋纯逻辑的那几块：``contract``、``keeper/housekeeping/selection.py``、``keeper/kernel_object/notices.py``、``keeper/kernel_object/sleeps.py``、``observer/conditions.py``、``observer/page.py``，用单元层判，
 顺序与种子固定，同一处错每次给出同一个结论。kernel 里的代码在另一个进程，埋的错到不了那里，那一半靠先写测试、看它红过，再改代码。
 
 没认出的逐个看：少守了一条约定，补测试，补在这条约定自己的家里；改了本来就没有区别，或者只是一句话的措辞，不管它。它不进门禁：它回答测试管不管用，

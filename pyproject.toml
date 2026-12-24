@@ -311,6 +311,7 @@ also_copy = ["scripts"]  # tests/cli/test_cli.py 用里面的脚本核对随包�
 only_mutate = [
     "src/loommux/contract/*",
     "src/loommux/keeper/housekeeping/selection.py",
+    "src/loommux/keeper/kernel_object/notices.py",
     "src/loommux/keeper/kernel_object/sleeps.py",
     "src/loommux/observer/conditions.py",
     "src/loommux/observer/page.py",
