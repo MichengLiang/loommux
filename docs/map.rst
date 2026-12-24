@@ -825,7 +825,7 @@
    :S: ``-``
 
 ``test_estimates.py`` [T]
-   :F: 两个预估（``contract/estimates.py``）：没写时取什么，写没写怎样记着，安静那一道什么时候不听（:ref:`预估写成对工作的断言`）。
+   :F: 两个预估（``contract/estimates.py``）：没写时取什么，写没写怎样记着，安静那一道什么时候不听。
    :A: ``-``
    :R: → contract/header.py, estimates.py
    :R: ← ``-``
