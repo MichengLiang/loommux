@@ -56,6 +56,9 @@ class Sleeps:
     def back(self, at: datetime, seconds: float) -> datetime:
         """从 ``at`` 往前推 ``seconds`` 秒，那时是墙上的几点；这几秒是单调钟量的，推过一觉时，把那一觉也跨过去。"""
 
+        # 没有先跑过的，开始就是这一刻。往下走会去猜它在一觉的哪一边：睡醒不到一秒登记的，会被推到睡着以前。
+        if not seconds:
+            return at
         self.notice()
         moment = at - timedelta(seconds=seconds)
         for each in reversed(self.all):

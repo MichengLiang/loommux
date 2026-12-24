@@ -86,6 +86,17 @@ def test_counting_back_over_a_sleep_lands_where_it_really_began() -> None:
     assert sleeps.back(began, 3) == began - timedelta(seconds=3)
 
 
+def test_what_begins_as_it_is_registered_began_right_then() -> None:
+    # 刚对过钟就合上盖子，醒来 0.1 秒登记：离正中间最近的一种。它没有先跑过，开始就是登记的那一刻，没有要猜的。
+    clock = Clockwork()
+    sleeps = Sleeps(clock)
+    clock.runs(0.1)
+    clock.moves(NIGHT)
+    registered = clock.runs(0.1)
+    clock.runs(0.8)
+    assert sleeps.back(registered, 0) == registered
+
+
 def test_counting_back_crosses_every_night_in_between() -> None:
     clock = Clockwork()
     sleeps = Sleeps(clock)
