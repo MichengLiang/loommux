@@ -163,7 +163,7 @@ class Kernel(LiveObject):
         Title("环境的话"),
         Description(
             "开机文件装进 kernel 的环境对使用者说的话，归最近一格：它跑着时说的，加上交它时从信箱送来的。"
-            "一个说话者每格至多 8,192 token，越过时它的话换成一条报告"
+            "一个说话者每格至多 8,192 token，叫醒人的与不叫的各算各的；越过时，那一种话换成一条报告"
         ),
         UpdateMode("collection"),
     ] = state_field(default_factory=list)

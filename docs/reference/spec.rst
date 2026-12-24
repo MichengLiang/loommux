@@ -897,7 +897,7 @@ loommux，照约定发这条消息就行（体征就是这样做的，loommux 0.
 notice 的前端照样显示这一行。
 
 约定的 metadata（都可以省略）：``metadata["application/vnd.workbench.notice"]`` 是一个字典，``speaker``（名字）、
-``budget``（这个说话者每格至多说多少 token，省略时 8,192）、``registered`` 与 ``spoke``（登记的地方、说话的地方：
+``budget``（这个说话者每格至多说多少 token，叫醒人的与不叫的各算各的，省略时 8,192）、``registered`` 与 ``spoke``（登记的地方、说话的地方：
 traceback 样式的行 ``File "<路径>", line <行>, in <函数>``，最里面的在最后）、``wakes``（这一句叫不叫醒正等着这台 kernel 的人：``false`` 是不叫，
 省略与别的值都是叫）。``speaker()`` 交回的函数每句都带上
 前三样；``spoke`` 由 ``loommux.in_kernel.sideband`` 补上；``wakes`` 只在不叫时写。loommux 自己说的两种都不叫：heredoc 收尾的提醒、历史没记全。
