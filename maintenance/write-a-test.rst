@@ -10,7 +10,7 @@
 ## 放进坏了该去改的那一家
 
 问一句：**这条约定坏了，该去改谁？** 答案是 ``src/loommux/`` 下的哪个包，就放 ``tests/`` 下同名的目录，哪怕要起真的 kernel 才看得见：中断是
-``in_kernel`` 答应的，就住 ``tests/in_kernel/``。每一家的 ``conftest.py`` 开头写着它答应什么、手边有什么，一眼看全：
+``in_kernel`` 答应的，就住 ``tests/in_kernel/``。答案是别人的轮子，它又答应过这件事，就不写：它的作者测过了。每一家的 ``conftest.py`` 开头写着它答应什么、手边有什么，一眼看全：
 
 .. code-block:: sh
 
@@ -89,19 +89,11 @@
 
 确实要更久的（单元测试超过一秒，别的超过八秒），在测试上面写 ``@pytest.mark.fail_slow("40s")``，留到估的三五倍，旁边一句写估的根据。
 
-## 看它失败一次
+## 先看它红，再改代码
 
-把它守的那一行源码改坏，再跑，看它变红，红的理由正是这条约定；再改回来。没有红过的测试，还不知道它认不认得出错。改的是 ``contract``、
-``keeper/selection.py``、``keeper/sleeps.py``、``observer/conditions.py`` 或 ``observer/page.py`` 时，``just mutate keeper.selection`` 这样的一句替你逐处改坏，列出没有人认得出的。
+没有红过的测试，还不知道它认不认得出错。所以先写测试：毛病还在，功能还没有，它这时就是红的，红的理由正是这条约定；改好代码，它变绿。不用回头把好好的代码改坏。
 
-守的是 ``src/loommux/in_kernel/`` 时，在副本里改坏：日常的守护者新开一台 kernel，读的就是这棵树，改坏的那几秒里，别人的 kernel 会带着它出生。
-
-.. code-block:: sh
-
-   mkdir -p tmp/broken
-   git ls-files -co --exclude-standard src tests pyproject.toml | tar c -T - | tar x -C tmp/broken
-   cd tmp/broken                                    # 改坏这里的 src/，再跑；看完删掉 tmp/broken
-   PYTHONPATH=$PWD/src ../../../../.venv/bin/python -m pytest tests/in_kernel/test_watches.py
+大批搬动过测试、说不准还看不看得住时，才跑 ``just mutate keeper.selection`` 这样的一句，它在副本里逐处埋错，列出没有人认得出的；埋哪几块、怎样读，见 :ref:`绿的凭什么信 <loommux 的测试：分几层、怎样判、什么时候跑什么::绿的凭什么信>`。
 
 提交之前跑完你动过的那几家（``just t tests/keeper``）；交付前再跑 ``just check``，整个验收一遍。
 
