@@ -190,7 +190,7 @@ loommux 站在几件工作区的工具上。各自的用法只在它们自己的
      - ``/home/t103o/workbench/playground/Hypermorph/docs/reading.txt``
      - Hypermorph
    * - 一次工作的桌子，怎样把一件交给分身或内置 Agent
-     - ``/home/t103o/workbench/playground2/blackboard/docs/reading-hora.txt``
+     - ``/home/t103o/workbench/playground2/blackboard/docs/reading-hora-terra.txt``
      - blackboard 的 Hora
    * - 提交：``shellwork.git_commit``
      - ``/home/t103o/workbench/projects/shellwork/IPYTHON.md`` 的“把改好的文件交进 git”一节
