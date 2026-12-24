@@ -4,6 +4,10 @@
 # 参数原样交给配方（"$@"）：带空格的（-k "a or b"）不会散开
 set positional-arguments
 
+# tmp_path 放在项目的 tmp/ 下，由 pytest 按编号各开一个、上锁、只留最近三次：几位同时跑，谁也不清掉谁的。不写固定的 --basetemp：后起的一开场就清空它，
+# 先起的那一位跟着红（2026-12-25 两位错开三秒跑 just t，头一轮就红了两条）。门禁的那一个由 docparts 写死，它自己排队，不会撞。
+export PYTEST_DEBUG_TEMPROOT := justfile_directory() / "tmp"
+
 web_dir := justfile_directory() / "src/loommux/web"
 run := "uv run --package loommux"
 # 页面的两份都不读的：文章、Python 的测试与旅程、维护材料。
@@ -19,7 +23,7 @@ default:
 t *paths: _tmp
     #!/usr/bin/env bash
     set -euo pipefail
-    pytest=({{ run }} python -m pytest --basetemp=tmp/pytest-t --ff --durations=5)
+    pytest=({{ run }} python -m pytest --ff --durations=5)
     if [ $# -eq 0 ]; then
         # 全跑，不按改动选，也不并行：选与起 worker 都省不下几秒。一秒是单元层的预算（testing.rst 的“预算：变慢了有人知道”）。
         exec "${pytest[@]}" --fail-slow 1 --fail-slow-setup 1 -m "not integration and not e2e" tests
@@ -56,13 +60,13 @@ check *args: _web-deps
 # 想看全部测试、不要覆盖率时：8 个 worker，一分半上下
 [group('拿不准时')]
 test *args: _tmp
-    {{ run }} python -m pytest --basetemp=tmp/pytest-test -p no:fail-slow -n 8 --dist worksteal tests "$@"
+    {{ run }} python -m pytest -p no:fail-slow -n 8 --dist worksteal tests "$@"
 
 # 让“机器慢”这个条件常常出现（docs/explanation/testing.rst 的“判据只取决于被测的树”）。慢是有意造的，不判预算。
 # 测试时红时绿，或改了并发与收尾的代码时：只给两个核跑全部测试
 [group('拿不准时')]
 stress *args: _tmp
-    taskset -c 0,1 {{ run }} python -m pytest --basetemp=tmp/pytest-stress -p no:fail-slow -n 8 --dist worksteal tests "$@"
+    taskset -c 0,1 {{ run }} python -m pytest -p no:fail-slow -n 8 --dist worksteal tests "$@"
 
 # 往纯逻辑的那几块里埋错，一次一处；埋哪几块在 pyproject 的 [tool.mutmut]，为什么见 docs/explanation/testing.rst 的“绿的凭什么信”。
 # 怀疑测试不管用，或大批搬动测试的前后：埋错，列出没有一条测试认得出的，约两分钟；给名字只埋那几块，例如 just mutate keeper.housekeeping.selection
@@ -125,6 +129,6 @@ _web-deps:
     ln -sfn "$({{ run }} python -c 'import hypermorph, pathlib; print(pathlib.Path(hypermorph.__file__).parent / "javascript")')" {{ web_dir }}/hypermorph
     env -u ALL_PROXY -u all_proxy pnpm install --frozen-lockfile
 
-# tmp/ 不入库，pytest 只建 --basetemp 的最后一级：新检出里没有它，用到 tmp_path 的测试都会报错。用 --basetemp=tmp/… 的配方都依赖这一条。
+# tmp/ 不入库，新检出里没有它；PYTEST_DEBUG_TEMPROOT 指着的目录要先在，pytest 不替它建，用到 tmp_path 的测试都会报错。跑 pytest 的配方都依赖这一条。
 _tmp:
     @mkdir -p tmp

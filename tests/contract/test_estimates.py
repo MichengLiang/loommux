@@ -1,6 +1,6 @@
-"""两个预估（``contract/estimates.py``）：没写时取什么，写没写怎样记着，安静那一道什么时候不听（:ref:`预估写成对工作的断言`）。
+"""两个预估（``contract/estimates.py``）：没写时取什么，写没写怎样记着，安静那一道什么时候不听。
 
-等的一方照它怎样醒，在 ``tests/observer/test_waiting.py``。
+见 :ref:`预估写成对工作的断言`。等的一方照它怎样醒，在 ``tests/observer/test_waiting.py``。
 """
 
 from loommux.contract import header
