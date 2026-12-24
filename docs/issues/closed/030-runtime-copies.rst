@@ -2,7 +2,7 @@
 
 :发现: 2026-12-10，小汤，与小亮调查跨平台时，为 CI 的 macOS 机器与发布准备
 :代码版本: ``be0e831``
-:性质: 愿望
+:性质: 新功能
 :影响: 工作台之外装不上 loommux：照现在的声明会装进 PyPI 上一个无关的同名 hypermorph；CI 的 macOS 机器与以后的发布都卡在这里
 :涉及: ``pyproject.toml:17-25、65-66``
 :相关: loommux#029 的 CI 要在 macOS 上装这份 wheel

@@ -2,6 +2,7 @@
 
 :发现: 2026-12-02，小汤，小亮在守护者页面翻历史看不到图之后复现
 :代码版本: ``2b0efe4``
+:性质: 缺陷
 :影响: 一格展示了 PIL 或 matplotlib 的图以后，这一生余下的每一格都不进历史：页面翻历史、Outputs[n]、history 命令都读不到
 :涉及: ``src/kernel_wait/in_kernel/history.py:217-230、280-292``、``src/kernel_wait/web/e2e/pictures.spec.ts``
 

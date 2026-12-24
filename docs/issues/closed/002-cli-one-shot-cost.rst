@@ -2,6 +2,7 @@
 
 :发现: 2026-11-30，小汤，与小亮量命令行开销、推它的控制模型时
 :代码版本: ``3b4cdea``
+:性质: 缺陷
 :影响: 只有 Bash 的 Agent 每一轮都走命令行：每次调用多等约 0.6 s，并发时 CPU 被重复的导入占满（32 个同时发 2 s）
 :涉及: ``src/kernel_wait/cli.py:26-37、81-114、228-288``、``src/kernel_wait/delivery.py:65-80``、``src/kernel_wait/kernel.py:36``、``docs/explanation/design.rst:914-984``
 :相关: ``Hypermorph#151 一次性终端投影：对象命令那一半等它``

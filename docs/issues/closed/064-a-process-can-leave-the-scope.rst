@@ -2,6 +2,7 @@
 
 :发现: 2026-12-23，小汤，查 browsework#013 时盯着 Chrome 启动
 :代码版本: ``7a46b03``
+:性质: 缺陷
 :来自: browsework
 :影响: 照这句话推断“写了 cgroup.kill 就一个不剩”的人；新版 Chrome 起的浏览器实际上漏收，看板的内存也少算它
 :涉及: ``docs/explanation/life.rst:25``、``docs/explanation/life.rst:71-73``、``src/loommux/platforms/systemd_scope/keeper.py:28``

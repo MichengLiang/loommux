@@ -2,6 +2,7 @@
 
 :发现: 2026-12-14，小汤，设计测试体系时用 strace 看测试读了什么
 :代码版本: ``55a035f``
+:性质: 缺陷
 :影响: 改 .aktant/notifications 以后跑门禁的人：只得到一行“未重跑”，旅程其实没有验过它
 :涉及: ``pyproject.toml``、``tests/test_story.py``
 

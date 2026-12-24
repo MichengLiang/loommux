@@ -2,6 +2,7 @@
 
 :发现: 2026-12-01，三位审计员对规格时提出，小汤读代码推定
 :代码版本: ``91ab5b0``
+:性质: 缺陷
 :影响: 使用者合上电脑睡一夜，醒来交第一格时别的 kernel 可能当场被自动回收
 :涉及: ``src/kernel_wait/keeper/recycling.py``、``src/kernel_wait/keeper/selection.py``
 

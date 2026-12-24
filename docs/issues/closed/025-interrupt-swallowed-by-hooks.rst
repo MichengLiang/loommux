@@ -2,6 +2,7 @@
 
 :发现: 2026-12-09，小汤，对照 loommux 0.4 的策略表复测中断时
 :代码版本: ``9963a0e``
+:性质: 缺陷
 :影响: 交了一格马上中断（程序里的 submit 加 interrupt、看门狗、伙伴）时，中断落空，格子照常跑完
 :涉及: ``docs/explanation/foreground.rst:36-37``、``src/loommux/in_kernel/wakeup.py``
 

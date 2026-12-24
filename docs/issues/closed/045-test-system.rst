@@ -2,7 +2,7 @@
 
 :发现: 2026-12-14，小亮与小汤，从 touchstone 的“为什么不跑 FastAPI 的测试”谈起
 :代码版本: ``55a035f``
-:性质: 愿望
+:性质: 改进
 :影响: 写测试的人不知道新的一条放哪；改一句说明也要等两分钟；600 多条绿灯说不出凭什么信
 :涉及: ``docs/explanation/testing.rst``、``tests/conftest.py``、``tests/support/keepers.py``、``pyproject.toml``、``justfile``、``CONTRIBUTING.rst``
 

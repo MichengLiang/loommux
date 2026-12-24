@@ -2,7 +2,7 @@
 
 :发现: 2026-12-02，小汤，Hypermorph 打磨一轮的第 7 项读者实测
 :代码版本: ``ec6d3ed``
-:性质: 愿望
+:性质: 改进
 :影响: 只有 Bash 的 Agent 读帮助时要穿过 Python 的段落才找到终端的写法，对格子头选项能不能写在命令行上没有把握
 :复测: ``e7e7dbc`` 上仍复现：cell、look、wait 的 usage 与 options 里没有格子头选项；终端帮助的正文切掉了 :param 等字段，追加段说 until、on 只在 Python 里有；daemon create 之后先 wait 没有直写。
 

@@ -2,6 +2,7 @@
 
 :发现: 2026-11-30，小汤，做卫生时查三个“kernel-wait c”空 scope 的来历
 :代码版本: ``6bbec7c``
+:性质: 缺陷
 :影响: 每次在 kernel 拉起期间回收它或关守护者，有一定机会在 systemd 用户实例里留下一个空 scope，越积越多，只能手动 stop
 :涉及: ``src/kernel_wait/process.py:208-217``、``docs/explanation/design.rst:668-670``
 

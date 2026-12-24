@@ -2,6 +2,7 @@
 
 :发现: 2026-12-18，小汤，与小亮查 shellwork 与 loommux 的等待联动、翻会话记录时
 :代码版本: ``dc3e3e9``
+:性质: 缺陷
 :影响: 放到后台或活过了格子闹钟的作业与监视，不点名的 wait 一次调用白花，读的人还以为等过了
 :涉及: ``src/loommux/observer/waiting.py:53-120``、``src/loommux/observer/conditions.py:55-95``、``src/loommux/observer/page.py:400-410``
 

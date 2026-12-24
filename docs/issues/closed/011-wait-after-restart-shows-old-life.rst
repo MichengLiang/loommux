@@ -2,6 +2,7 @@
 
 :发现: 2026-12-01，小汤，架构整理第 6 项实测监视指南时
 :代码版本: ``ff93ea1``
+:性质: 缺陷
 :影响: Bash 与 MCP 的 Agent 重启以后 wait，以为新一生已经就绪、那一格是新一生的
 :涉及: ``src/kernel_wait/keeper/kernel.py``
 

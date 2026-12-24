@@ -2,6 +2,7 @@
 
 :发现: 2026-12-11，小汤，审读号与描述第 2 项（分身的事故报告）时
 :代码版本: ``4419c56``
+:性质: 缺陷
 :影响: 在 loommux kernel 里跑测试的人：这条测试一旦以“守护者在 kernel 启动途中收尾”的方式失败，就收掉跑测试的那台 kernel
 :涉及: ``tests/test_reaping.py:149-180``、``src/loommux/platforms/linux/keeper.py:62-87``
 

@@ -2,6 +2,7 @@
 
 :发现: 2026-12-14，小亮与小汤，商量 shellwork 的输出要不要收起来时
 :代码版本: ``9a3064a``，写下时项目里有未提交的改动，行号可能与这个提交对不上
+:性质: 缺陷
 :影响: 在格子里等别的 kernel、安静地等命令的人：事情好好地在跑，十秒就被叫回来一趟；shellwork 没法把输出收起来
 :涉及: ``src/loommux/contract/translator.py``、``src/loommux/contract/sideband.py``、``src/loommux/keeper/kernel.py``、``src/loommux/observer/conditions.py``
 

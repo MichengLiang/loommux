@@ -2,6 +2,7 @@
 
 :发现: 2026-12-22，小汤，发 0.13.0 前跑门禁时
 :代码版本: ``a9483b8``
+:性质: 缺陷
 :影响: 守护者读消息出错、结束了一台的一生以后，restart 偶尔停在 restarting，约 30 秒后失败；再 restart 一次多半就好
 :涉及: ``src/loommux/keeper/process.py:234-274``、``tests/keeper/test_isolation.py:39-68``
 

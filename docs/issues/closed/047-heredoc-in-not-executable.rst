@@ -2,6 +2,7 @@
 
 :发现: 2026-12-15，小汤，与小亮谈一格出错以后怎样取回原文、在子 kernel 里试手感时
 :代码版本: ``513e0aa``
+:性质: 缺陷
 :影响: 在格子里 exec(In[n]) 或 run_cell(In[n]) 重跑一格有 heredoc 的格子时 NameError；回溯里印着读的人没写过的占位名与注释行，edit_file 为此另写正则还原
 :涉及: ``src/loommux/in_kernel/prelude/heredoc.py:77-90、195-211``、``docs/explanation/prelude.rst:95``
 

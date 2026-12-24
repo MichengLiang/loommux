@@ -2,7 +2,7 @@
 
 :发现: 2026-12-14，小汤，做完 heredoc、给 in_kernel 分出 prelude 时；小亮让记成愿望
 :代码版本: ``6750dc3``，写下时项目里有未提交的改动，行号可能与这个提交对不上
-:性质: 愿望
+:性质: 改进
 :影响: 在 in_kernel 里加能力、找能力的维护者：同一类东西有两种放法；使用者碰不到
 :相关: loommux#028 同在 watches.py
 :复测: ``f9ecf5a`` 上还是两处。引用照数：``docs/`` 与 ``maintenance/`` 里 11 份文章、``keeper/process.py`` 3 行、``contract/names.py`` 1 处、测试 4 份（``tests/in_kernel/`` 的 test_watches、test_kernels、test_history，``tests/contract/test_logs.py``）；loommux#028 已经关了，不用再顾先后。从立了 ``prelude/`` 到现在，没有新的能力住进去

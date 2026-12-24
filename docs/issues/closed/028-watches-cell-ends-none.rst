@@ -2,6 +2,7 @@
 
 :发现: 2026-12-09，小汤，审读 loommux#026 的背对背推导时照伙伴的发现复现
 :代码版本: ``05c3916``
+:性质: 缺陷
 :影响: 中断落在 IPython 的 _run_cell 输入转换里时，这一格的输出多一段 AttributeError 回溯；之后在两格之间结束的监视可能早一格退场
 :涉及: ``src/loommux/in_kernel/watches.py:286-288``
 

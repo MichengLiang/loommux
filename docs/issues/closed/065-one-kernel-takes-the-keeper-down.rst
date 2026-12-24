@@ -2,6 +2,7 @@
 
 :发现: 2026-12-23，小汤，审 0.13.1 以后的提交时
 :代码版本: ``f1c9064``，写下时项目里有未提交的改动，行号可能与这个提交对不上
+:性质: 缺陷
 :影响: 同一个守护者上的每一个人：别人的一台出错，自己的变量与正在跑的活儿一起没了
 :涉及: ``src/loommux/keeper/supervision.py:213``、``src/loommux/keeper/supervision.py:217-221``、``src/loommux/keeper/supervision.py:226-230``
 

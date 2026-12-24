@@ -2,6 +2,7 @@
 
 :发现: 2026-12-23，小汤，查 browsework#013（自起的 Chrome 在 kernel 回收后还活着）时；小亮问能不能像 shellwork 那样先通知、等一会儿、再强制
 :代码版本: ``c622599``
+:性质: 缺陷
 :来自: browsework
 :影响: 重启、回收 kernel，停守护者的人：没写完的文件丢字，临时目录留下，子进程没有机会道别，挪了 cgroup 的进程漏收
 :涉及: ``src/loommux/keeper/process.py:231-241``、``src/loommux/keeper/process.py:287-304``

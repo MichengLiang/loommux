@@ -2,6 +2,7 @@
 
 :发现: 2026-12-03，小汤，shellwork 与 kernel-wait 联动那一轮实测看一眼时
 :代码版本: ``c09e11e``
+:性质: 缺陷
 :影响: 在看一眼里登记过一次监视以后，这台 kernel 上再登记的监视都不跑，等它的人只能等到闹钟
 :涉及: ``src/kernel_wait/in_kernel/watches.py:54、145-149``、``docs/explanation/watches.rst:66-67``
 

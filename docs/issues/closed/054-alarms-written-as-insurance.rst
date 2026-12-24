@@ -2,6 +2,7 @@
 
 :发现: 2026-12-18，小汤，与小亮查 shellwork 与 loommux 的等待联动、翻会话记录时
 :代码版本: ``dc3e3e9``
+:性质: 缺陷
 :影响: 卡住时对着空气等几分钟；变慢认不出；放后台再等多花一个回合；看着的人等的是一动不动的 Agent
 :涉及: ``src/loommux/__init__.py:30-50``、``src/loommux/observer/waiting.py:200-230``、``src/loommux/in_kernel/watches.py:155-165``、``src/loommux/door/mcp/tools.py:155-185``、``src/loommux/contract/header.py``
 :相关: ``loommux#053 估短了的代价靠它变小``

@@ -2,6 +2,7 @@
 
 :发现: 2026-12-10，小汤（分身），在 CI 的 macOS 机器上把看板内存试改成 uss 时
 :代码版本: ``54a1279``
+:性质: 缺陷
 :影响: 平台的 usage() 抛出没接住的异常时，看板的来源坏掉，之后的请求等满超时、守护者停不下来；Linux 上没撞上，macOS 取 rss 时撞上的可能小但不是零
 :涉及: ``src/loommux/keeper/readings.py:53``、``src/loommux/keeper/application.py:92``
 :相关: loommux#029 的 macOS 译本（platforms/macos/keeper.py 的 usage）

@@ -2,6 +2,7 @@
 
 :发现: 2026-12-09，小汤，小亮问 FORCE_COLOR 与 CLICOLOR_FORCE 为什么困扰工具时
 :代码版本: ``5ca5fcf``
+:性质: 缺陷
 :影响: kernel 里解析子进程输出的代码拿到带 ESC 的文本（uv 的路径、tsc 的诊断、Node 库的错误消息）；工作区里已有三个项目各自代偿
 :涉及: ``src/loommux/keeper/process.py:55-88``、``docs/reference/spec.rst:336-341、813``、``tests/test_logs.py:302``
 

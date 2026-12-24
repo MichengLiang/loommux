@@ -2,6 +2,7 @@
 
 :发现: 2026-12-02，小汤，日志实现 2 验证评审悬置的悬 1 时
 :代码版本: ``4590fca``，写下时项目里有未提交的改动，行号可能与这个提交对不上
+:性质: 缺陷
 :影响: Agent 在监视的协程里写 sys.exit() 或 raise SystemExit，整台 kernel 连同前台、子壳与别的监视一起没了；守护者的日志要到 kernel.died 落地以后才看得到
 :涉及: ``src/kernel_wait/in_kernel/watches.py:174``
 :复测: ``9e5376c`` 上复现：SystemExit(3) 与 KeyboardInterrupt() 各起一台 kernel 试，两台的进程都退出（KeyboardInterrupt 那台退出码 0），之后交格子被拒“kernel 的进程已经退出”；守护者日志里 kernel.died 与监视 lost 各一行

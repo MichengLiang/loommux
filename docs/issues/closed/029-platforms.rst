@@ -2,7 +2,7 @@
 
 :发现: 2026-12-10，小汤，与小亮调查跨平台时，在本机 Windows 11 上实测
 :代码版本: ``be0e831``
-:性质: 愿望
+:性质: 新功能
 :影响: Linux 以外起不了 kernel（kernel 的 argv 以 systemd-run 开头，等退出用 pidfd，读 /proc 与 cgroup）；照现在的写法补别的平台，差异会散进九个文件
 :涉及: ``src/loommux/keeper/process.py:37、153、182、295、371``、``src/loommux/in_kernel/lifeline.py:38、86``、``src/loommux/keeper/readings.py:69``、``src/loommux/keeper/kernel.py:316``、``src/loommux/keeper/supervision.py:345``、``src/loommux/serving.py:158``、``src/loommux/in_kernel/environment.py:24``、``src/loommux/in_kernel/wakeup.py:41``、``src/loommux/in_kernel/logs.py:68``、``src/loommux/in_kernel/history.py:172``
 :相关: loommux#019 的“Windows”一节：其中“中断只打前台没有等价的”被这里的实测推翻
