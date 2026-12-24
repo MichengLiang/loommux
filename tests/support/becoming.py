@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 import anyio
+import anyio.lowlevel
 import hypermorph
 from hypermorph import ObjectHandle
 
@@ -36,10 +37,22 @@ async def kernels_become(
     return (await becomes(book, lambda state: until(state["kernels"]), within=within))["kernels"]
 
 
+async def all_blocked() -> None:
+    """等到这个事件循环里别的任务都停在等的地方。说的与 ``anyio.wait_all_tasks_blocked()`` 一样，也由它来判，只是不白等。
+
+    asyncio 那一侧，它第一眼看到还有任务没停下，就固定睡 0.1 秒再看，而刚起的任务第一眼总是没停下：2026-12-25 单元层里有二十几条各付了一次以上，
+    占去全部用时近两成。所以先让事件循环空转，转完再请它看。那时停下要 1～21 圈，给 100 圈，一两毫秒；不够时照旧睡，只是慢，结论一样。
+    """
+
+    for _ in range(100):
+        await anyio.lowlevel.checkpoint()
+    await anyio.wait_all_tasks_blocked()
+
+
 async def waits_then[T](wait: Callable[[], Awaitable[T]], act: Callable[[], Awaitable[object]]) -> T:
     """先让等的一方等上，再做 ``act``，交回它醒来时拿到的：醒来就证明它是被 ``act`` 叫醒的。
 
-    Runtime 与观察都在这个进程里：``anyio.wait_all_tasks_blocked()`` 返回时，等的一方已经看过此刻的状态、停在等的地方。
+    Runtime 与观察都在这个进程里：:func:`all_blocked` 返回时，等的一方已经看过此刻的状态、停在等的地方。
     原先让 ``act`` 先睡 0.3 秒，机器慢时它可能抢在观察之前，等的一方一来就看到结果，测试空过（docs/explanation/testing.rst
     的“判据只取决于被测的树”）。
     """
@@ -53,7 +66,7 @@ async def waits_then[T](wait: Callable[[], Awaitable[T]], act: Callable[[], Awai
     with anyio.fail_after(5):
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(run)
-            await anyio.wait_all_tasks_blocked()
+            await all_blocked()
             await act()
     assert woke is not None
     return woke

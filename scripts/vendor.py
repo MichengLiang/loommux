@@ -160,18 +160,6 @@ def _files(vendor: Path) -> Iterator[str]:
             yield path.relative_to(vendor).as_posix()
 
 
-def _modules(vendor: Path) -> set[str]:
-    """副本里有的模块与包，写成点分名。"""
-
-    modules = set()
-    for file in _files(vendor):
-        path = PurePosixPath(file)
-        if path.suffix in (".py", ".pyi"):
-            parts = path.with_suffix("").parts
-            modules.add(".".join(parts[:-1] if parts[-1] == "__init__" else parts))
-    return modules
-
-
 def _imported(node: ast.Import | ast.ImportFrom, package: list[str]) -> list[tuple[str, str | None]]:
     """一条导入语句导入了什么：``import x.y`` 是（``x.y``，None），``from x import y`` 是（``x``，``y``），相对导入换成绝对的。"""
 
@@ -207,15 +195,25 @@ def _bound(statements: list[ast.stmt]) -> Iterator[str]:
                 yield from _bound(handler.body)
 
 
-def _defines(vendor: Path, module: str) -> set[str]:
-    """这个模块在副本里顶层绑定的名字（``.py`` 与 ``.pyi`` 都算：lazy-loader 的包把名字写在存根里）。"""
+def _sources(vendor: Path) -> tuple[dict[str, set[str]], list[tuple[str, int, str, str | None]]]:
+    """副本里的 Python 源码读一遍，交回两样：每个模块（点分名）顶层绑定的名字，与每一条导入（文件、行号、模块、名字）。
 
-    base = vendor / module.replace(".", "/")
-    names: set[str] = set()
-    for path in (base.with_suffix(".py"), base.with_suffix(".pyi"), base / "__init__.py", base / "__init__.pyi"):
-        if path.is_file():
-            names.update(_bound(ast.parse(path.read_bytes(), filename=str(path)).body))
-    return names
+    ``.py`` 与 ``.pyi`` 的名字算在一起：lazy-loader 的包把名字写在存根里。
+    """
+
+    defined: dict[str, set[str]] = {}
+    imports: list[tuple[str, int, str, str | None]] = []
+    for file in _files(vendor):
+        path = PurePosixPath(file)
+        if path.suffix not in (".py", ".pyi"):
+            continue
+        tree = ast.parse((vendor / file).read_bytes(), filename=file)
+        parts = path.with_suffix("").parts
+        defined.setdefault(".".join(parts[:-1] if parts[-1] == "__init__" else parts), set()).update(_bound(tree.body))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                imports += [(file, node.lineno, module, name) for module, name in _imported(node, list(path.parts[:-1]))]
+    return defined, imports
 
 
 def _left_out(sources: Mapping[str, Any]) -> set[str]:
@@ -236,18 +234,17 @@ def _inside(target: str, modules: set[str]) -> bool:
     return any(target == module or target.startswith(module + ".") for module in modules)
 
 
-def _resolves(vendor: Path, module: str, name: str | None, modules: set[str], defined: dict[str, set[str]]) -> bool:
+def _resolves(module: str, name: str | None, defined: Mapping[str, set[str]]) -> bool:
     """一条导入落在副本里：``import x`` 要 x 是副本里的模块；``from x import y`` 要 ``x.y`` 是模块，或 y 是 x 顶层绑定的名字。"""
 
     if name is None:
-        return module in modules
-    if f"{module}.{name}" in modules:
+        return module in defined
+    if f"{module}.{name}" in defined:
         return True
-    if module not in modules:
+    if module not in defined:
         return False
     # x 定义了 __getattr__（lazy-loader 的写法）时名字由它给，不再追。
-    names = defined.setdefault(module, _defines(vendor, module))
-    return name == "*" or name in names or "__getattr__" in names
+    return name == "*" or name in defined[module] or "__getattr__" in defined[module]
 
 
 def unresolved(vendor: Path, sources: Mapping[str, Any]) -> list[str]:
@@ -260,24 +257,15 @@ def unresolved(vendor: Path, sources: Mapping[str, Any]) -> list[str]:
     不取的 ``examples``）。``.py`` 里导入不取的那几处照报：那是运行时真会走到的导入。
     """
 
-    modules = _modules(vendor)
+    defined, imports = _sources(vendor)
     left = _left_out(sources)
-    defined: dict[str, set[str]] = {}
     problems = []
-    for file in _files(vendor):
-        path = PurePosixPath(file)
-        if path.suffix not in (".py", ".pyi"):
+    for file, line, module, name in imports:
+        target = module if name is None else f"{module}.{name}"
+        if module.split(".")[0] not in sources or (file.endswith(".pyi") and _inside(target, left)):
             continue
-        package = list(path.parts[:-1])
-        for node in ast.walk(ast.parse((vendor / file).read_bytes(), filename=file)):
-            if not isinstance(node, (ast.Import, ast.ImportFrom)):
-                continue
-            for module, name in _imported(node, package):
-                target = module if name is None else f"{module}.{name}"
-                if module.split(".")[0] not in sources or (path.suffix == ".pyi" and _inside(target, left)):
-                    continue
-                if not _resolves(vendor, module, name, modules, defined):
-                    problems.append(f"vendor/{file}:{node.lineno} 导入 {target}，副本里没有")
+        if not _resolves(module, name, defined):
+            problems.append(f"vendor/{file}:{line} 导入 {target}，副本里没有")
     return problems
 
 

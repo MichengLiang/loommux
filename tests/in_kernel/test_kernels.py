@@ -14,7 +14,7 @@ from typing import Any
 
 import anyio
 import pytest
-from becoming import becomes, ended
+from becoming import all_blocked, becomes, ended
 from cells import ran
 from gates import GateFactory
 from keepers import DaemonFactory
@@ -64,7 +64,7 @@ async def test_concurrent_first_uses_connect_once(monkeypatch: pytest.MonkeyPatc
         tasks.start_soon(use, "b")
         tasks.start_soon(use, "c")
         # 两次 get 都已走到“正在连”：先到的在连，后到的等它（第一次连还没回来）。
-        await anyio.wait_all_tasks_blocked()
+        await all_blocked()
         fake.release.set()
     assert fake.calls == 1 and sorted(results) == ["a→b", "a→c"]
     assert "已连上" in repr(entry)
@@ -77,7 +77,7 @@ async def test_a_caller_who_leaves_does_not_take_the_connection_with_it(monkeypa
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(entry.get, "b")
         # 它已经在连、正等连接回来：这时走开。
-        await anyio.wait_all_tasks_blocked()
+        await all_blocked()
         assert fake.calls == 1
         tasks.cancel_scope.cancel()
     fake.release.set()

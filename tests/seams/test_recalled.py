@@ -42,19 +42,12 @@ async def test_the_page_waits_for_the_recorder_to_write_the_output(tmp_path: Pat
         handle = puppet.handle
         await puppet.runs("cell 1", 1)
         await puppet.runs("cell 2", 2)
-        page = None
 
-        async def draw() -> None:
-            nonlocal page
-            page = await waiting.page_of(handle, 1)
+        async def write() -> None:
+            # 等的一方已经读过一次、没读到，正睡在两次读之间。
+            write_output(library, 1, ["written\n"])
 
-        with anyio.fail_after(5):
-            async with anyio.create_task_group() as tasks:
-                tasks.start_soon(draw)
-                # 停下来时它已经读过一次、没读到，正睡在两次读之间。
-                await anyio.wait_all_tasks_blocked()
-                write_output(library, 1, ["written\n"])
-        assert page == (["Out[1]:\nwritten"], False)
+        assert await waits_then(lambda: waiting.page_of(handle, 1), write) == (["Out[1]:\nwritten"], False)
 
 
 async def test_a_cell_run_inside_another_is_not_waited_for(tmp_path: Path) -> None:
@@ -106,13 +99,14 @@ class _Overtaken:
     """一个 kernel 句柄：交一格时，它在交回票号之前就让这一格开始、结束，再交下一格占住槽位。
 
     等的人醒来的第一帧里，槽位已经是别人的格子：观察跳过了这一格结束的那几版，正是 cell() 要从历史里取回自己那一格的
-    情形。restart 为真时，结束以后先重启、换到新的一生再交下一格。
+    情形。restart 为真时，结束以后先重启、换到新的一生再交下一格；watch 是这一格登记的监视，它一直在跑。
     """
 
-    def __init__(self, puppet: Puppet, library: Path, *, restart: bool) -> None:
+    def __init__(self, puppet: Puppet, library: Path, *, restart: bool, watch: str | None) -> None:
         self._puppet = puppet
         self._library = library
         self._restart = restart
+        self._watch = watch
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._puppet.handle, name)
@@ -120,7 +114,8 @@ class _Overtaken:
     async def submit(self, source: str, full_output: bool = False, **expectation: float) -> str:
         puppet, handle = self._puppet, self._puppet.handle
         ticket = str(await handle.submit(source, full_output=full_output, **expectation))
-        await puppet.hears(CellRunning(ticket, 1), CellFinished(ticket, "ok", None))
+        registered = [] if self._watch is None else [WatchStarted(self._watch, ticket, False)]
+        await puppet.hears(CellRunning(ticket, 1), *registered, CellFinished(ticket, "ok", None))
         if self._restart:
             await handle.restart()
             await puppet.ready(2, history=self._library)
@@ -129,9 +124,9 @@ class _Overtaken:
 
 
 @asynccontextmanager
-async def _overtaken(library: Path, *, restart: bool = False) -> AsyncIterator[ObjectHandle[Any]]:
+async def _overtaken(library: Path, *, restart: bool = False, watch: str | None = None) -> AsyncIterator[ObjectHandle[Any]]:
     async with puppet_kernel(history=library) as puppet:
-        yield cast("ObjectHandle[Any]", _Overtaken(puppet, library, restart=restart))
+        yield cast("ObjectHandle[Any]", _Overtaken(puppet, library, restart=restart, watch=watch))
 
 
 async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path: Path) -> None:
@@ -148,18 +143,14 @@ async def test_cell_recalls_its_own_cell_when_a_later_one_took_the_slot(tmp_path
 async def test_cell_recalls_its_own_cell_even_when_an_alarm_brings_it_back(tmp_path: Path) -> None:
     # 自己那一格早就结束了，还在等它登记的监视；槽位已经是后来的格子的。先回来的那一页照样画自己那一格，不说它取不回。
     library = write_library(tmp_path / "history.sqlite", [(1, "mine", ["mine\n"])])
-    async with puppet_kernel(history=library) as puppet:
-
-        async def overtaken() -> None:
-            await puppet.hears(CellRunning("cell-1", 1), WatchStarted("build", "cell-1", False), CellFinished("cell-1", "ok", None))
-            await puppet.handle.submit("later")
-
-        woke = await waits_then(lambda: waiting.cell(puppet.handle, "mine", done_within=0.3, longest_quiet=60), overtaken)
+    async with _overtaken(library, watch="build") as handle:
+        with anyio.fail_after(5):
+            woke = await waiting.cell(handle, "mine", done_within=0.1, longest_quiet=60)
     assert woke.reason == "overdue"
     assert repr(woke).splitlines() == [
         "Out[1] · 之后 cell-2 已交进来:",
         "mine",
-        "watch build · 还在跑 · 过了预计的 0.3 s",
+        "watch build · 还在跑 · 过了预计的 0.1 s",
     ]
 
 
@@ -179,7 +170,7 @@ async def test_cell_gives_up_polling_when_its_time_is_up(tmp_path: Path) -> None
     library = write_library(tmp_path / "history.sqlite", [(1, "mine", None)])
     async with _overtaken(library) as handle:
         with anyio.fail_after(5):
-            woke = await waiting.cell(handle, "mine", done_within=0.3, longest_quiet=60)
+            woke = await waiting.cell(handle, "mine", done_within=0.1, longest_quiet=60)
     assert woke.entry is not None and woke.entry["output"] is None
     assert repr(woke).splitlines()[0] == "Out[1] · 输出还没写进历史 · 之后 cell-2 已交进来"
 

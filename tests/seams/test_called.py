@@ -91,17 +91,17 @@ async def test_a_plain_word_waits_for_the_next_page_and_does_not_count_as_moveme
     # 不叫醒人的话一直在说：不结束等待，也不重拨静默的闹钟。
     async with puppet_kernel() as puppet, anyio.create_task_group() as tasks:
         await puppet.handle.submit("build()")
-        # 等以前先说一句：第一次数 token 要加载分词表，同步的，机器忙时比下面 0.2 秒的闹钟还久，闹钟会抢在第一句落下以前响。
+        # 等以前先说一句：第一次数 token 要加载分词表，同步的，比下面 0.1 秒的闹钟还久，闹钟会抢在第一句落下以前响。
         await puppet.hears(CellRunning("cell-1", 1), PLAIN)
 
         async def chat() -> None:
             while True:
                 await puppet.hears(PLAIN)
-                await anyio.sleep(0.02)
+                await anyio.sleep(0.01)
 
         tasks.start_soon(chat)
         with anyio.fail_after(5):
-            woke = await waiting.wait(puppet.handle, done_within=60, longest_quiet=0.2)
+            woke = await waiting.wait(puppet.handle, done_within=60, longest_quiet=0.1)
         tasks.cancel_scope.cancel()
         assert woke.reason == "quiet" and PLAIN.text in woke.notices
 
@@ -124,7 +124,7 @@ async def test_the_second_after_a_word_never_outlasts_what_was_expected(monkeypa
     async with puppet_kernel() as puppet:
         await puppet.hears(LETTER)
         with anyio.fail_after(5):
-            woke = await waiting.cell(puppet.handle, "build()", done_within=0.2, longest_quiet=60)
+            woke = await waiting.cell(puppet.handle, "build()", done_within=0.05, longest_quiet=60)
         assert woke.reason == "called"
 
 
@@ -145,7 +145,7 @@ async def test_a_kernel_recycled_right_after_a_word_ends_the_wait(monkeypatch: p
 @pytest.mark.parametrize("finishes", [False, True], ids=["still-running", "done-within-the-second"])
 async def test_everyone_waiting_on_the_kernel_finds_the_word_on_their_own_page(monkeypatch: pytest.MonkeyPatch, finishes: bool) -> None:
     # 先回来的一位报了读到几号，后一位的那一秒还没过完：照后来的样子画，他那一页写着“有话到了”，却没有话（loommux#067）。
-    monkeypatch.setattr(waiting, "_SETTLE_SECONDS", 60 if finishes else 0.3)
+    monkeypatch.setattr(waiting, "_SETTLE_SECONDS", 60 if finishes else 0.1)
     first: list[Wakeup] = []
     async with puppet_kernel() as puppet:
         await _running(puppet)
@@ -206,7 +206,7 @@ async def test_a_look_neither_wakes_for_a_word_nor_takes_it() -> None:
     async with puppet_kernel() as puppet:
         await _running(puppet)
         await puppet.hears(LETTER)
-        looked = await waiting.look(puppet.handle, "progress", done_within=0.2, longest_quiet=60)
+        looked = await waiting.look(puppet.handle, "progress", done_within=0.05, longest_quiet=60)
         assert looked.reason == "overdue" and looked.notices == [] and LETTER.text not in repr(looked)
         assert (await state(puppet.handle))["heard"] == 0
         with anyio.fail_after(5):

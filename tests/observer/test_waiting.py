@@ -65,7 +65,7 @@ async def test_a_change_wakes_the_waiter() -> None:
 
 async def test_nothing_new_for_a_while_is_quiet() -> None:
     async with lamp() as (_, handle):
-        woke = await waiting.wait(handle, never, done_within=60, longest_quiet=0.2)
+        woke = await waiting.wait(handle, never, done_within=60, longest_quiet=0.05)
     assert woke.reason == "quiet"
 
 
@@ -75,10 +75,10 @@ async def test_steady_changes_without_the_condition_run_out_the_clock() -> None:
         async def keep_pressing() -> None:
             while True:
                 await handle.brighten()
-                await anyio.sleep(0.02)
+                await anyio.sleep(0.01)
 
         tasks.start_soon(keep_pressing)
-        woke = await waiting.wait(handle, never, done_within=0.3, longest_quiet=60)
+        woke = await waiting.wait(handle, never, done_within=0.1, longest_quiet=60)
         tasks.cancel_scope.cancel()
         assert woke.reason == "overdue" and woke.state["level"] > 0
 
@@ -87,7 +87,7 @@ async def test_both_defaults_due_together_report_quiet() -> None:
     # 没写的两个默认同时到：说安静，读的人由此知道它一声没出。默认是 10 秒，这里直接给生效值。
     async with lamp() as (_, handle):
         woke = await waiting._wait(  # pyright: ignore[reportPrivateUsage]
-            handle, never, watches=(), expected=Estimates(0.2, 0.2, frozenset()), since=datetime.now(UTC)
+            handle, never, watches=(), expected=Estimates(0.05, 0.05, frozenset()), since=datetime.now(UTC)
         )
     assert woke.reason == "quiet"
 
@@ -95,7 +95,7 @@ async def test_both_defaults_due_together_report_quiet() -> None:
 async def test_a_written_quiet_equal_to_done_within_only_wakes_overdue() -> None:
     # 写成一样是说这件活中途不出声：一声不出也不报安静，只报过了预计（:ref:`预估写成对工作的断言`）。
     async with lamp() as (_, handle):
-        woke = await waiting.wait(handle, never, done_within=0.2, longest_quiet=0.2)
+        woke = await waiting.wait(handle, never, done_within=0.05, longest_quiet=0.05)
     assert woke.reason == "overdue"
 
 
@@ -117,11 +117,11 @@ async def test_changes_outside_the_part_on_watches_do_not_keep_the_wait_awake() 
         async def keep_buzzing() -> None:
             while True:
                 await handle.buzz()
-                await anyio.sleep(0.02)
+                await anyio.sleep(0.01)
 
         tasks.start_soon(keep_buzzing)
         with anyio.fail_after(30):
-            woke = await waiting.wait(handle, never, done_within=60, longest_quiet=0.2, on=lambda state: state["level"])
+            woke = await waiting.wait(handle, never, done_within=60, longest_quiet=0.1, on=lambda state: state["level"])
         tasks.cancel_scope.cancel()
         assert woke.reason == "quiet" and woke.state["hum"] > 0
 

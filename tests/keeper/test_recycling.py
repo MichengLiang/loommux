@@ -3,7 +3,7 @@
 合不合筛选的规则在 ``test_selection.py`` 用固定时间测；这里在本地 Runtime 里对着几个没有进程的 kernel 对象跑，时钟拨快，
 不真等那么多分钟。
 
-断言“别的没收”之前，先等“回收器已经判过了”：回收器、看板与策略都是这个进程里的任务，``anyio.wait_all_tasks_blocked()``
+断言“别的没收”之前，先等“回收器已经判过了”：回收器、看板与策略都是这个进程里的任务，:func:`becoming.all_blocked`
 返回时它们都停在等的地方，回收器已经照它看到的看板与策略走完了一轮（:ref:`判据只取决于被测的树`）。
 
 见 :ref:`在场：有人一直踩，就别收`。
@@ -20,7 +20,7 @@ from typing import Any
 
 import anyio
 import pytest
-from becoming import becomes, kernels_become
+from becoming import all_blocked, becomes, kernels_become
 from hypermorph import ObjectHandle, PublicValueError, PythonClient, Runtime
 from keepers import unasked
 from logbook import written
@@ -100,7 +100,7 @@ async def test_the_policy_recycles_an_idle_kernel_past_its_limit_and_spares_runn
     ):
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(120)))
         await recycled(client, IDLE)
-        await anyio.wait_all_tasks_blocked()
+        await all_blocked()
         assert await statuses(client) == {IDLE: "stopping", BUSY: "busy", WATCHING: "idle"}
         tasks.cancel_scope.cancel()
     # 日志里先是为什么收（命中哪一组的哪条筛选），再是收了什么，门是自动回收。
@@ -126,13 +126,13 @@ async def test_a_policy_that_includes_running_ones_recycles_them_too() -> None:
 async def test_nothing_is_recycled_while_the_policy_is_off_or_the_limit_is_not_reached_and_setting_it_takes_effect() -> None:
     async with keeper(None) as (runtime, _kernels, client), anyio.create_task_group() as tasks:
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(30)))
-        await anyio.wait_all_tasks_blocked()
+        await all_blocked()
         assert (await statuses(client))[IDLE] == "idle"
 
         daemon = await client.get(DAEMON_ID)
         await daemon.set_recycle_when("undeclared", Filter(idle_minutes=60, away_minutes=None, running="exclude"))
         # 回收器看到了新的策略、照它算过：策略的投影也是这个进程里的任务。
-        await anyio.wait_all_tasks_blocked()
+        await all_blocked()
         assert (await statuses(client))[IDLE] == "idle", "最后操作才过了 30 分钟"
 
         await daemon.set_recycle_when("undeclared", Filter(idle_minutes=20, away_minutes=None, running="exclude"))
@@ -305,6 +305,6 @@ async def test_the_away_policy_recycles_a_household_that_left_and_spares_one_sti
         await board_row(client, IDLE, lambda row: row["last_seen"] is not None)
         tasks.start_soon(partial(recycle_idle, runtime, board=BOARD_ID, daemon=DAEMON_ID, now=later(60)))
         await recycled(client, IDLE)
-        await anyio.wait_all_tasks_blocked()
+        await all_blocked()
         assert await statuses(client) == {IDLE: "stopping", BUSY: "busy", WATCHING: "idle"}
         tasks.cancel_scope.cancel()

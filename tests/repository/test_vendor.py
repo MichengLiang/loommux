@@ -18,8 +18,7 @@ from project import ROOT
 VENDOR = runpy.run_path(str(ROOT / "scripts/vendor.py"))
 
 
-# 估一秒半：八百个副本逐个算哈希，Python 的再解析一遍导入，都是计算。
-@pytest.mark.fail_slow("6s")
+# 估半秒：八百个副本逐个算哈希，Python 的再解析一遍导入，都是计算。
 def test_the_copies_are_what_the_ledger_says() -> None:
     assert VENDOR["check"]() == []
 
