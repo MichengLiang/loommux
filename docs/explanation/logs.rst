@@ -138,6 +138,20 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 ``KeyboardInterrupt`` 是 ``abandoned``。MCP ``use`` 等新申请的 kernel 启动好，是门自己的事，不是使用者的一次 ``wait``：
 它直接用 Hypermorph 的 ``wait``，不记。
 
+### 每一件事的三样时间
+
+复盘的人拿一行日志问三件事：几点在跑、活有多重、要不要挑出去。所以说一件事跑完了的每一行（``cell.finished``、``look.finished``、``watch.finished``、
+``*.request``）都自己写全，不必拼别的行，也不必倒推：
+
+* 记录的时间是结束，``started`` 是开始，都是墙上的钟。原来不写开始，有人就拿结束减 ``seconds`` 去推。
+* ``seconds`` 是干活的时间，不含睡着的那一段。``*.request`` 说的是等的人停在那里多久，同一个意思。
+* ``asleep`` 是中间睡着的秒数，睡过才有，平常为空。要挑掉跨过睡眠的，认它就行。
+
+三样怎样得来，见 :ref:`时刻用墙上的钟，时长不算睡着的那一段`。请求由观察者自己量，它可能在别的进程里：开始与结束各读一次两只钟，差出来的就是睡着的，同一条门槛。
+``kernel.launched`` 与 ``kernel.ended`` 的 ``seconds`` 走单调钟，本来就不含睡眠；它们说的是几秒里的事，不写另外两样。
+
+电脑每睡一觉，另记一条 ``host.slept``：同样的写法，``started`` 是睡着的时刻，记录的时间是醒来，``asleep`` 是睡了多久。那时没有东西在跑，也看得出这一夜是睡过去的，不是没有人干活。
+
 ``reason`` 的取值。守卫的拒收经 Hypermorph 交到调用方时只剩一句话（``CommandUnavailableError.reason``，没有代码），经 HTTP
 到了别的进程也只有这句话；所以交一格、看一眼被拒的那几句话连同代码只写在 ``contract/refusals.py`` 一处：守卫照代码说话
 （``refusal("busy", busy_with=…)``），接住的地方照同一份模板认回代码与细节（``refused(那句话)``）。门在交给观察者之前就拒的，
@@ -173,7 +187,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``cell.request``、``look.request``、``wait.request``
      - INFO
      - 观察者的三个对外入口；门上先拒的（MCP 读格子头挑 kernel、命令行本地解析选项、路由的 404）在门上写同一个事件
-     - kernel、door、ticket、outcome、reason、seconds、两个预估的有效值（done_within、longest_quiet）与写的人写了哪几个（written：没写的是默认的 10 秒，复盘只数写下的）、点名的监视、full_output、源码的行数。
+     - kernel、door、ticket、outcome、reason、started、seconds、asleep（:ref:`每一件事的三样时间`）、两个预估的有效值（done_within、longest_quiet）与写的人写了哪几个（written：没写的是默认的 10 秒，复盘只数写下的）、点名的监视、full_output、源码的行数。
        通用的 ``loommux.wait(handle, until)`` 等的不一定是 kernel，kernel 与 ticket 可以为空
    * - ``page.omitted``
      - INFO
@@ -187,11 +201,11 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``cell.finished``、``look.finished``
      - INFO
      - kernel 对象（``_finished``、``_lose``）
-     - kernel、ticket、格子号、status（``ok``、``error``、``aborted``、``lost``）、seconds
+     - kernel、ticket、格子号、status（``ok``、``error``、``aborted``、``lost``）、started、seconds、asleep
    * - ``watch.registered``、``watch.finished``
      - INFO
      - kernel 对象（监视的旁路事件，``_watch_event``；票号只有这里有）
-     - kernel、name、登记它的票号、status（含 ``lost``）、seconds
+     - kernel、name、登记它的票号、status（含 ``lost``）；结束的那一条另有 started、seconds、asleep
    * - ``kernel.created``、``kernel.create_refused``
      - INFO
      - daemon 对象的 ``create``
@@ -296,6 +310,10 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - ``serving.py``、守护者的装配
      - 地址与日志的级别；收掉了几台 kernel。门不记：``serve`` 总是全开，记了也数不出什么。信号由 Hypermorph 接走，收尾的缘由
        看不到，不记
+   * - ``host.slept``
+     - INFO
+     - 守护者对钟的那一处（:ref:`时刻用墙上的钟，时长不算睡着的那一段`）
+     - started、asleep：几点睡着、睡了多久；记录的时间是醒来以后发现的那一刻，晚不到一秒
    * - ``daemon.unbound``
      - ERROR
      - ``serving.py``
