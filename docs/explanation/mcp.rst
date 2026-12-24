@@ -26,7 +26,8 @@ kernel，控制面不同：MCP 的会话有状态，宿主连着的时候，服�
    * - Claude Code 2.1.303 在 ``notifications/initialized`` 之后开一条 ``GET`` 推送流，开着不 ping，退出不发 ``DELETE``，``/exit`` 或 ``kill -9`` 后约一秒流断（loommux 0.4 的 ``docs/kernel-resource-daemon-design.md`` 第 5 节实测）；它内嵌的 MCP TypeScript SDK 断流以后最多重开两次，间隔 1 秒、1.5 秒（同一处转述 SDK 的行为）。规范里会话的每个请求都带着 ``Mcp-Session-Id``，重开的 ``GET`` 也是
      - 会话里人还在不在看它的 ``GET`` 流开没开；会话记下的东西按会话 ID 留着，不随流断丢掉
    * - mcp 1.30 的服务端在连接断开、宿主没有发 ``notifications/cancelled`` 时不打断正在跑的工具调用，它一直跑到自己结束（Hypermorph 的 ``docs/explanation/ui-projection.rst`` 的实测）
-     - MCP 里挂着的 ``wait`` 只由它自己的闹钟结束；它只占着一次观察，格子与 kernel 不受影响
+     - 门自己看连接，断了就取消那次等待：不取消，它会在没有人收的那一页上把来信报成读过，真人回来再也读不到（2026-12-24 弄坏过，loommux#067）。
+       取消的只是一次观察，格子与 kernel 不受影响
    * - MCP 的会话管理放在 ASGI 的 lifespan 里时，它的退出排在网络排空之后；放在宿主持有的应用进入的 ``serving`` 里，它在收尾之后、Runtime 收束与网络排空之前退出，会话与它们的长流随之结束（Hypermorph 的 ``http/server.py`` 模块说明与 ``hypermorph.mcp``）
      - MCP 门的会话管理由守护者进入
    * - jupyter_console 6.6.3 连上 kernel 时先问 ``kernel_info``，再打印回复里的 ``banner``（``ptshell.py`` 的 ``init_kernel_info``、``show_banner``），新开与 ``--existing`` 接上已有的走同一条。IPython 9.19 的 banner 写给终端前的人：``Python 3.13.16 (main, …)``、``Type 'copyright', 'credits' or 'license'…``、``IPython 9.19.1 -- An enhanced Interactive Python…``，末尾一条随机的 Tip（“把编辑模式改成 vi 或 emacs”）；没有工作目录与解释器（实测）
@@ -194,6 +195,10 @@ MCP 门照它挑 kernel，都不写时用会话的默认；参数写了、别的
 只有 MCP 里会说：会话还没有默认、也没写 ``kernel``，先 ``use``；默认的那一台已经不在了，先 ``use``。``interrupt``、
 ``restart``、``recycle`` 等做完再交回做完的样子（下一段），被守卫拒时交回守卫的原因；``interrupt`` 交回对哪一台做了什么。
 
+**人走了，等待随之取消。**与门上的路由同一条（:ref:`Agent 那扇门与自己的页面`）：读的人断开，这一页就没有人收，还等下去，跑完的那一格算看过、来信算读过，
+他回来什么都看不到。MCP 规范说断开不该当成取消（2025-06-18 版 Streamable HTTP 一节），为的是客户端能重开流、把漏掉的续上；这扇门不存事件，续不上，断开就是收不到。
+看连接的是 ASGI 那一层，它本来就看着每个会话的请求；工具在会话自己的任务里跑，凭这次请求认出是哪一个断了。
+
 **重启、回收，等做完再交回。**交回的那一句是读的人下一步的全部依据：“在重启”说的是一件还没完的事，读的人只好再问一次，它也改变不了
 下一步（几乎总是交格子）；“重启好了”改变得了（:ref:`约束 <MCP 那扇门：管自己的 kernel，会话记得默认::约束>`）。所以门上的 ``restart`` 按下以后
 照 ``use`` 的做法等新的一生启动好，闹钟同 ``use``（至多一分钟），交回与 ``use`` 同一段：第一句说重启了哪一台、描述与状态，下面是开场白。
@@ -216,7 +221,7 @@ MCP 门照它挑 kernel，都不写时用会话的默认；参数写了、别的
   都是新的会话，默认要再 ``use`` 一次。默认的那一台被回收以后，工具交回“默认的那一台已经不在了”，要 ``use`` 一台别的。
 * 宿主的 SDK 重开流的次数用完（守护者连不上超过两三秒）以后，这个会话不再有流，也就不再按住，工具调用照常；宿主重新连上
   才恢复。
-* 宿主断开而没有发取消时，挂着的 ``wait`` 照它自己的闹钟才结束，答复没有人收（:ref:`约束 <MCP 那扇门：管自己的 kernel，会话记得默认::约束>`）。
+* 连接断了，那次等待就取消；宿主随后用同一个会话重连，要再 ``wait`` 一次，等的那一格一直在跑。
 * 不开 ``GET`` 流的 MCP 宿主没有按住，它用的 kernel 照没声明的一组判。
 * 命令行的 ``loommux kernel KERNEL restart``、``recycle`` 与 Python 句柄上的同名命令是对象协议的投影，按下就返回，要等写 ``wait``；
   手写等待的只有 MCP 门（命令行的 ``daemon create`` 也这样说：按下就返回，接着 ``loommux wait``）。
