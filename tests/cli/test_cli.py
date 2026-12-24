@@ -155,8 +155,11 @@ def test_the_generated_files_are_what_the_source_writes() -> None:
     # 守护者之间的契约。改了源码忘了重写，这里拦下：领域类变了，Python 的测试先红，不靠人记得去改页面与夹具。
     generated = runpy.run_path(str(ROOT / "scripts/export_generated.py"))
     stale = [path.name for path in generated["PROJECTION"].stale()]
-    assert stale == [], f"{', '.join(stale)} 过时了：跑 just generated"
-    assert (ROOT / "src/loommux/help.json").read_text(encoding="utf-8") == generated["help_text"](), "help.json 过时了：跑 just generated"
+    if (ROOT / "src/loommux/help.json").read_text(encoding="utf-8") != generated["help_text"]():
+        stale.append("help.json")
+    # 只说该做什么，不把两份原文摊开比：几十行 JSON 会把这一句淹掉。
+    if stale:
+        pytest.fail(f"{'、'.join(stale)} 过时了：跑 just generated", pytrace=False)
 
 
 @pytest.mark.integration

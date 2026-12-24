@@ -29,7 +29,7 @@
 
    $ rg -n '估大了' src --glob '!*.json'
 
-画它的一行在 ``src/loommux/observer/page.py``，三倍写在那个文件开头：
+画它的一行在 ``src/loommux/observer/page.py``。打开它，三倍写在文件开头，叫 ``_OVERESTIMATE``：
 
 .. literalinclude:: ../../src/loommux/observer/page.py
    :language: python
@@ -73,19 +73,20 @@
 
 .. code-block:: console
 
-   $ rg -n '三分之一|三倍' src docs/explanation docs/reference --glob '!*.json'
+   $ rg -n '三分之一|三倍' src tests docs/explanation docs/reference --glob '!*.json'
 
-三类地方，各有各的读者：
+有一条是旅程那边说自己的预算，与这里无关。其余几处，各有各的读者：
 
 * ``docs/reference/spec.rst`` 说准确的含义，``docs/explanation/waiting.rst`` 说为什么。真的要改时，先改这两处，与代码同一个提交。这次跳过。
-* ``observer/page.py`` 里的注释与 docstring，写给改代码的人。这次也跳过。
+* ``observer/page.py`` 里的注释与 docstring，写给改代码的人；``tests/observer/test_page.py`` 里刚才改过数字的那一条，上面的注释也还说着三分之一。改了数字、没改旁边的话，
+  下一位先信的是那句话。这次也跳过。
 * ``observer/waiting.py`` 里 :func:`loommux.cell` 的 docstring，写给用的人。它一处写，几扇门都读，改它会牵动别的文件，动手试一下：把“估大了三倍以上”改成“估大了两倍以上”，再跑
 
   .. code-block:: console
 
      $ just t tests/cli/test_cli.py -k generated
 
-  红了，末尾说 ``help.json 过时了：跑 just generated``。命令行的帮助从随包的那份文件读，它照 docstring 生成。照它说的做，再跑一遍，绿了：
+  红了，``FAILURES`` 那一段只有一句：``help.json 过时了：跑 just generated``。命令行的帮助从随包的那份文件读，它照 docstring 生成。照它说的做，再跑一遍，绿了：
 
   .. code-block:: console
 
@@ -93,6 +94,8 @@
      $ just t tests/cli/test_cli.py -k generated
 
 ## 真要提交的话
+
+这一节只是说给你听，这次不用做。
 
 * 跑答得出“我动的这一处，可能碰坏什么”的那几条，不用跑全部。这里是上面那两个文件；拿不准，跑这一家（``just t tests/observer``）或整个单元层（``just t``），都是十秒上下。
 * 提交说明写为什么这样改、跑了什么、没跑什么：:ref:`贡献指南::提交`。
