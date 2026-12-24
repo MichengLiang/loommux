@@ -122,3 +122,18 @@ def test_the_example_comes_from_the_declaration(tmp_path: Path) -> None:
     (home / "config.py").write_text(re.sub(r"^# (\w+ = )", r"\1", written, flags=re.MULTILINE), encoding="utf-8")
     assert config.load(home).recycle_when == {"undeclared": {"idle_minutes": 240, "away_minutes": None, "running": "exclude"}}
     assert (home / ".gitignore").read_text(encoding="utf-8").splitlines() == ["logs/", "__pycache__/"]
+
+
+@pytest.mark.parametrize(
+    ("host", "url"),
+    [
+        ("127.0.0.1", "http://127.0.0.1:8811"),
+        ("0.0.0.0", "http://127.0.0.1:8811"),
+        ("::", "http://[::1]:8811"),
+        ("::1", "http://[::1]:8811"),
+        ("192.168.1.5", "http://192.168.1.5:8811"),
+    ],
+)
+def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> None:
+    # kernel 与守护者在同一台电脑上：听着通配地址的守护进程，交给 kernel 的是回环地址。
+    assert config.reachable(host, 8811) == url

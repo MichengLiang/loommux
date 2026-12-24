@@ -11,9 +11,8 @@ import logging
 import signal
 import subprocess
 import sys
-import time
-from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import aclosing, asynccontextmanager, contextmanager
+from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -31,7 +30,6 @@ from logbook import records
 
 import loommux
 from loommux.keeper.housekeeping.readings import Life, rounds
-from loommux.platforms.systemd_scope import keeper as systemd_scope
 
 # 看板读一轮的间隔。
 _ROUND_SECONDS = 0.1
@@ -144,67 +142,6 @@ async def test_a_kernel_that_cannot_be_read_misses_the_round_and_the_others_go_o
     told = records(caplog, "kernel.unread")
     assert [(record.levelno, record.fields) for record in told] == [(logging.WARNING, {"kernel": "1", "launch": 1})] * 3  # pyright: ignore[reportAttributeAccessIssue]
     assert [str(record.exc_info and record.exc_info[1]) for record in told] == ["读数坏了", "又坏了", "读数坏了"]
-
-
-@contextmanager
-def _scope() -> Iterator[tuple[systemd_scope.Scope, Callable[[], None]]]:
-    """一个真的 scope，里面只有一个睡着的进程；交回它与“收走它”：进程死了，systemd 随后收走目录。"""
-
-    with subprocess.Popen([*systemd_scope.SCOPE, "sleep", "60"]) as sleeper:
-
-        def collect() -> None:
-            sleeper.kill()
-            sleeper.wait()
-            # 在同步的读写中间等 systemd 收走目录，没有可以等的事件。
-            _until(lambda: not scope.directory.exists())
-
-        try:
-            _until(lambda: systemd_scope.settled(sleeper.pid) is not None)
-            scope = systemd_scope.boundary_of(sleeper.pid)
-            yield scope, collect
-        finally:
-            sleeper.kill()
-
-
-def _until(check: Callable[[], bool]) -> None:
-    deadline = time.monotonic() + 20
-    while not check():
-        assert time.monotonic() < deadline
-        time.sleep(0.01)
-
-
-@pytest.mark.integration
-def test_a_scope_collected_between_opening_and_reading_counts_as_gone(monkeypatch: pytest.MonkeyPatch) -> None:
-    """打开以后 scope 才被收走，读与写报的是 ENODEV，不是 FileNotFoundError：都是“已经收走了”。"""
-
-    with _scope() as (scope, collect):
-
-        def read_late(path: Path) -> str:
-            with path.open() as file:
-                collect()
-                return file.read()
-
-        monkeypatch.setattr(Path, "read_text", read_late)
-        assert scope.usage() is None
-    with _scope() as (scope, collect):
-
-        def write_late(path: Path, text: str) -> None:
-            with path.open("w") as file:
-                collect()
-                file.write(text)
-
-        monkeypatch.undo()
-        monkeypatch.setattr(Path, "write_text", write_late)
-        scope.reap()
-
-
-def test_other_failures_of_the_cgroup_files_are_not_taken_for_gone(tmp_path: Path) -> None:
-    for file in ("memory.current", "cgroup.kill"):
-        (tmp_path / file).mkdir()
-    with pytest.raises(IsADirectoryError):
-        systemd_scope.Scope(tmp_path).usage()
-    with pytest.raises(IsADirectoryError):
-        systemd_scope.Scope(tmp_path).reap()
 
 
 # loommux serve，只是每一台的用量都读不出。

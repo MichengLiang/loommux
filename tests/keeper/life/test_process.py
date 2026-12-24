@@ -448,45 +448,6 @@ async def test_a_farewell_cut_short_still_reaps_the_life(tmp_path: Path, monkeyp
         shutil.rmtree(sockets, ignore_errors=True)
 
 
-def test_one_that_takes_no_signal_does_not_keep_the_others_from_being_asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """以 root 跑着的那一个收不到我们的信号；它自己开的子 cgroup 里的也算里面的。发信号的那一层换成只记录。"""
-
-    nested = tmp_path / "nested"
-    nested.mkdir()
-    ours, parents = os.getpid(), os.getppid()
-    (tmp_path / "cgroup.procs").write_text(f"{ours}\n")
-    (nested / "cgroup.procs").write_text(f"{parents}\n")
-    monkeypatch.setattr(systemd_scope, "_cgroup_of", {ours: tmp_path, parents: nested}.__getitem__)
-    asked: list[int] = []
-
-    def send(_descriptor: int, number: int) -> None:
-        asked.append(number)
-        if len(asked) == 1:
-            raise PermissionError("以 root 跑着")
-
-    monkeypatch.setattr(signal, "pidfd_send_signal", send)
-    scope = systemd_scope.Scope(tmp_path)
-    assert (scope.remaining(set()), scope.remaining({ours})) == (2, 1)
-    scope.ask(set())
-    assert asked == [signal.SIGTERM, signal.SIGTERM]
-    asked.clear()
-    scope.ask({ours, parents})
-    assert asked == []
-
-
-@pytest.mark.parametrize("still_inside", [True, False], ids=["a-member", "moved-away-or-someone-else"])
-def test_a_scope_asks_only_those_still_inside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, still_inside: bool) -> None:
-    """名单读出来以后，那个号可能已经搬走，或发给了别人：都在别的 cgroup 里，不发。发信号的那一层换成只记录。"""
-
-    asked: list[int] = []
-    monkeypatch.setattr(signal, "pidfd_send_signal", lambda _descriptor, number: asked.append(number))
-    monkeypatch.setattr(systemd_scope, "_cgroup_of", lambda _pid: tmp_path if still_inside else tmp_path.with_name("elsewhere"))
-    # 名单上还有一个读完就退出了的：大过 pid_max 上限（2²²）的号，没有进程会占着它。
-    (tmp_path / "cgroup.procs").write_text(f"{(1 << 22) + 1}\n{os.getpid()}\n")
-    systemd_scope.Scope(tmp_path).ask(set())
-    assert asked == ([signal.SIGTERM] if still_inside else [])
-
-
 async def test_recycling_a_kernel_reaps_every_process_it_spawned(idle_kernel: KernelFactory) -> None:
     marks = (7301, 7302, 7303)
     try:
@@ -599,24 +560,6 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
     # scope 的描述是号与守护者的进程号：守护者就在这个测试进程里。
     await procfs.until(lambda: not procfs.scopes([procfs.label(identity, os.getpid())]), within=10)
     assert not (read_as / "cgroup.kill").exists()
-
-
-@pytest.mark.parametrize(
-    ("read_as", "its_own"),
-    [("daemon.scope", False), ("app.slice", False), ("kernel.scope", True)],
-    ids=["the-daemons-own-cgroup", "not-a-scope", "another-scope"],
-)
-def test_the_boundary_is_a_scope_other_than_the_daemons_own(read_as: str, its_own: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-    """两侧的读数都是假的：``boundary_of`` 只读、只交回一个值，这里没有进程，也没有人写 ``cgroup.kill``。"""
-
-    life, own = Path("/fake") / read_as, Path("/fake/daemon.scope")
-    kernel = os.getpid() + 1
-    monkeypatch.setattr(systemd_scope, "_cgroup_of", {kernel: life, os.getpid(): own}.__getitem__)
-    if its_own:
-        assert systemd_scope.boundary_of(kernel) == systemd_scope.Scope(life)
-    else:
-        with pytest.raises(RuntimeError, match="没有进它自己的 scope"):
-            systemd_scope.boundary_of(kernel)
 
 
 @pytest.mark.integration

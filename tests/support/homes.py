@@ -117,8 +117,8 @@ class Homes:
                 yield tests[0], said
             elif (said := self._strayed(path)) is not None:
                 yield tests[0], said
-            elif (away := self._away(path, tests)) is not None:
-                yield away
+            else:
+                yield from self._misplaced(path, tests)
             if (said := self._copied(path)) is not None:
                 yield tests[0], said
 
@@ -159,37 +159,45 @@ class Homes:
             "\n理由在 docs/explanation/testing.rst 的“放错了当场说”。"
         )
 
-    def _away(self, path: Path, tests: Iterable[Chosen]) -> tuple[Chosen, str] | None:
-        """单元测试用到了自己这一家以外、又不在它下面的包。集成测试经公开的名字从外面进去，不受这一条管。"""
+    def _misplaced(self, path: Path, tests: Iterable[Chosen]) -> Iterator[tuple[Chosen, str]]:
+        """单元测试住错了家：用到了自己这一家以外、又不在它下面的包；或者反过来，从头到尾只用到下面的，一点没用到自己，守的是下面那一家的约定。
+
+        集成测试经公开的名字从外面进去，不受这一条管。一个包都没用到的，看不出是谁的，也不管。
+        """
 
         family = self._family(path)
         if family in _ACROSS:
-            return None
+            return
         rank = min(rank for package, rank in self.ranks.items() if _ENTRIES.get(package, package) == family)
-        first: Chosen | None = None
-        lines: dict[str, str] = {}
-        everything: set[_Use] = set()
+        low: dict[Chosen, set[_Use]] = {}
+        high: dict[Chosen, set[_Use]] = {}
+        above: dict[Chosen, set[_Use]] = {}
         for test in tests:
             uses = self._uses(self.files[path], test.function) if test.unit and test.function in self.files[path].defined else set()
-            above = sorted(
-                {use.name for use in uses if _ENTRIES.get(use.package, use.package) != family and self.ranks[use.package] <= rank}
-            )
-            if above:
-                first = first or test
-                everything |= uses
-                lines[test.function] = f"  {test.function} 用到 {'、'.join(above)}"
-        if first is None:
-            return None
-        # 该搬去的是用到的里面最上面的那一家；最上面有互不相识的两家，就是接缝。
-        top = min(self.ranks[use.package] for use in everything)
-        owners = {_ENTRIES.get(use.package, use.package) for use in everything if self.ranks[use.package] == top}
-        to = owners.pop() if len(owners) == 1 else "seams"
-        return first, (
-            f"{self._told(path)} 住在 {family}/，单元测试只用得到 {family} 与它下面的包：\n"
-            + "\n".join(lines.values())
-            + f"\n搬到 tests/{to}/；要是只有一两句断言用到，把那几句分出来搬过去。"
-            "\n包的上下取自 pyproject.toml 的 [tool.importlinter]，理由在 docs/explanation/testing.rst 的“放错了当场说”。"
-        )
+            others = {use for use in uses if _ENTRIES.get(use.package, use.package) != family}
+            if reaching := {use for use in others if self.ranks[use.package] <= rank}:
+                low[test], above[test] = uses, reaching
+            elif uses and uses == others:
+                high[test] = uses
+        reason = "包的上下取自 pyproject.toml 的 [tool.importlinter]，理由在 docs/explanation/testing.rst 的“放错了当场说”。"
+        if low:
+            said = [f"{self._told(path)} 住在 {family}/，单元测试只用得到 {family} 与它下面的包："]
+            said += [f"  {test.function} 用到 {_listed(reaching)}" for test, reaching in above.items()]
+            said += [f"搬到 tests/{self._owner(low.values())}/；要是只有一两句断言用到，把那几句分出来搬过去。", reason]
+            yield next(iter(low)), "\n".join(said)
+        if high:
+            said = [f"{self._told(path)} 住在 {family}/，这几条单元测试却从头到尾没用到 {family}："]
+            said += [f"  {test.function} 只用到 {_listed(uses)}，搬到 tests/{self._owner([uses])}/" for test, uses in high.items()]
+            said += ["守的是那一家的约定：改那一家的人照“改哪个跑哪个”跑，它住在这里就碰不到。", reason]
+            yield next(iter(high)), "\n".join(said)
+
+    def _owner(self, used: Iterable[set[_Use]]) -> str:
+        """该搬去的是用到的里面最上面的那一家；最上面有互不相识的两家，就是接缝。"""
+
+        uses = set[_Use]().union(*used)
+        top = min(self.ranks[use.package] for use in uses)
+        owners = {_ENTRIES.get(use.package, use.package) for use in uses if self.ranks[use.package] == top}
+        return owners.pop() if len(owners) == 1 else "seams"
 
     def _copied(self, path: Path) -> str | None:
         """它的辅助里，``tests/`` 别处已经有一模一样的。"""
@@ -247,6 +255,10 @@ class Homes:
         if helper is None or parts[1] not in helper.defined:
             return set()
         return {_Use(use.package, f"{use.name}（经 {parts[0]}.{parts[1]}）") for use in self._uses(helper, parts[1], seen)}
+
+
+def _listed(uses: Iterable[_Use]) -> str:
+    return "、".join(sorted({use.name for use in uses}))
 
 
 def _public(stub: Path) -> dict[str, str]:

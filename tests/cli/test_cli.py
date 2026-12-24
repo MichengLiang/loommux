@@ -109,21 +109,6 @@ def test_serve_refuses_a_config_that_does_not_hold(settings: dict[str, object], 
 
 
 @pytest.mark.parametrize(
-    ("host", "url"),
-    [
-        ("127.0.0.1", "http://127.0.0.1:8811"),
-        ("0.0.0.0", "http://127.0.0.1:8811"),
-        ("::", "http://[::1]:8811"),
-        ("::1", "http://[::1]:8811"),
-        ("192.168.1.5", "http://192.168.1.5:8811"),
-    ],
-)
-def test_kernels_reach_a_wildcard_listener_on_loopback(host: str, url: str) -> None:
-    # kernel 与守护者在同一台电脑上：听着通配地址的守护进程，交给 kernel 的是回环地址。
-    assert config.reachable(host, 8811) == url
-
-
-@pytest.mark.parametrize(
     ("command", "function", "reader"), [("cell", waiting.cell, "cell"), ("look", waiting.look, "look"), ("wait", waiting.wait, "wait")]
 )
 def test_the_page_commands_borrow_their_words(command: str, function: object, reader: header.Reader, run: Run) -> None:

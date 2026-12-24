@@ -265,7 +265,10 @@ test_…`` 就够），``-p no:asyncio`` 关掉共享环境里的 pytest-asyncio
 * **有没有住处。** ``tests/`` 根上不放测试文件，目录只有上面那几个。跟源码的一个模块同名的，还要在同一个子目录里：``keeper/housekeeping/board.py`` 的那一份是
   ``tests/keeper/housekeeping/test_board.py``。模块搬了家、测试没跟上，“改哪个跑哪个”就落空，所以也当场说。
 * **住对了没有。** 一家的单元测试只用到自己与它下面的包，并且真的用到自己：一条从头到尾只用到下面某一家的，守的是那一家的约定，住高了。改那一家的人照“改哪个跑哪个”跑，
-  碰不到它：2026-12-25 把 ``platforms/systemd_scope`` 的内存公式改坏，``tests/platforms`` 30 条全绿，守着它的两条住在 ``tests/keeper``。方向读 ``pyproject.toml`` 的 ``[tool.importlinter]``，不另写一份。按测试函数查它与它用到的
+  碰不到它：2026-12-25 把 ``platforms/systemd_scope`` 的内存公式改坏，``tests/platforms`` 30 条全绿，守着它的两条住在 ``tests/keeper``。那时 423 个单元测试函数里
+  这样住高了的有 9 个，没有误报。一个包都没用到的，看不出是谁的，不说。
+
+  方向读 ``pyproject.toml`` 的 ``[tool.importlinter]``，不另写一份。按测试函数查它与它用到的
   同文件辅助提到的名字，不按文件查：同一个文件里的集成测试经 ``loommux`` 的公开名字进去，不受这一条管（2026-12-14，17 个文件混着两层）。经
   ``tests/support/`` 的辅助用到的也算：观察者的单元测试推着走一台 ``puppets``，就是用了守护者。搬完家的树上这样量，没有误报，报出一处真住错的：
   ``contract/test_segments`` 里有一句断言说的是观察者的 ``as_text``。``seams/``、``journeys/``、``repository/`` 不查。

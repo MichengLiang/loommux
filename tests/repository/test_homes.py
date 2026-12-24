@@ -137,6 +137,51 @@ def test_neither_stranger_may_use_the_other(shop: Shop) -> None:
     assert "  test_it 用到 shop.keeper.till（经 tills.opened）\n搬到 tests/seams/" in said, said
 
 
+@pytest.mark.parametrize(
+    ("source", "seen", "to"),
+    [
+        pytest.param(
+            "from shop import contract\ndef test_it(): assert contract.price()", "shop.contract.price", "contract", id="one-below"
+        ),
+        pytest.param(
+            "from shop import contract\nfrom tills import opened\ndef test_it(): assert opened() == contract.price()",
+            "shop.contract.price、shop.keeper.till（经 tills.opened）",
+            "keeper",
+            id="the-upper-of-two",
+        ),
+        pytest.param(
+            "import shop\nfrom shop import keeper\ndef test_it(): assert shop.look() == keeper.till()",
+            "shop.keeper.till、shop.look",
+            "seams",
+            id="two-strangers",
+        ),
+    ],
+)
+def test_a_unit_test_that_never_touches_its_own_home_is_sent_down_to_the_one_it_guards(shop: Shop, source: str, seen: str, to: str) -> None:
+    # 住高了：改下面那一家的人照“改哪个跑哪个”跑，碰不到它。用到自己这一家的那一条，连着用下面的，不说。
+    path = "tests/door/test_new.py"
+    root = shop({path: f"{source}\nfrom shop import contract, door\ndef test_fine(): assert door.open() == contract.price()"})
+    [(test, said)] = _heard(root, path, "test_fine", "test_it")
+    assert test == "test_it"
+    assert said.startswith(f"{path} 住在 door/，这几条单元测试却从头到尾没用到 door：\n  test_it 只用到 {seen}，搬到 tests/{to}/\n"), said
+
+
+def test_tests_sent_down_from_one_file_each_go_to_their_own_home(shop: Shop) -> None:
+    path = "tests/door/test_new.py"
+    root = shop({path: "import shop\nfrom shop import keeper\ndef test_seen(): shop.look()\ndef test_till(): keeper.till()"})
+    [(_, said)] = _heard(root, path, "test_seen", "test_till")
+    assert "test_seen 只用到 shop.look，搬到 tests/observer/\n  test_till 只用到 shop.keeper.till，搬到 tests/keeper/\n" in said, said
+
+
+def test_one_file_may_have_tests_too_low_and_tests_too_high(shop: Shop) -> None:
+    path = "tests/keeper/test_new.py"
+    root = shop({path: "import shop\nfrom shop import contract\ndef test_low(): shop.look()\ndef test_high(): contract.price()"})
+    assert [(test, said.splitlines()[1]) for test, said in _heard(root, path, "test_high", "test_low")] == [
+        ("test_low", "  test_low 用到 shop.look"),
+        ("test_high", "  test_high 只用到 shop.contract.price，搬到 tests/contract/"),
+    ]
+
+
 _HELPER = "def opened(x: int) -> int:\n    '''{}'''\n    return x + 1\n"
 
 

@@ -100,6 +100,7 @@
 
 原文是 ``linux/`` 与 ``systemd_scope/``。改了接口（四个 Protocol 里加一项、改一个签名），别的那几份没跟上时，按那个操作系统跑的类型检查当场
 报出来：跑 ``just t tests/repository/test_platforms.py``，一份一份补齐。改了原文的做法而接口不变，先想一想同一件事在译本里是不是也该改。
+``systemd_scope/keeper.py`` 自己答应的（认边界、请里面的停下、读数）由 ``tests/platforms/test_systemd_scope.py`` 守着；守护者怎样用它，另跑 ``just t tests/keeper/life tests/keeper/housekeeping``。
 
 
 ## 怎样验

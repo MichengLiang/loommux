@@ -1,4 +1,4 @@
-"""看板：投影怎样成行，读数怎样按第几次拉起落到行上，一生的 cgroup 怎样读成读数（:ref:`对象 board`）。
+"""看板：投影怎样成行，读数怎样按第几次拉起落到行上（:ref:`对象 board`）。
 
 见 :ref:`在场：有人一直踩，就别收`。
 """
@@ -7,7 +7,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,7 +17,6 @@ from puppets import place
 from loommux.contract.events import CellRunning, WatchStarted
 from loommux.keeper.housekeeping.board import Board, Machine, Round, Summary, Usage, summary_of
 from loommux.keeper.kernel_object.state import KernelStatus
-from loommux.platforms.systemd_scope.keeper import Scope
 
 
 @asynccontextmanager
@@ -201,16 +199,6 @@ def test_running_means_a_cell_a_glance_or_a_watch_is_still_going(status: str, gl
         "watches": {"w": {"status": watch}},
     }
     assert summary_of(state)["running"] is running
-
-
-def test_a_life_reads_as_its_working_set_and_cpu_time(tmp_path: Path) -> None:
-    """工作集是 memory.current 减去 inactive_file；scope 被 systemd 收走（目录不在）时没有读数。"""
-
-    (tmp_path / "memory.current").write_text("954000000\n")
-    (tmp_path / "memory.stat").write_text("anon 539000000\nfile 400000000\ninactive_file 400000000\n")
-    (tmp_path / "cpu.stat").write_text("usage_usec 1234567\nuser_usec 1000000\nsystem_usec 234567\n")
-    assert Scope(tmp_path).usage() == (554000000, 1234567)
-    assert Scope(tmp_path / "collected.scope").usage() is None
 
 
 async def test_a_row_carries_its_households_presence() -> None:
