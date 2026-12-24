@@ -266,8 +266,8 @@ pythonpath = ["tests/support"]
 # （docs/explanation/testing.rst 的“三层”）。
 own_code = ["src/loommux", "tests"]
 # 线程里没接住的异常让那条测试失败：pytest 默认只记一条警告，jupyter_client 心跳线程的空转就这样被当成警告放过了一段时间
-# （loommux#007；docs/explanation/testing.rst 的“守卫”）。
-filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
+# （loommux#007；docs/explanation/testing.rst 的“守卫”）。抛在 __del__ 里的异常同样：Python 把它吞掉，60 秒的时限落在那里，测试照样通过（loommux#072）。
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning", "error::pytest.PytestUnraisableExceptionWarning"]
 
 
 [tool.coverage.run]

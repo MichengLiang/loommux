@@ -169,6 +169,10 @@ kernel 的那几条；没有哪一次要单独选中或排除“起 loommux 程�
   警告：jupyter_client 的心跳线程在“拉起到一半就收”时空转重建 socket、以 zmq ``Too many open files`` 退出，就这样当了一段
   时间的警告（loommux#007，根在 jupyter_client 的 ``HBChannel``，loommux 不起心跳通道）。根因找到并修好之前不升级：
   那时它只在某些时序下出现，门禁会成为一枚硬币。
+  抛在 ``__del__`` 里的异常同样（``error::pytest.PytestUnraisableExceptionWarning``）：Python 把它吞掉，只留一条警告。单条 60 秒的时限也是一个异常，落在那里就不算数：
+  2026-12-25 一条测试回收垃圾时被一个没关的 zmq ``Context`` 堵了 61 秒，时限来打断，测试照样通过（loommux#072）。资源守卫也认不出它：没关的东西等到回收那一刻才警告，
+  位置落在那时恰好在跑的标准库里，不在本项目的代码里。所以会半路丢下连接的那几条路，另写测试，当场数还有没有没关的
+  （``tests/keeper/test_isolation.py``）。
 
 ### 守卫的家
 

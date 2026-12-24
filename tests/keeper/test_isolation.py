@@ -6,6 +6,7 @@
 
 import contextlib
 import errno
+import gc
 import logging
 import os
 from collections.abc import Callable
@@ -14,6 +15,7 @@ from typing import Any
 
 import procfs
 import pytest
+import zmq
 from becoming import becomes, ended
 from jupyter_client.asynchronous.client import AsyncKernelClient
 from keepers import DaemonFactory
@@ -177,6 +179,31 @@ async def test_a_recycling_that_breaks_takes_nobody_along(
         (life / "cgroup.kill").write_text("1")
     crashed = [(fields["kernel"], fields["where"]) for _, fields in written(caplog, "crash")]
     assert crashed == [("1", "回收它"), ("1", "收掉它")][:times]
+
+
+def _open_connections() -> list[zmq.Context[Any]]:
+    """这个进程里还没关的 zmq Context。直接数：没关的只在被回收时才警告，那时落在别的测试上。"""
+
+    return [found for found in gc.get_objects() if isinstance(found, zmq.Context) and not found.closed]
+
+
+async def test_a_kernel_that_cannot_be_taken_down_leaves_no_connection_open(daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """留着不关，它成了垃圾以后，回收它的那个线程会一直堵着（loommux#072）。"""
+
+    def reap(*_args: Any) -> int | None:
+        raise RuntimeError("收不掉")
+
+    before = _open_connections()
+    async with daemon() as hosted:
+        a = await hosted.kernel("a")
+        life = procfs.cgroup((await a.snapshot()).to_dict()["pid"])
+        monkeypatch.setattr(process, "_reap", reap)
+        await a.recycle()
+        await ended(a)
+    # 守护者退出时由守夜人收的那一份，这里替它收。
+    with contextlib.suppress(OSError):
+        (life / "cgroup.kill").write_text("1")
+    assert [left for left in _open_connections() if left not in before] == []
 
 
 async def test_a_kernel_that_gets_no_directory_fails_to_start_and_takes_nobody_along(

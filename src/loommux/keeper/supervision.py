@@ -292,13 +292,15 @@ class _Tending:
     async def sweep(self) -> None:
         """看护结束前最后收一遍；收完了的什么都不做。
 
-        还是收不掉，就只杀 kernel 那一个进程、不收尸，同 :func:`_end`：边界认成员要靠它占着的号。它派生的谁来收，见 :ref:`一台出错，只淹这一台`。
+        还是收不掉，就只杀 kernel 那一个进程、不收尸，同 :func:`_end`：边界认成员要靠它占着的号；连着它的连接照样关掉。它派生的谁来收，见
+        :ref:`一台出错，只淹这一台`。
         """
         try:
             await self._process.stop(farewell=False)
         except Exception as error:  # noqa: BLE001 - 舱壁：回溯写进日志
             logs.event(_log, "crash", where="收掉它", error=error)
             _kill(self._process)
+            await self._process.let_go()
 
     async def broken(self, error: Exception) -> None:
         """看护这一台时出了没想到的错：只结束它此刻的这一生；看护接着看计划，restart 与 recycle 照常可用。"""

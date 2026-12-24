@@ -374,9 +374,7 @@ class KernelProcess:
         客户端不留给下一生：它的通道里可能还有上一生没人读走的回答，就绪探测只看种类，会当成新一生的
         （:ref:`kernel 进程 <kernel 的一生：拉起、边界与收尾::推出的形状::kernel 进程>`）。
         """
-        if self._client is not None:
-            self._client.stop_channels()
-            self._client = None
+        self._disconnect()
         self._boundary = None
         self._reaped = False
         self._subshell = None
@@ -386,6 +384,23 @@ class KernelProcess:
         # 连同 SQLite 留在旁边的日志文件（-journal，或换成 WAL 时的 -wal 与 -shm）。
         for path in self._sockets.glob(f"{self._history.name}*"):
             path.unlink(missing_ok=True)
+
+    def _disconnect(self) -> None:
+        """关掉连着它的客户端；还没连上、已经关了时什么都不做。"""
+
+        if self._client is not None:
+            self._client.stop_channels()
+            self._client = None
+
+    async def let_go(self) -> None:
+        """这一生收不掉，不再管它了：关掉守护者这一侧连着它的一切，不碰进程，也不收尸。
+
+        平时这些由 :meth:`stop` 在收完边界以后关；收边界一直出错，走不到那里。不关，守护者的事件循环还拿着几个 socket，连接就一直漏着；循环先关了，它们
+        整团成为垃圾，``Context.__del__`` 又会把回收垃圾的那个线程堵死：它靠弱引用找自己的 socket，那时弱引用已经清空，一个没关就去等它们都关掉
+        （loommux#072）。
+        """
+        self._disconnect()
+        await self._manager.cleanup_resources()
 
     async def exited(self) -> int | None:
         """等这个进程退出，交回退出码。
