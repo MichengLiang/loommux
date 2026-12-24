@@ -82,5 +82,5 @@
 测试：``tests/seams/test_called.py`` 从头到尾走每一种情形；``tests/observer/test_conditions.py``、``test_page.py``、``tests/keeper/test_notices.py`` 各守自己那一层；
 ``tests/door/test_mcp.py`` 的 ``test_a_reader_whose_connection_broke_leaves_the_letter_to_whoever_comes_back`` 守断开的那一种。随机交错两位读者 2,064 页，没有“写着有话却没有话”的。
 
-不经过 kernel 的话不另做适配：小亮急着说，按 Esc，断的只是等待；分身办完，往派它的那台寄一句。替它们寄信的一个 Claude Code mod 做成过，同一天删了，缘由在 workbench 的
+不经过 kernel 的话不另做适配：小亮急着说，按 Esc，断的只是等待；分身办完把结论写在桌子上，派它的人登记一个监视听着，听到就说一句。替它们寄信的一个 Claude Code mod 做成过，同一天删了，缘由在 workbench 的
 ``.claude/claude-code-door/README.md``。
