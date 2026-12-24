@@ -16,16 +16,22 @@ from project import ROOT
 WARM = runpy.run_path(str(ROOT / "scripts/warm_cache.py"))
 
 
-# 估 9 秒：建一次 wheel，建一个全新的环境、离线装进去，再起守护进程交一格、回收。预算留到四倍，小于 60 秒的时限。
+# 验收自己走多久为止（scripts/accept.py 的 --within）。只防挂住：闲时几秒，几个会话同时抢盘时建、装、起都会长好几倍（2026-12-25 全量里撞过 60 秒的默认时限，
+# 单独再跑 13.7 秒）。
+ACCEPT_SECONDS = 90
+
+
+# 估 9 秒：建一次 wheel，建一个全新的环境、离线装进去，再起守护进程交一格、回收。预算留到四倍。
 @pytest.mark.fail_slow("40s")
 @pytest.mark.e2e
+@pytest.mark.timeout(ACCEPT_SECONDS + 90)
 def test_the_wheel_installs_outside_the_workbench_and_serves_a_cell(tmp_path: Path) -> None:
     python = _installed(_built(tmp_path / "dist"), tmp_path / "environment")
     # 走法在 scripts/accept.py，CI 与发布以后验的是同一份。不写 --page：页面是另建的产物，这里的源码树不一定建过。
     # -I：门禁量覆盖率时的 PYTHONPATH 不带进那个环境。时限交给它自己：到点它停下守护进程再退出，由 pytest 收掉它的话，守护进程会留在机器上。
-    # 所以 30 秒走完，加上它停守护进程的 15 秒与前面建、装的几秒，要小于 pytest 的 60 秒。
+    # 所以 pytest 的时限比它宽：多出来的给它停守护进程的 15 秒，与前面的建、装。
     accepted = subprocess.run(
-        [str(python), "-I", str(ROOT / "scripts/accept.py"), "--within", "30"],
+        [str(python), "-I", str(ROOT / "scripts/accept.py"), "--within", str(ACCEPT_SECONDS)],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
