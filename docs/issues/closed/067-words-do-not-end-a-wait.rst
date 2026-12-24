@@ -67,3 +67,19 @@
 推的时候又添了一件：来话以后再给等的那件事一秒，闲着时来了信、随手交的那一格不至于拿回“排队，还没开始执行”。
 
 小亮打在客户端里的字与分身的通知不经过 kernel，这一份只备好“往 kernel 说一句就叫得醒”；谁替它们说，归那一家的适配（workbench 的 ``.claude/claude-code-door``）。
+
+## 解决
+
+:提交: ``1436e54``
+
+等着哪台 kernel，哪台来了没读过又叫人的话，``cell``、``wait`` 就先回来，原因是 ``called``，第一行写“有话到了”，话在那一页末尾；等的事照跑，接着 ``wait`` 接得上。
+它与两个闹钟并排，默认就有。每一句带着号，读到几号记在 kernel 对象上：读过的不再画，也不再叫；没有人读的跟到下一格。说话的一方写 ``wakes=False`` 就不叫。
+
+``8c12fce`` 做成形状。随后请一位没参与过的来弄坏它，弄坏五处，``1436e54`` 修了四处：MCP 的连接断了，那次等待随之取消，不再替走了的人把信读掉；几位同等一台，各在自己的
+页上见到叫醒他的话；一个说话者平常的话说超了，不连累叫人的那一句；启动、重启时不叫。第五处是报“读到几号”那几毫秒里被取消，写在设计的边界里。
+``3b81b84`` 改准说明：先办那句话，再定还等不等。
+
+测试：``tests/seams/test_called.py`` 从头到尾走每一种情形；``tests/observer/test_conditions.py``、``test_page.py``、``tests/keeper/test_notices.py`` 各守自己那一层；
+``tests/door/test_mcp.py`` 的 ``test_a_reader_whose_connection_broke_leaves_the_letter_to_whoever_comes_back`` 守断开的那一种。随机交错两位读者 2,064 页，没有“写着有话却没有话”的。
+
+替对话里的话往 kernel 说一声的，是 workbench ``.claude/claude-code-door/mod`` 的门铃（``b72378c77``）：真的 Claude Code 等着时，话到以后 1.0 到 1.4 秒，跟着下一次请求读到。

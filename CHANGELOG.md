@@ -11,7 +11,7 @@
 - 等着时有话到了，也先回来：在 `cell`、`wait` 里等着一台 kernel，那台上来了信（`Kernels.post`、`loommux … post`）或环境的话，这次等待就先结束，话在那一页末尾，
   第一行写 `还在跑 · 有话到了 · 接着等用 wait`。格子与监视照跑，接着 `wait` 就接上。它是两个预估之外的第三个条件，默认就有，不用写；`Wakeup.reason`、
   响应头 `Loommux-Reason` 与日志的 `outcome` 多了一个值 `called`。话到以后再给等的事一秒：一秒里做完的，连结果带话在同一页，照旧是 `reached`。看一眼不因它
-  回来（[loommux#067](https://github.com/MichengLiang/loommux/blob/main/docs/issues/adopted/067-words-do-not-end-a-wait.rst)）。
+  回来（[loommux#067](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/067-words-do-not-end-a-wait.rst)）。
 - 环境的话每一句只画一次：读过的，同一格再醒来不再重复。没读过的，哪一页都画：`wait` 点名监视的那一页上从此也有（原来没有，信要等到下一格），
   还在信箱里的也不用等到下一格。看一眼的那一页上照旧没有，也不算读过。
 - 没有人读过、又叫醒人的话，跟到下一格；原来等它的人不欠那一页时，话随那一格过去就没有了。
