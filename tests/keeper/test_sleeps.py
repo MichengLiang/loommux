@@ -32,14 +32,14 @@ def test_what_ended_before_or_began_after_a_sleep_did_not_cross_it() -> None:
     sleeps = Sleeps(clock)
     early = clock.runs(10)
     sleeps.notice()
-    lid = clock.runs(0.6)
+    dusk = clock.runs(0.6)
     clock.moves(NIGHT)
     # 醒来 0.3 秒就开始的一格：那时还没有人发现刚睡过一觉。
     at_once = clock.runs(0.3)
     later = clock.runs(20)
     assert sleeps.asleep(early, later) == NIGHT
     assert sleeps.asleep(at_once, later) == 0
-    assert sleeps.asleep(early, lid) == 0
+    assert sleeps.asleep(early, dusk) == 0
     # 还在跑的，算到此刻。
     assert sleeps.asleep(early) == NIGHT and sleeps.asleep(at_once) == 0
 
@@ -87,7 +87,7 @@ def test_counting_back_over_a_sleep_lands_where_it_really_began() -> None:
 
 
 def test_what_begins_as_it_is_registered_began_right_then() -> None:
-    # 刚对过钟就合上盖子，醒来 0.1 秒登记：离正中间最近的一种。它没有先跑过，开始就是登记的那一刻，没有要猜的。
+    # 刚对过钟就睡着，醒来 0.1 秒登记：离正中间最近的一种。它没有先跑过，开始就是登记的那一刻，没有要猜的。
     clock = Clockwork()
     sleeps = Sleeps(clock)
     clock.runs(0.1)
@@ -112,12 +112,12 @@ def test_counting_back_crosses_every_night_in_between() -> None:
 
 @pytest.mark.parametrize("seed", range(40))
 def test_whatever_happens_time_worked_is_what_the_steady_clock_says(seed: int) -> None:
-    # 一台忙忙闲闲的电脑：格子随时开始与结束，盖子随时合上，守护者有时攒着几条消息才处理。每秒对一次钟，两觉之间至少醒着 3 秒。
+    # 一台忙忙闲闲的电脑：格子随时开始与结束，随时睡着，守护者有时攒着几条消息才处理。每秒对一次钟，两觉之间至少醒着 3 秒。
     dice, clock = random.Random(seed), Clockwork()
     sleeps = Sleeps(clock)
     running: dict[int, tuple[datetime, float]] = {}
     waiting: list[tuple[datetime, float, datetime, float]] = []
-    lids, due = [0.0], clock.ticks + 1
+    nights, due = [0.0], clock.ticks + 1
     for number in range(300):
         rest = dice.expovariate(1 / 1.5)
         while clock.ticks + rest >= due:
@@ -132,18 +132,18 @@ def test_whatever_happens_time_worked_is_what_the_steady_clock_says(seed: int) -
             case "ends" if running:
                 began, ticks = running.pop(dice.choice(list(running)))
                 waiting.append((began, ticks, now, clock.ticks - ticks))
-            case "sleeps" if clock.ticks - lids[-1] >= 3:
+            case "sleeps" if clock.ticks - nights[-1] >= 3:
                 clock.moves(dice.choice((6, 600, 30_000)))
-                lids.append(clock.ticks)
+                nights.append(clock.ticks)
             case _:
                 pass
         if dice.random() < 0.6:
             for began, ticks, ended, really in waiting:
                 assert clocks.worked(began, ended, sleeps.asleep(began, ended)) == pytest.approx(really, abs=0.01)
-                # 只知道跑了几秒的，往前推：耗时总是对的；开始只在合上盖子前后那一秒里分不清是哪一边，别的时候也对。
+                # 只知道跑了几秒的，往前推：耗时总是对的；开始只在睡着前后那一秒里分不清是哪一边，别的时候也对。
                 back = sleeps.back(ended, really)
                 assert clocks.worked(back, ended, sleeps.asleep(back, ended)) == pytest.approx(really, abs=0.01)
-                if all(abs(ticks - lid) > 1 for lid in lids):
+                if all(abs(ticks - night) > 1 for night in nights):
                     assert abs(back - began) < timedelta(seconds=0.01)
             waiting.clear()
 
@@ -174,7 +174,7 @@ async def test_a_cell_across_a_sleep_says_when_it_began_how_long_it_worked_and_h
     assert (watch["started"], watch["seconds"], watch["asleep"]) == (logs.moment(began), 100.7, NIGHT)
 
 
-async def test_what_is_still_running_when_the_lid_opens_learns_of_the_sleep(caplog: pytest.LogCaptureFixture) -> None:
+async def test_what_is_still_running_on_waking_learns_of_the_sleep(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     clock = Clockwork()
     sleeps = Sleeps(clock)
@@ -201,6 +201,19 @@ async def test_what_is_still_running_when_the_lid_opens_learns_of_the_sleep(capl
     assert lost[ticket]["status"] == "lost" and lost[ticket]["asleep"] == NIGHT
     # 不经过消息的没有时刻，三样都空着，不替它编。
     assert [lost["unknown"][name] for name in ("started", "seconds", "asleep")] == [None, None, None]
+
+
+async def test_a_beginning_heard_only_after_waking_still_counts_the_sleep() -> None:
+    # 睡前打下的“开始”，醒来以后排在对钟的后面才处理到：不等它结束，跑着的时候耗时就是对的。
+    clock = Clockwork()
+    async with puppet_kernel("7", sleeps=Sleeps(clock)) as puppet:
+        ticket = str(await puppet.handle.submit("x"))
+        began = clock.runs(1)
+        clock.moves(NIGHT)
+        clock.runs(0.5)
+        await puppet.wakes()
+        await puppet.hears(CellRunning(ticket, 1, at=began))
+        assert (await state(puppet.handle))["cell"]["asleep"] == NIGHT
 
 
 async def test_a_watch_registered_after_the_sleep_began_when_the_work_did() -> None:
@@ -232,7 +245,7 @@ async def test_a_daemon_notices_a_sleep_and_every_kernel_hears_of_it(
         held = gate()
         await build.submit(held.holds)
         await becomes(build, lambda state: state["cell"]["status"] == "running")
-        # 这一格开始以后守护者对过一次钟，才合上盖子：这一觉就确定在它开始以后。
+        # 这一格开始以后守护者对过一次钟，才睡着：这一觉就确定在它开始以后。
         checked = anyio.Event()
         with anyio.fail_after(20):
             await checked.wait()

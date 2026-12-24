@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from loommux.contract.clocks import Reading
 
-# 与 2026-12-23 那一次同一个时刻：19:02 合上盖子。
+# 与 2026-12-23 那一次同一个时刻：19:02 休眠。
 DUSK = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
 
 

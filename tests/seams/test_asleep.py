@@ -17,7 +17,7 @@ from loommux.contract.events import CellRunning, WatchStarted
 from loommux.keeper.sleeps import Sleeps
 
 
-async def test_the_page_after_the_lid_opens_counts_only_the_time_worked() -> None:
+async def test_the_page_after_waking_counts_only_the_time_worked() -> None:
     clock = Clockwork()
     async with puppet_kernel(sleeps=Sleeps(clock)) as puppet:
         ticket = str(await puppet.handle.submit("x"))
@@ -37,7 +37,7 @@ async def test_the_page_after_the_lid_opens_counts_only_the_time_worked() -> Non
 async def test_a_request_across_a_sleep_says_how_long_its_caller_really_waited(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # 合着盖子的那一夜没有人在等：停住三秒，睡着的另写。观察者可能在别的进程里，两只钟是它自己读的。
+    # 睡着的那一夜没有人在等：停住三秒，睡着的另写。观察者可能在别的进程里，两只钟是它自己读的。
     caplog.set_level(logging.INFO)
     clock = Clockwork()
     monkeypatch.setattr(clocks, "read", clock)

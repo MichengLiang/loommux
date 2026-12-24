@@ -700,6 +700,9 @@ class Kernel(LiveObject):
         if (cell := self._slot(event.ticket)) is not None and cell["status"] == "queued":
             cell["status"] = "running"
             cell["started"] = event.at
+            # 睡前打下的“开始”，可能醒来对过钟以后才处理到：那一次对钟没有改到它。
+            if event.at is not None:
+                cell["asleep"] = self._sleeps.asleep(event.at)
         # 一眼不进历史：它带的号是下一格的（它不推进计数），不记。
         if (cell := self._current(event.ticket)) is not None:
             cell["number"] = event.number

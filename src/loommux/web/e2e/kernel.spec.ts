@@ -366,7 +366,7 @@ test('监视各一行，右边是它的输出；登记它的那一格点得过�
   })
   await expect(original).toContainText('收工')
   await expect(watch).toContainText('成功')
-  // 合着盖子的 90 分钟不是活。
+  // 睡着的 90 分钟不是活。
   await expect(watch).toContainText('126.7 s')
   await watch.getByRole('link', { name: 'In [1] 登记' }).click()
   await expect(cell(1)).toContainText('watches.start')

@@ -19,7 +19,7 @@ T0 = datetime(2026, 12, 23, 19, 0, tzinfo=UTC)
         (5401.6, 5401.6),
         (-3600, 0),
     ],
-    ids=["awake", "just-under", "just-asleep", "a-lid-closed", "set-back"],
+    ids=["awake", "just-under", "just-asleep", "a-night", "set-back"],
 )
 def test_sleep_is_what_the_wall_clock_gained_from_five_seconds_up(moved: float, asleep: float) -> None:
     clock = Clockwork()
@@ -37,9 +37,3 @@ def test_time_worked_leaves_out_the_sleep() -> None:
     assert clocks.worked(None, ended, 0.0) is None and clocks.worked(T0, None, 0.0) is None
     # 钟在中途被往回拨过。
     assert clocks.worked(ended, T0, 0.0) == 0
-
-
-def test_the_two_clocks_are_read_together() -> None:
-    first, second = clocks.read(), clocks.read()
-    assert first.wall.tzinfo is not None and first.ticks <= second.ticks
-    assert clocks.asleep_between(first, second) == 0

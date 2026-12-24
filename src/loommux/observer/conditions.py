@@ -255,17 +255,23 @@ def watch_finished(name: str) -> Callable[[State], bool]:
     return finished
 
 
+def _slot(slot: Mapping[str, Any] | None) -> object:
+    """一个槽位里算动静的那些。``asleep`` 不算：那是电脑睡醒时守护者替它记上的，它自己一个字没说。"""
+
+    return None if slot is None else {name: value for name, value in slot.items() if name != "asleep"}
+
+
 def cell_part(state: State) -> object:
     """最近一格：槽位（票号、状态、错误、它等着的事最近一次动了的时刻）与它的输出。环境的话不算：体征说内存越线，不说明这一格在往前走。"""
 
-    return state["cell"], state["output"]
+    return _slot(state["cell"]), state["output"]
 
 
 def watch_part(name: str) -> Callable[[State], object]:
     """这个名字的监视（状态、输出、错误）；还没登记时为 None。"""
 
     def part(state: State) -> object:
-        return state["watches"].get(name)
+        return _slot(state["watches"].get(name))
 
     return part
 
@@ -273,4 +279,4 @@ def watch_part(name: str) -> Callable[[State], object]:
 def glance_part(state: State) -> object:
     """最近一眼：槽位（票号、状态、错误）与它的输出。"""
 
-    return state["glance"], state["glance_output"]
+    return _slot(state["glance"]), state["glance_output"]

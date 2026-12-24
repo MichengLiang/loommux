@@ -394,7 +394,7 @@ def test_the_first_line_carries_how_long_it_took() -> None:
 
 
 def test_the_time_a_computer_slept_is_not_time_worked() -> None:
-    # 照这个数估下一次：合着盖子的 90 分钟不是活。睡过这件事不写，它不改变读的人的下一步（:ref:`醒来那一页：一行元信息，下面原样`）。
+    # 照这个数估下一次：睡着的 90 分钟不是活。睡过这件事不写，它不改变读的人的下一步（:ref:`醒来那一页：一行元信息，下面原样`）。
     state = timed("ok", started=0, finished=5528.3)
     state["cell"]["asleep"] = 5401.6
     assert repr(Wakeup("reached", state)).splitlines()[0] == "Out[3] · 126.7 s:"
