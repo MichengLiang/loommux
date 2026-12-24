@@ -306,6 +306,19 @@ def test_an_unretrieved_task_exception_is_written_as_crash_with_the_task_name(ca
     assert record.fields == {"where": "Task exception was never retrieved（任务 kernel 7）"}  # pyright: ignore[reportAttributeAccessIssue]
 
 
+def test_only_the_closed_sse_writer_line_is_dropped(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    library = logging.getLogger("mcp probe")
+    monkeypatch.setattr(library, "filters", [serving._not_a_closed_sse_writer])
+    # 记的人写 exc_info=False，记录上留的就是 False，不是 None。
+    library.error("没有带异常的一句", exc_info=False)
+    library.error("Error in standalone SSE writer", exc_info=ValueError("别的错"))
+    library.error("Error in standalone SSE writer", exc_info=anyio.ClosedResourceError())
+    assert [(record.getMessage(), bool(record.exc_info)) for record in caplog.records] == [
+        ("没有带异常的一句", False),
+        ("Error in standalone SSE writer", True),
+    ]
+
+
 @pytest.mark.integration
 def test_the_entry_writes_what_escapes_the_daemon_as_crash(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
     # 只看入口：终端出口与钩子是进程级的，不装进测试进程。

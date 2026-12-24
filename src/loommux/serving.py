@@ -95,7 +95,8 @@ def _not_a_closed_sse_writer(record: logging.LogRecord) -> bool:
     的那一行（loommux#033，Hypermorph#181）。
     """
 
-    closed = record.exc_info is not None and isinstance(record.exc_info[1], anyio.ClosedResourceError)
+    # 记的人写了 exc_info=False，记录上留的就是 False，不是 None。
+    closed = record.exc_info and isinstance(record.exc_info[1], anyio.ClosedResourceError)
     return not (closed and record.getMessage() == "Error in standalone SSE writer")
 
 
