@@ -37,7 +37,7 @@ function useColumn() {
 }
 
 /**
- * 这是哪一页：顶层页只有标题，详情页的标题前面是上几级（showhouse 的 02 号书《面包屑》）。最后一级放 h1，不用
+ * 这是哪一页：顶层页只有标题，详情页的标题前面是上几级（showhouse 的 02 号书 :ref:`面包屑`）。最后一级放 h1，不用
  * BreadcrumbPage：那是一个 role="link" 的 span，读屏软件在标题里找不到它。
  */
 function PageTitle() {
@@ -53,7 +53,7 @@ function PageTitle() {
               <BreadcrumbLink
                 href={crumb.href}
                 onClick={climb}
-                className="inline-flex min-h-6 items-center"
+                className="inline-flex min-h-6 min-w-6 items-center"
               >
                 {crumb.title}
               </BreadcrumbLink>
@@ -70,13 +70,19 @@ function PageTitle() {
 }
 
 /**
- * 页头：四种各用在哪、为什么放在 <main> 里，见 showhouse 的 02 号书《页头的种类》。
+ * 页头：四种各用在哪、为什么放在 <main> 里，见 showhouse 的 02 号书 :ref:`页头的种类`。
  * 种类由页面的 meta.ts 决定；`data-header` 把它写在 DOM 上，浏览器测试按各页的 meta.ts 核对。
  */
 export function PageHeader({
+  title,
   nav,
   actions,
 }: {
+  /**
+   * 页面自己画的标题那一行，替下 meta.ts 里的名字：正在看的那一样写在问号后面、路由认不出它时才给，例如一个文件的路径。
+   * 里面有这一页唯一的 h1。
+   */
+  title?: ReactNode
   /** tabs 那一类：分面切换器由页面自己给，切到哪一面由页面记在地址里。 */
   nav?: ReactNode
   /** sticky-actions 那一类：页级动作。 */
@@ -106,7 +112,7 @@ export function PageHeader({
         {/* 窄屏时侧栏是抽屉，页面上没有侧栏可点，打开它的按钮放在页头。 */}
         {isMobile && <SidebarTrigger className="-ml-1" aria-label="打开侧栏" />}
 
-        <PageTitle />
+        {title ?? <PageTitle />}
         {/*
           分面在窄屏要能横向滚，但不能纵向滚：h-full 让它撑满头这条 56px，
           否则 overflow-x:auto 会把 overflow-y 也算成 auto，边框和焦点环会被裁掉。
@@ -160,7 +166,7 @@ export function PageBody({
 }
 
 /**
- * 选中条：列表里选中了几条，能对它们一起做的事（showhouse 的 02 号书《选中几条一起做》）。放在 PageBody 后面；
+ * 选中条：列表里选中了几条，能对它们一起做的事（showhouse 的 02 号书 :ref:`选中几条一起做`）。放在 PageBody 后面；
  * 有选中的才浮出来，在内容列的底边、这一栏的中间。said 写选中了多少，例如“已选 3 条”，null 是一条都没有选。
  *
  * 它占的这一截一直在，连同正文底下的内边距，正好放得下浮出来的那一条：滚到底时最后一行不被盖住，出现与消失时

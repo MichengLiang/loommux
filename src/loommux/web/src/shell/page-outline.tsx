@@ -13,7 +13,7 @@ const content = () => document.getElementById('content')!
 
 /**
  * 滚到了哪一组：组名到了读线以上，就算读到它。读线平时在组停下来的地方（scroll-margin）；剩下的路不够一屏时，它随着
- * 往下滚移到可视区的底边，后面几组滚不到顶，也都轮得到（showhouse 的 02 号书《页内大纲》）。
+ * 往下滚移到可视区的底边，后面几组滚不到顶，也都轮得到（showhouse 的 02 号书 :ref:`页内大纲`）。
  */
 function readingAt(items: readonly OutlineItem[]) {
   const sections = items.flatMap(({ id }) => document.getElementById(id) ?? [])
@@ -96,7 +96,7 @@ function useSections(items: readonly OutlineItem[]) {
   return { current: held ?? read, go }
 }
 
-/** 页内大纲（showhouse 的 02 号书《页内大纲》）。按住 Ctrl、Shift 或用中键点，照浏览器的在新标签页、新窗口打开。 */
+/** 页内大纲（showhouse 的 02 号书 :ref:`页内大纲`）。按住 Ctrl、Shift 或用中键点，照浏览器的在新标签页、新窗口打开。 */
 export function PageOutline({
   items,
   className,

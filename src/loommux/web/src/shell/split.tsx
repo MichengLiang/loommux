@@ -6,12 +6,15 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { usePanelCallbackRef, type GroupProps } from 'react-resizable-panels'
 
 import { cn } from 'cn'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
+import { buttonVariants } from '@/components/ui/button'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { splitKey } from '@/settings/storage-key'
 
@@ -19,7 +22,7 @@ import { NavIndicator } from './nav-indicator'
 import { replaceAddress, replaceOnClick, useCurrentPath } from './use-hash-route'
 
 /**
- * 左右分栏（showhouse 的 02 号书《左右分栏》）：列表与详情用 SplitPage，它代替 PageBody；两样对着看用 Compare。
+ * 左右分栏（showhouse 的 02 号书 :ref:`左右分栏`）：列表与详情用 SplitPage，它代替 PageBody；两样对着看用 Compare。
  * 尺寸都以 rem 计，字号变大，放不放得下的门槛跟着变。
  */
 const LIST_MIN = 14
@@ -70,7 +73,7 @@ function writeSize(name: string, size: string | null) {
 /**
  * 第一栏的尺寸：人拖过、按方向键调过的，照分栏的名字存下；此后这一块每变一次宽窄，都照存下的重新摆。不用库的
  * useDefaultLayout：它存的是占几成，窗口变窄时被最小宽度挤过的那一次，库当成原来的，窗口再宽也回不去
- * （showhouse 的 02 号书《侧栏的几何》）。
+ * （showhouse 的 02 号书 :ref:`侧栏的几何`）。
  */
 function useFirstSize({
   id,
@@ -191,15 +194,45 @@ function Split({
 }
 
 /**
+ * 右边那一栏。外面这一层在换一条时留着，前一条与后一条画在这里，焦点与位置都不变；里面那一块按这一条作 key，从头画起
+ * （showhouse 的 02 号书 :ref:`放不下列表时`）。
+ */
+function CurrentItem({
+  className,
+  locked,
+  pager,
+  children,
+}: {
+  className: string
+  locked: boolean
+  pager: ReactNode
+  children: ReactNode
+}) {
+  const path = useCurrentPath()
+  return (
+    <div className={cn('flex flex-col', locked && 'h-full')}>
+      {pager && <div className="shrink-0 px-4 pt-6 md:px-8">{pager}</div>}
+      <div
+        key={path}
+        data-slot="split-pane"
+        className={cn(locked && 'min-h-0 flex-1 overflow-y-auto', className, pager && 'pt-5')}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/**
  * 一条接一条看的详情页：左边同一级的列表，右边这一条。代替 PageBody，占满页头到状态栏之间；meta.ts 里写
  * `split: true` 与 `maxWidth: '100%'`。放不下时只画右边，照普通的一页整页滚；给了 pinned 时仍锁在一屏里。
  *
- * 最外层带着 `data-split`（both 或 one）与 `group/split`：只在没有列表时才要的东西，例如前一条与后一条的按钮，写
- * `group-data-[split=both]/split:hidden`。
+ * 最外层带着 `data-split`（both 或 one）与 `group/split`，两种样子要写得不同时用它。
  */
 export function SplitPage({
   name,
   list,
+  pager,
   pinned = false,
   children,
 }: {
@@ -207,6 +240,8 @@ export function SplitPage({
   name: string
   /** SplitList，或者它还没到时的骨架。 */
   list: ReactNode
+  /** SplitPager：放不下列表时代替它。 */
+  pager?: ReactNode
   /**
    * 右边底下有一直要在眼前的东西，例如写一行的输入框：只剩右边时也锁在一屏里。两种样子里，右边那一块都写 `h-full`，
    * 长的在自己里面滚。
@@ -214,7 +249,6 @@ export function SplitPage({
   pinned?: boolean
   children: ReactNode
 }) {
-  const path = useCurrentPath()
   const { ref, fits } = useRoom<HTMLElement>(LIST_MIN + LIST_HANDLE + DETAIL_MIN)
   const locked = fits || pinned
   return (
@@ -249,16 +283,13 @@ export function SplitPage({
           )
         }
         second={
-          <div
-            key={path}
-            data-slot="split-pane"
-            className={cn(
-              locked && 'h-full overflow-y-auto',
-              fits ? 'px-6 py-5' : 'px-4 py-8 md:px-8',
-            )}
+          <CurrentItem
+            className={fits ? 'px-6 py-5' : 'px-4 py-8 md:px-8'}
+            locked={locked}
+            pager={!fits && pager}
           >
             {children}
-          </div>
+          </CurrentItem>
         }
       />
     </article>
@@ -321,6 +352,54 @@ export function SplitList({
   )
 }
 
+/** 停用的那一个仍收得到焦点，按下去什么也不做。 */
+const stay = (event: MouseEvent) => event.preventDefault()
+
+/**
+ * 放不下列表时代替它的前一条与后一条，交给 SplitPage 的 pager。认的是 SplitList 的同一份 rows 与 current，换一条的规矩也
+ * 相同：只改地址，不添历史。current 不在 rows 里时不画。
+ *
+ * 到了头的那一个停用，不换成别的元素：它指着正在看的这一条，焦点与位置都还在（showhouse 的 02 号书 :ref:`放不下列表时`）。
+ */
+export function SplitPager({
+  label,
+  rows,
+  current,
+  previous,
+  next,
+}: {
+  label: string
+  rows: readonly Pick<SplitRow, 'id' | 'href'>[]
+  current: string
+  /** 两个按钮上的字，例如“前一步”。 */
+  previous: string
+  next: string
+}) {
+  const at = rows.findIndex(({ id }) => id === current)
+  if (at < 0) return null
+  const go = (to: number) => ({
+    href: (rows[to] ?? rows[at]).href,
+    'aria-disabled': rows[to] === undefined,
+    onClick: rows[to] ? replaceOnClick : stay,
+    // 去的是另一条地址，所以是链接；Base UI 的 Button 换上 <a>，读屏软件念成按钮。
+    'data-variant': 'outline',
+    'data-size': 'sm',
+    className: cn(buttonVariants({ variant: 'outline', size: 'sm' })),
+  })
+  return (
+    <nav aria-label={label} className="flex gap-2">
+      <a {...go(at - 1)}>
+        <ChevronLeft data-icon="inline-start" />
+        {previous}
+      </a>
+      <a {...go(at + 1)}>
+        {next}
+        <ChevronRight data-icon="inline-end" />
+      </a>
+    </nav>
+  )
+}
+
 /**
  * 同一条记录的两样东西对着看，两边从同一条线开始。放得下时左右排，各占满这一块的高度，长的在自己里面滚：放进来的那一块
  * 自己写 `h-full` 与里面哪里滚。放不下时上下排，各照内容的高度。最外层带着 `data-compare`（beside 或 stacked）与
@@ -328,11 +407,14 @@ export function SplitList({
  */
 export function Compare({
   name,
+  start = '50%',
   first,
   second,
 }: {
   /** 这一处的名字，两边怎样分照它存。 */
   name: string
+  /** 没有拖过时第一边占几成；两边一样要紧的不写。 */
+  start?: `${number}%`
   first: ReactNode
   second: ReactNode
 }) {
@@ -346,7 +428,7 @@ export function Compare({
     >
       <Split
         fits={fits}
-        size={{ name, start: '50%', unit: '%' }}
+        size={{ name, start, unit: '%' }}
         bounds={{ min: `${SIDE_MIN}rem`, rest: `${SIDE_MIN}rem` }}
         handle={{
           label: '调整两边的宽度',

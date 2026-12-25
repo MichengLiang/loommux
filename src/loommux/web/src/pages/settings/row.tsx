@@ -4,7 +4,7 @@ import { cn } from 'cn'
 
 /**
  * 一行设置：左边名字与一句改了会怎样，右边控件。设置页为什么是一项一行、按小标题分组，
- * 见 showhouse 的 02 号书《设置页的形状》。旋钮与应用自己的设置都用它。
+ * 见 showhouse 的 02 号书 :ref:`设置页的形状`。旋钮与应用自己的设置都用它。
  */
 export function Row({
   label,

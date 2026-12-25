@@ -7,10 +7,10 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, lazyPlugins, searchForWorkspaceRoot } from 'vite-plus'
 
-// lint 与格式的规则、逻辑的测试在哪里找，拷自 showhouse，一字不改；这里只接上 loommux 多出来的。不引用它的 run：那一项让
-// Vite+ 记着门禁每一步的通过，而这里有几步读的东西它看不见，页面的通过只由 docparts 记（docs/explanation/testing.rst 的
+// lint 与格式的规则、逻辑的测试在哪里找、开发服务器怎样看出文件变了，拷自 showhouse，一字不改；这里只接上 loommux 多出来的。不引用它的
+// run：那一项让 Vite+ 记着门禁每一步的通过，而这里有几步读的东西它看不见，页面的通过只由 docparts 记（docs/explanation/testing.rst 的
 // “通过各记各的”）。
-import { fmt, lint, test } from './toolchain.ts'
+import { fmt, lint, test, watch } from './toolchain.ts'
 // 首帧脚本（拷自 showhouse）：在 React 挂载之前把记住的主题与排版设置写到根元素上，深色页面打开时不先闪白。
 import firstPaint from './vite-plugins/first-paint.ts'
 
@@ -32,6 +32,7 @@ export default defineConfig({
   // （just serve，听 8812）：日常的 8811 上是大家正用着的 kernel，开发时按下回收，收的会是它们。
   // pnpm 的字体资源在工作区根的 node_modules，SDK 的源码在工作区之外；两者都要按真实归属放行。
   server: {
+    watch,
     proxy: {
       '/object': DAEMON,
       '/objects': DAEMON,

@@ -11,6 +11,7 @@ import { Confirm } from '@/biz/confirm'
 import { descendantsOf } from '@/biz/group'
 import { useKernelIds } from '@/biz/kernel-ids'
 import { KernelStatus } from '@/biz/kernel-status'
+import type { KernelState } from '@/biz/objects.generated'
 import { cpuText, memoryText } from '@/biz/readings'
 import { recycleSeen } from '@/biz/recycle'
 import { fieldOf } from '@/biz/view'
@@ -114,16 +115,18 @@ interface After {
   onRestarted: () => void
 }
 
+const FACTS = [
+  { label: '工作目录', name: 'cwd' },
+  { label: '进程号', name: 'pid' },
+  { label: '第几次拉起', name: 'launch' },
+  { label: 'Python', name: 'python' },
+  { label: 'IPython', name: 'ipython' },
+] as const
+
 /** 要找的时候才找的几样，写全：工作目录多长都折行，拖着选得中。还没有的（没启动好、没能启动）不写。 */
 function About({ live: { view } }: Kernel) {
-  const facts = [
-    ['工作目录', 'cwd'],
-    ['进程号', 'pid'],
-    ['第几次拉起', 'launch'],
-    ['Python', 'python'],
-    ['IPython', 'ipython'],
-  ].flatMap(([label, name]) => {
-    const value = fieldOf(view, name)?.value
+  const facts = FACTS.flatMap(({ label, name }) => {
+    const value = fieldOf(view, name)?.value as KernelState[typeof name] | undefined
     return value === null || value === undefined ? [] : [{ label, value: String(value) }]
   })
   return (
@@ -144,7 +147,7 @@ function About({ live: { view } }: Kernel) {
 function More({ kernel, onRestarted }: { kernel: Kernel } & After) {
   const [asking, setAsking] = useState<'restart' | 'recycle' | null>(null)
   const [seen, setSeen] = useState('')
-  const touched = fieldOf(kernel.live.view, 'touched')?.value
+  const touched = fieldOf(kernel.live.view, 'touched')?.value as KernelState['touched'] | undefined
   const can = (name: string) => commandOf(kernel.live, name)?.available === true
   const close = () => setAsking(null)
   return (
@@ -162,9 +165,9 @@ function More({ kernel, onRestarted }: { kernel: Kernel } & After) {
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
-            disabled={!can('recycle') || typeof touched !== 'string'}
+            disabled={!can('recycle') || touched === undefined}
             onClick={() => {
-              setSeen(String(touched))
+              setSeen(touched ?? '')
               setAsking('recycle')
             }}
           >
@@ -185,7 +188,7 @@ function More({ kernel, onRestarted }: { kernel: Kernel } & After) {
           open={asking === 'recycle'}
           onClose={close}
           seen={seen}
-          onRefused={() => setSeen(String(touched))}
+          onRefused={() => touched !== undefined && setSeen(touched)}
         />
       )}
     </>

@@ -1,5 +1,5 @@
 /**
- * 同步、合并并离线核对 vendored.json；合同与理由见 showhouse 的 02 号书《副本同步》
+ * 同步、合并并离线核对 vendored.json；合同与理由见 showhouse 的 02 号书 :ref:`副本同步`
  * （bookshelf/books/02-showhouse-design/parts/060-docs-and-sync/020-vendoring.adoc）。
  * sources.path 相对账本所在目录，工具可以和壳一起拷走。
  */
@@ -22,8 +22,9 @@ function git(root, ...args) {
 }
 
 class Source {
-  constructor(name, root, commit) {
-    Object.assign(this, { name, root, commit })
+  /** commit 是要同步到的提交，null 读工作树；old 是账本上一次钉住的，没有钉过是 null。 */
+  constructor(name, root, commit, old) {
+    Object.assign(this, { name, root, commit, old })
   }
 
   read(path, commit = this.commit) {
@@ -54,12 +55,19 @@ class Source {
 }
 
 class Report {
+  /** @type {string[]} */
   added = []
+  /** @type {string[]} */
   updated = []
+  /** @type {string[]} */
   removed = []
+  /** @type {string[]} */
   merged = []
+  /** @type {string[]} */
   conflicts = []
+  /** @type {string[]} */
   problems = []
+  /** @type {string[]} */
   pins = []
 
   get ok() {
@@ -68,13 +76,13 @@ class Report {
 
   lines() {
     const out = [...this.pins]
-    for (const [title, items] of [
-      ['新增', this.added],
-      ['更新', this.updated],
-      ['删除', this.removed],
-      ['合并', this.merged],
-      ['冲突（文件里留着冲突标记，合完再跑一次）', this.conflicts],
-      ['问题', this.problems],
+    for (const { title, items } of [
+      { title: '新增', items: this.added },
+      { title: '更新', items: this.updated },
+      { title: '删除', items: this.removed },
+      { title: '合并', items: this.merged },
+      { title: '冲突（文件里留着冲突标记，合完再跑一次）', items: this.conflicts },
+      { title: '问题', items: this.problems },
     ]) {
       if (items.length) out.push(`${title}：`, ...items.map((item) => `  ${item}`))
     }
@@ -137,91 +145,132 @@ function merge(target, base, theirs, labels) {
   }
 }
 
-function syncSource(web, name, spec, commit, modified, report) {
+/** 开一个来源：钉住提交的推进到 commit，缺省是它的 HEAD；没有钉住的读工作树。 */
+function openSource(web, name, spec, commit) {
   const root = resolve(web, spec.path)
-  const old = spec.commit
-  let next = null
-  if (old != null) {
-    next = git(root, 'rev-parse', '--verify', `${commit ?? 'HEAD'}^{commit}`)
-      .toString()
-      .trim()
-    report.pins.push(`${name}：${old.slice(0, 7)} → ${next.slice(0, 7)}`)
-  }
-  const source = new Source(name, root, next)
-  const expected = expand(source, spec.take)
-  const mine = new Map([...modified].filter(([, entry]) => entry.from.startsWith(`${name}/`)))
+  if (spec.commit == null) return new Source(name, root, null, null)
+  const next = git(root, 'rev-parse', '--verify', `${commit ?? 'HEAD'}^{commit}`)
+    .toString()
+    .trim()
+  return new Source(name, root, next, spec.commit)
+}
+
+/** 照拷一份。交回它算报告里的哪一栏，与原来一样时是 null。 */
+function writeCopy(target, data) {
+  const change = !fs.existsSync(target)
+    ? 'added'
+    : fs.readFileSync(target).equals(data)
+      ? null
+      : 'updated'
+  fs.mkdirSync(dirname(target), { recursive: true })
+  fs.writeFileSync(target, data)
+  return change
+}
+
+/** 有意改过的一份：来源也改了它，才把来源的改动合进来。交回的同 writeCopy。 */
+function mergeCopy(source, path, target) {
+  const base = source.read(path, source.old)
+  const theirs = source.read(path)
+  if (base.equals(theirs)) return null
+  const labels = [source.old.slice(0, 7), source.commit.slice(0, 7)]
+  return merge(target, base, theirs, labels) ? 'conflicts' : 'merged'
+}
+
+/** 把一个来源的各份写好，写了什么记进 report；交回照拷的那几份，进账本的 copies。 */
+function syncSource(web, source, take, { modified, report }) {
+  const expected = expand(source, take)
   const copies = []
   for (const [file, path] of expected) {
     const target = resolve(web, file)
-    if (mine.has(file)) {
-      if (old == null || next == null) {
-        report.problems.push(`${file}：${name} 没有钉住提交，有意改过的副本没法三方合并`)
-        continue
-      }
-      const base = source.read(path, old)
-      const theirs = source.read(path, next)
-      if (!base.equals(theirs)) {
-        const conflicted = merge(target, base, theirs, [old.slice(0, 7), next.slice(0, 7)])
-        ;(conflicted ? report.conflicts : report.merged).push(file)
-      }
-      continue
+    if (!modified.has(file)) {
+      const data = source.read(path)
+      const change = writeCopy(target, data)
+      if (change) report[change].push(file)
+      copies.push({ file, from: `${source.name}/${path}`, sha256: digest(data) })
+    } else if (source.old == null) {
+      report.problems.push(`${file}：${source.name} 没有钉住提交，有意改过的副本没法三方合并`)
+    } else {
+      const change = mergeCopy(source, path, target)
+      if (change) report[change].push(file)
     }
-    const data = source.read(path)
-    if (!fs.existsSync(target)) report.added.push(file)
-    else if (!fs.readFileSync(target).equals(data)) report.updated.push(file)
-    fs.mkdirSync(dirname(target), { recursive: true })
-    fs.writeFileSync(target, data)
-    copies.push({ file, from: `${name}/${path}`, sha256: digest(data) })
   }
-  for (const [file, entry] of mine) {
+  for (const [file, entry] of modified) {
     if (!expected.has(file)) {
       report.problems.push(`${file}：来源里没有 ${entry.from} 了，这份有意改过的副本要人决定去留`)
     }
   }
-  if (next != null) spec.commit = next
   return copies
 }
 
+/** 同步就是认可本地副本此刻的样子；尚未解决的冲突不能获得新的认可哈希。 */
+function approve(web, entry, report) {
+  const { file } = entry
+  const data = fs.readFileSync(resolve(web, file))
+  if (data.includes(Buffer.from('<<<<<<< '))) {
+    if (!report.conflicts.includes(file)) report.conflicts.push(file)
+    return
+  }
+  entry.sha256 = digest(data)
+  if ('contains' in entry && !data.toString('utf8').includes(entry.contains)) {
+    report.problems.push(`${file} 少了 ${entry.contains}`)
+  }
+}
+
+/** 来源不再提供的副本，跟着删。 */
+function removeCopies(web, copies, report) {
+  for (const { file } of copies) {
+    fs.rmSync(resolve(web, file), { force: true })
+    report.removed.push(file)
+  }
+}
+
+/** 按码位排，不看语言：账本在哪台机器上写出来都一样。 */
+const byFile = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)
+
+/** --commit 只说得清一个来源推进到哪里。 */
+function assertOnePinned(sources) {
+  const pinned = [...sources].filter(([, spec]) => 'commit' in spec).map(([name]) => name)
+  if (pinned.length !== 1) {
+    throw new Error(
+      `--commit 要恰好对应一个钉住提交的来源，这里有 ${pinned.length} 个：${pinned.join(', ')}`,
+    )
+  }
+}
+
+/** 账本里的 from 以来源的名字开头。 */
+const sourceOf = (entry) => entry.from.split('/')[0]
+
+/**
+ * @param {string} web 账本所在的目录
+ * @param {string | null} [commit] 推进到来源的哪个提交，不给就是它的 HEAD
+ */
 export function sync(web, commit = null) {
   web = resolve(web)
   const ledgerPath = join(web, 'vendored.json')
   const ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'))
   const sources = new Map(Object.entries(ledger.sources).filter(([, spec]) => 'take' in spec))
-  const pinned = [...sources].filter(([, spec]) => 'commit' in spec).map(([name]) => name)
-  if (commit != null && pinned.length !== 1) {
-    throw new Error(
-      `--commit 要恰好对应一个钉住提交的来源，这里有 ${pinned.length} 个：${pinned.join(', ')}`,
-    )
-  }
+  if (commit != null) assertOnePinned(sources)
   const report = new Report()
-  const modified = new Map((ledger.modified ?? []).map((entry) => [entry.file, entry]))
-  const previous = new Map(ledger.copies.map((copy) => [copy.file, copy]))
-  const copies = ledger.copies.filter((copy) => !sources.has(copy.from.split('/')[0]))
+  const allModified = ledger.modified ?? []
+  const kept = new Set(allModified.map(({ file }) => file))
+  const copies = ledger.copies.filter((copy) => !sources.has(sourceOf(copy)))
   for (const [name, spec] of sources) {
-    const fresh = syncSource(web, name, spec, commit, modified, report)
-    const kept = new Set(fresh.map((copy) => copy.file))
-    for (const [file, copy] of previous) {
-      if (copy.from.startsWith(`${name}/`) && !kept.has(file) && !modified.has(file)) {
-        fs.rmSync(resolve(web, file), { force: true })
-        report.removed.push(file)
-      }
+    const source = openSource(web, name, spec, commit)
+    const own = allModified.filter((entry) => sourceOf(entry) === name)
+    const modified = new Map(own.map((entry) => [entry.file, entry]))
+    const fresh = syncSource(web, source, spec.take, { modified, report })
+    if (source.old != null) {
+      report.pins.push(`${name}：${source.old.slice(0, 7)} → ${source.commit.slice(0, 7)}`)
+      spec.commit = source.commit
     }
     copies.push(...fresh)
+    for (const { file } of fresh) kept.add(file)
   }
-  // 同步就是认可本地副本此刻的样子；尚未解决的冲突不能获得新的认可哈希。
-  for (const [file, entry] of modified) {
-    if (!sources.has(entry.from.split('/')[0])) continue
-    const data = fs.readFileSync(resolve(web, file))
-    if (data.includes(Buffer.from('<<<<<<< '))) {
-      if (!report.conflicts.includes(file)) report.conflicts.push(file)
-      continue
-    }
-    entry.sha256 = digest(data)
-    if ('contains' in entry && !data.toString('utf8').includes(entry.contains)) {
-      report.problems.push(`${file} 少了 ${entry.contains}`)
-    }
-  }
-  ledger.copies = copies.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
+  // 等全部来源都写好再清：一份副本可以改由另一个来源提供。
+  const stale = ledger.copies.filter((copy) => sources.has(sourceOf(copy)) && !kept.has(copy.file))
+  removeCopies(web, stale, report)
+  for (const entry of allModified) if (sources.has(sourceOf(entry))) approve(web, entry, report)
+  ledger.copies = copies.toSorted(byFile)
   fs.writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2) + '\n')
   return report
 }

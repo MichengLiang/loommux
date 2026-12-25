@@ -21,6 +21,8 @@ type Props = {
   footer?: ReactNode
   /** 侧栏最底下、主题那一行下面：应用自己的操作，一个一行，用 ShellAction。 */
   actions?: ReactNode
+  /** 内容列右下角浮出来的，用 Notices；不给就没有。 */
+  notices?: ReactNode
   /** 内容列最底下的一条，用 StatusBar；不给就不画，内容列占到底。 */
   statusBar?: ReactNode
   children: ReactNode
@@ -44,10 +46,10 @@ function useDocumentTitle(title: string) {
 /**
  * 壳：侧栏、可拖拽的分栏与内容列。
  *
- * 它不知道有哪些页面，也不知道页面里有什么——导航节点与当前标题由组合根注入（showhouse 的 02 号书《导航插槽》）；
+ * 它不知道有哪些页面，也不知道页面里有什么——导航节点与当前标题由组合根注入（showhouse 的 02 号书 :ref:`导航插槽`）；
  * 应用叫什么、底部那一格写什么，也由组合根注入，拷走壳的应用不改这里。
  * 几何（宽度、收起、拖拽、持久化）在 useShellGeometry 里；这里只把它装配成两个版面：窄屏是抽屉，宽屏是分栏。
- * 两个版面是同一棵树：变的只有正文的兄弟，正文那一栏的祖先链不变（showhouse 的 02 号书《侧栏的几何》），
+ * 两个版面是同一棵树：变的只有正文的兄弟，正文那一栏的祖先链不变（showhouse 的 02 号书 :ref:`侧栏的几何`），
  * 视口跨过断点时页面不重挂。页面作为 children 也在 ShellMotion 里，共用壳的动效设定。
  */
 export function AppShell({
@@ -56,6 +58,7 @@ export function AppShell({
   pageTitle,
   footer,
   actions,
+  notices,
   statusBar,
   children,
 }: Props) {
@@ -67,7 +70,7 @@ export function AppShell({
   useDocumentTitle(`${pageTitle} · ${brand.name}`)
 
   const body = (
-    <ContentColumn ref={contentRef} statusBar={statusBar}>
+    <ContentColumn ref={contentRef} notices={notices} statusBar={statusBar}>
       {children}
     </ContentColumn>
   )
@@ -147,19 +150,21 @@ export function AppShell({
 
   relative 让 main 成为正文里绝对定位后代的包含块（sr-only 的读屏文字就是）。
   main 不定位时，它们的包含块一路找到视口，内容列的滚动裁不住，正文一长过
-  视口就撑高文档，文档长出自己的滚动条、把内容列挤窄。见 showhouse 的 02 号书《滚动归属》。
+  视口就撑高文档，文档长出自己的滚动条、把内容列挤窄。见 showhouse 的 02 号书 :ref:`滚动归属`。
 
-  竖着排成一列：内容再短，选中条也沉在这一列的底边（showhouse 的 02 号书《选中几条一起做》）。各块照自己的高，不压扁。
+  竖着排成一列：内容再短，选中条也沉在这一列的底边（showhouse 的 02 号书 :ref:`选中几条一起做`）。各块照自己的高，不压扁。
 
   ref 交给 AppShell：页头属于页面，窄屏抽屉关闭时从这一列里找当前页头的触发器
-  （showhouse 的 02 号书《窄屏抽屉的焦点返回》）。
+  （showhouse 的 02 号书 :ref:`窄屏抽屉的焦点返回`）。
 */
 function ContentColumn({
   ref,
+  notices,
   statusBar,
   children,
 }: {
   ref: Ref<HTMLElement>
+  notices?: ReactNode
   statusBar?: ReactNode
   children: ReactNode
 }) {
@@ -172,6 +177,8 @@ function ContentColumn({
       >
         {children}
       </main>
+      {/* 不占高的一层，隔在正文与状态栏之间：浮出来的从这里往上长，不用算状态栏多高、侧栏多宽。盖得住吸顶的页头，盖不住对话框。 */}
+      {notices && <div className="relative z-20 h-0">{notices}</div>}
       {/* 在 main 外面：它与在看哪一页无关，正文滚动时也不动。 */}
       {statusBar}
     </div>

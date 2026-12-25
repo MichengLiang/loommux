@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import type { LucideIcon } from 'lucide-react'
 
 /**
- * 状态栏（showhouse 的 02 号书《状态栏》）：内容列最底下的一条，交给 AppShell 的 statusBar。left 放整个应用的状态，
+ * 状态栏（showhouse 的 02 号书 :ref:`状态栏`）：内容列最底下的一条，交给 AppShell 的 statusBar。left 放整个应用的状态，
  * 最要紧的排最前；right 放次要的，放不下时先不画，按这一条自己的宽度判断。
  */
 export function StatusBar({ left, right }: { left: ReactNode; right?: ReactNode }) {

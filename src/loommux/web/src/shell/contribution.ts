@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 /**
- * 页头的种类，各用在哪见 showhouse 的 02 号书《页头的种类》。加一种时一起改：这里、page-chrome.tsx、
+ * 页头的种类，各用在哪见 showhouse 的 02 号书 :ref:`页头的种类`。加一种时一起改：这里、page-chrome.tsx、
  * scripts/check-pages.mjs 与 e2e/header.spec.ts 的种类集合，以及书里那一节。
  */
 type HeaderKind = 'plain' | 'sticky' | 'sticky-actions' | 'tabs'
@@ -56,7 +56,7 @@ export type CurrentPage = Pick<PageMeta, 'title' | 'header' | 'maxWidth'> & {
 
 /**
  * 应用是谁：名字是侧栏头的字标与页签标题的后半，标记画在字标左边、收起后画在开合按钮里。
- * 由组合根交给壳，壳不管标记的颜色与字号（showhouse 的 02 号书《应用交给壳的事实》）。
+ * 由组合根交给壳，壳不管标记的颜色与字号（showhouse 的 02 号书 :ref:`应用交给壳的事实`）。
  */
 export type ShellBrand = {
   name: string

@@ -1,4 +1,5 @@
 /* 这个守护者：kernel 用哪个解释器、哪一份代码、开机时执行什么、连回哪里。 */
+import type { DaemonState } from '@/biz/objects.generated'
 import { fieldOf } from '@/biz/view'
 import { useLive } from '@/components/live/use-live'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -12,19 +13,20 @@ function Fact({ children }: { children: string }) {
 export default function Rows() {
   const { view } = useLive('daemon')
   if (view === null) return <Skeleton className="my-5 h-52 rounded-lg" />
-  const value = (name: string) => fieldOf(view, name)?.value
-  const startup = value('startup') as string[]
-  const url = value('url') as string | null
+  const value = <Name extends keyof DaemonState>(name: Name) =>
+    fieldOf(view, name)?.value as unknown as DaemonState[Name]
+  const startup = value('startup')
+  const url = value('url')
   return (
     <>
       <Row label="解释器" desc="每台 Kernel 都用它启动">
-        <Fact>{String(value('python'))}</Fact>
+        <Fact>{value('python')}</Fact>
       </Row>
       <Row
         label="代码"
         desc="每台 Kernel 启动与重启时用这一份：守护者启动时留下的，换过就写着什么时候换的"
       >
-        <Fact>{String(value('code'))}</Fact>
+        <Fact>{value('code')}</Fact>
       </Row>
       <Row label="开机文件" desc="每台 Kernel 启动与重启时依次执行">
         {startup.length === 0 ? (

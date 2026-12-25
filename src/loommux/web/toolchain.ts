@@ -1,10 +1,10 @@
 import type { UserConfig } from 'vite-plus'
 
 /*
- * lint 与格式的规则、门禁怎样记通过、逻辑的测试在哪里找（showhouse 的 02 号书《工具链从一个入口进》《通过记着它读过什么》
- * 与《一条测试放在哪一层》）。Vite+ 只从 vite.config.ts 读这几样，而 vite.config.ts 是每个应用自己写的；它们要一字不改地
- * 拷走，所以另成这一个文件，由 vite.config.ts 引用。应用自己的事实不写在这里：多出来的层，在自己的 vite.config.ts 里
- * 接在 lint.overrides 后面。
+ * lint 与格式的规则、门禁怎样记通过、逻辑的测试在哪里找、开发服务器怎样看出文件变了（showhouse 的 02 号书
+ * :ref:`工具链从一个入口进` :ref:`通过记着它读过什么` 与:ref:`一条测试放在哪一层`）。Vite+ 只从 vite.config.ts 读这几样，而
+ * vite.config.ts 是每个应用自己写的；它们要一字不改地拷走，所以另成这一个文件，由 vite.config.ts 引用。应用自己的事实
+ * 不写在这里：多出来的层，在自己的 vite.config.ts 里接在 lint.overrides 后面。
  */
 
 /*
@@ -16,7 +16,7 @@ export const run = {
 } satisfies NonNullable<UserConfig['run']>
 
 /*
- * 逻辑的测试只在 tests/ 里找（showhouse 的 02 号书《一条测试放在哪一层》）。不写这一项时 Vitest 照缺省的名字找，
+ * 逻辑的测试只在 tests/ 里找（showhouse 的 02 号书 :ref:`一条测试放在哪一层`）。不写这一项时 Vitest 照缺省的名字找，
  * 会把 e2e/ 下 Playwright 的测试也加载进来，一次吃掉十来个 G 的内存。
  *
  * 一条测试也没有时算通过：新起的应用收掉演示以后 tests/ 可以是空的，门禁的链上这一步留着，写下第一条测试它就在
@@ -27,15 +27,26 @@ export const test = {
   passWithNoTests: true,
 } satisfies NonNullable<UserConfig['test']>
 
+/*
+ * 开发服务器怎样看出文件变了：等文件静下来 60 毫秒才报（showhouse 的 02 号书 :ref:`工具链从一个入口进`）。监看报过一次以后，
+ * 同一个文件 50 毫秒内再改的都扔掉、不补报，页面就停在半路的一版，重新加载也还是它；60 要比那 50 长。应用自己不看的目录，
+ * 在 vite.config.ts 里接在它后面写 ignored。
+ */
+export const watch = {
+  awaitWriteFinish: { stabilityThreshold: 60, pollInterval: 15 },
+} satisfies NonNullable<NonNullable<UserConfig['server']>['watch']>
+
 export const fmt = {
   singleQuote: true,
   semi: false,
 } satisfies NonNullable<UserConfig['fmt']>
 
 /*
- * 不开 options 的 typeAware 与 typeCheck：类型由 tsc -b 查，带类型的规则是另一套规则。
+ * 带着类型查（showhouse 的 02 号书 :ref:`工具链从一个入口进`）：漏写 await 的 Promise 这类错，不知道类型看不出；浏览器测试里
+ * 漏了它，断言还没有结果，测试就过了。typeCheck 不开：类型由 tsc -b 查。查哪些目录写在 package.json 的 lint 里，每个应用不同。
  */
 export const lint = {
+  options: { typeAware: true },
   plugins: ['react', 'typescript', 'oxc', 'jsx-a11y'],
   jsPlugins: [
     'eslint-plugin-sonarjs',

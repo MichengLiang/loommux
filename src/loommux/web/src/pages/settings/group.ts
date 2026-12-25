@@ -3,7 +3,7 @@ import type { ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 /**
- * 应用自己的一组设置（showhouse 的 02 号书《应用自己的设置》）：`src/setting-groups/<编号>/` 下的 meta.ts 导出它，
+ * 应用自己的一组设置（showhouse 的 02 号书 :ref:`应用自己的设置`）：`src/setting-groups/<编号>/` 下的 meta.ts 导出它，
  * 旁边的 rows.tsx 默认导出画出各行的组件。编号取目录名，大纲与 `?section=` 的链接用它。
  */
 export type SettingGroupMeta = {

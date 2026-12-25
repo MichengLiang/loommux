@@ -8,7 +8,7 @@ import { useCallback, useMemo } from 'react'
 
 import { type Live, useLive } from '@/components/live/use-live'
 import type { Cell, Watch } from '@/biz/kernel'
-import type { CellStatus } from '@/biz/objects.generated'
+import type { CellStatus, KernelState } from '@/biz/objects.generated'
 import { type Segment, segmentsOf } from '@/biz/segments'
 import { fieldOf, memberOf, said } from '@/biz/view'
 
@@ -60,7 +60,7 @@ const textOf = (value: unknown) => (typeof value === 'string' ? value : null)
 const eraOf = ({ view, life }: Live) =>
   view === null || life === null
     ? null
-    : [life.runtime, life.order, valueOf(view, 'launch')].join('/')
+    : [life.runtime, life.order, valueOf(view, 'launch') as KernelState['launch']].join('/')
 
 /** 一个槽位与它的输出；hidden 时挂着的不是这一生的。 */
 function useShown(view: View, [cell, output]: [string, string], hidden: boolean): Shown | null {

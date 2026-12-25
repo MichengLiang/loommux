@@ -75,7 +75,8 @@ function TextField({
 }) {
   const id = useId()
   // 这几栏的写法只挡空白与换行，单行框里打不出换行；照声明说，写出来是一段正则。
-  const blank = String(form.watch(name) ?? '').trim() === ''
+  const written: unknown = form.watch(name)
+  const blank = typeof written !== 'string' || written.trim() === ''
   const error = errors[name] && (blank ? '必须填写' : errors[name])
   return (
     <Field id={id} error={error} {...words}>

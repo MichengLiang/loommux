@@ -1,6 +1,6 @@
 /**
  * 侧栏几何的两个事实：宽度、是否收起。
- * 它们存在自己的键里、不进设置，理由见 showhouse 的 02 号书《设置与侧栏几何分开存》。
+ * 它们存在自己的键里、不进设置，理由见 showhouse 的 02 号书 :ref:`设置与侧栏几何分开存`。
  */
 
 import { control as fontSize } from '@/settings/controls/fontSize'

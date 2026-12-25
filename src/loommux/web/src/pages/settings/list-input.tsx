@@ -68,7 +68,8 @@ export function ListInput({
             ))
           }
         </ComboboxValue>
-        <ComboboxChipsInput aria-label={name} placeholder="添加…" />
+        {/* 点击目标不小于 24px：进货的输入框只有一行字高。 */}
+        <ComboboxChipsInput aria-label={name} placeholder="添加…" className="h-6" />
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
         <ComboboxEmpty>没有能加的项</ComboboxEmpty>

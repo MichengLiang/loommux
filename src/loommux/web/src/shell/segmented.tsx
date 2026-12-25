@@ -7,7 +7,7 @@ import { cn } from 'cn'
  * role="radio" 只得到名字，这些行为要自己写（lint 的 jsx-a11y/prefer-tag-over-role 也拦这一种）。
  *
  * 选中托起（背景色的面 + 描边 + 轻阴影），悬停压暗（--press），与侧栏导航同一套状态，明暗方向相反
- * （showhouse 的 02 号书《选中与悬停》）。
+ * （showhouse 的 02 号书 :ref:`选中与悬停`）。
  */
 export function Segmented<T extends string | number>({
   name,

@@ -105,7 +105,7 @@ export class Kernel {
       .on('recycle', () => this.keeper.remove(this.id))
       // 页面上交的一格：默认当场跑完、没有输出，像一句很快的代码；用例要它停在半路或有输出时，自己登记 submit 的回答。
       .on('submit', ({ source }) => {
-        const ticket = this.begin(String(source))
+        const ticket = this.begin(source as string)
         this.end()
         return ticket
       })
@@ -296,13 +296,16 @@ export class Keeper {
     this.daemon
       .on('create', ({ description, parent }) => {
         if (this.refusesCreate !== null) throw new Refusal(this.refusesCreate)
-        return this.kernel(String(description), {}, typeof parent === 'string' ? parent : undefined)
-          .id
+        return this.kernel(
+          description as string,
+          {},
+          typeof parent === 'string' ? parent : undefined,
+        ).id
       })
       .on('set_recycle_when', ({ group, condition }, { object }) => {
         const policy = { ...object.state.recycle_when }
-        if (condition == null) delete policy[String(group)]
-        else policy[String(group)] = condition as DaemonState['recycle_when'][string]
+        if (condition == null) delete policy[group as string]
+        else policy[group as string] = condition as DaemonState['recycle_when'][string]
         object.set({ recycle_when: policy })
       })
     // 哪些合条件是守护者的判断（Python 的测试证明）；这里只照组与“在跑的怎样对待”交回名单，不看时间。

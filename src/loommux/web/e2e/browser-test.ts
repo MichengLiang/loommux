@@ -1,7 +1,7 @@
 import { test as base, expect, type ConsoleMessage, type Page } from '@playwright/test'
 
 /**
- * 每条浏览器测试都守着的两件事（showhouse 的 02 号书《每条浏览器测试都守着的两件事》）。两只夹具都是 auto 的，用例不用
+ * 每条浏览器测试都守着的两件事（showhouse 的 02 号书 :ref:`每条浏览器测试都守着的两件事`）。两只夹具都是 auto 的，用例不用
  * 提它们就生效；用例要看收到了什么、或清掉预料之中的几条，取夹具的那个数组。
  *
  * 这个文件属于壳，不认识哪一个应用：应用在自己的 e2e/test.ts 里接着它加假后端这类自己的夹具，spec 从那里导入 test。

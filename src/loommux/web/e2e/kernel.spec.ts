@@ -396,6 +396,41 @@ test('“更多”顶上写着这台的工作目录、进程号、第几次拉�
   await expect(page.getByRole('menuitem', { name: '重启' })).toBeVisible()
 })
 
+test('放不下列表时按回车一路换到头：焦点一直在按下的那一个上，“最新”也不挪', async ({
+  page,
+  keeper,
+}) => {
+  const kernel = keeper.kernel('窄屏键盘')
+  for (const name of ['甲', '乙', '丙']) kernel.run(`print('${name}')`, `${name}\n`)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(addressOf(kernel.id))
+  const { cell } = on(page)
+  const previous = page.getByRole('link', { name: '前一格' })
+  const latest = page.getByRole('button', { name: /最新/ })
+  await expect(cell(3)).toBeVisible()
+  // 靠右摆着：字长了往左伸，右边与上下不动。
+  const place = async () => {
+    const { x, y, width } = (await latest.boundingBox())!
+    return [Math.round(x + width), y]
+  }
+  const before = await place()
+  await previous.focus()
+  for (const number of [2, 1]) {
+    await page.keyboard.press('Enter')
+    await expect(cell(number)).toBeVisible()
+    await expect(previous).toBeFocused()
+  }
+  await expect(previous).toBeDisabled()
+  await page.keyboard.press('Enter')
+  await expect(cell(1)).toBeVisible()
+  await expect(previous).toBeFocused()
+  expect(await place()).toEqual(before)
+  // 看一眼只有最近一次，没有前后。
+  await page.getByRole('button', { name: '看一眼' }).first().click()
+  await expect(previous).toHaveCount(0)
+  expect(await place()).toEqual(before)
+})
+
 for (const [width, height] of [
   [900, 800],
   [390, 844],
@@ -418,11 +453,11 @@ for (const [width, height] of [
     expect(await cell(2).evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
     const before = await form.boundingBox()
     expect(before!.y + before!.height).toBeLessThanOrEqual(height)
-    await page.getByRole('button', { name: '前一格' }).click()
+    await page.getByRole('link', { name: '前一格' }).click()
     await expect(cell(1)).toContainText('甲')
     expect(await form.boundingBox()).toEqual(before)
-    await expect(page.getByRole('button', { name: '前一格' })).toBeDisabled()
-    await page.getByRole('button', { name: '后一格' }).click()
+    await expect(page.getByRole('link', { name: '前一格' })).toBeDisabled()
+    await page.getByRole('link', { name: '后一格' }).click()
     await expect(cell(2)).toBeVisible()
     expect(
       await page.evaluate(() => {

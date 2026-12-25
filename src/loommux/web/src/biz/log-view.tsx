@@ -111,7 +111,7 @@ function scrollByKey(virtualizer: ReturnType<typeof useTail>, key: string, heigh
 }
 
 /**
- * 不断增长的输出在里面滚的那一块（showhouse 的 02 号书《不断增长的输出》）：只画看得见的几十行，多长都一样快；停在底部时
+ * 不断增长的输出在里面滚的那一块（showhouse 的 02 号书 :ref:`不断增长的输出`）：只画看得见的几十行，多长都一样快；停在底部时
  * 跟着新内容走，往上翻了就停住；离开底部时，右下角浮出“回到底部”。
  *
  * 高度由 className 给：在分栏里占满那一栏，单独放时写一个最大高度。

@@ -2,15 +2,11 @@
  * 一台 kernel：一屏里左边是这一生的格子，右边是正在看的这一格，代码与输出对着看，最下面写一格（docs/explanation/pages.rst 的
  * “Kernel 详情：一屏里的三栏”）。
  */
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import type { ReactNode } from 'react'
-
 import { useBoard } from '@/biz/board'
-import { Button } from '@/components/ui/button'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { PageBody, PageHeader } from '@/shell/page-chrome'
 import { useParams } from '@/shell/page-context'
-import { SplitPage } from '@/shell/split'
+import { SplitPage, SplitPager } from '@/shell/split'
 import { replaceAddress } from '@/shell/use-hash-route'
 
 import { CellPane } from './cell-pane'
@@ -22,12 +18,34 @@ import { GlancePane, WatchPane } from './side-panes'
 import { type Contents, useContents } from './use-contents'
 import { type Kernel, useKernel } from './use-kernel'
 
-/** 是不是同一处；看一眼只有一处，不参与。 */
-const same = (a: Place, b: Place) =>
-  (a.face === 'cells' && b.face === 'cells' && a.number === b.number) ||
-  (a.face === 'watches' && b.face === 'watches' && a.name === b.name)
+/** 这一面的各条与正在看的那一条，交给壳的前后条；看一眼只有最近一次，不在里面，前后条就不画。 */
+function neighbours(kernel: Kernel, { lines }: Contents, place: Place, agent: boolean) {
+  const at = (to: Place) => addressOf(kernel.id, to, agent)
+  if (place.face === 'watches')
+    return {
+      label: '前后各个监视',
+      previous: '前一个',
+      next: '后一个',
+      current: place.name,
+      rows: Object.keys(kernel.watches).map((name) => ({
+        id: name,
+        href: at({ face: 'watches', name }),
+      })),
+    }
+  const number = place.face === 'cells' ? (place.number ?? lines.at(-1)?.number) : undefined
+  return {
+    label: '前后各格',
+    previous: '前一格',
+    next: '后一格',
+    current: String(number),
+    rows: lines.map((line) => ({
+      id: String(line.number),
+      href: at({ face: 'cells', number: line.number }),
+    })),
+  }
+}
 
-/** 放不下列表时才要：换一面、前一格与后一格、回到最新。 */
+/** 放不下列表时代替它的：换一面、前一格与后一格、回到最新。 */
 function Narrow({
   kernel,
   contents,
@@ -39,30 +57,21 @@ function Narrow({
   place: Place
   agent: boolean
 }) {
-  const stops: Place[] =
-    place.face === 'watches'
-      ? Object.keys(kernel.watches).map((name) => ({ face: 'watches', name }))
-      : contents.lines.map(({ number }) => ({ face: 'cells', number }))
-  const here = place.face === 'cells' && place.number === null ? stops.at(-1) : place
-  const at = stops.findIndex((stop) => here !== undefined && same(stop, here))
-  const unit = place.face === 'watches' ? '个监视' : '格'
-  const step = (stop: Place | undefined, label: string, icon: ReactNode) => (
-    <Button
-      variant="outline"
-      size="sm"
-      aria-label={`${label}一${unit}`}
-      disabled={stop === undefined}
-      onClick={() => stop !== undefined && replaceAddress(addressOf(kernel.id, stop, agent))}
-    >
-      {icon}
-    </Button>
-  )
   return (
-    <div className="flex flex-wrap items-center gap-2 group-data-[split=both]/split:hidden">
+    <div className="flex flex-wrap items-center gap-2">
       <Faces kernel={kernel} place={place} agent={agent} />
-      {step(at > 0 ? stops[at - 1] : undefined, '前', <ChevronLeft />)}
-      {step(at >= 0 ? stops[at + 1] : undefined, '后', <ChevronRight />)}
-      <Latest key={kernel.era} kernel={kernel} contents={contents} place={place} agent={agent} />
+      {/* 留够两样的宽，放不下就整行换下去；“最新”靠右：没有前后条时它也不往左挪。 */}
+      <div className="flex min-w-72 flex-1 flex-wrap items-center gap-2">
+        <SplitPager {...neighbours(kernel, contents, place, agent)} />
+        <Latest
+          key={kernel.era}
+          kernel={kernel}
+          contents={contents}
+          place={place}
+          agent={agent}
+          className="ml-auto"
+        />
+      </div>
     </div>
   )
 }
@@ -129,10 +138,14 @@ function Present({ id }: { id: string }) {
         // 写一格一直在最下面，放不下列表时也是。
         pinned
         list={<SideList kernel={kernel} contents={contents} place={place} agent={agent} />}
+        pager={
+          <div className="space-y-4">
+            {isMobile && about}
+            <Narrow kernel={kernel} contents={contents} place={place} agent={agent} />
+          </div>
+        }
       >
         <div className="flex h-full flex-col gap-4">
-          {isMobile && about}
-          <Narrow kernel={kernel} contents={contents} place={place} agent={agent} />
           <Pane kernel={kernel} contents={contents} place={place} agent={agent} />
           <Compose
             kernel={kernel}

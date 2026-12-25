@@ -234,12 +234,13 @@
     --app-line-height: 1.7;
     --page-outline: 0rem; /* 页内大纲占的宽：没有时是 0 */
     /*
-      通用动效：一条曲线，起步干脆、收尾很长，像纸片落定，不回弹；两档时长，
+      通用动效：一条曲线，起步干脆、收尾很长，像纸片落定，不回弹；三档时长，弹在手边的（菜单、下拉）50ms，
       状态（颜色、阴影、透明度）120ms，移动（位置、尺寸）240ms。
       侧栏开合另用可改向的物理弹簧，见 showhouse 的 02 号书《侧栏的开合》。
       Motion 读不到 CSS 变量，MotionConfig 写着同一组数，两处一起改。
     */
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --dur-popup: 50ms;
     --dur-state: 120ms;
     --dur-move: 240ms;
     /* 侧栏宽度的首帧默认。React 挂载后会覆盖它，但没有这一行，
@@ -262,15 +263,17 @@
     font-weight: 600;
   }
   /*
-    动效减弱的两个来源（设置页的「动效强度」、系统偏好）都在这里把两档时长置 0。
+    动效减弱的两个来源（设置页的「动效强度」、系统偏好）都在这里把各档时长置 0。
     设置写的是 data-motion 属性而不是行内时长：行内样式压过样式表，会盖掉系统偏好这一条。
   */
   :root[data-motion='reduced'] {
+    --dur-popup: 0ms;
     --dur-state: 0ms;
     --dur-move: 0ms;
   }
   @media (prefers-reduced-motion: reduce) {
     :root {
+      --dur-popup: 0ms;
       --dur-state: 0ms;
       --dur-move: 0ms;
     }
@@ -280,6 +283,38 @@
 @theme {
   --default-transition-duration: var(--dur-state);
   --default-transition-timing-function: var(--ease-standard);
+}
+/*
+  进货的浮层写死了动画时长，在所有层之外接到令牌上，设置页的“减弱”与系统偏好才管得到它们，进货源码不改。
+*/
+:is(
+  [data-slot='dialog-overlay'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-overlay'],
+  [data-slot='alert-dialog-content']
+) {
+  animation-duration: var(--dur-move);
+  animation-timing-function: var(--ease-standard);
+}
+/* 弹在手边的：人的眼睛与手已经在那里等着。只淡入，不滑也不缩放，要点的那一条一出现就在原处。 */
+:is(
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='select-content'],
+  [data-slot='combobox-content'],
+  [data-slot='popover-content'],
+  [data-slot='tooltip-content']
+) {
+  --tw-enter-translate-x: 0;
+  --tw-enter-translate-y: 0;
+  --tw-enter-scale: 1;
+  --tw-exit-translate-x: 0;
+  --tw-exit-translate-y: 0;
+  --tw-exit-scale: 1;
+  animation-duration: var(--dur-popup);
+  animation-timing-function: var(--ease-standard);
 }
 /*
   下面这段故意写在所有 @layer 之外。

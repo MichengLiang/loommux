@@ -6,7 +6,7 @@ import { PageBody, PageHeader } from './page-chrome'
 
 /**
  * 一页渲染时抛错，换下的是这一页：侧栏、页头与地址照常，换一页或重试就回来。
- * 组合根用 react-error-boundary 把它包在每一页外面（showhouse 的 02 号书《异常的三种去处》）。
+ * 组合根用 react-error-boundary 把它包在每一页外面（showhouse 的 02 号书 :ref:`异常的三种去处`）。
  *
  * 开发时多给一段调用栈：错误也已经由 React 打进控制台（错误对象与出错的组件名），这里省得去翻。
  */
