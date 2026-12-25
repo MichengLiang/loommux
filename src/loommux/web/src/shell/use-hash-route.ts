@@ -8,7 +8,7 @@ import {
 } from 'react'
 
 import type { RouteParams } from './contribution'
-import { OPEN_DIALOG } from './open-dialog'
+import { NAV_DRAWER, NOTICE, OPEN_DIALOG } from './open-dialog'
 
 /** 地址对上的路由：模式（`runs/$id`）与 `$` 段取到的参数。 */
 export type HashRoute = { pattern: string; params: RouteParams }
@@ -81,7 +81,7 @@ let entry = readEntry()
 /** 换页的次数与这一次该停在哪里，由 land 写下。 */
 let landings = 0
 let place = START
-/** 这一次换的是不是另一页。链接只换了问号后面的，还是这一页，它没有重画，按下的那个链接也还在。 */
+/** 这一次换的是不是另一页。链接只换了问号后面的，还是这一页，它没有重画。 */
 let moved = false
 const readLandings = () => landings
 
@@ -93,14 +93,20 @@ const readPlace = (): Place => ({
   link: document.activeElement?.closest('#content a')?.getAttribute('href') ?? null,
 })
 
+/** 按下的那一样还在不在：提示条里的随即收走，已经没有了的落在 body。 */
+const isKept = (pressed: Element | null) =>
+  pressed !== null && pressed !== document.body && !pressed.closest(NOTICE)
+
 /**
  * 换了一页，焦点跟过去：回去的到离开时的那个链接，新打开的到标题（showhouse 的 02 号书 :ref:`换页以后的焦点`）。新页自己
- * 安排过的不抢；对话框与抽屉开着时，关上它们的那一刻另有安排。
+ * 安排过的不抢；对话框与抽屉开着时，关上它们的那一刻另有安排；还是这一页、按下的也还在时，焦点就在它身上。
  */
 function focusArrival() {
   const main = content()
   if (!main) return
-  if (document.activeElement?.closest(`#content, ${OPEN_DIALOG}`)) return
+  const active = document.activeElement
+  if (active?.closest(`#content, ${OPEN_DIALOG}, ${NAV_DRAWER}`)) return
+  if (!moved && isKept(active)) return
   const link = [...main.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
     (node) => node.getAttribute('href') === place.link,
   )
@@ -209,7 +215,7 @@ export function useHashRoute(patterns: readonly string[], fallback: string): Has
   useLayoutEffect(() => {
     if (landing === 0) return
     content()?.scrollTo({ top: place.depth })
-    if (moved) focusArrival()
+    focusArrival()
   }, [landing])
 
   return useMemo(() => matched ?? { pattern: fallback, params: {} }, [matched, fallback])

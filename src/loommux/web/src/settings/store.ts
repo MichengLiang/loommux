@@ -19,28 +19,30 @@ function read(): string | null {
   }
 }
 
-function parse(raw: string | null): Settings {
-  if (!raw) return DEFAULTS
+/** 存着的几项，原样；没有存过、或者坏得读不出，就是一项也没有。 */
+function parse(raw: string | null): Partial<Settings> {
   try {
-    const saved = JSON.parse(raw) as Partial<Settings> | null
-    // 只投影当前旋钮：新项取默认值，已移除的键不再回写；形状不配这一种旋钮的（旧版本留下的、手改坏的）也取默认值。
-    return Object.fromEntries(
-      CONTROLS.map((control) => {
-        const value = saved?.[control.key]
-        return [control.key, fits(control, value) ? value : control.fallback]
-      }),
-    )
+    return (JSON.parse(raw ?? '{}') as Partial<Settings> | null) ?? {}
   } catch {
-    return DEFAULTS
+    return {}
   }
 }
+
+/** 只看这一版有的旋钮：没有存的取默认值，形状不配这一种旋钮的（别的版本写下的、手改坏的）也取默认值。 */
+const project = (saved: Partial<Settings>): Settings =>
+  Object.fromEntries(
+    CONTROLS.map((control) => {
+      const value = saved[control.key]
+      return [control.key, fits(control, value) ? value : control.fallback]
+    }),
+  )
 
 let seen: { raw: string | null; settings: Settings } = { raw: null, settings: DEFAULTS }
 
 /** 此刻的设置。存储没变就交回同一个对象：useSyncExternalStore 按身份比，每次都是新的会一直重画。 */
 export function load(): Settings {
   const raw = read()
-  if (raw !== seen.raw) seen = { raw, settings: parse(raw) }
+  if (raw !== seen.raw) seen = { raw, settings: project(parse(raw)) }
   return seen.settings
 }
 
@@ -62,9 +64,8 @@ export function subscribe(reader: () => void) {
   }
 }
 
-/** 只换这几项，其余从存储现读：别的标签页刚改的留得下。 */
-export function change(some: Partial<Settings>) {
-  const raw = JSON.stringify({ ...load(), ...some })
+function write(saved: Partial<Settings>) {
+  const raw = JSON.stringify(saved)
   try {
     localStorage.setItem(STORAGE_KEY, raw)
     unsaved = null
@@ -73,6 +74,15 @@ export function change(some: Partial<Settings>) {
   }
   announce()
 }
+
+/**
+ * 只换这几项，其余照存储里的原样写回：别的标签页刚改的留得下，它若是新的一版，这一版不认识的旋钮也留得下。没有动过的不写，
+ * 以后跟着新的默认值走。
+ */
+export const change = (some: Partial<Settings>) => write({ ...parse(read()), ...some })
+
+/** 恢复默认：一项也不存，同从来没有改过一样。 */
+export const reset = () => write({})
 
 const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)')
 

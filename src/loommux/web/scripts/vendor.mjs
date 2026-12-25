@@ -36,7 +36,7 @@ class Source {
   listing(directory) {
     if (this.commit == null) {
       const base = resolve(this.root, directory)
-      if (!fs.existsSync(base)) return []
+      if (!fs.existsSync(base)) return [] // expand 报出来
       return fs
         .readdirSync(base, { recursive: true, withFileTypes: true })
         .filter((entry) => fs.statSync(join(entry.parentPath, entry.name)).isFile())
@@ -97,6 +97,12 @@ function expand(source, take) {
     const pairs = origin.endsWith('/')
       ? source.listing(origin).map((path) => [target + path.slice(origin.length), path])
       : [[target, origin]]
+    // 多半是链接还没建、路径写错了；照“来源一份也没有了”办，应用里的副本就全被删掉。真的不要了，去掉 take 里这一条。
+    if (pairs.length === 0) {
+      throw new Error(
+        `${source.name} 的 ${origin} 里一份文件也没有，在 ${source.root} 找的；副本没有动`,
+      )
+    }
     for (const [local, path] of pairs) {
       if (expected.has(local)) {
         throw new Error(
@@ -155,16 +161,13 @@ function openSource(web, name, spec, commit) {
   return new Source(name, root, next, spec.commit)
 }
 
-/** 照拷一份。交回它算报告里的哪一栏，与原来一样时是 null。 */
+/** 照拷一份，交回它算报告里的哪一栏。与原来一样时不写，是 null：写了，正在跑的门禁与开发服务器会当它变了。 */
 function writeCopy(target, data) {
-  const change = !fs.existsSync(target)
-    ? 'added'
-    : fs.readFileSync(target).equals(data)
-      ? null
-      : 'updated'
+  const isNew = !fs.existsSync(target)
+  if (!isNew && fs.readFileSync(target).equals(data)) return null
   fs.mkdirSync(dirname(target), { recursive: true })
   fs.writeFileSync(target, data)
-  return change
+  return isNew ? 'added' : 'updated'
 }
 
 /** 有意改过的一份：来源也改了它，才把来源的改动合进来。交回的同 writeCopy。 */

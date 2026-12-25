@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 
 import { SettingsContext, type SettingsApi } from './context'
-import { DEFAULTS } from './schema'
-import { apply, change, load, subscribe, watchSystem } from './store'
+import { apply, change, load, reset, subscribe, watchSystem } from './store'
 
 const set: SettingsApi['set'] = (key, value) => change({ [key]: value })
-const reset = () => change(DEFAULTS)
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const settings = useSyncExternalStore(subscribe, load)

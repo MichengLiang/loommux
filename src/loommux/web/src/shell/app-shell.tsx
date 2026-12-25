@@ -169,7 +169,7 @@ function ContentColumn({
   children: ReactNode
 }) {
   return (
-    <div className="bg-background flex h-svh min-w-0 flex-col">
+    <div className="group/column bg-background flex h-svh min-w-0 flex-col">
       <main
         ref={ref}
         id="content"
@@ -178,7 +178,12 @@ function ContentColumn({
         {children}
       </main>
       {/* 不占高的一层，隔在正文与状态栏之间：浮出来的从这里往上长，不用算状态栏多高、侧栏多宽。盖得住吸顶的页头，盖不住对话框。 */}
-      {notices && <div className="relative z-20 h-0">{notices}</div>}
+      {notices && (
+        // 选中条浮着时让到它上面：它占着底边的 1rem 到 4rem（page-chrome.tsx 的 SelectionBar）。
+        <div className="relative z-20 h-0 transition-transform duration-(--dur-move) group-has-data-[slot=selection-bar]/column:-translate-y-15">
+          {notices}
+        </div>
+      )}
       {/* 在 main 外面：它与在看哪一页无关，正文滚动时也不动。 */}
       {statusBar}
     </div>

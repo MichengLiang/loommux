@@ -1,4 +1,5 @@
 import type { ToastObject } from '@base-ui/react/toast'
+import { type FocusEvent, useEffect, useRef } from 'react'
 
 import {
   Toast,
@@ -11,6 +12,7 @@ import {
 } from '@/components/ui/toast'
 
 import { dismiss, manager, type Notice } from './notify'
+import { NOTICE } from './open-dialog'
 
 /**
  * 进货的样子是叠起来的一摞，新的盖住旧的。这里一类只有一条，都要看得见：竖着排，先来的停在最下面，后来的加在上面，
@@ -28,7 +30,14 @@ const FLOWING = [
 function NoticeBar({ toast }: { toast: ToastObject<Pick<Notice, 'icon' | 'link'>> }) {
   const { icon, link } = toast.data!
   return (
-    <Toast toast={toast} className={FLOWING}>
+    <Toast
+      toast={toast}
+      className={FLOWING}
+      // Esc 关的是焦点所在的这一条，不让底下开着的对话框也听到。
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') event.stopPropagation()
+      }}
+    >
       <ToastContent className="items-start p-3 data-behind:opacity-100">
         <span className="flex h-6 items-center">{icon}</span>
         <div className="min-w-0 flex-1 text-sm">
@@ -50,10 +59,29 @@ function NoticeBar({ toast }: { toast: ToastObject<Pick<Notice, 'icon' | 'link'>
   )
 }
 
+/**
+ * 焦点从哪里走进来的，这一条收走时还回那里。按 F6 走进来的 Base UI 自己会还；用 Tab、用鼠标的它不管，焦点就跟着这一条
+ * 没有了。
+ */
 function NoticeList() {
   const { toasts } = useToastManager<Pick<Notice, 'icon' | 'link'>>()
-  // 新的在前，竖着排就是新的在上。
-  return toasts.map((toast) => <NoticeBar key={toast.id} toast={toast} />)
+  const from = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (document.activeElement?.closest(`${NOTICE}[data-ending-style]`))
+      from.current?.focus({ preventScroll: true })
+  }, [toasts])
+  const onFocus = ({ relatedTarget }: FocusEvent) => {
+    if (relatedTarget?.closest(NOTICE)) return
+    from.current = relatedTarget instanceof HTMLElement ? relatedTarget : null
+  }
+  return (
+    <div onFocus={onFocus}>
+      {/* 新的在前，竖着排就是新的在上。 */}
+      {toasts.map((toast) => (
+        <NoticeBar key={toast.id} toast={toast} />
+      ))}
+    </div>
+  )
 }
 
 /** 提示条（showhouse 的 02 号书 :ref:`提示条`）：交给 AppShell 的 notices，用 notify 说一声。 */

@@ -2,7 +2,7 @@
   "sources": {
     "showhouse": {
       "path": "../../../../../projects/showhouse",
-      "commit": "0b1fc1c091927f0f8ed9688652e79b5688ad589c",
+      "commit": "cd1ea66ad668318fc99e5854ba4c8dc36d2fe35e",
       "take": [
         {
           "from": "src/shell/",
@@ -194,12 +194,12 @@
     {
       "file": "scripts/vendor.mjs",
       "from": "showhouse/scripts/vendor.mjs",
-      "sha256": "574a774cd12f74c9d84aa4f1b2ec26223108bd728c2e31f0b6380661e1393a66"
+      "sha256": "ec82d7d562da438fefa07ca8e0e713fcffa676a50753b3358ec882d5c91230ef"
     },
     {
       "file": "src/app.css",
       "from": "showhouse/src/index.css",
-      "sha256": "5e0b97a538081506c43e6717404552acdcdbc3b639460335c977228657b2d407"
+      "sha256": "5a242713a46691828b84626986bc30b414c644955f674f8e4bbc816847c10244"
     },
     {
       "file": "src/biz/confirm.tsx",
@@ -544,7 +544,7 @@
     {
       "file": "src/settings/provider.tsx",
       "from": "showhouse/src/settings/provider.tsx",
-      "sha256": "df5924ba2f7d1f08efb634fb42551fc322282a652e2b33e77fe7b27dbfd0865d"
+      "sha256": "f8b7f37120950fad28aa983318e99245961e2c7534e740dc03e59c8117b11168"
     },
     {
       "file": "src/settings/schema.ts",
@@ -554,12 +554,12 @@
     {
       "file": "src/settings/store.ts",
       "from": "showhouse/src/settings/store.ts",
-      "sha256": "befc7065780726be2a9688210a55be24ed04dc7531d8aac8630102ad5098d558"
+      "sha256": "7639e794f05bf4563264230d4074972c803def76196f8d1f4acdd44f9374b171"
     },
     {
       "file": "src/shell/app-shell.tsx",
       "from": "showhouse/src/shell/app-shell.tsx",
-      "sha256": "0603f0ecceacb71fbb5475c65b96df9e6bee65fcfad851c5780254eb453f253b"
+      "sha256": "dac2e0e277108c09408cfb145f1c0f1c41654abaadaa5b06461137d3f42fadf1"
     },
     {
       "file": "src/shell/app-sidebar.tsx",
@@ -594,22 +594,22 @@
     {
       "file": "src/shell/notices.tsx",
       "from": "showhouse/src/shell/notices.tsx",
-      "sha256": "b6d5d0d1fe844b6bbfbd842280b6d0f21bc66e9bb6d205e2d2835a2df4e545e5"
+      "sha256": "7b1995a1b4f9496011dbb96aa4c30c5f7404a6681e5f8a36a67d5f6290be3730"
     },
     {
       "file": "src/shell/notify.ts",
       "from": "showhouse/src/shell/notify.ts",
-      "sha256": "6ce3d6fc222b421821f1a7147687d12b7d494de8402a437a2c4f42584760d4bb"
+      "sha256": "6fb705bdefc6634727286b05fdad6a10de9aa72d2d544d49ff03d1ed10269ae5"
     },
     {
       "file": "src/shell/open-dialog.ts",
       "from": "showhouse/src/shell/open-dialog.ts",
-      "sha256": "19dbdd6e3f3b9145f79ec2d604a7d63ab0776043730dbdcd443ff88ae54cd2c0"
+      "sha256": "2e69e59b4bc84ba5236aa70927ec6e1f481b107d9906fa7917353622e38e5932"
     },
     {
       "file": "src/shell/page-chrome.tsx",
       "from": "showhouse/src/shell/page-chrome.tsx",
-      "sha256": "ae6b2b4d40bba72c42a75fee844c04118c1392a6a60972085b00c73ca6927058"
+      "sha256": "7f05f2b13946a048e9ddceec7bfbdfe16f26995431ee51dd5e73d41f40523cfa"
     },
     {
       "file": "src/shell/page-context.tsx",
@@ -659,7 +659,7 @@
     {
       "file": "src/shell/split.tsx",
       "from": "showhouse/src/shell/split.tsx",
-      "sha256": "60b4b6e630e45a6ac08989cb2d146ca94ae4a7f9e301a977a9b849429dc9c5fd"
+      "sha256": "ab88b32ca424323b43a5189e412b1ef530bdd2881536fe0e51492b7e47c56941"
     },
     {
       "file": "src/shell/status-bar.tsx",
@@ -679,7 +679,7 @@
     {
       "file": "src/shell/use-hash-route.ts",
       "from": "showhouse/src/shell/use-hash-route.ts",
-      "sha256": "dc810c35cd10f5197569a9f91fb6527a8b2ffbb8645df7ae24ccf1c56429700e"
+      "sha256": "859b38fa7a5c96a521afc54cff7f720e2be49a5a90d9a0c155a50c8db5a7dc0f"
     },
     {
       "file": "src/shell/use-panel-motion.ts",

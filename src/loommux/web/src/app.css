@@ -296,6 +296,15 @@
   animation-duration: var(--dur-move);
   animation-timing-function: var(--ease-standard);
 }
+/* 抽屉用的是过渡，不是动画。窄屏的侧栏也是它，shadcn 在那里把 data-slot 换成了 sidebar。 */
+:is(
+  [data-slot='sheet-overlay'],
+  [data-slot='sheet-content'],
+  [data-slot='sidebar'][data-mobile='true']
+) {
+  transition-duration: var(--dur-move);
+  transition-timing-function: var(--ease-standard);
+}
 /* 弹在手边的：人的眼睛与手已经在那里等着。只淡入，不滑也不缩放，要点的那一条一出现就在原处。 */
 :is(
   [data-slot='context-menu-content'],

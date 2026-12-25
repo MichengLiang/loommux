@@ -193,6 +193,7 @@ export function SelectionBar({
         <AnimatePresence>
           {said !== null && (
             <motion.fieldset
+              data-slot="selection-bar"
               aria-label={said}
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}

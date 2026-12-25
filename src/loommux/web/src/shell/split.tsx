@@ -209,6 +209,13 @@ function CurrentItem({
   children: ReactNode
 }) {
   const path = useCurrentPath()
+  const shown = useRef(path)
+  // 锁在一屏里时，右边那一块自己滚，换一条跟着重画，本来就在开头；整页滚的，滚的是内容列，它不重画。
+  useLayoutEffect(() => {
+    if (shown.current === path) return
+    shown.current = path
+    if (!locked) document.getElementById('content')?.scrollTo({ top: 0 })
+  }, [path, locked])
   return (
     <div className={cn('flex flex-col', locked && 'h-full')}>
       {pager && <div className="shrink-0 px-4 pt-6 md:px-8">{pager}</div>}
@@ -240,7 +247,7 @@ export function SplitPage({
   name: string
   /** SplitList，或者它还没到时的骨架。 */
   list: ReactNode
-  /** SplitPager：放不下列表时代替它。 */
+  /** SplitPager，或者它还没到时一样高的骨架：放不下列表时代替列表。 */
   pager?: ReactNode
   /**
    * 右边底下有一直要在眼前的东西，例如写一行的输入框：只剩右边时也锁在一屏里。两种样子里，右边那一块都写 `h-full`，
