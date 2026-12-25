@@ -6,3 +6,5 @@ name = "loommux"
 exclude = ["vendor/**", "raw/**"]
 reread = ["说明里的 reST", "注释里的 reST", "字符串里的标注", "问题记录"]
 front_ends = ["python", "rest"]
+# 写下的名字各指着谁请 Pyrefly 认：经包转手的直达定义处，经实例调用的方法与字段也在，“谁用着它”才答得全。
+analyze = ["Python 名字指着谁"]
