@@ -43,8 +43,8 @@
 页面照 Hypermorph 的前端基线分三层（Hypermorph 的 ``docs/explanation/frontend-baseline.rst``）：协议由守护者定；壳与
 工程手艺从 ``projects/showhouse`` 拷来，账本记着来源的提交，渲染组件从 Hypermorph 的 registry 装进 ``components/live/``；
 页面归 loommux。工程在 ``src/loommux/web``，构建产物在 ``src/loommux/browser``，不进 Git。``@hypermorph/view``
-与 ``@hypermorph/state`` 随 hypermorph 包分发、不在 npm 上，``just web`` 建一条符号链接指向已安装的包。这几样都照台镜
-（``projects/benchglass``）：它同样是 Hypermorph 仓库以外的应用。有哪几页、各画什么，见 :ref:`页面：一眼看完各台 kernel，走进去看一台`。
+与 ``@hypermorph/state`` 随 hypermorph 包分发、不在 npm 上，``just web`` 建一条符号链接指向已安装的包。这几样都照旧台镜
+（``projects/benchglass`` 的 ``c943e18``，它后来不用 Hypermorph 了）：它同样是 Hypermorph 仓库以外的应用。有哪几页、各画什么，见 :ref:`页面：一眼看完各台 kernel，走进去看一台`。
 
 检查器照它自己的逻辑走：它是 Hypermorph 给“从目录里打开任意对象”的那一页，挪到 ``/inspector``，一行不改。
 
@@ -201,7 +201,7 @@ AST 现读要随包带源码、每次解析。docstring 只在源码改动时变
      - Hypermorph 的 MCP 投影里的 ``wait`` 工具；loommux 0.4 的 ``run_cell``
      - 小助手住在门的一侧，一次请求就是一次等待
    * - 同一个地址挂协议、检查器与页面；仓库以外的页面工程
-     - 台镜（``projects/benchglass``）与 Hypermorph 的管家示例
+     - 旧台镜（``projects/benchglass`` 的 ``c943e18``）与 Hypermorph 的管家示例
      - ``door/app.py`` 的装配；符号链接指向已安装包的 JavaScript；壳与组件按拷贝对齐
    * - 对象的命令投影成命令行，位置参数挑实例
      - Hypermorph 的一次性终端投影 ``hypermorph.oneshot``（``docs/reference/one-shot-terminal.rst``）与木棉琴房的 ``room`` 一组
