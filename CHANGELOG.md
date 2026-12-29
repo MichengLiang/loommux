@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-29
+
+### 升级提示
+
+- **对象协议不兼容**：直接读取 kernel 对象的客户端，请把 `notices`、`mailbox` 和 `history` 中 `notices` 的每一项从字符串改按 `{number, text, wakes}` 读取。只要文字就取 `text`。`Wakeup.notices` 仍是这一页显示的文字列表。
+- kernel 对象新增 `heard`（已读到的最大消息编号）。调用 `left` 或 `delivered` 时，`heard` 请传这一页实际显示的最大消息编号，没有显示消息就传 `0`。`Cell.unread` 改为布尔值 `owed`，表示是否还欠使用者一页结果。
+- 如果客户端按等待结束原因分支，请处理新值 `called`：先读消息，再用 `wait` 接着等，不要重复提交格子。
+
 ### 变了
 
 - 等着时有话到了，也先回来：在 `cell`、`wait` 里等着一台 kernel，那台上来了信（`Kernels.post`、`loommux … post`）或环境的话，这次等待就先结束，话在那一页末尾，
@@ -21,11 +29,11 @@
 - 日志 `cell.finished`、`look.finished`、`watch.finished` 与 `*.request` 多了 `started`（几点开始）与 `asleep`（中间睡着的秒数，睡过才有）；`seconds` 从此是干活的时间。
   拿记录的时间减 `seconds` 倒推开始的，跨过睡眠时会推错：改读 `started`。电脑每睡一觉另记一条 `host.slept`。
 - 睡醒以后才登记的监视，`elapsed` 推过睡着的那一段时，开始写它真正开始的时刻。
-- **不兼容**：kernel 对象的 `notices`、`mailbox` 与 `history` 交回的 `notices`，每一项从一行文字换成 `{number, text, wakes}`；多了字段 `heard`（读到第几句）。
-  `Cell.unread` 换成 `owed`（欠不欠一页，真假）；`left` 的 `heard` 与 `delivered` 新添的 `heard` 说的都是读到第几句。`Wakeup.notices` 仍是几行文字，是那一页画出的那几句。
 
 ### 加了
 
+- kernel 启动失败时，错误信息会指出守护者在哪一步失败、这一步花了多久。`kernel.launch_failed` 日志还会保留各阶段用时、进程状态和原始异常回溯，方便区分进程没能启动、Jupyter 尚未就绪和控制通道没有回答等情况。启动时限不变
+  （[loommux#068](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/068-launch-times-out-without-saying-where.rst)）。
 - kernel 对象的 `cell`、`glance`、每个监视，与 `history`、`contents` 交回的每一格，多了 `asleep`：从开始到结束（还在跑的到此刻）之间电脑睡着的秒数，没睡过是 0。
 - `loommux.notify(…, wakes=False)`：这一句不叫醒正等着的人，在他的下一页上。`loommux.speaker` 交回的函数同样，每一句自己说：
   `say("epoch 3/10 …", wakes=False)`。不导入 loommux 的，在 notice 约定的 metadata 里写 `"wakes": false`。
@@ -33,6 +41,9 @@
 
 ### 修了
 
+- kernel 进程已经拉起、却在就绪前启动失败时，排除故障后可以直接重启这台 kernel。原先重启会复用已经关闭的 ZeroMQ 通信上下文，导致新进程也连不上。
+- 使用 `process_tree` 时，系统校时不再让守护者认错同一个进程。原先电脑睡醒后，守护者可能漏收另起会话的后代，或在看板上把同一进程的 CPU 用量重复计算
+  （[loommux#070](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/070-tree-forgets-members-after-sleep.rst)）。
 - 经 MCP 等着的客户端断开（进程没了、会话关了），那次等待随之取消，同 HTTP 的路由。原来它一直等到自己醒来：跑完的那一格算作看过，他回来以后没有人告诉他。
 - 页面：从列表走进一台、再后退，焦点不再掉到页面开头：走进去在标题，从哪个链接进去的，后退就回到它。屏幕窄、左边放不下列表时，按着回车用“前一格”一路看下去，焦点也不丢。
 - 页面：守护者升级以后，还开着的旧页面取不到代码着色这类用到才取的部分时，自己重新载入；正在打字或开着对话框时不打断，等走到别处再换。
@@ -40,6 +51,11 @@
 - 自己那一格早已结束、还在等它登记的监视时，槽位被别人的格子占了，又因闹钟先响醒来，那一页写成“不在这一生的历史里，取不回”；现在照样从历史里取回。
 - 回收一台 kernel 时两遍都收不掉（边界一直报错），守护者不再漏掉连着它的一组 zmq 连接；会关事件循环的宿主里，它们原来还能把回收垃圾的线程一直堵着
   （[loommux#072](https://github.com/MichengLiang/loommux/blob/main/docs/issues/closed/072-connections-left-after-failed-recycle.rst)）。
+
+### 已知问题
+
+- WSL 恢复运行后，系统时钟可能稍晚才校准。若启用了按闲置时间自动回收，守护者可能把这段时间内刚用过的 kernel 当成整夜无人使用而收掉。自动回收默认关闭
+  （[loommux#071](https://github.com/MichengLiang/loommux/blob/main/docs/issues/071-recycled-right-after-waking.rst)）。
 
 ## [0.15.0] - 2026-12-23
 
@@ -397,7 +413,8 @@ kernel 改用号寻址，名字退成可改的描述。不兼容：按名字申�
 - 平台读看板时抛出没接住的异常，看板的来源就坏了，之后的请求等满超时
   （[loommux#031](https://github.com/MichengLiang/loommux/blob/main/docs/issues/031-board-reading-bulkhead.rst)）；Linux 上没撞上，macOS 上撞上的可能小。
 
-[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/MichengLiang/loommux/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/MichengLiang/loommux/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/MichengLiang/loommux/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/MichengLiang/loommux/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/MichengLiang/loommux/compare/v0.13.0...v0.13.1
