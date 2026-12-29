@@ -16,9 +16,10 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from queue import Empty
 
 import anyio
 from jupyter_client.asynchronous.client import AsyncKernelClient
@@ -100,6 +101,38 @@ class _OwnInterpreter(KernelSpecManager):
         return KernelSpec(argv=argv, display_name="loommux", language="python")
 
 
+class _Launch:
+    """一次拉起的经过。两种 control 等待都可能只抛一个没有正文的 Empty，只有等的人知道在等谁。
+
+    见 :ref:`没能启动时只报一次`。
+    """
+
+    def __init__(self) -> None:
+        self.stage: str
+        self.stage_seconds: dict[str, float] = {}
+        self._started = time.monotonic()
+        self.seconds = 0.0
+
+    @contextlib.contextmanager
+    def measure(self, stage: str) -> Iterator[None]:
+        if stage != "recheck":
+            self.stage = stage
+        started = time.monotonic()
+        try:
+            yield
+        finally:
+            now = time.monotonic()
+            self.stage_seconds[stage] = round(now - started, 3)
+            self.seconds = round(now - self._started, 3)
+
+    def describe(self, error: BaseException) -> str:
+        step = logs.LAUNCH_STAGES[self.stage]
+        spent = f"（本步 {self.stage_seconds[self.stage]:.3f} 秒）"
+        if self.stage in ("open_subshell", "kernel_info") and isinstance(error, Empty):
+            return f"{step}时没有收到回答{spent}；Empty"
+        return f"{step}失败{spent}：{type(error).__name__}: {error}"
+
+
 class KernelProcess:
     """一个 kernel 进程、连着它的客户端，以及它这一生的边界、子壳与历史库。"""
 
@@ -114,8 +147,7 @@ class KernelProcess:
         self._history = sockets / "history.sqlite"
         # 哪一种边界；_boundary 是这一生那一个边界本身。
         self._enclosure = enclosures[provisions.boundary]
-        # 通信的东西放进守护者的临时目录：不落进谁的当前目录，路径也短（套接字的路径有上限，见平台的 transport）。
-        self._manager = AsyncKernelManager(connection_file=str(sockets / "kernel.json"), **native.transport(sockets))
+        self._manager: AsyncKernelManager | None = None
         self._client: AsyncKernelClient | None = None
         self._boundary: Boundary | None = None
         # 这一生的边界收过了：收到一半被取消以后再收一次时，不再道别、也不再记一条。
@@ -128,7 +160,7 @@ class KernelProcess:
     @property
     def started(self) -> bool:
         """有一个进程在管着（活着，或已经自己退出、还没清理）。"""
-        return self._manager.has_kernel
+        return self._manager is not None and self._manager.has_kernel
 
     @property
     def client(self) -> AsyncKernelClient:
@@ -137,6 +169,7 @@ class KernelProcess:
 
     @property
     def pid(self) -> int:
+        assert self._manager is not None, "进程还没有启动"
         provisioner = self._manager.provisioner
         assert provisioner is not None, "进程还没有启动"
         return provisioner.pid  # pyright: ignore[reportAttributeAccessIssue] -- LocalProvisioner 的属性
@@ -163,15 +196,31 @@ class KernelProcess:
 
     async def start(self) -> None:
         """拉起一生：起进程，建一个连着它的客户端，等它就绪。"""
-        await self._spawn()
-        self._client = self._manager.client()
-        # 不起心跳通道：客户端由 manager 建，jupyter_client 问死活问的是 manager 的进程，loommux 没有一处读心跳。心跳线程
-        # 在 stop() 落在它第一次建 socket 途中时会把 _running 改回 True、空转重建 socket，撞满 1023 个以线程异常退出
-        # （loommux#007，https://github.com/jupyter/jupyter_client/issues/1167）；拉起到一半就收正是这个时刻。
-        self._client.start_channels(hb=False)
+        self.launch = _Launch()
+        with self.launch.measure("spawn"):
+            if self._manager is None:
+                # 通信的东西放进守护者的临时目录：不落进谁的当前目录，路径也短（套接字的路径有上限，见平台的 transport）。
+                self._manager = AsyncKernelManager(connection_file=str(self._sockets / "kernel.json"), **native.transport(self._sockets))
+            await self._spawn(self._manager)
+        with self.launch.measure("channels"):
+            self._client = self._manager.client()
+            # 不起心跳通道：客户端由 manager 建，jupyter_client 问死活问的是 manager 的进程，loommux 没有一处读心跳。心跳线程
+            # 在 stop() 落在它第一次建 socket 途中时会把 _running 改回 True、空转重建 socket，撞满 1023 个以线程异常退出
+            # （loommux#007，https://github.com/jupyter/jupyter_client/issues/1167）；拉起到一半就收正是这个时刻。
+            self._client.start_channels(hb=False)
         await self._ready()
 
-    async def _spawn(self) -> None:
+    def state_before_cleanup(self, error: BaseException) -> str:
+        """启动失败时只看，不经 manager.poll 收尸（:ref:`这一生的边界`）。"""
+        try:
+            if not self.started:
+                return "not_started"
+            return "exited" if native.gone(self.pid) else "alive"
+        except Exception as probe:  # noqa: BLE001 - 诊断不能盖过原错，随原错的回溯写进日志
+            error.add_note(f"查询进程状态失败：{probe!r}")
+            return "unknown"
+
+    async def _spawn(self, manager: AsyncKernelManager) -> None:
         # 在这里建、不在构造时：建不出来（盘满）就是这一台没能启动，原因写在它身上；构造在监督的舱壁之外，会带倒守护者（loommux#065）。
         self._sockets.mkdir(exist_ok=True)
         # 输出按块缓冲时，观察者的静默闹钟会把正常打印的进程看成沉默。
@@ -186,14 +235,12 @@ class KernelProcess:
         environment[LOG_FD_VARIABLE], handing = native.hand_over(writing)
         environment[LOG_LEVEL_VARIABLE] = logging.getLevelName(logging.getLogger().getEffectiveLevel())
         # manager 把第一次取到的规格缓存着，换一个 spec manager 它才重新取：重启也要从 Code 此刻指着的那一份起。
-        self._manager.kernel_spec_manager = _OwnInterpreter(
-            self._identity, self._provisions, self._history, strict=self._errors is not None
-        )
+        manager.kernel_spec_manager = _OwnInterpreter(self._identity, self._provisions, self._history, strict=self._errors is not None)
         try:
             with contextlib.nullcontext() if self._errors is None else self._errors.open("wb") as errors:
                 if errors is not None:
                     handing["stderr"] = errors
-                await self._manager.start_kernel(cwd=self._cwd, env=environment, **handing)
+                await manager.start_kernel(cwd=self._cwd, env=environment, **handing)
         except BaseException:
             os.close(reading)
             raise
@@ -252,17 +299,26 @@ class KernelProcess:
         时才这样做，正常拉起不多花什么。
         """
         try:
-            await self.client.wait_for_ready(timeout=READY_SECONDS)
+            with self.launch.measure("ready"):
+                await self.client.wait_for_ready(timeout=READY_SECONDS)
         except RuntimeError as error:
             # 线程里问：平台的这一次再试要起一个进程、等它说完。
-            reason = await anyio.to_thread.run_sync(self._enclosure.unstarted_reason)
+            try:
+                with self.launch.measure("recheck"):
+                    reason = await anyio.to_thread.run_sync(self._enclosure.unstarted_reason)
+            except Exception as probe:  # noqa: BLE001 - 复查没有结论，随原错的回溯写进日志
+                error.add_note(f"复查进程边界失败：{probe!r}")
+                reason = None
             if reason is not None:
                 raise RuntimeError(reason) from error
             raise
-        self._boundary = self._enclosure.boundary_of(self.pid)
-        self._warden = _warden_in(self._sockets)
-        self._subshell = await self._open_subshell()
-        self._versions = await self._kernel_info()
+        with self.launch.measure("boundary"):
+            self._boundary = self._enclosure.boundary_of(self.pid)
+            self._warden = _warden_in(self._sockets)
+        with self.launch.measure("open_subshell"):
+            self._subshell = await self._open_subshell()
+        with self.launch.measure("kernel_info"):
+            self._versions = await self._kernel_info()
 
     async def _open_subshell(self) -> str:
         """在 control 通道上申请一个子壳，交回它的编号。子壳属于这一生：进程重启或退出，它随之不在。
@@ -303,11 +359,18 @@ class KernelProcess:
         ``farewell`` 为假时不道别，直接收。道别途中被取消，是有人催它快走：边界在取消交出去以前收掉，之后再调一次，做完余下的。
         """
         # 拉起到一半就收（开机文件超时、拉起被取消）时还没记下这一生：进程还在的话，等它的边界立起来，一起收。
-        if self._boundary is None and self._manager.has_kernel:
+        if self._boundary is None and self.started:
             self._boundary = await _settled(self.pid, self._enclosure)
         await self._take_down(farewell=farewell, restart=restart)
-        if self._manager.has_kernel:
-            await self._manager.shutdown_kernel(now=True, restart=restart)
+        if self._manager is not None:
+            if self._manager.has_kernel:
+                await self._manager.shutdown_kernel(now=True, restart=restart)
+            else:
+                # 创建进程之前也可能已经写了连接文件。
+                await self._manager.cleanup_resources(restart=restart)
+            if not restart:
+                # 启动失败也走这里。完整收尾销毁了 manager 的 ZMQ Context，之后重启必须连 manager 一起换。
+                self._manager = None
         self._end_life()
 
     async def _take_down(self, *, farewell: bool, restart: bool) -> None:
@@ -410,7 +473,8 @@ class KernelProcess:
         try:
             self._disconnect()
         finally:
-            await self._manager.cleanup_resources()
+            if self._manager is not None:
+                await self._manager.cleanup_resources()
 
     async def exited(self) -> int | None:
         """等这个进程退出，交回退出码。

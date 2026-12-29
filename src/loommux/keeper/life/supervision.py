@@ -370,11 +370,25 @@ async def _launch(
             starting.cancel_scope.cancel()
     except Exception as group:  # noqa: BLE001 - 原因交给 kernel 对象（此刻的样子），回溯只在这里，写进日志
         error = _innermost(group)
+        attempt = process.launch
+        process_state = process.state_before_cleanup(error)
         # 过时的一次：等它起来的期间又按了重启，对象已经在等下一次拉起，这一次的原因不会写进对象。
-        logs.event(_log, "kernel.launch_failed", kernel=identity, launch=launch, stale=await _stale(runtime, identity, launch), error=error)
+        logs.event(
+            _log,
+            "kernel.launch_failed",
+            kernel=identity,
+            launch=launch,
+            stale=await _stale(runtime, identity, launch),
+            stage=attempt.stage,
+            seconds=attempt.seconds,
+            stage_seconds=attempt.stage_seconds,
+            error_type=type(error).__name__,
+            process_state=process_state,
+            error=error,
+        )
         with anyio.CancelScope(shield=True):
             await process.stop(farewell=False)
-        await runtime.submit(kernel._failed, launch, f"{type(error).__name__}: {error}")
+        await runtime.submit(kernel._failed, launch, attempt.describe(error))
         return None
     if not ready:
         return None

@@ -222,7 +222,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
      - kernel（收信的）、sender（寄信的那条连接的署名：一台 kernel 的号，或一个人的名字）。正文不记，同格子的源码；被拒的没有寄出，不记
    * - ``kernel.launched``
      - INFO
-     - 监督的 ``_launch``（``launch`` 在每次拉起时更新，见下一节）
+     - 监督的 ``_launch``（``launch`` 在每次拉起时更新，见 :ref:`哪台 kernel、走哪扇门：上下文自动带上`）
      - kernel、launch、pid、python、ipython、seconds。每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生；两个版本
        是这一生的，复盘时看得出环境里的包哪天升级过
    * - ``kernel.restarted``
@@ -232,7 +232,7 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
    * - ``kernel.launch_failed``
      - WARNING
      - 监督的 ``_launch``（回溯只在这里）
-     - kernel、launch、原因与回溯；过了时的那一次（已经有新的拉起）标 ``stale``
+     - kernel、launch、stale（是否已有新的拉起）、stage、seconds、stage_seconds、error_type、process_state，见 :ref:`没能启动时只报一次`
    * - ``kernel.died``
      - WARNING
      - 监督（进程自己退出）
@@ -341,6 +341,22 @@ jupyter_client 8.10.0、anycorn 0.20.1、fastmcp 3.4.7）。
 
 目录是初版：动手时照实际的代码补，补的写进目录；名字一旦有了记录，复盘的查询就依赖它，改名照“不兼容”的规矩一次改完，旧名不留。
 DEBUG 留给以后更细的事件，例如显式翻历史的 ``history`` 命令（观察者自己的轮询不算）。
+
+### 没能启动时只报一次
+
+申请子壳和查询版本走同一条控制通道，等不到回答都可能只得到一个没有正文的 ``Empty``。知道在等哪一件的是发请求的那一方，
+所以守护者每次拉起都从头计时，在内存里记下每一步。成功仍只记 ``kernel.launched``；失败时，监督在收尾前写一条 ``kernel.launch_failed``，
+把原始回溯留在日志的 ``traceback``，把失败阶段、本步耗时与原因写进这一生的 ``error``。使用者中途回收、取消了等待，不算启动失败。
+
+* ``stage`` 是失败的那一步，依次可能是创建进程（``spawn``）、建立客户端和通信通道（``channels``）、等待 Jupyter 就绪（``ready``）、
+  取得边界和守夜人信息（``boundary``）、申请子壳（``open_subshell``）、查询版本（``kernel_info``）。``ready`` 没等到不一定是进程没答，
+  也可能是 IOPub 没接通。守护者只说是哪一步，不从异常文案猜里面的原因（loommux#068）。
+* ``stage_seconds`` 按阶段名记已经走到的每一步耗时，``seconds`` 是这次拉起截至最后一步的总耗时。两者都用单调钟，单位是秒。
+  就绪失败后另问一次平台能否建立所选边界，另列 ``recheck`` 用时，不替换 ``stage``。平台有更具体的原因时保留异常链；复查本身失败时只给原错加注。
+* ``error_type`` 是交给监督的异常类型。``process_state`` 是清理前的观察：没有取得进程（``not_started``）、仍在（``alive``）、
+  已退出（``exited``）或查不到（``unknown``）。平台只看不收尸，原因见 :ref:`这一生的边界`。
+
+启动没有单独截取标准错误的例外：开机文件在就绪前就能执行使用者的代码，它写到 fd 2 的字不属于这份诊断。
 
 ### 哪台 kernel、走哪扇门：上下文自动带上
 

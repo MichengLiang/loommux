@@ -25,6 +25,16 @@ DOOR: ContextVar[str | None] = ContextVar("loommux_door", default=None)
 DOORS = ("protocol", "route", "mcp", "auto")
 _FIRST = {"kernel": 0, "launch": 1, "door": 2}
 
+# 同一步在日志里用稳定的名字，在 kernel 的 error 里用中文。复查只记用时，不替代原来失败的那一步。
+LAUNCH_STAGES = {
+    "spawn": "创建进程",
+    "channels": "建立通信通道",
+    "ready": "等待 Jupyter 就绪",
+    "boundary": "取得边界和守夜人信息",
+    "open_subshell": "申请子壳",
+    "kernel_info": "查询版本",
+}
+
 
 @dataclass(frozen=True)
 class Event:
@@ -111,7 +121,13 @@ CATALOG: dict[str, Event] = {
         # 每一次拉起成功都是这一条，launch 大于 1 就是重启以后的那一生；按下重启的那一刻另记 kernel.restarted，它带着门。
         Event("kernel.launched", INFO, "拉起", ("kernel", "launch", "pid", "python", "ipython", "seconds")),
         Event("kernel.restarted", INFO, "按下重启", ("kernel", "door", "launch")),
-        Event("kernel.launch_failed", WARNING, "起不来", ("kernel", "launch", "stale")),
+        Event(
+            "kernel.launch_failed",
+            WARNING,
+            "起不来",
+            ("kernel", "launch", "stale", "stage", "seconds", "stage_seconds", "error_type", "process_state"),
+            {"stage": tuple(LAUNCH_STAGES), "process_state": ("not_started", "alive", "exited", "unknown")},
+        ),
         Event("kernel.died", WARNING, "进程自己退出了", ("kernel", "launch", "code")),
         Event("kernel.boundary_missing", WARNING, "认不出这一生的边界，回收时可能漏进程", ("kernel", "launch")),
         Event("kernel.unread", WARNING, "读不出它的用量，看板留着上一次的", ("kernel", "launch")),

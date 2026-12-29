@@ -475,7 +475,8 @@ Language("ansi")] | Display], UpdateMode("append")]``（``keeper/kernel_object/s
 
 状态怎样变：
 
-* 拉起成功 ``starting → idle``；失败 ``→ failed``。
+* 拉起成功 ``starting → idle``；失败 ``→ failed``，``error`` 说明失败阶段、本步耗时与原因。排除故障后可对同一台 ``restart``。
+  各步用时和清理前的进程状态见 :ref:`没能启动时只报一次`。
 * ``submit`` 使 ``idle → busy``；这一格结束（不论成败）使 ``busy → idle``。
 * ``restart`` 使状态变成 ``restarting``、``launch`` 加一，还没结束的格子、没看完的一眼与 ``running`` 的监视当场记为
   ``lost``（与 ``recycle`` 同一个道理）；旧一生道别以后（见“kernel 进程”），派生的全部进程随之收掉，历史随之删掉。重启完成 ``→ idle``，

@@ -188,6 +188,27 @@ def _open_connections() -> list[zmq.Context[Any]]:
     return [found for found in gc.get_objects() if isinstance(found, zmq.Context) and not found.closed]
 
 
+async def test_a_failed_launch_closes_both_connections_and_a_restart_gets_fresh_ones(
+    daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_client: AsyncKernelClient, **_options: Any) -> None:
+        raise OSError("通道开不了")
+
+    before = _open_connections()
+    async with daemon() as hosted:
+        with monkeypatch.context() as patch:
+            patch.setattr(AsyncKernelClient, "start_channels", broken)
+            handle = await hosted.client.get(await hosted.create())
+            failed = await becomes(handle, lambda state: state["status"] == "failed")
+        assert "建立通信通道" in failed["error"] and "通道开不了" in failed["error"]
+        assert not [left for left in _open_connections() if left not in before]
+        await handle.restart()
+        restarted = await becomes(handle, lambda state: state["status"] != "restarting")
+        assert loommux.is_idle(restarted), restarted["error"]
+        await _works(handle)
+    assert not [left for left in _open_connections() if left not in before]
+
+
 async def test_a_kernel_that_cannot_be_taken_down_leaves_no_connection_open(daemon: DaemonFactory, monkeypatch: pytest.MonkeyPatch) -> None:
     """留着不关，它成了垃圾以后，回收它的那个线程会一直堵着（loommux#072）。"""
 

@@ -282,7 +282,7 @@ async def test_a_stop_during_the_wind_down_ends_the_farewells_at_once(
         _kill_leftovers(marks)
 
 
-async def test_a_kernel_still_starting_is_not_waited_for(tmp_path: Path, daemon: DaemonFactory) -> None:
+async def test_a_kernel_still_starting_is_not_waited_for(tmp_path: Path, daemon: DaemonFactory, caplog: pytest.LogCaptureFixture) -> None:
     """拉起到一半的直接收：里面还没有谁有东西要收。开机文件睡得比等的久，等到它就绪就红。"""
 
     slow = tmp_path / "slow.py"
@@ -292,6 +292,7 @@ async def test_a_kernel_still_starting_is_not_waited_for(tmp_path: Path, daemon:
         await procfs.until((tmp_path / "starting").exists)
         await build.recycle()
         await ended(build, within=10)
+    assert not written(caplog, "kernel.launch_failed")
 
 
 @pytest.mark.integration
@@ -519,7 +520,7 @@ async def test_the_daemon_leaving_ends_whoever_waits_and_removes_its_directory(t
 
 
 async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
-    monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory
+    monkeypatch: pytest.MonkeyPatch, daemon: DaemonFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
     """kernel 继承守护者的环境：总线指到不存在的地方，systemd-run 开不了 scope，原因是它自己的话。"""
 
@@ -528,8 +529,11 @@ async def test_without_the_user_manager_the_kernel_says_what_systemd_run_said(
     async with daemon() as hosted:
         state = await becomes(await hosted.client.get(await hosted.create()), lambda state: state["status"] != "starting")
         assert state["status"] == "failed", state
-        assert state["error"].startswith("RuntimeError: systemd-run 开不了 scope："), state["error"]
+        assert "等待 Jupyter 就绪" in state["error"] and "RuntimeError: systemd-run 开不了 scope：" in state["error"]
         assert "bus" in state["error"], state["error"]
+    [(_, failure)] = written(caplog, "kernel.launch_failed")
+    assert (failure["stage"], failure["process_state"]) == ("ready", "exited")
+    assert list(failure["stage_seconds"]) == ["spawn", "channels", "ready", "recheck"]
 
 
 def _misread_once(monkeypatch: pytest.MonkeyPatch, read_as: Path) -> None:
@@ -556,7 +560,7 @@ async def test_a_life_read_outside_its_own_scope_fails_and_is_never_killed_by_cg
         identity = await hosted.create()
         state = await becomes(await hosted.client.get(identity), lambda state: state["status"] != "starting")
         assert state["status"] == "failed", state
-        assert state["error"] == f"RuntimeError: kernel 没有进它自己的 scope：它在 {read_as}", state["error"]
+        assert "取得边界" in state["error"] and state["error"].endswith(f"RuntimeError: kernel 没有进它自己的 scope：它在 {read_as}")
     # scope 的描述是号与守护者的进程号：守护者就在这个测试进程里。
     await procfs.until(lambda: not procfs.scopes([procfs.label(identity, os.getpid())]), within=10)
     assert not (read_as / "cgroup.kill").exists()
