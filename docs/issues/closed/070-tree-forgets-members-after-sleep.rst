@@ -45,3 +45,9 @@ macOS 上 ``create_time()`` 随不随睡眠动，没有测过：要一台 Mac，
 * 睡醒以后，点没点过名，逃出去的后代都收得掉。
 * 进程号换了主人的，照旧不碰。
 * CPU 累计只增不减，也不因为睡了一觉多出一份。
+
+## 解决
+
+:提交: 关闭本记录的那一个提交（``git log --follow --diff-filter=AR -G '^## 解决$' -- docs/issues/closed/070-tree-forgets-members-after-sleep.rst``）
+
+守护者用 ``psutil.Process`` 跨轮认根、点名与累计 CPU，扫描只按同组和父子关系补成员。核对根仍占着组号才向整组发信号，僵尸仍占号，换主则不认。``tests/platforms/test_process_tree.py`` 在独立 PID 空间验证点名前后和两向校时，检查逃出进程组的后代是否退出、CPU 是否重复计算；模拟根号换主时，信号替身逐项核对新进程和新组都不收到信号。

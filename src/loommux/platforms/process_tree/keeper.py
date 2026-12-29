@@ -30,59 +30,45 @@ _SCANNING = threading.Lock()
 class ProcessTree:
     """这一生的边界：kernel 的进程组，加上此刻以 kernel 为根、还在的进程树。
 
-    只认不早于 kernel 拉起的进程：进程组号就是 kernel 的进程号，守护者收了 kernel 的尸以后这个号可能被别的进程用上（这一生里它的僵尸占着），
-    早于这一生的不会是它的后代。
+    进程号只作一轮内的索引。跨轮认成员与累计用量都凭 psutil 的进程身份，不能凭会随校时变化的墙上时刻（:ref:`号是身份：被指着时不再发`）。
     """
 
-    def __init__(self, root: int, started: float) -> None:
+    def __init__(self, root: int) -> None:
         if root <= 1:
             # 收这一生最后对进程组发一次：killpg(0) 是守护者自己的进程组，killpg(1) 在 C 库里成了 kill(-1)，发给能发到的每一个进程
             # （:ref:`号是身份：被指着时不再发`）。kernel 的号不会是它们；在这里报错，失守的测试或以后的改动就收不掉整个会话。
             raise ValueError(f"进程树的根不能是 {root}：对它的进程组发信号，0 是自己整组，1 是所有人")
-        self._root = root
-        self._started = started
-        # 每个成员（进程号与创建时刻）上次读到的 CPU 秒数，与已经退出的成员留下的合计：cgroup 的 usage_usec 连退出的进程也算，
+        self._root = psutil.Process(root)
+        # 每个成员上次读到的 CPU 秒数，与已经退出的成员留下的合计：cgroup 的 usage_usec 连退出的进程也算，
         # 这里照样记住它们，累计才是单调的，看板两轮之差不会是负数。
-        self._seen: dict[tuple[int, float], float] = {}
+        self._seen: dict[psutil.Process, float] = {}
         self._left = 0.0
         # 点名时认出的成员，点过第一次以后每问一次都跟着添；还没点过名为 None。kernel 走了以后，它们各自还是一棵子树的根。
-        self._roll: dict[int, psutil.Process] | None = None
+        self._roll: list[psutil.Process] | None = None
 
     def _members(self) -> list[psutil.Process]:
         with _SCANNING:
             return self._scan()
 
     def _scan(self) -> list[psutil.Process]:
-        found: dict[int, psutil.Process] = {}
-        with contextlib.suppress(*_UNREADABLE):
-            root = psutil.Process(self._root)
-            # 进程号已经换了主人：kernel 不在了，它的树也就认不出了。
-            if root.create_time() == self._started:
-                found[root.pid] = root
-                for child in root.children(recursive=True):
-                    found[child.pid] = child
-        everyone = list(psutil.process_iter())
-        for process in everyone:
-            if process.pid in found:
-                continue
-            # 问不了进程组号的进程（macOS 上别的会话里的，EPERM）本来就不在这个组里。
-            with contextlib.suppress(OSError, *_UNREADABLE):
-                if os.getpgid(process.pid) == self._root and process.create_time() >= self._started:
-                    found[process.pid] = process
-        if self._roll is not None:
-            # is_running 核对创建时刻：号换了主人的不算。
-            found |= {pid: process for pid, process in self._roll.items() if pid not in found and process.is_running()}
-            _add_descendants(found, everyone)
+        found = {process.pid: process for process in self._roll or () if process.is_running()}
+        # is_running 核对的是身份：未收尸的根仍占着组号；换了主人的号不再指向这一生的组。
+        group = self._root.pid if self._root.is_running() else None
+        if group is not None:
+            found[group] = self._root
+        if found:
+            _add_members(found, group)
         found.pop(os.getpid(), None)
+        members = list(found.values())
         if self._roll is not None:
-            self._roll = found
-        return list(found.values())
+            self._roll = members
+        return members
 
     def muster(self) -> None:
         """记下此刻的全部成员，并从此累加。kernel 一走，用新会话起的后代就过继给了别人，从它往下找不到；记下的连同它们之后派生的，仍算这一生的。"""
 
         if self._roll is None:
-            self._roll = {}
+            self._roll = []
         self._members()
 
     def ask(self, spared: Collection[int]) -> None:
@@ -112,8 +98,9 @@ class ProcessTree:
             with contextlib.suppress(*_UNREADABLE):
                 process.kill()
         # kernel 自己退出时守护者不收尸，僵尸占着组号到这一生结束（:ref:`号是身份：被指着时不再发`）：这一下打不到别人的进程组。
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(self._root, signal.SIGKILL)
+        if self._root.is_running():
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(self._root.pid, signal.SIGKILL)
 
     def usage(self) -> tuple[int, int] | None:
         """此刻成员的常驻内存合计（rss）与 CPU 累计微秒；一个成员都不剩时为 None。
@@ -125,13 +112,12 @@ class ProcessTree:
         """
 
         resident = 0
-        current: dict[tuple[int, float], float] = {}
+        current: dict[psutil.Process, float] = {}
         for process in self._members():
             with contextlib.suppress(*_UNREADABLE), process.oneshot():
-                key = (process.pid, process.create_time())
                 times = process.cpu_times()
                 resident += process.memory_info().rss
-                current[key] = times.user + times.system
+                current[process] = times.user + times.system
         self._left += sum(seconds for key, seconds in self._seen.items() if key not in current)
         self._seen = current
         if not current:
@@ -139,16 +125,32 @@ class ProcessTree:
         return resident, round((self._left + sum(current.values())) * 1e6)
 
 
-def _add_descendants(found: dict[int, psutil.Process], everyone: Sequence[psutil.Process]) -> None:
-    """往 ``found`` 里添上它们各自的后代。只走一遍全机的进程，不逐个调 ``children``：那一个每次都重读整张进程表，等余下的走时要反复问。"""
+def _add_members(found: dict[int, psutil.Process], group: int | None) -> None:
+    """补上组员与每一支的后代。只走一遍进程表；不沿用 process_iter 缓存里可能属于上一代的对象。"""
 
     children: defaultdict[int, list[psutil.Process]] = defaultdict(list)
-    for process in everyone:
+    for pid in psutil.pids():
+        if pid <= 1 or pid in found:
+            continue
         with contextlib.suppress(*_UNREADABLE):
+            process = psutil.Process(pid)
+            # macOS 上别的会话里的进程可能问不到组号，仍要看它是不是另起会话的后代。
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                if group is not None and os.getpgid(pid) == group:
+                    found[pid] = process
+                    continue
             children[process.ppid()].append(process)
+    _add_descendants(found, children)
+
+
+def _add_descendants(found: dict[int, psutil.Process], children: dict[int, list[psutil.Process]]) -> None:
     pending = list(found)
     while pending:
-        for child in children[pending.pop()]:
+        parent = pending.pop()
+        # 拍进程表的时候父亲就可能已经换了主人，不能把新主人的孩子接进旧树。
+        if parent not in children or not found[parent].is_running():
+            continue
+        for child in children[parent]:
             if child.pid not in found:
                 found[child.pid] = child
                 pending.append(child.pid)
@@ -169,7 +171,7 @@ def boundary_of(pid: int) -> ProcessTree:
     group = os.getpgid(pid)
     if group != pid or group == os.getpgrp():
         raise RuntimeError(f"kernel 不是它自己进程组的组长：它在进程组 {group}")
-    return ProcessTree(pid, psutil.Process(pid).create_time())
+    return ProcessTree(pid)
 
 
 def settled(pid: int) -> ProcessTree | None:

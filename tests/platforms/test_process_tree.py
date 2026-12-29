@@ -15,6 +15,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import procfs
+import psutil
 import pytest
 
 from loommux.platforms.process_tree import keeper as process_tree
@@ -78,13 +79,33 @@ sys.stdin.read()
 """
 
 
-def test_the_boundary_takes_the_group_and_the_tree_escaped_by_new_sessions() -> None:
+@pytest.mark.parametrize("shift", [0, 5400, -5400])
+@pytest.mark.parametrize("registered", [False, True])
+def test_clock_changes_keep_all_members_and_count_their_cpu_once(monkeypatch: pytest.MonkeyPatch, shift: int, registered: bool) -> None:
     marks = (7611, 7612, 7613, 7614)
-    kernel = subprocess.Popen([sys.executable, "-c", _KERNEL, *map(str, marks)], start_new_session=True)
+    # 让 CPU 读数至少有几个滴答；两次采样时整棵树都在睡，不该多算一个滴答。
+    busy = "import time\nwhile time.process_time() < 0.05: pass\n"
+    kernel = subprocess.Popen([sys.executable, "-c", busy + _KERNEL, *map(str, marks)], start_new_session=True)
     try:
         procfs.block_until(lambda: len(procfs.marked(marks)) == len(marks))
+        members = [psutil.Process(pid) for pid in (kernel.pid, *procfs.marked(marks).values())]
+        procfs.block_until(lambda: all(member.status() == psutil.STATUS_SLEEPING for member in members))
         boundary = process_tree.settled(kernel.pid)
         assert boundary is not None
+        if registered:
+            boundary.muster()
+        before = boundary.usage()
+        assert before is not None and before[1] > 0
+        # 只改 psutil 把启动滴答换成墙上时刻时用的基准，不改机器的钟。
+        boot = psutil.boot_time()
+        monkeypatch.setattr(psutil._pslinux, "boot_time", lambda: boot + shift)
+        assert boundary.remaining(set()) == len(members)
+        after = boundary.usage()
+        assert after is not None and after[1] == before[1]
+        if registered:
+            kernel.kill()
+            os.waitid(os.P_PID, kernel.pid, os.WEXITED | os.WNOWAIT)
+            assert boundary.remaining(set()) == len(marks)
         boundary.reap()
         assert kernel.wait(timeout=10) == -signal.SIGKILL
         procfs.block_until(lambda: not procfs.marked(marks))
@@ -92,6 +113,27 @@ def test_the_boundary_takes_the_group_and_the_tree_escaped_by_new_sessions() -> 
         procfs.block_until(lambda: boundary.usage() is None)
     finally:
         _leave_nothing(marks, kernel)
+
+
+def test_a_new_owner_of_the_root_number_never_receives_individual_or_group_signals(monkeypatch: pytest.MonkeyPatch) -> None:
+    marks = (7691,)
+    other = subprocess.Popen(["sh", "-c", "sleep 7691 & wait"], start_new_session=True)
+    try:
+        procfs.block_until(lambda: procfs.marked(marks))
+        # 在建立边界时拿到的是同号的上一代。之后不管识别是否正确，都只记录发信号的目标。
+        with monkeypatch.context() as earlier:
+            earlier.setattr(psutil.Process, "_get_ident", lambda process: (process.pid, -1.0))
+            boundary = process_tree.boundary_of(other.pid)
+        sent: list[tuple[str, int]] = []
+        with monkeypatch.context() as signals:
+            signals.setattr(os, "kill", lambda pid, sig: sent.append(("process", pid)))
+            signals.setattr(os, "killpg", lambda group, sig: sent.append(("group", group)))
+            boundary.ask(set())
+            boundary.reap()
+        assert sent == []
+        assert boundary.usage() is None
+    finally:
+        _leave_nothing(marks, other)
 
 
 def test_the_roll_called_before_the_kernel_leaves_still_finds_what_it_left_behind() -> None:
@@ -308,7 +350,7 @@ def test_a_process_tree_refuses_the_numbers_that_mean_its_own_group_or_everyone(
     # 构造不发任何信号：拒收拆掉了，这条只是不红，伤不到别的进程。
     for number in (0, 1):
         with pytest.raises(ValueError, match="0 是自己整组，1 是所有人"):
-            process_tree.ProcessTree(number, 0.0)
+            process_tree.ProcessTree(number)
 
 
 def test_the_warden_refuses_the_numbers_that_mean_its_own_group_or_everyone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
