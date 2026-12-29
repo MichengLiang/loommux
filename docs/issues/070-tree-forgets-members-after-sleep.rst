@@ -6,6 +6,7 @@
 :影响: 使用者：没有 systemd 用户实例的 Linux 上，电脑睡过以后催守护者快走，可能留下收不掉的进程
 :涉及: ``src/loommux/platforms/process_tree/keeper.py:47-101``、``src/loommux/platforms/process_tree/keeper.py:125-140``
 :相关: loommux#069 同一次查出来的，另一件事
+:复测: ``bb027d0`` 上复现（2026-12-29，Linux 独立 PID 空间）。三进程，未点名时给开机时刻加 −5,400 秒认出 0 个，加 5,400 秒认出 2 个，后者的累计 CPU 从 90 ms 变成 180 ms。用进程对象认根和做字典键，两向都能认出。只读成员与用量，没有发信号。
 
 ## 现象与复现
 
